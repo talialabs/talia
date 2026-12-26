@@ -1,0 +1,272 @@
+//! Talia Connect: made-up accounts and machines for the pictures.
+
+use std::sync::Arc;
+
+use rune::TextEdit;
+use talia_native_client::Machine;
+use talia_native_client::client::InUse;
+use talia_native_client::connect::{Linked, Listed, Reach, Roster, SignIn, Step, saved};
+use talia_native_client::machines_map::{Focus, node_id};
+
+use crate::app::settings::Page;
+use crate::app::ssh::Form;
+use crate::app::{App, Pairing, Screen};
+use crate::environments;
+use crate::scenes::Scene;
+
+pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("connect-settings", |app| settings(app, false)),
+    ("connect-settings-dark", |app| settings(app, true)),
+    ("connect-settings-in", |app| {
+        signed_in(app, false, Page::Home)
+    }),
+    ("connect-settings-in-dark", |app| {
+        signed_in(app, true, Page::Home)
+    }),
+    ("connect-signed-out", |app| signed_out(app, false)),
+    ("connect-signed-out-dark", |app| signed_out(app, true)),
+    ("connect-browser", |app| browser(app, false)),
+    ("connect-browser-dark", |app| browser(app, true)),
+    ("connect-environments", |app| listed(app, false)),
+    ("connect-environments-dark", |app| listed(app, true)),
+    ("connect-remove", |app| remove(app, false)),
+    ("connect-remove-dark", |app| remove(app, true)),
+    ("connect-account", |app| account(app, false)),
+    ("connect-account-dark", |app| account(app, true)),
+    ("connect-deregister", |app| deregister(app, false)),
+    ("connect-deregister-dark", |app| deregister(app, true)),
+    ("connect-sign-out", |app| sign_out(app, false)),
+    ("connect-sign-out-dark", |app| sign_out(app, true)),
+    ("connect-map", |app| on_map(app, false)),
+    ("connect-map-dark", |app| on_map(app, true)),
+    ("connect-routes", |app| routes(app, false)),
+    ("connect-routes-dark", |app| routes(app, true)),
+    ("connect-routes-map", |app| routes_on_map(app, false)),
+    ("connect-routes-map-dark", |app| routes_on_map(app, true)),
+    ("connect-own-shut", |app| own_shut(app, false)),
+    ("connect-own-shut-dark", |app| own_shut(app, true)),
+    ("connect-routes-list", |app| routes_list(app, false)),
+    ("connect-routes-list-dark", |app| routes_list(app, true)),
+    ("connect-routes-details", |app| routes_details(app, false)),
+    ("connect-routes-details-dark", |app| {
+        routes_details(app, true)
+    }),
+    ("connect-routes-remove", |app| routes_remove(app, false)),
+    ("connect-routes-remove-dark", |app| routes_remove(app, true)),
+    ("connect-route-add", |app| route_add(app, false)),
+    ("connect-route-add-dark", |app| route_add(app, true)),
+    ("connect-route-add-ssh", |app| route_add_ssh(app, false)),
+    ("connect-route-add-ssh-dark", |app| route_add_ssh(app, true)),
+    ("connect-first", |app| first(app, false)),
+    ("connect-first-dark", |app| first(app, true)),
+];
+
+const SIGN_IN: &str = "a-sign-in";
+
+fn machine(id: &str, label: &str, linked_at: &str, reach: Reach) -> Listed {
+    Listed {
+        linked: Linked {
+            environment_id: id.to_owned(),
+            label: label.to_owned(),
+            origin: format!("https://{id}.example.org"),
+            linked_at: talia_native_client::time::millis(linked_at),
+            tunnel: true,
+        },
+        reach,
+        named: None,
+        other_version: false,
+    }
+}
+
+fn open(app: &mut App, dark: bool, page: Page) {
+    environments::scene(app, dark);
+    app.machines.map.as_list = true;
+    if let Some(main) = app.main_mut() {
+        main.open_settings(page);
+    }
+}
+
+fn settings(app: &mut App, dark: bool) {
+    open(app, dark, Page::Home);
+    app.connect.shows(SignIn::Out { why: None });
+}
+
+fn signed_out(app: &mut App, dark: bool) {
+    open(app, dark, Page::Environments);
+    app.connect.shows(SignIn::Out { why: None });
+}
+
+fn browser(app: &mut App, dark: bool) {
+    open(app, dark, Page::Environments);
+    app.connect.shows(SignIn::Under(Step::Browser {
+        address: "https://app.example.org/connect#state=made-up".to_owned(),
+        opened: true,
+    }));
+}
+
+/// "Studio" is of the account and saved, "Attic" was removed here, and "Barn" is off.
+pub(crate) fn signed_in(app: &mut App, dark: bool, page: Page) {
+    open(app, dark, page);
+    let studio = machine("studio", "Studio", "2026-12-20T09:00:00Z", Reach::Online);
+    let session = saved(SIGN_IN, &studio.linked);
+    app.machines.known.push(Machine {
+        environment_id: session.environment_id,
+        label: session.label,
+        origin: session.origin,
+        current: false,
+    });
+    app.connect.shows(SignIn::In {
+        id: SIGN_IN.to_owned(),
+        user: Some("user_1".to_owned()),
+        identity: Some("robin@example.org".to_owned()),
+    });
+    app.connect.roster = Arc::new(Roster {
+        sign_in: Some(SIGN_IN.to_owned()),
+        machines: vec![
+            studio,
+            machine("attic", "Attic", "2026-12-21T09:00:00Z", Reach::Online),
+            machine(
+                "barn",
+                "Barn",
+                "2026-12-21T10:00:00Z",
+                Reach::Offline { why: None },
+            ),
+        ],
+        asking: false,
+        problem: None,
+    });
+}
+
+fn listed(app: &mut App, dark: bool) {
+    signed_in(app, dark, Page::Environments);
+}
+
+fn remove(app: &mut App, dark: bool) {
+    signed_in(app, dark, Page::Environments);
+    app.ask_to_remove(Some("studio"));
+}
+
+pub(crate) fn account(app: &mut App, dark: bool) {
+    signed_in(app, dark, Page::Connect);
+    let roster = Arc::make_mut(&mut app.connect.roster);
+    roster.machines.truncate(2);
+}
+
+fn deregister(app: &mut App, dark: bool) {
+    signed_in(app, dark, Page::Connect);
+    app.ask_to_deregister(Some("attic"));
+}
+
+/// "Studio" has something on its screen that is nowhere else.
+fn sign_out(app: &mut App, dark: bool) {
+    account(app, dark);
+    app.connect.signing_out = Some(vec![
+        "“Studio”: notes.txt; what is written on 1 issue".to_owned(),
+    ]);
+}
+
+fn on_map(app: &mut App, dark: bool) {
+    signed_in(app, dark, Page::Environments);
+    app.machines.map.as_list = false;
+}
+
+/// The workshop is reached over the account while its own address is away; the laptop could be too.
+fn routes(app: &mut App, dark: bool) {
+    signed_in(app, dark, Page::Environments);
+    let online = |id, label| machine(id, label, "2026-12-20T09:00:00Z", Reach::Online);
+    let (workshop, laptop) = (online("workshop", "Workshop"), online("laptop", "Laptop"));
+    let over_account = saved(SIGN_IN, &workshop.linked).origin;
+    let mut known = app.machines.known.iter_mut();
+    if let Some(laptop) = known.find(|one| one.environment_id == "laptop") {
+        "http://192.168.1.20:3773".clone_into(&mut laptop.origin);
+    }
+    let own = "https://workshop.example.ts.net:8443".to_owned();
+    app.machines
+        .has_ways("workshop", vec![own, over_account.clone()]);
+    let origin = workshop.linked.origin.clone();
+    let roster = Arc::make_mut(&mut app.connect.roster);
+    roster.machines.truncate(1);
+    roster.machines.extend([workshop, laptop]);
+    if let Some(main) = app.main_mut() {
+        main.view.way = Some(InUse {
+            saved: over_account,
+            origin,
+            refused: Vec::new(),
+        });
+    }
+}
+
+fn routes_on_map(app: &mut App, dark: bool) {
+    routes(app, dark);
+    app.machines.map.as_list = false;
+}
+
+/// The Keychain did not give the workshop's token, so it is reached over the account.
+fn own_shut(app: &mut App, dark: bool) {
+    routes(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.shuts_own_way("https://workshop.example.ts.net:8443", "The Keychain did not give the token: The user name or passphrase you entered is not correct.");
+    }
+}
+
+const TAILNET: &str = "https://workshop.example.ts.net:8443";
+const LAN: &str = "http://192.168.1.20:3773";
+
+/// The workshop has two addresses of its own beside the account, and one takes no sign-in.
+fn routes_list(app: &mut App, dark: bool) {
+    routes(app, dark);
+    let mut over_account = None;
+    if let Some(way) = app.main_mut().and_then(|main| main.view.way.as_mut()) {
+        way.refused = vec![LAN.to_owned()];
+        over_account = Some(way.saved.clone());
+    }
+    let ways = [LAN, TAILNET].map(str::to_owned).into_iter();
+    app.machines
+        .has_ways("workshop", ways.chain(over_account).collect());
+    app.toggle_ways("workshop");
+}
+
+/// The same in the details of the map.
+fn routes_details(app: &mut App, dark: bool) {
+    routes_list(app, dark);
+    app.machines.map.as_list = false;
+    app.choose_on_map(Focus::Node(node_id("workshop")));
+}
+
+fn routes_remove(app: &mut App, dark: bool) {
+    routes_list(app, dark);
+    app.ask_to_remove_way(Some(("workshop", TAILNET)));
+}
+
+/// "Add route" of the laptop, which is in the account too.
+fn route_add(app: &mut App, dark: bool) {
+    routes(app, dark);
+    let mut page = Pairing::default();
+    page.expected = Some(("laptop".to_owned(), "Laptop".to_owned()));
+    page.adds_route = true;
+    // Where "Cancel" leads.
+    app.put_aside_scripted("workshop");
+    app.screen = Screen::Pairing(Box::new(page));
+}
+
+/// The same with the form for SSH, and what came of a try.
+fn route_add_ssh(app: &mut App, dark: bool) {
+    route_add(app, dark);
+    app.connect.roster = Arc::default();
+    app.ssh.form = Some(Form {
+        host: TextEdit::new("laptop"),
+        user: TextEdit::new(""),
+        port: TextEdit::new(""),
+        found: Vec::new(),
+        problem: Some(
+            "That host reaches Barn, a different machine. Add it as its own environment instead."
+                .to_owned(),
+        ),
+    });
+}
+
+/// The first screen of an app that has no server yet.
+fn first(app: &mut App, dark: bool) {
+    app.dark = Some(dark);
+    app.connect.shows(SignIn::Out { why: None });
+}

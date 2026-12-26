@@ -30,6 +30,13 @@ impl Tracker for GitHub {
         got.push(issue.clone());
         Ok(format!("https://github.example/{}", got.len()))
     }
+
+    async fn open(&self) -> Result<Vec<(u64, String)>, TrackerError> {
+        match self.fails.lock().unwrap().take() {
+            Some(error) => Err(error),
+            None => Ok(vec![(12, "The list is empty".to_owned())]),
+        }
+    }
 }
 
 /// The names the server knows, or that it cannot say.

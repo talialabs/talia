@@ -275,6 +275,17 @@ impl Sessions {
         .map(drop)
     }
 
+    /// Tells of a tab once more, as it is, for an app that missed it.
+    pub fn announce(&self, thread_id: &str, tab_id: &str) -> Result<(), PreviewError> {
+        self.change(thread_id, tab_id, |session, _| {
+            Ok(Some(EventBody::Resized {
+                snapshot: Box::new(session.clone()),
+                request: None,
+            }))
+        })
+        .map(drop)
+    }
+
     pub fn request_reveal(
         &self,
         thread_id: &str,
@@ -359,16 +370,11 @@ impl Sessions {
             .cloned()
     }
 
-    /// Who owns each tab the server's browser draws, those still opening
-    /// among them.
-    pub(crate) fn server_tab_owners(&self) -> Vec<Option<String>> {
+    /// The tabs the server drives, those still opening among them.
+    pub(crate) fn server_tabs(&self) -> Vec<Snapshot> {
         let state = self.lock();
-        state
-            .sessions
-            .iter()
-            .filter(|s| s.runtime == Some(Runtime::Server))
-            .map(|s| s.automation_owner.clone())
-            .collect()
+        let server = |s: &&Snapshot| s.runtime == Some(Runtime::Server);
+        state.sessions.iter().filter(server).cloned().collect()
     }
 
     #[must_use]

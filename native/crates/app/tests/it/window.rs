@@ -288,3 +288,19 @@ fn an_action_of_the_project_runs_and_its_output_goes_away_on_request() {
     settle(&mut runtime);
     assert!(matches!(actions(&runtime).last(), Some(Action::CloseRun)));
 }
+
+/// Closes the messages at the edge, as a person does whose button is under one, and lets the time
+/// pass in which their place still takes a press.
+pub(crate) fn close_messages(runtime: &mut Runtime<App>, pass: fn(&mut Runtime<App>, i64)) {
+    for _ in 0..5 {
+        let cross = { runtime.elements().into_iter() }.find(|one| {
+            one.key.as_deref() == Some("close")
+                && !one.exiting
+                && one.path.starts_with("#0/notices/")
+        });
+        let Some(cross) = cross else { return };
+        runtime.click(&cross.path);
+        pass(runtime, 400);
+    }
+    panic!("the messages stay");
+}

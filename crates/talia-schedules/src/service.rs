@@ -16,7 +16,7 @@ use talia_contracts_rpc::{
 };
 use talia_kernel::{
     CommandIntake, Dispatcher, Env, EventSink, ManagedCeiling, Outbox, ProjectFolders, Reads,
-    ScratchFolders, SecretRefs, ServerLaunches, SettingsReader, WorktreeLaunches,
+    RelayHooks, ScratchFolders, SecretRefs, ServerLaunches, SettingsReader, WorktreeLaunches,
 };
 use talia_model::{ProjectId, ThreadId};
 use talia_prims::{DateTimeUtc, Random, Zone};
@@ -54,6 +54,8 @@ pub struct Ports {
     pub ceiling: Want<dyn ManagedCeiling>,
     /// Where a webhook's signing secret comes from when an agent saves one.
     pub secrets: Want<dyn SecretRefs>,
+    /// The lasting address of the webhooks, while the machine is linked.
+    pub relay: Want<dyn RelayHooks>,
     /// Webhook tokens and the frames of request values are drawn from it.
     pub random: Arc<dyn Random>,
 }
@@ -173,7 +175,7 @@ impl Schedules {
 
     /// Every task, newest first.
     pub async fn list(&self) -> Result<TaskList, TaskError> {
-        let tasks = self
+        let mut tasks = self
             .0
             .ports
             .store
@@ -185,10 +187,40 @@ impl Schedules {
             })
             .await
             .map_err(|_| TaskError::new("Could not list schedule tasks."))?;
+        self.put_urls(&mut tasks).await;
         Ok(TaskList {
             tasks,
             time_zone: self.0.zone.id().to_owned(),
         })
+    }
+
+    /// Puts the lasting address of each webhook in, which is read when it is
+    /// shown and never kept: it goes with the link.
+    async fn put_urls(&self, tasks: &mut [ScheduledTask]) {
+        if !tasks
+            .iter()
+            .any(|task| matches!(task.webhook, Some(Some(_))))
+        {
+            return;
+        }
+        let Some(relay) = self.0.ports.relay.get() else {
+            return;
+        };
+        let Some(base) = relay.address().await else {
+            return;
+        };
+        for webhook in tasks
+            .iter_mut()
+            .filter_map(|task| task.webhook.as_mut()?.as_mut())
+        {
+            let hook = webhook.path.as_str().strip_prefix(rows::HOOKS);
+            webhook.url = hook.and_then(|hook| format!("{base}{hook}").try_into().ok());
+        }
+    }
+
+    async fn with_url(&self, mut task: ScheduledTask) -> ScheduledTask {
+        self.put_urls(std::slice::from_mut(&mut task)).await;
+        task
     }
 
     pub(crate) async fn find(&self, task_id: &str) -> Result<Option<ScheduledTask>, TaskError> {
@@ -292,7 +324,7 @@ impl Schedules {
             .await
             .map_err(|error| error.told(Some(&id), "Could not save schedule task."))?;
         self.notify();
-        Ok(saved)
+        Ok(self.with_url(saved).await)
     }
 
     async fn require_destination(
@@ -392,7 +424,7 @@ impl Schedules {
         if let Some(existing) = self.find(task_id).await?
             && existing.enabled == enabled
         {
-            return Ok(existing);
+            return Ok(self.with_url(existing).await);
         }
         let now = self.now();
         let zone = self.0.zone.clone();
@@ -437,7 +469,7 @@ impl Schedules {
         if changed {
             self.notify();
         }
-        Ok(task)
+        Ok(self.with_url(task).await)
     }
 
     /// Removes a task; removing one that is not there is not an error.
@@ -576,9 +608,10 @@ impl Schedules {
             ));
         }
         self.notify();
-        self.find(task_id)
-            .await?
-            .ok_or_else(|| TaskError::not_found(task_id))
+        match self.find(task_id).await? {
+            Some(task) => Ok(self.with_url(task).await),
+            None => Err(TaskError::not_found(task_id)),
+        }
     }
 
     /// The requests a task's URL received, newest first.

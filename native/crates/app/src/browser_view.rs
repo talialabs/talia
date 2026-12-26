@@ -1,23 +1,27 @@
 //! What a browser tab of the panel holds: the address row, and under it the page as the server
-//! draws it, with what a browser shows around a page.
+//! draws it or as this computer's web engine runs it ([`browser_here_view`]), with what a browser
+//! shows around a page.
 
 use rune::{
     Align, Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, PointerButton, PointerEvent,
     ScrollSpec, SurfaceFit, Tx, WheelEvent, col, el, icon, row, text,
 };
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::browser::history::{self, Visit};
 use talia_native_client::browser::stream::{GONE, SET_UP_THE_HOST, UNAVAILABLE, host_setup};
 use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab, modifiers};
 use talia_native_client::places::actions::address;
+use talia_native_parts::button::{Button, Size, Variant};
 
-use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed};
+use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed, VIEW};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::left::Left as _;
 use crate::look::{Look, SMALL, TINY, TINY_MEDIUM, TITLE};
 use crate::rows::copy_button;
-use crate::{browser_extras, browser_extras_more, browser_float_view, icons, pane_view};
+use crate::{
+    browser_extras, browser_extras_more, browser_float_view, browser_here_view, icons, pane_view,
+};
 
 /// What Chrome's codes of a page that did not answer mean (`PREVIEW_ERROR_CODE_MESSAGES`).
 const ERRORS: [(&str, &str); 14] = [
@@ -62,11 +66,13 @@ pub fn view(look: &Look, main: &Main, tab: &str, can_save: bool) -> El {
     };
     let live = main.page.live.as_ref().filter(|live| live.tab == tab.id);
     col()
+        .key(VIEW)
         .grow(1.0)
         .min_h(0.0)
         .child(chrome(look, main, tab, live, can_save))
-        .children(strip(look, live, tab))
+        .children(strip(look, live, tab).filter(|_| !tab.here))
         .children(browser_extras_more::toolbar(look, main, tab))
+        .children(browser_here_view::find_bar(look, main, live))
         .child(page(look, main, tab, live, can_save))
 }
 
@@ -375,14 +381,18 @@ fn strip(look: &Look, live: Option<&Live>, tab: &Tab) -> Option<El> {
 /// The room for the page.
 pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bool) -> El {
     let blank = tab.url.is_empty();
-    let mut room = el()
-        .key(PAGE)
-        .role("document")
-        .label(if blank {
+    // A page of this computer's own is an element in the room.
+    let room = if tab.here && !blank {
+        el().key(browser_here_view::ROOM)
+    } else {
+        let label = if blank {
             "Browser".to_owned()
         } else {
             tab.label()
-        })
+        };
+        el().key(PAGE).role("document").label(label)
+    };
+    let mut room = room
         .w_full()
         .grow(1.0)
         .min_h(0.0)
@@ -410,12 +420,16 @@ pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can
     let mut file = browser_extras_more::not_shown(look, tab, can_save);
     let covered = file.is_some();
     if let Some(live) = live {
-        room = takes_input(room, live).child(
-            el().absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .pixels_fit(&live.picture, SurfaceFit::Fit),
-        );
+        room = if live.here {
+            room.children(browser_here_view::page(main, tab))
+        } else {
+            takes_input(room, live).child(
+                el().absolute(0.0, 0.0)
+                    .w_full()
+                    .h_full()
+                    .pixels_fit(&live.picture, SurfaceFit::Fit),
+            )
+        };
         let control = live.control.as_ref();
         let yours = control.is_some_and(|control| control.yours());
         let agent = control.is_some_and(|control| control.controller == Controller::Agent);
@@ -431,8 +445,10 @@ pub(crate) fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can
             look, main, &tab.id, yours, can_save,
         ));
     }
+    let here = live.filter(|live| live.here);
+    let own = here.and_then(|_| browser_here_view::notice(look, main, tab));
     room.children(file)
-        .children(notice(look, tab, live).filter(|_| !covered))
+        .children(own.or_else(|| notice(look, tab, live)).filter(|_| !covered))
 }
 
 fn pressed(button: PointerButton) -> Mouse {
@@ -551,7 +567,7 @@ fn key(app: &mut App, down: bool, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// Words over the page, when there is something to say.
-fn cover(look: &Look, children: Vec<El>) -> El {
+pub(crate) fn cover(look: &Look, children: Vec<El>) -> El {
     col()
         .key("browser-notice")
         .role("status")
@@ -565,19 +581,20 @@ fn cover(look: &Look, children: Vec<El>) -> El {
         .children(children)
 }
 
-fn line(look: &Look, words: impl Into<String>) -> El {
+pub(crate) fn line(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(SMALL).color(look.muted).wrap()
 }
 
-fn title(look: &Look, words: impl Into<String>) -> El {
+pub(crate) fn title(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(TITLE).color(look.text).wrap()
 }
 
-fn again(look: &Look, words: &'static str, press: impl Fn(&mut App) + 'static) -> El {
+pub(crate) fn again(look: &Look, words: &'static str, press: impl Fn(&mut App) + 'static) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key("browser-again")
 }
 
@@ -664,16 +681,17 @@ fn notice(look: &Look, tab: &Tab, live: Option<&Live>) -> Option<El> {
         children.extend(tries.map(|one| line(look, format!("• {one}"))));
         let url = tab.url.clone();
         let outside = Button::new("Open in system browser")
-            .variant(ButtonVariant::Neutral)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| open_outside(app, tx, &url))
-            .build(&look.kit)
             .key("browser-unreachable-outside");
         let retry = again(look, "Retry", sends(Input::Reload));
         children.push(row().gap(8.0).child(outside).child(retry));
         return Some(cover(look, children));
     }
     let live = live?;
-    if live.size.is_some() {
+    if live.here || live.size.is_some() {
         return None;
     }
     let words = if live.connected && live.stalled {
@@ -929,15 +947,17 @@ fn choices(look: &Look, main: &Main, live: &Live) -> Option<El> {
 fn dialog(look: &Look, main: &Main, live: &Live) -> Option<El> {
     let control = live.control.as_ref()?;
     let dialog = control.dialog.as_ref()?;
+    let answers = move |app: &mut App, accept: bool| {
+        if let Some(main) = app.main_mut() {
+            main.answer_browser_dialog(accept);
+        }
+    };
     let answer = |words: &'static str, variant, accept: bool| {
         Button::new(words)
             .variant(variant)
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.answer_browser_dialog(accept);
-                }
-            })
-            .build(&look.kit)
+            .size(Size::Xs)
+            .build(look.paint())
+            .on_press(move |app: &mut App| answers(app, accept))
             .key(format!("browser-dialog:{words}"))
     };
     let pane = main.pane();
@@ -950,15 +970,15 @@ fn dialog(look: &Look, main: &Main, live: &Live) -> Option<El> {
             .on_edit(move |app: &mut App| {
                 app.text_in(pane, |pane| Some(&mut pane.page.live.as_mut()?.answer))
             })
+            .on_submit(move |app: &mut App, _: &mut Tx| answers(app, true))
             .build(&look.kit)
             .key("browser-dialog-answer")
     });
     let buttons = if control.yours() {
-        let dismiss =
-            (dialog.kind != "alert").then(|| answer("Dismiss", ButtonVariant::Ghost, false));
+        let dismiss = (dialog.kind != "alert").then(|| answer("Dismiss", Variant::Ghost, false));
         let row = row().key("browser-dialog-buttons").gap(8.0).justify_end();
         row.children(dismiss)
-            .child(answer("Accept", ButtonVariant::Contrast, true))
+            .child(answer("Accept", Variant::Default, true))
     } else {
         let words = line(look, "Take control to respond.");
         row().key("browser-dialog-buttons").child(words)

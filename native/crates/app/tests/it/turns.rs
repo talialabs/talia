@@ -4,8 +4,13 @@ use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
+use talia_native::app::changes::Scope;
+use talia_native::app::pill::About;
+use talia_native::app::pill_notices::Over;
+use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
-use talia_native::{SIZE, host_with};
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind};
 use talia_native_client::{Action, Event, Refusal, Store};
@@ -97,7 +102,7 @@ fn a_plan_is_saved_to_the_workspace_once() {
     });
     settle(&mut runtime);
     let error = |runtime: &rune::Runtime<talia_native::app::App>| {
-        let save = main_of(runtime).turns.plan_save.as_ref();
+        let save = main_of(runtime).plan_save();
         save.and_then(|save| save.error.clone())
     };
     assert_eq!(
@@ -113,7 +118,7 @@ fn a_plan_is_saved_to_the_workspace_once() {
         main.heard(Event::Answered { number, answer });
     });
     settle(&mut runtime);
-    assert!(main_of(&runtime).turns.plan_save.is_none());
+    assert!(main_of(&runtime).plan_save().is_none());
     let said = main_of(&runtime)
         .rows
         .iter()
@@ -155,13 +160,14 @@ fn each_plan_is_offered_its_own_path() {
             let main = app.main_mut().expect("the main screen");
             main.open_plan_menu(&plan);
             main.ask_where_to_save_plan();
-            let save = main.turns.plan_save.as_mut().expect("the question");
+            let save = main.plan_save_mut().expect("the question");
             path = save.path.text.to_string();
             if let Some(typed) = typed {
                 save.path = rune::TextEdit::new(&typed);
                 main.save_plan();
+            } else {
+                main.close_plan_save();
             }
-            main.turns.plan_save = None;
         });
         path
     };
@@ -332,14 +338,28 @@ fn the_context_is_compacted_from_its_button_once_there_is_something_to_compact()
     runtime.click("compact");
     until(
         &mut runtime,
-        "the working line of a compaction",
+        "the line of a compaction under way",
         |runtime| {
             let mut shown = runtime.elements().into_iter();
             shown.any(|one| {
-                one.text
-                    .is_some_and(|words| words.starts_with("Compacting for"))
+                one.role == "separator" && one.label.as_deref() == Some("Compacting context")
             })
         },
+    );
+    // Its line is the only one that says so.
+    let shown = runtime.elements();
+    let works = |one: &&str| one.starts_with("Compacting for") || one.starts_with("Working for");
+    assert_eq!(
+        shown
+            .iter()
+            .filter_map(|one| one.text.as_deref())
+            .find(works),
+        None
+    );
+    assert!(
+        !shown
+            .iter()
+            .any(|one| one.text.as_deref() == Some("/compact"))
     );
     assert_eq!(
         unavailable(&runtime),
@@ -676,20 +696,230 @@ fn commands(runtime: &Runtime<App>) -> Vec<(String, serde_json::Value)> {
         .collect()
 }
 
+/// The pill says one notice at a time: the others stand in it once it is open.
+pub(crate) fn reached(runtime: &mut Runtime<App>, key: &str) {
+    crate::stands(runtime);
+    if runtime.find(key).is_none() {
+        runtime.click("pill-line");
+        crate::stands(runtime);
+    }
+    assert!(runtime.find(key).is_some(), "no {key}");
+}
+
+fn press_in_pill(runtime: &mut Runtime<App>, key: &str) {
+    reached(runtime, key);
+    runtime.click(key);
+    settle(runtime);
+}
+
+#[test]
+fn the_files_a_turn_changed_open_its_diff_from_the_pill() {
+    let mut runtime = scene("pill-changed");
+    press_in_pill(&mut runtime, "pill-files");
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.diff_scope(), Scope::Turn(None));
+    let is_diff = |main: &mut Main| main.surface() == Some(&Surface::Diff);
+    let mut panes = main.panes().into_iter();
+    assert!(panes.any(|pane| main.in_pane(pane, is_diff) == Some(true)));
+
+    // A turn that runs has no diff yet: not that of the one before it.
+    let mut runtime = scene("pill-work-open");
+    press_in_pill(&mut runtime, "pill-files");
+    assert_ne!(main_of(&runtime).diff_scope(), Scope::Turn(None));
+
+    // Nor where every diff opens at the latest turn since that was chosen.
+    let mut runtime = scene("pill-work-open");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.choose_scope(Scope::Turn(None));
+    main.open_diff();
+    assert_eq!(main.diff_scope(), Scope::Turn(None));
+    main.open_turn_diff();
+    assert_eq!(main.diff_scope(), Scope::Branch);
+    // The choice itself stands.
+    main.open_diff();
+    assert_eq!(main.diff_scope(), Scope::Turn(None));
+}
+
+/// Between two steps there is none to name, and the conversation does not say it again.
+#[test]
+fn between_two_steps_the_pill_alone_says_that_it_works() {
+    let runtime = scene("banners");
+    let main = main_of(&runtime);
+    let step = main.doing().and_then(|doing| doing.step).expect("a step");
+    assert_eq!(step.item, "");
+    let face = main.work_face(scenes::NOW + 60_000).expect("a turn");
+    assert_eq!(face.words, "Working");
+    let shown = runtime.elements();
+    let mut words = shown.iter().filter_map(|one| one.text.as_deref());
+    assert_eq!(words.find(|one| one.starts_with("Working for")), None);
+}
+
+/// The files a turn changed go some time after it, but not from under one who has the pill open,
+/// whatever stands in front in it.
+#[test]
+fn under_an_opened_notice_the_files_of_the_last_turn_stay() {
+    let mut runtime = ended_under_a_notice();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let about = About::Notice(Over::Branch);
+    let is_front = |main: &Main| main.pill_face(scenes::NOW).map(|face| face.about) == Some(about);
+    assert!(is_front(main));
+    let says = |main: &Main, after: i64| {
+        let face = main.work_face(scenes::NOW + after);
+        face.map(|face| face.about)
+    };
+    assert_eq!(says(main, 0), Some(About::Changed));
+    assert_eq!(says(main, 13_000), None);
+    main.turn_pill(about);
+    assert_eq!(says(main, 13_000), Some(About::Changed));
+    // Closed, they are there a little longer.
+    main.turn_pill(about);
+    assert_eq!(says(main, 11_500), Some(About::Changed));
+    assert_eq!(says(main, 13_000), None);
+}
+
+thread_local! {
+    static LATER: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
+/// A turn that has just ended, under a notice about its branch.
+fn ended_under_a_notice() -> Runtime<App> {
+    LATER.set(0);
+    let mut runtime = crate::scene_in("pill-changed", SIZE, || scenes::NOW + LATER.get());
+    let main = runtime.state.main_mut().expect("the main screen");
+    let shell = Arc::make_mut(&mut main.view.shell);
+    let row = shell.threads.iter_mut().find(|row| row.id == "t1");
+    let row = Arc::make_mut(row.expect("the thread's row"));
+    row.branch = Some("fix/fog-horn".into());
+    row.worktree = false;
+    main.draft.replace_text("And the door?");
+    pass(&mut runtime, 0);
+    runtime
+}
+
+fn pass(runtime: &mut Runtime<App>, millis: i64) {
+    LATER.set(LATER.get() + millis);
+    runtime.update(|_, _| ());
+    runtime.frame(FRAME);
+    settle(runtime);
+}
+
+fn tells_files(runtime: &Runtime<App>) -> bool {
+    let face = main_of(runtime).work_face(scenes::NOW + LATER.get());
+    face.is_some_and(|face| face.about == About::Changed)
+}
+
+/// Nothing else happens in the window, and still the pill goes when its time is over.
+#[test]
+fn the_files_of_the_last_turn_go_by_themselves() {
+    LATER.set(0);
+    let mut runtime = crate::scene_in("pill-changed", SIZE, || scenes::NOW + LATER.get());
+    let line = |runtime: &Runtime<App>| {
+        let mut shown = runtime.elements().into_iter();
+        shown.any(|one| !one.exiting && one.key.as_deref() == Some("pill-line"))
+    };
+    runtime.frame(FRAME);
+    assert!(line(&runtime));
+    LATER.set(13_000);
+    for _ in 0..4 {
+        runtime.frame(1.0);
+    }
+    assert!(!line(&runtime));
+}
+
+/// What a turn of long ago changed does not come back with a notice that is opened later.
+#[test]
+fn files_that_are_old_do_not_come_back_under_a_notice() {
+    let mut runtime = ended_under_a_notice();
+    assert!(tells_files(&runtime));
+    pass(&mut runtime, 13_000);
+    assert!(!tells_files(&runtime));
+    for _ in 0..2 {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.turn_pill(About::Notice(Over::Branch));
+        pass(&mut runtime, 100);
+        assert!(!tells_files(&runtime));
+    }
+}
+
+/// Where the opened notice goes by itself, what stood under it stays a little longer.
+#[test]
+fn files_under_a_notice_that_goes_stay_a_little_longer() {
+    let mut runtime = ended_under_a_notice();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.turn_pill(About::Notice(Over::Branch));
+    pass(&mut runtime, 60_000);
+    assert!(tells_files(&runtime));
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.dismiss_branch();
+    pass(&mut runtime, 0);
+    assert!(tells_files(&runtime));
+    pass(&mut runtime, 13_000);
+    assert!(!tells_files(&runtime));
+}
+
+/// Every notice is read out when it comes, also one that stands behind another in the closed pill,
+/// and not again when the pill opens.
+#[test]
+fn a_notice_behind_another_is_read_out_too() {
+    let mut runtime = scene("banners");
+    crate::stands(&mut runtime);
+    let read = |runtime: &Runtime<App>| -> Vec<(String, String)> {
+        { runtime.elements().into_iter() }
+            .filter(|one| !one.exiting && matches!(one.role, "alert" | "status"))
+            .filter(|one| one.key.as_deref().is_some_and(|key| key.ends_with("-told")))
+            .map(|one| (one.role.to_owned(), one.label.unwrap_or_default()))
+            .collect()
+    };
+    let closed = read(&runtime);
+    let count = main_of(&runtime).over_notices(scenes::NOW).len();
+    assert!(count > 1);
+    assert_eq!(closed.len(), count, "{closed:?}");
+    assert!(closed.iter().all(|(_, words)| !words.is_empty()));
+    assert!(runtime.find("branch-line").is_none());
+    assert!(runtime.find("branch-line-told").is_some());
+    reached(&mut runtime, "branch-line");
+    assert_eq!(read(&runtime), closed);
+}
+
+/// Over the field of a new thread the pill opens as far as there is room, and no further where
+/// there is hardly any.
+#[test]
+fn the_pill_of_a_new_thread_opens_within_its_pane() {
+    let height = |high: f32| {
+        let mut runtime = crate::scene_in("new-thread", (SIZE.0, high), || scenes::NOW);
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.connection = Connection::Blocked {
+            reason: "Nobody answers.\n".repeat(200),
+            way_out: WayOut::None,
+        };
+        main.show_at_once(view);
+        settle(&mut runtime);
+        reached(&mut runtime, "connection-whole");
+        let above = main_of(&runtime).navigate.size.1;
+        let shown = runtime.elements();
+        let more = { shown.iter() }.find(|one| one.key.as_deref() == Some("pill-more"));
+        (above, more.expect("the opened pill").rect[3])
+    };
+    let (above, high) = height(SIZE.1);
+    assert!((high - (above - 24.0)).abs() < 1.0, "{high} of {above}");
+    let (above, high) = height(200.0);
+    assert!(above < 96.0, "{above}");
+    assert!((high - 96.0).abs() < 1.0, "{high} of {above}");
+}
+
 #[test]
 fn the_lines_over_the_field_do_what_they_offer() {
     let mut runtime = scene("banners");
     let last = |runtime: &Runtime<App>| commands(runtime).pop().expect("a command");
 
-    runtime.click("force-stop");
-    settle(&mut runtime);
+    press_in_pill(&mut runtime, "force-stop");
     let (kind, payload) = last(&runtime);
     assert_eq!(kind, "orchestration.forceStopThread");
     assert_eq!(payload, json!({"threadId": "t1", "runId": "r1"}));
     // Not twice while it is on its way.
     let sent = commands(&runtime).len();
-    runtime.click("force-stop");
-    settle(&mut runtime);
+    press_in_pill(&mut runtime, "force-stop");
     assert_eq!(commands(&runtime).len(), sent);
 
     // Claude's goals are cleared, not resumed.
@@ -705,24 +935,17 @@ fn the_lines_over_the_field_do_what_they_offer() {
 
     // Something is not committed, so it asks before it switches.
     let sent = commands(&runtime).len();
-    runtime.click("restore-branch");
-    settle(&mut runtime);
+    press_in_pill(&mut runtime, "restore-branch");
     assert_eq!(commands(&runtime).len(), sent);
-    runtime.click("cancel-switch");
-    settle(&mut runtime);
-    runtime.click("restore-branch");
-    settle(&mut runtime);
-    // Not until a double click would be over.
-    runtime.frame(1.0);
-    runtime.click("confirm-switch");
-    settle(&mut runtime);
+    press_in_pill(&mut runtime, "cancel-switch");
+    press_in_pill(&mut runtime, "restore-branch");
+    press_in_pill(&mut runtime, "confirm-switch");
     let switched = actions(&runtime).last();
     assert!(
         matches!(switched, Some(Action::Switch { branch, .. }) if branch == "fix/fog-horn"),
         "{switched:?}"
     );
-    runtime.click("dismiss-branch");
-    settle(&mut runtime);
+    press_in_pill(&mut runtime, "dismiss-branch");
     assert!(runtime.find("branch-line").is_none());
 }
 
@@ -781,6 +1004,7 @@ fn a_refused_change_beside_a_line_is_said() {
 #[test]
 fn a_usage_limit_offers_to_resume_and_can_be_put_away() {
     let mut runtime = scene("limited");
+    crate::stands(&mut runtime);
     runtime.click("limit-resume");
     settle(&mut runtime);
     let (kind, payload) = commands(&runtime).pop().expect("a command");
@@ -788,6 +1012,7 @@ fn a_usage_limit_offers_to_resume_and_can_be_put_away() {
     let recovery =
         json!({"runId": "r1", "resetAt": "2026-12-21T14:05:00.000Z", "autoResume": true});
     assert_eq!(payload["limitRecovery"], recovery);
+    crate::stands(&mut runtime);
     runtime.click("dismiss-limit");
     settle(&mut runtime);
     assert!(runtime.find("limit-line").is_none());
@@ -828,6 +1053,7 @@ fn a_workspaces_limit_gives_the_words_for_the_admin() {
     let board = rune::clipboard::memory();
     runtime.use_clipboard(&board);
     runtime.update(|_, _| ());
+    crate::stands(&mut runtime);
     runtime.click("limit-admin");
     settle(&mut runtime);
     let words = board.text().expect("copied");
@@ -873,10 +1099,15 @@ fn the_server_takes_resuming_at_a_usage_limits_reset() {
     until(&mut runtime, "the notice of the limit", |runtime| {
         title(runtime).as_deref() == Some("Usage limit reached")
     });
+    // It hears the pointer once it has stood there for a moment.
+    runtime.frame(FRAME);
+    runtime.frame(1.0);
     runtime.click("limit-resume");
     until(&mut runtime, "the time it resumes", |runtime| {
         title(runtime).is_some_and(|title| title.starts_with("Resumes "))
     });
+    runtime.frame(FRAME);
+    runtime.frame(1.0);
     runtime.click("limit-resume");
     until(&mut runtime, "the notice as it was", |runtime| {
         title(runtime).as_deref() == Some("Usage limit reached")
@@ -971,7 +1202,7 @@ fn a_branch_of_another_folder_is_neither_said_nor_recorded() {
     );
 
     let mut runtime = scene("banners");
-    assert!(runtime.find("branch-line").is_some());
+    reached(&mut runtime, "branch-line");
     // What was followed last is still the checkout of the thread that was open before.
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");

@@ -7,8 +7,10 @@ use talia_native_client::Store;
 
 mod about;
 mod access;
+mod access_copies;
 mod access_extras;
 mod acp_registry;
+mod action_copies;
 mod action_terminals;
 mod actions;
 mod activity;
@@ -34,6 +36,7 @@ mod browser;
 mod browser_draw;
 mod browser_extras;
 mod browser_float;
+mod browser_here;
 mod browser_pick;
 mod browser_record;
 mod browser_settings;
@@ -48,6 +51,11 @@ mod comment_help;
 mod commits;
 mod companions;
 mod composer_menus;
+mod connect;
+mod connect_devices;
+mod connect_requests;
+mod connect_setup;
+mod connect_switch;
 mod conversation;
 mod covered;
 mod day;
@@ -62,6 +70,7 @@ mod dictation_two_servers;
 mod diff_comments;
 mod double_press;
 mod drag;
+mod drag_motion;
 mod drawn_page;
 mod environments_page;
 mod escape;
@@ -104,15 +113,17 @@ mod keys;
 mod layout_page;
 mod lined_pictures;
 mod link;
+mod link_several;
 mod linked;
 mod links;
 mod list_keys;
 mod list_motion;
-mod live_html;
 mod live_words;
+mod load_ahead;
 mod local_env;
 mod logo;
 mod machines;
+mod machines_map;
 mod made_up_people;
 mod many;
 mod math;
@@ -142,7 +153,9 @@ mod one_list;
 mod open_remote;
 mod opened_fields;
 mod outside;
+mod own_place;
 mod page_files;
+mod page_jump;
 mod page_panel;
 mod pages;
 mod palette;
@@ -154,10 +167,12 @@ mod pasted;
 mod pasted_files;
 mod pdf;
 mod places;
+mod players;
 mod preferences;
 mod pressure;
 mod proactive;
 mod project_account;
+mod project_copies;
 mod project_setup;
 mod prose;
 mod provider_models;
@@ -205,6 +220,8 @@ mod recall;
 mod recent_searches;
 mod refused;
 mod releases;
+mod report_box;
+mod report_box_kept;
 mod requests;
 mod restored;
 mod restoring;
@@ -235,6 +252,7 @@ mod ssh;
 mod starts;
 mod still;
 mod subagent;
+mod sweep;
 mod sync_line;
 mod tab_out;
 mod tab_strip;
@@ -251,12 +269,14 @@ mod thread_pulls;
 mod threads;
 mod through_press;
 mod tidy;
+mod title_light;
 mod tool_calls;
 mod tools;
 mod trackers;
 mod turn_fold;
 mod turns;
 mod two_servers;
+mod under_pointer;
 mod updater;
 #[cfg(target_os = "linux")]
 mod updater_folder;
@@ -277,6 +297,7 @@ mod walk;
 mod ways;
 mod ways_on;
 mod window;
+mod window_closed;
 mod window_frame;
 mod workflows;
 mod writing;
@@ -300,6 +321,50 @@ fn scene(name: &str) -> Runtime<App> {
 /// A scene whose clock the test moves.
 fn scene_timed(name: &str, clock: fn() -> i64) -> Runtime<App> {
     scene_in(name, SIZE, clock)
+}
+
+thread_local! {
+    /// How long after the scene's noon it is, in milliseconds.
+    static LATER: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
+/// The clock of a scene in which the time goes on with [`double_press::wait`] and [`later`].
+fn goes_on() -> i64 {
+    scenes::NOW + LATER.get() as i64
+}
+
+fn later(seconds: f64) {
+    LATER.set(LATER.get() + seconds * 1_000.0);
+}
+
+/// The thread is a subagent's: its tab has no message field and no pill, and what it asks stands
+/// on cards in the conversation.
+fn runs_under(runtime: &mut Runtime<App>, thread: &str, above: &str) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    let shell = std::sync::Arc::make_mut(&mut view.shell);
+    let row = { shell.threads.iter_mut() }.find(|row| row.id == thread);
+    let row = std::sync::Arc::make_mut(row.expect("its line"));
+    row.runs_under = Some(above.to_owned());
+    main.show_at_once(view);
+    settle(runtime);
+}
+
+/// The open thread is one, so that what it asks can be scrolled under something.
+fn asks_on_cards(runtime: &mut Runtime<App>) {
+    let main = runtime.state.main().expect("the main screen");
+    let open = main.thread_id().expect("a thread").to_owned();
+    let mut rows = main.view.shell.threads.iter();
+    let above = rows.find(|row| row.id != open).expect("another thread");
+    let above = above.id.clone();
+    runs_under(runtime, &open, &above);
+}
+
+/// What asks over the message field has stood there for a moment, and hears the pointer
+/// (`pill_view::once_still`).
+fn stands(runtime: &mut Runtime<App>) {
+    runtime.frame(1.0);
+    settle(runtime);
 }
 
 /// A folder of its own for each scene: what one keeps (a theme, a width) no other finds. It is
@@ -343,19 +408,39 @@ fn scene_with(
 
 /// A row that comes waits for its turn to be seen, and Rune sleeps until then.
 fn comes(runtime: &Runtime<App>) -> bool {
+    // The place of a row on the pointer is empty until it is let go.
+    if runtime.state.is_dragging_row() {
+        return false;
+    }
     let rows = runtime.elements();
-    // Not the short list's: there the place of a row on the pointer is empty until it is let go.
-    let mut rows =
-        { rows.iter() }.filter(|one| one.role == "listitem" && !one.path.contains("/short-list/"));
+    let mut rows = { rows.iter() }.filter(|one| one.role == "listitem");
     rows.any(|one| one.opacity == 0.0 && !one.exiting)
+}
+
+/// What is off is dimmed, and not a second time by what is around or in it: 0.5 of 0.5 is hard to
+/// read.
+fn dimmed_once(runtime: &Runtime<App>, key: &str) {
+    let all = runtime.elements();
+    let one = { all.iter() }.find(|one| one.key.as_deref() == Some(key));
+    let path = &one.expect("the control").path;
+    let inside = all.iter().filter(|one| one.path.starts_with(path));
+    let faintest = { inside.map(|one| one.opacity * one.layer_opacity) }.fold(1.0, f32::min);
+    assert!((0.45..0.7).contains(&faintest), "{key}: {faintest}");
 }
 
 /// Draws until nothing moves any more.
 fn settle(runtime: &mut Runtime<App>) {
     // The first frame after a change always draws.
     runtime.update(|_, _| ());
+    let mut rests = 0;
     for _ in 0..600 {
+        // Twice: what a frame sets going while it is laid out, as the rows of a list, wakes the window
+        // for the next one, and this one does not tell. Not in a row: a sign that turns in steps
+        // rests between them.
         if !runtime.frame(FRAME) && !comes(runtime) {
+            rests += 1;
+        }
+        if rests == 2 {
             still::watch(runtime);
             return;
         }

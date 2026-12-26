@@ -1,8 +1,8 @@
 //! What is drawn of the page Diagnostics: processes, traces, the resource monitor and where
 //! telemetry is sent, in the web app's order.
 
-use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
+use rune_kit::TextInput;
 use talia_native_client::time::Millis;
 use talia_native_client::upkeep::diagnostics::{self as figures, Process as Live};
 use talia_native_client::upkeep::export::{self, Signal, Tone};
@@ -10,6 +10,7 @@ use talia_native_client::upkeep::telemetry::{
     self, Aggregate, Bucket, Identity, Process, Snapshot, Source,
 };
 use talia_native_client::usage;
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use super::note;
 use crate::app::upkeep::diagnostics::From;
@@ -88,15 +89,15 @@ fn button(
     on_press: impl Fn(&mut Main) + 'static,
 ) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Regular)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(disabled)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 on_press(main);
             }
         })
-        .build(&look.kit)
         .key(key)
 }
 
@@ -109,22 +110,14 @@ fn sign(
     disabled: bool,
     on_press: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> El {
-    let square = el()
-        .key(key)
-        .size(20.0, 20.0)
-        .radius(5.0)
-        .center()
-        .role("button")
-        .focusable(!disabled)
+    IconButton::new(of, name.clone())
+        .size(Square::Micro)
+        .icon_size(12.0)
         .disabled(disabled)
-        .label(name.clone())
         .help(name)
-        .child(icon(of, 12.0).color(if disabled { look.faint } else { look.muted }));
-    if disabled {
-        square
-    } else {
-        square.hover_fill(look.hover).on_press(on_press)
-    }
+        .build(look.paint())
+        .key(key)
+        .on_press(on_press)
 }
 
 fn words(look: &Look, words: impl Into<String>) -> El {
@@ -338,26 +331,26 @@ fn name_cell(
 /// `INT` and `KILL` of a process.
 fn signals(look: &Look, main: &Main, identity: Identity, name: &str, from: From) -> El {
     let disabled = !main.may_signal(identity);
-    let one = |signal: &'static str, short: &'static str, variant: ButtonVariant| {
+    let one = |signal: &'static str, short: &'static str, variant: Variant| {
         let name = name.to_owned();
         Button::new(short)
             .variant(variant)
-            .control_size(ControlSize::Regular)
+            .size(Size::Xs)
             .disabled(disabled)
+            .help(format!("Send {signal}"))
+            .build(look.paint())
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.ask_signal(identity, signal, name.clone(), from);
                 }
             })
-            .build(&look.kit)
             .key(format!("{signal}-{}", identity.pid))
             .label(format!("Send {signal} to PID {}", identity.pid))
-            .help(format!("Send {signal}"))
     };
     row()
         .gap(4.0)
-        .child(one("SIGINT", "INT", ButtonVariant::Neutral))
-        .child(one("SIGKILL", "KILL", ButtonVariant::Danger))
+        .child(one("SIGINT", "INT", Variant::Secondary))
+        .child(one("SIGKILL", "KILL", Variant::DestructiveOutline))
 }
 
 fn processes(look: &Look, main: &Main, now: Millis) -> El {
@@ -1936,24 +1929,26 @@ fn question(look: &Look, main: &Main) -> El {
         "The process is asked to stop, as by Ctrl+C. It may take a moment or refuse."
     };
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.send_no_signal();
             }
         })
-        .build(&look.kit)
         .key("signal-cancel")
         .press_on_return()
         .autofocus();
     let go = Button::new(format!("Send {}", asking.signal))
-        .variant(ButtonVariant::Danger)
+        .variant(Variant::DestructiveOutline)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.confirm_signal(tx.clock(), tx.double_click_interval());
             }
         })
-        .build(&look.kit)
         .key("signal-confirm")
         .press_on_return();
     super::asked(

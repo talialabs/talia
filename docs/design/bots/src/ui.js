@@ -1,0 +1,35 @@
+// ---- drawing
+const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const I=(n,s=16,c='',st='')=>`<svg class="i ${c}" width="${s}" height="${s}" viewBox="0 0 16 16"${st?` style="${st}"`:''} aria-hidden="true">${DATA.icons[n]}</svg>`;
+const mark=(p,mode,s=16)=>`<span class="mark${s===14?' s14':''}" style="--m:${projColor(P[p][0],mode)}">${P[p][1]}</span>`;
+const markT=()=>`<span class="mk" style="--c:#ff2e88;--f-idle:var(--title)">${face({id:'talia',letter:'t'},{px:26,state:'mark'})}</span>`;
+const logo=mode=>{const k=mode==='dark'?'#f6f6fb':'#0d0d14';return`<svg viewBox="-17.5 -6 153.1 74" role="img" aria-label="talia"><path fill="${k}" fill-rule="evenodd" d="${DATA.name[0]}"/><path fill="#ff2e88" d="${DATA.name[1]}"/><path fill="#ff2e88" d="${DATA.name[2]}"/></svg>`};
+const hue=(g,id)=>`--c:var(--${g}-${id});--z:var(--${g}-${id}-z);--e:var(--${g}-${id}-e)`;
+const F=(b,g,px,state,o={})=>`<span class="on-${g} fc" style="${hue(g,b.id)};display:contents">${face(b,{px,state,...o})}</span>`;
+const claude='<svg width="12" height="12" viewBox="0 0 16 16" style="opacity:.6;flex:none" aria-hidden="true"><path stroke="#d97757" stroke-width="1.100" stroke-linecap="round" d="M8 1.300v13.400M4.600 2.200l6.800 11.600M11.400 2.200L4.600 13.800M2 4.800l12 6.400M14 4.800L2 11.200M1.300 8h13.400"/></svg>';
+
+const status=(st)=>{const[i,w,c]=STAT[st];return`<span class="stat" style="color:var(--${c})">${I(i,14,st==='working'?'pulse':'')}${w}</span>`};
+function trow(t,s,i){const on=s.view.kind==='thread'&&s.view.id===t.id;
+  return`<button class="trow${on?' open':''}" data-do="thread:${t.id}" data-ctx="thread:${t.id}" data-key="t-${t.id}"><div class="a">${mark(t.p,s.mode)}<span class="grow cut">${P[t.p][0]}</span>${s.hintsT?`<kbd class="kk">${s.threadKey}${i+1}</kbd>`:t.st&&!on?status(t.st):`<span class="age">${t.age}</span>`}</div><div class="b cut${(t.read||t.st==='approval'||t.st==='working')&&!on?' read':''}">${esc(t.title)}</div><div class="c">${I('SERVER',14)}<span class="grow cut">This machine</span>${claude}</div></button>`}
+function srow(t,s,ask){const on=s.view.kind==='thread'&&s.view.id===t.id,c={approval:'waiting',failed:'failed',done:'title'}[t.st];
+  return`<button class="srow${on?' open':''}${ask?' ask':''}" data-do="thread:${t.id}" data-ctx="thread:${t.id}" data-key="t-${t.id}"><span class="dot">${c?`<i style="background:var(--${c})"></i>`:t.st==='working'?'<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke-width="1.25" stroke="var(--title)"><circle cx="5" cy="5" r="4.300" opacity=".25"/><path d="M5 .7A4.300 4.300 0 0 1 9.300 5" opacity=".8"/></svg>':''}</span><span class="grow"><span class="t"><span class="grow cut">${esc(t.title)}</span><span class="n">${t.age}</span></span><span class="u">${mark(t.p,s.mode,14)}${ask?STAT[t.st][3]:P[t.p][0]}</span></span></button>`}
+
+// the row of faces: it never reorders, never scrolls, never grows by itself
+function stateOf(s,id){return s.st[id]||'idle'}
+function badge(s,id){const n=s.need[id];if(!n||stateOf(s,id)==='offline')return'';return stateOf(s,id)==='muted'?'':`<span class="badge${n>1?' n':''}" data-key="bd">${n>1?n:''}</span>`}
+function botWords(s,b){const st=stateOf(s,b.id);return st==='muted'?'Muted until '+(s.till[b.id]||'15:36'):st==='offline'?'Does not answer since 13:52':st==='new'?'Not let in yet':s.need[b.id]?(NEEDS[b.id]||'Needs you'):s.first&&s.first[b.id]?'Reads for the first time':b.now}
+function botCell(s,b,i,px=24){const st=stateOf(s,b.id),f=s.need[b.id]&&st!=='muted'&&st!=='offline'?'needs':st,on=s.view.kind==='bot'&&s.view.id===b.id;
+  return`<button class="bot${on?' open':''}${s.focusBot===b.id?' kf':''}" data-do="bot:${b.id}" data-b="${b.id}" data-bot="${b.id}" data-key="b-${b.id}" tabindex="${(s.view.kind==='bot'&&s.bots.includes(s.view.id)?s.view.id===b.id:i===0)?0:-1}" aria-label="${b.name}, ${esc(botWords(s,b))}">${F(b,'w',px,f)}${s.hints?`<kbd class="hint">${i+1}</kbd>`:badge(s,b.id)}</button>`}
+const perRow=s=>s.size==='small'?5:7;
+function botRow(s){const l=s.bots.map(bot);if(!l.length)return'';
+  if(l.length===1&&!s.collapsed){const b=l[0];return`<div class="bots one" role="toolbar" aria-label="Bots">${botCell(s,b,0).replace('class="bot','class="bot wide').replace('</button>',`<span class="nm">${b.name}</span><span class="say grow cut">${esc(botWords(s,b))}</span></button>`)}</div>`}
+  return`<div class="bots" role="toolbar" aria-label="Bots">${l.map((b,i)=>botCell(s,b,i)).join('')}${l.length%perRow(s)?`<button class="bot add" data-do="add" data-key="add" tabindex="-1" aria-label="Add a bot">${I('PLUS',16)}</button>`:''}</div>`}
+
+function sidebar(s){const head=`<span class="lights"><i></i><i></i><i></i></span><button class="tool" data-do="collapse" aria-label="Hide sidebar">${I('SIDEBAR')}</button>`,ways=`<button class="tool${s.back.length?'':' off'}" data-do="back" aria-label="Back">${I('BACK')}</button><button class="tool${s.fwd.length?'':' off'}" data-do="forward" aria-label="Forward">${I('FORWARD')}</button>`;
+  const foot=`<div class="foot"><div class="mach">${I('SERVER',16,'muted')}<span class="grow">This machine</span>${I('CHEVRON_UP',14,'muted')}</div><div class="icons"><button class="tool" data-do="settings" aria-label="Settings">${I('SETTINGS')}</button><span class="tool">${I('PULL_REQUEST')}</span><span class="tool">${I('CIRCLE_DOT')}</span><span class="tool">${I('CHART')}</span></div></div>`;
+  if(s.collapsed)return`<div class="rail">${'<span class="lights"><i></i><i></i><i></i></span>'}<button class="tool" data-do="collapse" aria-label="Show sidebar">${I('SIDEBAR')}</button><span class="tool">${I('SERVER')}</span><div class="bots col">${s.bots.map(bot).map((b,i)=>botCell(s,b,i)).join('')}</div></div>`;
+  if(s.list==='short')return`<div class="side"><div class="bar short">${head}${ways}<span class="grow"></span><span class="tool">${I('SEARCH')}</span><span class="tool">${I('FOLDER')}</span><span class="tool">${I('SQUARE_PEN')}</span></div>${botRow(s)}<div class="list" style="padding-bottom:8px">
+    <div class="shead"><span>Needs you</span><span>3</span></div>${THREADS.filter(t=>t.st).map(t=>srow(t,s,1)).join('')}<div class="shead"><span>Idle</span><span>2</span></div>${THREADS.filter(t=>!t.st).map(t=>srow(t,s)).join('')}<div class="shead"><span>Working</span><span>1</span></div>${srow(WORKING,s)}</div>${foot}</div>`;
+  return`<div class="side"><div class="bar">${head}<span class="brand">${logo(s.mode)}${markT()}</span>${ways}</div><div class="find"><div class="search">${I('SEARCH',14)}Search</div><span class="tool">${I('FOLDER')}</span><span class="tool">${I('SQUARE_PEN')}</span></div>${botRow(s)}<div class="list">${THREADS.map((t,i)=>trow(t,s,i)).join('')}</div>
+   <div style="padding:0 8px 4px"><button class="shelf"><span class="grow">Working</span>1 ${I('CHEVRON',12)}</button><button class="shelf"><span class="grow">Settled</span>2 ${I('CHEVRON',12)}</button></div>${foot}</div>`}

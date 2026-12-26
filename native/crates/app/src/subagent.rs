@@ -4,17 +4,17 @@
 use rune::{El, Tx, col, el, icon, row, text};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::handoff;
-use talia_native_client::shell::Asking;
-use talia_native_client::thread::Item;
+use talia_native_client::shell::{Asking, ThreadRow};
 use talia_native_client::thread::agent::{Agent, Outcome, Remote, Report, State, elapsed};
 use talia_native_client::thread::agent_model;
+use talia_native_client::thread::{Item, ThreadView};
 use talia_native_client::time::{Millis, clock};
 use talia_native_client::workflows::tool::Member;
 
 use crate::agent_sign::{self, Account, Kept};
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, WORK};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, WORK};
 use crate::rows::{self, Shown};
 
 /// What a subagent's row says that is not in the row itself.
@@ -255,6 +255,12 @@ fn drawn(
             None => line,
         });
     };
+    // Its tab stands beside the conversation already.
+    let line = if shown.beside.is_none() && shown.links.subagent_is_shown(&thread) {
+        line.a11y_selected(true)
+    } else {
+        line
+    };
     let other = thread.clone();
     // The list gives a row its room below, which must not squeeze the line's fixed height.
     col().child(
@@ -350,7 +356,7 @@ pub fn more(look: &Look, key: &str, count: usize, open: bool) -> El {
 
 /// Over the message field of a thread whose subagent waits for the user: what it asks for, and the
 /// way to where it is answered.
-pub fn asks(look: &Look, asking: &Asking) -> El {
+pub fn asks(look: &Look, main: &Main, asking: &Asking) -> El {
     let words = if asking.approval {
         "Pending Approval"
     } else {
@@ -374,7 +380,7 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
                 main.open_subagent(&thread);
             }
         });
-    col().items_center().px(COLUMN_PAD).pb(6.0).child(
+    col().items_center().px(main.lane_pad()).pb(6.0).child(
         row()
             .key("subagent-asks")
             .role("status")
@@ -400,8 +406,27 @@ pub fn asks(look: &Look, asking: &Asking) -> El {
 }
 
 /// In place of the message field of a subagent that its provider's program runs: it takes no
-/// messages (`ProviderSubagentBar`). `sign`: with its account's tab.
-pub(crate) fn bar(look: &Look, model: &str, sign: El, parent: Option<&str>) -> El {
+/// messages (`ProviderSubagentBar`). It says how `thread` does, once that is loaded.
+pub(crate) fn bar(
+    look: &Look,
+    main: &Main,
+    row_of: &ThreadRow,
+    thread: Option<&ThreadView>,
+    now: Millis,
+    parent: Option<&str>,
+) -> El {
+    let selection = &row_of.selection;
+    let listed = main.catalog().model(selection);
+    let model = listed.map_or(row_of.model.as_str(), |model| model.short.as_str());
+    let sign = agent_sign::in_line(look, main, &row_of.provider, 16.0, look.window);
+    let effort = { main.catalog().provider(&selection.instance_id) }.and_then(|provider| {
+        let slug = agent_model::resolve(provider, &selection.model)
+            .map_or(selection.model.as_str(), |model| model.slug.as_str());
+        agent_model::effort(provider, selection, slug)
+    });
+    let status = { thread }
+        .and_then(|thread| thread.alone.as_ref())
+        .map_or_else(|| "Starting".to_owned(), |alone| alone.words(now));
     let open = parent.map(str::to_owned).map(|parent| {
         row()
             .key("open-parent")
@@ -421,7 +446,7 @@ pub(crate) fn bar(look: &Look, model: &str, sign: El, parent: Option<&str>) -> E
             })
     });
     let foot = col().key("subagent-foot").items_center();
-    foot.px(COLUMN_PAD).pb(12.0).child(
+    foot.px(main.lane_pad()).pb(12.0).child(
         row()
             .key("subagent-bar")
             .role("group")
@@ -439,6 +464,15 @@ pub(crate) fn bar(look: &Look, model: &str, sign: El, parent: Option<&str>) -> E
                 text(model)
                     .font(SMALL_MEDIUM)
                     .color(look.text)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+            .children(effort.map(|effort| text(effort).font(SMALL).color(look.muted)))
+            .child(
+                text(status)
+                    .font(SMALL)
+                    .color(look.muted)
+                    .font_features([(*b"tnum", 1)])
                     .grow(1.0)
                     .min_w(0.0)
                     .truncate(),

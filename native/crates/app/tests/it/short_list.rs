@@ -402,8 +402,7 @@ fn the_palette_changes_the_list() {
     }
 }
 
-/// Opening a thread opens the shelf of the cards that it lies in. The short list shows its row
-/// alone, and what is opened and closed there changes nothing of the cards.
+/// A closed section shows the open thread's row alone, and what is opened and closed there changes nothing of the cards.
 #[test]
 fn a_closed_section_shows_the_open_thread_and_stays_closed() {
     let mut runtime = scene("several");
@@ -473,6 +472,38 @@ fn a_row_that_a_server_just_moved_takes_no_button_for_half_a_second() {
             assert!(!entries(&runtime).is_empty(), "the times to snooze to");
         }
     }
+}
+
+#[test]
+fn a_row_that_a_server_just_moved_is_not_pulled_over_others_either() {
+    let (mut runtime, _folder) = listed("short-list");
+    runtime.state.shift_guard = true;
+    let before = rect(&runtime, "t6");
+    change(&mut runtime, |threads| threads.retain(|row| row.id != "t3"));
+    assert!(rect(&runtime, "t6")[1] < before[1], "it has moved");
+    let pull = |runtime: &mut Runtime<App>| {
+        let [x, y, w, h] = rect(runtime, "t6");
+        let middle = [x + w / 2.0, y + h / 2.0];
+        runtime.pointer_move(middle[0], middle[1]);
+        wait_out_a_double_click(runtime);
+        let elements = runtime.elements().into_iter();
+        let mut buttons = elements.filter(|one| one.path.contains("t6/card"));
+        let button = buttons.find(|one| one.path.ends_with("/row-settle"));
+        let [x, y, w, h] = button.expect("its button").rect;
+        runtime.pointer_down(x + w / 2.0, y + h / 2.0);
+        // Within the row: it alone is marked.
+        runtime.pointer_move(x - 20.0, y + h / 2.0);
+        settle(runtime);
+        let marked = { runtime.elements().into_iter() }.any(|one| one.path.ends_with("/verb"));
+        runtime.pointer_up(x - 20.0, y + h / 2.0);
+        settle(runtime);
+        marked
+    };
+    assert!(!pull(&mut runtime));
+    assert!(commands(&runtime).is_empty());
+    wait_out_the_guard(&mut runtime);
+    assert!(pull(&mut runtime));
+    assert_eq!(commands(&runtime), [command("thread.settle", "t6")]);
 }
 
 #[test]

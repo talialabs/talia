@@ -11,11 +11,11 @@ pub(crate) use pictures::drawn;
 use rune::{Pixels, TextEdit};
 use serde_json::Value;
 use talia_native_client::everywhere::Change;
-use talia_native_client::places::projects;
 use talia_native_client::project_setup::{self as rules, Defaults, Entry};
 use talia_native_client::{Call, settings, starts, wire};
 
 use super::Main;
+use super::action_copies::{self, There};
 use crate::app::notices::Notice;
 use crate::app::settings::Page;
 
@@ -32,12 +32,11 @@ pub struct State {
     files: Option<files::Files>,
     places: folders::Places,
     adding: Option<folders::Adding>,
-    /// An icon was sent and not answered.
-    giving: bool,
-    /// A pin or an archive was sent and not answered.
-    organizing: bool,
+    pub(super) copies: super::project_copies::State,
     /// The scripts of the page's `t3.json` are listed, to import one.
     importing: bool,
+    /// The other machines that had the project when that list was opened.
+    told: Vec<There>,
 }
 
 pub struct Open {
@@ -45,6 +44,8 @@ pub struct Open {
     pub name: TextEdit,
     /// The name the server has, or was last sent.
     saved: String,
+    /// The last written name that was not taken here.
+    refused: Option<String>,
 }
 
 impl Main {
@@ -65,6 +66,7 @@ impl Main {
             project: id.to_owned(),
             name: TextEdit::new(&title),
             saved: title,
+            refused: None,
         });
         self.close_choice();
         self.look_up_project_account(id);
@@ -86,6 +88,7 @@ impl Main {
         self.project_setup.files = None;
         self.project_setup.adding = None;
         self.project_setup.importing = false;
+        self.leave_same_question();
         if self.action_form.as_ref().is_some_and(|form| form.on_page) {
             self.action_form = None;
         }
@@ -116,42 +119,23 @@ impl Main {
         self.project_setup.importing
     }
 
+    /// The other machines that an import could go to when that list was opened.
+    pub(crate) fn told_of_import(&self) -> &[There] {
+        &self.project_setup.told
+    }
+
+    /// Of those, only the ones an import still reaches.
+    pub(super) fn keep_told_of_import(&mut self, reach: &[There]) {
+        let told = &mut self.project_setup.told;
+        told.retain(|told| reach.iter().any(|one| one.is(told)));
+    }
+
     /// Opens or closes the list of the scripts the page's `t3.json` has.
     pub fn toggle_import_scripts(&mut self) {
         self.project_setup.importing = !self.project_setup.importing;
         if self.project_setup.importing {
+            self.project_setup.told = self.actions_reach(true, true);
             self.read_offered(true);
-        }
-    }
-
-    #[must_use]
-    pub fn organizing_project(&self) -> bool {
-        self.project_setup.organizing
-    }
-
-    /// Pins the project or puts it away, or takes that back; `what` is `pinned` or `archived`.
-    pub fn organize_project(&mut self, project: &str, what: &'static str, on: bool) {
-        self.project_setup.organizing = true;
-        let call = projects::organize(&self.new_id("command"), project, what, on);
-        self.call(call, move |main, answer| {
-            main.project_setup.organizing = false;
-            if let Err(refusal) = answer {
-                let title = match (what, on) {
-                    ("pinned", true) => "Failed to pin project",
-                    ("pinned", false) => "Failed to unpin project",
-                    (_, true) => "Failed to archive project",
-                    (_, false) => "Failed to unarchive project",
-                };
-                main.notify(Notice::error(title).text(refusal.text));
-            }
-        });
-    }
-
-    /// Adding an archived project's folder again brings the project back.
-    pub(super) fn bring_project_back(&mut self, project: &str) {
-        let mut projects = self.view.shell.projects.iter();
-        if projects.any(|one| one.id == project && one.archived) {
-            self.organize_project(project, "archived", false);
         }
     }
 
@@ -170,24 +154,13 @@ impl Main {
             return;
         }
         open.saved.clone_from(&title);
+        open.refused = None;
         let project = open.project.clone();
         self.rename_project_to(&project, &title);
     }
 
-    fn rename_project_to(&mut self, project: &str, title: &str) {
-        let command = self.new_id("command");
-        let call = projects::rename(&command, project, title);
-        let (project, title) = (project.to_owned(), title.to_owned());
-        self.call(call, move |main, answer| {
-            if let Err(refusal) = answer {
-                main.rename_refused(&project, &title);
-                main.notify(Notice::error("Failed to rename project").text(refusal.text));
-            }
-        });
-    }
-
     /// The name was not taken: the same one can be sent again.
-    fn rename_refused(&mut self, project: &str, title: &str) {
+    pub(super) fn rename_refused(&mut self, project: &str, title: &str) {
         let mut projects = self.view.shell.projects.iter();
         let has = projects.find(|one| one.id == project);
         let has = has.map(|one| one.title.clone());
@@ -197,7 +170,33 @@ impl Main {
             && let Some(has) = has
         {
             open.saved = has;
+            open.refused = Some(title.to_owned());
         }
+    }
+
+    /// The written name that is in the field and that the server does not have.
+    #[must_use]
+    pub fn unsaved_title(&self) -> Option<&str> {
+        let (open, project) = self.project_page()?;
+        let refused = open.refused.as_deref()?;
+        let stands = open.name.text.trim() == refused && project.title != refused;
+        stands.then_some(refused)
+    }
+
+    /// The name in the field goes to every machine that has the project, also where it is the one
+    /// that is saved here.
+    pub fn use_title_everywhere(&mut self) {
+        let Some(open) = &mut self.project_setup.open else {
+            return;
+        };
+        let title = open.name.text.trim().to_owned();
+        if title != open.saved {
+            self.save_project_title();
+            return;
+        }
+        open.refused = None;
+        let project = open.project.clone();
+        self.rename_project_to(&project, &title);
     }
 
     /// The folder without a project gets its own name back.
@@ -231,15 +230,18 @@ impl Main {
     /// Sets `key` for the project, or, with no value, lets it follow the server again: on every
     /// server that has the project.
     pub fn set_project(&mut self, project: &str, key: &str, value: Option<Value>) {
-        self.share(
-            match &value {
-                Some(value) => Change::value(key, value.clone()),
-                None => Change::Inherit {
-                    key: key.to_owned(),
+        // The commands of all projects are others on every machine: nobody is given them unseen.
+        if key != action_copies::KEY {
+            self.share(
+                match &value {
+                    Some(value) => Change::value(key, value.clone()),
+                    None => Change::Inherit {
+                        key: key.to_owned(),
+                    },
                 },
-            },
-            project,
-        );
+                project,
+            );
+        }
         let next = rules::with(&self.project_entry(project), key, value);
         let call = rules::save(project, &next);
         self.send_project_entry(project, call.payload);

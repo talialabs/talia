@@ -1378,9 +1378,12 @@ impl Main {
     pub fn open_terminal(&mut self) -> Option<String> {
         let thread = self.thread_id().map(str::to_owned)?;
         // One may run without a tab, since the app was started again or in another client.
-        let id = self.terminals_of(&thread).into_iter().next().or_else(|| {
+        // Those of the side pane are not meant.
+        let id = self.drawer_of(&thread).into_iter().next().or_else(|| {
+            let with_tab = self.terminals_to_step(&thread);
             let mut listed = self.terminal.listed.iter();
-            let one = listed.find(|one| one.thread_id == thread)?;
+            let one = listed
+                .find(|one| one.thread_id == thread && !with_tab.contains(&one.terminal_id))?;
             Some(one.terminal_id.clone())
         });
         match id {

@@ -1,0 +1,106 @@
+The DNS zone is only looked up
+
+The zone exists and holds a website and other names. `Zone(...).pipe(adopt(true))` takes it into the
+deployment's state: a deployment then creates a zone whose name is missing, and sets type, pause and
+vanity name servers back to alchemy's defaults when they differ. (A removal would keep the zone:
+its default policy is "retain".) `Zone.lookup` reads it and can do nothing else; a name that is not
+there ends the plan. The Worker also stops answering under workers.dev: it has one address.
+
+A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
+
+diff --git a/infra/relay/src/deploymentConfig.ts b/infra/relay/src/deploymentConfig.ts
+index f7c34bb851..9c39ce2e0b 100644
+--- a/infra/relay/src/deploymentConfig.ts
++++ b/infra/relay/src/deploymentConfig.ts
+@@ -72,10 +72,6 @@ export function relayResourceNameForStage(name: string, stage: string): string {
+   return `${name}-${relayStageSlug(stage)}`;
+ }
+ 
+-export function relayOwnsManagedEndpointZone(stage: string): boolean {
+-  return stage === MANAGED_ENDPOINT_ZONE_OWNER_STAGE;
+-}
+-
+ export function relayPublicDomainForStage(stage: string, zoneName: string): string {
+   const stageSlug = relayStageSlug(stage);
+   const relayLabel = stage === "prod" ? "relay" : `relay-${stageSlug}`;
+diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
+index c3de06ec39..0254b5a089 100644
+--- a/infra/relay/src/worker.ts
++++ b/infra/relay/src/worker.ts
+@@ -65,6 +65,8 @@ export const layer = Api.make(
+       // to the database, in Frankfurt, the request pays that distance once.
+       placement: { region: "aws:eu-central-1" },
+       domain: relayPublicDomain,
++      // One address only: without this the Worker also answers under workers.dev.
++      workersDev: false,
+       observability: RELAY_WORKER_OBSERVABILITY,
+     })),
+     Effect.orDie,
+diff --git a/infra/relay/src/zone.ts b/infra/relay/src/zone.ts
+index e5f09d1d57..4821ce35da 100644
+--- a/infra/relay/src/zone.ts
++++ b/infra/relay/src/zone.ts
+@@ -1,23 +1,10 @@
+ import * as Alchemy from "alchemy";
+-import { adopt } from "alchemy/AdoptPolicy";
+ import * as Cloudflare from "@alchemy.run/cloudflare";
+ import * as Config from "effect/Config";
+ import * as Effect from "effect/Effect";
+ import * as Option from "effect/Option";
+ 
+-import {
+-  MANAGED_ENDPOINT_ZONE_OWNER_STAGE,
+-  relayOwnsManagedEndpointZone,
+-  relayPublicDomainForStage,
+-} from "./deploymentConfig.ts";
+-
+-function withLogicalId<Resource extends object>(resource: Resource, logicalId: string): Resource {
+-  return new Proxy(resource, {
+-    has: (target, property) => property === "LogicalId" || property in target,
+-    get: (target, property, receiver) =>
+-      property === "LogicalId" ? logicalId : Reflect.get(target, property, receiver),
+-  });
+-}
++import { relayPublicDomainForStage } from "./deploymentConfig.ts";
+ 
+ export const RelayDeploymentConfig = Effect.gen(function* () {
+   const { stage } = yield* Alchemy.Stack;
+@@ -45,29 +32,18 @@ export const RelayDeploymentConfig = Effect.gen(function* () {
+   };
+ });
+ 
++/**
++ * The zones exist already and hold other things: a website, mail, names of other services. They are
++ * only looked up, at each plan and deployment. `Zone(...).pipe(adopt(true))` would keep them in the
++ * deployment's state, make a zone whose name is missing, and set its type, its pause and its name
++ * servers back to alchemy's defaults.
++ */
+ export const ManagedEndpointZone = RelayDeploymentConfig.pipe(
+-  Effect.flatMap(({ stage, managedEndpointZoneName }) =>
+-    relayOwnsManagedEndpointZone(stage)
+-      ? Cloudflare.Zone.Zone("ManagedEndpointZone", { name: managedEndpointZoneName }).pipe(
+-          adopt(true),
+-        )
+-      : Cloudflare.Zone.Zone.ref("ManagedEndpointZone", {
+-          stage: MANAGED_ENDPOINT_ZONE_OWNER_STAGE,
+-        }).pipe(
+-          // Alchemy DNS policies need LogicalId for stable SIDs; Resource.ref returns a lazy proxy.
+-          Effect.map((zone) => withLogicalId(zone, "ManagedEndpointZone")),
+-        ),
++  Effect.map(({ managedEndpointZoneName }) =>
++    Cloudflare.Zone.Zone.lookup({ name: managedEndpointZoneName }),
+   ),
+ );
+ 
+ export const RelayApiZone = RelayDeploymentConfig.pipe(
+-  Effect.flatMap(({ stage, relayApiZoneName, managedEndpointZoneName }) =>
+-    relayApiZoneName === managedEndpointZoneName
+-      ? ManagedEndpointZone
+-      : relayOwnsManagedEndpointZone(stage)
+-        ? Cloudflare.Zone.Zone("RelayApiZone", { name: relayApiZoneName }).pipe(adopt(true))
+-        : Cloudflare.Zone.Zone.ref("RelayApiZone", {
+-            stage: MANAGED_ENDPOINT_ZONE_OWNER_STAGE,
+-          }),
+-  ),
++  Effect.map(({ relayApiZoneName }) => Cloudflare.Zone.Zone.lookup({ name: relayApiZoneName })),
+ );

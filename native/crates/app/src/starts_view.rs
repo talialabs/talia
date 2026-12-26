@@ -6,7 +6,7 @@ mod create;
 mod pull;
 mod repositories;
 
-pub(crate) use create::{add_project, sources};
+pub(crate) use create::sources;
 
 /// A card in the middle of the window, over it.
 fn over(key: &str, card: El) -> El {
@@ -59,92 +59,35 @@ fn switch_line(
         )
 }
 
-/// The open dialog of a start, over the window.
+/// The dialog that checks a pull request out for the new thread that is open.
+pub(crate) fn checkout(app: &App, main: &Main, dark: bool) -> Vec<El> {
+    let mut layer = Vec::new();
+    pull::dialog(app, main, dark, &mut layer);
+    layer
+}
+
+/// The other open dialog of a start, over the window.
 pub(crate) fn dialog(app: &App, main: &Main, dark: bool, high: f32, layer: &mut Vec<El>) {
-    pull::dialog(app, main, dark, layer);
     create::dialog(app, main, dark, layer);
     approval::dialog(app, main, dark, high, layer);
 }
 
 use rune::{
-    Color, El, Key, KeyEvent, PointerEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text,
+    Align, Color, El, Icon, Key, KeyEvent, PointerEvent, ScrollSpec, Side, TextEdit, Tx, col, el,
+    icon, row, text,
 };
 use rune_kit::TextInput;
 use talia_native_client::starts::{self, Previous};
 use talia_native_client::threads::{Mode, Ref};
 use talia_native_client::time::{Millis, age};
-use talia_native_client::wire::Project;
+use talia_native_parts::popover;
 
 use crate::app::threads::{Draft, Menu};
 use crate::app::{App, Main, Screen};
 use crate::left::Left as _;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::palette_view::{keycap, keys_of};
 use crate::settings_page::switch;
-use crate::{choose, composer, icons, pane_view};
-
-/// The keys of the last two rows of the list of projects.
-pub(crate) const NO_PROJECT: &str = "no-project";
-pub(crate) const ADD_PROJECT: &str = "draft-add-project";
-
-/// The ground of the project the first message goes to. The page names it nowhere else, so it has to
-/// be seen on the panel, which the ground of a sidebar card is not.
-pub(crate) fn chosen_fill(look: &Look, chosen: bool) -> Color {
-    look.text.alpha(if chosen { 0.08 } else { 0.0 })
-}
-
-/// The row of the list of projects that starts a thread without one.
-pub(crate) fn no_project(look: &Look, main: &Main) -> Option<El> {
-    main.scratch_root()?;
-    let chosen = main.draft_is_scratch();
-    let keys = keys_of(main, "chat.newWithoutProject");
-    let line = row()
-        .key(NO_PROJECT)
-        .role("listitem")
-        .focusable(true)
-        .press_on_return()
-        .focus_ring(2.0, -2.0, look.kit.c.border_focus)
-        .label(starts::NO_PROJECT)
-        .focus_selected(chosen)
-        .h(34.0)
-        .px(10.0)
-        .gap(10.0)
-        .items_center()
-        .radius(8.0)
-        .fill(chosen_fill(look, chosen))
-        .hover_fill(look.hover)
-        .child(icon(&icons::FOLDER, 16.0).color(look.muted))
-        .child(
-            text(starts::NO_PROJECT)
-                .font(SMALL_MEDIUM)
-                .color(if chosen { look.title } else { look.text }),
-        )
-        .child(
-            row().grow(1.0).min_w(0.0).justify_end().child(
-                text("Its own folder, no git")
-                    .font(TINY)
-                    .color(look.muted)
-                    .truncate(),
-            ),
-        )
-        .children(keys.map(|keys| keycap(look, &keys)))
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.start_without_project();
-                composer::focus(main, tx);
-            }
-        });
-    Some(line)
-}
-
-/// The projects that have a row of their own: all but the one of threads without a project.
-pub(crate) fn listed(main: &Main) -> impl Iterator<Item = &Project> {
-    let all = main
-        .pickable_projects()
-        .into_iter()
-        .map(|project| &**project);
-    all.filter(|project| !main.is_scratch(project))
-}
+use crate::{choose, composer, draft_heading_view, icons, pane_view};
 
 /// The words of the branch button, and of the menu it opens.
 pub(crate) fn branch_name(draft: &Draft) -> &'static str {
@@ -311,24 +254,118 @@ fn take(app: &mut App, line: &str, tx: &mut Tx) {
     composer::focus(main, tx);
 }
 
-pub(crate) fn frame(look: &Look, name: &str) -> El {
-    col()
+/// Where an open list of a new thread stands, and what it was opened with.
+pub(crate) struct Stands {
+    pub side: Side,
+    pub align: Align,
+    pub width: f32,
+    /// The key of its button, which has the keyboard again when Tab leaves the list.
+    pub opener: &'static str,
+}
+
+/// The name of the mark over the button of a list, which the list floats over.
+pub(crate) fn mark_of(menu: Menu) -> &'static str {
+    match menu {
+        Menu::Mode => "draft-mode-list",
+        Menu::Base => "draft-base-list",
+        Menu::Repositories => "draft-repositories-list",
+        Menu::Machine => "draft-machine-list",
+        Menu::Project => "draft-project-list",
+    }
+}
+
+/// The same over the rows of the details card.
+pub(crate) fn card_mark_of(menu: Menu) -> &'static str {
+    match menu {
+        Menu::Mode => "card-mode-list",
+        Menu::Base => "card-base-list",
+        _ => "card-machine-list",
+    }
+}
+
+/// How wide the short lists stand, the one of refs (`w-80`) and one with a line for a worktree.
+const NARROW: f32 = 208.0;
+const WIDE: f32 = 320.0;
+const LONG: f32 = 336.0;
+
+fn stands(main: &Main, draft: &Draft, menu: Menu) -> Stands {
+    let (align, width, opener) = match menu {
+        Menu::Mode if main.previous_worktree().is_some() => (Align::Start, LONG, "env-mode"),
+        Menu::Mode => (Align::Start, NARROW, "env-mode"),
+        Menu::Base if draft.chooses_base() => (Align::End, WIDE, "base-branch"),
+        Menu::Base => (Align::End, WIDE, "branch"),
+        Menu::Repositories => (Align::Start, WIDE, "repositories"),
+        Menu::Machine | Menu::Project => (Align::Start, 260.0, "run-on"),
+    };
+    let stands = Stands {
+        side: Side::Top,
+        align,
+        width,
+        opener,
+    };
+    if !main.draft_menu_on_card() {
+        return stands;
+    }
+    Stands {
+        side: Side::Bottom,
+        align: Align::End,
+        width,
+        opener: match menu {
+            Menu::Mode => "card-workspace",
+            Menu::Base => "card-branch",
+            _ => "card-machine",
+        },
+    }
+}
+
+/// A list of a new thread, floating at its button: nothing on the page moves for it.
+pub(crate) fn float(
+    look: &Look,
+    main: &Main,
+    menu: Menu,
+    name: &str,
+    stands: Stands,
+    fill: impl FnOnce(El) -> El,
+) -> [El; 2] {
+    let mark = if main.draft_menu_on_card() {
+        card_mark_of(menu)
+    } else {
+        mark_of(menu)
+    };
+    let at = popover::At {
+        anchor: pane_view::way_back(main, mark),
+        side: stands.side,
+        align: stands.align,
+    };
+    let panel = popover::popover::<App>(look.paint(), at, "menu")
         .key("draft-menu")
-        .role("menu")
         .label(name.to_owned())
-        .closes_when_left(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.threads.menu = None;
-            }
-        })
+        .w(stands.width)
         .px(6.0)
         .py(6.0)
-        .mb(4.0)
-        .radius(12.0)
-        .fill(look.raised)
-        .box_shadow(look.raised_shadow)
-        // A press on a row leaves the caret in the search field.
-        .preserve_focus_on_press(true)
+        .returns_when_left(
+            |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.threads.menu = None;
+                }
+            },
+            Some(stands.opener.to_owned()),
+        );
+    let room = pane_view::way_back(main, "room");
+    let mut over: Vec<El> = popover::beyond("draft-menu", &room, dismiss).into();
+    over.push(fill(panel));
+    [
+        popover::scrim("draft-menu-scrim", room, dismiss),
+        popover::float("menu-over", over),
+    ]
+}
+
+/// Closes the open list; the keyboard goes back to the message field.
+fn dismiss(app: &mut App, tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.threads.menu = None;
+        composer::focus(main, tx);
+    }
 }
 
 pub(crate) fn heading(look: &Look, key: String, words: &str) -> El {
@@ -376,7 +413,7 @@ fn taken_along(line: El, look: &Look, main: &Main, key: String) -> El {
     // While the keyboard is in a field (the filter of many repositories, "Base branch") no line
     // has it, and the pointer does not take it from there: what it is over lights up by itself.
     // The list of refs has its own lit line, which the pointer moves.
-    let bare = main.threads.menu != Some(Menu::Base) && main.starts.lit.is_none();
+    let bare = !keeps_search(main) && main.starts.lit.is_none();
     if bare {
         line.hover_fill(look.hover)
     } else {
@@ -393,7 +430,7 @@ fn marked_by_pointer(line: El, key: String) -> El {
         let Some(main) = app.main_mut() else {
             return;
         };
-        if main.threads.menu == Some(Menu::Base) {
+        if keeps_search(main) {
             light(main, &key);
         } else {
             choose::give_keyboard(main, tx, &key);
@@ -406,12 +443,15 @@ fn marked_by_pointer(line: El, key: String) -> El {
         };
         if on {
             light(main, &focused);
-        } else if main.threads.menu != Some(Menu::Base)
-            && main.starts.lit.as_deref() == Some(focused.as_str())
-        {
+        } else if !keeps_search(main) && main.starts.lit.as_deref() == Some(focused.as_str()) {
             main.starts.lit = None;
         }
     })
+}
+
+/// The keyboard stays in the open list's search, and the lit line moves without it.
+fn keeps_search(main: &Main) -> bool {
+    matches!(main.threads.menu, Some(Menu::Base | Menu::Project))
 }
 
 fn light(main: &mut Main, key: &str) {
@@ -458,6 +498,7 @@ pub(crate) fn first_line(main: &Main, menu: Menu) -> Option<String> {
         Menu::Mode => Some(format!("mode:{}", draft.mode().words())),
         Menu::Base => Some("ref-search".to_owned()),
         Menu::Repositories => repositories::first_line(main),
+        Menu::Project => Some(draft_heading_view::SEARCH.to_owned()),
         Menu::Machine => None,
     }
 }
@@ -471,9 +512,18 @@ fn close_on_escape(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     escape
 }
 
+/// The folder a thread works in where it gets no new one, and its sign.
+pub(crate) fn here(draft: &Draft) -> (&'static str, &'static Icon) {
+    if draft.held().is_some() {
+        ("Current worktree", &icons::FOLDER_GIT)
+    } else {
+        (Mode::Checkout.words(), &icons::FOLDER)
+    }
+}
+
 /// The workspaces, and the worktree of the project's last thread.
-pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
-    let choice = |mode: Mode, name: &'static str| {
+fn modes(app: &App, look: &Look, main: &Main, draft: &Draft, frame: El) -> El {
+    let choice = |mode: Mode, name: &'static str, sign: &'static Icon| {
         let on = draft.mode() == mode;
         line(
             look,
@@ -482,6 +532,7 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             name.into(),
             Some(on),
         )
+        .child(icon(sign, 14.0).color(look.muted))
         .child(words(look, name))
         .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
         .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -491,11 +542,7 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             }
         })
     };
-    let here = if draft.held().is_some() {
-        "Current worktree"
-    } else {
-        Mode::Checkout.words()
-    };
+    let (here, sign) = here(draft);
     let previous = main.previous_worktree().map(|previous| {
         let name = previous.name().to_owned();
         let meta = about(main, &previous, app.time());
@@ -516,11 +563,16 @@ pub(crate) fn modes(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
                     }),
             )
     });
-    frame(look, "Work in")
+    frame
         .focus_group()
         .on_key_preview(close_on_escape)
-        .child(choice(Mode::Checkout, here))
-        .child(choice(Mode::Worktree, Mode::Worktree.words()))
+        .child(heading(look, "workspace-head".into(), "Work in"))
+        .child(choice(Mode::Checkout, here, sign))
+        .child(choice(
+            Mode::Worktree,
+            Mode::Worktree.words(),
+            &icons::FOLDER_GIT,
+        ))
         .children(previous)
 }
 
@@ -591,7 +643,7 @@ fn ref_line(
 }
 
 /// The list of refs, with its search (`BranchPicker`).
-pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
+fn branches(app: &App, look: &Look, main: &Main, draft: &Draft, frame: El) -> El {
     let field = TextInput::new(&main.starts.search)
         .label("Search refs")
         .placeholder("Search refs...")
@@ -725,18 +777,24 @@ pub(crate) fn branches(app: &App, look: &Look, main: &Main, draft: &Draft) -> El
         })
         .child(el().key(LIST_TOP).w_full().h(0.0))
         .children(lines);
-    frame(look, branch_name(draft))
-        .child(field)
-        .child(scroller)
-        .children(origin)
+    frame.child(field).child(scroller).children(origin)
 }
 
-/// The open list of the strip.
-pub(crate) fn menu(app: &App, look: &Look, main: &Main, draft: &Draft) -> Option<El> {
-    Some(match main.threads.menu? {
-        Menu::Mode => modes(app, look, main, draft),
-        Menu::Base => branches(app, look, main, draft),
-        Menu::Repositories => repositories::menu(look, main, draft),
-        Menu::Machine => crate::spread_view::menu(app, look, main),
-    })
+/// The open list of the strip. That of the projects is the heading's.
+pub(crate) fn menu(app: &App, look: &Look, main: &Main, draft: &Draft) -> Option<[El; 2]> {
+    let menu = main.draft_menu().filter(|menu| *menu != Menu::Project)?;
+    let name = match menu {
+        Menu::Mode => "Work in",
+        Menu::Base => branch_name(draft),
+        Menu::Repositories => "Repositories in the new worktree",
+        Menu::Machine | Menu::Project => "Run on",
+    };
+    let fill = |frame: El| match menu {
+        Menu::Mode => modes(app, look, main, draft, frame),
+        Menu::Base => branches(app, look, main, draft, frame),
+        Menu::Repositories => repositories::menu(look, main, draft, frame),
+        Menu::Machine | Menu::Project => crate::spread_view::menu(app, look, main, frame),
+    };
+    let stands = stands(main, draft, menu);
+    Some(float(look, main, menu, name, stands, fill))
 }

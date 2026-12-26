@@ -1,0 +1,907 @@
+{
+ "states": [
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "publishAgentActivity": false
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "publishAgentActivity": false,
+    "linkableHere": false
+   },
+   "on": false,
+   "links": true,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "publishAgentActivity": false,
+    "linkableHere": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "publishAgentActivity": false,
+    "linkRevoked": false
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "publishAgentActivity": false,
+    "linkRevoked": false,
+    "linkableHere": false
+   },
+   "on": false,
+   "links": true,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "publishAgentActivity": false,
+    "linkRevoked": false,
+    "linkableHere": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "publishAgentActivity": false,
+    "linkRevoked": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "publishAgentActivity": false,
+    "linkRevoked": true,
+    "linkableHere": false
+   },
+   "on": false,
+   "links": true,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "publishAgentActivity": false,
+    "linkRevoked": true,
+    "linkableHere": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": false
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": false,
+    "linkableHere": false
+   },
+   "on": false,
+   "links": true,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": false,
+    "linkableHere": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": false,
+    "linkRevoked": false
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": false,
+    "linkRevoked": false,
+    "linkableHere": false
+   },
+   "on": false,
+   "links": true,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": false,
+    "linkRevoked": false,
+    "linkableHere": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": false,
+    "linkRevoked": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": false,
+    "linkRevoked": true,
+    "linkableHere": false
+   },
+   "on": false,
+   "links": true,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": false,
+    "linkRevoked": true,
+    "linkableHere": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": false
+   },
+   "on": true,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": false,
+    "linkableHere": false
+   },
+   "on": true,
+   "links": true,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": false,
+    "linkableHere": true
+   },
+   "on": true,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": false,
+    "linkRevoked": false
+   },
+   "on": true,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": false,
+    "linkRevoked": false,
+    "linkableHere": false
+   },
+   "on": true,
+   "links": true,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": false,
+    "linkRevoked": false,
+    "linkableHere": true
+   },
+   "on": true,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": false,
+    "linkRevoked": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": false,
+    "linkRevoked": true,
+    "linkableHere": false
+   },
+   "on": false,
+   "links": true,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": false,
+    "cloudUserId": null,
+    "relayUrl": null,
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": false,
+    "linkRevoked": true,
+    "linkableHere": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "publishAgentActivity": true
+   },
+   "on": true,
+   "links": false,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "publishAgentActivity": true,
+    "linkableHere": false
+   },
+   "on": true,
+   "links": false,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "publishAgentActivity": true,
+    "linkableHere": true
+   },
+   "on": true,
+   "links": false,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "publishAgentActivity": true,
+    "linkRevoked": false
+   },
+   "on": true,
+   "links": false,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "publishAgentActivity": true,
+    "linkRevoked": false,
+    "linkableHere": false
+   },
+   "on": true,
+   "links": false,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "publishAgentActivity": true,
+    "linkRevoked": false,
+    "linkableHere": true
+   },
+   "on": true,
+   "links": false,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "publishAgentActivity": true,
+    "linkRevoked": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "publishAgentActivity": true,
+    "linkRevoked": true,
+    "linkableHere": false
+   },
+   "on": false,
+   "links": true,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "publishAgentActivity": true,
+    "linkRevoked": true,
+    "linkableHere": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": true,
+    "linkableHere": false
+   },
+   "on": false,
+   "links": true,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": true,
+    "linkableHere": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": true,
+    "linkRevoked": false
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": true,
+    "linkRevoked": false,
+    "linkableHere": false
+   },
+   "on": false,
+   "links": true,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": true,
+    "linkRevoked": false,
+    "linkableHere": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": true,
+    "linkRevoked": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": true,
+    "linkRevoked": true,
+    "linkableHere": false
+   },
+   "on": false,
+   "links": true,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": false,
+    "publishAgentActivity": true,
+    "linkRevoked": true,
+    "linkableHere": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": true
+   },
+   "on": true,
+   "links": false,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": true,
+    "linkableHere": false
+   },
+   "on": true,
+   "links": false,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": true,
+    "linkableHere": true
+   },
+   "on": true,
+   "links": false,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": true,
+    "linkRevoked": false
+   },
+   "on": true,
+   "links": false,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": true,
+    "linkRevoked": false,
+    "linkableHere": false
+   },
+   "on": true,
+   "links": false,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": true,
+    "linkRevoked": false,
+    "linkableHere": true
+   },
+   "on": true,
+   "links": false,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": true,
+    "linkRevoked": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": true,
+    "linkRevoked": true,
+    "linkableHere": false
+   },
+   "on": false,
+   "links": true,
+   "here": false
+  },
+  {
+   "state": {
+    "linked": true,
+    "cloudUserId": "user_1",
+    "relayUrl": "https://relay.example.org",
+    "relayIssuer": null,
+    "managedTunnelActive": true,
+    "publishAgentActivity": true,
+    "linkRevoked": true,
+    "linkableHere": true
+   },
+   "on": false,
+   "links": true,
+   "here": true
+  }
+ ],
+ "looks": [
+  {
+   "look": {
+    "status": "reachable",
+    "checkedAt": "2026-12-26T10:00:00.000Z",
+    "readyConnections": 4,
+    "protocol": "quic"
+   },
+   "line": "Tunnel connected · 4 connections · QUIC"
+  },
+  {
+   "look": {
+    "status": "reachable",
+    "checkedAt": "2026-12-26T10:00:00.000Z",
+    "readyConnections": 1,
+    "protocol": "http2"
+   },
+   "line": "Tunnel connected · 1 connection · HTTP2"
+  },
+  {
+   "look": {
+    "status": "reachable",
+    "checkedAt": "2026-12-26T10:00:00.000Z",
+    "readyConnections": 0,
+    "protocol": null
+   },
+   "line": "Tunnel connected · 0 connections"
+  },
+  {
+   "look": {
+    "status": "reachable",
+    "checkedAt": "2026-12-26T10:00:00.000Z",
+    "readyConnections": null,
+    "protocol": "quic"
+   },
+   "line": "Tunnel connected · QUIC"
+  },
+  {
+   "look": {
+    "status": "reachable",
+    "checkedAt": "2026-12-26T10:00:00.000Z",
+    "readyConnections": null,
+    "protocol": null
+   },
+   "line": "Tunnel connected"
+  }
+ ],
+ "sentences": [
+  "Your session does not have permission to manage T3 Connect access.",
+  "This connection needs the relay configuration permission to configure T3 Connect.",
+  "Fix: ${{ fix: reachability.fix }}",
+  "T3 Connect linked",
+  "T3 Connect tunnel disabled",
+  "T3 Connect unlinked",
+  "This environment is available through T3 Connect.",
+  "The managed tunnel was removed. Agent activity publishing stays on.",
+  "This environment is no longer available through T3 Connect.",
+  "Agent activity enabled",
+  "Agent activity disabled",
+  "This environment publishes agent activity to your mobile clients.",
+  "This environment will stop publishing agent activity.",
+  "Webhooks held while offline",
+  "Webhooks no longer held",
+  "T3 Connect keeps webhook requests for up to 24 hours while this environment is offline.",
+  "Requests to an offline environment now fail. Anything already held is still delivered.",
+  "Sign in to make this environment available to your other devices through T3 Connect.",
+  "This environment was removed from T3 Connect. Turn it on to link it again.",
+  "T3 Connect is on, but other devices cannot reach this environment.",
+  "This environment is available to your other devices through T3 Connect.",
+  "T3 Connect is on. Reachability has not been checked yet.",
+  "T3 Connect is out of sync. This environment is linked only to publish agent activity, so other devices cannot connect. Turn T3 Connect on to repair it.",
+  "Make this environment available to your other devices through T3 Connect.",
+  "This environment was removed from T3 Connect. Run `t3 connect link` on the host to link it again.",
+  "Run `t3 connect link` on the host, then restart T3 Code there.",
+  "Sign in to send activity to mobile notifications and Live Activities.",
+  "Send activity to mobile notifications and Live Activities without T3 Connect.",
+  "Publish agent activity to mobile clients",
+  "Keep webhook requests for up to 24 hours while this environment is offline, then deliver them. Off: T3 Connect only forwards requests and stores nothing.",
+  "Hold webhook requests while this environment is offline",
+  "Devices that sign in to your T3 Connect account wait until someone already connected here approves them.",
+  "Require approval for new T3 Connect devices",
+  "Your session does not have permission to manage access.",
+  "T3 Connect",
+  "To edit these settings, pair this connection with both View relay and Manage relay permissions."
+ ],
+ "link": {
+  "ok": true,
+  "cloudUserId": "user_1",
+  "environmentId": "environment-1",
+  "endpoint": {
+   "httpBaseUrl": "https://machine.example.org/",
+   "wsBaseUrl": "wss://machine.example.org/",
+   "providerKind": "cloudflare_tunnel"
+  },
+  "endpointRuntime": {
+   "providerKind": "cloudflare_tunnel",
+   "connectorToken": "made-up",
+   "tunnelId": "tunnel-1",
+   "tunnelName": "a-tunnel"
+  },
+  "relayIssuer": "https://relay.example.org",
+  "environmentCredential": "made-up too",
+  "cloudMintPublicKey": "a key"
+ },
+ "bodies": [
+  {
+   "notificationsEnabled": true,
+   "liveActivitiesEnabled": true,
+   "managedTunnelsEnabled": true
+  },
+  {
+   "challenge": "challenge-1",
+   "relayIssuer": "https://relay.example.org",
+   "endpoint": {
+    "httpBaseUrl": "http://192.0.2.7:3773/",
+    "wsBaseUrl": "ws://192.0.2.7:3773/",
+    "providerKind": "cloudflare_tunnel"
+   },
+   "origin": {
+    "localHttpHost": "127.0.0.1",
+    "localHttpPort": 3773
+   }
+  },
+  {
+   "proof": "proof-1",
+   "notificationsEnabled": true,
+   "liveActivitiesEnabled": true,
+   "managedTunnelsEnabled": true
+  },
+  {
+   "relayUrl": "https://relay.example.org",
+   "relayIssuer": "https://relay.example.org",
+   "cloudUserId": "user_1",
+   "environmentCredential": "made-up too",
+   "cloudMintPublicKey": "a key",
+   "endpointRuntime": {
+    "providerKind": "cloudflare_tunnel",
+    "connectorToken": "made-up",
+    "tunnelId": "tunnel-1",
+    "tunnelName": "a-tunnel"
+   }
+  },
+  {
+   "publishAgentActivity": false,
+   "holdWebhooksWhileOffline": true
+  }
+ ]
+}

@@ -50,6 +50,8 @@ pub struct ShellView {
     pub removals: u64,
     /// By a thread: those under it whose approvals are answered in it too.
     pub approving: Arc<HashMap<String, Vec<String>>>,
+    /// The same of those that ask a question.
+    pub questioning: Arc<HashMap<String, Vec<String>>>,
     /// The threads that a thread of another server gave their work.
     pub tasks: Arc<Vec<Errand>>,
     /// Counts up with each whole list, which leaves out idle subagents again.
@@ -84,7 +86,9 @@ pub struct ProjectAction {
 }
 
 impl ProjectAction {
-    pub(crate) fn read(raw: &Value) -> Option<Self> {
+    /// None where a newer app has made it in another way.
+    #[must_use]
+    pub fn read(raw: &Value) -> Option<Self> {
         Some(Self {
             name: raw["name"].as_str()?.to_owned(),
             command: raw["command"].as_str()?.to_owned(),
@@ -230,6 +234,8 @@ pub struct ThreadRow {
     pub settled: bool,
     /// The server is writing it a new title.
     pub retitling: bool,
+    /// When it began to.
+    pub retitling_since: Option<Millis>,
     /// What only its menu needs (`thread_menu.rs`).
     pub menu: crate::thread_menu::Facts,
     /// No turn is being started or run (`threadRuntimeCanArchive`).
@@ -336,6 +342,7 @@ impl ThreadRow {
             background: None,
             settled: false,
             retitling: false,
+            retitling_since: None,
             menu: crate::thread_menu::Facts::default(),
             can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
             can_mark_unread: matches!(state, ThreadState::Completed | ThreadState::Failed),
@@ -800,7 +807,9 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     // A workflow's step has no thread above that would say it asks, so it has a row while it does.
     let waits = matches!(state, ThreadState::NeedsApproval | ThreadState::NeedsInput);
     let step = thread.lineage.workflow_step == Some(true);
-    let listed = thread.lineage.is_listed() || (waits && step);
+    // The report box shows what becomes of a report.
+    let is_listed = thread.lineage.is_listed() && !crate::report_box::is_report(&thread.id);
+    let listed = is_listed || (waits && step);
     let facts = Facts::of(thread);
     let glance = Glance::of(thread, &facts);
     let awake = if !listed {
@@ -918,7 +927,7 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         }),
         worktree: thread.worktree_path.is_some(),
         turn_over: waits && !has_turn(thread),
-        listed: thread.lineage.is_listed(),
+        listed: is_listed,
         delegated: !thread.delegated_from.is_null(),
         runs_under: (thread.lineage.relationship_to_parent.as_deref() == Some("subagent")
             && thread.creation_source.as_deref() == Some("provider"))
@@ -977,6 +986,8 @@ pub(crate) fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             .then(|| background::roster(&thread.pending_background_tasks).into()),
         settled: thread.settled_override.as_deref() == Some("settled"),
         retitling: thread.title_regeneration.is_some(),
+        retitling_since: { thread.title_regeneration.as_ref() }
+            .and_then(|asked| crate::time::millis(asked["startedAt"].as_str()?)),
         menu: crate::thread_menu::Facts::of(thread),
         can_archive: match thread.status.as_str() {
             "queued" => thread.active_run_id.is_none(),
@@ -1031,11 +1042,11 @@ fn used(thread: &Thread) -> Used {
     }
 }
 
-/// `claude-opus-5-5` as `Opus 5.5`. The server's config has the real names; until this client reads
-/// it, this is right for Claude's and leaves others as they are.
+/// `claude-opus-5-5` as `Opus 5.5`, and others as the web app names a slug that nobody lists. The
+/// server's config has the real names; this client does not read it here.
 fn model_name(model: &str) -> String {
     let Some(name) = model.strip_prefix("claude-") else {
-        return model.to_owned();
+        return crate::thread::agent_model::slug_name(model);
     };
     let mut parts = name.split('-');
     let family = parts.next().unwrap_or_default();
@@ -1345,6 +1356,7 @@ impl ShellFold {
             sequence: self.unread.or(self.sequence),
             removals: self.removals,
             approving: Arc::new(asking::approving(&self.threads)),
+            questioning: Arc::new(asking::questioning(&self.threads)),
             tasks: Arc::new(asking::tasks(
                 &self.threads,
                 |id| self.rows.get(id).is_some_and(|row| row.facts.at_work()),

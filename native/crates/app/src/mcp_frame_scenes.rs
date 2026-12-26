@@ -1,16 +1,17 @@
 //! A made-up app of a made-up MCP server in an answer, for pictures and tests.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use talia_native_client::browser::stream::Seen;
-use talia_native_client::browser::{Act, Button};
 use talia_native_client::mcp_frame::{App as McpApp, Shown};
 use talia_native_client::thread::{Kind, RunStatus, Status};
 
 use crate::app::html::{Place, Size, Spot};
 use crate::app::{App, Main};
 use crate::scenes;
+use crate::web_engine::mcp::Said;
+use crate::web_engine::scripted::{Page, Scripted};
 
 pub const ATTACHMENT: &str = "scene-0f8fad5b-d9cb-469f-a165-70867728950e-html";
 
@@ -35,27 +36,23 @@ const ASIDE: &str = "aside";
 
 /// The app, running and filling the window.
 pub fn full(app: &mut App) {
-    let Some(number) = running(app) else {
+    let Some(page) = running(app, false) else {
         return;
     };
     let Some(main) = app.main_mut() else {
         return;
     };
-    let now = scenes::NOW;
-    // As if the picture had been laid out: a press before that goes nowhere.
-    main.page_laid_out(number, 600.0);
-    for act in [Act::Down, Act::Up] {
-        main.page_mouse(number, act, (10.0, 10.0), Button::Left, 1, 0, now);
-    }
-    says(main, number, 1, "ui/initialize", json!({}));
+    page.says.borrow_mut().push(Said::Pressed);
+    says(main, &page, 1, "ui/initialize", json!({}));
     let params = json!({ "mode": "fullscreen" });
-    says(main, number, 3, "ui/request-display-mode", params);
+    says(main, &page, 3, "ui/request-display-mode", params);
 }
 
 /// The app in a side chat that has it from its parent's history. A second side chat, `other`,
 /// has the same row and is in the tab beside it.
 pub fn side(app: &mut App) {
     scenes::show(app, false, scenes::thread_of(Vec::new(), &[]));
+    engine(app);
     let Some(main) = app.main_mut() else {
         return;
     };
@@ -115,13 +112,22 @@ fn conversation(app: &mut App, dark: bool, shown: Shown) {
     ];
     let thread = scenes::thread_of(items, &[("r1", RunStatus::Completed)]);
     scenes::show(app, dark, thread);
+    engine(app);
+}
+
+fn engine(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.set_web_engine(Some(Rc::new(Scripted::default())), None);
+    }
 }
 
 /// Runs the app of [`app`] as if the server had drawn it. Its picture is one loud colour: where
 /// that shows, the app may draw.
-fn running(app: &mut App) -> Option<u64> {
-    self::app(app, false);
+fn running(app: &mut App, dark: bool) -> Option<Rc<Page>> {
+    self::app(app, dark);
+    let engine = Scripted::default();
     let main = app.main_mut()?;
+    main.set_web_engine(Some(Rc::new(engine.clone())), None);
     let spot = Spot {
         pane: main.pane(),
         place: Place::Conversation,
@@ -135,24 +141,36 @@ fn running(app: &mut App) -> Option<u64> {
     main.app_laid_out(spot, &shown(), size, json!({}));
     main.app_seen(spot, &shown(), true);
     let number = main.html.live.all().first().map(|live| live.number)?;
-    main.page_socket(number, &Seen::Open);
-    main.page_socket(number, &Seen::Size(600, 320));
-    if let Some(live) = main.html.live.all().first() {
-        let loud = [220, 30, 160, 255].repeat(600 * 320);
-        live.picture.set(600, 320, loud);
-    }
-    Some(number)
+    main.run_live(number, "http://127.0.0.1:1/a/app.html", false, false);
+    let page = engine.0.borrow().last().cloned()?;
+    let loud = [220, 30, 160, 255].repeat(600 * 320);
+    page.picture.set(600, 320, loud);
+    page.says.borrow_mut().push(Said::Born);
+    Some(page)
 }
 
-fn says(main: &mut Main, number: u64, id: u32, method: &str, params: Value) {
+fn says(main: &mut Main, page: &Page, id: u32, method: &str, params: Value) {
     let data = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
-    let message = json!({ "type": "app", "data": data });
-    main.page_socket(number, &Seen::Said(message));
+    page.says.borrow_mut().push(Said::App(data));
+    main.tick_live(scenes::NOW);
+}
+
+/// The same, asking to send a short one, which can be allowed at once.
+pub fn may_send(app: &mut App, dark: bool) {
+    let Some(page) = running(app, dark) else {
+        return;
+    };
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let text = "Raise the north gate by two notches.";
+    let params = json!({ "role": "user", "content": [{ "type": "text", "text": text }] });
+    says(main, &page, 2, "ui/message", params);
 }
 
 /// The same, asking to send a long message.
 pub fn asks(app: &mut App) {
-    let Some(number) = running(app) else {
+    let Some(page) = running(app, false) else {
         return;
     };
     let Some(main) = app.main_mut() else {
@@ -160,5 +178,5 @@ pub fn asks(app: &mut App) {
     };
     let text = "Raise the north gate by two notches.\n".repeat(12);
     let params = json!({ "role": "user", "content": [{ "type": "text", "text": text }] });
-    says(main, number, 2, "ui/message", params);
+    says(main, &page, 2, "ui/message", params);
 }

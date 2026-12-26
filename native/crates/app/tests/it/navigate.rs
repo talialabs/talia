@@ -341,6 +341,8 @@ fn a_search_that_fails_says_so_and_is_tried_again() {
 #[test]
 fn an_approval_that_waits_is_named_on_the_way_to_it() {
     let mut runtime = scene("turns");
+    // Elsewhere the pill asks it, wherever one has scrolled to.
+    crate::asks_on_cards(&mut runtime);
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         let mut view = main.view.clone();
@@ -537,4 +539,21 @@ fn find_shows_the_whole_script_of_a_workflows_thread_where_its_hit_is() {
     let listed = [(id.as_str(), 0, 1)];
     answer(&mut runtime, number, Ok(found(1, 0, &id, &listed)));
     assert!(labelled(&runtime, "Show less"), "the script is whole");
+}
+
+/// The marks of the messages stand in the space beside the conversation, also beside another pane.
+#[test]
+fn the_marks_of_the_messages_are_seen_beside_a_side_pane() {
+    let mut runtime = scene("turns");
+    runtime.click("panel-toggle");
+    settle(&mut runtime);
+    let all = runtime.elements();
+    let rect = |key: &str| {
+        let found = all.iter().find(|one| one.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let (rail, field) = (rect("overview-rail"), rect("message"));
+    // Wide enough for a mark, where a narrow gutter has a strip of 8 that is not seen.
+    assert!(rail[2] >= 16.0, "{rail:?}");
+    assert!(rail[0] + rail[2] <= field[0], "{rail:?} {field:?}");
 }

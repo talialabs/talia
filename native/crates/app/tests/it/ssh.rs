@@ -343,8 +343,7 @@ fn paired_again_by_its_own_address_the_server_is_not_stopped() {
     let link = format!("http://127.0.0.1:{}/pair#token={token}", record.port);
 
     runtime.frame(FRAME);
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link);
     until(&mut runtime, "the question", |runtime| {
@@ -428,8 +427,7 @@ fn a_question_after_a_break_does_not_take_the_keys() {
     let id = added(&mut runtime);
     // Typing in a field of the window: the address of another server.
     runtime.frame(FRAME);
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     runtime.frame(FRAME);
     machines.break_off();
@@ -510,8 +508,7 @@ fn what_is_typed_for_one_machine_never_reaches_another_s_question() {
     let first = added(&mut runtime);
 
     runtime.frame(FRAME);
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     runtime.frame(FRAME);
     machines.break_off();
@@ -572,8 +569,7 @@ fn after_a_question_ended_by_itself_the_next_takes_no_keys() {
     let second = runtime.state.machines.current.clone().expect("shown");
 
     runtime.frame(FRAME);
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.frame(FRAME);
     machines.break_off();
     until(&mut runtime, "its question", asked);
@@ -620,8 +616,7 @@ fn a_second_press_does_not_trust_the_next_key() {
     });
     std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
     runtime.frame(FRAME);
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     runtime.frame(FRAME);
     machines.break_off();

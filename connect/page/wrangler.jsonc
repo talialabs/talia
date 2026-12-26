@@ -1,0 +1,10 @@
+{
+  // `wrangler deploy` in this folder puts dist/ online, which build.sh made. The domain is added to
+  // the worker once, in Cloudflare (README.md), and is not listed here.
+  "name": "talia-connect-page",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  // Every address of the app is its one page, as at upstream's host.
+  "assets": { "directory": "dist", "not_found_handling": "single-page-application" }
+}

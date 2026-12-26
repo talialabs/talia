@@ -1,0 +1,698 @@
+//! `talia connect`: signs this machine in, has it linked, says how that is, and
+//! lets it go. Upstream: `cli/connect.ts`. The link itself is made by the server,
+//! now if it runs, or else when it starts. Without a sign-in here this machine
+//! can ask an account to add it (`requests.rs`).
+
+mod requests;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use hyper::Method;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use talia_kernel::Env;
+use talia_prims::{DateTimeUtc, Random};
+use talia_store::{StateDir, is_owner_lock_held};
+
+use crate::files::{FileError, Files, Link, SignedIn, Told, Wish, Word};
+use crate::place::{NoPlace, Place};
+use crate::request::Address;
+use crate::service::Service;
+use crate::sign_in::{Screen, SignIn, SignInError};
+use crate::web::{NoAnswer, Sent, Web};
+use requests::Shown;
+
+/// How long linking is waited for; the first time includes a download.
+const OPENS: Duration = Duration::from_mins(3);
+/// How long the address may take to be known everywhere.
+const REACHES: Duration = Duration::from_mins(1);
+const AGAIN: Duration = Duration::from_secs(3);
+/// How long the server may take to end the tunnel. Longer than it gives its
+/// program.
+const CLOSES: Duration = Duration::from_secs(30);
+const LOOK: Duration = Duration::from_millis(250);
+const PATIENCE: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// Signs in and links. Without a browser named, [`Around::browser`].
+    Link(Option<Browser>),
+    /// Asks the account with this address to add this machine.
+    Ask {
+        address: Address,
+        json: bool,
+    },
+    RequestStatus {
+        json: bool,
+    },
+    RequestCancel {
+        json: bool,
+    },
+    /// Signs in only.
+    Login(Option<Browser>),
+    Status {
+        json: bool,
+    },
+    /// Ends the link and keeps the sign-in.
+    Unlink,
+    Logout,
+}
+
+/// Which browser approves the sign-in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Browser {
+    /// One that comes back to this machine.
+    Here,
+    /// One on any device, where a code is typed in.
+    Elsewhere,
+}
+
+impl Browser {
+    /// The one that is likely at hand (`headlessSessionConfig`): over SSH, or
+    /// without a terminal, there is nobody at a browser of this machine.
+    #[must_use]
+    pub fn at_hand(variable: impl Fn(&str) -> Option<String>, terminal: bool) -> Self {
+        let remote = ["SSH_CONNECTION", "SSH_TTY"];
+        if terminal && !remote.into_iter().any(|name| variable(name).is_some()) {
+            Self::Here
+        } else {
+            Self::Elsewhere
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Refused {
+    #[error(transparent)]
+    Place(#[from] NoPlace),
+    #[error(transparent)]
+    File(#[from] FileError),
+    #[error(transparent)]
+    Tunnel(#[from] talia_tunnel::FileError),
+    #[error(transparent)]
+    SignIn(#[from] SignInError),
+    #[error("{0}")]
+    NoAnswer(#[from] NoAnswer),
+    #[error("Could not see whether talia runs: {0}")]
+    Owner(#[from] talia_store::Error),
+    #[error("Could not read which machine this is: {0}")]
+    Environment(String),
+    #[error("Could not write the answer: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error(
+        "This machine has a tunnel of its own, https://{0}, and talia holds one open at a time. \
+         Let it go first with `talia tunnel remove`."
+    )]
+    OwnTunnel(String),
+    #[error("{0}")]
+    Failed(String),
+}
+
+pub struct Around<'a> {
+    pub state_dir: PathBuf,
+    pub env: Env,
+    pub random: Arc<dyn Random>,
+    pub variable: &'a (dyn Fn(&str) -> Option<String> + Send + Sync),
+    /// The one that is likely at hand.
+    pub browser: Browser,
+    /// Where the browser comes back to: [`crate::CALLBACK_PORT`], but for tests.
+    pub callback_port: u16,
+    /// What this machine says of itself to the account that it asks.
+    pub host_name: String,
+    pub version: &'a str,
+    pub screen: Screen<'a>,
+}
+
+/// What a server says of itself in `server-runtime.json`, once it is ready.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Running {
+    pid: Option<u32>,
+    /// It has a test session instead of a sign-in, and is never linked.
+    #[serde(default)]
+    test_session: bool,
+}
+
+impl Running {
+    /// How the link is, if this server said it and not one that was killed.
+    fn told(&self, files: &Files) -> Option<Told> {
+        files.told().filter(|told| self.said(told))
+    }
+
+    fn said(&self, told: &Told) -> bool {
+        self.pid.is_none_or(|pid| pid == told.pid)
+    }
+}
+
+impl Around<'_> {
+    fn running(&self) -> Result<Option<Running>, Refused> {
+        // There is no server where there is no folder, and none is made here.
+        if !self.state_dir.is_dir() || !is_owner_lock_held(&StateDir::new(&self.state_dir))? {
+            return Ok(None);
+        }
+        let text = std::fs::read(self.state_dir.join("server-runtime.json"));
+        let running = text
+            .ok()
+            .and_then(|text| serde_json::from_slice(&text).ok());
+        Ok(Some(running.unwrap_or_default()))
+    }
+
+    fn files(&self) -> Files {
+        Files::of(&self.state_dir)
+    }
+
+    fn sign_in(&self) -> Result<SignIn, Refused> {
+        Ok(SignIn {
+            web: Web::new(Arc::clone(&self.env.clock))?,
+            files: self.files(),
+            env: self.env.clone(),
+            random: Arc::clone(&self.random),
+        })
+    }
+
+    async fn wait<T>(&self, most: Duration, found: impl Fn() -> Option<T>) -> Option<T> {
+        let clock = Arc::clone(&self.env.clock);
+        let end = clock.monotonic() + most;
+        loop {
+            if let Some(found) = found() {
+                return Some(found);
+            }
+            if clock.monotonic() >= end {
+                return None;
+            }
+            clock.sleep(LOOK).await;
+        }
+    }
+
+    async fn environment_id(&self) -> Result<String, Refused> {
+        let (folder, uuids) = (self.state_dir.clone(), Arc::clone(&self.env.uuids));
+        let id = tokio::task::spawn_blocking(move || {
+            talia_auth::environment_id(&folder, uuids.as_ref()).map_err(|error| error.to_string())
+        });
+        let id = id.await.map_err(|error| error.to_string());
+        id.and_then(|id| id).map_err(Refused::Environment)
+    }
+}
+
+/// Does what `command` says; the answer is for the terminal.
+///
+/// # Errors
+/// What stood in the way.
+pub async fn run(command: Command, around: &mut Around<'_>) -> Result<String, Refused> {
+    // A killed talia cannot close its tunnel, and nothing that is said or done
+    // here would be true with it.
+    if matches!(around.running(), Ok(None)) {
+        talia_tunnel::end_leftover(&around.state_dir, Arc::clone(&around.env.clock)).await;
+    }
+    match command {
+        Command::Login(browser) => {
+            let place = Place::read(around.variable)?;
+            let browser = browser.unwrap_or(around.browser);
+            let signed_in = sign_in(around, &place, browser, true).await?;
+            let mut said = format!("✓ Signed in{}\n", by(&signed_in));
+            let link = around.files().link().ok().flatten();
+            if link.is_some_and(|link| is_open_to_another(&link, &signed_in)) {
+                said += &format!("{ANOTHERS}\n");
+            }
+            Ok(said)
+        }
+        Command::Link(browser) => link(around, browser.unwrap_or(around.browser)).await,
+        Command::Ask { address, json } => requests::ask(around, &address, json).await,
+        Command::RequestStatus { json } => requests::status(around, json),
+        Command::RequestCancel { json } => requests::cancel(around, json).await,
+        Command::Status { json } => status(around, json),
+        Command::Unlink => leave(around, false).await,
+        Command::Logout => leave(around, true).await,
+    }
+}
+
+const ANOTHERS: &str = "This machine is still linked with another account, whose devices can come \
+    in. `talia connect` links it with this one instead, `talia connect unlink` only ends that link.";
+
+fn is_open_to_another(link: &Link, signed_in: &SignedIn) -> bool {
+    !link.revoked && link.is_anothers(signed_in)
+}
+
+fn by(signed_in: &SignedIn) -> String {
+    let identity = signed_in.identity.as_deref();
+    identity.map_or_else(String::new, |who| format!(" as {who}"))
+}
+
+/// The sign-in there is, or another one: `anew` when the person asked for that.
+async fn sign_in(
+    around: &mut Around<'_>,
+    place: &Place,
+    browser: Browser,
+    anew: bool,
+) -> Result<SignedIn, Refused> {
+    let sign_in = around.sign_in()?;
+    if !anew {
+        match sign_in.current(place).await {
+            Ok(Some(signed_in)) => return Ok(signed_in),
+            Ok(None) => {}
+            Err(SignInError::Ended(_)) => {
+                (around.screen.say)("The sign-in of this machine has ended. Sign in again.\n");
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+    let signed_in = match browser {
+        Browser::Here => {
+            let port = around.callback_port;
+            sign_in.here(place, port, &mut around.screen).await
+        }
+        Browser::Elsewhere => sign_in.elsewhere(place, around.screen.say).await,
+    };
+    Ok(signed_in?)
+}
+
+async fn link(around: &mut Around<'_>, browser: Browser) -> Result<String, Refused> {
+    let place = Place::read(around.variable)?;
+    let own = talia_tunnel::Files::of(&around.state_dir).chosen()?;
+    if let Some(own) = own {
+        return Err(Refused::OwnTunnel(own.host));
+    }
+    let link = around.files().link().ok().flatten();
+    if let Some(link) = link.filter(|link| !link.revoked && link.service != place.service) {
+        // Only with the sign-in of there can it be taken out from here.
+        let signed_in = around.files().sign_in().ok().flatten();
+        let is_there = signed_in.is_some_and(|it| it.place.service == link.service);
+        let first = if is_there {
+            " To take it out there, run `talia connect unlink` first."
+        } else {
+            ""
+        };
+        (around.screen.say)(&format!(
+            "This machine is linked through {}. From now on it is through {}, and the account \
+             before still lists it.{first}\n",
+            link.service, place.service
+        ));
+    }
+    let signed_in = sign_in(around, &place, browser, false).await?;
+    let wish = Wish {
+        since: around.env.now().to_string(),
+        place: Some(place.clone()),
+        request: None,
+    };
+    let files = around.files();
+    {
+        let _one = files.lock_to_end(around.env.clock.as_ref()).await;
+        files.set_wish(&wish)?;
+    }
+    let signed = format!("✓ Signed in{}", by(&signed_in));
+    match around.running()? {
+        None => {
+            return Ok(format!(
+                "{signed}\nThis machine is linked when talia starts. `talia connect status` says \
+                 how it goes.\n"
+            ));
+        }
+        Some(Running {
+            test_session: true, ..
+        }) => return Ok(format!("{signed}\n{TEST_SESSION}\n")),
+        Some(_) => {}
+    }
+    (around.screen.say)(&format!("{signed}\nLinking this machine ..."));
+    let told = around.wait(OPENS, || {
+        let ours = |told: &Told| told.wish.as_ref() == Some(&wish.since);
+        let told = files.told().filter(ours)?;
+        matches!(told.state, Word::Open | Word::Failed).then_some(told)
+    });
+    match told.await {
+        Some(Told {
+            state: Word::Open,
+            host: Some(host),
+            ..
+        }) => reached(around, &host, &place).await,
+        Some(told) => Err(Refused::Failed(told.why.unwrap_or_default())),
+        None => {
+            let told = files.told();
+            let said = told.as_ref().map_or(NOT_BEGUN, |told| told.state.words());
+            let why = told.and_then(|told| told.why);
+            let why = why.map_or_else(String::new, |why| format!("\n{why}"));
+            Err(Refused::Failed(format!(
+                "After {} minutes this machine is not reachable: {said}.{why}\ntalia goes on. \
+                 `talia connect status` says how it is.",
+                OPENS.as_secs() / 60
+            )))
+        }
+    }
+}
+
+const TEST_SESSION: &str = "The talia that runs has a test session instead of a sign-in, so it is \
+    not linked. One without it is.";
+const NOT_BEGUN: &str = "talia has not begun; it may be a version without Talia Connect";
+
+/// Goes the way a phone goes, to see whether it ends at this machine.
+async fn reached(around: &Around<'_>, host: &str, place: &Place) -> Result<String, Refused> {
+    let id = around.environment_id().await?;
+    let web = Web::new(Arc::clone(&around.env.clock))?;
+    let address = format!("https://{host}/.well-known/t3/environment");
+    let clock = &around.env.clock;
+    let end = clock.monotonic() + REACHES;
+    let open = format!(
+        "Open {} on any device and sign in with the same account.",
+        place.page
+    );
+    loop {
+        let answer = web.ask(Method::GET, &address, None, Sent::Nothing, PATIENCE);
+        let found: Option<Value> = answer.await.ok().and_then(|answer| answer.json());
+        let found = found.as_ref().and_then(|found| found.get("environmentId"));
+        if found.and_then(Value::as_str) == Some(id.as_str()) {
+            return Ok(format!(
+                "✓ This machine can be reached from anywhere: https://{host}\n{open}\n"
+            ));
+        }
+        if clock.monotonic() >= end {
+            // The name may still be on its way to this machine's resolver.
+            return Ok(format!(
+                "The tunnel is open, but https://{host} does not lead here yet, as far as this \
+                 machine can see. A new name can take some minutes.\n{open}\n"
+            ));
+        }
+        clock.sleep(AGAIN).await;
+    }
+}
+
+impl Word {
+    fn words(self) -> &'static str {
+        match self {
+            Self::Linking => "it is being linked",
+            Self::Opening => "it is linked, and its tunnel is being opened",
+            Self::Open => "it can be reached from anywhere",
+            Self::Linked => "it is linked without a tunnel, so nobody can reach it that way",
+            Self::Retrying => "it did not work, and talia tries again",
+            Self::Failed => "it cannot be reached",
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Status<'a> {
+    /// `talia connect` was run here or an app linked it, and `unlink` was not.
+    desired: bool,
+    /// An app did, so this machine need not be signed in.
+    by_app: bool,
+    /// This machine had asked for it, and need not be signed in either.
+    by_request: bool,
+    signed_in: bool,
+    identity: Option<&'a str>,
+    linked: bool,
+    revoked: bool,
+    /// The link is with another account than the one that is signed in.
+    other_account: bool,
+    service: Option<&'a str>,
+    page: Option<&'a str>,
+    address: Option<String>,
+    server_runs: bool,
+    state: Option<Word>,
+    why: Option<&'a str>,
+    since: Option<&'a str>,
+    /// What it asks an account for and has no answer to yet.
+    request: Option<Shown<'a>>,
+}
+
+fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
+    let files = around.files();
+    let (wish, link, signed_in) = (files.wish()?, files.link()?, files.sign_in()?);
+    let running = around.running()?;
+    let told = running.as_ref().and_then(|running| running.told(&files));
+    let host = link.as_ref().and_then(|link| link.host.as_deref());
+    let brought = wish.as_ref().filter(|wish| wish.place.is_none());
+    let by_request = brought.is_some_and(|wish| wish.request.is_some());
+    let by_app = brought.is_some() && !by_request;
+    let now = DateTimeUtc::now(around.env.clock.as_ref());
+    let request = files.open_request()?;
+    let request = request.filter(|request| !request.is_over(now));
+    let identity = signed_in.as_ref().and_then(|it| it.identity.as_deref());
+    let why = told.as_ref().and_then(|told| told.why.as_deref());
+    let other_account = link
+        .as_ref()
+        .zip(signed_in.as_ref())
+        .is_some_and(|(link, signed_in)| is_open_to_another(link, signed_in));
+    if json {
+        let place = place_of(around, wish.as_ref(), link.as_ref(), signed_in.as_ref());
+        let place = place.filter(|_| wish.is_some());
+        let service = place.as_ref().map(|place| place.service.as_str());
+        let its = link.as_ref().filter(|_| brought.is_some());
+        let status = Status {
+            desired: wish.is_some(),
+            by_app,
+            by_request,
+            signed_in: signed_in.is_some(),
+            identity,
+            linked: link.is_some(),
+            revoked: link.as_ref().is_some_and(|link| link.revoked),
+            other_account,
+            service: its.map(|link| link.service.as_str()).or(service),
+            page: place.as_ref().map(|place| place.page.as_str()),
+            address: host.map(|host| format!("https://{host}")),
+            server_runs: running.is_some(),
+            state: told.as_ref().map(|told| told.state),
+            why,
+            since: told.as_ref().map(|told| told.since.as_str()),
+            request: request.as_ref().map(Shown::of),
+        };
+        return Ok(talia_json::to_string(&status)? + "\n");
+    }
+    let account = match (&signed_in, identity) {
+        (None, _) if by_app => {
+            "not signed in here, which a machine that an app linked need not be".to_owned()
+        }
+        (None, _) if by_request => {
+            "not signed in here, which a machine that asked to be linked need not be".to_owned()
+        }
+        (None, _) => "not signed in".to_owned(),
+        (Some(_), None) => "signed in".to_owned(),
+        (Some(_), Some(who)) => format!("signed in as {who}"),
+    };
+    let address = host.map_or_else(|| "none".to_owned(), |host| format!("https://{host}"));
+    let state = match (&wish, &told) {
+        (None, None) if link.is_none() => "not linked. `talia connect` links it".to_owned(),
+        (None, _) => "its link is being ended".to_owned(),
+        (Some(_), None) if link.as_ref().is_some_and(|link| link.revoked) => {
+            "it was taken out of the account. `talia connect` links it again".to_owned()
+        }
+        (Some(_), None) if running.is_none() => {
+            "talia does not run. It can be reached when it does".to_owned()
+        }
+        (Some(_), None) if running.is_some_and(|running| running.test_session) => {
+            TEST_SESSION.to_owned()
+        }
+        (Some(_), None) => NOT_BEGUN.to_owned(),
+        (Some(_), Some(told)) => format!("{}, since {}", told.state.words(), told.since),
+    };
+    let why = why.map_or_else(String::new, |why| format!("\n{why}"));
+    let whose = if other_account {
+        format!("\n{ANOTHERS}")
+    } else {
+        String::new()
+    };
+    let asks = request.map_or_else(String::new, |request| {
+        format!(
+            "\n  Request: this machine asks to join the account for {}, until {}. Code: {}\n  \
+             `talia connect request status` says how that stands",
+            request.masked_address,
+            request.expires_at,
+            request.code()
+        )
+    });
+    Ok(format!(
+        "Talia Connect\n  Account: {account}\n  Address: {address}\n  This machine: \
+         {state}.{why}{whose}{asks}\n"
+    ))
+}
+
+/// Where the account of the link is. A link that an app brought names its service
+/// but no page: that of the sign-in is known, and that of this talia.
+fn place_of(
+    around: &Around<'_>,
+    wish: Option<&Wish>,
+    link: Option<&Link>,
+    signed_in: Option<&SignedIn>,
+) -> Option<Place> {
+    if let Some(place) = wish.and_then(|wish| wish.place.as_ref()) {
+        return Some(place.clone());
+    }
+    let is_its = |place: &Place| link.is_some_and(|link| link.service == place.service);
+    let signed_in = signed_in.map(|signed_in| &signed_in.place);
+    // Without a link the service is asked all the same, should the last `unlink`
+    // not have reached it.
+    let there = signed_in.filter(|place| link.is_none() || is_its(place));
+    let own = || Place::read(around.variable).ok().filter(is_its);
+    there.cloned().or_else(own)
+}
+
+const NOT_LINKED: &str = "This machine is not linked.\n";
+const NOT_SIGNED_IN: &str = "this machine is not signed in.";
+
+const LINKED_AGAIN: &str = "The link was ended, and meanwhile this machine was linked again, so it \
+    can be reached. `talia connect unlink` ends that link too.";
+
+/// What came of the end of a link while a server runs.
+enum End {
+    Closed,
+    /// By an app, or another `talia connect`.
+    LinkedAgain,
+}
+
+/// Ends the link here, then in the account, and with `sign_out` the sign-in.
+async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
+    let files = around.files();
+    if !around.state_dir.is_dir() {
+        return Ok(NOT_LINKED.to_owned());
+    }
+    // Whatever is found here is from before this end, and nothing from before it
+    // is linked any more: also not what an app has brought and waits.
+    let one = files.lock_to_end(around.env.clock.as_ref()).await;
+    let told = files.told();
+    // What cannot be read is let go all the same.
+    let wish = files.wish();
+    let link = files.link();
+    let place = place_of(
+        around,
+        wish.as_ref().ok().and_then(Option::as_ref),
+        link.as_ref().ok().and_then(Option::as_ref),
+        files.sign_in().ok().flatten().as_ref(),
+    );
+    let signed_in = !matches!(files.sign_in(), Ok(None));
+    let request = files.open_request().ok().flatten();
+    files.forget_wish()?;
+    let forgotten = files.forget_request();
+    let counted = files.count_end();
+    // That a wish is gone is seen without it, and that a request is.
+    if matches!(wish, Ok(None)) || forgotten.is_err() {
+        counted?;
+    }
+    files.forget_preferences()?;
+    drop(one);
+    // Asked only now: a server that has started before the wish was gone may have
+    // lent the tunnel already, and one that starts later finds no wish.
+    let running = around.running()?;
+    // The server says how it is until all of a link has ended.
+    let told = told.filter(|told| running.as_ref().is_some_and(|it| it.said(told)));
+    let linked = !matches!((&wish, &link), (Ok(None), Ok(None))) || told.is_some();
+    let mut said = match &request {
+        Some(request) => requests::withdraw(around, request).await,
+        None => String::new(),
+    };
+    if !linked && !signed_in {
+        said += if said.is_empty() { NOT_LINKED } else { "" };
+        return Ok(said);
+    }
+    let mut open = false;
+    match running {
+        Some(running) if !running.test_session => {
+            let ended = around.wait(CLOSES, || {
+                if !matches!(files.wish(), Ok(None)) {
+                    return Some(End::LinkedAgain);
+                }
+                let gone = matches!(files.link(), Ok(None)) && files.told().is_none();
+                gone.then_some(End::Closed)
+            });
+            match ended.await {
+                Some(End::Closed) => {}
+                // What the account has now is that link, and stays.
+                Some(End::LinkedAgain) => return linked_again(&files, sign_out),
+                None => open = true,
+            }
+        }
+        _ => files.forget_link()?,
+    }
+    if linked && !open {
+        said += "✓ This machine can no longer be reached through Talia Connect.\n";
+    }
+
+    // Also when it is not linked here: the account has it still when the
+    // service was not there for the last `unlink`.
+    let taken_out = match &place {
+        Some(place) => take_out(around, place).await,
+        None => Err(NOT_SIGNED_IN.to_owned()),
+    };
+    let taken_out = match taken_out {
+        Ok(None) => return linked_again(&files, sign_out),
+        Ok(Some(taken)) => Ok(taken),
+        Err(why) => Err(why),
+    };
+    let has_sign_in = matches!(files.sign_in(), Ok(Some(_)));
+    // The link that ends may be with another service, whose page is not known.
+    let is_its = |place: &Place| !matches!(&link, Ok(Some(link)) if link.service != place.service);
+    let page = place.filter(is_its);
+    let page = page.map_or_else(String::new, |place| format!(", {}", place.page));
+    let whose = files.sign_in().ok().flatten();
+    if sign_out {
+        files.forget_sign_in()?;
+        said += "✓ Signed out on this machine.\n";
+    }
+    match (taken_out, link) {
+        (Ok(true), _) => said += "✓ It is taken out of the account.\n",
+        // Somebody took it out before, or it is in another account.
+        (Ok(false), Ok(Some(Link { revoked: false, .. }))) => {
+            let who = whose.and_then(|signed_in| signed_in.identity);
+            let who = who.map_or_else(String::new, |who| format!(" of {who}"));
+            said += &format!(
+                "The account{who} does not have this machine. If another one lists it, remove it \
+                 there, on the account's page{page}.\n"
+            );
+        }
+        (Ok(false), _) if said.is_empty() => said += NOT_LINKED,
+        (Ok(false), _) => {}
+        (Err(why), _) => {
+            let lists = if linked {
+                "still lists"
+            } else {
+                "may still list"
+            };
+            let again = if sign_out {
+                ""
+            } else if !has_sign_in {
+                ", or run `talia connect login` and then `talia connect unlink`"
+            } else {
+                ", or run `talia connect unlink` again"
+            };
+            said += &format!(
+                "The account {lists} this machine: {why}\nRemove it on the account's \
+                 page{page}{again}.\n"
+            );
+        }
+    }
+    if open {
+        return Err(Refused::Failed(
+            said + "talia still holds the tunnel open. Restart talia to end it.",
+        ));
+    }
+    Ok(said)
+}
+
+/// The end was heard, and is not the last word.
+fn linked_again(files: &Files, sign_out: bool) -> Result<String, Refused> {
+    let mut said = String::new();
+    if sign_out {
+        files.forget_sign_in()?;
+        said += "✓ Signed out on this machine.\n";
+    }
+    Err(Refused::Failed(said + LINKED_AGAIN))
+}
+
+/// Takes this machine out of the account; false if it was not in it. None if it
+/// was linked again since: at the service that is the same link.
+async fn take_out(around: &Around<'_>, place: &Place) -> Result<Option<bool>, String> {
+    let sign_in = around.sign_in().map_err(|error| error.to_string())?;
+    let signed_in = sign_in.current(place).await;
+    let signed_in = signed_in.map_err(|error| error.to_string())?;
+    let signed_in = signed_in.ok_or(NOT_SIGNED_IN)?;
+    let id = around.environment_id().await;
+    let id = id.map_err(|error| error.to_string())?;
+    let service = Service {
+        web: &sign_in.web,
+        address: &place.service,
+    };
+    if !matches!(around.files().wish(), Ok(None)) {
+        return Ok(None);
+    }
+    let taken = service.unlink(&signed_in.access_token, &id).await;
+    taken.map(Some).map_err(|error| error.to_string())
+}

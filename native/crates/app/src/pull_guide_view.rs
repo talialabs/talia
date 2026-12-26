@@ -2,9 +2,9 @@
 //! `GuideRail`).
 
 use rune::{El, Icon, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_guide::{self, Answer, Guide, Stop};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::pull_code::Tab;
 use crate::app::pull_guide::Page;
@@ -30,15 +30,16 @@ fn button(
     look: &Look,
     key: &str,
     words: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     off: bool,
     run: impl Fn(&mut Main) + 'static,
 ) -> El {
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
         .disabled(off)
+        .build(look.paint())
         .on_press(move |app: &mut App| act(app, &run))
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -54,7 +55,7 @@ fn write(look: &Look, main: &Main, running: bool, words: &str) -> Option<El> {
             look,
             "pull-guide-write",
             words,
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             running,
             move |main| main.write_pull_guide(&page),
         );
@@ -81,7 +82,7 @@ fn said(words: impl Into<String>, color: rune::Color) -> El {
 fn go(app: &mut App, tx: &mut Tx, to: usize) {
     let Some(main) = app.main_mut() else { return };
     main.choose_pull_stop(to);
-    if main.panes().len() == 1 {
+    if !main.splits() {
         tx.scroll_to_y(BODY, 0.0);
     } else {
         tx.scroll_into_view_in(main.pane_key(), TOP);
@@ -140,13 +141,13 @@ fn details(look: &Look, main: &Main, page: &Page, why: &str) -> El {
 pub(crate) fn tab(app: &App, main: &Main, dark: bool, wide: f32, detail: &Detail) -> El {
     let look = app.look(dark);
     let Some(page) = main.pull_guide() else {
-        return body().child(quiet(look, "Loading…".to_owned()));
+        return folds(main, body().child(quiet(look, "Loading…".to_owned())));
     };
     let answer = page.answer.as_ref();
     match answer.and_then(|answer| answer.guide.as_ref().map(|guide| (answer, guide))) {
         Some((answer, guide)) => tour(app, (dark, wide), main, page, (answer, guide), detail),
         None if answer.is_none() && page.reading() => {
-            body().child(quiet(look, "Loading…".to_owned()))
+            folds(main, body().child(quiet(look, "Loading…".to_owned())))
         }
         None => none(look, main, page),
     }
@@ -169,6 +170,11 @@ fn body() -> El {
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
+}
+
+/// [`body`] with all that is read in it.
+fn folds(main: &Main, body: El) -> El {
+    crate::pull_head_view::folds(main, Tab::Guide, BODY, body)
 }
 
 /// No guide yet: being written, failed, or to be asked for.
@@ -195,7 +201,7 @@ fn none(look: &Look, main: &Main, page: &Page) -> El {
         "Try again"
     };
     // In the middle, as in the web app.
-    body()
+    let body = body()
         .items_center()
         .justify_center()
         .child(heading(look, title).key("pull-guide-title"))
@@ -210,7 +216,8 @@ fn none(look: &Look, main: &Main, page: &Page) -> El {
             failure
                 .filter(|_| !running)
                 .map(|why| details(look, main, page, why)),
-        )
+        );
+    folds(main, body)
 }
 
 fn banner(look: &Look, main: &Main, page: &Page, answer: &Answer) -> Option<El> {
@@ -409,7 +416,7 @@ fn tour(
         .px(((wide - WIDEST) / 2.0).max(0.0))
         .items_stretch()
         .children(rail)
-        .child(column.min_w(0.0))
+        .child(folds(main, column.min_w(0.0)).min_w(0.0))
 }
 
 /// A question of the stop as a button that takes it to an agent; "Ask about this stop" where
@@ -731,18 +738,20 @@ fn one_stop(app: &App, dark: bool, main: &Main, shown: &Shown) -> El {
     let foot = match guide.stops.get(at + 1) {
         Some(after) => Some(
             Button::new(format!("Next: {}", after.title))
-                .variant(ButtonVariant::Contrast)
-                .trailing_with(|ink| icon(&icons::ARROW_RIGHT, 14.0).color(ink))
+                .variant(Variant::Default)
+                .size(Size::Xs)
+                .trailing(&icons::ARROW_RIGHT)
+                .build(look.paint())
                 .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, next))
-                .build(&look.kit)
                 .key("pull-stop-on"),
         ),
         None => may_review(main, detail).then(|| {
             Button::new("Finish review")
-                .variant(ButtonVariant::Contrast)
-                .leading_with(|ink| icon(&icons::MESSAGE_SQUARE, 14.0).color(ink))
+                .variant(Variant::Default)
+                .size(Size::Xs)
+                .icon(&icons::MESSAGE_SQUARE)
+                .build(look.paint())
                 .on_press(|app: &mut App| act(app, Main::finish_pull_guide))
-                .build(&look.kit)
                 .key("pull-stop-finish")
         }),
     };

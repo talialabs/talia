@@ -34,6 +34,9 @@ pub struct Catalog {
 pub struct Shown<'a> {
     pub words: Cow<'a, str>,
     pub model: Option<&'a Model>,
+    /// The program finds its models while it runs, and does not have this one now
+    /// (`appendUnavailableDynamicModelSelection`).
+    pub unavailable: bool,
 }
 
 /// The programs that find their models while they run (`RUNTIME_MODEL_CATALOG_DRIVERS`).
@@ -196,7 +199,8 @@ impl Catalog {
 
     /// The model a message goes to when `selection` is chosen
     /// (`resolveAppModelSelectionForInstance`): the listed one it names, else the provider's
-    /// usual one, which has none of the options of the one that is gone. A program that finds its
+    /// usual one, with the options of the one that is gone, as far as it has them
+    /// (`deriveEffectiveComposerModelState`). A program that finds its
     /// models while it runs may miss one for a while, so there it stays; and a provider that is
     /// off, or has no list yet, replaces nothing. `own`: it is what a started thread runs on, which
     /// stays also when a person has hidden it since.
@@ -231,12 +235,42 @@ impl Catalog {
             );
         match &provider.usual {
             Some(usual) if !stays => Cow::Owned(ModelSelection {
-                instance_id: selection.instance_id.clone(),
                 model: usual.clone(),
-                options: Vec::new(),
+                ..selection.clone()
             }),
             _ => Cow::Borrowed(selection),
         }
+    }
+
+    /// The same where another account takes the place of the one it names: the same model if that
+    /// one lists it, else its usual one. The options are of the model and of the account that is
+    /// still told of, so they go along only with the same model of one that is turned off
+    /// (`deriveEffectiveComposerModelState`). None where that account has no model.
+    #[must_use]
+    pub fn moved(&self, selection: &ModelSelection, instance: &str) -> Option<ModelSelection> {
+        let to = self.any(instance)?;
+        let found = resolve(to, selection.model.trim());
+        let found = found.filter(|model| !to.hidden.contains(&model.slug));
+        let same = found.is_some() && self.of_one_program(&selection.instance_id, instance);
+        Some(ModelSelection {
+            instance_id: instance.to_owned(),
+            model: found
+                .map(|model| &model.slug)
+                .or(to.usual.as_ref())?
+                .clone(),
+            options: if same {
+                selection.options.clone()
+            } else {
+                Vec::new()
+            },
+        })
+    }
+
+    /// Whether the server tells of both accounts, and they are of the same program.
+    #[must_use]
+    pub fn of_one_program(&self, one: &str, other: &str) -> bool {
+        let driver = |instance: &str| self.any(instance).map(|one| &one.driver);
+        driver(one).is_some() && driver(one) == driver(other)
     }
 
     /// Whether a new thread can start here on the model this selection names, and on no other in
@@ -268,9 +302,19 @@ impl Catalog {
             return Shown {
                 words: Cow::Borrowed(&model.short),
                 model: Some(model),
+                unavailable: false,
             };
         }
         let driver = provider.map_or("", |one| one.driver.as_str());
+        let follows = matches!(
+            (driver, slug),
+            ("antigravity", "antigravity-default") | ("acpRegistry", "default")
+        );
+        let hides = |one: &Provider| one.hidden.iter().any(|hidden| hidden == slug);
+        let unavailable = RUNTIME.contains(&driver)
+            && !slug.is_empty()
+            && !follows
+            && !provider.is_some_and(hides);
         let locked = self.locked.contains(instance);
         let words = if slug.is_empty() || (driver, slug) == ("antigravity", "antigravity-default") {
             "Choose model".to_owned()
@@ -286,8 +330,89 @@ impl Catalog {
         Shown {
             words: Cow::Owned(words),
             model: None,
+            unavailable,
         }
     }
+
+    /// The options that were chosen for a model that is unavailable now, as the model's own, each
+    /// with the one choice that is known of it (`buildUnavailableModelOptionDescriptors`). None
+    /// where there are none, or the program keeps none.
+    #[must_use]
+    pub fn saved(&self, selection: &ModelSelection) -> Option<Model> {
+        let shown = self.shown(selection);
+        let driver = &self.any(&selection.instance_id)?.driver;
+        if !shown.unavailable || driver == "antigravity" {
+            return None;
+        }
+        let kept = { selection.options.iter() }
+            .filter(|option| option.id != "agent" || option.value != "plan");
+        let traits: Vec<Trait> = kept.map(saved_trait).collect();
+        (!traits.is_empty()).then(|| Model {
+            slug: selection.model.clone(),
+            name: selection.model.clone(),
+            short: shown.words.into_owned(),
+            aliases: Vec::new(),
+            traits,
+        })
+    }
+
+    /// Whether the message field has a list of options for this selection.
+    #[must_use]
+    pub fn has_options(&self, selection: &ModelSelection) -> bool {
+        match self.shown(selection).model {
+            Some(model) => !model.traits.is_empty(),
+            None => self.saved(selection).is_some(),
+        }
+    }
+}
+
+/// An option of which only the choice that was made is known.
+fn saved_trait(option: &crate::wire::OptionValue) -> Trait {
+    let value = &option.value;
+    let choice = |value: Value, label: &str| Choice {
+        value,
+        label: label.to_owned(),
+        is_default: false,
+        typed: false,
+    };
+    let choices = match value {
+        Value::Bool(_) => vec![choice(true.into(), "On"), choice(false.into(), "Off")],
+        _ => vec![choice(value.clone(), value.as_str().unwrap_or_default())],
+    };
+    Trait {
+        label: saved_label(&option.id),
+        select: !value.is_boolean(),
+        reasoning: false,
+        steps: Vec::new(),
+        current: Some(value.clone()),
+        id: option.id.clone(),
+        choices,
+    }
+}
+
+/// The name of an option that no list tells of (`savedOptionLabel`).
+fn saved_label(id: &str) -> String {
+    match id {
+        "agent" => return "Agent".to_owned(),
+        "effort" => return "Effort".to_owned(),
+        "reasoningEffort" => return "Reasoning effort".to_owned(),
+        "variant" => return "Reasoning".to_owned(),
+        _ => {}
+    }
+    let mut label = String::new();
+    let mut before = None;
+    for letter in id.chars() {
+        let part = |one: char| one.is_ascii_lowercase() || one.is_ascii_digit();
+        if letter.is_ascii_uppercase() && before.is_some_and(part) {
+            label.push(' ');
+        }
+        match before {
+            None => label.extend(letter.to_uppercase()),
+            Some(_) => label.push(letter),
+        }
+        before = Some(letter);
+    }
+    label
 }
 
 /// The models a person has hidden, their own ones never among them, and the one taken where the
@@ -503,8 +628,17 @@ pub fn bars(one: &Trait, current: &Value) -> Option<(usize, usize)> {
 
 /// The level above the chosen one, or below with `down`, going round (`getReasoningTraitStep`).
 #[must_use]
-pub fn step(selection: &ModelSelection, one: &Trait, down: bool) -> Option<Value> {
-    let current = &chosen(selection, one)?.value;
+pub fn step(
+    selection: &ModelSelection,
+    one: &Trait,
+    from: Option<&Value>,
+    down: bool,
+) -> Option<Value> {
+    let listed = |value: &&Value| one.choices.iter().any(|choice| choice.value == **value);
+    let current = match from.filter(listed) {
+        Some(from) => from,
+        None => &chosen(selection, one)?.value,
+    };
     let mut ordered: Vec<&Value> = one.choices.iter().map(|choice| &choice.value).collect();
     if down {
         ordered.reverse();
@@ -633,7 +767,7 @@ mod tests {
     }
 
     #[test]
-    fn a_model_that_is_gone_is_replaced_by_one_of_the_list_without_its_options() {
+    fn a_model_that_is_gone_is_replaced_by_one_of_the_list() {
         let models = json!([
             {"slug": "a", "name": "A"}, {"slug": "b", "name": "B", "aliases": ["bee"]},
             {"slug": "c", "name": "C"}, {"slug": "mine", "name": "Mine", "isCustom": true}]);
@@ -657,17 +791,30 @@ mod tests {
         assert_eq!(taken("claude", "b", true), is("b", 1));
         assert_eq!(taken("claude", "bee", true), is("b", 1));
         // The first in the person's order.
-        assert_eq!(taken("claude", "gone", true), is("c", 0));
+        assert_eq!(taken("claude", "gone", true), is("c", 1));
         // A hidden model stays where a thread runs on it, and one's own is never hidden.
         assert_eq!(taken("claude", "a", true), is("a", 1));
-        assert_eq!(taken("claude", "a", false), is("c", 0));
+        assert_eq!(taken("claude", "a", false), is("c", 1));
         assert_eq!(taken("claude", "mine", false), is("mine", 1));
         // A program that finds its models while it runs may miss one for a while.
         assert_eq!(taken("codex", "gone", true), is("gone", 1));
-        assert_eq!(taken("codex", "lost", true), is("a", 0));
+        assert_eq!(taken("codex", "lost", true), is("a", 1));
         for instance in ["empty", "off", "unknown"] {
             assert_eq!(taken(instance, "gone", true), is("gone", 1), "{instance}");
         }
+        // Another account in the place of the named one.
+        let moved = |from: &str, model: &str, to: &str| {
+            let chosen = on(from, model, &json!([{"id": "effort", "value": "low"}]));
+            let moved = catalog.moved(&chosen, to)?;
+            assert_eq!(moved.instance_id, to);
+            Some((moved.model, moved.options.len()))
+        };
+        assert_eq!(moved("off", "bee", "claude"), Some(is("b", 1)));
+        assert_eq!(moved("off", "a", "claude"), Some(is("c", 0)));
+        assert_eq!(moved("unknown", "b", "claude"), Some(is("b", 0)));
+        assert_eq!(moved("unknown", "gone", "codex"), Some(is("a", 0)));
+        assert_eq!(moved("off", "b", "codex"), Some(is("b", 0)));
+        assert_eq!(moved("off", "b", "empty"), None);
     }
 
     #[test]

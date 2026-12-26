@@ -5,15 +5,16 @@
 use std::sync::Arc;
 
 use rune::{Color, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
+use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::shortcuts;
 use talia_native_client::thread_menu::{self as rules, Entry, Item};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::thread_groups::{Asks, Grouping};
 use crate::app::thread_menu::{Choice, Submenu, TitleMenu};
 use crate::app::threads::menu::{Copied, Submenu as RowSubmenu};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::prose::Prose as _;
 use crate::{composer, icons, navigate_view, pane_view, row_menu, tabs_view, thread_groups_view};
@@ -69,13 +70,7 @@ fn title_field(look: &Look, title: &rune::TextEdit) -> El {
         .height(22.0)
         .text_style(SMALL)
         .select_all_on_focus(true)
-        .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match main.title_rename_text() {
-                Some(text) => text,
-                None => &mut app.nowhere,
-            },
-            Screen::Pairing(_) => &mut app.nowhere,
-        })
+        .on_edit(|app: &mut App| app.field(Main::title_rename_text))
         .on_submit(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.commit_title_rename();
@@ -534,25 +529,27 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             )
     });
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(pending)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.server_mut(&left) {
                 main.close_move();
                 composer::focus_shown(app, tx);
             }
         })
-        .build(&look.kit)
         .key("move-cancel");
     let confirm = Button::new(if pending { "Saving…" } else { go })
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .disabled(pending || chosen.is_none())
+        .build(look.paint())
         .on_press(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.server_mut(&moved) {
                 main.submit_move();
             }
         })
-        .build(&look.kit)
         .key("move-confirm");
     // With no field in it the dialog opens on its answer.
     let confirm = if scratch {

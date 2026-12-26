@@ -22,18 +22,30 @@ use crate::{FRAME, enter, scene, settle};
 #[test]
 fn a_setting_is_found_and_its_row_marked() {
     let mut runtime = scene("settings-search");
-    assert!(runtime.find("found-diff-layout").is_some());
-    // What this app does not have is not found.
-    assert!(runtime.find("found-keybinding-diff.toggle").is_none());
-    runtime.click("found-diff-layout");
+    // Its own row is there, and changes it at once.
+    assert!(!main_of(&runtime).changes.split);
+    click(&mut runtime, "set-diff-layout-trigger");
+    runtime.click("set-diff-layout-option-1");
     settle(&mut runtime);
-    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Diffs));
-    assert_eq!(main_of(&runtime).marked_setting(), Some("diff-layout"));
+    assert!(main_of(&runtime).changes.split);
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Home));
+    // A shortcut leads to its line.
+    click(&mut runtime, "found-keybinding-diff.toggle");
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Keybindings));
+    assert_eq!(
+        main_of(&runtime).marked_setting(),
+        Some("keybinding-diff.toggle")
+    );
+    // The way back shows what was found again.
+    runtime.click("settings-back");
+    settle(&mut runtime);
     assert!(runtime.find("setting-diff-layout").is_some());
+    click(&mut runtime, "found-page-diffs");
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Diffs));
 }
 
 /// The rows this app draws of those the web app's list names, each under a scene that draws it: it
-/// is found by its title, and a press on what was found goes to it.
+/// is found by its title, as itself or as a line that goes to it.
 #[test]
 fn every_row_drawn_here_is_found_and_gone_to() {
     let scenes: &[(&str, &[&str])] = &[
@@ -58,6 +70,10 @@ fn every_row_drawn_here_is_found_and_gone_to() {
                 "environment-icon",
                 "preview-tunnel",
             ],
+        ),
+        (
+            "connect-switch-on",
+            &["talia-connect", "connect-device-approval"],
         ),
         (
             "spread-settings",
@@ -152,9 +168,16 @@ fn found_and_gone_to(name: &str, id: &str) -> Result<(), String> {
         });
         settle(&mut runtime);
     }
+    // What a page asks for only when it is opened is not answered here a second time.
+    let stood = runtime.find(&format!("setting-{id}")).is_some();
     let item = talia_native_client::preferences::item(id).ok_or("is not known")?;
+    runtime.update(|app, _| app.main_mut().expect("main").open_settings(Page::Home));
+    settle(&mut runtime);
     type_over(&mut runtime, "settings-search", &item.title);
     let found = format!("found-{id}");
+    if runtime.find(&format!("setting-{id}")).is_some() {
+        return Ok(());
+    }
     if runtime.find(&found).is_none() {
         return Err("is not found".to_owned());
     }
@@ -167,6 +190,7 @@ fn found_and_gone_to(name: &str, id: &str) -> Result<(), String> {
     let row = format!("setting-{marked}");
     match runtime.find(&row) {
         Some(_) => Ok(()),
+        None if stood && marked == id => Ok(()),
         None => Err(format!("has no {row}")),
     }
 }
@@ -177,6 +201,9 @@ fn the_search_answers_for_sharing_and_about() {
     for (typed, id) in [
         ("Network access", "network-access"),
         ("Preview tunnel", "preview-tunnel"),
+        ("approval for new devices", "connect-device-approval"),
+        ("Talia Connect", "connect-device-approval"),
+        ("Talia Connect", "talia-connect"),
         ("pairing", "connections-environment"),
         ("Licenses", "open-source-licenses"),
     ] {
@@ -187,19 +214,22 @@ fn the_search_answers_for_sharing_and_about() {
 
 #[test]
 fn the_search_is_typed_walked_and_emptied_with_the_keyboard() {
-    let mut runtime = scene("settings-chat");
+    let mut runtime = scene("settings-home");
     runtime.click("settings-search");
     for letter in "diff".chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
     settle(&mut runtime);
+    // The first line is the name of the page the best is on.
     runtime.key(KeyEvent::from(Key::Down));
+    settle(&mut runtime);
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Diffs));
-    let second = talia_native_client::preferences::search("diff")[1];
-    assert_eq!(main_of(&runtime).marked_setting(), Some(&*second.id));
 
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).preferences.search.text, "diff");
     runtime.click("settings-search");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
@@ -386,6 +416,14 @@ fn all_projects_are_chosen_again_with_the_picker() {
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).settings_scope(), None);
     assert!(said(&runtime, "setting-default-permissions").contains("1 project override"));
+    // Which one, what it has, and back to one for all.
+    click(&mut runtime, "overriders-defaultRuntimeMode");
+    assert!(said(&runtime, "setting-default-permissions").contains("Overridden by"));
+    click(&mut runtime, "reset-overriders-defaultRuntimeMode");
+    assert_eq!(
+        asked(&runtime).1,
+        json!({"projectSettingsOverrides": {"p1": null}})
+    );
     assert!(runtime.find("fallback-model-trigger").is_some());
 }
 
@@ -424,12 +462,12 @@ fn a_typed_setting_is_sent_dropped_or_taken_back_when_refused() {
 }
 
 #[test]
-fn escape_in_a_text_setting_saves_it_and_closes_the_settings() {
+fn escape_in_a_text_setting_saves_it_and_goes_back_to_the_list() {
     let mut runtime = scene("settings-threads");
     type_over(&mut runtime, "set-thread-title-instructions", "Short");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
-    assert!(main_of(&runtime).settings_page().is_none());
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Home));
     assert_eq!(
         asked(&runtime).1,
         json!({"threadTitleInstructions": "Short"})
@@ -752,8 +790,7 @@ fn what_is_chosen_on_this_device_holds_on_every_server() {
         open(runtime).is_some()
     });
     let a = shown(&runtime);
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &others[0]);
     until(&mut runtime, "the second server", |runtime| {
@@ -792,6 +829,17 @@ fn what_is_chosen_on_this_device_holds_on_every_server() {
         "queue"
     );
     assert_eq!(view_names(&runtime), ["Mine", "Theirs"]);
+
+    // Put aside while the window hid the list, and shown again by itself in a wide one.
+    runtime.set_viewport(talia_native::LEAST_SIZE, 1.0);
+    settle(&mut runtime);
+    switch(&mut runtime, &b);
+    assert!(main_of(&runtime).sidebar_hidden);
+    runtime.set_viewport(SIZE, 1.0);
+    settle(&mut runtime);
+    crate::machines::forget(&mut runtime, &b);
+    assert_eq!(shown(&runtime), a);
+    assert!(!main_of(&runtime).sidebar_hidden);
 
     // And there after a restart.
     drop(runtime);
@@ -849,6 +897,9 @@ fn the_providers_advanced_rows_change_what_the_session_may() {
     click(&mut runtime, "provider-auto-update");
     click(&mut runtime, "Increase-1");
     assert_eq!(calls(&runtime), before);
+    for key in ["Decrease-1", "interval-1", "Increase-1"] {
+        crate::dimmed_once(&runtime, key);
+    }
     runtime.update(|app, _| talia_native::usage_scenes::session(app.main_mut().expect("main")));
     settle(&mut runtime);
 

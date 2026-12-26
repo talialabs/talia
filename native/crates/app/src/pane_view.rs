@@ -28,7 +28,6 @@ use rune::{
 };
 use talia_native_parts::popover;
 
-use crate::app::pages::Page;
 use crate::app::right::Surface;
 use crate::app::{App, Main, PaneId};
 
@@ -288,6 +287,12 @@ pub(crate) fn walks(app: &mut App, event: &KeyEvent) {
     }
 }
 
+/// A shortcut opens a list in a pane: the keyboard goes there because a person took it there, also
+/// where another pane stays in front, and is looked at no more.
+pub(crate) fn lists(app: &mut App) {
+    app.caret_left = None;
+}
+
 /// Takes the caret out of the pane that a press left. Rune leaves it there when a link is pressed
 /// or the right button, and gives it back after a menu; then the keys of the window would do
 /// something in one pane while the letters go to the other. A blur that is asked for in the press
@@ -305,7 +310,7 @@ pub(crate) fn settle_caret(app: &mut App, tx: &mut Tx) -> bool {
     }
     // It is nowhere while a menu is open, and nowhere at once when plain words were pressed.
     // Nothing wakes for that: [`comes_back`] does when the menu is closed. The note stays until
-    // then: a press or Tab ends it before.
+    // then: a press, Tab or a list opened by its keys ends it before.
     if now.is_none() && !pressed_now {
         return false;
     }
@@ -399,13 +404,13 @@ pub(crate) fn loses_focus(app: &App) -> bool {
 }
 
 fn is_split(app: &App) -> bool {
-    app.side_by_side() || app.main().is_some_and(|main| main.panes().len() > 1)
+    app.main().is_some_and(Main::splits)
 }
 
 /// Whether nothing else in the window has the same keys: beside the only pane is its card, which
-/// is not in it, and the usage page is drawn instead of the panes. Any other page is a tab in one.
+/// is not in it.
 fn alone(main: &Main) -> bool {
-    main.is_alone() || main.page() == Some(Page::Usage)
+    main.is_alone()
 }
 
 /// The room of a pane, which what floats in it stays inside: the pane cuts what goes past it.
@@ -606,7 +611,17 @@ fn own_in(of: &Of, el: &mut El) {
     if typed {
         let cold = &mut *el.cold;
         if let Some(focus) = cold.focus.get_mut_if_some() {
-            own_all!(of, focus, set_value, step, key_up, key, key_preview);
+            own_all!(
+                of,
+                focus,
+                focus_lost,
+                set_value,
+                step,
+                step_limit,
+                key_up,
+                key,
+                key_preview,
+            );
         }
         if let Some(input) = &mut cold.input {
             if let Some(access) = input.access.take() {

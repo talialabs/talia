@@ -37,8 +37,9 @@ impl Main {
                 .unwrap_or_default(),
         );
         let folds = Folds::of(self.device());
+        let asking = thread.map(|thread| self.asking_subagents(thread));
+        let asking = asking.unwrap_or_default();
         let mut rows = thread.map_or_else(Vec::new, |thread| {
-            let asking = self.asking_subagents(thread);
             let mut rows = rows_folded(thread, &self.open, asks, &asking, calls, folds);
             meta_last(&mut rows, thread);
             rows
@@ -57,6 +58,7 @@ impl Main {
         if self.setup_goes_first() {
             rows.retain(|row| !matches!(row, Row::Thinking { .. }));
         }
+        self.leave_to_pill(&mut rows, &asking);
         self.add_child_cards(&mut rows);
         if let Some(open) = self.thread_id().filter(|_| self.held.is_none()) {
             rows.extend(self.sent_rows(open));
@@ -112,12 +114,15 @@ impl Main {
         self.keep_links();
     }
 
-    pub(super) fn aside(&self, row: &Row) -> Aside {
+    pub(crate) fn aside(&self, row: &Row) -> Aside {
         let mut aside = Aside::default();
         if let Row::Answer(item) | Row::Meta { item, .. } = row {
             aside.fork = self.fork_button(item);
             aside.reading = self.reads_aloud().then(|| self.reading_of(&item.id));
             aside.events = self.told_events(item, None);
+        }
+        if let Row::Item(item) | Row::Member(item) | Row::Live { item, .. } = row {
+            aside.reads = self.reads(item);
         }
         let (Row::Item(item) | Row::Member(item) | Row::Card { item, .. }) = row else {
             return aside;
@@ -147,6 +152,7 @@ impl Main {
                     .any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
             }
             Kind::Approval(approval) if approval.waiting.pending => {
+                aside.decided = self.is_decided(&approval.request);
                 aside.card = { self.cards.get(&approval.request) }
                     .cloned()
                     .unwrap_or_default();
@@ -164,6 +170,17 @@ impl Main {
             _ => {}
         }
         aside
+    }
+
+    /// "Read thread “Lanterns”", for a thread this server has (`threadReadLabel`).
+    pub(in crate::app) fn reads(&self, item: &Item) -> Option<String> {
+        let Kind::Tool(tool) = &item.kind else {
+            return None;
+        };
+        let call = tool.own.as_deref()?;
+        let (thread, _) = call.thread_read()?;
+        let row = self.view.shell.thread(&thread)?;
+        (!row.title.trim().is_empty()).then(|| call.thread_sentence(&row.title))
     }
 
     /// What a message changed about how the thread runs, as it is named now.

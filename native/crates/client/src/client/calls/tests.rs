@@ -31,6 +31,7 @@ pub(in crate::client) fn worker() -> (
     let (publisher, _view) = watch::channel(View {
         connection: State::START,
         retry_in: Default::default(),
+        way: None,
         shell: Arc::default(),
         thread: None,
         beside: Arc::default(),
@@ -43,6 +44,7 @@ pub(in crate::client) fn worker() -> (
     });
     let (events, said) = mpsc::unbounded_channel();
     let worker = Worker {
+        relay: Arc::default(),
         gate: Gate::new(
             Session {
                 origin: "http://127.0.0.1:1".to_owned(),
@@ -60,6 +62,7 @@ pub(in crate::client) fn worker() -> (
         shell: Default::default(),
         front: None,
         watched: Vec::new(),
+        ahead: Vec::new(),
         threads: Vec::new(),
         checkouts: Vec::new(),
         run: None,
@@ -71,7 +74,10 @@ pub(in crate::client) fn worker() -> (
         reading: Default::default(),
         kept: None,
         wakes: Default::default(),
+        ways: Default::default(),
+        posting: Default::default(),
         hurried: false,
+        unapproved: 0,
     };
     (worker, actions, said)
 }

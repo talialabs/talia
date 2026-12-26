@@ -90,9 +90,18 @@ pub const SUBSCRIBE: &str = "subscribeServerConfig";
 /// The call that changes a setting. It answers with all settings.
 pub const UPDATE: &str = "server.updateSettings";
 
+/// What the app asks for with [`SUBSCRIBE`].
+///
+/// Without what each provider offers in each folder it looked into: that is megabytes, and comes
+/// again with every change of a usage limit. [`crate::places::scan`] asks for the one folder that
+/// is needed.
 #[must_use]
 pub fn subscribe() -> Value {
-    json!({ "usageLimitSources": true, "hostPressure": true })
+    json!({
+        "usageLimitSources": true,
+        "hostPressure": true,
+        "workspaceSnapshotsOnDemand": true,
+    })
 }
 
 /// The kind of machine a server runs on, which clients draw an icon for.
@@ -357,9 +366,9 @@ pub struct Provider {
     pub name: String,
     pub enabled: bool,
     pub tone: Tone,
-    /// `Authenticated`, `Not found`, …
+    /// `Authenticated · Max`, `Not found`, …
     pub headline: String,
-    /// What the server says about it, and for one signed in, the plan.
+    /// What the server says about it.
     pub detail: Option<String>,
     pub email: Option<String>,
     pub version: Option<String>,
@@ -407,6 +416,15 @@ fn provider(value: &Value) -> Provider {
             .or_else(|| auth["type"].as_str())
             .map(str::to_owned)
     };
+    // Its own check sees that it is installed, not that Google knows the account
+    // (`isAntigravitySignInUnchecked`).
+    let unchecked = driver == "antigravity"
+        && status == "warning"
+        && auth["status"] == "unknown"
+        && matches!(
+            auth["type"].as_str(),
+            None | Some("oauth-personal" | "oauth-business")
+        );
     let (headline, detail, tone) = if !enabled || status == "disabled" {
         let detail = message.clone().unwrap_or_else(|| {
             "This provider is installed but disabled for new sessions in talia.".to_owned()
@@ -424,6 +442,9 @@ fn provider(value: &Value) -> Provider {
             Tone::Warning
         };
         ("Not authenticated", message.clone(), tone)
+    } else if unchecked {
+        let words = "Installed · Sign-in not checked";
+        (words, message.clone(), Tone::Plain)
     } else if status == "warning" {
         let detail = message.clone().unwrap_or_else(|| {
             "The provider is installed, but the server could not fully verify it.".to_owned()
@@ -439,14 +460,11 @@ fn provider(value: &Value) -> Provider {
     } else {
         ("Available", message.clone(), Tone::Plain)
     };
-    let authenticated = headline == "Authenticated";
-    let detail = if authenticated {
-        label
-            .into_iter()
-            .chain(detail)
-            .reduce(|a, b| format!("{a}. {b}"))
-    } else {
-        detail
+    let headline = match label {
+        Some(way) if matches!(headline, "Authenticated" | "Not authenticated") => {
+            format!("{headline} · {way}")
+        }
+        _ => headline.to_owned(),
     };
     let instance = text(value, "instanceId");
     let name = crate::usage::login_name(&instance, &driver, &text(value, "displayName"));
@@ -455,16 +473,10 @@ fn provider(value: &Value) -> Provider {
         name,
         enabled,
         tone,
-        headline: headline.to_owned(),
+        headline,
         detail,
         email: auth["email"].as_str().map(str::to_owned),
-        version: value["version"].as_str().map(|version| {
-            if version.starts_with(|c: char| c.is_ascii_digit()) {
-                format!("v{version}")
-            } else {
-                version.to_owned()
-            }
-        }),
+        version: value["version"].as_str().map(crate::updates::version_label),
         signed_out: auth["status"] == "unauthenticated",
         driver,
     }
@@ -590,8 +602,8 @@ mod tests {
         assert_eq!(rows[0].driver, "codex");
         assert_eq!(rows[0].headline, "Not found");
         assert_eq!(rows[0].detail.as_deref(), Some("CLI not detected on PATH."));
-        assert_eq!(rows[1].headline, "Authenticated");
-        assert_eq!(rows[1].detail.as_deref(), Some("Max"));
+        assert_eq!(rows[1].headline, "Authenticated · Max");
+        assert_eq!(rows[1].detail, None);
         assert_eq!(rows[1].version.as_deref(), Some("v2.1.0"));
     }
 

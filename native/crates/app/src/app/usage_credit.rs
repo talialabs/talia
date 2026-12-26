@@ -14,7 +14,6 @@ use talia_native_client::{Call, Refusal, Store, tools, trackers, updates};
 
 use crate::app::notices::Notice;
 use crate::app::pages::Page;
-use crate::app::usage::Metric;
 use crate::app::usage_segment::part_of;
 use crate::app::{App, Main};
 use crate::keys::settled;
@@ -581,9 +580,7 @@ impl Main {
     }
 
     fn on_limits(&self) -> bool {
-        self.settings_page().is_none()
-            && self.page() == Some(Page::Usage)
-            && self.usage.metric == Metric::Limits
+        self.settings_page().is_none() && self.page() == Some(Page::Usage)
     }
 
     /// The question's dialog came up.

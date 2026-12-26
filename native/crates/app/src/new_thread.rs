@@ -2,21 +2,28 @@
 //! work. The web app's `DraftHeroHeadline` above its composer.
 
 use rune::text::MiddleTruncate;
-use rune::{El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, Icon, Tx, col, el, icon, row, text};
 use talia_native_client::middle;
 use talia_native_client::quotes::chips;
-use talia_native_client::thread_groups;
+use talia_native_client::starts;
 use talia_native_client::threads::Mode;
 
 use crate::app::threads::{Draft, Menu, Stage};
 use crate::app::{App, Main};
-use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{choose, composer, icons, pane_view, project_setup_view, starts_view, tabs_view};
+use crate::look::{COLUMN_PAD, Look, SMALL, TINY, TINY_MEDIUM};
+use crate::{choose, composer, draft_heading_view, icons, pane_view, starts_view, tabs_view};
+use crate::{navigate_view, pill_view};
 
-/// The widest the list of projects is.
-const PROJECTS: f32 = 440.0;
-
-pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool) -> El {
+/// `room`: how wide the pane is.
+pub(crate) fn view(
+    app: &App,
+    cx: &pill_view::Frame,
+    main: &Main,
+    draft: &Draft,
+    dark: bool,
+    narrow: bool,
+    room: f32,
+) -> El {
     let look = app.look(dark);
     let above = match &draft.stage {
         Stage::Sending(words) => sending(look, message(app, main, dark, words), "Starting…"),
@@ -25,8 +32,9 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool) -> 
             said(look, words),
             "Waiting for the server to say whether this was started.",
         ),
-        _ => projects(look, main, draft),
+        _ => draft_heading_view::view(app, look, main, draft, room),
     };
+    let pill = main.pill_face(app.now).is_some();
     col()
         .grow(1.0)
         .min_w(0.0)
@@ -50,11 +58,25 @@ pub fn view(app: &App, main: &Main, draft: &Draft, dark: bool, narrow: bool) -> 
                         .grow(1.0)
                         .min_h(0.0)
                         .justify_end()
+                        // The opened pill keeps within it.
+                        .on_layout(navigate_view::laid_out)
                         .child(above),
                 )
+                // The pill has its own room here: the projects are not behind it.
+                .child({
+                    // In a low pane the rest gives way.
+                    let room = if pill { pill_view::ROOM } else { 0.0 };
+                    el().h(room).min_h(room)
+                })
+                .child(pill_view::view(app, cx, main, dark))
                 .child(composer::view(app, main, dark, true, narrow).key("writing"))
                 .child(strip(app, look, main, draft).key("strip"))
-                .child(col().key("below").grow(1.0)),
+                .child(col().key("below").grow(1.0))
+                .children(
+                    draft_heading_view::list(app, look, main, draft)
+                        .into_iter()
+                        .flatten(),
+                ),
         )
 }
 
@@ -139,22 +161,6 @@ pub(crate) fn folder(look: &Look, root: &str) -> El {
     .help_when_truncated(path)
 }
 
-/// The rows of the list of projects by their keys, as they stand.
-fn lines(main: &Main) -> Vec<String> {
-    let projects = starts_view::listed(main).map(|project| format!("project:{}", project.id));
-    let none = main.scratch_root().map(|_| starts_view::NO_PROJECT.into());
-    projects
-        .chain(none)
-        .chain([starts_view::ADD_PROJECT.into()])
-        .collect()
-}
-
-/// Gives the keyboard to a row, which comes into sight.
-fn stand(main: &Main, line: &str, tx: &mut Tx) {
-    pane_view::focus_now(main, tx, line, true);
-    tx.scroll_into_view_in(main.pane_key(), line);
-}
-
 /// The row an arrow goes to from `at`, round the ends (the web app's `moveLauncherFocus`).
 pub(crate) fn next(at: Option<usize>, down: bool, count: usize) -> usize {
     match (at, down) {
@@ -165,145 +171,12 @@ pub(crate) fn next(at: Option<usize>, down: bool, count: usize) -> usize {
     }
 }
 
-/// Up and Down in the message field go to the list over it, from the chosen project on. The web
-/// app's screen has this only without a message field (`NewTabLauncher`), so a field that holds
-/// anything keeps its arrows.
-pub(crate) fn field_key(main: &Main, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let writing = { main.new_draft() }.filter(|draft| draft.stage == Stage::Writing);
-    let arrow = matches!(event.key, Key::Up | Key::Down) && event.mods == Mods::default();
-    // Nor is one empty that shows the words of a dictation.
-    let empty = main.draft.text.is_empty() && !main.dictation_under_way();
-    let Some(draft) = writing.filter(|_| arrow && empty) else {
-        return false;
-    };
-    let lines = lines(main);
-    let chosen = if main.draft_is_scratch() {
-        starts_view::NO_PROJECT.to_owned()
-    } else {
-        format!("project:{}", draft.row.project_id)
-    };
-    let at = lines.iter().position(|line| *line == chosen);
-    stand(
-        main,
-        &lines[next(at, event.key == Key::Down, lines.len())],
-        tx,
-    );
-    true
-}
-
-/// The keys of the list while one of its rows has the keyboard. Return is the row's own.
-fn list_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    let Some(main) = app.main().filter(|_| event.mods == Mods::default()) else {
-        return false;
-    };
-    if event.key == Key::Escape {
-        composer::focus(main, tx);
-        return true;
-    }
-    let lines = lines(main);
-    let at = lines.iter().position(|line| Some(&**line) == tx.focused());
-    let to = match event.key {
-        Key::Up | Key::Down => next(at, event.key == Key::Down, lines.len()),
-        Key::Home => 0,
-        Key::End => lines.len() - 1,
-        _ => return false,
-    };
-    stand(main, &lines[to], tx);
-    true
-}
-
-fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
-    let rows = starts_view::listed(main).map(|project| {
-        let chosen = project.id == draft.row.project_id;
-        let id = project.id.clone();
-        row()
-            .key(format!("project:{}", project.id))
-            .role("listitem")
-            .focusable(true)
-            .press_on_return()
-            .label(project.title.clone())
-            .focus_ring(2.0, -2.0, look.kit.c.border_focus)
-            .focus_selected(chosen)
-            .h(34.0)
-            .px(10.0)
-            .gap(10.0)
-            .items_center()
-            .radius(8.0)
-            .fill(starts_view::chosen_fill(look, chosen))
-            .hover_fill(look.hover)
-            .child(project_setup_view::icon::of(look, main, &project.id, 16.0))
-            .child(
-                text(project.title.clone())
-                    .font(SMALL_MEDIUM)
-                    .color(if chosen { look.title } else { look.text })
-                    .truncate(),
-            )
-            .child(
-                row()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .justify_end()
-                    .child(folder(look, &project.workspace_root)),
-            )
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.choose_project(&id);
-                    composer::focus(main, tx);
-                }
-            })
-    });
-    let list = col()
-        .key("projects")
-        .role("list")
-        .label("Projects")
-        .w_full()
-        .max_w(PROJECTS)
-        .max_h(260.0)
-        // In a low window the list is as high as what is over the field, and scrolls.
-        .shrink()
-        .min_h(0.0)
-        .gap(2.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .children(rows)
-        .children(starts_view::no_project(look, main))
-        .children([starts_view::add_project(look)])
-        .on_key_preview(list_key);
-    // Where the groups are off the thread starts in none.
-    let on = thread_groups::enabled(main.server_config().value());
-    let group = draft.row.group.as_ref().filter(|_| on).map(|member| {
-        row()
-            .key("in-group")
-            .max_w(PROJECTS)
-            .pt(8.0)
-            .gap(6.0)
-            .items_center()
-            .justify_center()
-            .child(icon(&icons::LIST_TREE, 16.0).color(look.muted))
-            .child(
-                text(format!("In group {}", member.group.name))
-                    .font(TINY)
-                    .color(look.muted)
-                    .truncate(),
-            )
-    });
-    col()
-        .shrink()
-        .min_h(0.0)
-        .items_center()
-        .px(COLUMN_PAD)
-        .pb(16.0)
-        .child(list)
-        .children(group)
-}
-
 /// Where the thread will work: the folder or a new worktree, and the branch.
 fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
     let mode = draft.mode();
-    let open = main.threads.menu;
-    let button = |key: &str, menu: Menu, name: &str, words: String| {
-        row()
+    let open = main.draft_menu();
+    let button = |key: &str, menu: Menu, name: &str, sign: &'static Icon, words: String| {
+        let button = row()
             .key(key.to_owned())
             .role("button")
             .focusable(true)
@@ -315,6 +188,7 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             .radius(6.0)
             .items_center()
             .hover_fill(look.hover)
+            .child(icon(sign, 13.0).color(look.muted))
             .child(
                 text(words.clone())
                     .font(TINY_MEDIUM)
@@ -329,7 +203,8 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
                     // Rune moves the focus into a new list by itself only in a modal.
                     choose::focus_list(main, tx, false);
                 }
-            })
+            });
+        pane_view::opens(main, starts_view::mark_of(menu), button)
     };
     // Without git there is only the folder, and nothing to choose; a thread without a project
     // never has it.
@@ -344,18 +219,20 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
                 .label("Work in: New worktree")
                 .h(22.0)
                 .px(5.0)
+                .gap(5.0)
                 .items_center()
+                .child(icon(&icons::FOLDER_GIT, 13.0).color(look.muted))
                 .child(
                     text(Mode::Worktree.words())
                         .font(TINY_MEDIUM)
                         .color(look.muted),
                 );
         }
-        let words = match draft.held() {
-            Some(_) => "Current worktree",
-            None => mode.words(),
+        let (words, sign) = match mode {
+            Mode::Checkout => starts_view::here(draft),
+            Mode::Worktree => (mode.words(), &icons::FOLDER_GIT),
         };
-        button("env-mode", Menu::Mode, "Work in", words.to_owned())
+        button("env-mode", Menu::Mode, "Work in", sign, words.to_owned())
     });
     let repositories = main.repository_choices().map(|(_, selection)| {
         let words = selection.label;
@@ -363,6 +240,7 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             "repositories",
             Menu::Repositories,
             "Repositories in the new worktree",
+            &icons::FOLDER_TREE,
             words.clone(),
         );
         // A plain folder has no branch picker of its own, so the control says where they start.
@@ -387,14 +265,28 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
         let name = starts_view::branch_name(draft);
         let chosen = draft.base().map(|base| base.name.as_str());
         let copies = crate::small_menu_view::branch(chosen.unwrap_or_default());
-        match mode {
-            Mode::Worktree => button("base-branch", Menu::Base, name, draft.branch_words()),
-            Mode::Checkout => button("branch", Menu::Base, name, draft.branch_words()),
-        }
-        .on_secondary_press(copies)
-        // Of all that stands here only a branch can be long, so it gives way.
-        .shrink()
-        .min_w(0.0)
+        let key = match mode {
+            Mode::Worktree => "base-branch",
+            Mode::Checkout => "branch",
+        };
+        button(key, Menu::Base, name, &icons::BRANCH, draft.branch_words())
+            .on_secondary_press(copies)
+            // Of all that stands here only a branch can be long, so it gives way.
+            .shrink()
+            .min_w(0.0)
+    });
+    let without = draft.has_no_project().then(|| {
+        row()
+            .key("strip-no-project")
+            .role("group")
+            .label(starts::NO_PROJECT)
+            .help(draft.folder().to_owned())
+            .h(22.0)
+            .px(5.0)
+            .gap(5.0)
+            .items_center()
+            .child(icon(&icons::SQUARE_DASHED, 13.0).color(look.muted))
+            .child(text(starts::NO_PROJECT).font(TINY_MEDIUM).color(look.muted))
     });
     let line = row()
         .key("strip-line")
@@ -403,6 +295,7 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
         .items_center()
         .children(crate::spread_view::chip(app, look, main))
         .children(env)
+        .children(without)
         .children(repositories)
         .child(el().grow(1.0))
         .children(branch);
@@ -411,7 +304,11 @@ fn strip(app: &App, look: &Look, main: &Main, draft: &Draft) -> El {
             .w_full()
             .max_w(look.column)
             .px(8.0)
-            .children(starts_view::menu(app, look, main, draft))
+            .children(
+                starts_view::menu(app, look, main, draft)
+                    .into_iter()
+                    .flatten(),
+            )
             .child(line),
     )
 }

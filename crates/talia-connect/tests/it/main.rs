@@ -1,0 +1,16 @@
+//! talia-connect against what upstream's own code answered, and
+//! against a stand-in for the account service.
+#![allow(clippy::unwrap_used)]
+
+mod apps;
+mod closing;
+mod commands;
+mod endings;
+mod hooks;
+mod linking;
+mod questions;
+mod requests;
+mod routes;
+mod service;
+mod support;
+mod wake;

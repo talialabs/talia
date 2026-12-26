@@ -59,6 +59,70 @@ impl State {
     }
 }
 
+/// How a subagent does that has no turns of this server's own (`ProviderSubagentStatus`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Alone {
+    status: String,
+    started: Option<Millis>,
+    completed: Option<Millis>,
+}
+
+impl Alone {
+    /// From the latest turn that belongs to no run (`deriveProviderSubagentStatus`).
+    pub(crate) fn of<'a>(nodes: impl Iterator<Item = &'a crate::wire::Node>) -> Option<Self> {
+        let at = |time: &Option<String>| time.as_deref().and_then(crate::time::millis);
+        nodes
+            .filter(|node| node.kind == "root_turn" && node.run_id.is_none())
+            .map(|node| {
+                let started = at(&node.started_at);
+                // One that has not begun yet is the newest.
+                let order = (started.is_none(), started, node.id.as_str());
+                (order, node, started)
+            })
+            .max_by(|one, two| one.0.cmp(&two.0))
+            .map(|(_, node, started)| Self {
+                status: node.status.clone(),
+                started,
+                completed: at(&node.completed_at),
+            })
+    }
+
+    /// Still at it.
+    #[must_use]
+    pub fn is_live(&self) -> bool {
+        crate::turns::compact::is_active(&self.status)
+    }
+
+    /// "Working 12s", "Completed in 12s" (`formatProviderSubagentStatus`).
+    #[must_use]
+    pub fn words(&self, now: Millis) -> String {
+        let label = match self.status.as_str() {
+            "idle" => "Idle",
+            "waiting" => "Waiting",
+            "completed" => "Completed",
+            "interrupted" => "Interrupted",
+            "failed" => "Failed",
+            "cancelled" | "rolled_back" => "Cancelled",
+            _ => "Working",
+        };
+        let live = self.is_live();
+        let end = match (live, label) {
+            (true, _) => Some(now),
+            (_, "Completed") => self.completed,
+            _ => None,
+        };
+        let Some((start, end)) = self.started.zip(end) else {
+            return label.to_owned();
+        };
+        let took = crate::time::duration(((end - start) / 1_000 * 1_000).max(1_000));
+        if live {
+            format!("{label} {took}")
+        } else {
+            format!("{label} in {took}")
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Agent {
     /// The server's record of it, which tells of its model.

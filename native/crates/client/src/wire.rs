@@ -412,6 +412,9 @@ pub struct Projection {
     pub messages: Vec<Sent>,
     #[serde(default, deserialize_with = "rows")]
     pub attempts: Vec<Attempt>,
+    /// Those of the items it holds; a page of older rows comes without.
+    #[serde(default, deserialize_with = "rows")]
+    pub nodes: Vec<Node>,
     #[serde(deserialize_with = "rows")]
     pub turn_items: Vec<TurnItem>,
     #[serde(deserialize_with = "rows")]
@@ -684,6 +687,20 @@ pub struct Attempt {
     pub reason: String,
 }
 
+/// Where an item hangs: under which node, and in the tree of which.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Node {
+    pub id: String,
+    pub parent_node_id: Option<String>,
+    pub root_node_id: String,
+    pub kind: String,
+    pub run_id: Option<String>,
+    pub status: String,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
+}
+
 /// Any item of a turn. Upstream has a type for each kind; they share the fields up to
 /// `completed_at`, and of the others a kind has only its own.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -728,6 +745,7 @@ pub struct TurnItem {
     pub request_kind: Option<String>,
     pub reason: Option<String>,
     pub app_name: Option<String>,
+    pub full_access_override: Option<String>,
     pub options: Option<Vec<ApprovalOption>>,
     pub questions: Option<Vec<Question>>,
     /// `message`: the answer can also come after the turn ended.

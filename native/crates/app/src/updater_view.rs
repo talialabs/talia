@@ -2,8 +2,8 @@
 //! and button on the About page, and the question before the restart.
 
 use rune::{Color, El, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::updater::states::{Action, Status, Update};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::App;
 use crate::look::{SMALL, TITLE};
@@ -41,14 +41,18 @@ pub fn question(app: &App, dark: bool) -> Option<El> {
     let preparing = state.preparing();
     let words = state.release().map_or("", |release| release.notes.trim());
     let later = Button::new("Later")
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(App::update_later)
-        .build(&look.kit)
         .key("update-later")
         .press_on_return();
     let when_done = (here > 0 && !preparing).then(|| {
         Button::new("When they are done")
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(App::update_when_done)
-            .build(&look.kit)
             .key("update-when-done")
             .press_on_return()
     });
@@ -57,10 +61,11 @@ pub fn question(app: &App, dark: bool) -> Option<El> {
     } else {
         "Restart to update"
     })
-    .variant(ButtonVariant::Contrast)
+    .variant(Variant::Default)
+    .size(Size::Xs)
     .disabled(preparing)
+    .build(look.paint())
     .on_press(App::restart_to_update)
-    .build(&look.kit)
     .key("update-restart")
     .press_on_return()
     .autofocus();

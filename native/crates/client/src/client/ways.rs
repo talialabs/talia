@@ -1,0 +1,363 @@
+//! Over which of its ways a server is reached (`checkBetterRoutes` and what is around it in
+//! upstream's `connection/supervisor.ts`). An attempt tries them as [`crate::routes`] says. Once it
+//! is connected over one that is not the first, those before it are looked at from time to time.
+//!
+//! Upstream asks whether a better way works, ends the connection and makes a new one. Here the new
+//! one is open before the old one ends, and that waits until nothing is under way that could not be
+//! asked again: so nothing a person sent is lost or sent twice, and a dictation that is written down
+//! while it is said goes on. Plain reads are asked again and hold nothing up. What has a socket of
+//! its own begins anew as after a break: the pages of a remote browser, the screens of devices and
+//! what is forwarded.
+
+use std::collections::HashMap;
+
+use futures_util::future::join_all;
+use tokio::task::JoinHandle;
+
+use super::*;
+use crate::keys::Landed;
+use crate::routes::{Plan, Tried};
+
+/// `BETTER_ROUTE_CHECK_INTERVAL_MS`.
+const LOOK_AFTER: Duration = Duration::from_secs(60);
+/// `SILENT_ROUTE_BACKOFF_MAX_MS`.
+const LONGEST_SILENCE: Duration = Duration::from_secs(30 * 60);
+/// `BETTER_ROUTE_COOLDOWN_MS`.
+const COOL_DOWN: Duration = Duration::from_secs(5 * 60);
+/// `BACKOFF_RESET_AFTER_MS`: a connection that ends sooner says something about its way.
+const STABLE_AFTER: Duration = Duration::from_secs(30);
+/// While something is under way that must not be cut off, it is looked again this often whether it
+/// is over…
+const STILL_BUSY: Duration = Duration::from_millis(250);
+/// …and the connection that waits for that is kept so long.
+const KEPT_READY: Duration = Duration::from_secs(10);
+
+/// Over which way a server is reached, or was last.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InUse {
+    /// The address the way is saved under.
+    pub saved: String,
+    /// Where the server answers there.
+    pub origin: String,
+    /// The addresses of the ways on which it does not take this device's sign-in.
+    pub refused: Vec<String>,
+}
+
+/// What came of opening a connection over each of these ways. None: nobody answered there.
+type Looked = Vec<(String, Option<Result<Landed, Unopened>>)>;
+
+/// What is known of the ways, by the address they are saved under.
+#[derive(Default)]
+pub(super) struct Ways {
+    /// Tried last until then: a connection over it did not hold.
+    cooled: HashMap<String, Instant>,
+    /// Not looked at until then, and how often in a row it did not work.
+    silent: HashMap<String, (Instant, u32)>,
+    refused: Vec<String>,
+    look_at: Option<Instant>,
+    looking: Option<Looking>,
+    /// A connection over a better way, and since when it is open.
+    ready: Option<(Landed, Instant)>,
+    /// The connection took the place of one over another way.
+    switched: bool,
+    /// The one that worked when the app ran last (`initialPreferredRouteId`). It is tried first until
+    /// an attempt with it is over: the ways are told of one after the other at the start.
+    hint: Option<String>,
+    /// The one that is kept for the next start.
+    remembered: Option<String>,
+}
+
+/// Given up when dropped.
+struct Looking(JoinHandle<Looked>);
+
+impl Drop for Looking {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+impl Ways {
+    /// `failures`: how many attempts there were before.
+    pub(super) fn plan(&self, gate: &Gate, failures: u32) -> Plan {
+        let now = Instant::now();
+        let cooled = { gate.routes().iter().enumerate() }
+            .filter(|(_, route)| {
+                { self.cooled.get(route.saved()) }.is_some_and(|until| *until > now)
+            })
+            .map(|(at, _)| at)
+            .collect();
+        Plan {
+            cooled,
+            first: self.hint.as_ref().and_then(|hint| place_of(gate, hint)),
+            offset: usize::try_from(failures).unwrap_or(0),
+        }
+    }
+
+    /// What was kept at the last run.
+    pub(super) fn recall(&mut self, way: Option<String>) {
+        self.remembered.clone_from(&way);
+        self.hint = way;
+    }
+
+    /// The device may be on another network by now.
+    fn forget_silence(&mut self) {
+        self.silent.clear();
+        self.looking = None;
+        self.ready = None;
+    }
+
+    pub(super) fn when(&self) -> Option<Instant> {
+        self.look_at
+    }
+
+    /// Waits until the better ways were tried. Never, while none are.
+    pub(super) async fn looked(&mut self) -> Looked {
+        let Some(looking) = &mut self.looking else {
+            return std::future::pending().await;
+        };
+        let looked = (&mut looking.0).await;
+        self.looking = None;
+        looked.unwrap_or_default()
+    }
+}
+
+fn place_of(gate: &Gate, saved: &str) -> Option<usize> {
+    { gate.routes().iter() }.position(|route| route.saved() == saved)
+}
+
+impl Worker {
+    /// An attempt came to nothing. The way that worked last had its turn, if it was among them.
+    pub(super) fn drop_hint(&mut self) {
+        let gate = &self.gate;
+        self.ways
+            .hint
+            .take_if(|hint| place_of(gate, hint).is_some());
+    }
+
+    fn remember(&mut self, way: Option<String>) {
+        if self.ways.remembered == way {
+            return;
+        }
+        if let Some(kept) = &self.kept {
+            kept.way(way.clone());
+        }
+        self.ways.remembered = way;
+    }
+
+    /// The next attempt over all ways.
+    pub(super) fn dial(&self) -> impl Future<Output = (Result<Landed, Unopened>, Tried)> + use<> {
+        let failures = match &self.state {
+            State::Connecting { failures } | State::Waiting { failures, .. } => *failures,
+            State::Connected { .. } | State::Blocked { .. } => 0,
+        };
+        self.gate.connect(self.ways.plan(&self.gate, failures))
+    }
+
+    /// The ways are these now. Whether that changes what an attempt does.
+    pub(super) fn change_ways(&mut self, routes: Vec<Route>) -> bool {
+        let before = self.gate.routes().to_vec();
+        if !self.gate.change(routes) {
+            return false;
+        }
+        if let Some(kept) = &mut self.kept {
+            // The new token is saved: the next start looks for the copy under its name.
+            let anew = { self.gate.routes().iter() }
+                .find_map(|now| before.iter().find_map(|old| now.paired_anew(old)));
+            if let Some((old, new)) = anew {
+                kept.goes_by(old, new);
+            }
+        }
+        // What did not hold or was not taken is tried anew where it is another one now.
+        self.ways.cooled.clear();
+        let now = self.gate.routes();
+        let same = |saved: &String| {
+            let mut now = now.iter().filter(|one| one.saved() == saved);
+            now.any(|one| before.iter().any(|old| old.is_same(one)))
+        };
+        self.ways.refused.retain(same);
+        self.ways.forget_silence();
+        // Put in another order: that is what counts from now on, also at the next start
+        // (`reorderRoutes`). The way that is used then is remembered once it is gone over to.
+        let saved = |routes: &[Route]| -> Vec<String> {
+            { routes.iter() }
+                .map(|route| route.saved().to_owned())
+                .collect()
+        };
+        let (mut old, mut new) = (saved(&before), saved(self.gate.routes()));
+        let moved = old != new;
+        old.sort_unstable();
+        new.sort_unstable();
+        if moved && old == new {
+            self.ways.hint = None;
+            self.remember(None);
+        }
+        if self.publisher.borrow().way.is_some() {
+            self.publish_way();
+        }
+        true
+    }
+
+    /// The connection is open over this way.
+    pub(super) fn went_over(&mut self, tried: Option<&Tried>, switched: bool) {
+        let routes = self.gate.routes();
+        let saved = |at: &usize| routes.get(*at).map(|route| route.saved().to_owned());
+        let not_taken = { tried.into_iter() }.flat_map(|tried| tried.not_taken.iter());
+        let not_taken: Vec<_> = not_taken.filter_map(saved).collect();
+        for refused in not_taken {
+            if !self.ways.refused.contains(&refused) {
+                self.ways.refused.push(refused);
+            }
+        }
+        if let Some(active) = self.gate.at().map(|at| self.gate.routes()[at].saved()) {
+            self.ways.refused.retain(|refused| refused != active);
+            let active = active.to_owned();
+            self.remember(Some(active));
+        }
+        self.ways.switched = switched;
+        self.ways.ready = None;
+        self.ways.looking = None;
+        self.look_later();
+        self.publish_way();
+        // It came before better ones, which may be there again.
+        if self.ways.hint.take().is_some() {
+            self.look(false);
+        }
+    }
+
+    fn look_later(&mut self) {
+        let better = self.gate.at().is_some_and(|at| at > 0);
+        self.ways.look_at = better.then(|| Instant::now() + LOOK_AFTER);
+    }
+
+    fn publish_way(&self) {
+        let Some(active) = self.gate.at().and_then(|at| self.gate.routes().get(at)) else {
+            return;
+        };
+        let way = Some(InUse {
+            saved: active.saved().to_owned(),
+            origin: self.gate.keys().origin(),
+            refused: self.ways.refused.clone(),
+        });
+        if self.publisher.borrow().way != way {
+            self.publish(|view| view.way = way);
+        }
+    }
+
+    /// Looks whether a better way works, now that something says that it may.
+    pub(super) fn look_anew(&mut self) {
+        self.ways.forget_silence();
+        self.look(false);
+    }
+
+    /// The ways are others now. Upstream begins anew over the first that opens; here that is tried
+    /// beside the connection, the way over the account too, which is looked at only then.
+    pub(super) fn look_at_new_ways(&mut self) {
+        self.ways.forget_silence();
+        self.look(true);
+    }
+
+    /// Tries the ways before the one in use, beside the connection. Those that cannot be checked
+    /// before they are tried are left out but for `all`.
+    fn look(&mut self, all: bool) {
+        self.look_later();
+        let Some(at) = self.gate.at().filter(|_| self.ways.looking.is_none()) else {
+            return;
+        };
+        let now = Instant::now();
+        let ways = &self.ways;
+        let tries: Vec<_> = { self.gate.routes()[..at].iter().enumerate() }
+            .filter(|(_, route)| {
+                let cooled = ways.cooled.get(route.saved());
+                let silent = ways.silent.get(route.saved()).map(|(until, _)| until);
+                { cooled.into_iter().chain(silent) }.all(|until| *until <= now)
+            })
+            .map(|(at, route)| {
+                let (saved, trying) = (route.saved().to_owned(), self.gate.preflight(at, all));
+                async move { (saved, trying.await) }
+            })
+            .collect();
+        if !tries.is_empty() {
+            self.ways.looking = Some(Looking(tokio::spawn(join_all(tries))));
+        }
+    }
+
+    /// What came of [`Worker::look`].
+    pub(super) fn take_looked(&mut self, looked: Looked) {
+        let now = Instant::now();
+        for (saved, came) in looked {
+            if let Some(Ok(landed)) = came {
+                self.ways.silent.remove(&saved);
+                if self.ways.ready.is_none() {
+                    self.ways.ready = Some((landed, now));
+                    self.ways.look_at = Some(now);
+                }
+                continue;
+            }
+            let failures = self
+                .ways
+                .silent
+                .get(&saved)
+                .map_or(0, |(_, failures)| *failures)
+                + 1;
+            let wait = LOOK_AFTER * 2_u32.saturating_pow(failures);
+            let until = now + wait.min(LONGEST_SILENCE);
+            self.ways.silent.insert(saved.clone(), (until, failures));
+            if let Some(Err(Unopened::SignIn)) = came
+                && !self.ways.refused.contains(&saved)
+            {
+                self.ways.refused.push(saved);
+                self.publish_way();
+            }
+        }
+    }
+
+    /// Goes over to the better way if it is there and nothing is cut off, else looks at the better
+    /// ways again.
+    pub(super) fn switch_or_look(&mut self, link: &Link) -> Result<(), Ended> {
+        let now = Instant::now();
+        let Some((landed, since)) = self.ways.ready.take() else {
+            self.look(false);
+            return Ok(());
+        };
+        // One that waited for longer may be dead.
+        let fresh = now.duration_since(since) < KEPT_READY;
+        match (self.is_asking(link), fresh) {
+            (false, true) => return Err(Ended::Switch(Box::new(landed))),
+            (false, false) => self.look(false),
+            (true, true) => {
+                self.ways.ready = Some((landed, since));
+                self.ways.look_at = Some(now + STILL_BUSY);
+            }
+            // Whatever it is may take long: no new connection every few seconds until then.
+            (true, false) => self.look_later(),
+        }
+        Ok(())
+    }
+
+    /// Something is under way that a new connection would cut off, or a change that it would ask for
+    /// a second time.
+    fn is_asking(&self, link: &Link) -> bool {
+        let run = self.run.as_ref();
+        !self.commands.iter().all(Command::is_read)
+            || self.dictation.is_live()
+            || link.out.busy()
+            || self.followed.iter().any(Followed::is_once)
+            || run.is_some_and(|run| run.request.is_some() && !run.opened)
+            || Arc::strong_count(&self.posting) > 1
+    }
+
+    /// The connection broke. A way over which it does not hold goes behind the others for a while.
+    pub(super) fn way_broke(&mut self, held: Duration, failures: u32) {
+        let again = std::mem::take(&mut self.ways.switched) || failures > 0;
+        if held >= STABLE_AFTER || !again || self.gate.routes().len() < 2 {
+            return;
+        }
+        if let Some(at) = self.gate.at() {
+            let saved = self.gate.routes()[at].saved().to_owned();
+            self.ways.cooled.insert(saved, Instant::now() + COOL_DOWN);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

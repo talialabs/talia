@@ -61,6 +61,12 @@ fn saved(folder: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The index is at the end of a movie: with it the file can be played.
+fn whole(file: &Path) -> bool {
+    let written = std::fs::read(file).unwrap_or_default();
+    written.windows(4).any(|four| four == b"moov")
+}
+
 fn shows(runtime: &Runtime<App>, words: &str) -> bool {
     runtime.elements().into_iter().any(|element| {
         [element.text.as_deref(), element.label.as_deref()]
@@ -197,13 +203,18 @@ fn going_to_pair_another_server_ends_the_movie_and_says_where_it_is() {
     settle(&mut runtime);
     runtime.update(|app, _| app.add_machine());
     settle(&mut runtime);
-    let files = saved(folder.path());
-    let [file] = files.as_slice() else {
-        panic!("one file: {files:?}");
-    };
-    // The index is at the end: the file can be played.
-    let written = std::fs::read(file).expect("the movie");
-    assert!(written.windows(4).any(|four| four == b"moov"));
+    // Another thread writes the movie.
+    for _ in 0..2_000 {
+        runtime.update(|_, _| ());
+        runtime.frame(0.5);
+        if let [file] = saved(folder.path()).as_slice()
+            && whole(file)
+        {
+            return;
+        }
+        std::thread::yield_now();
+    }
+    panic!("one whole movie: {:?}", saved(folder.path()));
 }
 
 #[test]
@@ -234,11 +245,7 @@ fn a_device_screen_is_recorded_and_saved_when_it_is_no_longer_watched() {
         runtime.update(|_, _| ());
         runtime.frame(0.5);
         let files = saved(folder.path());
-        let whole = |file: &PathBuf| {
-            let written = std::fs::read(file).unwrap_or_default();
-            written.windows(4).any(|four| four == b"moov")
-        };
-        if files.len() == 2 && files.iter().all(whole) {
+        if files.len() == 2 && files.iter().all(|file| whole(file)) {
             return;
         }
         std::thread::yield_now();
@@ -265,7 +272,7 @@ fn a_server_taken_off_the_window_ends_its_movie_and_the_other_says_where_it_is()
     };
     // Its tabs are closed one after another: with the last one it goes.
     for _ in 0..6 {
-        if runtime.find("server-name").is_none() {
+        if runtime.state.main().expect("one").environment == "Tower" {
             break;
         }
         runtime.key(KeyEvent {
@@ -274,7 +281,6 @@ fn a_server_taken_off_the_window_ends_its_movie_and_the_other_says_where_it_is()
         });
         settle(&mut runtime);
     }
-    assert!(runtime.find("server-name").is_none());
     assert_eq!(saved(folder.path()).len(), 1);
     assert_eq!(runtime.state.main().expect("one").environment, "Tower");
     assert!(shows(&runtime, "Recording saved"));

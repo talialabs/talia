@@ -22,7 +22,7 @@ use crate::app::{App, Main};
 use crate::look::{BODY, Look, SMALL_MEDIUM, TINY, TITLE};
 use crate::project_setup_view::icon as project_icon;
 use crate::sidebar::{self, ThreadDrag};
-use crate::{glance_view, icons};
+use crate::{glance_view, icons, short_list};
 
 /// A folder's heading with the room above it.
 pub(crate) const HEADING: f32 = 40.0;
@@ -312,6 +312,8 @@ pub(crate) struct Folded<'a> {
     pub snoozable: bool,
     /// The buttons stay without the pointer.
     pub held: bool,
+    /// It is on the pointer, and has none.
+    pub carried: bool,
     /// With two lines, what stands beside the title and on the line under it.
     pub second: Option<(Vec<El>, Vec<El>)>,
     /// The project's icon, on the row of a thread under a group's heading (`outline`): no folder
@@ -354,6 +356,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         title,
         snoozable,
         held,
+        carried,
         second,
         icon: project,
         layout,
@@ -366,15 +369,19 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         chosen,
         hint,
         draft,
+        swept,
+        lit,
     } = it;
+    let whole = chosen || carried || title.is_some();
     let (font, ink) = if chosen {
         (TITLE, look.title)
-    } else if shown.recedes {
+    } else if shown.recedes && thread.section == Section::Settled {
         (BODY, look.muted)
+    } else if shown.recedes {
+        (BODY, look.title.alpha(0.75))
     } else {
         (BODY, look.title)
     };
-    let ink = if thread.retitling { look.faint } else { ink };
     let corner = if thread.pending {
         sidebar::waits_to_sync(look)
     } else if outline {
@@ -383,8 +390,10 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         glance_view::corner(look, shown, when, now)
     };
     let corner = match hint {
+        _ if swept.is_some() => short_list::verb_badge(look, swept),
         Some(keys) => sidebar::jump_hint(look, corner, keys),
         None if held => corner.opacity(0.0),
+        None if carried => corner,
         None => list::under(corner),
     };
     // One that rests is taken back, one that does not is put away.
@@ -397,8 +406,8 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         .w_full()
         .h(20.0)
         .justify_end()
-        .children((when != sidebar::DELETING).then_some(actions));
-    let buttons = if hint.is_some() {
+        .children((when != sidebar::DELETING && !carried).then_some(actions));
+    let buttons = if hint.is_some() || swept.is_some() {
         buttons.opacity(0.0)
     } else if held {
         buttons
@@ -417,9 +426,9 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
     // Keyed: a card of the same thread, outside the folders, has other things in the same places.
     let lead = match project {
         // Dim, as on the other rows of those that are done.
-        Some(icon) if thread.section == Section::Settled && !chosen => el()
-            .w(16.0)
-            .child(icon.grayscale(1.0).group_opacity(0.55, 1.0)),
+        Some(icon) if thread.section == Section::Settled => {
+            el().w(16.0).child(sidebar::dimmed(look, icon))
+        }
         Some(icon) => el().w(16.0).child(icon),
         // Past the folder's picture.
         None => el().w(16.0),
@@ -433,9 +442,9 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         .children(draft.then(|| sidebar::unsent(look)))
         .child(match title {
             Some(field) => field,
-            None => text(thread.title.as_str())
-                .font(font)
-                .color(ink)
+            None if lit => sidebar::retitled(look, thread, font).grow(1.0),
+            None => list::at_once(text(thread.title.as_str()).font(font).color(ink))
+                .group_color(look.title)
                 .truncate()
                 .grow(1.0)
                 .min_w(0.0),
@@ -444,7 +453,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         .children(
             thread
                 .pinned
-                .then(|| icon(&icons::PIN, 12.0).color(look.faint)),
+                .then(|| sidebar::unpin(look, server, &thread.id)),
         );
     // Keyed: what comes and goes before it would else move its buttons.
     let top = top.child(
@@ -465,11 +474,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         (false, true) => ROW,
         (false, false) => TWO,
     };
-    let body = col()
-        .h(height - 1.0)
-        .pl(if outline { 12.0 } else { 10.0 })
-        .pr(10.0)
-        .justify_center()
+    let lines = col()
         .child(top)
         // In the title's column; under a group's heading from the icon on.
         .children((!one).then(|| {
@@ -481,6 +486,12 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
             };
             line.children(under)
         }));
+    let body = col()
+        .h(height - 1.0)
+        .pl(if outline { 12.0 } else { 10.0 })
+        .pr(10.0)
+        .justify_center()
+        .child(sidebar::at_work(lines, whole, shown));
     sidebar::surface(look, body, it)
 }
 

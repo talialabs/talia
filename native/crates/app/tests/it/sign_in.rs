@@ -96,17 +96,15 @@ pub(crate) fn all_said(runtime: &Runtime<App>) -> String {
 fn the_notice_leads_to_a_sign_in_that_takes_the_code() {
     let mut runtime = scene("signed-out");
     assert!(runtime.find("signed-out").is_some());
+    crate::stands(&mut runtime);
     click(&mut runtime, "signed-out-set-up");
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
     let stream = followed(&runtime, "claudeAgent");
     told(&mut runtime, stream, state("idle"));
 
+    // Three ways to sign in stand beside the button, which starts with what they say.
+    assert!(runtime.find("sign-in-method-trigger").is_some());
     click(&mut runtime, "account-sign-in");
-    // Three ways to sign in: nothing starts until "Sign in" is pressed.
-    assert!(!actions(&runtime).iter().any(
-        |one| matches!(one, Action::Call { call, .. } if call.method == "provider.auth.start")
-    ));
-    click(&mut runtime, "sign-in-start");
     let (number, payload) = asked(&runtime, "provider.auth.start");
     assert_eq!(
         payload,
@@ -155,7 +153,6 @@ fn a_sign_in_that_fails_says_why_and_can_be_tried_again() {
     let stream = followed(&runtime, "claudeAgent");
     told(&mut runtime, stream, state("idle"));
     click(&mut runtime, "account-sign-in");
-    click(&mut runtime, "sign-in-start");
     let (number, _) = asked(&runtime, "provider.auth.start");
     let refusal = talia_native_client::Refusal {
         tag: "ProviderSetupError".to_owned(),
@@ -408,7 +405,9 @@ fn a_change_of_account_that_did_not_happen_is_not_called_done() {
     let stream = followed(&runtime, "claudeAgent");
     told(&mut runtime, stream, state("idle"));
     click(&mut runtime, "account-sign-in");
+    let (number, _) = asked(&runtime, "provider.auth.start");
     told(&mut runtime, stream, waiting());
+    answered(&mut runtime, number, waiting());
     // The server came back without the attempt: the old account is still in use.
     heard(
         &mut runtime,
@@ -479,8 +478,10 @@ fn another_provider_does_not_get_what_was_typed() {
     let (mut runtime, _) = waiting_scene();
     type_in(&mut runtime, "sign-in-code", CODE);
     click(&mut runtime, "sign-in-close");
+    click(&mut runtime, "settings-back");
     click(&mut runtime, "provider-codex");
     assert!(typed(&runtime).is_empty());
+    click(&mut runtime, "settings-back");
     click(&mut runtime, "provider-claudeAgent");
     let stream = followed(&runtime, "claudeAgent");
     told(&mut runtime, stream, waiting());
@@ -495,8 +496,10 @@ fn another_provider_does_not_get_what_was_typed() {
 fn a_provider_without_a_way_to_sign_in_has_no_account() {
     let mut runtime = scene("account");
     // The scene's Codex says nothing about its setup, as talia sends an enabled Cursor.
+    click(&mut runtime, "settings-back");
     click(&mut runtime, "provider-codex");
     assert!(runtime.find("account").is_none());
+    click(&mut runtime, "settings-back");
     click(&mut runtime, "provider-claudeAgent");
     assert!(runtime.find("account").is_some());
 }
@@ -519,11 +522,60 @@ fn a_provider_that_goes_takes_its_dialog_with_it() {
     assert!(unfollowed(&runtime, stream));
     // It comes back and can be signed in.
     configured(&mut runtime, false);
-    click(&mut runtime, "provider-claudeAgent");
     let stream = followed(&runtime, "claudeAgent");
     told(&mut runtime, stream, state("idle"));
     click(&mut runtime, "account-sign-in");
-    assert!(runtime.find("sign-in-start").is_some());
+    let (_, payload) = asked(&runtime, "provider.auth.start");
+    assert_eq!(payload["instanceId"], "claudeAgent");
+}
+
+/// The way that is chosen on the page is the one that is started, while the server offers it.
+#[test]
+fn the_way_to_sign_in_is_chosen_on_the_page_of_the_account() {
+    let started = |offered: bool| {
+        let mut runtime = scene("account");
+        configured(&mut runtime, false);
+        let stream = followed(&runtime, "claudeAgent");
+        told(&mut runtime, stream, state("idle"));
+        crate::providers::pick(&mut runtime, "sign-in-method", "Anthropic Console");
+        assert_eq!(main_of(&runtime).sign_in_method(), Some("console"));
+        if !offered {
+            let mut fewer = state("idle");
+            let ways = fewer["methods"].as_array_mut().expect("the ways");
+            ways.retain(|one| one["id"] != "console");
+            told(&mut runtime, stream, fewer);
+        }
+        click(&mut runtime, "account-sign-in");
+        assert!(runtime.find("sign-in").is_some(), "the dialog goes on");
+        asked(&runtime, "provider.auth.start").1
+    };
+    assert_eq!(
+        started(true),
+        json!({"instanceId": "claudeAgent", "callbackMode": "client", "methodId": "console"})
+    );
+    // Else it is the provider's own choice, as the select says then.
+    assert_eq!(
+        started(false),
+        json!({"instanceId": "claudeAgent", "callbackMode": "client"})
+    );
+    // An attempt that began elsewhere closes the list, and it stays closed after it.
+    let mut runtime = scene("account");
+    configured(&mut runtime, false);
+    let stream = followed(&runtime, "claudeAgent");
+    told(&mut runtime, stream, state("idle"));
+    click(&mut runtime, "sign-in-method-trigger");
+    assert!(main_of(&runtime).methods_open());
+    told(&mut runtime, stream, state("starting"));
+    told(&mut runtime, stream, state("idle"));
+    assert!(!main_of(&runtime).methods_open());
+    // With one way there is nothing to choose.
+    let mut runtime = scene("account");
+    configured(&mut runtime, false);
+    let stream = followed(&runtime, "claudeAgent");
+    let mut one = state("idle");
+    one["methods"].as_array_mut().expect("the ways").truncate(1);
+    told(&mut runtime, stream, one);
+    assert!(runtime.find("sign-in-method-trigger").is_none());
 }
 
 #[test]
@@ -643,8 +695,7 @@ fn a_real_server_signs_claude_in() {
         runtime.find("provider-claudeAgent").is_some()
     });
     runtime.click("provider-claudeAgent");
-    // The ways to sign in come with a later state. Claude has three, so nothing starts before
-    // one is asked for.
+    // The ways to sign in come with a later state, and nothing starts before it.
     until(&mut runtime, "the ways to sign in", |runtime| {
         let auth = runtime
             .state
@@ -653,7 +704,6 @@ fn a_real_server_signs_claude_in() {
         auth.is_some_and(|auth| auth.methods.is_some())
     });
     press(&mut runtime, "account-sign-in");
-    press(&mut runtime, "sign-in-start");
     until(&mut runtime, "the link and the field", |runtime| {
         runtime.find("sign-in-code").is_some()
     });
@@ -701,11 +751,13 @@ fn a_provider_that_cannot_be_used_is_said_with_the_way_on() {
     );
     assert_eq!(
         title(&runtime).as_deref(),
-        Some("Claude 1.0.0 is known to be broken")
+        Some("Claude 1.0.0 is known to be broken. Update it.")
     );
+    crate::stands(&mut runtime);
     click(&mut runtime, "signed-out-refresh");
     let (_, payload) = asked(&runtime, "server.refreshProviders");
     assert_eq!(payload["instanceId"], "claudeAgent");
+    crate::stands(&mut runtime);
     click(&mut runtime, "provider-setup");
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
     runtime
@@ -723,6 +775,7 @@ fn a_provider_that_cannot_be_used_is_said_with_the_way_on() {
     );
     assert!(title(&runtime).is_some_and(|title| title.starts_with("Claude is not set up on")));
     assert!(runtime.find("signed-out-refresh").is_none());
+    crate::stands(&mut runtime);
     click(&mut runtime, "signed-out-dismiss");
     assert_eq!(title(&runtime), None);
 }
@@ -755,6 +808,7 @@ fn open_terminal_of_the_notice_opens_one_in_the_folder_of_a_new_thread() {
         });
         opened.collect::<Vec<_>>()
     };
+    crate::stands(&mut runtime);
     click(&mut runtime, "provider-terminal");
     let first = opened(&runtime);
     assert_eq!(first.len(), 1);
@@ -765,6 +819,7 @@ fn open_terminal_of_the_notice_opens_one_in_the_folder_of_a_new_thread() {
     let held = runtime.elements().into_iter().find(|one| one.focused);
     assert_eq!(held.and_then(|one| one.key), Some(screen));
     // Pressed again it is the same one.
+    crate::stands(&mut runtime);
     click(&mut runtime, "provider-terminal");
     assert_eq!(opened(&runtime).len(), 1);
 }

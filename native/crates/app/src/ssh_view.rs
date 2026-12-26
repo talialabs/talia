@@ -1,10 +1,12 @@
 //! "Add environment" over SSH on the pairing screen, and what `ssh` asks, over whatever is shown.
 
 use rune::{Color, El, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::ssh::{From as Source, Kind};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::App;
+use crate::app::add_way::OVER_SSH;
 use crate::app::ssh::{Form, HOST, answer_key};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::sign_in_view::{alert, strong, words};
@@ -14,14 +16,25 @@ const KEPT: &str = "The answer goes to ssh and is not kept: after a break you ar
 
 /// Under the pairing link: the button that opens the form, or the form.
 pub fn form(app: &App, look: &Look) -> El {
+    let route = app.adds_route_to();
+    if route.is_some_and(|id| app.has_way_over_ssh(id)) {
+        return text(OVER_SSH)
+            .font(TINY)
+            .color(look.muted)
+            .wrap()
+            .key("ssh-known");
+    }
     let Some(form) = &app.ssh.form else {
         return Button::new("Connect over SSH…")
-            .variant(ButtonVariant::Ghost)
+            .variant(Variant::Ghost)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App, tx: &mut Tx| app.ssh_form(true, tx))
-            .build(&look.kit)
             .key("ssh-open");
     };
     let adding = app.ssh.adding();
+    // One thing at a time, as in the web app's dialog.
+    let waits = adding || app.asks_to_pair();
     let field = |key: &str,
                  label: &str,
                  hint: &str,
@@ -124,18 +137,25 @@ pub fn form(app: &App, look: &Look) -> El {
         }))
         .children(form.problem.as_deref().map(|problem| alert(look, problem)))
         .child(
-            Button::new(if adding { "Connecting…" } else { "Add environment" })
-                .variant(ButtonVariant::Contrast)
-                .disabled(adding)
+            Button::new(match (adding, route.is_some()) {
+                (true, true) => "Adding…",
+                (true, false) => "Connecting…",
+                (false, true) => "Add route",
+                (false, false) => "Add environment",
+            })
+                .variant(Variant::Default)
+                .size(Size::Xs)
+                .disabled(waits)
+                .build(look.paint())
                 .on_press(|app: &mut App| app.ssh_add())
-                .build(&look.kit)
                 .key("ssh-add"),
         )
         .child(
             Button::new("Close")
-                .variant(ButtonVariant::Ghost)
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(|app: &mut App, tx: &mut Tx| app.ssh_form(false, tx))
-                .build(&look.kit)
                 .key("ssh-close"),
         )
 }
@@ -196,19 +216,19 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
                 .justify_end()
                 .child(
                     Button::new("Cancel")
-                        .variant(ButtonVariant::Neutral)
-                        .control_size(ControlSize::Small)
+                        .variant(Variant::Secondary)
+                        .size(Size::Micro)
+                        .build(look.paint())
                         .on_press(move |app: &mut App| app.ssh_cancel(id))
-                        .build(&look.kit)
                         .key("ssh-cancel"),
                 )
                 .children(yes.map(|label| {
                     Button::new(label)
-                        .variant(ButtonVariant::Contrast)
-                        .control_size(ControlSize::Small)
+                        .variant(Variant::Default)
+                        .size(Size::Micro)
                         .disabled(nothing_typed)
+                        .build(look.paint())
                         .on_press(move |app: &mut App| app.ssh_press_yes(id))
-                        .build(&look.kit)
                         // Its own key for each question: a second click is not the next one's.
                         .key(format!("ssh-yes:{id}"))
                 })),
@@ -231,10 +251,40 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
     })
 }
 
-/// An address as it is shown: the one a machine reached over SSH is saved under is none.
+/// The server that answers at an address, which may be a made-up one.
+pub fn server_at(origin: &str) -> String {
+    match name_of_way(origin) {
+        Some(way) => format!("The server reached over {way}"),
+        None => format!("The server at {origin}"),
+    }
+}
+
+/// Which saved server it is.
+pub fn saved_at(origin: &str) -> String {
+    match name_of_way(origin) {
+        Some(way) => format!("that you reach over {way}"),
+        None => format!("saved with the address {origin}"),
+    }
+}
+
+/// What a way is called whose saved address is made up.
+pub fn name_of_way(origin: &str) -> Option<&'static str> {
+    if talia_native_client::ssh::over_ssh(origin) {
+        Some("SSH")
+    } else if talia_native_client::connect::over_connect(origin) {
+        Some("Talia Connect")
+    } else {
+        None
+    }
+}
+
+/// An address as it is shown: the one that a machine reached over SSH or Talia Connect is saved
+/// under is none.
 pub fn address(origin: &str) -> &str {
     if talia_native_client::ssh::over_ssh(origin) {
         "reached over SSH"
+    } else if talia_native_client::connect::over_connect(origin) {
+        "reached over Talia Connect"
     } else {
         origin
     }

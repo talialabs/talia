@@ -48,6 +48,11 @@ impl LinkedThreads for StoreThreads {
                 .iter()
                 .filter_map(|row| serde_json::from_str(row).ok())
                 .collect(),
+            // A sync that was under way when the server stopped: nothing is wrong.
+            Err(Error::Closed) => {
+                tracing::debug!("threads with pull requests not read: the server is stopping");
+                Vec::new()
+            }
             Err(error) => {
                 let error = &error as &dyn std::error::Error;
                 tracing::warn!(error, "threads with pull requests could not be read");

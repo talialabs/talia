@@ -1,0 +1,760 @@
+{
+ "pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgcLz8_a4MQvjk1vc4A-Lc7A_0RP1mvK6eMC3R8J6z58-hRANCAASjpGCvrFBXIA-RbksVtX9Qf1VfMHt9DV16y_-WmZSri-SFmli8MP42Aona0KCP-QnZSXHL8rQtlxnH3HG_pQSD",
+ "thumbprint": "yn_lmRO39ZtgfhEjReGxa-g4HdPkfoyxoHZczCL4mzY",
+ "proofs": [
+  {
+   "method": "post",
+   "url": "https://relay.example.org/v1/client/dpop-token",
+   "jti": "00000000-0000-4000-8000-000000000000",
+   "now": 1798027200999,
+   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJQT1NUIiwiaHR1IjoiaHR0cHM6Ly9yZWxheS5leGFtcGxlLm9yZy92MS9jbGllbnQvZHBvcC10b2tlbiIsImp0aSI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMCIsImlhdCI6MTc5ODAyNzIwMH0.7Fru16OvZ9VwvClvdmrtVkIqv4MF8_B1n2LjenCFA0H43XZy0_-2jsx8JnnhQ4zwHxYrCk8e4VkXk4wjctvmSw"
+  },
+  {
+   "method": "POST",
+   "url": "https://relay.example.org/v1/environments/environment-1/connect",
+   "accessToken": "made-up token",
+   "jti": "00000001-0000-4000-8000-000000000000",
+   "now": 1798027200999,
+   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJQT1NUIiwiaHR1IjoiaHR0cHM6Ly9yZWxheS5leGFtcGxlLm9yZy92MS9lbnZpcm9ubWVudHMvZW52aXJvbm1lbnQtMS9jb25uZWN0IiwianRpIjoiMDAwMDAwMDEtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAwIiwiaWF0IjoxNzk4MDI3MjAwLCJhdGgiOiIzdUhJSHdIc2RmSng5VDFJNUFTNUFURWt3SnZRTWRTQ09QeGRNZGhvRS1BIn0.eWmcUv9JyG7CquNpHlEj2DWCe8OU8iehBeM9N0gzGTNF3X8MnvdD-3sfAuTzoEzC92gD7UmKu8gAPlzI9L1L5A"
+  },
+  {
+   "method": "GET",
+   "url": "https://machine.example.org/ws?after=3#part",
+   "accessToken": "made-up token",
+   "jti": "00000002-0000-4000-8000-000000000000",
+   "now": 1798027200999,
+   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL21hY2hpbmUuZXhhbXBsZS5vcmcvd3MiLCJqdGkiOiIwMDAwMDAwMi0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDAiLCJpYXQiOjE3OTgwMjcyMDAsImF0aCI6IjN1SElId0hzZGZKeDlUMUk1QVM1QVRFa3dKdlFNZFNDT1B4ZE1kaG9FLUEifQ.DB0edOMNeNBA6ZClnPovA76vJpBNjRHenICikAq_J3XO80Awj4KQJ0W2CIXYmDPJwF3xg6zi29W85o-l57Tpjw"
+  },
+  {
+   "method": "GET",
+   "url": "https://machine.example.org:8443/api/a%20b/%C3%A9?x=1",
+   "accessToken": "tøken",
+   "jti": "00000003-0000-4000-8000-000000000000",
+   "now": 1798027200999,
+   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL21hY2hpbmUuZXhhbXBsZS5vcmc6ODQ0My9hcGkvYSUyMGIvJUMzJUE5IiwianRpIjoiMDAwMDAwMDMtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAwIiwiaWF0IjoxNzk4MDI3MjAwLCJhdGgiOiJRZm9iMUhrRmdRM3l4ZnpLWDU1aExfcXNGcV9RZTdLcTlPd0l1b2U5NXRJIn0.7dQfhxzDqflipk-sDBBq61ZrOPfXc2XTp5WY8kHTXoSY-Fqn3UTLn7uaqS2R78RsJS78SokTG2RK9naCQGx2MA"
+  },
+  {
+   "method": "POST",
+   "url": "https://machine.example.org",
+   "accessToken": "t",
+   "jti": "00000004-0000-4000-8000-000000000000",
+   "now": 1798027200999,
+   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJQT1NUIiwiaHR1IjoiaHR0cHM6Ly9tYWNoaW5lLmV4YW1wbGUub3JnLyIsImp0aSI6IjAwMDAwMDA0LTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMCIsImlhdCI6MTc5ODAyNzIwMCwiYXRoIjoiNDdtS1RhTWFFbjFMM201REF6OW11aWRNcXc2MzZ4eHc3RUZBS19ZblBkZyJ9.sqz7y2uvvhD3RMs5MW8pJ4OW4nUm72lwREJiE2hwVt9L0vp-m-xu-Ptk9eVMI-juL1op1Kc29J7r_Hz06hrl-A"
+  },
+  {
+   "method": "PUT",
+   "url": "http://127.0.0.1:3773/api/files",
+   "accessToken": "t",
+   "jti": "00000005-0000-4000-8000-000000000000",
+   "now": 1798027200999,
+   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJQVVQiLCJodHUiOiJodHRwOi8vMTI3LjAuMC4xOjM3NzMvYXBpL2ZpbGVzIiwianRpIjoiMDAwMDAwMDUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAwIiwiaWF0IjoxNzk4MDI3MjAwLCJhdGgiOiI0N21LVGFNYUVuMUwzbTVEQXo5bXVpZE1xdzYzNnh4dzdFRkFLX1luUGRnIn0.PvnhHO-0DEQtXnlupfE7DCdg7CsxiwJUkZ9GgcIEtMZfRmVjmjdJ1WjZU-Nbr3Zw7YLKaUZiN1TXdVwy8wJcvw"
+  }
+ ],
+ "codes": [
+  {
+   "thumbprint": "yn_lmRO39ZtgfhEjReGxa-g4HdPkfoyxoHZczCL4mzY",
+   "code": "L9Z7-8KGR"
+  },
+  {
+   "thumbprint": "AAAAAAAA",
+   "code": "2222-2222"
+  },
+  {
+   "thumbprint": "__--zzZZ99",
+   "code": "ZZYY-MMTT"
+  },
+  {
+   "thumbprint": "abc",
+   "code": "UVW-"
+  },
+  {
+   "thumbprint": "abcde",
+   "code": "UVWX-Y"
+  },
+  {
+   "thumbprint": "!bcdefgh",
+   "code": "2VWX-YZ23"
+  },
+  {
+   "thumbprint": "0123456789",
+   "code": "NPQR-STUV"
+  }
+ ],
+ "refusals": [
+  {
+   "status": 401,
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "missing_bearer",
+    "traceId": "trace-1"
+   },
+   "words": "Relay rejected the cloud session token.",
+   "blocked": true
+  },
+  {
+   "status": 401,
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_bearer",
+    "traceId": "trace-1"
+   },
+   "words": "Relay rejected the cloud session token.",
+   "blocked": true
+  },
+  {
+   "status": 401,
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "not_authorized",
+    "traceId": "trace-1"
+   },
+   "words": "Relay rejected the authenticated request.",
+   "blocked": true
+  },
+  {
+   "status": 401,
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_dpop",
+    "traceId": "trace-1"
+   },
+   "words": "Relay rejected the DPoP proof. Hint: Try again. If it still fails, clock skew may be the cause; check that automatic date and time is enabled on both devices.",
+   "blocked": true
+  },
+  {
+   "status": 401,
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_dpop",
+    "traceId": "trace-1",
+    "dpopFailureReason": "time_window"
+   },
+   "words": "Relay rejected the DPoP proof. Hint: Check that automatic date and time is enabled on both devices, then try again.",
+   "blocked": true
+  },
+  {
+   "status": 401,
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_dpop",
+    "traceId": "trace-1",
+    "dpopFailureReason": "key_mismatch"
+   },
+   "words": "Relay rejected the DPoP proof. Hint: Try again. If the problem continues, copy the trace ID.",
+   "blocked": true
+  },
+  {
+   "status": 401,
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_dpop",
+    "traceId": "trace-1",
+    "dpopFailureReason": "request_mismatch"
+   },
+   "words": "Relay rejected the DPoP proof. Hint: Try again. If the problem continues, copy the trace ID.",
+   "blocked": true
+  },
+  {
+   "status": 401,
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_dpop",
+    "traceId": "trace-1",
+    "dpopFailureReason": "token_mismatch"
+   },
+   "words": "Relay rejected the DPoP proof. Hint: Try again. If the problem continues, copy the trace ID.",
+   "blocked": true
+  },
+  {
+   "status": 401,
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_dpop",
+    "traceId": "trace-1",
+    "dpopFailureReason": "replay"
+   },
+   "words": "Relay rejected the DPoP proof. Hint: Try again. If the problem continues, copy the trace ID.",
+   "blocked": true
+  },
+  {
+   "status": 401,
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_dpop",
+    "traceId": "trace-1",
+    "dpopFailureReason": "invalid_proof"
+   },
+   "words": "Relay rejected the DPoP proof. Hint: Try again. If the problem continues, copy the trace ID.",
+   "blocked": true
+  },
+  {
+   "status": 403,
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "traceId": "trace-1"
+   },
+   "words": "Relay rejected the environment connection request.",
+   "blocked": true
+  },
+  {
+   "status": 403,
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "client_proof_key_thumbprint_missing",
+    "traceId": "trace-1"
+   },
+   "words": "Relay rejected the environment connection request (client_proof_key_thumbprint_missing).",
+   "blocked": true
+  },
+  {
+   "status": 403,
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "environment_link_not_found",
+    "traceId": "trace-1"
+   },
+   "words": "Relay has no active link for this environment. If it was deregistered from T3 Connect, link it again on that machine.",
+   "blocked": true
+  },
+  {
+   "status": 403,
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "endpoint_provider_not_managed",
+    "traceId": "trace-1"
+   },
+   "words": "This environment is linked only to publish agent activity, so it cannot accept connections. On that computer, open Settings > Sharing & access and turn T3 Connect on.",
+   "blocked": true
+  },
+  {
+   "status": 403,
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "managed_endpoint_allocation_not_found",
+    "traceId": "trace-1"
+   },
+   "words": "Relay rejected the environment connection request (managed_endpoint_allocation_not_found).",
+   "blocked": true
+  },
+  {
+   "status": 403,
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "managed_endpoint_base_domain_not_configured",
+    "traceId": "trace-1"
+   },
+   "words": "Relay rejected the environment connection request (managed_endpoint_base_domain_not_configured).",
+   "blocked": true
+  },
+  {
+   "status": 403,
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "managed_endpoint_allocation_not_ready",
+    "traceId": "trace-1"
+   },
+   "words": "The environment's T3 Connect tunnel is still being set up.",
+   "blocked": false
+  },
+  {
+   "status": 403,
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "managed_endpoint_hostname_invalid",
+    "traceId": "trace-1"
+   },
+   "words": "Relay rejected the environment connection request (managed_endpoint_hostname_invalid).",
+   "blocked": true
+  },
+  {
+   "status": 403,
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "managed_endpoint_mismatch",
+    "traceId": "trace-1"
+   },
+   "words": "Relay rejected the environment connection request (managed_endpoint_mismatch).",
+   "blocked": true
+  },
+  {
+   "status": 502,
+   "body": {
+    "_tag": "RelayEnvironmentEndpointUnavailableError",
+    "code": "environment_endpoint_unavailable",
+    "reason": "endpoint_request_failed",
+    "traceId": "trace-1"
+   },
+   "words": "Relay could not reach the environment endpoint (endpoint_request_failed).",
+   "blocked": false
+  },
+  {
+   "status": 502,
+   "body": {
+    "_tag": "RelayEnvironmentEndpointUnavailableError",
+    "code": "environment_endpoint_unavailable",
+    "reason": "endpoint_response_invalid",
+    "traceId": "trace-1"
+   },
+   "words": "Relay could not reach the environment endpoint (endpoint_response_invalid).",
+   "blocked": false
+  },
+  {
+   "status": 504,
+   "body": {
+    "_tag": "RelayEnvironmentEndpointTimedOutError",
+    "code": "environment_endpoint_timed_out",
+    "traceId": "trace-1"
+   },
+   "words": "Relay timed out while contacting the environment endpoint.",
+   "blocked": false
+  },
+  {
+   "status": 500,
+   "body": {
+    "_tag": "RelayInternalError",
+    "code": "internal_error",
+    "reason": "database_unavailable",
+    "traceId": "trace-1"
+   },
+   "words": "Relay encountered an internal error (database_unavailable).",
+   "blocked": false
+  },
+  {
+   "status": 500,
+   "body": {
+    "_tag": "RelayInternalError",
+    "code": "internal_error",
+    "reason": "persistence_failed",
+    "traceId": "trace-1"
+   },
+   "words": "Relay encountered an internal error (persistence_failed).",
+   "blocked": false
+  },
+  {
+   "status": 500,
+   "body": {
+    "_tag": "RelayInternalError",
+    "code": "internal_error",
+    "reason": "upstream_unavailable",
+    "traceId": "trace-1"
+   },
+   "words": "Relay encountered an internal error (upstream_unavailable).",
+   "blocked": false
+  },
+  {
+   "status": 500,
+   "body": {
+    "_tag": "RelayInternalError",
+    "code": "internal_error",
+    "reason": "internal_error",
+    "traceId": "trace-1"
+   },
+   "words": "Relay encountered an internal error (internal_error).",
+   "blocked": false
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayHostRequestInvalidError",
+    "reason": "invalid_proof",
+    "traceId": "trace-1"
+   },
+   "words": "Relay rejected the machine request (invalid_proof).",
+   "blocked": true
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayHostRequestInvalidError",
+    "reason": "invalid_address",
+    "traceId": "trace-1"
+   },
+   "words": "Relay rejected the machine request (invalid_address).",
+   "blocked": true
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayHostRequestInvalidError",
+    "reason": "key_mismatch",
+    "traceId": "trace-1"
+   },
+   "words": "This machine's key changed. Refresh and compare the code again.",
+   "blocked": true
+  },
+  {
+   "status": 404,
+   "body": {
+    "_tag": "RelayHostRequestNotFoundError",
+    "traceId": "trace-1"
+   },
+   "words": "This machine request no longer exists.",
+   "blocked": true
+  },
+  {
+   "status": 409,
+   "body": {
+    "_tag": "RelayHostRequestConflictError",
+    "status": "rejected",
+    "traceId": "trace-1"
+   },
+   "words": "This machine request was already handled.",
+   "blocked": true
+  },
+  {
+   "status": 429,
+   "body": {
+    "_tag": "RelayHostRequestRateLimitedError",
+    "traceId": "trace-1"
+   },
+   "words": "Too many machines are waiting for this address.",
+   "blocked": true
+  }
+ ],
+ "links": [
+  {
+   "status": 401,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofExpiredError",
+    "traceId": "trace-1"
+   },
+   "words": "Relay rejected an expired environment link proof."
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "traceId": "trace-1",
+    "reason": "invalid_signature_or_scope"
+   },
+   "words": "Relay rejected the environment link proof (invalid_signature_or_scope)."
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "traceId": "trace-1",
+    "reason": "descriptor_mismatch"
+   },
+   "words": "Relay rejected the environment link proof (descriptor_mismatch)."
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "traceId": "trace-1",
+    "reason": "replayed_nonce"
+   },
+   "words": "Relay rejected the environment link proof (replayed_nonce)."
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "traceId": "trace-1",
+    "reason": "challenge_invalid"
+   },
+   "words": "Relay rejected the environment link proof (challenge_invalid)."
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "traceId": "trace-1",
+    "reason": "origin_not_allowed"
+   },
+   "words": "Relay rejected the environment link proof (origin_not_allowed)."
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "traceId": "trace-1",
+    "reason": "endpoint_not_secure"
+   },
+   "words": "Relay rejected the environment link proof (endpoint_not_secure)."
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "traceId": "trace-1",
+    "reason": "environment_key_mismatch"
+   },
+   "words": "Relay rejected the environment link proof (environment_key_mismatch)."
+  },
+  {
+   "status": 500,
+   "body": {
+    "_tag": "RelayEnvironmentLinkFailedError",
+    "traceId": "trace-1",
+    "reason": "link_persistence_failed"
+   },
+   "words": "Relay could not link the environment (link_persistence_failed)."
+  },
+  {
+   "status": 500,
+   "body": {
+    "_tag": "RelayEnvironmentLinkFailedError",
+    "traceId": "trace-1",
+    "reason": "credential_persistence_failed"
+   },
+   "words": "Relay could not link the environment (credential_persistence_failed)."
+  },
+  {
+   "status": 500,
+   "body": {
+    "_tag": "RelayEnvironmentLinkFailedError",
+    "traceId": "trace-1",
+    "reason": "replay_persistence_failed"
+   },
+   "words": "Relay could not link the environment (replay_persistence_failed)."
+  },
+  {
+   "status": 500,
+   "body": {
+    "_tag": "RelayEnvironmentLinkFailedError",
+    "traceId": "trace-1",
+    "reason": "internal_error"
+   },
+   "words": "Relay could not link the environment (internal_error)."
+  },
+  {
+   "status": 503,
+   "body": {
+    "_tag": "RelayEnvironmentLinkUnavailableError",
+    "traceId": "trace-1",
+    "reason": "managed_endpoint_not_configured"
+   },
+   "words": "Relay cannot provision the managed endpoint (managed_endpoint_not_configured)."
+  },
+  {
+   "status": 503,
+   "body": {
+    "_tag": "RelayEnvironmentLinkUnavailableError",
+    "traceId": "trace-1",
+    "reason": "managed_endpoint_provisioning_failed"
+   },
+   "words": "Relay cannot provision the managed endpoint (managed_endpoint_provisioning_failed)."
+  },
+  {
+   "status": 503,
+   "body": {
+    "_tag": "RelayEnvironmentLinkUnavailableError",
+    "traceId": "trace-1",
+    "reason": "managed_endpoint_provisioning_failed",
+    "provisioningStage": "create_tunnel"
+   },
+   "words": "Relay cannot provision the managed endpoint (managed_endpoint_provisioning_failed). Failed stage: create_tunnel."
+  },
+  {
+   "status": 403,
+   "body": {
+    "_tag": "RelayEnvironmentLinkLimitExceededError",
+    "traceId": "trace-1",
+    "maxTunnels": 100
+   },
+   "words": "Relay refused the link: this account already has its maximum of 100 managed tunnels. Unlink an environment to free one up."
+  }
+ ],
+ "statuses": [
+  {
+   "status": 404,
+   "words": "Relay returned an unexpected HTTP 404."
+  },
+  {
+   "status": 418,
+   "words": "Relay returned an unexpected HTTP 418."
+  },
+  {
+   "status": 500,
+   "words": "Relay returned an unexpected HTTP 500."
+  },
+  {
+   "status": 502,
+   "words": "Relay returned an unexpected HTTP 502."
+  },
+  {
+   "status": 504,
+   "words": "Relay timed out before it finished the request (HTTP 504). Try again in a few minutes. If it keeps failing, copy the trace ID when you report it."
+  }
+ ],
+ "offline": "Offline for a while, so its T3 Connect tunnel was removed. Start T3 Code on that computer and update it to the latest version to reconnect.",
+ "machines": [
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "missing_credential"
+   },
+   "words": "The environment did not receive credentials for this request.",
+   "blocked": true
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_credential"
+   },
+   "words": "The environment credential is invalid. Hint: Try again. If it still fails, clock skew may be the cause; check that automatic date and time is enabled on both devices.",
+   "blocked": true
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_credential",
+    "credentialFailureReason": "session_expired"
+   },
+   "words": "The environment session has expired.",
+   "blocked": true
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_credential",
+    "credentialFailureReason": "session_revoked"
+   },
+   "words": "The environment session was revoked.",
+   "blocked": true
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_credential",
+    "dpopFailureReason": "time_window"
+   },
+   "words": "The environment credential is invalid. Hint: Check that automatic date and time is enabled on both devices, then try again.",
+   "blocked": true
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_credential",
+    "dpopFailureReason": "key_mismatch"
+   },
+   "words": "The environment credential is invalid. Hint: Try again. If the problem continues, copy the trace ID.",
+   "blocked": true
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_credential",
+    "dpopFailureReason": "request_mismatch"
+   },
+   "words": "The environment credential is invalid. Hint: Try again. If the problem continues, copy the trace ID.",
+   "blocked": true
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_credential",
+    "dpopFailureReason": "token_mismatch"
+   },
+   "words": "The environment credential is invalid. Hint: Try again. If the problem continues, copy the trace ID.",
+   "blocked": true
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_credential",
+    "dpopFailureReason": "replay"
+   },
+   "words": "The environment credential is invalid. Hint: Try again. If the problem continues, copy the trace ID.",
+   "blocked": true
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_credential",
+    "dpopFailureReason": "invalid_proof"
+   },
+   "words": "The environment credential is invalid. Hint: Try again. If the problem continues, copy the trace ID.",
+   "blocked": true
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentScopeRequiredError"
+   },
+   "words": "The environment credential does not grant the required access.",
+   "blocked": true
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentOperationForbiddenError"
+   },
+   "words": "The environment credential does not grant the required access.",
+   "blocked": true
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentRequestInvalidError"
+   },
+   "words": "The environment rejected the authentication request.",
+   "blocked": true
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentResourceNotFoundError"
+   },
+   "words": "The environment endpoint could not be found.",
+   "blocked": true
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentConnectApprovalPendingError"
+   },
+   "words": "This device is waiting for approval on the host.",
+   "blocked": false
+  },
+  {
+   "body": {
+    "traceId": "trace-1",
+    "_tag": "EnvironmentInternalError"
+   },
+   "words": "The environment could not authorize the connection.",
+   "blocked": false
+  }
+ ]
+}

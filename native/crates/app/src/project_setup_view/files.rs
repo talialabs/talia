@@ -2,10 +2,10 @@
 //! `ProjectFaviconPickerDialog`.
 
 use rune::{El, FileDialogOptions, GrowthSpec, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::project_setup::IMAGE_EXTENSIONS;
+use talia_native_parts::button::{Button, Variant};
 
-use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::broadcast_view;
 use crate::dialogs;
@@ -32,9 +32,10 @@ fn query_lens(app: &mut App) -> &mut rune::TextEdit {
     app.field(|main| main.icon_files_mut().map(|files| &mut files.query))
 }
 
-/// `server`: whose project it is. The rows are built later than the rest, when the one on the
-/// window is the app's again.
-pub(crate) fn dialog(look: &Look, main: &Main, server: &str, window: (f32, f32)) -> Option<El> {
+/// The rows are built later than the rest, when the server on the window is the app's again and not
+/// the one whose project it is.
+pub(crate) fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Option<El> {
+    let server = app.shown_server();
     let files = main.icon_files()?;
     let (named, listed) = (server.to_owned(), server.to_owned());
     let search = TextInput::new(&files.query)
@@ -97,20 +98,10 @@ pub(crate) fn dialog(look: &Look, main: &Main, server: &str, window: (f32, f32))
     let height = (window.1 - 280.0).clamp(160.0, 320.0);
     let external = main.icon_folder_here().map(|folder| {
         let project = files.project.clone();
-        el().key("icon-files-external")
-            .role("button")
-            .focusable(true)
-            .label(format!("Open in {FILE_MANAGER}"))
-            .h(28.0)
-            .px(10.0)
-            .radius(7.0)
-            .center()
-            .hover_fill(look.hover)
-            .child(
-                text(format!("Open in {FILE_MANAGER}"))
-                    .font(SMALL)
-                    .color(look.muted),
-            )
+        Button::new(format!("Open in {FILE_MANAGER}"))
+            .variant(Variant::GhostMuted)
+            .build(look.paint())
+            .key("icon-files-external")
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 let server = app.shown_server().to_owned();
                 let extensions = IMAGE_EXTENSIONS.iter().map(|one| (*one).to_owned());
@@ -129,15 +120,24 @@ pub(crate) fn dialog(look: &Look, main: &Main, server: &str, window: (f32, f32))
                         .icon_files()
                         .is_some_and(|files| files.project == project)
                     {
-                        match path.to_str() {
-                            Some(path) => main.pick_icon_file(path),
-                            None => {
-                                main.notify(Notice::warning("This path cannot be used"));
-                            }
-                        }
+                        main.pick_icon_file_here(&path);
                     }
                 });
             })
+    });
+    // Such a picture is on one machine's disk.
+    let copies = app.named_with(main, &files.project);
+    let several = copies.iter().any(|one| one.server != server);
+    let outside = { copies.first() }.filter(|_| several && external.is_some());
+    let outside = outside.map(|own| {
+        text(format!(
+            "A picture from outside the project’s folder is used on {} only.",
+            own.machine
+        ))
+        .key("icon-files-outside")
+        .font(TINY)
+        .color(look.muted)
+        .wrap()
     });
     let content = col()
         .gap(12.0)
@@ -159,6 +159,7 @@ pub(crate) fn dialog(look: &Look, main: &Main, server: &str, window: (f32, f32))
                 }))
                 .child(rows),
         )
+        .children(outside)
         .child(
             row()
                 .gap(8.0)
@@ -169,7 +170,7 @@ pub(crate) fn dialog(look: &Look, main: &Main, server: &str, window: (f32, f32))
                     look,
                     "icon-files-close",
                     "Close",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     false,
                     Main::close_icon_files,
                 )),

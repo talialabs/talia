@@ -1,35 +1,42 @@
 //! The local copy of the list and the last threads, and why there is no connection: what is drawn.
-//! The banner is the web app's, over the message field (`useSystemComposerBanners`).
+//! The notice is the web app's (`useSystemComposerBanners`), in the pill over the message field.
 
-use rune::{El, Tx, col, el, icon, row, text};
+use rune::{El, Tx, col, el, text};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::notices_over_view::Said;
+use crate::pill_view::once_still;
 use crate::{icons, sidebar};
 
-pub(crate) fn banner(look: &Look, main: &Main) -> Option<El> {
-    let said = main.connection_banner()?;
-    let ink = if said.blocked {
-        look.failed
-    } else {
-        look.muted
+type Press = Box<dyn Fn(&mut App, &mut Tx)>;
+
+/// The same on a page, where nothing moves it.
+pub(crate) fn on_page(look: &Look, main: &Main) -> Option<El> {
+    said(look, main, false).map(|said| {
+        let told = said.told();
+        said.below(look).child(told)
+    })
+}
+
+pub(crate) fn banner(look: &Look, main: &Main) -> Option<Said> {
+    said(look, main, true)
+}
+
+fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
+    let press = |act: fn(&mut App, &mut Tx)| -> Press {
+        match in_pill {
+            true => Box::new(once_still(act)),
+            false => Box::new(act),
+        }
     };
+    let said = main.connection_banner()?;
     let line = |words: String| text(words).font(TINY).color(look.muted).wrap_anywhere();
-    // Given up for a reason that needs the user, that reason is the line; the server's own words
-    // are under the pointer (`ConnectionDiagnosisHeadline`).
-    let (beside, headline, reason) = if said.blocked && said.trouble.is_none() {
+    // While it reconnects its name is the whole story; the reason matters once it gives up. All
+    // that is known stands in the opened pill.
+    let (more, headline, reason) = if said.blocked && said.trouble.is_none() {
         let all: Vec<String> = [said.headline, said.reason].into_iter().flatten().collect();
-        let why = all.first().map(|first| {
-            text(first.as_str())
-                .key("connection-why")
-                .font(TINY)
-                .color(look.muted)
-                .grow(1.0)
-                .min_w(0.0)
-                .truncate()
-                .help(all.join("\n"))
-        });
-        (why, None, None)
+        ((!all.is_empty()).then(|| all.join("\n")), None, None)
     } else {
         (None, said.headline, said.reason)
     };
@@ -43,66 +50,44 @@ pub(crate) fn banner(look: &Look, main: &Main) -> Option<El> {
             .role("button")
             .label(retry)
             .aria_disabled(true)
-            .h(28.0)
+            .h(24.0)
             .px(10.0)
             .center()
             .child(text(retry).font(SMALL_MEDIUM).color(look.muted))
     } else {
-        sidebar::button(look, "retry", retry, |app: &mut App, _| {
-            app.retry_connection();
-        })
+        let press = press(|app, _| app.retry_connection());
+        sidebar::button(look, "retry", retry, press).h(24.0)
     };
     let pair = said.pair.then(|| {
-        sidebar::button(
-            look,
-            "pair-again",
-            "Pair again",
-            |app: &mut App, tx: &mut Tx| {
-                app.pair_again(tx);
-            },
-        )
+        let press = press(App::pair_again);
+        sidebar::button(look, "pair-again", "Pair again", press).h(24.0)
     });
-    Some(
+    let sign_in = said.sign_in.then(|| {
+        let press = press(|app, _| app.sign_in_to_connect(|_, _, _| ()));
+        sidebar::button(look, "connect-sign-in", "Sign in", press).h(24.0)
+    });
+    let trouble = said.trouble.map(|trouble| {
         col()
-            .key("connection")
-            .role(if said.blocked { "alert" } else { "status" })
-            .px(14.0)
-            .pt(10.0)
-            .gap(4.0)
-            .child(
-                row()
-                    .flex_wrap()
-                    .gap(8.0)
-                    .items_center()
-                    .child(
-                        // In a narrow pane the buttons go below the words.
-                        row()
-                            .gap(8.0)
-                            .items_center()
-                            .grow(1.0)
-                            .min_w(200.0)
-                            .child(icon(&icons::CLOUD, 16.0).color(ink))
-                            .child({
-                                let title = text(said.title).font(SMALL_MEDIUM).color(look.text);
-                                match beside {
-                                    Some(_) => title.min_w(0.0).truncate(),
-                                    None => title.grow(1.0).truncate(),
-                                }
-                            })
-                            .children(beside),
-                    )
-                    .children(pair)
-                    .child(retry),
-            )
-            .children(said.countdown.map(line))
-            .children(headline.map(line))
-            .children(reason.map(line))
-            .children(said.trouble.map(|trouble| {
-                col()
-                    .key("trouble")
-                    .gap(2.0)
-                    .child(line(trouble.reason))
-                    .children((!trouble.lines.is_empty()).then(|| line(trouble.lines.join("\n"))))
-            })),
-    )
+            .key("trouble")
+            .gap(2.0)
+            .child(line(trouble.reason))
+            .children((!trouble.lines.is_empty()).then(|| line(trouble.lines.join("\n"))))
+    });
+    let lines = [said.countdown, headline, reason].into_iter().flatten();
+    let lines: Vec<El> = lines.map(line).chain(trouble).collect();
+    Some(Said {
+        key: "connection",
+        sign: &icons::CLOUD,
+        ink: if said.blocked {
+            look.failed
+        } else {
+            look.waiting
+        },
+        title: said.title,
+        more,
+        body: (!lines.is_empty()).then(|| col().gap(4.0).children(lines)),
+        // Retry is the last, so that nothing that comes slides it away from under the pointer.
+        ends: pair.into_iter().chain(sign_in).chain([retry]).collect(),
+        alert: said.blocked,
+    })
 }

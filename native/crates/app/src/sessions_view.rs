@@ -2,10 +2,11 @@
 //! tick, and what an import of them came to. talia's own: the web app has whole folders only.
 
 use rune::{El, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::first_run::sessions::{Came, Folder, List, Session, Which, import_words};
 use talia_native_client::first_run::welcome::{self, Git};
 use talia_native_client::time::{self, Millis};
+use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::first_run::Welcome;
@@ -44,11 +45,11 @@ pub(crate) fn listed(app: &App, look: &Look, welcome: &Welcome, list: &List) -> 
         .radius(8.0);
     let pick = |words: &'static str, which: Which| {
         Button::new(words)
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Ghost)
+            .size(Size::Micro)
             .disabled(busy || found.is_empty())
+            .build(look.paint())
             .on_press(move |app: &mut App, _: &mut Tx| app.pick_sessions(which))
-            .build(&look.kit)
             .key(format!("sessions-{which:?}"))
     };
     let count = format!("{} of {} selected", listing.picked.len(), list.count());
@@ -186,14 +187,14 @@ fn shown_folder(
         let path = path.to_owned();
         row().pl(26.0).child(
             Button::new(format!("Show {} more", left.min(ROWS)))
-                .variant(ButtonVariant::Ghost)
-                .control_size(ControlSize::Small)
+                .variant(Variant::Ghost)
+                .size(Size::Micro)
+                .build(look.paint())
                 .on_press(move |app: &mut App, _: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.more_sessions_of(&path);
                     }
                 })
-                .build(&look.kit)
                 .key(format!("more-sessions-of:{}", project.path)),
         )
     });
@@ -292,16 +293,17 @@ pub(crate) fn result(look: &Look, came: &Came) -> El {
 pub(crate) fn after_result(look: &Look, came: &Came) -> Vec<El> {
     let again = (came.unanswered > 0).then(|| {
         Button::new("Back to the list")
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Ghost)
+            .size(Size::Micro)
+            .build(look.paint())
             .on_press(|app: &mut App, _: &mut Tx| app.list_sessions_again())
-            .build(&look.kit)
             .key("sessions-again")
     });
     let done = Button::new("Done")
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App, _: &mut Tx| app.leave_result())
-        .build(&look.kit)
         .key("sessions-done");
     again.into_iter().chain([done]).collect()
 }

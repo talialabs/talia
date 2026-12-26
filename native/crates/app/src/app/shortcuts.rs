@@ -26,7 +26,7 @@ use talia_native_client::shortcuts::{self, Context, Held, Rule, Stroke};
 use talia_native_client::tabs::Direction;
 use talia_native_client::time::Millis;
 
-use crate::app::browser::{ADDRESS, PAGE};
+use crate::app::browser::{ADDRESS, PAGE, VIEW};
 use crate::app::comment_help::Field;
 use crate::app::notices::Notice;
 use crate::app::one_list::Go;
@@ -202,9 +202,10 @@ const DONE: &[(&str, Reach, Run)] = &[
         true
     }),
     (
+        // Done in [`press`]: it starts on the server that is this computer's.
         "chat.newWithoutProject",
         Reach::List,
-        commands::new_without_project,
+        |_, _| false,
     ),
     ("composer.sendAndNewThread", Reach::Thread, |main, tx| {
         send_on(main, tx, Then::New)
@@ -331,24 +332,6 @@ const DONE: &[(&str, Reach, Run)] = &[
         }
         true
     }),
-    ("navigation.back", Reach::Everywhere, |main, _| {
-        if main.settings_page().is_some() {
-            main.close_settings();
-            return true;
-        }
-        let there = main.can_go(true);
-        if there {
-            main.go(true);
-        }
-        there
-    }),
-    ("navigation.forward", Reach::Everywhere, |main, _| {
-        let there = main.settings_page().is_none() && main.can_go(false);
-        if there {
-            main.go(false);
-        }
-        there
-    }),
     ("filePicker.toggle", Reach::Thread, |main, tx| {
         browse_view::toggle_picker(main, tx);
         true
@@ -356,7 +339,11 @@ const DONE: &[(&str, Reach, Run)] = &[
     ("preview.toggle", Reach::Thread, surfaces::toggle_preview),
     // The preview's, while the page or its address has the keyboard. The web app has no find bar
     // for a page the server draws.
-    ("preview.find", Reach::Thread, |main, _| {
+    ("preview.find", Reach::Thread, |main, tx| {
+        if main.find_in_page() {
+            pane_view::focus(main, tx, crate::browser_here_view::FIND);
+            return true;
+        }
         let there = main.shown_browser_tab().is_some();
         if there {
             main.notify(Notice::info("Find on page isn't available for this page"));
@@ -371,14 +358,15 @@ const DONE: &[(&str, Reach, Run)] = &[
         there
     }),
     ("preview.refresh", Reach::Thread, |main, _| {
-        let there = main.shown_browser_tab().is_some();
-        if there && matches!(main.surface(), Some(Surface::File(_))) {
-            // Its address may be at its end: a new one, not the old one again.
-            main.draw_file_page_again();
-        } else if there {
+        if main.shown_browser_tab().is_some() {
             main.tell_browser(&Input::Reload);
+        } else if matches!(main.surface(), Some(Surface::File(path)) if main.file_page(path).is_some())
+        {
+            main.draw_file_page_again();
+        } else {
+            return false;
         }
-        there
+        true
     }),
     ("preview.resetZoom", Reach::Thread, |main, _| {
         zoom(main, None)
@@ -472,9 +460,7 @@ const DONE: &[(&str, Reach, Run)] = &[
         split(main, tx, true)
     }),
     ("terminal.toggle", Reach::Thread, |main, tx| {
-        if main.toggle_terminal() {
-            composer::focus(main, tx);
-        }
+        surfaces::toggle_terminal(main, tx);
         true
     }),
     ("thread.editQueuedMessage", Reach::Thread, |main, _| {
@@ -504,13 +490,16 @@ const DONE: &[(&str, Reach, Run)] = &[
         commands::toggle_details(main)
     }),
     ("usage.cost", Reach::List, |main, tx| {
-        commands::usage_metric(main, tx, Metric::Cost)
+        commands::usage_metric(main, tx, Some(Metric::Cost))
     }),
     ("usage.limits", Reach::List, |main, tx| {
-        commands::usage_metric(main, tx, Metric::Limits)
+        commands::usage_metric(main, tx, None)
     }),
+    // The same key leaves it again.
     ("usage.open", Reach::List, |main, _| {
-        main.open_usage(main.shortcuts.now);
+        if !main.leave_usage() {
+            main.open_usage(main.shortcuts.now);
+        }
         true
     }),
     ("usage.period.day", Reach::List, |main, _| {
@@ -541,9 +530,10 @@ const DONE: &[(&str, Reach, Run)] = &[
         commands::usage_days(main, 7)
     }),
     ("usage.tokens", Reach::List, |main, tx| {
-        commands::usage_metric(main, tx, Metric::Tokens)
+        commands::usage_metric(main, tx, Some(Metric::Tokens))
     }),
-    ("view.reopenClosed", Reach::List, tabs_view::reopen),
+    // Done in [`press`]: the tab may be of another server.
+    ("view.reopenClosed", Reach::List, |_, _| false),
 ];
 
 /// The default commands whose function the app does not have. Their keys do nothing here.
@@ -707,6 +697,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return true;
     }
     let several = app.several_servers();
+    let records = app.recording(tx).is_some();
     // A new "Undo" has `mod+z` also in a text field. A hidden list does not show it.
     let claimed = app.main().is_some_and(|main| !main.welcome_shown())
         && (app
@@ -717,7 +708,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         let Some(main) = app.main_mut() else {
             return false;
         };
-        if main.records(tx) {
+        if records {
         } else if main.shortcut_of(event, tx, true).as_deref() == Some("thread.undo") {
             let free = main.reaches("thread.undo", Reach::List) && main.menu() != Some(Menu::Model);
             if free && (tx.key_repeat() || app.undo_newest()) {
@@ -729,20 +720,26 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     }
     let by_list = several || app.lists_groups() || app.lists_folders();
     // Behind the welcome no command runs: nothing of what it would change is seen.
-    let Some(main) = app.main_mut().filter(|main| !main.welcome_shown()) else {
+    if app.main().is_none_or(Main::welcome_shown) {
         return false;
-    };
+    }
     // A key that is being recorded is nothing else.
-    if first && main.records(tx) {
+    if first && records {
         if tx.key_repeat() {
             return true;
         }
         if let Some(name) = name(&event.key) {
             let code = tx.physical_key().map(|code| format!("{code:?}"));
-            main.record_key(stroke(&name, code.as_deref(), event, tx));
+            let stroke = stroke(&name, code.as_deref(), event, tx);
+            if let Some(main) = app.recording(tx) {
+                main.record_key(stroke);
+            }
         }
         return true;
     }
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
     let command = main.shortcut(event, tx);
     // The sheet of shortcuts is a dialog: its own keys close it, and no other command runs.
     if main.shortcuts.sheet {
@@ -787,9 +784,18 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     }
     if command == "chat.new" && main.reaches(&command, Reach::List) {
         if !tx.key_repeat() {
-            app.new_thread_asked(tx);
+            app.new_thread_asked(false, tx);
         }
         return true;
+    }
+    if command == "chat.newWithoutProject" && main.reaches(&command, Reach::List) {
+        if !tx.key_repeat() {
+            app.new_without_project(tx);
+        }
+        return true;
+    }
+    if command == "view.reopenClosed" && main.reaches(&command, Reach::List) {
+        return tx.key_repeat() || tabs_view::reopen(app, tx);
     }
     if command == "themeEditor.toggle" {
         if !tx.key_repeat() {
@@ -806,7 +812,11 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         }
         return !asked;
     }
-    if name == "thread.pin" && app.pin_highlighted_machine(tx) {
+    if name == "thread.pin" && (app.pin_highlighted_machine(tx) || app.pin_lit_project(tx)) {
+        return true;
+    }
+    let reached = |main: &Main| main.reaches(name, Reach::List);
+    if name == "chat.newLocal" && app.main().is_some_and(reached) && app.new_thread_elsewhere(tx) {
         return true;
     }
     let Some(main) = app.main_mut() else {
@@ -837,11 +847,18 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     // they come.
     let Some(to) = to.filter(|_| by_list) else {
         let ran = main.run_command(&command, now, tx);
+        // The lists of the field are open in the conversation's pane, also from its files.
+        let listed = main.with_pane(main.talk_pane(), |main| main.menu().is_some());
+        if ran && (listed == Some(true) || main.threads.menu.is_some()) {
+            pane_view::lists(app);
+        }
         // A send by a command of the field is looked at in the same press, as Return is.
         if name.starts_with("composer.") {
             app.spread_tick(tx);
         }
-        app.window_asks(tx);
+        app.window_asks();
+        // What the other servers show follows before it is drawn.
+        app.settle_tabs();
         return ran;
     };
     if !main.reaches(name, Reach::List) {
@@ -869,6 +886,7 @@ fn host_key(app: &mut App, name: &str, tx: &mut Tx) -> bool {
         if let Some(main) = app.main_mut() {
             main.open_machine_menu();
         }
+        pane_view::lists(app);
         spread_view::focus(app, tx, true);
         app.spread_tick(tx);
         return true;
@@ -896,6 +914,23 @@ fn taken_from_program(command: &str, terminal: bool) -> bool {
                 || command.starts_with("thread.jump."))
 }
 
+impl App {
+    /// The server whose page of the settings is waiting for the keys of a binding.
+    pub(crate) fn recording(&mut self, tx: &Tx) -> Option<&mut Main> {
+        let main = self.main()?;
+        if main.settings_page() != Some(SettingsPage::Keybindings)
+            || tx.focused() != Some(settings::CAPTURE)
+        {
+            return None;
+        }
+        let subject = match main.settings_about().map(str::to_owned) {
+            Some(machine) => self.server_mut(&machine),
+            None => self.main_mut(),
+        };
+        subject.filter(|main| main.binding_edit().is_some_and(|edit| edit.recording))
+    }
+}
+
 impl Main {
     /// On the page or in the annotation's panel over it, the dictation keys are the annotation's,
     /// as in the web app, and the keyboard goes to the comment. Asked of the pane that has the
@@ -907,13 +942,6 @@ impl Main {
         tx.focus_in(self.pane_key(), browser_mark_view::FIELD, false);
         self.press_field_dictation(Field::Mark);
         true
-    }
-
-    /// Whether the settings are waiting for the keys of a binding.
-    pub(crate) fn records(&self, tx: &Tx) -> bool {
-        self.own_settings_page() == Some(SettingsPage::Keybindings)
-            && self.binding_edit().is_some_and(|edit| edit.recording)
-            && tx.focused() == Some(settings::CAPTURE)
     }
 
     /// The sheet of every shortcut is over the window.
@@ -984,9 +1012,17 @@ impl Main {
             draft_thread_route: self.new_draft().is_some(),
             model_picker_open: self.menu() == Some(Menu::Model),
             usage_page_open: self.page() == Some(Page::Usage),
-            preview_focus: tx.focus_within(PAGE) || tx.focus_within(ADDRESS),
+            preview_focus: self.is_in_browser(tx),
             assistant_selection: self.citable().is_some(),
         }
+    }
+
+    /// The keyboard is somewhere in the browser's tab, as `isPreviewFocused`: also in what the page
+    /// asks. Or it is nowhere, and the tab is what is seen: typed words go to the message field then,
+    /// and an address after ⌘L would.
+    fn is_in_browser(&self, tx: &Tx) -> bool {
+        let is_in = [PAGE, ADDRESS, VIEW].iter().any(|key| tx.focus_within(key));
+        is_in || tx.focused_path().is_none() && self.shown_browser_tab().is_some()
     }
 
     /// Nothing is in the message field, and nothing else has it (`composerShortcutEmpty`).
@@ -996,7 +1032,6 @@ impl Main {
             && self.pictures().is_empty()
             && self.files().is_empty()
             && self.editing_queued().is_none()
-            && self.question().is_none()
             && !self.thread_id().is_some_and(coming)
     }
 
@@ -1040,8 +1075,6 @@ impl Main {
             }
             // Into the dialog's own field, and a recording can always be ended.
             "composer.dictation" => self.speaking_field().is_some() || self.is_recording(),
-            // The dialog would stand over another thread.
-            "navigation.back" | "navigation.forward" => false,
             _ => matches!(reach, Reach::Everywhere),
         }
     }
@@ -1065,7 +1098,17 @@ impl Main {
                 let field = name == "composer.dictation" && self.speaking_field().is_some();
                 let beside =
                     || name == "thread.copyReference" && self.pull_beside_reference().is_some();
-                list && (field || self.page().is_none() || beside())
+                // The tab in front may be of a server that is not there: no key is for another one.
+                // A new tab of a thread is that thread's: what stands beside it is still there.
+                let own = || {
+                    let placed = matches!(
+                        name,
+                        "rightPanel.toggle" | "rightPanel.toggleMaximized" | "terminal.toggle"
+                    );
+                    placed && self.page() == Some(Page::NewTab) && self.panel_thread().is_some()
+                };
+                let here = field || self.page().is_none() || beside() || own();
+                list && self.has_focus() && here
             }
         }
     }
@@ -1271,6 +1314,7 @@ mod tests {
             .iter()
             .map(|rule| rule.command.as_str())
             .chain(shortcuts::page::all_commands())
+            .filter(|command| !shortcuts::left_out(command))
             .map(|command| numbered(command).0)
             .collect();
         let done: BTreeSet<&str> = DONE.iter().map(|(name, ..)| *name).collect();

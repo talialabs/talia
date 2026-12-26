@@ -340,11 +340,19 @@ impl State {
             || self.watcher.is_some()
     }
 
-    pub(super) fn look_started(&mut self) {
+    /// Unasked, it is said only where nothing was known yet: else nothing is drawn for a look.
+    pub(super) fn look_started(&mut self, asked: bool) {
         let update = self.update.as_mut();
+        let update = update.filter(|update| asked || update.status == Status::Idle);
         // An offer stays on screen while it is looked again.
         if let Some(update) = update.filter(|update| !update.is_offered()) {
             update.check_started();
+        }
+    }
+
+    pub(super) fn look_put_off(&mut self) {
+        if let Some(update) = &mut self.update {
+            update.check_put_off();
         }
     }
 
@@ -352,6 +360,11 @@ impl State {
     pub fn show(&mut self, update: Update, release: Option<Newer>) {
         self.update = Some(update);
         self.release = release;
+    }
+
+    /// The app that a scene's update is of.
+    pub(crate) fn show_installed(&mut self, installed: Installed) {
+        self.installed = Some(installed);
     }
 
     /// The same with a version that lies ready. It is looked at before it is installed as any is.
@@ -365,6 +378,21 @@ impl State {
 
     pub(crate) fn ask(&mut self) {
         self.asking = true;
+    }
+
+    /// The restart into the new version is asked about, waited for or under way.
+    pub(super) fn is_restarting(&self) -> bool {
+        self.asking || self.preparing || self.versions.waits() || self.watcher.is_some()
+    }
+
+    /// This app was installed, and it is the one that runs: its files are its own.
+    pub(super) fn is_ours(&self) -> bool {
+        self.installed.is_some()
+    }
+
+    /// The app ends to be replaced by the version that lies ready.
+    pub(super) fn is_replaced(&self) -> bool {
+        self.watcher.is_some()
     }
 
     /// The quit did not happen: the watcher ends without having done anything.
@@ -494,10 +522,10 @@ impl App {
     /// A look has answered.
     pub(super) fn update_looked(&mut self) {
         let now = self.time();
-        let state = &mut self.updater;
-        if state.is_busy() {
+        if self.looks_after_the_run() || self.updater.is_busy() {
             return;
         }
+        let state = &mut self.updater;
         let Some(update) = &mut state.update else {
             return;
         };
@@ -513,7 +541,7 @@ impl App {
                 if ready.is_some_and(|ready| releases::offered(&newer.version, ready)) {
                     // The release after it was taken back. What lies ready stays.
                     update.found_none();
-                } else {
+                } else if newer.folder.is_some() || !update.has_failed_with(&newer.version) {
                     update.found(&newer.version);
                 }
             }
@@ -737,6 +765,9 @@ impl App {
                     state.versions.failed.clone_from(&update.available);
                 }
                 update.download_failed(&why.to_string());
+                if super::trial::updates() {
+                    eprintln!("talia: the update was not taken: {why}");
+                }
                 // Whoever put it into the folder waits for it.
                 if pressed || is_local {
                     self.update_error("Could not download update", why.to_string());
@@ -777,6 +808,7 @@ impl App {
                         state.ready = None;
                     }
                 }
+                self.own_update_failed(&words);
                 self.update_error("Could not install update", words);
             }
         }

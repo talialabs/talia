@@ -72,6 +72,16 @@ pub(crate) fn handle_key_or_input_event(
             return;
         }
 
+        if let KeyboardOrTextInputEvent::KeyDown(event) = &event
+            && event.state.is_pressed()
+            && !event.modifiers.intersects(
+                Modifiers::CONTROL | Modifiers::ALT | Modifiers::META,
+            )
+            && doc.press_key_on_range(node_id, &event.key, timestamp)
+        {
+            return;
+        }
+
         let node = &mut doc.nodes[node_id];
         let Some(element_data) = node.element_data_mut() else {
             return;

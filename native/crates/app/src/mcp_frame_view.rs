@@ -5,6 +5,7 @@ use serde_json::Value;
 use talia_native_client::approval_text;
 use talia_native_client::html;
 use talia_native_client::mcp_frame::{self, Shown};
+use talia_native_parts::button::{Button, Variant};
 
 use crate::app::html::{Size, Spot};
 use crate::app::live_html::State as Live;
@@ -35,10 +36,6 @@ fn variables(look: &Look) -> Value {
     })
 }
 
-/// The widest page the server draws.
-#[expect(clippy::cast_precision_loss, reason = "a small width")]
-const WIDEST: f32 = html::WIDTHS.1 as f32;
-
 fn button(key: &str, label: &str, look: &Look) -> El {
     el().key(key.to_owned())
         .px(10.0)
@@ -50,6 +47,12 @@ fn button(key: &str, label: &str, look: &Look) -> El {
         .hover_fill(look.hover)
         .label(label.to_owned())
         .child(text(label.to_owned()).font(SMALL).color(look.text))
+}
+
+/// What lets the app do what it asks for, or does not.
+fn answers(key: &str, label: &str, variant: Variant, look: &Look) -> El {
+    let button = Button::new(label).variant(variant);
+    button.build(look.paint()).key(key.to_owned())
 }
 
 fn question(look: &Look, number: u64, left: u32, asked: &Question) -> El {
@@ -121,11 +124,15 @@ fn question(look: &Look, number: u64, left: u32, asked: &Question) -> El {
     }
     let mut buttons = row().key("answers").gap(8.0);
     if !cut {
-        buttons =
-            buttons.child(button("allow", "Allow", look).on_press(keys::answers(answer(true))));
+        buttons = buttons.child(
+            answers("allow", "Allow", Variant::Default, look).on_press(keys::answers(answer(true))),
+        );
     }
     card.child(
-        buttons.child(button("decline", "Decline", look).on_press(keys::answers(answer(false)))),
+        buttons.child(
+            answers("decline", "Decline", Variant::Secondary, look)
+                .on_press(keys::answers(answer(false))),
+        ),
     )
 }
 
@@ -220,10 +227,9 @@ pub fn row_of(
             let away = col().key("away").w_full().h(room).center().child(words);
             frame = frame.child(away);
         }
-        Some(running) if running.ready => {
+        Some(running) if running.web.is_some() => {
             let title = crate::app::mcp_frame::page(shown, height);
-            // The pictures of a page lie on top of what holds them: here they get their own
-            // room, and nothing of the app's is drawn outside it.
+            // Nothing of the app's is drawn outside its own room.
             #[expect(clippy::cast_precision_loss, reason = "a height up to 2000")]
             let high = running.height as f32;
             let held = col()
@@ -281,7 +287,7 @@ pub fn full(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El
         .find(|one| one.number == number)?;
     let shown = &live.app.as_ref()?.app;
     let look = app.look(dark);
-    let width = (window.0 - 32.0).clamp(1.0, WIDEST);
+    let width = (window.0 - 32.0).max(1.0);
     // The window's own buttons lie over its top on a Mac.
     let top = if cfg!(target_os = "macos") {
         44.0
@@ -315,7 +321,7 @@ pub fn full(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El
                 main.app_full_laid_out(number, width, height);
             }
         });
-    if live.ready {
+    if live.web.is_some() {
         body = body.child(live_html_view::running(look, &title, live));
     }
     Some(

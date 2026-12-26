@@ -1,15 +1,17 @@
 //! A thread's pull request: its row in the card and its page in the panel.
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
 use crate::tables;
 use rune::{El, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Markdown};
+use rune_kit::{Markdown, MenuItem};
 use talia_native_client::commits::pulls::{self, Detail, PullRef, checks_words};
 use talia_native_client::pull_branch;
 use talia_native_client::pullwork;
 use talia_native_client::workflows::about;
 
 use crate::app::commits::pulls::{Page, Stack};
+use crate::app::pull_code::Tab;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::keys;
@@ -104,17 +106,18 @@ pub(crate) fn button(
     look: &Look,
     key: &str,
     words: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     run: fn(&mut Main),
 ) -> El {
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 run(main);
             }
         })
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -201,23 +204,7 @@ pub fn view(app: &App, look: &Look, main: &Main) -> El {
         ) => loaded(app, look, main, page, detail),
         Some(Page {
             error: Some(error), ..
-        }) => col()
-            .gap(10.0)
-            .items_start()
-            .child(
-                text(error.clone())
-                    .font(SMALL)
-                    .color(look.failed)
-                    .wrap()
-                    .role("alert"),
-            )
-            .child(button(
-                look,
-                "pull-retry",
-                "Retry",
-                ButtonVariant::Neutral,
-                Main::refresh_pull,
-            )),
+        }) => unread(look, main, error),
         _ => waiting(look, "Loading pull request…"),
     };
     let scroller = col()
@@ -230,12 +217,38 @@ pub fn view(app: &App, look: &Look, main: &Main) -> El {
         // What is being read stays put when a comment arrives above it.
         .scroll_anchor()
         .child(col().w_full().px(20.0).py(16.0).child(body));
-    crate::pull_head_view::framed(app, look, main, scroller)
+    crate::pull_head_view::folds(main, Tab::Summary, "pull-page", scroller)
+}
+
+/// It could not be loaded: again, or in the browser (`PullRequestsUnavailableState`).
+fn unread(look: &Look, main: &Main, error: &str) -> El {
+    let open = main.pull_address().map(|(url, provider)| {
+        let host = talia_native_client::issues::provider_name(&provider);
+        Button::new(format!("Open on {host}"))
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .icon(&icons::EXTERNAL)
+            .build(look.paint())
+            .on_press(crate::pull_head_view::open(url))
+            .key("pull-unread-host")
+    });
+    let retry = button(
+        look,
+        "pull-retry",
+        "Retry",
+        Variant::Secondary,
+        Main::refresh_pull,
+    );
+    let words = text(error.to_owned())
+        .font(SMALL)
+        .color(look.failed)
+        .wrap()
+        .role("alert");
+    let buttons = row().gap(8.0).flex_wrap().child(retry).children(open);
+    col().gap(10.0).items_start().child(words).child(buttons)
 }
 
 fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
-    let head = crate::pull_head_view::head(app, look, main, page, detail);
-
     let description = card(look)
         .children(crate::pull_edit_view::description(look, main, detail))
         .children(page.talk.as_ref().and_then(|talk| {
@@ -259,9 +272,9 @@ fn loaded(app: &App, look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
         .w_full()
         .gap(14.0)
         .children(error)
-        .child(head.key("pull-head"))
         // By key: each of these appears above the ones below it.
-        .children(merging(look, main, page, detail).map(|merging| merging.key("pull-merging")))
+        .child(merging(look, main, page, detail).key("pull-merging"))
+        .children(crate::pull_branch_view::more(look, main, page, detail))
         .children(crate::pull_stack_view::card(look, main, page, detail))
         .children(crate::pull_edit_view::people(look, main, detail))
         .child(
@@ -310,14 +323,15 @@ pub(crate) fn pushed(look: &Look, main: &Main) -> Option<El> {
     let words = format!("New commits were pushed. A merge or review still applies to {short}.");
     let key = main.shown_pull()?.key;
     let load = Button::new("Load new commits")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(page.reading || page.merging)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.load_pull_commits(&key, &head);
             }
         })
-        .build(&look.kit)
         .key("pull-load");
     let words = text(words)
         .font(SMALL)
@@ -336,51 +350,135 @@ pub(crate) fn pushed(look: &Look, main: &Main) -> Option<El> {
     )
 }
 
-/// Whether it can be merged, and the button that does it.
-fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
-    let mut card = crate::pull_checks_view::card(look, main, page, detail);
-    let finished = match detail.state.as_str() {
-        "merged" => Some(format!("Merged into {}", detail.base_branch)),
-        "closed" => Some("Closed without merging".to_owned()),
-        _ => None,
-    };
-    if let Some(words) = finished {
-        return Some(card.child(heading(look, &words)));
+/// What decides whether it can be merged, and why it cannot be from here.
+fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
+    let card = crate::pull_checks_view::card(look, main, page, detail);
+    if detail.state != "open" {
+        return card;
     }
-    card = card.children(crate::pullwork_view::page(look, main));
     let waiting = detail.waiting_words();
-    card = card.children(crate::pull_checks_view::waits(
+    let card = card.children(crate::pull_checks_view::waits(
         look,
         detail,
         waiting.as_deref(),
     ));
-    card = card.children(crate::pull_branch_view::auto_merge(
-        look, main, page, detail,
-    ));
-    if detail.merge_queue.is_some() {
-        return Some(card);
+    let may = main.merge_method().is_some() && main.pull_may_write();
+    if detail.merge_queue.is_some() || !may || page.offers_merge() || page.merging || !page.fresh {
+        return card;
     }
-    let Some(chosen) = main.merge_method().filter(|_| main.pull_may_write()) else {
-        return Some(card);
+    // The host is asked about the stack after the pull request is read.
+    let asked = match page.stack {
+        _ if detail.head_sha.is_none() => Some(
+            "The host did not say which commit is at its head, so it cannot be merged from here.",
+        ),
+        _ if !detail.may_be_stacked() => None,
+        Stack::Unknown => Some("Checking stack membership…"),
+        Stack::Failed => Some("Couldn't check stack membership"),
+        Stack::Stacked if crate::app::pull_stack::OFFERED => {
+            Some("It is part of a stack, which is merged as a whole.")
+        }
+        Stack::Stacked => Some("It is part of a stack; merge it in the browser."),
+        Stack::Alone => None,
     };
+    card.children(asked.map(|words| quiet(look, words.to_owned())))
+}
+
+/// The one thing that comes next, by where it stands (`PullRequestPrimaryAction`).
+pub(crate) fn primary(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Vec<El> {
+    if detail.state != "open" {
+        return Vec::new();
+    }
+    if pullwork::conflicting(detail) {
+        return vec![crate::pullwork_view::page_resolve(look, main)];
+    }
+    if detail.is_draft {
+        let ready = crate::pullwork_view::page_ready(look, main, detail);
+        return ready.into_iter().collect();
+    }
+    // Confirmed in the menu, where what is on its way is not seen.
+    let merging = page.merging && main.pull_branch_running() != Some("enable-auto-merge");
+    if merging {
+        return merge(look, main, page, detail).into_iter().collect();
+    }
+    if let Some(words) = detail.waiting_words() {
+        return vec![
+            row()
+                .key("pull-waits")
+                .role("img")
+                .label(words.clone())
+                .help(format!(
+                    "{words}: the host will merge this on its own once its requirements are met"
+                ))
+                .h(26.0)
+                .px(8.0)
+                .gap(5.0)
+                .radius(7.0)
+                .border(1.0, look.line)
+                .items_center()
+                .child(icon(&icons::MERGE, 13.0).color(look.working))
+                .child(text(words).font(TINY).color(look.working)),
+        ];
+    }
+    let auto = crate::pull_branch_view::auto_merge(main, page, detail);
+    let next = match auto.ok().flatten().filter(|auto| auto.first) {
+        Some(auto) => crate::pull_branch_view::auto_button(look, main, detail, &auto),
+        None => match merge(look, main, page, detail) {
+            Some(merge) => merge,
+            None => return Vec::new(),
+        },
+    };
+    let ways = main
+        .merge_method()
+        .filter(|_| detail.merge_methods().len() > 1)
+        .map(|chosen| crate::pull_checks_view::methods_button(look, main, &chosen, page.merging));
+    vec![
+        row()
+            .key("pull-merge-row")
+            .gap(4.0)
+            .items_center()
+            .child(next)
+            .children(ways),
+    ]
+}
+
+/// The menu's "Merge now", where merging is not what comes next.
+pub(crate) fn merge_item(main: &Main, page: &Page, detail: &Detail) -> Option<MenuItem> {
+    let next = detail.waiting_words().is_none() && !pull_branch::auto_merge_first(detail);
+    if next || !main.pull_may_write() || !page.offers_merge() {
+        return None;
+    }
+    let chosen = main.merge_method()?;
+    let words = match page.armed {
+        Some(_) => detail.merge_question(),
+        None => "Merge now".to_owned(),
+    };
+    Some(
+        MenuItem::new(words)
+            .key("pull-merge")
+            .icon(&icons::MERGE)
+            .description(pulls::method_words(&chosen))
+            .close_on_select(false)
+            .aria_disabled(page.merging || page.reading || main.pull_branch_running().is_some())
+            .on_select_tx(crate::pull_branch_view::closes(merge_press(), |main| {
+                main.merge_asked().is_some()
+            })),
+    )
+}
+
+fn merge_press() -> impl Fn(&mut App, &mut Tx) {
+    keys::confirms(Main::merge_asked, |app: &mut App, _: &mut Tx| {
+        let now = app.time();
+        if let Some(main) = app.main_mut() {
+            main.merge_pull(now);
+        }
+    })
+}
+
+/// The merge button, which asks first.
+fn merge(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
+    let chosen = main.merge_method().filter(|_| main.pull_may_write())?;
     if !page.offers_merge() && !page.merging {
-        // The host is asked about the stack after the pull request is read.
-        let asked = match page.stack {
-            _ if detail.head_sha.is_none() => Some(
-                "The host did not say which commit is at its head, so it cannot be merged \
-                 from here.",
-            ),
-            _ if !detail.may_be_stacked() => None,
-            Stack::Unknown => Some("Checking stack membership…"),
-            Stack::Failed => Some("Couldn't check stack membership"),
-            Stack::Stacked if crate::app::pull_stack::OFFERED => {
-                Some("It is part of a stack, which is merged as a whole.")
-            }
-            Stack::Stacked => Some("It is part of a stack; merge it in the browser."),
-            Stack::Alone => None,
-        };
-        let asked = asked.filter(|_| page.fresh);
-        return Some(card.children(asked.map(|words| quiet(look, words.to_owned()))));
+        return None;
     }
     let methods = detail.merge_methods();
     // Read again for auto-merge, which the merge button does not speak for.
@@ -389,30 +487,16 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
         "Merging...".to_owned()
     } else if page.armed.is_some() {
         detail.merge_question()
-    } else if waiting.is_some() || pull_branch::auto_merge_first(detail) {
-        "Merge now".to_owned()
     } else {
         pulls::method_words(&chosen).to_owned()
     };
-    let variant = if waiting.is_some() || pull_branch::auto_merge_first(detail) {
-        ButtonVariant::Neutral
-    } else {
-        ButtonVariant::Contrast
-    };
     let (pane, asked) = (main.keyboard_pane(), main.pull_key().unwrap_or_default());
     let merge = Button::new(words)
-        .variant(variant)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .disabled(page.merging || page.reading || main.pull_branch_running().is_some())
-        .on_press(keys::confirms(
-            Main::merge_asked,
-            |app: &mut App, _: &mut Tx| {
-                let now = app.time();
-                if let Some(main) = app.main_mut() {
-                    main.merge_pull(now);
-                }
-            },
-        ))
-        .build(&look.kit)
+        .build(look.paint())
+        .on_press(merge_press())
         .key("pull-merge")
         // The question ends with a press anywhere else. That of a page of another server beside
         // this one is its own.
@@ -423,19 +507,10 @@ fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El>
             }
         });
     // With one way of merging nothing else on the page says which it is.
-    let merge = match methods[..] {
+    Some(match methods[..] {
         [method] if !page.merging && page.armed.is_none() => {
             merge.label(format!("Merge now: {}", pulls::method_words(method)))
         }
         _ => merge,
-    };
-    let ways = (methods.len() > 1)
-        .then(|| crate::pull_checks_view::methods_button(look, main, &chosen, page.merging));
-    let merge = row()
-        .key("pull-merge-row")
-        .gap(4.0)
-        .items_center()
-        .child(merge)
-        .children(ways);
-    Some(card.child(merge))
+    })
 }

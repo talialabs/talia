@@ -153,6 +153,8 @@ pub struct State {
 #[derive(Debug)]
 pub struct Failure {
     pub words: String,
+    /// The error as it came.
+    pub whole: String,
     /// What a retry would send, if the failed run can be run again and no row offers that.
     pub retry: Option<Failed>,
     pub retrying: bool,
@@ -200,6 +202,7 @@ impl Main {
         let retry = self.retryable().filter(|_| self.retry_place().is_none());
         Some(Failure {
             words: readable_error::line(error),
+            whole: error.clone(),
             retrying: retry.as_ref().is_some_and(|(_, asked)| *asked),
             retry: retry.map(|(failed, _)| failed),
         })
@@ -396,6 +399,12 @@ impl Main {
         self.conversation.arrived
     }
 
+    /// The thread whose pictures, videos and sounds are kept: it changes when another one's view
+    /// is here, a moment after that one was opened.
+    pub(super) fn shelf_of(&self) -> Option<String> {
+        self.conversation.pictures_of.clone()
+    }
+
     /// Gets the pictures of the messages of the open thread, and of its side chats, that are
     /// not here yet.
     pub(super) fn load_pictures(&mut self) {
@@ -415,6 +424,7 @@ impl Main {
         let wanted: Vec<String> = { thread.items.iter().chain(beside) }
             .filter_map(|item| match &item.kind {
                 Kind::User { attachments, .. } => Some(attached::attached(attachments)),
+                Kind::Question(asked) => Some(attached::attached(&asked.files)),
                 _ => None,
             })
             .flatten()

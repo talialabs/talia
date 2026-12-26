@@ -5,13 +5,13 @@ use rune::{Cursor, Drag, El, Icon, Phase, Tx, col, el, icon, row, text};
 use rune_kit::Slider;
 use talia_native_client::dictation::order::{Entry, forgotten, moved, preferred};
 use talia_native_client::time;
+use talia_native_parts::button::{Button, IconButton, Variant};
 
 use crate::app::dictation::{TEST_SECONDS, TestPhase};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::around;
-use crate::tools_view::managed;
 
 /// A square button with a drawing; unlit and not to be pressed when `press` is none.
 fn square(
@@ -21,45 +21,26 @@ fn square(
     drawing: &'static Icon,
     press: Option<impl Fn(&mut App) + 'static>,
 ) -> El {
-    let on = press.is_some();
-    let button = row()
-        .key(key)
-        .role("button")
-        .label(label)
-        .w(28.0)
-        .h(28.0)
-        .radius(6.0)
-        .items_center()
-        .justify_center()
-        .child(icon(drawing, 14.0).color(if on { look.muted } else { look.line }));
+    let button = IconButton::new(drawing, label)
+        .icon_size(14.0)
+        .disabled(press.is_none())
+        .build(look.paint())
+        .key(key);
     match press {
-        Some(press) => button
-            .focusable(true)
-            .hover_fill(look.hover)
-            .on_press(press),
-        None => button.disabled(true),
+        Some(press) => button.on_press(press),
+        None => button,
     }
 }
 
 /// A button with a word.
 fn worded(look: &Look, key: &str, words: &str, drawing: &'static Icon, on: bool) -> El {
-    let button = row()
+    Button::new(words)
+        .variant(Variant::Outline)
+        .icon(drawing)
+        .icon_size(14.0)
+        .disabled(!on)
+        .build(look.paint())
         .key(key.to_owned())
-        .role("button")
-        .label(words.to_owned())
-        .h(30.0)
-        .px(10.0)
-        .gap(6.0)
-        .radius(8.0)
-        .border(1.0, look.line)
-        .items_center()
-        .child(icon(drawing, 14.0).color(look.muted))
-        .child(text(words.to_owned()).font(SMALL).color(look.text).nowrap());
-    if on {
-        button.focusable(true).hover_fill(look.hover)
-    } else {
-        button.disabled(true)
-    }
 }
 
 fn head(name: &str, about: &str, button: El) -> impl FnOnce(&Look) -> El {
@@ -86,14 +67,13 @@ const NO_LIST: &str = "This computer gives talia no list of microphones.";
 const ROW: f32 = 36.0;
 
 /// Takes a row to another of the `count` places. Escape puts it back.
-fn grip(look: &Look, key: &str, name: &str, index: usize, count: usize) -> El {
+fn grip(look: &Look, key: &str, index: usize, count: usize) -> El {
     let dragged = key.to_owned();
     el().key(format!("microphone-grip:{key}"))
         .size(16.0, 28.0)
         .center()
-        .role("button")
-        .label(format!("Reorder {name}"))
-        .help("Drag to reorder")
+        // The buttons beside it do the same for a reader, as in the web app.
+        .a11y_hidden()
         .cursor(Cursor::Grab)
         .child(icon(&icons::GRIP, 14.0).color(look.muted))
         .on_drag(
@@ -193,7 +173,6 @@ fn order_list(look: &Look, main: &Main) -> El {
                 ),
                 None => el().w(28.0),
             });
-        let label = name.clone();
         let line = row()
             .key(format!("microphone-row:{key}"))
             .role("listitem")
@@ -217,7 +196,7 @@ fn order_list(look: &Look, main: &Main) -> El {
                     .wrap(),
             )
             .children(mark.map(|(words, color)| text(words).font(TINY).color(color).nowrap()))
-            .child(grip(look, &key, &label, at, count))
+            .child(grip(look, &key, at, count))
             .child(buttons);
         if dragged.is_some_and(|(one, _)| one == key) {
             line.radius(8.0).fill(look.hover)
@@ -421,7 +400,7 @@ pub fn rows(look: &Look, main: &Main) -> Vec<El> {
             main.refresh_microphones(now);
         }
     });
-    let refresh = managed(refresh, (!can).then_some(NO_LIST));
+    let refresh = if can { refresh } else { refresh.help(NO_LIST) };
     let said = match main.looked_for_microphones() {
         Some((at, words)) => Some(format!(
             "{words} \u{b7} looked at {}",

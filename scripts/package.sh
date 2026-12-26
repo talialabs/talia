@@ -2,11 +2,12 @@
 # Builds the release binary and upstream's web app into one folder that runs by
 # itself, away from any target/:
 #
-#   scripts/package.sh [--web <directory>] [folder]
+#   scripts/package.sh [--web <directory>] [--program <file>] [folder]
 #
 # The folder is target/package by default; `scripts/install <folder>` installs
 # it. `--web` takes another web app that is built already, such as the
-# redesigned one.
+# redesigned one. `--program` takes a talia that was built already of the same
+# sources, and builds none (native/scripts/cut/kept-program).
 #
 # Only a commit is packed: with uncommitted changes it refuses, and it warns
 # when the commit is not on origin/main.
@@ -23,13 +24,16 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 # macOS has no `realpath -m`.
 resolved() { python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"; }
-usage() { echo "usage: scripts/package.sh [--web <directory>] [folder]" >&2; exit 2; }
+usage() { echo "usage: scripts/package.sh [--web <directory>] [--program <file>] [folder]" >&2; exit 2; }
 web=
+program=
 out=
 while [ $# -gt 0 ]; do
   case "$1" in
     --web) [ $# -ge 2 ] || usage; web=$2; shift ;;
     --web=*) web=${1#--web=} ;;
+    --program) [ $# -ge 2 ] || usage; program=$2; shift ;;
+    --program=*) program=${1#--program=} ;;
     -*) usage ;;
     *) [ -z "$out" ] || usage; out=$1 ;;
   esac
@@ -45,6 +49,11 @@ if [ "$out" = "$installed" ] || [[ "$out/" == "$versions"/* ]]; then
 fi
 if [ -n "$web" ] && [ ! -f "$web/index.html" ]; then
   echo "no built web app in $web" >&2
+  exit 1
+fi
+
+if [ -n "$program" ] && [ ! -x "$program" ]; then
+  echo "$program is not a program" >&2
   exit 1
 fi
 
@@ -73,8 +82,21 @@ else
   web=$("$here/build-upstream-web.sh")
   from=${UPSTREAM_COMMIT:0:7}
 fi
-(cd "$root" && "$here/heavy" cargo build --release -p talia-server --bin talia)
-built=${CARGO_TARGET_DIR:-$root/target}/release/talia
+target=${CARGO_TARGET_DIR:-$root/target}
+link=()
+if [ -z "$program" ] && [ "$(uname)" = Linux ]; then
+  mkdir -p "$target"
+  # Cargo links again only for another name, not for another content.
+  old="$(resolved "$target")/old-glibc-$(cksum <"$here/release/old-glibc.c" | cut -d' ' -f1).o"
+  cc -O2 -c "$here/release/old-glibc.c" -o "$old"
+  # -lm once more, behind the file that asks for it: some linkers read each library only once.
+  link=(-- -C "link-arg=-Wl,--wrap=hypot,--wrap=hypotf" -C "link-arg=$old" -C link-arg=-lm)
+fi
+built=$program
+if [ -z "$built" ]; then
+  (cd "$root" && "$here/heavy" cargo rustc --release -p talia-server --bin talia ${link[@]+"${link[@]}"})
+  built=$target/release/talia
+fi
 # The build takes minutes: what was built must still be that commit.
 if uncommitted || [ "$(git -C "$root" rev-parse HEAD)" != "$head" ]; then
   echo "$root changed while it was built; run this again" >&2

@@ -6,10 +6,11 @@ use rune::{
     Color, Cursor, El, KeyEvent, LineFill, MagnifyEvent, ScrollSpec, SurfaceFit, Tx, col, el, icon,
     row, text,
 };
-use rune_kit::{Button, ButtonVariant, CodeEditor, GutterEvent, GutterLineFill, GutterPhase};
+use rune_kit::{CodeEditor, GutterEvent, GutterLineFill, GutterPhase};
 use talia_native_client::file_tools::diff::{Difference, Row, Side};
 use talia_native_client::file_tools::text::for_editor;
 use talia_native_client::file_tools::{self, Form, markdown};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::browse::file::Find;
 use crate::app::companions::Held;
@@ -50,13 +51,11 @@ pub fn head(look: &Look, main: &Main, path: &str) -> Vec<El> {
             "Table",
             ["Show table", "Show source"],
         ),
-        Form::Page if main.browser_supported() => (
+        Form::Page => (
             main.renders_page(path),
             "Preview",
             ["Show rendered page", "Show HTML source"],
         ),
-        // Said rather than offered: there is nothing that would draw it.
-        Form::Page => return vec![page::unsupported(look)],
         Form::Picture | Form::Text => return Vec::new(),
     };
     vec![views(look, path, rendered, words, labels)]
@@ -130,7 +129,7 @@ pub fn body(app: &App, main: &Main, path: &str, dark: bool) -> Option<El> {
             }
         }
         Form::Page if main.renders_page(path) => {
-            let page = page::view(look, main, path, app.downloads.is_some());
+            let page = page::view(look, main, path, dark);
             Some(match editing {
                 Some(editing) => asked(look, main, path, editing, page),
                 None => page,
@@ -187,8 +186,9 @@ pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
     let button = |key: &'static str, words: &str, variant, press: fn(&mut App, &mut Tx)| {
         Button::new(words)
             .variant(variant)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(press)
-            .build(&look.kit)
             .key(key)
             .press_on_return()
     };
@@ -212,7 +212,7 @@ pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
                 .pt(10.0)
                 .child(el().grow(1.0))
                 .child(
-                    button("quit-stay", "Stay", ButtonVariant::Neutral, |app, tx| {
+                    button("quit-stay", "Stay", Variant::Secondary, |app, tx| {
                         app.stay(tx);
                     })
                     .autofocus(),
@@ -220,7 +220,7 @@ pub fn quit_dialog(app: &App, dark: bool) -> Option<El> {
                 .child(button(
                     "quit-lose",
                     lose,
-                    ButtonVariant::Danger,
+                    Variant::DestructiveOutline,
                     App::quit_anyway,
                 )),
         );

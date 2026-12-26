@@ -1,11 +1,8 @@
 //! Made-up pages an agent showed, for pictures and tests.
 
-use std::sync::Arc;
-
 use serde_json::json;
 use talia_native_client::html;
-use talia_native_client::thread::RunStatus;
-use talia_native_client::thread::{Kind, Status};
+use talia_native_client::thread::{Kind, RunStatus, Status, ThreadView};
 
 use crate::app::App;
 use crate::scenes;
@@ -23,7 +20,7 @@ fn shown() -> html::Page {
     })
 }
 
-/// A conversation with a page in it, whose picture is asked for and not there yet.
+/// A conversation with a page in it that is not there yet.
 pub fn page(app: &mut App, dark: bool) {
     let items = vec![
         scenes::user("ask", "r1", "How long was each lamp on this week?"),
@@ -33,6 +30,78 @@ pub fn page(app: &mut App, dark: bool) {
     ];
     let thread = scenes::thread_of(items, &[("r1", RunStatus::Completed)]);
     scenes::show(app, dark, thread);
+}
+
+/// How many pages [`many`] shows.
+pub const MANY: usize = 8;
+
+/// The attachment of one of them.
+#[must_use]
+pub fn one_of_many(at: usize) -> String {
+    format!("scene-many-{at}-html")
+}
+
+/// What one of them says: a table of its own length, so that each has another height.
+#[must_use]
+pub fn text_of_many(at: usize) -> String {
+    let rows: String = (0..6 + at * 5 % 11)
+        .map(|row| {
+            format!(
+                "<tr><td>Lamp {row}</td><td>{} h</td></tr>",
+                (row * 7 + at) % 24
+            )
+        })
+        .collect();
+    format!(
+        "<style>body{{margin:0}}td{{padding:6px 12px;border-bottom:1px solid gray}}</style>\
+         <h3>Week {at}</h3><table>{rows}</table><p id=sum></p>\
+         <p>{}</p>\
+         {}\
+         <script>sum.textContent = document.querySelectorAll('tr').length + ' lamps'</script>",
+        // As wide as the page is, so many lines.
+        "The hours are those of the week, from Monday to Sunday. ".repeat(6),
+        // What is missing is said below the page.
+        if at == MANY - 1 {
+            "<video></video>"
+        } else {
+            ""
+        }
+    )
+}
+
+/// A long conversation with a page in every answer. As with pages of before servers measured them,
+/// all that is known of their heights is what the agent asked for, which is not how tall they are.
+#[must_use]
+pub fn many(thread: &str) -> ThreadView {
+    let mut items = Vec::new();
+    let mut runs = Vec::new();
+    for at in 0..MANY {
+        let output = json!({"htmlRender": {"attachmentId": one_of_many(at),
+            "title": format!("Week {at}"), "height": 300}});
+        let Some(page) = html::of("html_render", &output, "completed", thread) else {
+            continue;
+        };
+        let run = format!("r{at}");
+        let words = "The hall lamp was on the longest, and the one at the stairs came after it. ";
+        items.extend([
+            scenes::user(&format!("ask-{at}"), &run, "How long was each lamp on?"),
+            scenes::answer(&format!("lead-{at}"), &run, "Here are the hours by lamp:"),
+            scenes::item(
+                &format!("page-{at}"),
+                &run,
+                Status::Done,
+                Kind::Page(Box::new(page)),
+            ),
+            scenes::answer(&format!("after-{at}"), &run, &words.repeat(2)),
+        ]);
+        runs.push(run);
+    }
+    let runs: Vec<_> = { runs.iter() }
+        .map(|run| (run.as_str(), RunStatus::Completed))
+        .collect();
+    let mut shown = scenes::thread_of(items, &runs);
+    shown.id = thread.to_owned();
+    shown
 }
 
 /// A conversation in which the agent saved a widget for a phone's home screen.
@@ -74,21 +143,5 @@ pub fn large(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         let pane = main.pane();
         main.enlarge_page(pane, shown());
-    }
-}
-
-/// The same thread with the page's row taken out of it, as a rewind or a fold does: the screen
-/// stays, only what the thread holds changes.
-pub fn without_page(app: &mut App) {
-    let items = vec![scenes::user(
-        "ask",
-        "r1",
-        "How long was each lamp on this week?",
-    )];
-    let thread = scenes::thread_of(items, &[("r1", RunStatus::Completed)]);
-    if let Some(main) = app.main_mut() {
-        let mut view = main.view.clone();
-        view.thread = Some(Arc::new(thread));
-        main.show_at_once(view);
     }
 }

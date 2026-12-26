@@ -3,15 +3,18 @@
 //! message field.
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Select, SelectOption, TextInput};
+use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::sign_in::{self, Account, Auth, Sign, Step, Subject, Way};
 use talia_native_client::usage;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::codex_setup;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TITLE};
+use crate::notices_over_view::Said;
+use crate::pill_view::once_still;
 use crate::{sign_in_terminal_view, terminal_view};
 
 pub(crate) fn words(look: &Look, words: impl Into<String>) -> El {
@@ -37,19 +40,40 @@ pub(crate) fn button(
     look: &Look,
     key: &str,
     label: &str,
-    variant: ButtonVariant,
+    variant: impl Into<Variant>,
     off: bool,
     press: impl Fn(&mut Main) + 'static,
 ) -> El {
     Button::new(label)
-        .variant(variant)
+        .variant(variant.into())
+        .size(Size::Xs)
         .disabled(off)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
             }
         })
-        .build(&look.kit)
+        .key(key.to_owned())
+}
+
+/// The same in the pill, where something else may have stood a moment ago.
+fn in_pill(
+    look: &Look,
+    key: &str,
+    label: &str,
+    variant: Variant,
+    press: impl Fn(&mut Main) + 'static,
+) -> El {
+    Button::new(label)
+        .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
+        .on_press(once_still(move |app: &mut App, _| {
+            if let Some(main) = app.main_mut() {
+                press(main);
+            }
+        }))
         .key(key.to_owned())
 }
 
@@ -63,7 +87,9 @@ fn framed(look: &Look) -> El {
 }
 
 /// The "Account" card of one provider, with what can be done about its sign-in.
-pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
+///
+/// Where there are several ways to sign in, one is chosen here (`ProviderAuthenticationSection`).
+pub fn account(look: &Look, main: &Main, id: &str, layer: &mut Vec<El>) -> Option<El> {
     let subject = main.sign_in_subject(id)?;
     let managed = codex_setup::is_chatgpt(main, &subject);
     if !subject.has_account() {
@@ -91,14 +117,17 @@ pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
         buttons.extend(under_way(look, id, off));
     } else if account.offers_sign_in() {
         let instance = id.to_owned();
-        buttons.push(button(
-            look,
-            "account-sign-in",
-            account.start_label(),
-            ButtonVariant::Neutral,
-            off || !account.can_start(),
-            move |main| main.open_sign_in(&instance, false),
-        ));
+        buttons.push(
+            Button::new(account.start_label())
+                .variant(Variant::Secondary)
+                .size(Size::Xs)
+                .disabled(off || !account.can_start())
+                .build(look.paint())
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    sign_in_terminal_view::start(app, tx, |main| main.sign_in_from_page(&instance));
+                })
+                .key("account-sign-in"),
+        );
     }
     if account.can_sign_out() {
         let instance = id.to_owned();
@@ -106,7 +135,7 @@ pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
             look,
             "account-sign-out",
             "Sign out",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             off || account.auth.is_none(),
             move |main| main.ask_sign_out(&instance),
         ));
@@ -115,7 +144,12 @@ pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
         .then(|| signed_in_as(look, main, id, "account-email", ""))
         .flatten()
         .unwrap_or_else(|| words(look, account.description(&main.environment)));
-    Some(card(look, main, "Account", line, buttons, false))
+    // The dialog over the page has the same choice, for those who did not come from here.
+    let chooses = account.offers_sign_in() && main.sign_in_dialog().is_none();
+    let ways = chooses
+        .then(|| method_picker(look, main, layer, account.auth, off))
+        .flatten();
+    Some(card(look, main, "Account", line, buttons, false).children(ways))
 }
 
 /// The card: its title and the line under it, the buttons, and what went wrong. Buttons with long
@@ -152,7 +186,7 @@ fn under_way(look: &Look, id: &str, off: bool) -> [El; 2] {
             look,
             "account-continue",
             "Continue sign-in",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             off,
             move |main| main.open_sign_in(&instance, true),
         ),
@@ -160,7 +194,7 @@ fn under_way(look: &Look, id: &str, off: bool) -> [El; 2] {
             look,
             "account-cancel",
             "Cancel",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             off,
             |main| main.cancel_sign_in(false),
         ),
@@ -238,7 +272,7 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
         buttons.push(press(
             "codex-install-cancel",
             "Cancel",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             busy,
             Main::cancel_codex_install,
         ));
@@ -247,7 +281,7 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
             buttons.push(press(
                 "codex-update",
                 "Update Codex",
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 off || !subject.enabled,
                 |main, id| main.install_codex(id, None),
             ));
@@ -255,14 +289,14 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
         buttons.push(press(
             "account-change",
             "Change account",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             unready,
             Main::open_account_picker,
         ));
         buttons.push(press(
             "account-sign-out",
             "Disconnect",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             unready,
             Main::ask_sign_out,
         ));
@@ -273,14 +307,14 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
         buttons.push(press(
             "account-reconnect",
             "Reconnect account",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             unready,
             Main::open_account_picker,
         ));
         buttons.push(press(
             "account-other",
             "Use a different account",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             unready,
             |main, id| main.connect_chatgpt(id, sign_in::OTHER_ACCOUNT),
         ));
@@ -293,7 +327,7 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
         buttons.push(press(
             "account-sign-in",
             label,
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             unready,
             |main, id| main.connect_chatgpt(id, sign_in::CHATGPT),
         ));
@@ -304,7 +338,7 @@ fn chatgpt(look: &Look, main: &Main, account: &Account<'_>) -> El {
         buttons.push(press(
             "codex-use-existing",
             "Use existing CLI",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             busy,
             |main, id| main.set_codex_mode(id, false),
         ));
@@ -381,7 +415,7 @@ fn account_picker(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             look,
             &format!("account-remove-{chosen}"),
             "Remove connection",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             off,
             move |main| main.remove_account(&way),
         )
@@ -391,7 +425,7 @@ fn account_picker(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         look,
         &format!("account-connect-{chosen}"),
         "Continue with ChatGPT",
-        ButtonVariant::Contrast,
+        Variant::Default,
         off,
         move |main| main.connect_account(&way),
     );
@@ -441,10 +475,11 @@ fn account_picker(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
 /// A button that opens a page in the system's browser.
 fn open_button(key: &str, label: &str, look: &Look, link: String, off: bool) -> El {
     Button::new(label)
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(off)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| open(app, tx, &link))
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -498,31 +533,33 @@ fn link_actions(look: &Look, main: &Main, link: &str, filled: bool) -> El {
     let opened = link.to_owned();
     let copied = link.to_owned();
     let variant = if filled {
-        ButtonVariant::Neutral
+        Variant::Secondary
     } else {
-        ButtonVariant::Contrast
+        Variant::Default
     };
     row()
         .gap(8.0)
         .child(
             Button::new("Open browser")
                 .variant(variant)
+                .size(Size::Xs)
                 .disabled(off)
+                .build(look.paint())
                 .on_press(move |app: &mut App, tx: &mut Tx| open(app, tx, &opened))
-                .build(&look.kit)
                 .key("sign-in-open"),
         )
         .child(
             Button::new("Copy link")
-                .variant(ButtonVariant::Neutral)
+                .variant(Variant::Secondary)
+                .size(Size::Xs)
                 .disabled(off)
+                .build(look.paint())
                 .on_press(move |app: &mut App, tx: &mut Tx| {
                     tx.copy(copied.clone());
                     if let Some(main) = app.main_mut() {
                         main.accept_sign_in_page(None);
                     }
                 })
-                .build(&look.kit)
                 .key("sign-in-copy"),
         )
 }
@@ -570,7 +607,7 @@ fn code_step(look: &Look, main: &Main, subject: &Subject) -> El {
                     look,
                     "sign-in-continue",
                     "Continue",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     off || empty,
                     Main::send_sign_in_code,
                 )),
@@ -641,7 +678,7 @@ fn credentials_step(
             look,
             "sign-in-connect",
             "Connect",
-            ButtonVariant::Contrast,
+            Variant::Default,
             off,
             Main::send_credentials,
         )))
@@ -721,12 +758,13 @@ fn steps(look: &Look, main: &Main, layer: &mut Vec<El>, account: &Account<'_>, w
                             )
                             .child(
                                 Button::new("Copy code")
-                                    .variant(ButtonVariant::Neutral)
+                                    .variant(Variant::Secondary)
+                                    .size(Size::Xs)
                                     .disabled(off)
+                                    .build(look.paint())
                                     .on_press(move |_: &mut App, tx: &mut Tx| {
                                         tx.copy(copied.clone());
                                     })
-                                    .build(&look.kit)
                                     .key("sign-in-copy-code"),
                             ),
                     )
@@ -904,7 +942,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
             look,
             "sign-in-cancel",
             "Cancel sign-in",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             off,
             |main| main.cancel_sign_in(true),
         )
@@ -915,7 +953,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
             look,
             "sign-in-done",
             "Done",
-            ButtonVariant::Contrast,
+            Variant::Default,
             false,
             Main::close_sign_in,
         ));
@@ -924,7 +962,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
             look,
             "sign-in-close",
             "Close",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             false,
             Main::close_sign_in,
         ));
@@ -933,7 +971,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
             look,
             "sign-in-close",
             "Cancel",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             false,
             Main::close_sign_in,
         ));
@@ -946,10 +984,13 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
         } else if account.offers_sign_in() {
             trailing.push(
                 Button::new(account.start_label())
-                    .variant(ButtonVariant::Contrast)
+                    .variant(Variant::Default)
+                    .size(Size::Xs)
                     .disabled(off || !account.can_start())
-                    .on_press(sign_in_terminal_view::start)
-                    .build(&look.kit)
+                    .build(look.paint())
+                    .on_press(|app: &mut App, tx: &mut Tx| {
+                        sign_in_terminal_view::start(app, tx, Main::start_sign_in);
+                    })
                     .key("sign-in-start"),
             );
         }
@@ -1014,7 +1055,7 @@ fn sign_out_question(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                     look,
                     "sign-out-no",
                     "Cancel",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     false,
                     |main| main.answer_sign_out(false),
                 ))
@@ -1022,7 +1063,7 @@ fn sign_out_question(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                     look,
                     "sign-out-yes",
                     "Sign out",
-                    ButtonVariant::Danger,
+                    Variant::DestructiveOutline,
                     false,
                     |main| main.answer_sign_out(true),
                 )),
@@ -1045,9 +1086,9 @@ pub fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Vec<El> {
     all
 }
 
-/// "Claude is not signed in on devbox", and what else keeps a provider from being used, above the
-/// message field with the way on.
-pub fn notice(look: &Look, main: &Main) -> Option<El> {
+/// "Claude is not signed in on devbox", and what else keeps a provider from being used, in the pill
+/// over the message field with the way on.
+pub(crate) fn notice(look: &Look, main: &Main) -> Option<Said> {
     let notice = main.provider_notice()?;
     let instance = notice.instance.clone();
     let page = move |main: &mut Main| {
@@ -1056,20 +1097,21 @@ pub fn notice(look: &Look, main: &Main) -> Option<El> {
     };
     let mut actions = Vec::new();
     match notice.way {
-        Some(Way::SetUp(label)) => actions.push(button(
+        Some(Way::SetUp(label)) => actions.push(in_pill(
             look,
             "signed-out-set-up",
             &label,
-            ButtonVariant::Contrast,
-            false,
+            Variant::Default,
             page,
         )),
         way => {
             actions.extend(way.map(|way| {
                 match way {
                     Way::Terminal => Button::new("Open terminal")
-                        .variant(ButtonVariant::Ghost)
-                        .on_press(|app: &mut App, tx: &mut Tx| {
+                        .variant(Variant::Ghost)
+                        .size(Size::Xs)
+                        .build(look.paint())
+                        .on_press(once_still(|app: &mut App, tx: &mut Tx| {
                             if let Some(main) = app.main_mut()
                                 && let Some(tab) = main.open_terminal()
                             {
@@ -1078,26 +1120,23 @@ pub fn notice(look: &Look, main: &Main) -> Option<El> {
                                 // Its tab can have come up in a pane of its own.
                                 tx.focus_when_shown_in(main.keyboard_key(), screen, false);
                             }
-                        })
-                        .build(&look.kit)
+                        }))
                         .key("provider-terminal"),
-                    _ => button(
+                    _ => in_pill(
                         look,
                         "provider-setup",
                         "Provider setup",
-                        ButtonVariant::Ghost,
-                        false,
+                        Variant::Ghost,
                         page,
                     ),
                 }
             }));
             let instance = notice.instance.clone();
-            actions.push(button(
+            actions.push(in_pill(
                 look,
                 "signed-out-refresh",
                 "Refresh",
-                ButtonVariant::Ghost,
-                false,
+                Variant::Ghost,
                 move |main| main.refresh_provider(&instance),
             ));
         }
@@ -1118,35 +1157,20 @@ pub fn notice(look: &Look, main: &Main) -> Option<El> {
         .center()
         .hover_fill(look.hover)
         .child(icon(&icons::CLOSE, 12.0).color(look.muted))
-        .on_press(move |app: &mut App| {
+        .on_press(once_still(move |app: &mut App, _| {
             if let Some(main) = app.main_mut() {
                 main.dismiss_signed_out(&key);
             }
-        });
-    Some(
-        row()
-            .key("signed-out")
-            .role("status")
-            .label(notice.title.clone())
-            .px(14.0)
-            .py(8.0)
-            .gap(10.0)
-            .items_center()
-            .child(icon(mark, 14.0).color(ink))
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(2.0)
-                    .child(
-                        text(notice.title)
-                            .font(TINY_MEDIUM)
-                            .color(look.title)
-                            .wrap(),
-                    )
-                    .child(text(notice.words).font(TINY).color(look.muted).wrap()),
-            )
-            .children(actions)
-            .child(dismiss),
-    )
+        }));
+    actions.push(dismiss);
+    Some(Said {
+        key: "signed-out",
+        sign: mark,
+        ink,
+        title: notice.title,
+        more: Some(notice.words).filter(|words| !words.is_empty()),
+        body: None,
+        ends: actions,
+        alert: matches!(notice.sign, Sign::Error),
+    })
 }

@@ -2,9 +2,9 @@
 //! opens a fan of the package's variants, and whose "Remove" asks which of them go.
 
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::theme_preview::{Colors, variant_labels};
 use talia_native_client::themes::{self, Mode, Theme};
+use talia_native_parts::button::{self, Button, Size};
 
 use crate::app::{App, Main};
 use crate::icons;
@@ -296,10 +296,10 @@ pub(crate) fn card(look: &Look, main: &Main, group: &[&Theme], width: f32) -> El
         )
         .child(
             Button::new("Export")
-                .variant(ButtonVariant::Neutral)
-                .control_size(ControlSize::Small)
+                .variant(button::Variant::Secondary)
+                .size(Size::Micro)
+                .build(look.paint())
                 .on_press(export)
-                .build(&look.kit)
                 .key(format!("theme-export-{key}"))
                 .label(format!("Export {}", shown.label)),
         )
@@ -414,11 +414,11 @@ pub(crate) fn removing(app: &App, main: &Main, dark: bool) -> Option<El> {
                 ))
                 .child(
                     Button::new(words)
-                        .variant(ButtonVariant::Danger)
-                        .control_size(ControlSize::Small)
+                        .variant(button::Variant::DestructiveOutline)
+                        .size(Size::Micro)
                         .disabled(count == 0)
+                        .build(look.paint())
                         .on_press(App::remove_checked_themes)
-                        .build(&look.kit)
                         .key("theme-leaving-remove"),
                 ),
         );

@@ -1,13 +1,16 @@
-//! The machine's rows of Sharing & access, of the web app's "This machine" section: its icon and
-//! the preview tunnel. The rows of the hosted account service (approval of devices, webhooks while
-//! offline, agent activity) have nothing behind them here and are not drawn.
+//! The machine's rows of Sharing & access, of the web app's "This machine" section: its icon, the
+//! preview tunnel, whether it is in the person's Talia Connect account, whether webhooks are held for
+//! it while it is away, and whether new devices of the account wait for approval. Upstream's "Publish
+//! agent activity" is for its phone app and is not drawn.
 
 use rune::{El, col, el, row, text};
 use rune_kit::SelectOption;
-use rune_kit::{Button, ButtonVariant, ControlSize};
+use talia_native_client::connect::Control;
+use talia_native_client::preferences::TALIA_CONNECT;
 use talia_native_client::settings::Machine;
+use talia_native_parts::button::{Button, Size, Variant};
 
-use crate::app::settings::Choice;
+use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::preferences_view::around;
@@ -106,13 +109,147 @@ fn tunnel_row(look: &Look, main: &Main) -> El {
         .key("preview-tunnel-row")
 }
 
+/// Whether the machine is in the person's account. None where the app has no Talia Connect.
+fn connect_row(look: &Look, main: &Main) -> Option<El> {
+    let shown = main.connect_row()?;
+    let button = |key: &'static str, words: &str, press: fn(&mut App)| {
+        Button::new(words)
+            .variant(Variant::Secondary)
+            .size(Size::Micro)
+            .build(look.paint())
+            .on_press(press)
+            .key(key)
+            .press_on_return()
+    };
+    let control = match shown.control {
+        Control::Nothing => vec![],
+        Control::Unknown => vec![text("Not known").font(SMALL).color(look.muted)],
+        Control::SignIn => vec![button("connect-sign-in", "Sign in", |app| {
+            app.press_connect_switch(true);
+        })],
+        Control::Waits => vec![button(
+            "connect-sign-in-cancel",
+            "Cancel",
+            App::give_up_connect_switch,
+        )],
+        Control::Switch { on, ready } => {
+            let control = switch(look, on)
+                .key("talia-connect")
+                .label("Enable Talia Connect");
+            vec![if ready {
+                control
+                    .on_press(move |app: &mut App| app.press_connect_switch(!on))
+                    .press_on_return()
+            } else {
+                control.disabled(true).opacity(0.5)
+            }]
+        }
+    };
+    // Why nothing can be pressed yet, when the server has not said what this session may do.
+    let note = { shown.note.as_deref() }.or_else(|| main.session_unverified());
+    let color = if shown.bad { look.failed } else { look.muted };
+    let note = note.map(|note| {
+        let words = text(note.to_owned())
+            .key("talia-connect-note")
+            .font(TINY)
+            .color(color)
+            .wrap_anywhere();
+        if !shown.in_account {
+            return words;
+        }
+        let there = button("talia-connect-settings", "Talia Connect settings", |app| {
+            if let Some(main) = app.main_mut() {
+                main.open_settings(Page::Connect);
+            }
+        });
+        col().gap(6.0).items_start().child(words).child(there)
+    });
+    let row = setting_noted(look, "Talia Connect", &shown.words, note, None, control);
+    Some(row.key("talia-connect-row"))
+}
+
+/// "Hold webhooks while offline". None without a tunnel that they come by.
+fn hold_row(look: &Look, main: &Main) -> Option<El> {
+    let shown = main.hold_row()?;
+    let on = shown.on;
+    let control = switch(look, on)
+        .key("hold-webhooks")
+        .label("Hold webhook requests while this environment is offline");
+    let control = if shown.ready {
+        control
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.hold_webhooks(!on);
+                }
+            })
+            .press_on_return()
+    } else {
+        control.disabled(true).opacity(0.5)
+    };
+    let note = shown.why.or_else(|| main.session_unverified());
+    let note = note.map(|why| text(why).font(TINY).color(look.muted).wrap());
+    let title = "Hold webhooks while offline";
+    let row = setting_noted(look, title, shown.words, note, None, vec![control]);
+    Some(row.key("hold-webhooks-row"))
+}
+
+/// What is said of "Require approval for new devices": on only where the server has said so.
+pub(crate) fn approval_words(main: &Main) -> &'static str {
+    match (main.approval_saving(), main.approval_unsure()) {
+        (Some(true), _) => "Turning on. Until the server answers, new devices may still get in.",
+        (Some(false), _) => "Turning off.",
+        (None, _) if main.tunnel_stale() => {
+            "No connection to the server: what it has now is not known, new devices may get in."
+        }
+        (None, true) => "The last change was not confirmed: new devices may get in.",
+        (None, false) => {
+            "Devices that sign in to your Talia Connect account wait until someone already \
+             connected here approves them."
+        }
+    }
+}
+
+/// "Require approval for new devices". None for a server that does not know the setting.
+fn approval_row(look: &Look, main: &Main) -> Option<El> {
+    const TITLE: &str = "Require approval for new devices";
+    // Also before there is a tunnel: whoever wants it has it on before the first device comes.
+    let said = main.approval_required()?;
+    let saving = main.approval_saving();
+    let away = main.tunnel_stale();
+    // On only where the server has said so: the next press then turns it on again.
+    let on = saving.unwrap_or(said && !main.approval_unsure());
+    let words = approval_words(main);
+    let may = main.may(talia_native_client::access::WRITE);
+    let mut control = switch(look, on)
+        .key("connect-device-approval")
+        .label("Require approval for new Talia Connect devices");
+    if may == Some(true) && saving.is_none() && !away {
+        control = control
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.set_approval(!on);
+                }
+            })
+            .press_on_return();
+    } else {
+        control = control.disabled(true).opacity(0.5);
+    }
+    let why = match may {
+        Some(false) => Some("Your session does not have permission to manage access."),
+        _ => main.session_unverified(),
+    };
+    let note = why.map(|why| text(why).font(TINY).color(look.muted).wrap());
+    let row = setting_noted(look, TITLE, words, note, None, vec![control]);
+    Some(row.key("connect-device-approval-row"))
+}
+
 /// The heading of the shown machine's part of the page, with "Rename…" at its end.
 pub(crate) fn machine_heading(look: &Look, main: &Main) -> El {
     let rename = Button::new("Rename…")
-        .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Ghost)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(App::ask_to_rename_shown)
-        .build(&look.kit)
         .key("rename-this-machine");
     row()
         .key("this-machine-head")
@@ -131,6 +268,14 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
         if main.tunnel_offered() {
             rows.push(around(look, main, "preview-tunnel", tunnel_row(look, main)));
         }
+        // What is of Talia Connect stands together, at the end.
+        rows.extend(connect_row(look, main).map(|row| around(look, main, TALIA_CONNECT, row)));
+        rows.extend(
+            hold_row(look, main).map(|row| around(look, main, "hold-webhooks-while-offline", row)),
+        );
+        rows.extend(
+            approval_row(look, main).map(|row| around(look, main, "connect-device-approval", row)),
+        );
         // The page's heading already names the machine.
         card(look, rows).key("this-machine")
     })
@@ -172,30 +317,30 @@ pub(crate) fn this_app(look: &Look, app: &App) -> Option<El> {
         let button = |key: &str, words: &str, variant, press: fn(&mut App)| {
             Button::new(words)
                 .variant(variant)
-                .control_size(ControlSize::Regular)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(press)
-                .build(&look.kit)
                 .key(key.to_owned())
                 .press_on_return()
         };
         let cancel = button(
             "local-environment-cancel",
             "Cancel",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             |app| app.ask_local_environment(false),
         );
         let answer = if on {
             button(
                 "local-environment-confirm",
                 confirm,
-                ButtonVariant::Danger,
+                Variant::DestructiveOutline,
                 |app| app.set_local_environment(false),
             )
         } else {
             button(
                 "local-environment-confirm",
                 confirm,
-                ButtonVariant::Contrast,
+                Variant::Default,
                 |app| app.set_local_environment(true),
             )
         };

@@ -31,11 +31,11 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32, wide: f32) -> Optio
     }
 }
 
-/// The page that lies over everything, if one is open.
-pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El> {
+/// The page in the place of the panes, if one is open, and what it opens over the window.
+pub fn in_their_place(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[El; 2]> {
     match main.page()? {
         Page::Issues | Page::Pulls | Page::Workflows | Page::NewTab => None,
-        Page::Usage => Some(usage_view::overlay(app, main, dark, window)),
+        Page::Usage => Some(usage_view::view(app, main, dark, window)),
     }
 }
 
@@ -171,7 +171,7 @@ pub fn available(main: &Main, page: Page) -> bool {
 
 /// Whether the foot of the sidebar is only the way back from a page.
 pub(crate) fn covered(main: &Main) -> bool {
-    // What covers the whole window leaves the sidebar as it is, and so does a new tab.
+    // What takes the place of the panes leaves the sidebar as it is, and so does a new tab.
     main.tab_page().is_some()
 }
 
@@ -209,6 +209,7 @@ fn entry(look: &Look, main: &Main, page: Page) -> El {
         .child(icon(sign(page), 16.0).color(look.muted))
         .on_press(move |app: &mut App| {
             let now = app.time();
+            app.leave_settings_for();
             if let Some(main) = app.main_mut() {
                 match page {
                     Page::Issues | Page::Pulls | Page::Workflows => main.open_page(page),
@@ -241,6 +242,7 @@ fn back(look: &Look) -> El {
             .child(icon(&icons::BACK, 16.0).color(look.muted))
             .child(text("Back").font(SMALL_MEDIUM).color(look.text))
             .on_press(|app: &mut App, tx: &mut Tx| {
+                app.leave_settings_for();
                 if let Some(main) = app.main_mut() {
                     main.back_from_page();
                     tabs_view::focus(main, tx);

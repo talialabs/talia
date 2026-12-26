@@ -82,7 +82,17 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
 }
 
 async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
-    let (scopes, ttl) = (auth::scopes(line)?, auth::ttl(line)?);
+    let (mut scopes, ttl) = (auth::scopes(line)?, auth::ttl(line)?);
+    // Not upstream's: its desktop app has a credential of its own instead.
+    if line.switch("administrative") {
+        // One of the two would not be what was asked for.
+        if line.all("scope").next().is_some() {
+            return Err(Failure::new(
+                "--administrative grants every scope and cannot be used with --scope.",
+            ));
+        }
+        scopes = talia_auth::administrative_client_scopes();
+    }
     let serve_port = serve_port(line)?;
     let base_dir = server::data_dir(around, line.get("base-dir"))?;
     let none = || {
@@ -163,7 +173,7 @@ async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
     let code = qr::terminal(&url).unwrap_or_default();
     let notes: String = notes
         .iter()
-        .map(|note| format!("\nNote: {note}\n"))
+        .map(|note| format!("\nNote: {}\n", around.named(line, note)))
         .collect();
     print(&format!(
         "Pairing with {} ({}).\n\n{code}\n\nPairing URL: {url}\nApp link: {}\nToken: {}\n\
@@ -189,12 +199,12 @@ fn direct_note(address: &str, running: &server::Running) -> Option<&'static str>
              machine. With Tailscale, run `talia pair --tailscale`."
         } else {
             "This URL is only reachable from this machine. To reach it from your other devices, \
-             restart the server with --lan and without --host, or run `talia pair --tailscale`."
+             run `talia up`, or re-run with --tailscale."
         })
     } else if running.private_network_only {
         Some(
-            "This URL works only from this machine's local network. From elsewhere, run \
-             `talia pair --tailscale`.",
+            "This URL works only from this machine's local network. From elsewhere, \
+             re-run with --tailscale or use Talia Connect.",
         )
     } else {
         None

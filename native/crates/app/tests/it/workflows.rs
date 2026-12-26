@@ -1072,9 +1072,7 @@ fn pairing_again_keeps_a_definition_being_written() {
     let written = draft(&runtime);
     assert!(written.contains("half written"), "{written}");
 
-    runtime.click("environments");
-    until(&mut runtime, "the menu", shows("add-environment"));
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     until(&mut runtime, "the form", shows("link"));
     runtime.click("link");
     enter(&mut runtime, &second);
@@ -1121,9 +1119,7 @@ fn a_draft_on_a_server_that_is_not_shown_is_asked_about() {
     runtime.click("definition-editor");
     type_in(&mut runtime, "// half written");
 
-    runtime.click("environments");
-    until(&mut runtime, "the menu", shows("add-environment"));
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     until(&mut runtime, "the form", shows("link"));
     runtime.click("link");
     enter(&mut runtime, &second);
@@ -1243,6 +1239,20 @@ fn a_runs_pull_request_opens_beside_it_and_on_its_own_page() {
     click(&mut runtime, chip);
     assert!(!calls(&runtime, "pullRequests.detail").is_empty());
     assert!(said(&runtime).contains("Back to run"));
+    // The whole page: where it is, where it stands and what can be done with it.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let detail = talia_native::pull_branch_scenes::behind();
+    let activity = talia_native::pull_review_scenes::talk_activity();
+    scenes::answer_pull(main, &detail, &activity);
+    settle(&mut runtime);
+    for key in [
+        "pull-head",
+        "pull-sentence",
+        "pull-more-actions",
+        "pull-auto",
+    ] {
+        assert!(runtime.find(key).is_some(), "no {key}");
+    }
     // Another run has no subject: nothing of this one stays beside it.
     click(&mut runtime, "workflow-row-run:r-nightly");
     assert!(main_of(&runtime).workflow_beside().is_none());

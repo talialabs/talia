@@ -15,7 +15,7 @@ use crate::{scene, settle};
 
 /// How the next step is drawn. True: a sign moves, and Rune can draw it alone. False: nothing
 /// moves. Else why a whole frame is needed.
-fn step(runtime: &mut Runtime<App>) -> Result<bool, &'static str> {
+pub(crate) fn step(runtime: &mut Runtime<App>) -> Result<bool, &'static str> {
     match runtime.loop_step_checked_headless(0.1) {
         // Rune asks for a timer after it found that it can draw all that moves. In a scene one is
         // always due: its clock stands at a day that is over.
@@ -23,6 +23,17 @@ fn step(runtime: &mut Runtime<App>) -> Result<bool, &'static str> {
         Err("no loop") => Ok(false),
         Err(why) => Err(why),
     }
+}
+
+/// The scene once what comes into it has come: the pill over the message field fades in, for a
+/// fifth of a second and never again. A sign goes on after that.
+fn arrived(name: &str) -> Runtime<App> {
+    crate::still::forget();
+    let mut runtime = scene(name);
+    for _ in 0..5 {
+        runtime.frame(0.1);
+    }
+    runtime
 }
 
 /// How many of the next thirty steps a sign moves in.
@@ -34,8 +45,7 @@ fn moves(runtime: &mut Runtime<App>) -> Result<usize, &'static str> {
 #[test]
 fn a_sign_of_work_is_drawn_alone_and_rests_while_the_user_is_in_another_app() {
     for name in ["marks", "short-list"] {
-        crate::still::forget();
-        let mut runtime = scene(name);
+        let mut runtime = arrived(name);
         assert_eq!(moves(&mut runtime), Ok(30), "{name}");
         runtime.window_focus(false);
         settle(&mut runtime);
@@ -52,8 +62,7 @@ fn a_sign_of_work_is_drawn_alone_and_rests_while_the_user_is_in_another_app() {
 fn no_screen_needs_whole_frames_for_a_sign() {
     let mut found = Vec::new();
     for (name, _) in scenes::ALL {
-        crate::still::forget();
-        let mut runtime = scene(name);
+        let mut runtime = arrived(name);
         step(&mut runtime).ok();
         if let Err(why) = step(&mut runtime) {
             found.push(format!("{name}: {why}"));

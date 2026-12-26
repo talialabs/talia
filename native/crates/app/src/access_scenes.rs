@@ -2,7 +2,7 @@
 //! pictures. The codes are invented and pair with nothing.
 
 use serde_json::{Value, json};
-use talia_native_client::access::{NewLink, Reply, SCOPES, Secret};
+use talia_native_client::access::{Ask, NewLink, Reply, SCOPES, Secret};
 use talia_native_client::{Action, Event};
 
 use crate::app::access::Choice;
@@ -104,7 +104,7 @@ pub fn snapshot() -> Value {
         "connectDevices": []}})
 }
 
-fn open(app: &mut App, dark: bool, origin: &str) {
+pub(crate) fn open(app: &mut App, dark: bool, origin: &str) {
     settings_scenes::limits(app, dark, 46);
     // A link's time runs by the app's clock, which is today's when a picture is drawn.
     let clock = app.time();
@@ -112,16 +112,35 @@ fn open(app: &mut App, dark: bool, origin: &str) {
         main.show_origin(origin);
         main.note_access_time(clock);
         main.open_settings(Page::Access);
-        let allowed: Vec<String> = SCOPES.iter().map(|one| one.scope.to_owned()).collect();
         let local = origin.starts_with("http://127.");
-        let policy = if local {
-            "loopback-browser"
-        } else {
-            "remote-reachable"
-        };
+        may_everything(
+            main,
+            if local {
+                "loopback-browser"
+            } else {
+                "remote-reachable"
+            },
+        );
+    }
+}
+
+/// The server says what this session may do, which is asked each time the page opens.
+pub fn may_everything(main: &mut Main, policy: &str) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let number = actions.iter().rev().find_map(|action| match action {
+        Action::Access {
+            number,
+            ask: Ask::Session,
+        } => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = number {
+        let scopes = SCOPES.iter().map(|one| one.scope.to_owned()).collect();
         let policy = Some(policy.to_owned());
-        let scopes = allowed;
-        answer(main, Reply::Session { scopes, policy });
+        let answer = Ok(Reply::Session { scopes, policy });
+        main.heard(Event::Access { number, answer });
     }
 }
 

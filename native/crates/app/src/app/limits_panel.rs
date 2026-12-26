@@ -4,11 +4,13 @@
 use std::collections::{HashMap, HashSet};
 
 use talia_native_client::limits;
+use talia_native_client::spread;
 use talia_native_client::time::Millis;
 use talia_native_client::usage::pools::panel::{self, Report};
 
 use super::Main;
 use super::notices::Notice;
+use super::pill_notices::Over;
 
 #[derive(Debug)]
 struct Open {
@@ -41,7 +43,9 @@ impl Main {
             &row.provider
         };
         let config = self.server_config().value();
-        if !started || limits::goes_on_with(config, own, &chosen.instance_id) {
+        // One that cannot be used any more limits nothing.
+        let gone = !spread::offers(config, &row.project_id, own);
+        if !started || gone || limits::goes_on_with(config, own, &chosen.instance_id) {
             let chosen = chosen.into_owned();
             return Some((chosen.instance_id, Some(chosen.model)));
         }
@@ -64,8 +68,7 @@ impl Main {
         let Some((instance, _)) = self.usage_account() else {
             return false;
         };
-        let driver = (self.catalog().provider(&instance)).map(|one| one.driver.as_str());
-        driver.is_some_and(|driver| panel::offered(self.server_config().value(), driver))
+        panel::offered_to(self.server_config().value(), &instance)
     }
 
     /// Whether `/usage-limits` is the app's here. With anything beside the words it is a message.
@@ -126,6 +129,7 @@ impl Main {
         self.limits_panel
             .open
             .insert(thread, Open { key, revealed });
+        self.unfold_notice(Over::Accounts);
         true
     }
 

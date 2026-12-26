@@ -1,0 +1,61 @@
+The Worker's Cloudflare token is made by hand
+
+Alchemy makes the token with which the Worker manages tunnels and DNS records, at each deployment.
+Then the deployment's own token must be allowed to make tokens, and whoever has it has everything.
+Ours is made once by a person (tunnels of the account, DNS records of the one zone) and is given to
+the Worker as the setting RELAY_CLOUDFLARE_API_TOKEN.
+
+A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
+
+diff --git a/infra/relay/src/environments/ManagedTunnelBinding.ts b/infra/relay/src/environments/ManagedTunnelBinding.ts
+index f676339965..f59c82d93a 100644
+--- a/infra/relay/src/environments/ManagedTunnelBinding.ts
++++ b/infra/relay/src/environments/ManagedTunnelBinding.ts
+@@ -4,7 +4,7 @@ import * as Binding from "alchemy/Binding";
+ import * as Effect from "effect/Effect";
+ import * as Layer from "effect/Layer";
+ 
+-const makeClient = (auth: Cloudflare.Tunnel.TunnelAuth) => ({
++export const makeClient = (auth: Cloudflare.Tunnel.TunnelAuth) => ({
+   ...Cloudflare.Tunnel.readWriteClient(auth),
+   /**
+    * Rotates the tunnel secret so its connectors cannot reconnect, then drops the
+diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
+index 8a30617611..c3de06ec39 100644
+--- a/infra/relay/src/worker.ts
++++ b/infra/relay/src/worker.ts
+@@ -132,10 +132,23 @@ export const layer = Api.make(
+       client: { prepare: false },
+     });
+ 
+-    const managedEndpointTunnelBinding = yield* ManagedTunnelBinding.ManagedTunnel();
++    // The Worker's own token for tunnels and DNS records is made by hand, once. Alchemy's bindings
++    // would make one at each deployment, and for that the deployment's token would have to be
++    // allowed to make tokens: more than everything else that it needs.
++    const cloudflareAccountId = yield* Config.NonEmptyString("CLOUDFLARE_ACCOUNT_ID");
++    const cloudflareApiToken = yield* Config.Redacted("RELAY_CLOUDFLARE_API_TOKEN");
++    const managedEndpointTunnelBinding = ManagedTunnelBinding.makeClient(
++      Cloudflare.Tunnel.makeTunnelAuth({
++        value: Effect.succeed(cloudflareApiToken),
++        accountId: Effect.succeed(cloudflareAccountId),
++      }),
++    );
+     // Keep Worker custom-domain reconciliation ordered after API zone provisioning.
+     yield* yield* relayApiZone.zoneId;
+-    const managedEndpointDnsBinding = yield* Cloudflare.DNS.ReadWriteDns(managedEndpointZone);
++    const managedEndpointDnsBinding = Cloudflare.DNS.dnsReadWriteClient(
++      Cloudflare.DNS.makeDnsAuth({ value: Effect.succeed(cloudflareApiToken) }),
++      yield* managedEndpointZone.zoneId,
++    );
+     const managedEndpointZoneName = yield* managedEndpointZone.name;
+     const managedEndpointCleanupMode = yield* RelayConfiguration.managedEndpointCleanupModeConfig;
+     const legacyManagedEndpointCleanupMode =
+@@ -444,8 +457,6 @@ export const layer = Api.make(
+         Layer.provideMerge(Cloudflare.Workers.CronEventSourceLive),
+         Layer.provideMerge(Cloudflare.Queues.WriteQueueBinding),
+         Layer.provideMerge(Cloudflare.Queues.EventSourceLive),
+-        Layer.provideMerge(ManagedTunnelBinding.ManagedTunnelBinding),
+-        Layer.provideMerge(Cloudflare.DNS.ReadWriteDnsHttp),
+         Layer.provideMerge(Cloudflare.Workers.RateLimitBinding),
+         Layer.provideMerge(Cloudflare.Workers.VersionMetadataBinding),
+         Layer.provideMerge(HookInboxObject.layer),

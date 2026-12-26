@@ -15,7 +15,14 @@ impl Worker {
         let Some(kept) = &self.kept else {
             return;
         };
-        if let Some(list) = kept.read_list().await {
+        let (config, list, way) =
+            tokio::join!(kept.read_config(), kept.read_list(), kept.read_way());
+        self.ways.recall(way);
+        // Before the list, whose rows are drawn with it.
+        if let Some(config) = config {
+            self.tell(Event::KeptConfig(config));
+        }
+        if let Some(list) = list {
             self.shell = list;
             self.publish_shell();
         }

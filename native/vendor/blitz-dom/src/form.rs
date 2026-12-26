@@ -135,6 +135,10 @@ impl BaseDocument {
                     self.clamp_text_input_scroll(id);
                     changed = true;
                 }
+            } else if element.is_range_input() {
+                self.nodes[id].element_data_mut().unwrap().special_data =
+                    crate::node::SpecialElementData::None;
+                changed = true;
             } else if let Some(checked) = element.checkbox_input_checked() {
                 let default_checked = element.has_attr(local_name!("checked"));
                 if checked != default_checked {
@@ -409,6 +413,10 @@ fn construct_entry_list(doc: &BaseDocument, form_id: NodeId, submitter_id: NodeI
             let value = element.attr(local_name!("value")).unwrap_or("on");
             // Create an entry with name and value, and append it to entry list.
             create_entry(name, value.into());
+            continue;
+        }
+        if let Some(range) = element.range_input() {
+            create_entry(name, range.text().as_str().into());
             continue;
         }
         // Otherwise, if the field element is an input element whose type attribute is in the File Upload state, then:

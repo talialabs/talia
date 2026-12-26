@@ -11,13 +11,14 @@ use talia_kernel::{
 };
 use talia_model::{ClientCommand, Command};
 
+use crate::dispatch::Engine;
 use crate::{policy, text};
 
 pub const DISPATCH_COMMAND: &str = "orchestration.dispatchCommand";
 
 #[derive(Clone)]
 pub struct DispatchCommand {
-    pub engine: Arc<dyn Dispatcher>,
+    pub engine: Arc<Engine>,
     pub gate: Arc<dyn CommandGate>,
     pub intake: Want<dyn CommandIntake>,
 }
@@ -35,6 +36,7 @@ impl DispatchCommand {
             Ok(turn) => turn,
             Err(closed) => return Err(fail(closed.as_ref())),
         };
+        let _place = self.engine.arrive(&known).await;
         let done = match self.intake.get() {
             Some(intake) => intake.dispatch(command, &request.session).await,
             None => {

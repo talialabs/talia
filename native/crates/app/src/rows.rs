@@ -6,15 +6,18 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use std::collections::HashMap;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::html;
 use crate::callouts;
 use crate::html_view;
-use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Markdown, MarkdownStyle};
+use rune::{Anim, Color, El, Icon, Tx, col, el, icon, row, text};
+use rune_kit::{Markdown, MarkdownStyle};
+use talia_native_client::attached;
 use talia_native_client::background::Wake;
 use talia_native_client::events::{self, Failure};
 use talia_native_client::quotes;
+use talia_native_client::requests::Asked;
 use talia_native_client::store::Machine;
 use talia_native_client::thread::{Ending, Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
@@ -27,6 +30,7 @@ use crate::app::code_blocks;
 use crate::app::conversation::{ErrorPlace, Loaded};
 use crate::app::handoff_request;
 use crate::app::link;
+use crate::app::links::Said;
 use crate::app::notices::Notice;
 use crate::app::secrets;
 use crate::app::viewer;
@@ -39,8 +43,8 @@ use crate::turn_fold_view;
 use crate::{
     answer, approval, ask, code_blocks_view, compaction, context_handoff_view, diff_stat,
     events_view, forks_view, handoff_card, icons, link_card, links_view, mcp_sign_in_card,
-    navigate_view, plan, printed, quotes_view, readable_error_view, secret_card, subagent, tables,
-    warnings_view,
+    navigate_view, plan, printed, quotes_view, readable_error_view, recording_view, secret_card,
+    subagent, tables, warnings_view,
 };
 
 /// What a row needs besides itself.
@@ -53,6 +57,8 @@ pub struct Shown<'a> {
     pub root: Option<&'a str>,
     /// The next row is another step, so this one adds no room under itself.
     pub tight: bool,
+    /// The pill over the message field says what the turn does.
+    pub pill: bool,
     /// Of sent messages, by attachment.
     pub pictures: &'a HashMap<String, Loaded>,
     /// What answers name and show.
@@ -104,7 +110,13 @@ pub fn view(row: &Row, shown: &Shown) -> El {
         Row::Older(older) => earlier(look, *older),
         Row::Viewed { pictures, .. } => media::strip(look, pictures, shown.seen, shown.beside),
         // Wrapped as a group's member is, so that a step keeps its place when its group goes.
-        Row::Item(item) if is_step(item) => apart(item_row(item, shown), shown.tight),
+        Row::Item(item) if is_step(item) => {
+            let row = match &item.kind {
+                Kind::Tool(tool) => tool_row(item, tool, shown, true),
+                _ => item_row(item, shown),
+            };
+            apart(row, shown.tight)
+        }
         Row::Item(item) => item_row(item, shown),
         Row::Member(item) => col().pl(16.0).pb(4.0).child(item_row(item, shown)),
         Row::Group {
@@ -112,22 +124,34 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             words,
             sign,
             failed,
+            at,
             ..
         } => {
             let line = Line {
                 icon: sign_icon(*sign),
                 words,
-                failed: false,
+                failed: *failed,
             };
-            let mut head = step(look, &line, key, shown.open).hover_fill(look.hover);
-            if *failed {
-                head = head.label(format!("{words}, tool call failed"));
-            }
-            apart(head, shown.tight || shown.open)
+            let end = End {
+                at: at.map(|at| clock(at, shown.now)),
+                ..End::default()
+            };
+            let head = opens(ended(look, head(look, &line), &end), key, shown.open);
+            let label = match failed {
+                true => format!("{words}, tool call failed"),
+                false => words.clone(),
+            };
+            let head = head.label(label).hover_group().hover_fill(look.hover);
+            apart(line_under(None, head), shown.tight || shown.open)
         }
         Row::Live {
             key, item, thought, ..
         } => {
+            // The pill over the message field says which step it is; here the steps open.
+            if shown.pill && !work::failed(item) {
+                let button = disclosure(look, key, "Activity", shown.open);
+                return apart(rune::row().child(button), shown.tight);
+            }
             let over = thought.as_ref().filter(|_| !shown.open);
             let over = over.and_then(|thought| match &thought.kind {
                 Kind::Reasoning { text, .. } => Some((thought, work::thought_line(text))),
@@ -139,19 +163,21 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 .is_some_and(|(thought, _)| Arc::ptr_eq(thought, item));
             let words = match itself {
                 true => thought_word(item).to_owned(),
-                false => work::line(item, shown.root),
+                false => {
+                    let named = shown.aside.reads.clone();
+                    named.unwrap_or_else(|| work::live_line(item, shown.root))
+                }
             };
             let line = Line {
                 icon: sign_icon(work::sign(item)),
                 words: &words,
-                failed: false,
+                failed: work::failed(item),
             };
-            let head = step(look, &line, key, shown.open).hover_fill(look.hover);
-            let Some((_, over)) = over else {
-                return apart(head, shown.tight);
-            };
-            let over = thought_over(look, over, key);
-            apart(col().child(over).child(head), shown.tight)
+            let head = step(look, &line, key, shown.open)
+                .label(read_as(&words, None, line.failed))
+                .hover_fill(look.hover);
+            let over = over.map(|(_, over)| thought_over(look, over, key));
+            apart(line_under(over, head), shown.tight)
         }
         Row::Answer(item) => answer(item, shown),
         Row::Meta { item, .. } => match &item.kind {
@@ -214,9 +240,17 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 (None, None) if *compacting => "Compacting\u{2026}".to_owned(),
                 (None, None) => "Working".to_owned(),
             };
+            // The pill says that it works, and for how long.
+            let words = (!shown.pill).then_some(words);
             working(shown, words, preview.as_deref(), warnings, history.as_ref())
         }
     }
+}
+
+/// The line of several steps, with what stands over it. Its holder is always there: the line stays
+/// the same control when a thought comes or goes, and when its turn ends.
+fn line_under(over: Option<El>, head: El) -> El {
+    col().children(over).child(head)
 }
 
 /// The latest thought of a turn over the line of its step under way.
@@ -241,14 +275,20 @@ fn thought_over(look: &Look, words: String, key: &str) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &toggles))
 }
 
-/// The line at the head of a running turn, with what the turn warns of at its end.
+/// The line at the head of a running turn, with what the turn warns of at its end. Without words it
+/// is there only for the rest it has.
 fn working(
     shown: &Shown,
-    words: String,
+    words: Option<String>,
     preview: Option<&str>,
     warnings: &[Warning],
     history: Option<&History>,
 ) -> El {
+    let folds = |one: &History| one.foldable || one.trouble.is_some() || one.diff.is_some();
+    let bare = preview.is_none() && warnings.is_empty() && !history.is_some_and(folds);
+    if words.is_none() && bare {
+        return el();
+    }
     let (look, open) = (shown.look, shown.open);
     let list = match open {
         true => warnings_view::list(look, shown.links, shown.beside, warnings),
@@ -264,7 +304,7 @@ fn working(
             .border_sides([0.0, 0.0, 1.0, 0.0], look.line);
     }
     let line = col().pt(20.0).pb(6.0).role("status").child(
-        head.child(turn_fold_view::working(look, words, history))
+        head.children(turn_fold_view::working(look, words, history))
             .children(preview.map(|line| {
                 text(line)
                     .key("answer-preview")
@@ -312,10 +352,11 @@ fn earlier(look: &Look, older: Older) -> El {
     row().h(44.0).center().child(button)
 }
 
-fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)>) -> El {
+/// Words that open and close what stands under them (`WorkDisclosure`).
+fn disclosure(look: &Look, key: &str, label: &str, open: bool) -> El {
     let toggles = key.to_owned();
     let quiet = look.muted.alpha(0.85);
-    let button = row()
+    row()
         .key("fold")
         .h(24.0)
         .px(4.0)
@@ -338,7 +379,11 @@ fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)
                 .group_color(look.text)
                 .font_features([(*b"tnum", 1)]),
         )
-        .child(chevron(look, open).color(quiet).group_color(look.text));
+        .child(chevron(look, open).color(quiet).group_color(look.text))
+}
+
+fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)>) -> El {
+    let button = disclosure(look, key, label, open);
     col()
         .pt(16.0)
         .pb(4.0)
@@ -427,33 +472,79 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             });
             worked(item, shown, &line, detail)
         }
-        Kind::Tool(tool) => tool_row(item, tool, shown),
+        Kind::Tool(tool) => tool_row(item, tool, shown, false),
         Kind::Agent(agent) => subagent::line(item, agent, shown),
+        // Answered in the pill, where there is one.
+        Kind::Approval(approval)
+            if approval.waiting.pending && shown.beside.is_none() && shown.links.has_pill() =>
+        {
+            approval::waits(approval, shown)
+        }
         Kind::Approval(approval) if approval.waiting.pending => approval::card(approval, shown),
-        Kind::Approval(approval) => approval::answered(approval, item.status == Status::Done, look),
+        // When it was asked for shows under the pointer, as with any step.
+        Kind::Approval(approval) => {
+            let line = approval::answered(approval, item.status == Status::Done, look);
+            let at = item.started.or(item.completed);
+            let end = End {
+                at: at.map(|at| clock(at, shown.now)),
+                ..End::default()
+            };
+            ended(look, line, &end).hover_group()
+        }
         Kind::Secret(asked) => secret_card::view(item, asked, shown),
         Kind::Handoff(asked) => handoff_card::view(item, asked, shown),
         Kind::Link(asked) => link_card::view(item, asked, shown),
         Kind::McpSignIn(asked) => {
             mcp_sign_in_card::view(item, asked, shown.aside.mcp.as_ref(), look)
         }
+        // It is answered in the pill, which this opens.
+        Kind::Question(asked) if asked.waiting.pending => {
+            let first = asked.questions.first();
+            let words = first.map_or("", |one| one.question.trim().lines().next().unwrap_or(""));
+            let said = |words: &str, ink| text(words.to_owned()).font(WORK).color(ink);
+            let line = work_line(&icons::QUESTION, look.working)
+                .key("question-waits")
+                .role("button")
+                .focusable(true)
+                .label(format!("Question waiting: {words}"))
+                .hover_fill(look.hover)
+                .on_press({
+                    let request = asked.request.clone();
+                    move |app: &mut App, tx: &mut Tx| {
+                        if let Some(main) = app.main_mut() {
+                            main.go_to_ask(&request);
+                            ask::to_pill(main, tx);
+                        }
+                    }
+                })
+                .child(said("Question waiting", look.text))
+                // It has no field: the thread above it asks.
+                .children(
+                    (!shown.links.has_pill())
+                        .then(|| said("answered in the thread above", look.muted).shrink_by(0.0)),
+                )
+                .child(said(words, look.muted).min_w(0.0).truncate());
+            apart(line, false)
+        }
         Kind::Question(asked) => {
-            let said = { asked.given.iter() }.map(|(_, answer)| answer.as_str());
-            let said = said.collect::<Vec<_>>().join(" · ").replace('\n', " ");
-            let title = ask::title(asked);
-            let words = match said.is_empty() {
-                true => title.to_owned(),
-                false => format!("{title} {said}"),
-            };
-            let line = Line {
-                icon: &icons::QUESTION,
-                words: &words,
-                failed: false,
+            let (question, answer) = ask::told(asked);
+            let words = |words: &str, ink| text(words).font(WORK).color(ink).min_w(0.0).truncate();
+            let head = work_line(&icons::QUESTION, look.muted)
+                .key("work")
+                .child(words(&question, look.muted));
+            // While it is open its answer is said below.
+            let ink = if shown.open { look.muted } else { look.text };
+            let (head, label) = match answer.is_empty() {
+                true => (head, question),
+                false => (
+                    head.child(words(&answer, ink)),
+                    format!("{question}: {answer}"),
+                ),
             };
             let detail = (!asked.questions.is_empty() || !asked.given.is_empty())
-                .then(|| ask::history(look, asked))
+                .then(|| ask::history(look, asked, Some(answer_files(item, asked, shown))))
                 .map(|history| navigate_view::found(look, history, &item.id, shown));
-            worked(item, shown, &line, detail)
+            opening(item, shown, head, label, None, detail)
         }
         Kind::Todo(steps) => todo(item, shown, steps),
         Kind::Stopped(why) => {
@@ -637,7 +728,7 @@ pub fn said(
     let (main, beside) = (shown.links, shown.beside);
     let words = &*main.relabelled(words);
     // Codex's citations and follow-ups are written out first.
-    let mut written = talia_native_client::directives::shown(words);
+    let mut written = talia_native_client::directives::drawn(words);
     // Footnotes are written as numbers, and their notes after the words.
     let mut notes = None;
     if let Some(footnoted) = talia_native_client::footnotes::footnoted(&written) {
@@ -660,6 +751,12 @@ pub fn said(
         .said_in(id)
         .filter(|_| beside.is_none() && looked.is_none());
     let heard = Cell::new(0);
+    let stands = Said {
+        item: Some(id),
+        beside,
+    };
+    let folder = main.picture_folder(beside);
+    let folder = folder.as_deref();
     // A piece of the words: a whole part, or what stands between two quotes in it.
     let draw = |key: String,
                 words: &str,
@@ -669,7 +766,10 @@ pub fn said(
         let (words, signs) = events_view::chipped(shown, words);
         let words = &*words;
         // Those that stand in a line of the words, as in a table's cell.
-        let lined = media::lined::lined(look, words, main.seen(), beside);
+        let lined = {
+            let room = main.seen().room(beside, id);
+            media::lined::lined(look, words, main.seen(), beside, folder, room)
+        };
         let marked = lined.as_ref().map_or(words, |lined| &lined.words);
         let labelled = part.table.is_some();
         let mut written = markdown(look, key.clone(), marked, streaming && last, labelled);
@@ -698,15 +798,15 @@ pub fn said(
             None => written,
         };
         let text = if signs.is_empty() {
-            links_view::wire(look, main, words, written)
+            links_view::wire(look, main, stands, words, written)
         } else {
             let chips = events_view::chips_of(id, &signs);
             let open = events_view::opened;
-            links_view::wire_with(look, main, words, written, chips, signs, open)
+            links_view::wire_with(look, main, stands, words, written, chips, signs, open)
         };
-        let text = media::inline(look, text, id, words, main.seen(), beside);
+        let text = media::inline(look, text, id, words, main.seen(), beside, folder);
         let text = match lined {
-            Some(lined) => lined.written(text, id, beside),
+            Some(lined) => lined.written(look, text, main.seen(), id, beside, folder),
             None => text,
         };
         code_blocks_view::answer_frames(text, look, &key, words, streaming && last, code)
@@ -793,24 +893,27 @@ pub fn said(
     let (item, shown_beside) = (id.to_owned(), of.clone());
     // Its players are there as they are said, so where they play from is asked at once.
     if streaming {
-        return answer.on_layout(move |app: &mut App, _| {
+        return answer.on_layout(move |app: &mut App, [_, _, wide, _]: [f32; 4]| {
             if let Some(main) = app.main_mut() {
+                let seen = main.seen_mut();
+                seen.set_room(shown_beside.as_deref(), &item, wide);
                 main.want_players_of(shown_beside.as_deref(), &item);
             }
         });
     }
-    let answer = answer
+    answer
         .on_mount(move |app: &mut App, _| {
             if let Some(main) = app.main_mut() {
                 main.retry_answer_media(of.as_deref(), &again);
             }
         })
-        .on_layout(move |app: &mut App, _| {
+        .on_layout(move |app: &mut App, [_, _, wide, _]: [f32; 4]| {
             if let Some(main) = app.main_mut() {
+                let seen = main.seen_mut();
+                seen.set_room(shown_beside.as_deref(), &item, wide);
                 main.want_answer_media_of(shown_beside.as_deref(), &item);
             }
-        });
-    answer.children(media::unavailable(look, words, main.seen(), beside))
+        })
 }
 
 /// The last answer of a turn: under it a row to copy it and the time it was said, there on the
@@ -921,7 +1024,7 @@ fn sign_icon(sign: Sign) -> &'static Icon {
         Sign::One(Did::Command) => &icons::TERMINAL,
         Sign::One(Did::Edit) => &icons::SQUARE_PEN,
         Sign::One(Did::Read) => &icons::EYE,
-        Sign::One(Did::Search) => &icons::SEARCH,
+        Sign::One(Did::Search | Did::Files) => &icons::SEARCH,
         Sign::One(Did::Web) => &icons::GLOBE,
         Sign::One(Did::Other) => &icons::TOOL,
         Sign::One(Did::Own(OwnSign::Own)) => &icons::OWN_TOOL,
@@ -972,45 +1075,155 @@ fn head(look: &Look, line: &Line) -> El {
     )
 }
 
+/// The pictures and files somebody answered a question with.
+fn answer_files(item: &Item, asked: &Asked, shown: &Shown) -> Vec<El> {
+    if !shown.open || asked.files.is_empty() {
+        return Vec::new();
+    }
+    let look = shown.look;
+    let thread = shown.beside.or_else(|| shown.links.thread_id());
+    let thread = thread.unwrap_or_default();
+    media::above(
+        look,
+        &attached::attached(&asked.files),
+        shown.pictures,
+        &item.id,
+        shown.aside.events.files,
+        shown.seen,
+        |file, total| recording_view::sent(look, shown.links, thread, file, total),
+    )
+}
+
 /// A line that opens what is under it.
 fn step(look: &Look, line: &Line, key: &str, open: bool) -> El {
+    opens(head(look, line), key, open)
+}
+
+fn opens(head: El, key: &str, open: bool) -> El {
     let key = key.to_owned();
-    head(look, line)
-        .role("button")
+    head.role("button")
         .focusable(true)
         .expanded(open)
         .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &key))
 }
 
+/// What stands at the end of a line of work.
+#[derive(Default)]
+struct End {
+    /// The lines a step added and removed.
+    lines: Option<(i64, i64)>,
+    /// When it began (`TimelineRowTimestamp`).
+    at: Option<String>,
+    /// Whether the line is open, if it can be.
+    open: Option<bool>,
+}
+
+/// A line of work with its end. The time shows, and takes room from the words, only while the
+/// pointer or the keyboard is on the line: so the line is there twice, one over the other. The
+/// caller makes it a hover group.
+fn ended(look: &Look, head: El, end: &End) -> El {
+    let part = |hovered: bool| {
+        let lines = { end.lines.into_iter() }.flat_map(|(added, removed)| {
+            [
+                text(format!("+{added}")).font(TINY).color(look.added),
+                text(format!("−{removed}")).font(TINY).color(look.removed),
+            ]
+        });
+        let at = end.at.as_deref().filter(|_| hovered).map(|at| {
+            text(at)
+                .font(TINY)
+                .color(look.muted)
+                .font_features([(*b"tnum", 1)])
+        });
+        // That the line opens shows when the pointer is on it, and while it is open.
+        let way = end.open.map(|open| {
+            let way = if open {
+                &icons::CHEVRON_DOWN
+            } else {
+                &icons::CHEVRON
+            };
+            let way = icon(way, 12.0).color(look.muted.alpha(0.7));
+            match open || hovered {
+                true => way,
+                false => way.group_opacity(0.0, 1.0),
+            }
+        });
+        row()
+            .grow(1.0)
+            .shrink_by(0.0)
+            .gap(6.0)
+            .items_center()
+            .justify_end()
+            .children(lines.chain(at).chain(way))
+    };
+    if end.at.is_none() {
+        return head.child(part(false));
+    }
+    let at_once = |line: El, rest: f32, hovered: f32| {
+        line.w_full()
+            .group_opacity(rest, hovered)
+            .group_motion(Anim::INSTANT, Anim::INSTANT)
+    };
+    let rest = at_once(head.clone().child(part(false)), 1.0, 0.0).key("rest");
+    let hovered = at_once(head.child(part(true)), 0.0, 1.0).key("hovered");
+    el().key("work")
+        .w_full()
+        .h(24.0)
+        .radius(6.0)
+        .child(rest.a11y_hidden())
+        .child(hovered.absolute(0.0, 0.0))
+}
+
 /// One thing the agent did: a line, and under it on request what came of it.
 fn worked(item: &Item, shown: &Shown, line: &Line, detail: Option<El>) -> El {
+    let label = line.words.to_owned();
+    opening(item, shown, head(shown.look, line), label, None, detail)
+}
+
+/// [`worked`], with a line that says it in another way, read as `label`.
+fn opening(
+    item: &Item,
+    shown: &Shown,
+    head: El,
+    label: String,
+    lines: Option<(i64, i64)>,
+    detail: Option<El>,
+) -> El {
+    let at = item.started.or(item.completed);
+    let end = End {
+        lines,
+        at: at.map(|at| clock(at, shown.now)),
+        open: detail.is_some().then_some(shown.open),
+    };
+    let head = ended(shown.look, head, &end).hover_group();
     let Some(detail) = detail else {
-        return col().child(head(shown.look, line));
+        return col().child(head);
     };
     let detail = shown
         .open
         .then(|| col().pl(30.0).pt(2.0).pb(14.0).child(detail));
-    // That the line opens shows at its end when the pointer is on it, and while it is open.
-    let way = if shown.open {
-        &icons::CHEVRON_DOWN
-    } else {
-        &icons::CHEVRON
-    };
-    let way = icon(way, 12.0).color(shown.look.muted.alpha(0.7));
-    let way = if shown.open {
-        way
-    } else {
-        way.group_opacity(0.0, 1.0)
-    };
-    let head = step(shown.look, line, &item.id, shown.open)
-        .hover_group()
-        .child(row().grow(1.0).justify_end().child(way));
+    let head = opens(head, &item.id, shown.open).label(label);
     col().child(head).children(detail)
 }
 
-fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
+/// What the line of a step says.
+fn line_of(item: &Item, shown: &Shown, alone: bool) -> String {
+    let named = shown.aside.reads.clone();
+    named.unwrap_or_else(|| work::row_line(item, shown.root, alone))
+}
+
+/// The name of a step that opens. A named button is read by its name alone, so the name says too
+/// what the line shows beside its words.
+fn read_as(words: &str, lines: Option<(i64, i64)>, failed: bool) -> String {
+    let lines = lines.map(|(added, removed)| format!(", {added} additions, {removed} deletions"));
+    let failed = if failed { ", tool call failed" } else { "" };
+    format!("{words}{}{failed}", lines.unwrap_or_default())
+}
+
+/// `alone`: it stands for itself, and not under the line of several.
+fn tool_row(item: &Item, tool: &Tool, shown: &Shown, alone: bool) -> El {
     let look = shown.look;
-    let words = work::line(item, shown.root);
+    let words = line_of(item, shown, alone);
     let line = Line {
         icon: sign_icon(work::sign(item)),
         words: &words,
@@ -1019,7 +1232,7 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
     let detail = printed::opens(tool)
         .then(|| {
             shown.open.then(|| {
-                let body = printed::body(look, item, tool, shown.root, shown.aside);
+                let body = printed::body(look, item, tool, &words, shown.root, shown.aside);
                 let fetched = shown.aside.details.first().and_then(Option::as_deref);
                 let count = fetched.map_or(0, |detail| detail.pictures);
                 if tool.pictures.max(count) == 0 && tool.viewed.is_none() {
@@ -1036,22 +1249,10 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
             })
         })
         .map(|body| body.unwrap_or_else(el));
-    let mut row = worked(item, shown, &line, detail);
-    if let Some((added, removed)) = tool.lines.filter(|lines| *lines != (0, 0)) {
-        row = row.child(
-            self::row()
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h(24.0)
-                .gap(6.0)
-                .pr(18.0)
-                .items_center()
-                .justify_end()
-                .child(text(format!("+{added}")).font(TINY).color(look.added))
-                .child(text(format!("−{removed}")).font(TINY).color(look.removed)),
-        );
-    }
-    row
+    let lines = tool.lines.filter(|lines| *lines != (0, 0));
+    let head = head(look, &line);
+    let label = read_as(&words, lines, line.failed);
+    opening(item, shown, head, label, lines, detail)
 }
 
 pub(crate) fn prose(look: &Look, words: &str) -> El {
@@ -1082,7 +1283,11 @@ fn thought(id: &str, words: &str, streaming: bool, shown: &Shown) -> El {
     let (look, main) = (shown.look, shown.links);
     let key = format!("text:{id}");
     let written = markdown(look, key.clone(), words, streaming, false);
-    let written = links_view::wire(look, main, words, written);
+    let stands = Said {
+        item: Some(id),
+        beside: shown.beside,
+    };
+    let written = links_view::wire(look, main, stands, words, written);
     code_blocks_view::answer_frames(written, look, &key, words, streaming, &main.code_blocks)
         .build(&look.kit)
         .selection_group(false)
@@ -1191,8 +1396,9 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
     });
     let verify = failed.verify.clone().map(|url| {
         let button = Button::new("Verify Google account")
-            .variant(ButtonVariant::Neutral)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Secondary)
+            .size(Size::Micro)
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if tx.open_url(&url).is_err()
                     && let Some(main) = app.main_mut()
@@ -1200,7 +1406,6 @@ fn failure(item: &Item, failed: &Failure, shown: &Shown) -> El {
                     main.notify(Notice::error("Unable to open link").text(url.clone()));
                 }
             })
-            .build(&look.kit)
             .key("verify");
         row().pl(30.0).pt(4.0).child(button)
     });

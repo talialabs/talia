@@ -10,6 +10,7 @@ use talia_native::app::{App, Main, PaneId, Server};
 use talia_native::pull_code_scenes::{self, comment_on};
 use talia_native::pull_review_scenes::{edit_detail, talk_activity};
 use talia_native::{comment_help_scenes, host_with, issues_scenes, pull_head_scenes, scenes};
+use talia_native_client::tabs::Where;
 use talia_native_client::{Action, Store};
 
 use crate::panes::both;
@@ -113,6 +114,12 @@ fn show(main: &mut Main, number: u64) -> PaneId {
         repository: "Harbour/Lighthouse".into(),
         number,
     });
+    // The side panel is of one thread alone; among the tabs both are in sight.
+    let panel = main.layout().and_then(|layout| layout.panel());
+    let shown = panel.and_then(|panel| panel.active.clone());
+    if let Some(shown) = shown {
+        main.move_windows(&[shown], Where::Tabs);
+    }
     let this = |main: &Main| {
         let shown = main.surface();
         matches!(shown, Some(Surface::PullRequest { number: one, .. }) if *one == number)
@@ -274,9 +281,10 @@ fn a_comment_goes_to_the_page_it_stands_on() {
 
 #[test]
 fn a_message_is_written_beside_an_open_comment() {
-    let (mut runtime, [a, _]) = of_one_server();
-    let main = runtime.state.main_mut().expect("the main screen");
-    let b = main.pane_of("t3").expect("the pane of a conversation");
+    let mut runtime = scene_in("beside-approval", ROOM, || scenes::NOW);
+    let (left, b) = both(&runtime);
+    let a = there(&mut runtime, left, |main| show(main, 44));
+    settle(&mut runtime);
     press(&mut runtime, a, "pull-draft");
     types(&mut runtime, "77");
     press(&mut runtime, b, "message");
@@ -336,6 +344,8 @@ fn the_list_after_a_sign_writes_into_the_field_it_was_typed_in() {
             let before = text_in(&mut runtime, pane, field);
             let beside = text_in(&mut runtime, other, field);
             press(&mut runtime, pane, field.key());
+            // Not within a word, which goes on after the sign.
+            hit(&mut runtime, Key::End, Mods::default());
             types(&mut runtime, " @");
             options_answered(&mut runtime, pane);
             let open = runtime.find("comment-suggestion:@mira").is_some();

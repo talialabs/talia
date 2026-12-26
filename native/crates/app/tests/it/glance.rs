@@ -3,9 +3,11 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use std::sync::Arc;
+use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
 use talia_native_client::send::Picture;
+use talia_native_client::settings::Machine;
 use talia_native_client::shell::{ThreadRow, ThreadState};
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
@@ -314,7 +316,10 @@ fn a_draft_thrown_away_comes_back_and_no_other_is_touched() {
     assert_eq!(says(&runtime), [first]);
     assert_eq!(main(&runtime).draft_words(), ASK);
     assert_eq!(main(&runtime).thread_id().map(str::to_owned), asking);
-    assert!(main(&runtime).unsent_mark("t3"), "it has its own words");
+    assert!(
+        main(&runtime).unsent_mark("t3", true),
+        "it has its own words"
+    );
     let back = named(&runtime, "Undo");
     press(&mut runtime, &back);
     assert_eq!(says(&runtime), [first, PAINT]);
@@ -342,7 +347,7 @@ fn a_thread_loses_only_what_is_not_sent_and_newer_words_are_kept() {
     };
     let button = row(&runtime).expect("a thread with words says so");
     press(&mut runtime, &button);
-    assert!(!main(&runtime).unsent_mark("t3"));
+    assert!(!main(&runtime).unsent_mark("t3", true));
     assert!(row(&runtime).is_none());
     assert_eq!(drafts(&runtime).len(), 2);
     // Words written since are not written over.
@@ -513,13 +518,33 @@ fn open_draft_of_a_discarded_draft_opens_nothing() {
     assert_ne!(main(&runtime).thread_id(), Some(id.as_str()));
 }
 
+/// The only thread on the screen: its tab goes with it.
+#[test]
+fn the_tab_of_the_open_draft_goes_when_it_is_discarded() {
+    for page in [false, true] {
+        let mut runtime = drafted();
+        open(&mut runtime, PAINT);
+        let id = main(&runtime).thread_id().expect("a draft").to_owned();
+        if page {
+            change(&mut runtime, Main::new_tab);
+            change(&mut runtime, |main| {
+                main.open_page_from_launcher(Page::Issues);
+            });
+        }
+        change(&mut runtime, |main| main.discard_draft(&id));
+        let layout = main(&runtime).layout().expect("tabs");
+        let of = layout.tabs().filter_map(|tab| tab.content.thread());
+        assert_eq!(of.filter(|of| of.thread == id).count(), 0, "{page}");
+    }
+}
+
 /// Behind a new tab the discarded thread is not kept as the open one.
 #[test]
 fn a_draft_behind_a_new_tab_is_left_when_discarded() {
     let mut runtime = drafted();
     open(&mut runtime, PAINT);
     let id = main(&runtime).thread_id().expect("a draft").to_owned();
-    change(&mut runtime, |main| main.open_in_tab(&id));
+    change(&mut runtime, |main| main.open_row(&id));
     change(&mut runtime, Main::new_tab);
     let of = main(&runtime).thread_id().map(str::to_owned);
     change(&mut runtime, |main| main.discard_draft(&id));
@@ -1251,4 +1276,54 @@ fn rows_say_which_of_two_accounts_of_a_provider_a_thread_is_on() {
     });
     settle(&mut runtime);
     assert_eq!(badge(&runtime, "t1"), None);
+}
+
+/// Before a server has said its configuration, the rows are drawn with what was kept of it.
+#[test]
+fn rows_have_their_signs_before_the_server_has_spoken() {
+    let mut runtime = scene("two-accounts");
+    let badge = |runtime: &Runtime<App>, row: &str| {
+        let at = format!("{row}/card/");
+        let elements = runtime.elements();
+        let mut found = elements
+            .iter()
+            .filter(|one| one.path.contains(&at) && one.path.ends_with("provider-badge"));
+        found.next().and_then(|one| one.accessible_name.clone())
+    };
+    let hear = |runtime: &mut Runtime<App>, live: bool, work: &str| {
+        let providers = json!([
+            {"instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true},
+            {"instanceId": "claude_work", "driver": "claudeAgent", "displayName": work,
+                "enabled": true},
+        ]);
+        let config = json!({"providers": providers,
+            "environment": {"platform": {"machine": "laptop"}}});
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("a screen");
+            if live {
+                main.set_config(&config);
+            } else {
+                main.heard(Event::KeptConfig(config));
+            }
+        });
+        settle(runtime);
+    };
+    // A start: nothing was said yet.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        main.set_config(&serde_json::Value::Null);
+    });
+    hear(&mut runtime, false, "Kept Work");
+    assert_eq!(badge(&runtime, "t1").as_deref(), Some("Claude"));
+    assert_eq!(badge(&runtime, "t5").as_deref(), Some("Kept Work"));
+    let main = runtime.state.main().expect("a screen");
+    assert_eq!(main.drawn_config().machine(), Machine::Laptop);
+    assert!(
+        !main.server_config().loaded(),
+        "nothing may be allowed by it"
+    );
+    // The server's own word holds, also where a kept one comes late.
+    hear(&mut runtime, true, "New Work");
+    hear(&mut runtime, false, "Kept Work");
+    assert_eq!(badge(&runtime, "t5").as_deref(), Some("New Work"));
 }

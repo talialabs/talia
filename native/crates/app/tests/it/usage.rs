@@ -23,13 +23,16 @@ fn asked(runtime: &rune::Runtime<talia_native::app::App>, method: &str) -> usize
 
 /// The large number of the page.
 fn figure(runtime: &rune::Runtime<talia_native::app::App>) -> Option<String> {
-    let status = runtime
-        .elements()
-        .into_iter()
-        .filter(|one| one.role == "status");
-    status
-        .filter_map(|one| one.accessible_name)
-        .find(|name| name != "Loading usage")
+    let mut elements = runtime.elements().into_iter();
+    let found = elements.find(|one| one.key.as_deref() == Some("usage-figure"));
+    found?.accessible_name
+}
+
+/// Presses what may stand further down the page.
+fn click_down(runtime: &mut rune::Runtime<talia_native::app::App>, key: &str) {
+    runtime.update(|_, tx| tx.scroll_into_view(key));
+    settle(runtime);
+    runtime.click(key);
 }
 
 #[test]
@@ -39,13 +42,17 @@ fn the_sidebar_opens_the_page_and_escape_closes_it() {
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).page(), Some(Page::Usage));
     assert_eq!(asked(&runtime, SUMMARY), 1);
-    // It opens on the limits, as the web app's does, and has them read.
-    assert_eq!(main_of(&runtime).usage.metric, Metric::Limits);
+    // The limits and what was used are on one page, and both are read.
     assert_eq!(asked(&runtime, REFRESH), 1);
-    assert!(runtime.find("usage-days-7").is_none());
-    runtime.click("usage-cost");
-    settle(&mut runtime);
-    assert!(runtime.find("usage-loading").is_some());
+    let top = |key: &str| {
+        let mut elements = runtime.elements().into_iter();
+        let found = elements.find(|one| one.key.as_deref() == Some(key));
+        found.map(|one| one.rect[1])
+    };
+    let (limits, spend) = (top("usage-limits"), top("usage-spend"));
+    assert!(limits.is_some() && limits < spend, "{limits:?} {spend:?}");
+    assert!(top("usage-days-7").is_some());
+    assert!(top("usage-loading").is_some());
     runtime.click("close-usage");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).page(), None);
@@ -61,13 +68,13 @@ fn figures_periods_and_tables_follow_the_choices() {
     assert!(runtime.find("usage-provider-codex").is_some());
     assert!(runtime.find("usage-models").is_some());
 
-    runtime.click("usage-tokens");
+    click_down(&mut runtime, "usage-tokens");
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).usage.metric, Metric::Tokens);
     let count = figure(&runtime).expect("a figure");
     assert!(!count.starts_with('$'), "{count}");
 
-    runtime.click("usage-by-time");
+    click_down(&mut runtime, "usage-by-time");
     settle(&mut runtime);
     assert!(runtime.find("usage-times").is_some());
 
@@ -86,7 +93,7 @@ fn figures_periods_and_tables_follow_the_choices() {
 #[test]
 fn a_models_row_opens_its_details_until_escape() {
     let mut runtime = scene("usage");
-    runtime.click("usage-model-row-claude-claude-opus-5-5");
+    click_down(&mut runtime, "usage-model-row-claude-claude-opus-5-5");
     settle(&mut runtime);
     assert!(runtime.find("usage-model-chart").is_some());
     let stats = runtime.elements().into_iter();
@@ -398,7 +405,6 @@ fn an_allowed_agents_sessions_are_counted_by_a_real_server() {
         runtime.find("usage-access").is_none()
             && main.is_some_and(|main| !main.usage.limits_refreshing())
     });
-    runtime.click("usage-cost");
     until(&mut runtime, "the figures", |runtime| {
         figure(runtime).as_deref() == Some("$7.50")
     });
@@ -408,7 +414,7 @@ fn an_allowed_agents_sessions_are_counted_by_a_real_server() {
 
 #[test]
 fn a_cards_switch_changes_what_was_answered() {
-    let mut runtime = scene("settings-providers");
+    let mut runtime = scene("settings-provider");
     let press = |runtime: &mut rune::Runtime<talia_native::app::App>| {
         let switch = card_switch(runtime);
         runtime.click(&switch);
@@ -600,7 +606,7 @@ fn two_logins_without_a_name_do_not_read_alike_in_the_settings() {
 
 #[test]
 fn a_cards_address_is_shown_when_asked_for() {
-    let mut runtime = scene("settings-providers");
+    let mut runtime = scene("settings-provider");
     let picked = main_of(&runtime).picked_provider().expect("a provider");
     logins(&mut runtime, |all| {
         for one in all.iter_mut() {
@@ -622,7 +628,7 @@ fn a_cards_address_is_shown_when_asked_for() {
 
 #[test]
 fn a_switch_held_while_its_login_goes_switches_no_other() {
-    let mut runtime = scene("settings-providers");
+    let mut runtime = scene("settings-provider");
     let picked = main_of(&runtime).picked_provider().expect("a provider");
     let (x, y) = runtime.find(&card_switch(&runtime)).expect("the switch");
     runtime.pointer_down(x, y);
@@ -667,7 +673,7 @@ fn card_problem(runtime: &rune::Runtime<talia_native::app::App>) -> Option<Strin
 
 #[test]
 fn a_server_that_drops_the_setting_is_said() {
-    let mut runtime = scene("settings-providers");
+    let mut runtime = scene("settings-provider");
     let picked = main_of(&runtime).picked_provider().expect("a provider");
     let switch = card_switch(&runtime);
     runtime.click(&switch);
@@ -683,7 +689,7 @@ fn a_server_that_drops_the_setting_is_said() {
 
 #[test]
 fn a_cards_failure_goes_when_the_value_arrives_or_the_settings_open() {
-    let mut runtime = scene("settings-providers");
+    let mut runtime = scene("settings-provider");
     let picked = main_of(&runtime).picked_provider().expect("a provider");
     let switch = card_switch(&runtime);
     let fail = |runtime: &mut rune::Runtime<talia_native::app::App>, at: usize| {
@@ -700,6 +706,9 @@ fn a_cards_failure_goes_when_the_value_arrives_or_the_settings_open() {
     fail(&mut runtime, 0);
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(talia_native::app::settings::Page::Providers);
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.show_provider(&picked);
     settle(&mut runtime);
     assert_eq!(card_problem(&runtime), None);
     fail(&mut runtime, 1);
@@ -766,6 +775,14 @@ fn a_refresh_the_session_may_not_ask_for_says_why() {
     let why = "The authenticated token is missing required scope: diagnostics:read.";
     let said = |tag: &str| {
         let mut runtime = scene("usage");
+        // While the limits are read the button is off.
+        let read = actions(&runtime).iter().find_map(|action| match action {
+            Action::Call { number, call } if call.method == REFRESH => Some(*number),
+            _ => None,
+        });
+        let number = read.expect("the read of the limits");
+        let answer = Ok(json!({"providers": []}));
+        heard(&mut runtime, Event::Answered { number, answer });
         runtime.click("usage-refresh");
         settle(&mut runtime);
         let number = actions(&runtime).iter().find_map(|action| match action {
@@ -888,5 +905,227 @@ fn a_part_of_a_bar_without_room_for_words_has_none_and_its_card_tells_them() {
         *wide
     };
     assert!(looked(1360.0) >= 72.0);
-    assert!(looked(240.0) < 72.0);
+    assert!(looked(208.0) < 72.0);
+}
+
+/// The parts of the bars of Claude's accounts: how wide each is, what its words are and where, and
+/// where the mark of its pace is.
+type Part = (f32, Vec<(String, [f32; 4])>, Vec<[f32; 4]>);
+
+fn parts_of_eight(width: f32) -> Vec<Part> {
+    let runtime = crate::scene_in("usage-limits-eight", (width, 860.0), || {
+        talia_native::scenes::NOW
+    });
+    let elements = runtime.elements();
+    let parts = elements.iter().filter(|one| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("usage-limit-claudeAgent-") && !key.ends_with(":pace")
+    });
+    let parts = parts.map(|part| {
+        let within = |one: &&rune::ElementInfo| one.path.starts_with(&format!("{}/", part.path));
+        let words = elements.iter().filter(within).filter_map(|one| {
+            let words = one.text.as_deref()?;
+            Some((words.to_owned(), one.rect))
+        });
+        let mark = elements
+            .iter()
+            .filter(within)
+            .find(|one| one.key.as_deref().is_some_and(|key| key.ends_with(":pace")));
+        let mark = mark.expect("the mark of the pace");
+        let pieces = elements
+            .iter()
+            .filter(|one| one.path.starts_with(&format!("{}/", mark.path)));
+        (
+            part.rect[2],
+            words.collect(),
+            pieces.map(|one| one.rect).collect(),
+        )
+    });
+    parts.collect()
+}
+
+#[test]
+fn eight_accounts_have_no_cut_names_and_no_mark_over_a_word() {
+    let wide = parts_of_eight(1360.0);
+    assert_eq!(wide.len(), 16);
+    for (width, words, marks) in &wide {
+        assert!(*width >= 72.0);
+        assert!(words[0].0.ends_with('%'), "only the share: {words:?}");
+        assert!({ words.iter() }.all(|(words, _)| !words.starts_with("Claude")));
+        assert_eq!(marks.len(), 2);
+        for (word, at) in words {
+            for mark in marks {
+                let apart = mark[1] + mark[3] <= at[1] || at[1] + at[3] <= mark[1];
+                assert!(apart, "{word} at {at:?}, the mark at {mark:?}");
+            }
+        }
+    }
+    for (width, words, _) in parts_of_eight(480.0) {
+        assert!(width < 72.0);
+        assert!(words.is_empty(), "{words:?}");
+    }
+}
+
+/// The words of a window's row, the session's first, that are drawn at this width without a pointer
+/// over anything.
+fn drawn(scene: &str, width: f32, window: usize) -> Vec<String> {
+    let runtime = crate::scene_in(scene, (width, 860.0), || talia_native::scenes::NOW);
+    let elements = runtime.elements();
+    let mut cards = elements.iter().filter(|one| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("usage-card-claudeAgent-")
+    });
+    let card = cards.nth(window);
+    let card = format!("{}/", card.expect("the window's row").path);
+    let words = elements.iter().filter(|one| one.path.starts_with(&card));
+    let words = words.filter(|one| one.text.is_some());
+    let words = words.inspect(|one| {
+        let [left, _, wide, _] = one.rect;
+        assert!(!one.text_cut, "{scene} at {width}: {:?} is cut", one.text);
+        assert!(
+            left >= 0.0 && left + wide <= width,
+            "{:?} is outside",
+            one.text
+        );
+    });
+    words.filter_map(|one| one.text.clone()).collect()
+}
+
+#[test]
+fn every_accounts_reset_is_told_without_a_pointer() {
+    // The session's of the made-up accounts: 20 minutes, and 31 more for each.
+    let eight = [
+        "20m", "51m", "1h 22m", "1h 53m", "2h 24m", "2h 55m", "3h 26m", "3h 57m",
+    ];
+    let widths = [
+        1600.0, 1360.0, 1100.0, 1000.0, 960.0, 930.0, 900.0, 768.0, 600.0, 480.0, 390.0,
+    ];
+    for width in widths {
+        // The week's times are the longer ones.
+        let week = drawn("usage-limits-eight", width, 1);
+        let resets = week.iter().filter(|one| one.starts_with("↻ ")).count();
+        assert_eq!(resets, 8, "at {width}: {week:?}");
+        for (scene, times) in [
+            ("usage-limits-one", &eight[..1]),
+            // The third has not begun, so nothing is said of it.
+            ("usage-limits-three", &eight[..2]),
+            ("usage-limits-eight", &eight[..]),
+        ] {
+            let words = drawn(scene, width, 0);
+            let resets: Vec<_> = { words.iter() }
+                .filter_map(|one| one.strip_prefix("↻ "))
+                .collect();
+            assert_eq!(resets, times, "{scene} at {width}: {words:?}");
+        }
+    }
+}
+
+#[test]
+fn where_the_parts_have_no_words_a_list_names_the_accounts() {
+    let words = drawn("usage-limits-eight", 480.0, 0);
+    for name in ["Claude Work", "Claude Archive"] {
+        assert!(words.iter().any(|one| one == name), "{name}: {words:?}");
+    }
+    assert_eq!({ words.iter() }.filter(|one| one.ends_with('%')).count(), 9);
+}
+
+#[test]
+fn a_name_in_a_bar_stands_whole_or_not_at_all() {
+    let mut seen = [false; 2];
+    // Around the width from which "Spare" has room beside its share.
+    for width in (232_u16..=288).step_by(4) {
+        let size = (f32::from(width), 860.0);
+        let runtime = crate::scene_in("usage-limits", size, || talia_native::scenes::NOW);
+        let elements = runtime.elements();
+        let bars = elements.iter().filter(|one| {
+            { one.key.as_deref() }.is_some_and(|key| key.starts_with("usage-limit-claudeAgent-"))
+        });
+        for bar in bars {
+            let under = format!("{}/", bar.path);
+            let names = elements.iter().filter(|one| {
+                one.path.starts_with(&under)
+                    && matches!(one.text.as_deref(), Some("Work" | "Spare"))
+            });
+            let names: Vec<_> = names.collect();
+            assert!({ names.iter() }.all(|one| !one.text_cut), "cut at {width}");
+            if bar.rect[2] >= 72.0 {
+                seen[usize::from(!names.is_empty())] = true;
+            }
+        }
+    }
+    assert_eq!(seen, [true, true], "without names, and with them");
+}
+
+#[test]
+fn the_keyboard_alone_shows_an_accounts_card_and_leaves_none_open() {
+    use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
+
+    use crate::held_keys::{SPACE, has_the_keyboard, stroke, tab_to};
+
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let clock = || talia_native::scenes::NOW + PASSED.load(SeqCst);
+    let mut runtime = crate::scene_in("usage-limits", SIZE, clock);
+    let open = |runtime: &rune::Runtime<talia_native::app::App>| {
+        let segment = main_of(runtime).usage_segment();
+        segment.map(|(part, pressed)| (part.to_owned(), pressed))
+    };
+    // A person's Tab: a card that is left is gone by the next one.
+    let tab = |runtime: &mut rune::Runtime<talia_native::app::App>| {
+        stroke(runtime, rune::PhysicalKeyCode::Tab, false);
+        PASSED.fetch_add(500, SeqCst);
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(runtime);
+    };
+    tab_to(&mut runtime, "usage-limit-claudeAgent-");
+    let (first, pressed) = open(&runtime).expect("the card of the first account");
+    assert!(!pressed);
+    stroke(&mut runtime, SPACE, false);
+    assert_eq!(open(&runtime), Some((first.clone(), true)));
+    // Escape gives the keyboard back and opens nothing.
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(open(&runtime), None);
+    assert!(has_the_keyboard(&runtime, "usage-limit-claudeAgent-"));
+    // Tab goes on to the next account, and only that one's card is open.
+    tab(&mut runtime);
+    let (second, pressed) = open(&runtime).expect("the card of the second account");
+    assert!(second != first && !pressed);
+
+    // In the pop-up of one with a banked credit Tab reaches its button.
+    for _ in 0..20 {
+        if has_the_keyboard(&runtime, "usage-limit-codex-") {
+            break;
+        }
+        tab(&mut runtime);
+    }
+    stroke(&mut runtime, SPACE, false);
+    let (codex, pressed) = open(&runtime).expect("the pop-up");
+    assert!(pressed);
+    for _ in 0..5 {
+        if has_the_keyboard(&runtime, "usage-segment-credit:0") {
+            break;
+        }
+        tab(&mut runtime);
+        assert_eq!(open(&runtime), Some((codex.clone(), true)));
+    }
+    assert!(has_the_keyboard(&runtime, "usage-segment-credit:0"));
+    // Past its last control it is closed.
+    tab(&mut runtime);
+    assert!(!open(&runtime).is_some_and(|(_, pressed)| pressed));
+}
+
+#[test]
+fn a_press_on_the_part_whose_card_a_press_opened_closes_it() {
+    let mut runtime = scene("usage-limits");
+    let open = |runtime: &rune::Runtime<talia_native::app::App>| {
+        main_of(runtime).usage_segment().map(|(_, pressed)| pressed)
+    };
+    let work = part(&runtime, "Work: 38% left");
+    for shown in [Some(true), None, Some(true), None] {
+        runtime.click(&work);
+        settle(&mut runtime);
+        assert_eq!(open(&runtime), shown);
+    }
 }

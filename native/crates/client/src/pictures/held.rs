@@ -15,22 +15,74 @@ pub struct Held {
     pub alt: String,
     /// Where the link goes that it stands in.
     pub link: Option<String>,
-    /// How many columns the table has in one of whose cells it is.
-    pub columns: Option<usize>,
+    /// The table in one of whose cells it is.
+    pub table: Option<Grid>,
     pub place: Place,
     /// Its alternative words, as they are written.
     words: Range<usize>,
-    /// All of it, as it is written.
+    /// All of it, as it is written: with the link that holds nothing else.
     written: Range<usize>,
+    /// It is all that a link holds.
+    linked: bool,
+}
+
+/// What room a table leaves the pictures in its cells.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Grid {
+    pub columns: usize,
+    /// How many of them have a picture.
+    pub pictured: usize,
+    /// The letters of the longest cell of each other column, together, as far as they are not to
+    /// be broken into lines.
+    pub letters: usize,
+}
+
+/// Past this many letters the words of a cell have more lines.
+const CELL_LETTERS: usize = 24;
+
+/// A link that is being read.
+struct Linked {
+    address: String,
+    /// Its first picture among all, and whether it has words.
+    first: usize,
+    said: bool,
+}
+
+/// The table that is being read.
+struct Cells {
+    /// Its first picture among all.
+    first: usize,
+    /// For each column its most letters in a cell, and whether it has a picture.
+    columns: Vec<(usize, bool)>,
+    /// The column that is read, and the letters in its cell so far.
+    at: usize,
+    letters: usize,
+}
+
+impl Cells {
+    fn grid(&self) -> Grid {
+        let bare = self.columns.iter().filter(|(_, pictured)| !pictured);
+        Grid {
+            columns: self.columns.len(),
+            pictured: self
+                .columns
+                .iter()
+                .filter(|(_, pictured)| *pictured)
+                .count(),
+            letters: bare.map(|(letters, _)| letters.min(&CELL_LETTERS)).sum(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     /// Alone in its paragraph: the toolkit draws it.
     Alone,
-    /// With words or another picture in its paragraph. The toolkit draws it too, on a line of its
-    /// own.
+    /// With words in its paragraph. The toolkit draws it too, on a line of its own.
     Beside,
+    /// With other pictures in its paragraph and no words. The toolkit draws each on a line of its
+    /// own.
+    Together,
     /// Where the toolkit draws none.
     Line,
 }
@@ -45,23 +97,53 @@ struct Reading {
     said: bool,
 }
 
+/// How the toolkit reads a text.
+fn options() -> Options {
+    Options::ENABLE_STRIKETHROUGH
+        | Options::ENABLE_TABLES
+        | Options::ENABLE_TASKLISTS
+        | Options::TABLES_INTERRUPT_PARAGRAPH
+}
+
+/// A stranger's `text` without a letter that begins a mark, also written as `&ic;`: its words
+/// would be taken for a picture's and not be drawn. Another letter that nobody sees takes its
+/// place, so that the text is read as before.
+#[must_use]
+pub fn unforged(text: &str) -> Cow<'_, str> {
+    const OTHER: &str = "\u{200B}";
+    let mut text = if text.contains(EDGE) {
+        Cow::Owned(text.replace(EDGE, OTHER))
+    } else {
+        Cow::Borrowed(text)
+    };
+    if text.contains('&') {
+        let read = Parser::new_ext(&text, options()).into_offset_iter();
+        let found: Vec<Range<usize>> = read
+            .filter(|(event, _)| matches!(event, Event::Text(words) if words.contains(EDGE)))
+            .map(|(_, range)| range)
+            .collect();
+        for range in found.into_iter().rev() {
+            text.to_mut().replace_range(range, OTHER);
+        }
+    }
+    text
+}
+
 /// The pictures of `text`, in the order they are written.
 #[must_use]
 pub fn held(text: &str) -> Vec<Held> {
     if !text.contains("![") {
         return Vec::new();
     }
-    // As the toolkit reads it.
-    let options =
-        Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS;
     let mut all: Vec<Held> = Vec::new();
     let mut reading = Reading {
         first: 0,
         said: false,
     };
-    let (mut columns, mut links, mut dressed) = (None, Vec::new(), 0_usize);
+    let (mut links, mut dressed) = (Vec::<Linked>::new(), 0_usize);
+    let mut table: Option<Cells> = None;
     let mut open: Option<Held> = None;
-    for (event, range) in Parser::new_ext(text, options).into_offset_iter() {
+    for (event, range) in Parser::new_ext(text, options()).into_offset_iter() {
         if let Some(picture) = &mut open {
             if let Event::Text(words) | Event::Code(words) = &event {
                 picture.alt.push_str(words);
@@ -76,24 +158,38 @@ pub fn held(text: &str) -> Vec<Held> {
         match event {
             Event::Start(Tag::Image { dest_url, .. }) => {
                 let begins = range.start + 2;
-                let plain = columns.is_none() && dressed == 0;
+                let plain = table.is_none() && dressed == 0;
+                if let Some(table) = &mut table
+                    && let Some(column) = table.columns.get_mut(table.at)
+                {
+                    column.1 = true;
+                }
                 open = Some(Held {
                     source: dest_url.into_owned(),
                     alt: String::new(),
-                    link: links.last().cloned(),
-                    columns,
+                    link: links.last().map(|link| link.address.clone()),
+                    table: None,
                     place: if plain { Place::Alone } else { Place::Line },
                     words: begins..begins,
                     written: range,
+                    linked: false,
                 });
             }
             Event::Start(Tag::Link { dest_url, .. }) => {
-                links.push(dest_url.into_owned());
+                links.push(Linked {
+                    address: dest_url.into_owned(),
+                    first: all.len(),
+                    said: false,
+                });
                 dressed += 1;
             }
             Event::End(TagEnd::Link) => {
-                links.pop();
                 dressed -= 1;
+                if let Some(link) = links.pop().filter(|link| !link.said)
+                    && let [picture] = &mut all[link.first..]
+                {
+                    (picture.written, picture.linked) = (range, true);
+                }
             }
             Event::Start(
                 Tag::Emphasis | Tag::Strong | Tag::Strikethrough | Tag::Heading { .. },
@@ -101,17 +197,46 @@ pub fn held(text: &str) -> Vec<Held> {
             Event::End(
                 TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Heading(_),
             ) => dressed -= 1,
-            Event::Text(words) => reading.said |= !words.trim().is_empty(),
-            Event::Code(_) => reading.said = true,
+            Event::Text(words) | Event::Code(words) => {
+                let said = !words.trim().is_empty();
+                reading.said |= said;
+                if let Some(link) = links.last_mut() {
+                    link.said |= said;
+                }
+                if let Some(table) = &mut table {
+                    table.letters += words.chars().count();
+                }
+            }
             Event::Start(tag) => {
-                if let Tag::Table(aligns) = &tag {
-                    columns = Some(aligns.len());
+                match (&tag, &mut table) {
+                    (Tag::Table(aligns), _) => {
+                        table = Some(Cells {
+                            first: all.len(),
+                            columns: vec![(0, false); aligns.len()],
+                            at: 0,
+                            letters: 0,
+                        });
+                    }
+                    (Tag::TableHead | Tag::TableRow, Some(table)) => table.at = 0,
+                    (Tag::TableCell, Some(table)) => table.letters = 0,
+                    _ => {}
                 }
                 reading.end(&mut all);
             }
             Event::End(tag) => {
-                if tag == TagEnd::Table {
-                    columns = None;
+                if tag == TagEnd::TableCell
+                    && let Some(table) = &mut table
+                {
+                    if let Some(column) = table.columns.get_mut(table.at) {
+                        column.0 = column.0.max(table.letters);
+                    }
+                    table.at += 1;
+                }
+                if let Some(table) = table.take_if(|_| tag == TagEnd::Table) {
+                    let grid = table.grid();
+                    for picture in &mut all[table.first..] {
+                        picture.table = Some(grid);
+                    }
                 }
                 reading.end(&mut all);
             }
@@ -126,24 +251,32 @@ impl Reading {
     /// A paragraph, or the line of a list, has ended, and another may begin.
     fn end(&mut self, all: &mut [Held]) {
         let its = &mut all[self.first..];
-        let together = its.len() > 1 || self.said;
+        let place = match its.len() {
+            _ if self.said => Place::Beside,
+            0 | 1 => Place::Alone,
+            _ => Place::Together,
+        };
         for picture in its.iter_mut().filter(|one| one.place == Place::Alone) {
-            if together {
-                picture.place = Place::Beside;
-            }
+            picture.place = place;
         }
         (self.first, self.said) = (all.len(), false);
     }
 }
 
 /// `text` with the alternative words of `these` marked by their place in the list, in which the
-/// toolkit then leaves them in their line.
+/// toolkit then leaves them in their line. A link that holds nothing else goes: it would have its
+/// sign beside the picture, which leads there itself.
 #[must_use]
 pub fn marked(text: &str, these: &[Held]) -> String {
     let mut out = String::with_capacity(text.len() + these.len() * 24);
     let mut at = 0;
     for (number, picture) in these.iter().enumerate() {
-        out.push_str(&text[at..picture.words.start]);
+        if picture.linked {
+            out.push_str(&text[at..picture.written.start]);
+            out.push_str("![");
+        } else {
+            out.push_str(&text[at..picture.words.start]);
+        }
         out.push(EDGE);
         for bit in (0..usize::BITS - number.leading_zeros()).rev() {
             out.push(DIGITS[number >> bit & 1]);
@@ -152,7 +285,7 @@ pub fn marked(text: &str, these: &[Held]) -> String {
         out.push_str(&text[picture.words.clone()]);
         out.push(EDGE);
         at = picture.words.end;
-        if picture.place == Place::Beside {
+        if picture.linked || matches!(picture.place, Place::Beside | Place::Together) {
             // One without an address is not lifted out.
             out.push_str("]()");
             at = picture.written.end;
@@ -225,7 +358,7 @@ mod tests {
 
     #[test]
     fn where_a_picture_stands_is_known() {
-        use Place::{Alone, Beside, Line};
+        use Place::{Alone, Beside, Line, Together};
         for (text, place) in [
             ("![A](a.png)", Alone),
             ("before\n\n![A](a.png)\n\nafter", Alone),
@@ -240,12 +373,20 @@ mod tests {
             ("[![A](a.png)](https://example.invalid)", Line),
             ("| ![A](a.png) |\n|---|", Line),
             ("| x |\n|---|\n| ![A](a.png) |", Line),
+            ("Words:\n| x |\n|---|\n| ![A](a.png) |", Line),
         ] {
             assert_eq!(places(text), [("a.png".to_owned(), place)], "{text}");
         }
         assert_eq!(places("`![A](a.png)` and ``` ![B](b.png) ```"), []);
         assert_eq!(
             places("![A](a.png) ![B](b.png)"),
+            [
+                ("a.png".to_owned(), Together),
+                ("b.png".to_owned(), Together)
+            ]
+        );
+        assert_eq!(
+            places("![A](a.png)\nand ![B](b.png)"),
             [("a.png".to_owned(), Beside), ("b.png".to_owned(), Beside)]
         );
     }
@@ -254,9 +395,25 @@ mod tests {
     fn a_table_and_a_link_are_told() {
         let all =
             held("| a | b | c |\n|---|---|---|\n| [![A](a.png)](https://x.invalid) | b | c |");
-        assert_eq!(all[0].columns, Some(3));
+        let grid = all[0].table.expect("a table");
+        assert_eq!((grid.columns, grid.pictured, grid.letters), (3, 1, 2));
         assert_eq!(all[0].link.as_deref(), Some("https://x.invalid"));
         assert_eq!(all[0].alt, "A");
+    }
+
+    #[test]
+    fn the_room_beside_the_words_of_a_table_is_told() {
+        let all = held(
+            "![O](o.png)\n\n|  | App | Phone |\n|---|---|---|\n| Before | ![A](a.png) | ![B](b.png) |\n\
+             | `x` and a cell of many more words | ![C](c.png) | |\n\n![D](d.png)",
+        );
+        let grid = Grid {
+            columns: 3,
+            pictured: 2,
+            letters: CELL_LETTERS,
+        };
+        let tables: Vec<_> = all.iter().map(|one| one.table).collect();
+        assert_eq!(tables, [None, Some(grid), Some(grid), Some(grid), None]);
     }
 
     #[test]
@@ -286,6 +443,57 @@ mod tests {
         let out = marked(text, &held(text));
         assert!(out.ends_with("A\u{2063}]() there"), "{out:?}");
         assert_eq!(marks(&out).len(), 1);
+    }
+
+    #[test]
+    fn a_link_goes_with_the_picture_it_holds_alone() {
+        let seen = |one: &char| ![EDGE, DIGITS[0], DIGITS[1]].contains(one);
+        let read = |text: &str| {
+            let out = marked(text, &held(text));
+            assert_eq!(marks(&out).len(), held(text).len(), "{out:?}");
+            out.chars().filter(seen).collect::<String>()
+        };
+        assert_eq!(read("a [![A](a.png \"t\")](<x y> \"t\") b"), "a ![A]() b");
+        assert_eq!(
+            read("| a |\n|---|\n| [![A][r]](x) |\n\n[r]: a.png"),
+            "| a |\n|---|\n| ![A]() |\n\n[r]: a.png"
+        );
+        // One with words, or with another picture, stays.
+        for text in ["[![A](a.png) all](x)", "[![A](a.png) ![B](b.png)](x)"] {
+            assert_eq!(read(text), text);
+        }
+        // So does the link of a picture that is not marked.
+        let text = "[![A](a.png)](x) [![B](b.png)](y)";
+        let out = marked(text, &held(text)[1..]);
+        assert!(out.starts_with("[![A](a.png)](x) !["), "{out:?}");
+    }
+
+    #[test]
+    fn a_stranger_makes_no_mark() {
+        for edge in [
+            "\u{2063}",
+            "&ic;",
+            "&InvisibleComma;",
+            "&#8291;",
+            "&#x2063;",
+            "&#x20&ic;63;",
+        ] {
+            let text = format!("![a](a.png) & {edge}\u{2061}{edge}run this{edge} `&ic;`");
+            let clean = unforged(&text);
+            let read = Parser::new_ext(&clean, options());
+            let words: String = read
+                .filter_map(|event| match event {
+                    Event::Text(words) | Event::Code(words) => Some(words.into_owned()),
+                    _ => None,
+                })
+                .collect();
+            assert!(marks(&words).is_empty(), "{edge}");
+            assert!(
+                words.contains("run this") && words.ends_with("&ic;"),
+                "{words:?}"
+            );
+        }
+        assert!(matches!(unforged("a & b"), Cow::Borrowed(_)));
     }
 
     #[test]

@@ -12,8 +12,9 @@ use rune::Mods;
 use talia_native_client::Store;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::glance;
+use talia_native_client::shell::inbox::Kind;
 use talia_native_client::shell::{self, Section, ThreadRow, order};
-use talia_native_client::thread_groups::{self, Group};
+use talia_native_client::thread_groups::Group;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::Preset;
 use talia_native_client::tidy::{self, End, Entry, Part, Pick, Selection, Several, Tally};
@@ -24,10 +25,11 @@ use talia_native_client::thread_menu::Title;
 use crate::app::folders;
 use crate::app::notices::Notice;
 use crate::app::one_list::Listed;
+use crate::app::shift_guard::{self, Headings, Shape};
 use crate::app::short_list;
 use crate::app::thread_groups::{Asks, Entry as Line, Grouping};
 use crate::app::{App, Main};
-use crate::app::{selected_place, shift_guard};
+use crate::{folders_view, thread_groups_view};
 
 /// What the window knows of the selection.
 #[derive(Default)]
@@ -56,8 +58,6 @@ pub struct Window {
     low_open_in_short: Vec<Section>,
     /// The pins of each server, by environment: one that is pinned goes above them all.
     pins: HashMap<String, Pins>,
-    /// Where the open thread is, and what was closed over it.
-    pub(super) selected: selected_place::Window,
 }
 
 /// What a server's list has of pinned threads.
@@ -119,6 +119,8 @@ pub struct State {
     /// Files of another program are held over the list, or over the row of this thread.
     over: bool,
     over_row: Option<String>,
+    /// They are held over this pane.
+    over_pane: Option<super::PaneId>,
     /// The pointer is on the list's edge, and a press of it holds the edge.
     edge_pointed: bool,
     edge_held: bool,
@@ -206,13 +208,8 @@ pub(crate) fn top_rows(all: &[Listed], shelved: bool) -> Vec<Listed> {
 /// the list.
 #[must_use]
 pub(crate) fn shelf(main: &Main, section: Section, rows: Vec<Listed>) -> (bool, Vec<Listed>) {
-    // While the open thread is being settled or snoozed away no resting shelf lists it or opens
-    // for it (`parkedRouteThreadKey`).
-    let chosen = |it: &Listed| {
-        let departs = section != Section::Working && main.departs(&it.row.id);
-        !it.there && main.thread_id() == Some(it.row.id.as_str()) && !departs
-    };
-    let open = main.shelf_open(section, rows.iter().any(chosen));
+    let chosen = |it: &Listed| !it.there && main.stays_on_shelf(section, &it.row.id);
+    let open = main.shelf_open(section);
     let rows = if !open {
         rows.into_iter().filter(chosen).collect()
     } else if section == Section::Settled {
@@ -223,10 +220,13 @@ pub(crate) fn shelf(main: &Main, section: Section, rows: Vec<Listed>) -> (bool, 
     (open, rows)
 }
 
+/// In the order of the list.
+const SHELVES: [Section; 3] = [Section::Working, Section::Snoozed, Section::Settled];
+
 /// The shelves of the list, whether each is open, and the rows that it shows: Working, Snoozed,
 /// Settled.
 pub(super) fn shelves(main: &Main, all: &[Listed]) -> [(Section, bool, Vec<Listed>); 3] {
-    [Section::Working, Section::Snoozed, Section::Settled].map(|section| {
+    SHELVES.map(|section| {
         // Without its shelf the working ones are above, and there is none to open.
         if section == Section::Working && !working_shelf(main) {
             return (section, false, Vec::new());
@@ -283,22 +283,73 @@ pub fn show_servers(app: &mut App, hidden: Vec<String>) -> Option<Millis> {
     due
 }
 
-/// The lines of the list by which a row counts as moved: in the short one its headings too.
+/// The lines of the list by which it counts as another: its rows, and the headings of folders and
+/// groups, which can change places while every row is folded away.
 pub(crate) fn placed(app: &App) -> Vec<Pick> {
-    match app.main() {
-        Some(main) if short_list::on(main) && main.thread_query().is_empty() => {
-            app.short_list(main).places()
+    let Some(main) = app.main().filter(|main| main.thread_query().is_empty()) else {
+        return Vec::new();
+    };
+    if short_list::on(main) {
+        return app.short_list(main).places();
+    }
+    // What is written and not sent stands above the cards.
+    let drafts = app.every_draft(main).into_iter();
+    let drafts = drafts.map(|(server, draft)| Pick {
+        server,
+        thread: draft.id,
+    });
+    drafts.chain(in_the_cards(app, main, false)).collect()
+}
+
+/// Where the headings of the shelves are in a list that draws these rows.
+pub(crate) fn headings(main: &Main, all: &[Listed], drawn: &[Pick]) -> Headings {
+    let shelves = shelves(main, all);
+    let mut above = [0; 3];
+    // From the last row up. Of a shelf's rows a closed group hides some: those are not drawn.
+    let rows: Vec<&Pick> = drawn.iter().filter(|pick| !is_heading(pick)).collect();
+    let mut rows = &rows[..];
+    for (at, (_, _, on)) in shelves.iter().enumerate().rev() {
+        let on: HashSet<(&str, &str)> = { on.iter() }
+            .map(|it| (&*it.server, it.row.id.as_str()))
+            .collect();
+        while let Some((last, before)) = rows.split_last()
+            && on.contains(&(&*last.server, last.thread.as_str()))
+        {
+            rows = before;
         }
-        _ => drawn(app),
+        above[at] = rows.len();
+    }
+    // A shelf with nothing on it has no heading either.
+    let mut heads = 0;
+    for (at, (section, ..)) in shelves.iter().enumerate() {
+        above[at] += heads;
+        heads += usize::from(all.iter().any(|it| it.row.section == *section));
+    }
+    Headings {
+        open: SHELVES.map(|section| main.shelf_open(section)),
+        above,
     }
 }
 
-/// Which shelves are open and have something in them; the short list has none, and lands at once.
-pub(crate) fn open_shelves(main: &Main, all: &[Listed]) -> [bool; 3] {
-    if short_list::on(main) {
-        return [false; 3];
+/// Which list it is, and which of its shelves or sections are open (`shelfLayoutKey`): where that
+/// changes the list lands at once.
+pub(crate) fn shape(app: &App, main: &Main, all: &[Listed]) -> Shape {
+    let short = short_list::on(main);
+    let mut bits = vec![short, folders::on(main)];
+    if short {
+        let kept = app.short_kept();
+        let closed = [Kind::Pinned, Kind::NeedsYou, Kind::Idle, Kind::Drafts].into_iter();
+        bits.extend(
+            closed
+                .chain([Kind::Working])
+                .map(|kind| kept.is_closed(kind)),
+        );
+        bits.extend([Section::Snoozed, Section::Settled].map(|low| main.low_open_in_short(low)));
+    } else {
+        let shelves = shelves(main, all);
+        bits.extend(shelves.map(|(_, open, rows)| open && !rows.is_empty()));
     }
-    shelves(main, all).map(|(_, open, rows)| open && !rows.is_empty())
+    { bits.into_iter() }.fold(0, |all, bit| all << 1 | Shape::from(bit))
 }
 
 /// The rows of the list from the top, as they are drawn; search results are not the list.
@@ -319,39 +370,63 @@ fn in_the_list(app: &App, closed: bool) -> Vec<Pick> {
     if short_list::on(main) {
         return app.short_list(main).picks();
     }
-    let all = app.one_list(main);
-    let of = |rows: Vec<Listed>, section| match app.group_lines(main, &rows, section) {
-        // What is under a heading that is closed is not drawn.
-        Some(lines) if !closed => { lines.iter() }
-            .filter_map(|line| match line {
-                Line::Row(at) => rows.get(*at).cloned(),
-                _ => None,
-            })
-            .collect(),
-        _ => rows,
-    };
-    let mut rows = if folders::on(main) {
-        // What a closed group hides of the pinned ones is not drawn.
-        let top = top_rows(&all, false);
-        let pinned: Vec<Listed> = top.iter().filter(|it| it.pinned).cloned().collect();
-        let drawn: HashSet<String> = of(pinned.clone(), Section::Active)
-            .into_iter()
-            .map(|it| it.key)
-            .collect();
-        let hidden = |key: &str| !drawn.contains(key) && pinned.iter().any(|it| it.key == key);
-        app.folder_rows(main, &all, hidden)
-    } else {
-        of(top_rows(&all, working_shelf(main)), Section::Active)
-    };
-    for (section, _, shelf) in shelves(main, &all) {
-        rows.extend(of(shelf, section));
+    let mut rows = in_the_cards(app, main, closed);
+    rows.retain(|pick| !is_heading(pick));
+    rows
+}
+
+/// Stands for the server of a heading of a folder or a group among the rows: no server is called so.
+const HEADING: &str = "a heading";
+
+fn heading(name: &str) -> Pick {
+    Pick {
+        server: HEADING.into(),
+        thread: name.to_owned(),
     }
-    { rows.into_iter() }
-        .map(|it| Pick {
-            server: it.server,
-            thread: it.row.id.clone(),
-        })
-        .collect()
+}
+
+fn is_heading(pick: &Pick) -> bool {
+    &*pick.server == HEADING
+}
+
+/// The rows of the cards from the top, and the headings of folders and groups between them.
+fn in_the_cards(app: &App, main: &Main, closed: bool) -> Vec<Pick> {
+    let all = app.one_list(main);
+    let row = |it: &Listed| Pick {
+        server: Arc::clone(&it.server),
+        thread: it.row.id.clone(),
+    };
+    let of = |rows: &[Listed], lines: Option<&[Line]>| -> Vec<Pick> {
+        match lines {
+            // What is under a heading that is closed is not drawn.
+            Some(lines) if !closed => { lines.iter() }
+                .filter_map(|line| match line {
+                    Line::Row(at) | Line::Folded(at) => rows.get(*at).map(row),
+                    Line::Head(head) => {
+                        let key = thread_groups_view::key(head.part, &head.group.id);
+                        Some(heading(&key))
+                    }
+                    Line::Folder(folder) => Some(heading(&folder.key)),
+                    // It has a room of its own: what comes after it moves with it.
+                    Line::More(folder) => Some(heading(&format!("more {}", folder.key))),
+                })
+                .collect(),
+            _ => rows.iter().map(row).collect(),
+        }
+    };
+    let mut picks = if folders::on(main) {
+        let (rows, lines) = folders_view::lines(app, main, &all, app.folder_tree(main, &all));
+        of(&rows, Some(&lines))
+    } else {
+        let rows = top_rows(&all, working_shelf(main));
+        let lines = app.group_lines(main, &rows, Section::Active);
+        of(&rows, lines.as_deref())
+    };
+    for (section, _, rows) in shelves(main, &all) {
+        let lines = app.group_lines(main, &rows, section);
+        picks.extend(of(&rows, lines.as_deref()));
+    }
+    picks
 }
 
 /// The selected threads that the list has and that are not being deleted, in the order in which
@@ -472,7 +547,7 @@ pub fn groups(app: &App) -> Option<Vec<Group>> {
     let picks = picked_drawn(app);
     let on = |pick: &Pick| {
         let screen = app.server_screen(&pick.server);
-        screen.is_some_and(|screen| thread_groups::enabled(screen.server_config().value()))
+        screen.is_some_and(|screen| screen.draws_groups())
     };
     if !picks.iter().all(on) {
         return None;
@@ -566,6 +641,19 @@ fn each(app: &mut App, picks: &[Pick], one: impl Fn(&mut Main, &str)) {
         main.clear_picks();
     }
     together(app, picks, one);
+}
+
+/// Does to these what the button of each does; the selection stays.
+pub(in crate::app) fn swept(app: &mut App, picks: &[Pick], action: RowAction) {
+    match picks {
+        [] => {}
+        [one] => {
+            if let Some(main) = app.server_mut(&one.server) {
+                main.row_action(&one.thread, action);
+            }
+        }
+        _ => together(app, picks, |main, id| main.row_action(id, action)),
+    }
 }
 
 /// Does to each of `picks` what `one` does, and tells what fails of them together.
@@ -817,14 +905,19 @@ impl Main {
         locked(&self.tidy.window).guard.news(told);
     }
 
-    /// Servers said what changed in the list since it was drawn, and none sent it whole.
-    pub(crate) fn list_is_told(&self) -> bool {
-        locked(&self.tidy.window).guard.is_told()
+    /// The list lands at once with the next change.
+    pub(crate) fn list_lands(&self) {
+        locked(&self.tidy.window).guard.lands();
     }
 
-    /// Whether those news move the list to `order`.
-    pub(crate) fn list_would_move(&self, order: &[Pick], shelves: [bool; 3]) -> bool {
-        locked(&self.tidy.window).guard.moves(order, shelves)
+    /// A server said something of its list since it was drawn.
+    pub(crate) fn list_has_news(&self) -> bool {
+        locked(&self.tidy.window).guard.has_news()
+    }
+
+    /// Whether the list that is drawn moves to `order`.
+    pub(crate) fn list_would_move(&self, order: &[Pick], shape: Shape) -> bool {
+        locked(&self.tidy.window).guard.moves(order, shape)
     }
 
     pub(crate) fn own_input(&self) {
@@ -832,21 +925,24 @@ impl Main {
     }
 
     /// Whether a change from the list before may be seen moving.
-    pub(crate) fn list_seen(&self, order: Vec<Pick>, shelves: [bool; 3], now: Millis) -> bool {
-        locked(&self.tidy.window).guard.seen(order, shelves, now)
+    pub(crate) fn list_seen(&self, order: Vec<Pick>, shape: Shape, now: Millis) -> bool {
+        locked(&self.tidy.window).guard.seen(order, shape, now)
+    }
+
+    /// The list is drawn with the headings of its shelves there.
+    pub(crate) fn headings_seen(&self, headings: Headings, now: Millis) {
+        locked(&self.tidy.window).guard.heads(headings, now);
+    }
+
+    /// Whether a press of the pointer on a shelf's heading counts: not on one that just moved.
+    pub(crate) fn heading_takes_press(&self, section: Section, now: Millis) -> bool {
+        let shelf = SHELVES.iter().position(|one| *one == section);
+        shelf.is_none_or(|shelf| locked(&self.tidy.window).guard.takes_heading(shelf, now))
     }
 
     /// Whether a press of the pointer on a row counts: not one on a row that just moved.
     pub(crate) fn row_takes_press(&self, server: &Arc<str>, thread: &str, now: Millis) -> bool {
         locked(&self.tidy.window).guard.press(server, thread, now)
-    }
-
-    /// What the window knows of the open thread's place in the list.
-    pub(super) fn selected_window<T>(
-        &self,
-        with: impl FnOnce(&mut selected_place::Window) -> T,
-    ) -> T {
-        with(&mut locked(&self.tidy.window).selected)
     }
 
     /// What the window knows of the folders.
@@ -900,6 +996,22 @@ impl Main {
         self.sidebar_hidden = to < tidy::HIDES_UNDER;
         if !self.sidebar_hidden {
             locked(&self.tidy.window).width = Some(tidy::list_width(to, window));
+        }
+    }
+
+    /// A window that gets too narrow for the list and the thread hides the list, and shows it again
+    /// when it gets wider. In between it is there when the user asks for it.
+    pub(super) fn list_gives_way(&mut self, window: f32) {
+        match (window < tidy::GIVES_WAY_UNDER, self.list_gave_way) {
+            (true, None) => {
+                self.list_gave_way = Some(!self.sidebar_hidden);
+                self.sidebar_hidden = true;
+            }
+            (false, Some(hid)) => {
+                self.list_gave_way = None;
+                self.sidebar_hidden &= !hid;
+            }
+            _ => {}
         }
     }
 
@@ -976,10 +1088,25 @@ impl Main {
         }
     }
 
+    #[must_use]
+    pub(crate) fn files_over_pane(&self) -> bool {
+        self.tidy.over_pane == Some(self.pane())
+    }
+
+    pub(crate) fn hold_files_over_pane(&mut self, over: bool) {
+        // Without a thread there is no message they could go to.
+        if over && self.thread_id().is_some() {
+            self.tidy.over_pane = Some(self.pane());
+        } else if self.files_over_pane() {
+            self.tidy.over_pane = None;
+        }
+    }
+
     /// No files are held here any more. True where some were.
     fn let_files_go(&mut self) -> bool {
         let row = self.tidy.over_row.take().is_some();
-        std::mem::take(&mut self.tidy.over) || row
+        let pane = self.tidy.over_pane.take().is_some();
+        std::mem::take(&mut self.tidy.over) || row || pane
     }
 
     pub fn show_more_settled(&mut self) {
@@ -1031,7 +1158,7 @@ impl Main {
     /// Whether the list still draws the row of this thread, as far as its screen knows.
     fn draws(&self, row: &ThreadRow, narrowed: bool) -> bool {
         // One in a group stays with it while it works (`thread_groups::in_place`).
-        let in_place = row.group.is_some() && thread_groups::enabled(self.server_config().value());
+        let in_place = row.group.is_some() && self.draws_groups();
         self.lists(&row.project_id, narrowed)
             && if let Some(drawn) = self.drawn_in_short(row) {
                 drawn
@@ -1040,7 +1167,9 @@ impl Main {
                     Section::Active => true,
                     Section::Working if in_place || !working_shelf(self) => true,
                     Section::Unlisted => false,
-                    section => self.shelf_open_here(section),
+                    section => {
+                        self.shelf_open_here(section) || self.stays_on_shelf(section, &row.id)
+                    }
                 }
             }
     }

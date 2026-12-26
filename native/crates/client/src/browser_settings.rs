@@ -20,6 +20,8 @@ pub const MOUSE_PRESSES: &str = "browserRecordingShowMousePresses";
 pub const ENGINE: &str = "browserSearchEngine";
 pub const CUSTOM_URL: &str = "browserCustomSearchUrl";
 pub const AUTO_SHOW: &str = "browserAutoShowFloatingPreview";
+/// talia's own: new tabs run in this computer's web engine.
+pub const ON_THIS_COMPUTER: &str = "browserOnThisComputer";
 
 /// Set when this app's own recordings draw the pressed keys and buttons: until then their rows
 /// would change nothing, and are not shown.
@@ -33,6 +35,7 @@ pub fn offered(id: &str) -> bool {
     match id {
         "browser-recording-key-presses" | "browser-recording-mouse-presses" => PRESSES_RECORDED,
         "browser-auto-show-floating-preview" => PREVIEW_FLOATS,
+        "browser-on-this-computer" => cfg!(any(target_os = "linux", target_os = "macos")),
         _ => true,
     }
 }
@@ -86,6 +89,12 @@ pub fn recording(device: &Device) -> Recording {
 #[must_use]
 pub fn floats_by_itself(device: &Device) -> bool {
     device.value(AUTO_SHOW) != false
+}
+
+/// Whether new tabs run in this computer's web engine, where it has one.
+#[must_use]
+pub fn on_this_computer(device: &Device) -> bool {
+    device.value(ON_THIS_COMPUTER) == true
 }
 
 /// Gives a new tab (`preview.open`) what is chosen for new tabs.

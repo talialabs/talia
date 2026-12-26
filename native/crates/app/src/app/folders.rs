@@ -21,7 +21,6 @@ use talia_native_client::wire::Project;
 
 use super::notices::Notice;
 use super::one_list::Listed;
-use super::selected_place::Fold;
 use super::{App, Main};
 use crate::composer;
 
@@ -214,18 +213,8 @@ fn tree(screens: &Screens, main: &Main, shown: &str, all: &[Listed]) -> Tree {
         thread.server == shown && main.thread_id() == Some(thread.row.id.as_str())
     });
     let narrowed = !scoped.is_empty();
-    let chosen = selected.and_then(|at| threads.get(at));
-    let holds = |group: &Group| {
-        let mut members = group.members.iter();
-        chosen.is_some_and(|it| {
-            members.any(|one| one.server == it.server && one.project.id == it.row.project_id)
-        })
-    };
-    // The one with the open thread is open, unless it was closed over it.
-    let opened =
-        |group: &Group| holds(group) && !main.is_shut(&Fold::Folder(group.key().to_owned()));
     let look = |group: &Group| Look {
-        open: kept.is_open(group) || opened(group),
+        open: kept.is_open(group),
         all: show_all.contains(group.key()),
         keep_empty: narrowed || (group.pinned() && !group.archived()),
     };
@@ -347,10 +336,6 @@ impl App {
         if folder.open == open {
             return false;
         }
-        if let Some(main) = self.main() {
-            let fold = Fold::Folder(folder.key.clone());
-            main.keep_shut(fold, !open);
-        }
         self.keep_folders(|kept, groups| {
             let group = groups.iter().find(|group| group.key() == folder.key);
             if let Some(group) = group.filter(|group| kept.is_open(group) != open) {
@@ -362,6 +347,9 @@ impl App {
 
     /// The dragged folder was let go on another: it goes to its place.
     pub(crate) fn drop_folder(&mut self, dragged: &str, target: &str) {
+        if let Some(main) = self.main() {
+            main.list_lands();
+        }
         self.keep_folders(|kept, groups| {
             kept.reorder(groups, dragged, target);
         });
@@ -432,11 +420,7 @@ impl App {
     }
 
     pub(crate) fn pin_folder(&mut self, folder: &Folder, pinned: bool) {
-        for (server, project) in &folder.members {
-            if let Some(main) = self.server_mut(server) {
-                main.pin_project(project, pinned);
-            }
-        }
+        self.pin_projects(&folder.members, pinned);
     }
 
     pub(crate) fn open_folder_menu(&mut self, key: &str, at: PointerPress) {

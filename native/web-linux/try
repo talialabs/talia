@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Runs the web engine's program on the app's display and does with a page what a person does:
+#
+#   try <program>
+#
+# Needs what the program needs (libwebkit2gtk-4.1-0), python3 and cargo. No screen.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+program=$(realpath "$1")
+work=$(mktemp -d)
+# A desktop has one; an engine up to 2.50 finds its display there.
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$work}
+export PYTHONUNBUFFERED=1 TALIA_WEB_ENGINE=$program
+# Serves an app as `media_relay.rs` does.
+cat >"$work/serve.py" <<'END'
+import http.server, sys
+class Files(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *all): super().__init__(*all, directory=sys.argv[1])
+    def end_headers(self):
+        if self.path == "/app.html":
+            self.send_header("Content-Security-Policy", "sandbox allow-scripts allow-forms")
+        super().end_headers()
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Files)
+print(f"at port {server.server_port} now")
+server.serve_forever()
+END
+python3 "$work/serve.py" "$here" >"$work/server" 2>&1 & server=$!
+trap 'kill $server 2>/dev/null; rm -rf "$work"' EXIT
+cd "$here/.."
+cargo build --locked -q -p talia-native-display --example web
+port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$work/server")
+cargo run --locked -q -p talia-native-display --example web -- \
+  crates/app/src/web_engine/leaves.js "http://127.0.0.1:$port/try.html" <"$here/steps" >"$work/heard" 2>"$work/errors" || true
+cat "$work/heard"
+for wanted in 'link https://example.com/pressed' 'copied aZ!ж and pasted, two, scrolled 50, 700,500,2' 'cursor text' 'cursor pointer'; do
+  grep -qxF "$wanted" "$work/heard" || { cat "$work/errors"; echo "try: not heard: $wanted" >&2; exit 1; }
+done
+! grep unasked "$work/heard" || { echo "try: the page opened a window by itself" >&2; exit 1; }
+# And an MCP app, with what its script says.
+sed 's/__SECRET__/secret /; s/"__COPIES__"/"1"/' crates/app/src/web_engine/app.js >"$work/app.js"
+cargo run --locked -q -p talia-native-display --example web -- \
+  "$work/app.js" "http://127.0.0.1:$port/app.html" app <"$here/app-steps" >"$work/heard" 2>"$work/errors" || true
+cut -c1-200 "$work/heard"
+app() { printf 'said secret app %s' "$1"; }
+for wanted in 'said secret born null' "$(app '{"hello":"from \n the app"}')" "$(app '{"heard":"ж  \"quoted\"","same":true,"long":300000}')" \
+  'said secret pressed null' 'said secret copy {"text":"words","id":1}' "$(app '{"copied":1}')" "$(app '{"window":0}')" \
+  'said secret chain 30' 'said secret escape null' 'said from a frame' 'left ' "$(app '{"storage":0}')" "$(app '{"t":"pressed"}')"; do
+  grep -qxF -- "$wanted" "$work/heard" || { cat "$work/errors"; echo "try: not heard of the app: $wanted" >&2; exit 1; }
+done
+[ "$(grep -cx 'said ' "$work/heard")" = 2 ] || { echo "try: what is no word is not counted" >&2; exit 1; }
+[ "$(awk 'length > 200000' "$work/heard" | wc -l)" = 1 ] || { echo "try: a long message did not arrive whole" >&2; exit 1; }
+[ "$(grep -c 'secret born' "$work/heard")" = 2 ] || { echo "try: it is not said that the app left" >&2; exit 1; }
+! grep '^link\|frame":1' "$work/heard" || { echo "try: the app opened something, or a frame spoke for it" >&2; exit 1; }
+echo PASS

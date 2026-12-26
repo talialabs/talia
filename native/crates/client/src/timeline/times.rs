@@ -48,6 +48,9 @@ pub struct Stamp {
     pub(super) end: Option<Millis>,
     /// The superseded attempt it was made in.
     pub attempt: Option<Arc<Superseded>>,
+    /// The attempt it was made in, of its turn's. None where the nodes it hangs on are not known, as
+    /// of a call that came with a page of older rows.
+    pub made_in: Option<i64>,
     /// An error of a provider that is trying again.
     pub retrying: bool,
     /// How many tests a command says failed.
@@ -77,6 +80,7 @@ impl Stamp {
             updated,
             end,
             attempt: None,
+            made_in: None,
             retrying: item.kind == "error"
                 && item.status == "running"
                 && item.retry["attempt"].is_u64(),
@@ -112,6 +116,7 @@ pub(super) fn stamp(stamps: &Stamps, item: &Item) -> Stamp {
             updated: item.completed.or(item.started),
             end: item.completed.or(item.started),
             attempt: None,
+            made_in: None,
             retrying: false,
             failed_tests: None,
             report: None,
@@ -155,7 +160,8 @@ impl<'a> Turns<'a> {
                 Kind::User { .. } | Kind::Wake(_) if began => {
                     turn.asked = turn.asked.or(at.created);
                 }
-                Kind::User { .. } => {}
+                // What the server says of itself is no work.
+                Kind::User { .. } | Kind::Notice { .. } => {}
                 // A card a subagent leaves behind the reply adds no time.
                 Kind::Agent(_) if turn.replied.is_some() => {}
                 kind => {
@@ -188,7 +194,8 @@ impl<'a> Turns<'a> {
         for item in segment.iter().rev() {
             replied |= matches!(item.kind, Kind::Assistant { .. });
             // Read backwards: a subagent is late when no reply follows it here.
-            if !(matches!(item.kind, Kind::Agent(_)) && !replied) {
+            let late = matches!(item.kind, Kind::Agent(_)) && !replied;
+            if !late && !matches!(item.kind, Kind::Notice { .. }) {
                 end = end.max(stamp(self.stamps, item).end);
             }
         }

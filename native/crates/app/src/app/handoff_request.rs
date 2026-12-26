@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
-use talia_native_client::handoff::{Project, Target};
+use talia_native_client::handoff::{Known, Project, Target};
 use talia_native_client::handoff_request::{self as handoff, Asked};
 use talia_native_client::thread::Kind;
 use talia_native_client::{Call, NOT_REACHED, Refusal, commits};
@@ -42,22 +42,8 @@ pub struct Around {
     pub held: Option<Held>,
     /// The machines that can get the thread's project.
     pub clonable: Vec<(String, String)>,
-    /// The projects this app knows of on each machine it has open.
-    pub there: Vec<(String, Vec<Project>)>,
-}
-
-/// The projects this app knows of on each machine it has open.
-fn there(app: &App) -> Vec<(String, Vec<Project>)> {
-    let known = app.machines.known.iter().filter_map(|one| {
-        let screen = app.machines.parked(&one.environment_id)?;
-        let projects = screen.view.shell.projects.iter().map(|one| Project {
-            id: one.id.clone(),
-            title: one.title.clone(),
-            workspace_root: one.workspace_root.clone(),
-        });
-        Some((one.environment_id.clone(), projects.collect()))
-    });
-    known.collect()
+    /// The projects of the machines this app has open.
+    pub known: Known,
 }
 
 #[must_use]
@@ -68,7 +54,7 @@ pub fn around(app: &App, main: &Main, item: &str, asked: &Asked) -> Around {
         clonable: project
             .map(|project| second_machine::targets(app, main, &project))
             .unwrap_or_default(),
-        there: there(app),
+        known: app.known_for_moves(main, &asked.thread),
     }
 }
 
@@ -126,19 +112,10 @@ impl Form {
         let suggested =
             suggested.filter(|_| asked.machine.as_ref() == Some(&chosen.environment_id));
         let project = match chosen.needs_project {
-            true => Some(self.project()?.id.as_str()),
+            true => Some(self.linked_project()?.id.as_str()),
             false => suggested,
         };
         Some((&asked.thread, &chosen.environment_id, project))
-    }
-
-    /// The projects to choose from on the machine the card is on.
-    #[must_use]
-    pub fn choices(&self) -> &[Project] {
-        match &self.link.chosen {
-            Some(chosen) => &chosen.projects,
-            None => self.target().map_or(&[], Target::choices),
-        }
     }
 
     /// The project the agent suggests, while the card is on the machine it suggests.
@@ -186,23 +163,12 @@ impl Form {
     /// The projects of the machine the card is on: what the server offers, then what this app
     /// knows of there.
     #[must_use]
-    pub fn projects<'a>(&'a self, around: &'a Around) -> Vec<&'a Project> {
+    pub fn projects<'a>(&'a self, known: &'a Known) -> Vec<&'a Project> {
         if let Some(chosen) = &self.link.chosen {
             return chosen.projects.iter().collect();
         }
-        let Some(target) = self.target() else {
-            return Vec::new();
-        };
-        let mut found: Vec<&Project> = target.choices().iter().collect();
-        if !self.needs_project() {
-            let known = { around.there.iter() }.find(|(on, _)| *on == target.environment_id);
-            for one in known.map(|(_, projects)| projects).into_iter().flatten() {
-                if !found.iter().any(|other| other.id == one.id) {
-                    found.push(one);
-                }
-            }
-        }
-        found
+        let target = self.target();
+        target.map_or_else(Vec::new, |target| target.projects(known))
     }
 
     /// The agent named the project, on this machine.
@@ -211,21 +177,28 @@ impl Form {
         self.suggested().is_some()
     }
 
-    /// The project chosen for the machine the card is on.
+    /// The project chosen for the machine the card is on, where one has to be.
     #[must_use]
-    pub fn project(&self) -> Option<&Project> {
-        let matching = self.link.chosen.as_ref();
-        let matching = matching.and_then(|chosen| chosen.matching.as_deref());
-        let wanted = self.project.as_deref().or(matching)?;
-        self.choices().iter().find(|one| one.id == wanted)
+    pub fn project<'a>(&'a self, known: &'a Known) -> Option<&'a Project> {
+        if self.link.chosen.is_some() {
+            return self.linked_project();
+        }
+        self.target()?.project(known, self.project.as_deref())
+    }
+
+    /// The same on a machine that is linked first.
+    fn linked_project(&self) -> Option<&Project> {
+        let chosen = self.link.chosen.as_ref()?;
+        let wanted = self.project.as_deref().or(chosen.matching.as_deref())?;
+        chosen.projects.iter().find(|one| one.id == wanted)
     }
 
     /// The machine and project "Move" would send.
     #[must_use]
-    pub fn destination(&self) -> Option<(&str, Option<&str>)> {
+    pub fn destination<'a>(&'a self, known: &'a Known) -> Option<(&'a str, Option<&'a str>)> {
         let target = self.target()?;
         let project = match self.needs_project() {
-            true => Some(self.project()?.id.as_str()),
+            true => Some(self.project(known)?.id.as_str()),
             false => self.named(),
         };
         Some((target.environment_id.as_str(), project))
@@ -507,14 +480,14 @@ impl Main {
     }
 
     /// "Move". The thread's conversation and code go to the machine.
-    pub fn move_thread(&mut self, item: &str) {
+    pub fn move_thread(&mut self, item: &str, known: &Known) {
         let Some(form) = self.handoff_cards.form(item) else {
             return;
         };
         if self.card_busy(item) || !self.handoff_cards.allowed() {
             return;
         }
-        let (Some(asked), Some((machine, project))) = (&form.asked, form.destination()) else {
+        let (Some(asked), Some((machine, project))) = (&form.asked, form.destination(known)) else {
             return;
         };
         let thread = asked.thread.clone();

@@ -217,6 +217,9 @@ does not start, the one before runs again and you read why. That can take half a
 `restart` and `uninstall` refuse meanwhile. Only somebody who may maintain the server can press.
 `talia update` in a terminal does the same at any time.
 
+talia's own app does not wait for the hour: when it is of a newer release than the server, its press names that
+release, and the server downloads and checks it then.
+
 When a press fails, nothing has to be repaired: talia runs, and the update can be pressed for again. If the
 machine loses power in the moment in which it installs, `talia service status` says what runs, and
 `talia service update ~/.local/share/talia-apps/<version>` goes back to the version before.
@@ -364,15 +367,16 @@ A release on GitHub holds talia for those who do not build it. A Linux file is u
 `scripts/install .` in the unpacked folder puts that version into `~/.local/share/talia-app`, as
 [Updating](#updating) describes; it needs `python3`.
 
-**One line for a new computer** (Linux on x64 or arm64, a Mac with Apple silicon). It does not work
-yet: nothing of talia is published.
+**One line for a new computer** (Linux on x64 or arm64, a Mac with Apple silicon):
 
     curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/talialabs/talia/main/scripts/get | sh
 
 It runs [`scripts/get`](../scripts/get), which you can read first: save it in place of `| sh` (`-o get`),
 look, then `sh get`. It fetches the newest release over https, checks it against the release's
 `SHA256SUMS`, unpacks it into a folder of its own, runs that package's `scripts/install`, removes the
-folder and says how to start talia. It needs `curl`, `tar`, `python3` (3.9 or newer) and `sha256sum` or
+folder and says how to start talia. It also makes the command `talia` in `~/.local/bin`, as `talia install`
+does: a file of yours at that place stays, and when the folder is not on your `PATH` it prints the line that
+adds it. After that `talia serve`, `talia service install` and `talia connect` work as they are written. It needs `curl`, `tar`, `python3` (3.9 or newer) and `sha256sum` or
 `shasum`; talia itself needs `git` and a signed-in agent. It uses no `sudo`, changes nothing outside your
 home and no file of your shell. `| sh -s -- --channel nightly` takes the newest nightly,
 `| sh -s -- --version 0.1.0` one release. Where talia is installed already it changes nothing: there
@@ -600,7 +604,8 @@ holds the Node installs of the development tools.)
   saved nowhere else, or a checkout that you locked: a command that begins with an empty folder
   would delete it. What is gone then comes back as plain checkouts.
 - **What the server says of itself** has one thing more: it was installed as `talia`
-  (`capabilities.serverInstallation`), so talia's own apps do not offer `npx t3@…` as its update.
+  (`capabilities.serverInstallation`), so talia's own apps do not offer `npx t3@…` as its update,
+  with its release and whether it can update itself.
   Apps of T3 Code do not know that kind and read it as nothing said. One that is newer than the
   version talia names still offers that command, which would install T3 Code beside talia: do not
   run it, and update talia as [Updating](#updating) says. The web app that talia serves has the
@@ -674,7 +679,9 @@ holds the Node installs of the development tools.)
   phones make them, need `ffmpeg` there too. Reading aloud there has not been tried with a real
   model yet.
 - **Webhooks** of scheduled tasks and workflows have the address you opened talia on, so a
-  sender elsewhere has to be able to reach it.
+  sender elsewhere has to be able to reach it. With Talia Connect a scheduled task shows a lasting
+  address at the account service instead, which any sender can reach. It can keep requests for up
+  to a day while the machine is off (Settings, with Talia Connect).
 - **Devices:** the panel lists, starts and shows phones and simulators, and agents have tools to
   open one and take screenshots.
 - **Agents** can open, review and merge GitHub pull requests, watch one (the thread is woken by

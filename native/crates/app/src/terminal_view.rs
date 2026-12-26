@@ -7,8 +7,9 @@ use rune::{
     Color, Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, PointerPress, TextEdit, Tx,
     WakeKey, WheelEvent, col, el, icon, row, text,
 };
-use rune_kit::{Button, ButtonVariant, Dialog, Menu, MenuItem, TextInput};
+use rune_kit::{Dialog, Menu, MenuItem, TextInput};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::terminal::Pressed;
 use crate::app::terminal::scroll;
@@ -719,8 +720,8 @@ fn scrollbar(look: &Look, terminal: &str, screen: &Screen, (wide, high): (f32, f
 
 /// Shows a terminal and gives it the keyboard, or hides it. False where there is no panel to see.
 pub(crate) fn toggle(app: &mut App, tx: &mut Tx) -> bool {
-    // The settings page is in front of the panes.
-    let shown = app.main_mut().filter(|main| main.settings_page().is_none());
+    // The settings, or the usage, are in front of the panes.
+    let shown = app.main_mut().filter(|main| !main.panes_covered());
     let Some(main) = shown else {
         return false;
     };
@@ -734,17 +735,18 @@ fn button(
     look: &Look,
     key: &str,
     words: &'static str,
-    variant: ButtonVariant,
+    variant: Variant,
     press: fn(&mut Main),
 ) -> El {
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
             }
         })
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -752,9 +754,15 @@ fn button(
 pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
     let mut layers = Vec::new();
     menu(app.look(dark), main, &mut layers);
+    // A tab of any server is closed from any pane.
+    let asked = app.screen_with(main, |main| main.closing_question().is_some());
+    let Some((server, main)) = asked else {
+        return layers;
+    };
     let Some((title, description)) = main.closing_question() else {
         return layers;
     };
+    let mut question = Vec::new();
     let look = app.look(dark);
     let footer = row()
         .w_full()
@@ -764,19 +772,20 @@ pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
             look,
             "close-cancel",
             "Cancel",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             |main| main.terminal.closing.clear(),
         ))
         .child(
             Button::new("Confirm")
-                .variant(ButtonVariant::Danger)
+                .variant(Variant::DestructiveOutline)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(|app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.confirm_close_terminal();
                         composer::focus(main, tx);
                     }
                 })
-                .build(&look.kit)
                 .key("close-confirm"),
         );
     Dialog::new("terminal-close", title)
@@ -789,6 +798,12 @@ pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
             }
         })
         .footer(footer)
-        .build(&look.kit, &mut layers);
+        .build(&look.kit, &mut question);
+    if *server == *app.fronted() {
+        layers.append(&mut question);
+    } else {
+        let question = question.into_iter();
+        layers.extend(question.map(|drawn| crate::pane_view::own_machine(&server, drawn)));
+    }
     layers
 }

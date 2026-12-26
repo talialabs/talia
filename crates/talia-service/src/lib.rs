@@ -9,6 +9,7 @@
 //! it has shown them.
 
 mod ahead;
+mod called;
 mod command;
 mod feature;
 mod fetch;
@@ -39,6 +40,7 @@ use std::time::Duration;
 use talia_prims::{Clock, DateTimeUtc};
 
 pub use crate::ahead::SPEAKS;
+pub use crate::called::Called;
 pub use crate::command::misplaced;
 pub use crate::feature::SelfUpdateFeature;
 pub use crate::fetch::Fetch;
@@ -51,7 +53,7 @@ use crate::systemd::Systemd;
 pub use crate::systemd::is_inside;
 use crate::unit::EVERYWHERE;
 pub use crate::unit::{ENVIRONMENT_FILE, LABEL, UNIT, output_file};
-pub use crate::up::Up;
+pub use crate::up::{Connect, Up};
 pub use crate::update::PATIENCE as NEW_VERSION_PATIENCE;
 
 /// Where `scripts/install` puts the version in use, below the home. It is a
@@ -191,6 +193,8 @@ pub struct Around {
     pub proxy_by_option: bool,
     /// What the package of a program says it is.
     pub version_of: fn(&Path) -> String,
+    /// How Talia Connect is for a data folder; None in a talia without it.
+    pub connect: fn(&Path) -> Option<Connect>,
     /// The address other devices reach a server at, by its host, its port and
     /// whether it serves the private network (`--lan`).
     pub address: fn(&str, u16, bool) -> String,
@@ -227,9 +231,12 @@ impl Around {
         self.home.join(APP).join("talia")
     }
 
-    /// A command of the installed talia, as somebody would type it.
+    /// A command of the installed talia, or of this one where none is, as
+    /// somebody would type it. `words` has the data folder where that is needed.
     fn command(&self, words: &str) -> String {
-        format!("{} {words}", shown(&self.home, &self.program()))
+        let path = command::search_path(self);
+        let program = called::installed_or(&self.home, &path, self.program_file.as_deref());
+        format!("{program} {words}")
     }
 
     /// The options as somebody would type them, for `serve` or for `service
@@ -273,10 +280,7 @@ impl Around {
 
     /// The option that names the data folder, unless it is the usual one.
     fn folder_words(&self, options: &Install) -> String {
-        if options.base_dir == self.home.join(".talia") {
-            return String::new();
-        }
-        format!(" --base-dir {}", shown(&self.home, &options.base_dir))
+        folder_option(&self.home, &options.base_dir)
     }
 }
 
@@ -352,6 +356,14 @@ struct Service<'a> {
     inside: bool,
     /// The program of a job that launchd has from a file elsewhere.
     elsewhere: Option<PathBuf>,
+}
+
+/// ` --base-dir …` for `base_dir`, or nothing when it is the usual one.
+fn folder_option(home: &Path, base_dir: &Path) -> String {
+    match base_dir == home.join(".talia") {
+        true => String::new(),
+        false => format!(" --base-dir {}", shown(home, base_dir)),
+    }
 }
 
 /// `path` as somebody would type it.
@@ -552,7 +564,10 @@ impl Service<'_> {
                 "{} has no web app: there is no index.html in it. Name another folder with \
                  --static-dir, or `{}` without it for the usual one.",
                 folder.display(),
-                self.command("service install")
+                self.command(&format!(
+                    "service install{}",
+                    self.around.folder_words(options)
+                ))
             )));
         }
         Ok(())

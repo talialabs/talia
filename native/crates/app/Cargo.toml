@@ -45,11 +45,24 @@ talia-native-contract = { path = "../contract", optional = true }
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+wry.workspace = true
+
 [target.'cfg(target_os = "linux")'.dependencies]
+talia-native-display.workspace = true
 rune-host.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
+# The stand-in for the services of Talia Connect (tests/it/connect.rs).
+futures-util.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+ring.workspace = true
+sha2.workspace = true
+tokio-tungstenite.workspace = true
+url.workspace = true
 rcgen.workspace = true
 rqrr.workspace = true
 # A scripted speech service behind a real server (tests/it/real_rows_e.rs).

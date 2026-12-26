@@ -1,71 +1,172 @@
-//! The card of an approval that waits, and the line of one that was answered (the web app's
-//! `TimelinePendingApprovalRow.tsx` and `ComposerPendingApprovalActions.tsx`).
+//! An approval that waits, in the pill over the message field or on a card, and the line of one that
+//! was answered (refurnish's `TimelinePendingApprovalRow.tsx` and
+//! `ComposerPendingApprovalActions.tsx`).
 
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::Arc;
 
-use rune::tok::TextStyle;
 use rune::{
     Color, El, Icon, Key, KeyEvent, Mods, ScrollSpec, Span, TextSelection, Tx, col, el, icon, row,
     text,
 };
-use rune_kit::{Button, ButtonVariant, ControlSize, ScrollBar, ScrollBarStyle};
+use rune_kit::{Menu, MenuItem, Placement, ScrollBar, ScrollBarStyle};
 use talia_native_client::approval_text::{self, Kept, Part, Text};
 use talia_native_client::output::Fetch;
 use talia_native_client::requests::{Approval, Choose, Decision, File, Reply, verdict};
+use talia_native_client::thread::Kind;
+use talia_native_client::timeline::Row;
+use talia_native_parts::button::{Button, IconButton, Size, Variant};
 
-use crate::app::App;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
-use crate::rows::Shown;
-use crate::{icons, keys, pane_view};
+use crate::app::{App, Aside, Main};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE, WORK};
+use crate::rows::{self, Shown};
+use crate::{ask, icons, keys, pane_view, pill_view};
 
-const LOST: &str = "Provider process is gone. Interrupt or restart the run to respond.";
-const LOST_CHILD: &str =
+const WHY: &str = "Why am I being asked this?";
+pub(crate) const LOST: &str = "Provider process is gone. Interrupt or restart the run to respond.";
+pub(crate) const LOST_CHILD: &str =
     "Provider process is gone. Interrupt or restart the child thread to respond.";
 /// The characters of a title, a label or a line that stands for more.
 const LINE: usize = 300;
 
+/// What an approval is drawn with.
+struct Drawn<'a> {
+    look: &'a Look,
+    main: &'a Main,
+    aside: &'a Aside,
+    /// In the pill over the message field, else on a card of the conversation.
+    in_pill: bool,
+}
+
+/// The card in a conversation that has no pill: of a side chat, and of a subagent that takes no
+/// messages.
 pub fn card(approval: &Approval, shown: &Shown) -> El {
-    let look = shown.look;
-    let child = shown.aside.child.as_ref();
-    let (heading, label) = match child {
-        Some(child) => {
-            let title = approval_text::line(&child.title, LINE);
-            (
-                format!("Approval needed from {title}"),
-                format!("Approval from {title}"),
-            )
-        }
-        None => (approval.title().to_owned(), approval.title().to_owned()),
+    let drawn = Drawn {
+        look: shown.look,
+        main: shown.links,
+        aside: shown.aside,
+        in_pill: false,
     };
-    let open = child.map(|child| {
-        let thread = child.thread.clone();
-        Button::new("Open subagent")
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.open_subagent(&thread);
-                }
-            })
-            .build(&look.kit)
-            .key("open-child")
-    });
+    let look = drawn.look;
     let title = row()
         .gap(8.0)
         .items_center()
         .child(icon(&icons::GUARDED, 16.0).color(look.waiting))
-        .child(text(heading).font(TITLE).color(look.text).truncate())
-        .children((!approval.app.is_empty()).then(|| {
-            text(approval_text::line(&approval.app, LINE))
-                .font(SMALL)
-                .color(look.muted)
-                .truncate()
-        }))
-        .children(open.map(|open| row().grow(1.0).justify_end().child(open)));
+        .child(
+            text(heading(approval, &drawn))
+                .font(TITLE)
+                .color(look.text)
+                .truncate(),
+        )
+        .children(about(approval, look));
+    let body = asked(approval, &drawn, Some(title));
+    col().py(6.0).child(
+        body.padding(12.0)
+            .gap(10.0)
+            .radius(14.0)
+            .fill(look.card)
+            .border(1.0, look.line),
+    )
+}
+
+/// The approval in the pill, whose line under it says what it is.
+pub(crate) fn in_pill(look: &Look, main: &Main) -> Option<El> {
+    let (at, item) = main.pill_approval()?;
+    let Kind::Approval(approval) = &item.kind else {
+        return None;
+    };
+    let aside = main.aside(&Row::Item(Arc::clone(item)));
+    let drawn = Drawn {
+        look,
+        main,
+        aside: &aside,
+        in_pill: true,
+    };
+    let whose = ask::whose(look, main, &at);
+    let head = (approval.why().is_some() || !approval.app.is_empty()).then(|| {
+        row()
+            .gap(8.0)
+            .items_center()
+            .children(about(approval, look))
+            .child(el().grow(1.0))
+            .children(approval.why().map(|why| {
+                ask::reached(row().key("approval-why"))
+                    .role("note")
+                    .label(WHY)
+                    .help(why)
+                    .radius(6.0)
+                    .px(4.0)
+                    .hover_fill(look.hover)
+                    .child(text(WHY).font(TINY).color(look.muted))
+            }))
+    });
+    let head = col().gap(4.0).children(whose).children(head);
+    Some(
+        asked(approval, &drawn, Some(head))
+            .px(10.0)
+            .pt(8.0)
+            .pb(8.0)
+            .gap(8.0),
+    )
+}
+
+/// What a conversation with a pill has of an approval that waits: a line that opens it there.
+pub(crate) fn waits(approval: &Approval, shown: &Shown) -> El {
+    let look = shown.look;
+    let words = match approval.prompt.is_empty() {
+        true => approval.title().to_owned(),
+        false => approval_text::line(&approval.prompt, LINE),
+    };
+    let title = match &shown.aside.child {
+        Some(child) => format!(
+            "{} waits for your approval",
+            approval_text::line(&child.title, LINE)
+        ),
+        None => "Waits for your approval".to_owned(),
+    };
+    let request = approval.request.clone();
+    let said = |words: &str, ink| text(words.to_owned()).font(WORK).color(ink);
+    let line = rows::work_line(&icons::GUARDED, look.waiting)
+        .key("approval-waits")
+        .role("button")
+        .focusable(true)
+        .label(format!("{title}: {words}"))
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.show_ask(&request);
+                ask::to_pill(main, tx);
+            }
+        })
+        .child(said(&title, look.text).max_w(320.0).truncate())
+        .child(said(&words, look.muted).min_w(0.0).truncate());
+    rows::apart(line, false)
+}
+
+fn heading(approval: &Approval, drawn: &Drawn) -> String {
+    match &drawn.aside.child {
+        Some(child) => format!("Approval from {}", approval_text::line(&child.title, LINE)),
+        None => approval.title().to_owned(),
+    }
+}
+
+/// The app that asks.
+fn about(approval: &Approval, look: &Look) -> Option<El> {
+    (!approval.app.is_empty()).then(|| {
+        text(approval_text::line(&approval.app, LINE))
+            .font(SMALL)
+            .color(look.muted)
+            .truncate()
+    })
+}
+
+/// All of it, from `head` to its buttons.
+fn asked(approval: &Approval, drawn: &Drawn, head: Option<El>) -> El {
+    let look = drawn.look;
     // What the card's words stand for, so that copying them gives the characters themselves.
     let mut copies: Vec<Copy> = Vec::new();
-    let well = well(approval, shown, &mut copies);
+    let well = well(approval, drawn, &mut copies);
     let reason = (!approval.reason.is_empty()).then(|| {
         let style = |words: El| words.font(SMALL).color(look.muted);
         boxes(
@@ -78,46 +179,41 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
         )
     });
     let lost = (approval.waiting.reply == Reply::Lost).then(|| {
-        let words = if child.is_some() { LOST_CHILD } else { LOST };
+        let words = match drawn.aside.child {
+            Some(_) => LOST_CHILD,
+            None => LOST,
+        };
         text(words).font(SMALL).color(look.waiting).wrap()
     });
-    let error = shown.aside.card.error.as_ref().map(|error| {
+    let error = drawn.aside.card.error.as_ref().map(|error| {
         col()
             .role("alert")
             .child(text(error.as_str()).font(SMALL).color(look.failed).wrap())
     });
     let request = approval.request.clone();
     let gone = approval.request.clone();
-    let card = col();
-    let card = keys::hands_on_nothing(card, format!("approval:{}", approval.request));
-    col().py(6.0).child(
-        card.key("approval")
-            // A card built beside what is seen, or scrolled out of sight, takes no bare key.
-            .on_visible(move |app: &mut App, on: bool, tx: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.approval_seen(&request, on.then(|| tx.clock()));
-                }
-            })
-            .on_unmount(move |app: &mut App, _: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.approval_seen(&gone, None);
-                }
-            })
-            .role("group")
-            .label(label)
-            .selection_copy(move |selection| Some(copied(&copies, selection)))
-            .padding(12.0)
-            .gap(10.0)
-            .radius(14.0)
-            .fill(look.card)
-            .border(1.0, look.line)
-            .child(title)
-            .child(well)
-            .children(reason)
-            .children(lost)
-            .child(actions(approval, shown))
-            .children(error),
-    )
+    keys::hands_on_nothing(col(), format!("approval:{}", approval.request))
+        .key("approval")
+        // A card built beside what is seen, or scrolled out of sight, takes no bare key.
+        .on_visible(move |app: &mut App, on: bool, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.approval_seen(&request, on.then(|| tx.clock()));
+            }
+        })
+        .on_unmount(move |app: &mut App, _: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.approval_seen(&gone, None);
+            }
+        })
+        .role("group")
+        .label(heading(approval, drawn))
+        .selection_copy(move |selection| Some(copied(&copies, selection)))
+        .children(head)
+        .child(well)
+        .children(reason)
+        .children(lost)
+        .child(actions(approval, drawn))
+        .children(error)
 }
 
 /// A text of the card as it is drawn, and what it was made of.
@@ -281,8 +377,8 @@ fn boxes(
 }
 
 /// What is asked for: the command, the files, or the words of the request.
-fn well(approval: &Approval, shown: &Shown, copies: &mut Vec<Copy>) -> El {
-    let look = shown.look;
+fn well(approval: &Approval, drawn: &Drawn, copies: &mut Vec<Copy>) -> El {
+    let look = drawn.look;
     // Keyed all the way down to the boxes: files that come later must not move them.
     let well = col().key("approval-well").radius(8.0).fill(look.code);
     let held = || col().key("approval-asked");
@@ -325,11 +421,7 @@ fn well(approval: &Approval, shown: &Shown, copies: &mut Vec<Copy>) -> El {
         .py(8.0)
         .gap(4.0)
         .children(approval.files.iter().map(|one| file(look, one)));
-    let diffs = shown
-        .aside
-        .card
-        .diff
-        .then(|| diffs(approval, shown, copies));
+    let diffs = { drawn.aside.card.diff }.then(|| diffs(approval, drawn, copies));
     well.children(detail).child(files).children(diffs)
 }
 
@@ -377,8 +469,8 @@ fn path(words: &str) -> String {
 }
 
 /// The changes, file by file, as far as the server has sent them.
-fn diffs(approval: &Approval, shown: &Shown, copies: &mut Vec<Copy>) -> El {
-    let look = shown.look;
+fn diffs(approval: &Approval, drawn: &Drawn, copies: &mut Vec<Copy>) -> El {
+    let look = drawn.look;
     let mut seen: Vec<&str> = Vec::new();
     let parts = approval
         .files
@@ -389,7 +481,7 @@ fn diffs(approval: &Approval, shown: &Shown, copies: &mut Vec<Copy>) -> El {
                 return None;
             }
             seen.push(&file.item);
-            let detail = shown.aside.details.get(index).and_then(Option::as_deref);
+            let detail = drawn.aside.details.get(index).and_then(Option::as_deref);
             let body = match detail {
                 Some(detail) if !detail.diff().is_empty() => {
                     file_diff(look, index, detail.diff(), copies)
@@ -481,70 +573,63 @@ pub fn diff(look: &Look, words: &str) -> El {
         .selectable(true)
 }
 
-/// The words of a button, cut off where the card has no room for them.
-fn cut(words: String) -> impl FnOnce(TextStyle, Color) -> El + 'static {
-    move |font, ink| {
-        let words = text(words).font(font).color(ink);
-        words.truncate().shrink().min_w(0.0)
-    }
-}
-
-/// Whether a button's words may be cut off: more than the card's buttons say of their own.
+/// Whether a button's words may be cut off: as many as the longest of those the buttons say of
+/// their own, or more.
 fn long(label: &str) -> bool {
-    label.chars().count() > "Always allow in this project".len()
+    label.chars().count() >= "Always allow in this project".len()
 }
 
-fn actions(approval: &Approval, shown: &Shown) -> El {
-    let look = shown.look;
-    let card = &shown.aside.card;
-    let live = approval.waiting.reply != Reply::Lost;
-    let off = card.responding || !live;
+/// The two answers, and the menu of the others.
+fn actions(approval: &Approval, drawn: &Drawn) -> El {
+    let (look, main) = (drawn.look, drawn.main);
+    let card = &drawn.aside.card;
+    let off = drawn.aside.decided || approval.waiting.reply == Reply::Lost;
     let buttons = approval.buttons();
     let request = &approval.request;
-    // The web sets the card's buttons a point larger than the kit does.
-    let mut kit = look.kit.clone();
-    kit.ty.ui_medium = TITLE;
-    let answers = |one: &Choose, variant: ButtonVariant| {
+    let answer = |one: &Choose, key: &'static str, variant: Variant| {
         let (request, decision) = (request.clone(), one.decision);
         let label = approval_text::line(&one.label, LINE);
+        let warning = one.warning.as_deref().map(approval_text::named);
+        let help = match (&warning, long(&label)) {
+            (Some(warning), true) => Some(format!("{label}\n{warning}")),
+            (Some(warning), false) => Some(warning.clone()),
+            (None, true) => Some(label.clone()),
+            (None, false) => None,
+        };
+        let act = keys_or_pointer(move |app, by_key| decide(app, &request, decision, by_key));
         let button = Button::new(label.as_str())
-            .label_with(cut(label.clone()))
             .variant(variant)
-            .control_size(ControlSize::Large)
-            .disabled(off)
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                // Asked now: what answers may run after this press is over.
-                let by_key = tx
-                    .by_keys()
-                    .then(|| (tx.clock(), tx.double_click_interval()));
-                let request = request.clone();
-                keys::answers(move |app| decide(app, &request, decision, by_key))(app, tx);
-            });
-        match &one.warning {
-            Some(warning) => {
-                let warning = approval_text::named(warning);
-                let said = match long(&label) {
-                    true => format!("{label}\n{warning}"),
-                    false => warning,
-                };
-                button
-                    .help(said)
-                    .leading(icon(&icons::WARNING, 13.0).color(look.waiting))
-            }
-            None if long(&label) => button.help(label.clone()),
+            .size(Size::Default)
+            .disabled(off);
+        // On the filled one the amber could hardly be seen: there the sign is as its words.
+        let button = match (&warning, variant) {
+            (Some(_), Variant::Default) => button.icon(&icons::WARNING).icon_size(13.0),
+            (Some(_), _) => button
+                .icon(&icons::WARNING)
+                .icon_size(13.0)
+                .icon_color(look.waiting),
+            (None, _) => button,
+        };
+        let button = match help {
+            Some(help) => button.help(help),
             None => button,
-        }
-    };
-    let changes = |request: &str, change: fn(&mut crate::app::Card)| {
-        let request = request.to_owned();
-        move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.card(&request, change);
+        };
+        let button = button.build(look.paint()).key(key);
+        // Those of the pill are equally wide.
+        let button = match (drawn.in_pill, off) {
+            (true, true) => button.grow(1.0).flex_basis(0.0),
+            (true, false) => {
+                ask::reached(button.grow(1.0).flex_basis(0.0)).on_press(pill_view::once_still(act))
             }
-        }
+            (false, _) => button.on_press(act).press_on_return().shrink(),
+        };
+        let button = button.min_w(0.0);
+        keys::comes(
+            button,
+            format!("{request}:{key}", request = approval.request),
+        )
     };
-
-    let review = (live && !approval.files.is_empty()).then(|| {
+    let review = (approval.waiting.reply != Reply::Lost && !approval.files.is_empty()).then(|| {
         let request = request.clone();
         let words = if card.diff {
             "Hide diff"
@@ -552,118 +637,68 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             "Review diff"
         };
         Button::new(words)
-            .control_size(ControlSize::Large)
-            .pressed(card.diff)
+            .variant(match drawn.in_pill {
+                true => Variant::Ghost,
+                false => Variant::Secondary,
+            })
+            .size(match drawn.in_pill {
+                true => Size::Micro,
+                false => Size::Default,
+            })
+            // On the card its words alone say that the diff is open.
+            .on(drawn.in_pill && card.diff)
+            .build(look.paint())
+            .checked(card.diff)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.review(&request);
                 }
             })
-            .build(&kit)
             .key("review")
             .press_on_return()
     });
-    // Names this card's "More" alone: another approval can wait above it.
-    let trigger = format!("more:{request}");
-    let main = shown.links;
-    let comes = |button: El, what: &str| keys::comes(button, format!("{request}:{what}"));
-    let more = (card.more && !buttons.more.is_empty()).then(|| {
-        let options = buttons.more.iter().map(|one| {
-            let button = answers(one, ButtonVariant::Ghost).build(&kit);
-            let button = button.key(format!("option:{}", one.decision.wire()));
-            comes(button, one.decision.wire())
-                .press_on_return()
-                .shrink()
-                .min_w(0.0)
-        });
-        let options = row()
-            .role("group")
-            .label("More approval options")
-            .flex_wrap()
-            .justify_end()
-            .gap(8.0)
-            .children(options);
-        // The web app's is a menu, which Escape closes and nothing else. Once one is chosen, or
-        // nobody hears an answer any more, that menu is gone and Escape stops the turn.
-        if off {
-            return options;
-        }
-        let fold = changes(request, |card| card.more = false);
-        options
-            .on_escape(move |app: &mut App, _: &mut Tx| fold(app))
-            .escape_band(keys::MORE)
-            .focus_return(pane_view::way_back(main, &trigger))
-    });
-
-    let session = buttons.session.as_ref().map(|one| {
-        let label = approval_text::line(&one.label, LINE);
-        // Approve allows more while it is on, so that is plain to see: the kit draws a neutral
-        // button that is on like one that is off.
-        let sign = match card.always {
-            true => icon(&icons::CHECK, 13.0).color(look.text).key("always-on"),
-            false => icon(&icons::GUARDED, 13.0).color(look.muted),
-        };
-        let button = Button::new(label.as_str())
-            .label_with(cut(label.clone()))
-            .control_size(ControlSize::Large)
-            .pressed(card.always)
-            .disabled(off)
-            .leading(sign)
-            .on_press(keys::answers(changes(request, |card| {
-                card.always = !card.always;
-            })));
-        let button = match long(&label) {
-            true => button.help(label.clone()),
-            false => button,
-        };
-        let button = button.build(&kit).key("session").press_on_return();
-        let button = comes(button, "session").shrink().min_w(0.0);
-        match card.always {
-            true => button.border(1.0, look.text),
-            false => button,
-        }
-    });
+    // Names this card's menu alone: another approval can wait above it.
+    let trigger = others_of(main, request);
     let others = (!buttons.more.is_empty()).then(|| {
-        let button = Button::new("More")
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Large)
-            .expanded(card.more)
+        let words = "More approval options";
+        let button = IconButton::new(&icons::DOTS, words)
+            .variant(Variant::GhostMuted)
+            .help(words)
             .disabled(off)
-            .on_press(changes(request, |card| card.more = !card.more))
-            .build(&kit)
+            .build(look.paint())
             .key("more")
-            .press_on_return();
-        row().key(pane_view::way_back(main, &trigger)).child(button)
-    });
-    let decline = buttons.decline.as_ref().map(|one| {
-        let button = answers(one, ButtonVariant::Neutral).build(&kit);
-        let button = button.key("decline").press_on_return();
-        comes(button, "decline").shrink().min_w(0.0)
-    });
-    let primary = buttons.primary.as_ref().map(|one| {
-        // The switch turns it into an accept for the session.
-        let mut one = one.clone();
-        if card.always
-            && let Some(session) = &buttons.session
-        {
-            one.decision = session.decision;
-            one.warning.clone_from(&session.warning);
+            .shrink_by(0.0);
+        if off {
+            return button;
         }
-        let button = answers(&one, ButtonVariant::Contrast);
-        let button = button.build(&kit).key("approve").press_on_return();
-        comes(button, "approve").shrink().min_w(0.0)
+        let request = request.clone();
+        Menu::new(trigger.clone())
+            .trigger(ask::reached(button))
+            .open(card.more)
+            .on_toggle(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.card(&request, |card| card.more = !card.more);
+                }
+            })
+            .build_trigger(&look.kit)
     });
+    let decline =
+        { buttons.decline.as_ref() }.map(|one| answer(one, "decline", Variant::Secondary));
+    let primary = { buttons.primary.as_ref() }.map(|one| answer(one, "approve", Variant::Default));
 
     // Left and Right go from one of these to the next, and round (`onActionsKeyDown` of the web
     // app); switched off, none of them takes the keyboard.
     let mut stops = Vec::new();
     if !off {
-        let there = [
-            ("session", session.is_some()),
-            ("more", others.is_some()),
+        let more = ("more", others.is_some());
+        let mut there = [
+            ("", false),
             ("decline", decline.is_some()),
             ("approve", primary.is_some()),
+            ("", false),
         ];
+        // In the pill it is the last, on a card the first.
+        there[if drawn.in_pill { 3 } else { 0 }] = more;
         stops.extend(there.iter().filter(|one| one.1).map(|one| one.0));
     }
     // Names this card alone: the same buttons can stand in another pane, or on a card above.
@@ -676,21 +711,24 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
         }
         to.is_some()
     };
-
-    col().key("decide").gap(8.0).children(more).child(
-        row()
-            .key(around)
-            .on_key(arrows)
+    let answers = row()
+        .key(around)
+        .on_key(arrows)
+        .items_center()
+        .gap(if drawn.in_pill { 6.0 } else { 8.0 });
+    if drawn.in_pill {
+        let review = review.map(|review| row().justify_end().child(review));
+        let answers = answers.children(decline).children(primary).children(others);
+        return col().key("decide").gap(6.0).children(review).child(answers);
+    }
+    col().key("decide").child(
+        answers
             .flex_wrap()
             // In a narrow pane what does not fit goes on at the right.
             .justify_end()
-            .items_center()
-            .gap(8.0)
             .children(review)
             .child(el().grow(1.0))
-            .children(session)
-            // These stay together, as the web app's do, and go on one by one only where the card
-            // is too narrow for the three.
+            // These stay together, and go on one by one only where the card is too narrow.
             .child(
                 row()
                     .key("answer")
@@ -707,6 +745,77 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     )
 }
 
+/// The key of the menu of an approval's other answers.
+fn others_of(main: &Main, request: &str) -> String {
+    pane_view::way_back(main, &format!("more:{request}"))
+}
+
+/// The open menus of the other answers, over the window: the buttons stay where they are.
+pub(crate) fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
+    let look = app.look(dark);
+    let close = |request: &str| {
+        let request = request.to_owned();
+        move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.card(&request, |card| card.more = false);
+            }
+        }
+    };
+    for approval in main.approvals_with_menu() {
+        let request = &approval.request;
+        let mut menu = Menu::new(others_of(main, request))
+            .label("More approval options")
+            .placement(Placement::TopEnd)
+            .open(true)
+            .on_close(close(request));
+        for one in approval.buttons().more {
+            let mut item = MenuItem::new(approval_text::line(&one.label, LINE))
+                .key(format!("option:{}", one.decision.wire()))
+                .wrap(true);
+            if let Some(warning) = &one.warning {
+                item = item
+                    .icon(&icons::WARNING)
+                    .description(approval_text::named(warning));
+            }
+            let (request, decision, close) = (request.clone(), one.decision, close(request));
+            let act = in_menu(move |app, by_key| {
+                close(app);
+                decide(app, &request, decision, by_key);
+            });
+            menu = menu.item(item.on_select_tx(act));
+        }
+        menu.build_overlay(&look.kit, layer);
+    }
+}
+
+/// When a key pressed and how far apart the presses of a double click are.
+fn by_key(tx: &Tx) -> Option<(f64, f64)> {
+    tx.by_keys()
+        .then(|| (tx.clock(), tx.double_click_interval()))
+}
+
+/// A press that answers. Asked now whether it was a key: what answers may run after the press is
+/// over.
+fn keys_or_pointer(
+    act: impl Fn(&mut App, Option<(f64, f64)>) + Clone + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    move |app, tx| {
+        let (act, by_key) = (act.clone(), by_key(tx));
+        keys::answers(move |app| act(app, by_key))(app, tx);
+    }
+}
+
+/// The same in the menu, which is itself what a key's press may not be under.
+fn in_menu(
+    act: impl Fn(&mut App, Option<(f64, f64)>) + Clone + 'static,
+) -> impl Fn(&mut App, &mut Tx) + 'static {
+    let pointer = keys_or_pointer(act.clone());
+    move |app, tx| match by_key(tx) {
+        Some(key) => act(app, Some(key)),
+        None => pointer(app, tx),
+    }
+}
+
 /// The button that Left or Right goes to from the one with the keyboard.
 fn beside(stops: &[&'static str], here: &str, event: &KeyEvent) -> Option<&'static str> {
     let by = match event.key {
@@ -719,7 +828,6 @@ fn beside(stops: &[&'static str], here: &str, event: &KeyEvent) -> Option<&'stat
     to.filter(|_| event.mods == Mods::NONE && stops.len() > 1)
 }
 
-/// `by_key` is when a key pressed the button and how far apart the presses of a double click are.
 fn decide(app: &mut App, request: &str, decision: Decision, by_key: Option<(f64, f64)>) {
     if let Some(main) = app.main_mut() {
         main.answer_from_card(request, decision, by_key);
@@ -741,7 +849,7 @@ pub fn answered(approval: &Approval, completed: bool, look: &Look) -> El {
         &icons::MINUS
     };
     row()
-        .h(28.0)
+        .h(24.0)
         .gap(8.0)
         .items_center()
         .child(icon(sign, 16.0).color(look.muted))
@@ -750,7 +858,7 @@ pub fn answered(approval: &Approval, completed: bool, look: &Look) -> El {
             text(target)
                 .font(SMALL)
                 .color(look.muted)
-                .truncate()
-                .grow(1.0),
+                .min_w(0.0)
+                .truncate(),
         )
 }

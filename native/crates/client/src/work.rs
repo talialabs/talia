@@ -12,13 +12,18 @@ use crate::titles;
 use crate::tool_sentences::{self, Icon};
 use crate::wire::FileOperation;
 
+mod program;
+
 /// What a step was, for its words and its sign.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Command,
     Edit,
     Read,
+    /// In the text of files.
     Search,
+    /// For files, by their names.
+    Files,
     Web,
     Other,
     /// A tool of the server itself, by its sign.
@@ -39,10 +44,21 @@ pub fn action(tool: &Tool) -> Action {
     if let Some(call) = &tool.own {
         return Action::Own(call.icon());
     }
+    // A picture that was looked at was read, whatever the tool is called.
+    if tool.viewed.is_some() {
+        return Action::Read;
+    }
     match tool.kind {
         ToolKind::Command => Action::Command,
         ToolKind::Edit => Action::Edit,
-        ToolKind::Search => Action::Search,
+        ToolKind::Search => {
+            // The wire has one kind for both; the words tell them apart (`computeToolGroupAction`).
+            let files = format!("Searched files {}", tool.subject);
+            match tool.description.strip_prefix(&files) {
+                Some(rest) if rest.is_empty() || rest.starts_with(" in ") => Action::Files,
+                _ => Action::Search,
+            }
+        }
         ToolKind::Web => Action::Web,
         ToolKind::Other => {
             // A tool of a server of its own is never taken for one of the agent's.
@@ -99,6 +115,10 @@ pub fn seen_from(path: &str, root: Option<&str>) -> String {
     }
 }
 
+fn read_path(tool: &Tool) -> Option<&str> {
+    argument(tool, &["file_path", "path", "filePath"])
+}
+
 fn searched(tool: &Tool) -> Option<String> {
     let query = argument(tool, &["pattern", "query", "searchTerm", "regex"]);
     let glob = argument(tool, &["glob", "globPattern", "glob_pattern", "include"]);
@@ -128,6 +148,25 @@ static LINK: LazyLock<Option<Regex>> =
 static MARK: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"(?m)^[ \t]*(?:#{1,6}|[-*+]|[0-9]+\.)[ \t]+").ok());
 
+/// The words of a text without the marks of its headings, lists, links and heavy letters.
+fn plain(words: &str) -> String {
+    let swap = |pattern: &LazyLock<Option<Regex>>, words: &str, with: &str| {
+        let pattern = pattern.as_ref();
+        pattern.map_or_else(
+            || words.to_owned(),
+            |pattern| pattern.replace_all(words, with).into_owned(),
+        )
+    };
+    let words = swap(&MARK, &swap(&LINK, words, "$1"), "");
+    let words = words.replace("**", "").replace("~~", "").replace('`', "");
+    words.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The beginning of a thought, of which a row shows one line.
+fn head(text: &str) -> &str {
+    &text[..text.floor_char_boundary(2_048)]
+}
+
 /// The line of what is being thought, over the step under way: the heading the thought begins with,
 /// or its first sentence (`liveThoughtLine`).
 #[must_use]
@@ -137,18 +176,6 @@ pub fn thought_line(thought: &str) -> String {
     let heading = { first.strip_prefix("**") }
         .and_then(|rest| rest.strip_suffix("**"))
         .filter(|words| !words.is_empty() && !words.contains('*'));
-    let plain = |words: &str| {
-        let swap = |pattern: &LazyLock<Option<Regex>>, words: &str, with: &str| {
-            let pattern = pattern.as_ref();
-            pattern.map_or_else(
-                || words.to_owned(),
-                |pattern| pattern.replace_all(words, with).into_owned(),
-            )
-        };
-        let words = swap(&MARK, &swap(&LINK, words, "$1"), "");
-        let words = words.replace("**", "").replace("~~", "").replace('`', "");
-        words.split_whitespace().collect::<Vec<_>>().join(" ")
-    };
     if let Some(heading) = heading {
         return plain(heading);
     }
@@ -172,7 +199,7 @@ pub fn thought_line(thought: &str) -> String {
 pub fn line(item: &Item, root: Option<&str>) -> String {
     match &item.kind {
         Kind::Reasoning { text, streaming } => {
-            let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let words = plain(head(text));
             match words.is_empty() {
                 false => words,
                 true if *streaming => "Thinking".to_owned(),
@@ -185,9 +212,84 @@ pub fn line(item: &Item, root: Option<&str>) -> String {
     }
 }
 
+/// The line of a step in a conversation, where a file change or a search of the web is told by what
+/// it was about (`workEntryDisplayLabel` of `refurnish`), and one that stands `alone` by how much it
+/// was (`singleToolCallLabel`). Whether it went wrong is said by its sign.
+#[must_use]
+pub fn row_line(item: &Item, root: Option<&str>, alone: bool) -> String {
+    let Kind::Tool(tool) = &item.kind else {
+        return line(item, root);
+    };
+    if tool.own.is_some() || tool.other.is_some() {
+        return line(item, root);
+    }
+    let files = changed_files(tool);
+    match (tool.kind, files.first()) {
+        (ToolKind::Edit, _) if alone => {
+            let files: HashSet<&str> = files.iter().copied().collect();
+            counted(Action::Edit, files.len().max(1))
+        }
+        (ToolKind::Edit, Some(path)) => {
+            let path = seen_from(path, root);
+            match files.len() {
+                1 => path,
+                many => format!("{path} +{} more", many - 1),
+            }
+        }
+        (ToolKind::Web, _) if alone && !tool.description.is_empty() => tool.description.clone(),
+        (ToolKind::Web, _) if alone || tool.subject.is_empty() => "Web search".to_owned(),
+        (ToolKind::Web, _) => tool.subject.clone(),
+        (ToolKind::Search, _) => search_line(tool),
+        _ => line(item, root),
+    }
+}
+
+/// The files of a change, as often as it names them.
+fn changed_files(tool: &Tool) -> Vec<&str> {
+    match tool.changes.is_empty() {
+        false => tool.changes.iter().map(|change| &*change.path).collect(),
+        true => { Some(&*tool.subject) }
+            .filter(|path| !path.is_empty())
+            .into_iter()
+            .collect(),
+    }
+}
+
+/// What a search of the project was for, in the words the provider gave it.
+fn search_line(tool: &Tool) -> String {
+    match tool.description.is_empty() {
+        false => tool.description.clone(),
+        true if tool.subject.is_empty() => "Searched files".to_owned(),
+        true => format!("Searched {}", tool.subject),
+    }
+}
+
+/// What a turn does right now, where its line says it: how far a command got, and of what program
+/// it is (`liveWorkEntryLabel`).
+#[must_use]
+pub fn live_line(item: &Item, root: Option<&str>) -> String {
+    match &item.kind {
+        Kind::Tool(tool) if tool.kind == ToolKind::Command && tool.own.is_none() => {
+            let how = match item.status {
+                // What went well is told as if it went on, until the next step.
+                Status::Running => "Running",
+                Status::Done if !failed(item) => "Running",
+                Status::Done => "Ran",
+                Status::Failed => "Failed",
+                Status::Cancelled if tool.declined => "Declined",
+                Status::Cancelled => "Stopped",
+            };
+            let program = program::name(&tool.subject);
+            format!("{how} {}", program.as_deref().unwrap_or("command"))
+        }
+        _ => row_line(item, root, false),
+    }
+}
+
 fn tool_line(tool: &Tool, status: Status, root: Option<&str>) -> String {
     if let Some(call) = &tool.own {
-        return call.sentence();
+        let title = call.thread_read().and_then(|(_, title)| title);
+        return title.map_or_else(|| call.sentence(), |title| call.thread_sentence(title));
     }
     if let Some(words) = tool.other.as_ref().and_then(|other| other.heading.clone()) {
         return words;
@@ -201,14 +303,20 @@ fn tool_line(tool: &Tool, status: Status, root: Option<&str>) -> String {
         // The command says more than "Ran command"; a description stands alone.
         Action::Command if tool.kind == ToolKind::Command => match subject.is_empty() {
             true => words.into_owned(),
-            false => subject.to_owned(),
+            false => subject.into_owned(),
         },
-        Action::Edit if !subject.is_empty() => format!("{words} {}", seen_from(subject, root)),
-        Action::Read => match argument(tool, &["file_path", "path", "filePath"]) {
+        Action::Edit if !subject.is_empty() => format!("{words} {}", seen_from(&subject, root)),
+        Action::Read => match read_path(tool) {
             Some(path) => format!("Read {}", seen_from(path, root)),
+            // What showed a picture that only the server names.
+            None if tool.viewed.is_some() => {
+                let mut letters = tool.title.chars();
+                let first = letters.next().into_iter().flat_map(char::to_uppercase);
+                first.chain(letters).collect()
+            }
             None => "Read file".to_owned(),
         },
-        Action::Search => searched(tool).unwrap_or_else(with_subject),
+        Action::Search | Action::Files => searched(tool).unwrap_or_else(with_subject),
         _ => with_subject(),
     }
 }
@@ -336,6 +444,7 @@ fn counted(action: Action, count: usize) -> String {
         Action::Edit => format!("Changed {count} file{s}"),
         Action::Read => format!("Read {count} file{s}"),
         Action::Search => format!("Searched code {count} {times}"),
+        Action::Files => "Searched files".to_owned(),
         Action::Web => format!("Searched the web {count} {times}"),
         Action::Own(_) | Action::Other => format!("Used {count} tool{s}"),
     }
@@ -345,7 +454,7 @@ fn counted(action: Action, count: usize) -> String {
 fn rank(action: Action) -> u8 {
     match action {
         Action::Command | Action::Edit => 0,
-        Action::Read | Action::Search | Action::Web => 1,
+        Action::Read | Action::Search | Action::Files | Action::Web => 1,
         Action::Own(_) | Action::Other => 2,
     }
 }
@@ -355,6 +464,14 @@ fn rank(action: Action) -> u8 {
 enum Group {
     Sort(Action),
     Own(&'static str),
+}
+
+/// The files that a change or a look at one names (`toolGroupEntryFiles`).
+fn files(action: Action, tool: &Tool) -> Vec<&str> {
+    match action {
+        Action::Read => read_path(tool).into_iter().collect(),
+        _ => changed_files(tool),
+    }
 }
 
 /// Several steps in one line: the two that matter most, and how many more there were.
@@ -413,14 +530,9 @@ pub fn summary(items: &[Arc<Item>]) -> String {
             // A file changed twice is one file.
             let count = match action {
                 Action::Edit | Action::Read => {
-                    let file = |tool: &&Tool| match action {
-                        Action::Read => {
-                            argument(tool, &["file_path", "path", "filePath"]).map(str::to_owned)
-                        }
-                        _ => (!tool.subject.is_empty()).then(|| tool.subject.clone()),
-                    };
-                    let files: HashSet<String> = group.iter().filter_map(file).collect();
-                    files.len() + group.iter().filter(|tool| file(tool).is_none()).count()
+                    let nameless = { group.iter() }.filter(|tool| files(*action, tool).is_empty());
+                    let named = group.iter().flat_map(|tool| files(*action, tool));
+                    named.collect::<HashSet<&str>>().len() + nameless.count()
                 }
                 _ => group.len(),
             };
@@ -540,6 +652,84 @@ mod tests {
         assert_eq!(summary(&reads), "Read 2 files");
         assert_eq!(group_sign(&reads), Sign::One(Action::Read));
         assert_eq!(summary(&items[2..4]), "Read 1 file and changed 1 file");
+    }
+
+    /// The steps of `step_words.mjs`, alone, in an opened group, as what a turn does right now and
+    /// as the last of two.
+    #[test]
+    fn each_step_has_the_words_and_the_sign_that_refurnish_gives_it() {
+        use crate::thread::ThreadFold;
+        use serde_json::{Value, json};
+
+        let root = Some("/home/someone/garden");
+        let cases = include_str!("../tests/upstream/expected/step_words.json");
+        let cases: Vec<Value> = serde_json::from_str(cases).unwrap();
+        assert!(cases.len() > 30, "{}", cases.len());
+        // Named as the agent named it, with what it was called with: the web app's title of a tool.
+        let named_otherwise = [
+            "a tool",
+            "a tool that failed",
+            "a picture looked at",
+            "a picture looked at by imageView",
+        ];
+        let mut wrong = Vec::new();
+        for case in &cases {
+            let mut before = cases[0]["item"].clone();
+            (before["id"], before["input"]) = (json!("before"), json!("ls beds"));
+            let items = [before, case["item"].clone()];
+            let visible: Vec<Value> = { items.iter().enumerate() }
+                .map(|(position, item)| {
+                    json!({"position": position, "visibility": "local", "sourceThreadId": "t",
+                        "sourceItemId": item["id"], "item": item})
+                })
+                .collect();
+            let run = json!({"id": "r1", "ordinal": 1, "status": "running", "userMessageId": null,
+                "requestedAt": items[0]["startedAt"], "startedAt": items[0]["startedAt"]});
+            let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
+                "runs": [run], "attempts": [], "turnItems": items, "visibleTurnItems": visible}});
+            let mut fold = ThreadFold::new("t");
+            fold.apply(serde_json::from_value(snapshot).unwrap())
+                .unwrap();
+            let steps = fold.view().items.to_vec();
+            let [_, step] = steps.as_slice() else {
+                panic!("{} steps", steps.len());
+            };
+            let Kind::Tool(tool) = &step.kind else {
+                panic!("{}", case["name"]);
+            };
+            let sort = match action(tool) {
+                Action::Command => "command",
+                Action::Edit => "edit",
+                Action::Read => "read",
+                Action::Search => "code-search",
+                Action::Files => "file-search",
+                Action::Web => "search",
+                Action::Other | Action::Own(_) => "other",
+            };
+            let words = [
+                ("single", row_line(step, root, true)),
+                ("member", row_line(step, root, false)),
+                ("live", live_line(step, root)),
+            ];
+            let name = case["name"].as_str().unwrap();
+            let words = words
+                .into_iter()
+                .filter(|_| !named_otherwise.contains(&name));
+            let group = json!({"words": summary(&steps), "failed": failed(step)});
+            let ours = words.map(|(place, words)| (place, json!(words))).chain([
+                ("action", json!(sort)),
+                ("failed", json!(failed(step))),
+                ("group", group),
+            ]);
+            for (place, ours) in ours {
+                // One under way has no place in a finished turn.
+                let theirs = case.get(place).filter(|theirs| !theirs.is_null());
+                if theirs.is_some_and(|theirs| *theirs != ours) {
+                    wrong.push(format!("{name}, {place}: {ours}, not {}", case[place]));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     /// What `tests/upstream/file-change.mjs` recorded of the web app's own code.

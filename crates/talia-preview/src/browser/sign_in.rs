@@ -58,6 +58,12 @@ impl Tab {
     /// be asked for credentials. A session has one `Fetch.enable`, so what
     /// `also` holds is said here.
     pub(super) async fn hear_sign_in(&self, also: Option<Value>) -> Result<(), CdpError> {
+        // The app asks for credentials itself.
+        if self.drawn().is_some() {
+            let Some(also) = also else { return Ok(()) };
+            let documents = json!({ "patterns": [also], "handleAuthRequests": false });
+            return self.call("Fetch.enable", documents).await.map(drop);
+        }
         let request =
             json!({ "urlPattern": "*", "resourceType": "Document", "requestStage": "Request" });
         let patterns: Vec<Value> = also.into_iter().chain([request]).collect();

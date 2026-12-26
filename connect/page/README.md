@@ -1,0 +1,93 @@
+# The page of Talia Connect
+
+The page a person opens on a phone or on any computer: they sign in, and all their machines are there. It is the hosted web app of the pinned upstream (`scripts/upstream-pin.sh`), built under our name and with our addresses. Its steps are upstream's: sign in, the account's machines appear and connect, one that is off is shown with its details, the account menu removes a machine, signing out removes them all.
+
+The app that a machine serves by itself (`scripts/build-upstream-web.sh`) stays upstream's, unchanged.
+
+## Build
+
+Once per machine: `scripts/setup-upstream.sh`. Then, with all six settings in the environment:
+
+```sh
+export TALIA_CONNECT_PAGE_URL=https://app.talialabs.dev
+export TALIA_CONNECT_RELAY_URL=https://relay.talialabs.dev
+export TALIA_CONNECT_CLERK_PUBLISHABLE_KEY=pk_live_...
+export TALIA_CONNECT_CLERK_JWT_TEMPLATE=talia-connect
+export TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID=...
+export TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID=...
+scripts/heavy connect/page/build.sh     # writes connect/page/dist, a few minutes
+```
+
+| Setting | What it is |
+|---|---|
+| `TALIA_CONNECT_PAGE_URL` | Where this page is served. `https://`, no path. |
+| `TALIA_CONNECT_RELAY_URL` | Where the account service is. `https://`, no path. |
+| `TALIA_CONNECT_CLERK_PUBLISHABLE_KEY` | Clerk's publishable key. A `pk_live_` key works only on its own domain, and the page must be under it. |
+| `TALIA_CONNECT_CLERK_JWT_TEMPLATE` | The name of the Clerk JWT template whose token the service takes: `talia-connect` (`connect/service`). |
+| `TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID` | The public OAuth client that `talia connect` signs in with, through the page at `/connect`. |
+| `TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID` | The desktop app's own, another one, through the same page. |
+
+All six end up in the page, where anybody can read them. No secret key belongs here: the build refuses whatever begins with `sk_`, a key that does not hold Clerk's address, a template or client id with other signs than letters, digits, `-` and `_`, and the same client id twice.
+
+### `/connect`
+
+| Address | Who signs in |
+|---|---|
+| `/connect#state=…&challenge=…&port=…` | the command `talia connect`, on any port |
+| `/connect#state=…&challenge=…&port=…&client=app` | the desktop app, on port 34338, 34339 or 34340 only, the ones that Clerk knows |
+| with any other `client`, another port for the app, or something missing | nobody: "This connect link is incomplete", and to press "Sign in" in the app again, or without a `client` to run the command again |
+
+The page says which of the two it is, and sends the person on to Clerk with that one's client id. An address never brings a client id with it.
+
+Any program on the person's computer can open this address in the app's name, and so can one on a server whose port is forwarded there (`ssh -L`, or an editor that forwards by itself). So for the app the page says "Only go on if you have just pressed “Sign in” in the Talia app", and asks Clerk to ask (`prompt=consent`, which Clerk does each time anyway). Somebody who is signed in sees the sentence only for a moment, since the page goes on by itself; what stops such a program is the question at Clerk. `connect/service/README.md` says why there are two and what each may do.
+
+## What is changed, and where
+
+- `patches/`: the few changes to upstream's sources. Our logo. What only makes sense at upstream is hidden: the paid plan, their phone apps and the notifications to them, the hand-off to their desktop app, their privacy policy and documentation links, their GitHub app and the star prompt. How to install and update says what is true of talia. A prompt link says how to go on when nobody is signed in or no computer is connected. A link to a thread that was copied out of upstream's app (`app.t3.codes/threads/…`) opens here too. The desktop app signs in through `/connect` with an application of its own.
+- `texts.mjs`: the few texts that the patches add and upstream has no translations of, in all of its languages.
+- `brand/`: our icons (`draw.mjs` draws them from `assets/` and `docs/design/logo/`) and `logo.mjs`.
+- `names.mjs`: upstream's names and ours, and the two texts that stay as they are because they say what is so: the name a linked machine is entered under (`T3 Code · …`), and the default branch prefix (`t3`).
+- `rename.mjs` applies them to what was built. `translations.mjs` runs before the build. It files those of `texts.mjs`, and the translations of a message with a name a second time, under its new words, so that it stays translated.
+- `check.mjs`: searches the built page for upstream's names and pictures, and for secret keys. What may stay is in `allowed.mjs`, word by word, each with why: the wire, keys in the browser's storage, names inside the program. The build also asks it whether all six settings are in the page. `check.mjs --self-test`, which the build runs, plants each of these faults and expects it to be found.
+
+The wire is upstream's, also where it says `t3`.
+
+After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, at a patched package that no longer type checks, at a test of upstream's that a patch changes and that fails, and at an allowed one that is gone (a new key in the browser's storage goes into `allowed.mjs`). Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/` from a server on 127.0.0.1. It also looks where `/connect` sends somebody who is signed in, with a small stand-in for Clerk's script. No job on GitHub builds this page.
+
+## Put it online
+
+A static Cloudflare Worker, like `site/`: `wrangler.jsonc` here, the headers in `_headers`, every address answered by the one page. There is no worker script, so a tab of an older build that asks for a file that is gone gets the page instead of a 404.
+
+1. In Clerk: name the application **Talia** (its sign-in window and mails show that name), upload `brand/icon-512x512.png` as its logo, add the JWT template `talia-connect` with the claims `{ "aud": "talia-connect" }`, and two public OAuth applications (authorization code with PKCE): one for `talia connect` with the redirect `http://127.0.0.1:34338/callback`, one for the desktop app with that and the ports 34339 and 34340. Leave the consent screen of both on, and make no third one. **Domains > Allowed subdomains**: on, only the page's name (`app.talialabs.dev`). By default Clerk answers a page on any name under its domain, and linked machines have names there too. `connect/service/README.md` has the whole set-up and why.
+2. Put the account service online first, at the address you will build with.
+3. Build, as above, with the real settings.
+4. `cd connect/page && wrangler deploy`
+   The first time `wrangler deploy --domain app.talialabs.dev`, which gives the Worker its address; later ones keep it.
+
+The MIT notice of the app this is built from is served at `/LICENSE-upstream.txt`, those of its libraries in Settings → About.
+
+## What the page asks of the service
+
+Besides upstream's account routes: `GET /v1/client/t3chat-link` gives the page the number of machines an account may have. Answer `{"available": false, "link": null}` for upstream's default of 3, or add `"maxTunnelsOverride": <n>`. The page offers no plan to buy.
+
+## Signing in on one machine, with the real Clerk
+
+Done on 25 December 2026 with a development instance, before anything was online: the page was signed in to at a phone's size, listed a linked talia and connected to it, and `talia connect --browser` signed in through `/connect`. To repeat it:
+
+- Build with the final addresses, and in a copy of `dist` replace the service's address with `https://127.0.0.1:<port>` (it is in two scripts).
+- Serve that copy over HTTPS on 127.0.0.1 and start the browser with `--host-resolver-rules=MAP app.talialabs.dev:443 127.0.0.1:<port>`: Clerk then sees the page's real address, which the service checks in each token. The same rule leads `*.connect.test` to the `edgeUrl` of `connect/service/local --tls`.
+- Give `connect/service/src/main.ts`, in a copy too, the real keys instead of the stand-in's, and let its `fetch` through to `https://api.clerk.com`. The secret key comes from a file, never from an argument.
+- talia trusts the certificate through `SSL_CERT_FILE`, with the system's own certificates in the same file.
+- An address with `+clerk_test` in it signs in with the code 424242 and gets no mail.
+
+Besides our addresses and Clerk's own (`<instance>.clerk.accounts.dev`, later `clerk.talialabs.dev`), Clerk's code in the page asks `img.clerk.com`, `cdn.protect.clerk.com` and `*.client.protect.clerk.com`, the last also on the ports 992, 2082, 8443 and 18443. A content security policy has to allow these, and a privacy page has to name them.
+
+## Signing in on one machine, with a stand-in for Clerk
+
+Without Clerk the page shows everything up to signing in, and no further. A stand-in on 127.0.0.1 would need:
+
+- **HTTPS with a certificate the browser trusts.** The page takes Clerk's and the service's addresses only as `https://`.
+- A publishable key that names it: `pk_test_` and the base64 of `127.0.0.1:<port>$`.
+- `GET /npm/@clerk/clerk-js@<major>/dist/clerk.browser.js`, and the same for `@clerk/ui` (`ui.browser.js`): the page loads Clerk's code from the address in the key. Either Clerk's real code with its Frontend API answered behind it, or a small script of the same shape.
+- What the app uses of it: a signed-in session with `getToken({ template })`, the user, the user button (the account menu), `openSignIn`, `signOut`, and `openUserProfile` with the custom page the app hands it (that is where machines are removed).
+- For `talia connect`: `/oauth/authorize`, which sends the browser back to `http://127.0.0.1:<port>/callback`, and the token endpoint that the command calls.

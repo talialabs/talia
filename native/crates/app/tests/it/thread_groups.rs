@@ -5,7 +5,8 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
-use talia_native_client::shell::{Section, ThreadState};
+use talia_native_client::shell::{Section, ThreadRow, ThreadState};
+use talia_native_client::thread_groups::Member;
 use talia_native_client::{Action, Event, Refusal, Store};
 use talia_native_testing::Home;
 
@@ -489,6 +490,11 @@ fn told(runtime: &Runtime<App>) -> Vec<(String, String, Value)> {
 
 /// Drags the element of one key onto that of another, and lets it go.
 fn drag(runtime: &mut Runtime<App>, from: &str, onto: &str) {
+    assert!(carry(runtime, from, onto), "no room at {onto}");
+}
+
+/// The same; whether the list made room there.
+fn carry(runtime: &mut Runtime<App>, from: &str, onto: &str) -> bool {
     let rect = |runtime: &Runtime<App>, key: &str| {
         let elements = runtime.elements();
         let found = elements.iter().find(|one| one.path.ends_with(key));
@@ -504,9 +510,137 @@ fn drag(runtime: &mut Runtime<App>, from: &str, onto: &str) {
     let to = to + height / 2.0;
     runtime.pointer_move(x + 40.0, to);
     settle(runtime);
-    assert!(runtime.find("drop-line").is_some(), "no line over {onto}");
+    let place = runtime.state.makes_room();
     runtime.pointer_up(x + 40.0, to);
     settle(runtime);
+    place
+}
+
+/// The empty space between the last row of the list and the shelves.
+const SPACE: &str = "above-shelves";
+
+/// The scene with groups in a window that leaves such a space, its threads changed.
+fn with_space(change: impl Fn(&mut ThreadRow)) -> (Runtime<App>, tempfile::TempDir) {
+    let folder = tempfile::tempdir().expect("a folder");
+    let size = (SIZE.0, 1400.0);
+    let path = folder.path().to_owned();
+    let mut runtime = scene_with(path, "thread-groups", size, || scenes::NOW);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        for row in &mut shell.threads {
+            change(Arc::make_mut(row));
+        }
+    });
+    settle(&mut runtime);
+    (runtime, folder)
+}
+
+fn settled(row: &mut ThreadRow) {
+    row.settled = true;
+    row.section = Section::Settled;
+}
+
+/// How far down the element of this key is.
+fn top(runtime: &Runtime<App>, key: &str) -> f32 {
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| one.path.ends_with(key));
+    found.unwrap_or_else(|| panic!("no {key}")).rect[1]
+}
+
+#[test]
+fn a_thread_let_go_in_the_space_below_a_closed_group_does_not_vanish_in_it() {
+    let (mut runtime, _folder) = with_space(|row| match row.id.as_str() {
+        "t1" => row.pinned = true,
+        "t4" => settled(row),
+        _ => {}
+    });
+    runtime.click("group-active-g-harbour");
+    settle(&mut runtime);
+    assert_eq!(drawn(&runtime, "t5"), None, "the last group is closed");
+    drag(&mut runtime, "t1/card", SPACE);
+    assert!(top(&runtime, "t1/card") > top(&runtime, "group-active-g-harbour"));
+    for _ in 0..4 {
+        if asked(&runtime, "orchestration.dispatchCommand").is_some() {
+            answer(&mut runtime, Ok(json!({})));
+        }
+    }
+    let kinds = kinds(&runtime, "t1");
+    assert!(kinds.iter().any(|kind| kind == "thread.unpin"), "{kinds:?}");
+    assert!(
+        !kinds.iter().any(|kind| kind == "thread.group.set"),
+        "{kinds:?}"
+    );
+}
+
+#[test]
+fn a_settled_thread_let_go_in_the_space_below_the_list_goes_under_the_last_one() {
+    // Below a thread in no group, and below the last of an open group.
+    for grouped in [false, true] {
+        let (mut runtime, _folder) = with_space(|row| match row.id.as_str() {
+            "t1" if grouped => {
+                let harbour = Member::sample("g-harbour", "Harbour");
+                row.group = Some(Arc::new(harbour));
+            }
+            "t4" => settled(row),
+            _ => {}
+        });
+        runtime.click("Settled");
+        settle(&mut runtime);
+        let before = headings(&runtime);
+        drag(&mut runtime, "t4/card", SPACE);
+        assert_eq!(kinds(&runtime, "t4"), ["thread.unsettle"], "{grouped}");
+        let at = top(&runtime, "t4/card");
+        for above in ["t1/card", "t5/card"] {
+            assert!(at > top(&runtime, above), "{grouped}: above {above}");
+        }
+        assert!(at < top(&runtime, SPACE), "{grouped}: still settled");
+        assert_eq!(headings(&runtime), before, "it joined a group");
+    }
+}
+
+#[test]
+fn a_settled_thread_of_a_group_further_up_is_not_taken_below_the_list() {
+    let (mut runtime, _folder) = with_space(|row| {
+        if row.id == "t3" {
+            settled(row);
+        }
+    });
+    for closed in ["Settled", "group-settled-g-lamps"] {
+        runtime.click(closed);
+        settle(&mut runtime);
+    }
+    assert!(!carry(&mut runtime, "t3/card", SPACE), "room");
+    assert!(kinds(&runtime, "t3").is_empty());
+    // It can be dragged all the same.
+    drag(&mut runtime, "t3/card", "Drop to pin");
+    assert_eq!(kinds(&runtime, "t3"), ["thread.pin"]);
+}
+
+/// What is put away steps further back than what only has nothing new, in a group too.
+#[test]
+fn a_settled_thread_of_a_group_has_the_colour_of_the_other_settled_ones() {
+    let (mut runtime, _folder) = with_space(|row| {
+        if ["t3", "t4"].contains(&row.id.as_str()) {
+            settled(row);
+        }
+    });
+    for closed in ["Settled", "group-settled-g-lamps"] {
+        runtime.click(closed);
+        settle(&mut runtime);
+    }
+    runtime.pointer_move(900.0, 400.0);
+    settle(&mut runtime);
+    let ink = |id: &str| {
+        let main = runtime.state.main().expect("the main screen");
+        let title = main.view.shell.thread(id).expect("a thread").title.clone();
+        let card = format!("{id}/card/");
+        let mut all = runtime.elements().into_iter();
+        let words = all.find(|one| one.path.contains(&card) && one.text.as_ref() == Some(&title));
+        words.expect("its title").text_color
+    };
+    assert_eq!(ink("t3"), ink("t4"));
+    assert_ne!(ink("t2"), ink("t3"), "one that is not settled");
 }
 
 #[test]

@@ -1,0 +1,290 @@
+[
+ {
+  "command": "ls",
+  "program": "ls"
+ },
+ {
+  "command": "cd beds && ls",
+  "program": "ls"
+ },
+ {
+  "command": "cd beds; cargo test",
+  "program": "cargo"
+ },
+ {
+  "command": "cargo test && cargo fmt",
+  "program": "cargo"
+ },
+ {
+  "command": "cargo test | tail -5",
+  "program": "cargo"
+ },
+ {
+  "command": "WATER=1 cargo test",
+  "program": "cargo"
+ },
+ {
+  "command": "WATER='a b' cargo test",
+  "program": "cargo"
+ },
+ {
+  "command": "env WATER=1 cargo test",
+  "program": "cargo"
+ },
+ {
+  "command": "npm run lint",
+  "program": "npm"
+ },
+ {
+  "command": "pnpm test",
+  "program": "pnpm"
+ },
+ {
+  "command": "npx vitest run",
+  "program": "npx"
+ },
+ {
+  "command": "sudo ls",
+  "program": "ls"
+ },
+ {
+  "command": "timeout 30 cargo test",
+  "program": "cargo"
+ },
+ {
+  "command": "/usr/bin/git status",
+  "program": "git"
+ },
+ {
+  "command": "git status > beds.txt",
+  "program": "git"
+ },
+ {
+  "command": "bash -c 'cargo test'",
+  "program": "cargo"
+ },
+ {
+  "command": "/bin/bash -lc \"cd beds && cargo test\"",
+  "program": "cargo"
+ },
+ {
+  "command": "bash plant.sh",
+  "program": "bash"
+ },
+ {
+  "command": "for bed in 1 2; do echo $bed; done",
+  "program": null
+ },
+ {
+  "command": "sleep 5; ls",
+  "program": "sleep"
+ },
+ {
+  "command": "echo \"a && b\"",
+  "program": "echo"
+ },
+ {
+  "command": "python3 - <<'END'\nprint(1)\nEND",
+  "program": "python3"
+ },
+ {
+  "command": "(cd beds; ls) | wc",
+  "program": null
+ },
+ {
+  "command": "$GARDEN run",
+  "program": null
+ },
+ {
+  "command": "./scripts/heavy cargo test",
+  "program": "heavy"
+ },
+ {
+  "command": "set -e; ls",
+  "program": "ls"
+ },
+ {
+  "command": "export WATER=1; ls",
+  "program": "ls"
+ },
+ {
+  "command": "cd beds",
+  "program": null
+ },
+ {
+  "command": "cd beds || exit 1; ls",
+  "program": "ls"
+ },
+ {
+  "command": "if true; then ls; fi",
+  "program": null
+ },
+ {
+  "command": "time ls",
+  "program": "ls"
+ },
+ {
+  "command": "nohup ls &",
+  "program": "ls"
+ },
+ {
+  "command": "git log --oneline -5 2>&1 | head",
+  "program": "git"
+ },
+ {
+  "command": "test -f beds && cat beds",
+  "program": "cat"
+ },
+ {
+  "command": "[ -f beds ] && cat beds",
+  "program": "cat"
+ },
+ {
+  "command": "ls\ncat beds",
+  "program": "ls"
+ },
+ {
+  "command": "# list them\nls",
+  "program": "ls"
+ },
+ {
+  "command": "WATER=$(git rev-parse HEAD); echo $WATER",
+  "program": "echo"
+ },
+ {
+  "command": "true",
+  "program": null
+ },
+ {
+  "command": "source beds.sh; ls",
+  "program": "ls"
+ },
+ {
+  "command": ". ./beds.sh && ls",
+  "program": "ls"
+ },
+ {
+  "command": "command ls",
+  "program": "ls"
+ },
+ {
+  "command": "exec ls",
+  "program": "ls"
+ },
+ {
+  "command": "WATER=1; ls",
+  "program": "ls"
+ },
+ {
+  "command": "rg \"peas|beans\" beds",
+  "program": "rg"
+ },
+ {
+  "command": "! grep peas beds",
+  "program": "grep"
+ },
+ {
+  "command": "`ls`",
+  "program": null
+ },
+ {
+  "command": "",
+  "program": null
+ },
+ {
+  "command": "pushd beds && ls",
+  "program": "ls"
+ },
+ {
+  "command": "unset WATER; ls",
+  "program": "ls"
+ },
+ {
+  "command": ": ; ls",
+  "program": "ls"
+ },
+ {
+  "command": "exit 1",
+  "program": null
+ },
+ {
+  "command": "false; ls",
+  "program": "ls"
+ },
+ {
+  "command": "alias l=ls; ls",
+  "program": "ls"
+ },
+ {
+  "command": "umask 022; ls",
+  "program": "ls"
+ },
+ {
+  "command": "trap 'rm peas' EXIT; ls",
+  "program": "ls"
+ },
+ {
+  "command": "[[ -f beds ]] && ls",
+  "program": null
+ },
+ {
+  "command": "shopt -s globstar; ls",
+  "program": "ls"
+ },
+ {
+  "command": "printf x",
+  "program": "printf"
+ },
+ {
+  "command": "wait; ls",
+  "program": "ls"
+ },
+ {
+  "command": "&> beds.txt ls",
+  "program": "ls"
+ },
+ {
+  "command": "ls beds\\ north",
+  "program": "ls"
+ },
+ {
+  "command": "2>/dev/null ls",
+  "program": "ls"
+ },
+ {
+  "command": "2> beds.txt ls",
+  "program": "ls"
+ },
+ {
+  "command": "exec 2>&1; cargo test",
+  "program": null
+ },
+ {
+  "command": ">&2 echo x",
+  "program": "echo"
+ },
+ {
+  "command": "popd; ls",
+  "program": "ls"
+ },
+ {
+  "command": "read bed; ls",
+  "program": "ls"
+ },
+ {
+  "command": "eval \"$(ssh-agent)\"; ls",
+  "program": "ls"
+ },
+ {
+  "command": "declare -a beds; ls",
+  "program": "ls"
+ },
+ {
+  "command": "type ls; ls",
+  "program": "ls"
+ },
+ {
+  "command": "sleep 1 & ls",
+  "program": "sleep"
+ }
+]

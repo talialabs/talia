@@ -17,7 +17,7 @@ pub mod welcome;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub use keep::{Marker, Record, record, wanted};
+pub use keep::{Made, Marker, Record, record, wanted};
 pub use supervisor::{Local, Status, Supervisor};
 
 /// As upstream: the first retry, doubled each time, up to the second.

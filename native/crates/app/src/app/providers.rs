@@ -658,7 +658,7 @@ pub struct State {
     removing: HashSet<String>,
     wizards: u64,
     /// A new instance whose sign-in opens as soon as the server lists it.
-    sign_in_next: Option<String>,
+    pub(super) sign_in_next: Option<String>,
     rows: u64,
     open_select: Option<(Scope, &'static str)>,
     open_source: Option<SourceAt>,
@@ -1499,10 +1499,10 @@ impl Main {
         self.providers.not_kept.insert(name);
     }
 
-    /// The providers whose typed secret would be lost to a quit: it stands in the wizard, which
-    /// sends nothing by itself, there is no connection to send it over, or a variable's name holds
-    /// its row back.
-    pub(super) fn unsendable_secrets(&self) -> Vec<String> {
+    /// The providers whose typed secret goes with the screen. A quit sends (`sends`) what it can
+    /// first: then only one in the wizard, which sends nothing by itself, one with no connection to
+    /// go over, and one whose row is held back by a variable's name.
+    pub(super) fn typed_secrets(&self, sends: bool) -> Vec<String> {
         let adding = self.providers.adding.as_ref();
         let adding = adding.filter(|one| one.holds_typed_secret());
         let mut named: Vec<String> = (adding.iter())
@@ -1514,7 +1514,7 @@ impl Main {
         let connected = matches!(self.view.connection, Connection::Connected { .. });
         let held = (editor.rows.iter()).any(|row| row.sensitive && !row.value.text.is_empty())
             && editor.rows.iter().any(RowDraft::blocks);
-        if held || !connected && holds_typed_secret(editor) {
+        if held || !(sends && connected) && holds_typed_secret(editor) {
             let entry = self.composing(&editor.instance, &editor.driver);
             named.push(providers::instance_name(&entry));
         }

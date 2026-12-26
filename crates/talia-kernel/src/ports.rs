@@ -22,7 +22,7 @@ use talia_provider::{
     AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, Secret, SessionRuntime, StartTurn,
     TurnMessage, Workspace,
 };
-use tokio::sync::OwnedMutexGuard;
+use tokio::sync::{OwnedMutexGuard, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::decide::Decide;
@@ -3224,6 +3224,8 @@ pub struct HookRequest {
     /// Lower-case names, each once, without cookies.
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+    /// Set by [`RelayHooks::delivery`] and by nothing else.
+    pub relayed: Option<RelayedDelivery>,
 }
 
 /// Without the token, the headers, the query or the body, which may carry
@@ -3257,6 +3259,36 @@ pub trait TaskHooks: Send + Sync {
     /// body is read. `None` lets it go on to [`deliver`](Self::deliver), which
     /// checks the token again.
     async fn refused(&self, hook_id: &str, token: &str) -> Option<HookAnswer>;
+}
+
+/// A request that the account service passed on, as the service's own signature
+/// says. A sender cannot say it: anyone can send the headers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelayedDelivery {
+    /// The same each time that the service sends the request again.
+    pub id: String,
+    /// When the service had it from its sender, which can be hours ago.
+    pub received_at: String,
+}
+
+/// The webhooks of a machine that is linked with an account
+/// (`ScheduledTaskWebhookOrigin`, `RelayDeliveryProof`). `talia-connect`.
+#[async_trait]
+pub trait RelayHooks: Send + Sync {
+    /// Where the account service takes this machine's hooks: a hook's id and
+    /// token follow. `None` while the machine is not linked.
+    async fn address(&self) -> Option<String>;
+
+    /// Changes when the link does. `None` before the server has started.
+    fn changes(&self) -> Option<watch::Receiver<()>>;
+
+    /// What the account service vouches for in the headers of a request for
+    /// this hook; `None` for a request that came here itself.
+    async fn delivery(
+        &self,
+        hook_id: &str,
+        headers: &[(String, String)],
+    ) -> Option<RelayedDelivery>;
 }
 
 /// A value the user entered for an agent, handed over once
@@ -3851,14 +3883,12 @@ pub struct PagePicture {
 #[error("{0}")]
 pub struct PageNotDrawn(pub String);
 
-/// Draws an agent's page in a headless browser of its own (`htmlRender/`):
-/// the page gets no file of this machine, no address on it or on its
-/// networks, and no profile anyone signed in to. Every call ends by itself.
-/// `talia-preview`.
+/// Draws an agent's page (`htmlRender/`), without a browser and in a process of its own: the page
+/// gets no file of this machine and nothing of any network. Every call ends by itself.
+/// `talia-pages`.
 #[async_trait]
 pub trait PageRenderer: Send + Sync {
     /// The page `width` CSS pixels wide, for a `light` or a dark viewer.
-    /// Installs the browser first if there is none.
     async fn picture(
         &self,
         page: PageToDraw,
@@ -3867,6 +3897,6 @@ pub trait PageRenderer: Send + Sync {
     ) -> Result<PagePicture, PageNotDrawn>;
 
     /// The page's height at each of `widths`, as `(width, height)`. `None`
-    /// where there is no browser yet or the page cannot be measured in time.
+    /// where the page cannot be measured in time.
     async fn heights(&self, page: PageToDraw, widths: &[u32]) -> Option<Vec<(u32, u32)>>;
 }

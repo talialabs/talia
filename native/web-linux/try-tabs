@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# Runs the web engine's program as a browser on the app's display and does with its tabs what a
+# person does:
+#
+#   try-tabs <program>
+#
+# Needs what the program needs (libwebkit2gtk-4.1-0), python3 and cargo. No screen.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+program=$(realpath "$1")
+work=$(mktemp -d)
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-$work} TALIA_WEB_ENGINE=$program
+mkdir "$work"/{files,profile,downloads}
+printf A >"$work/files/a.txt"
+printf B >"$work/files/b.txt"
+python3 "$here/tabs-serve.py" >"$work/server" 2>&1 & server=$!
+trap 'kill $server 2>/dev/null; rm -rf "$work"' EXIT
+cd "$here/.."
+cargo build --locked -q -p talia-native-display --example tabs
+port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$work/server")
+run() { # <profile> <steps>
+  sed "s#FILES#$work/files#g" "$2" | cargo run --locked -q -p talia-native-display --example tabs -- \
+    "$1" "$work/downloads" "http://127.0.0.1:$port" >"$work/heard" 2>"$work/errors" || true
+}
+fail() { cat "$work/heard" "$work/errors"; echo "try-tabs: $1" >&2; exit 1; }
+heard() { grep -qE -- "^$1\$" "$work/heard" || fail "not heard: $1"; }
+never() { ! grep -qE -- "$1" "$work/heard" || fail "heard: $1"; }
+
+run "$work/profile" "$here/tabs-steps"
+heard 'at\|1\|1\|BASE/\|Home\|0\|0\|0'
+heard 'at\|1\|2\|BASE/two\|Two\|0\|1\|0'
+heard 'at\|1\|3\|BASE/\|Home\|0\|0\|1'
+# Tabs of the page's: by a link, by its script after a press, and by its menu. Never unasked.
+for new in 1073741824 1073741825; do heard "popup\|1\|$new"; done
+never 'popup\|1\|1073741826|unasked'
+heard 'at\|1073741824\|1\|BASE/two\|Two\|0\|0\|0'
+heard 'at\|1\|3\|BASE/\|from the child\|0\|0\|1'
+heard 'closed\|1073741825'
+[ "$(grep -cx 'opens|1|BASE/two' "$work/heard")" = 2 ] || fail 'a link is not opened by the middle button and the menu'
+heard 'ask\|1\|prompt\|Name\?\|lamp'
+heard 'at\|1\|3\|BASE/\|zwei wörter\|0\|0\|1'
+heard 'at\|1\|.*\|confirmed false\|0\|1\|0'
+heard 'downloaded\|1\|1\|a b.txt\|17'
+heard 'downloaded\|1\|3\|zip.zip\|2'
+[ "$(cat "$work/downloads/1.saved")" = "words of the file" ] || fail "the download is not what was sent"
+heard 'no download 3'
+[ "$(ls "$work/downloads")" = 1.saved ] || fail "what was downloaded is still there"
+heard 'at\|1\|4\|BASE/\|a.txt:A,b.txt:B\|0\|0\|1'
+heard 'at\|1\|4\|BASE/\|typed aZ ж\|0\|0\|1'
+heard 'found\|1\|2'
+heard 'at\|1\|.*\|640x480 visible\|0\|1\|0'
+heard 'at\|1\|.*\|640x480 hidden\|0\|1\|0'
+heard 'at\|1\|.*\|dark true\|0\|1\|0'
+heard 'auth\|1\|127.0.0.1:[0-9]*\|The door\|1'
+heard 'at\|1\|.*\|let in\|0\|1\|0'
+heard 'failed\|1\|[0-9]*\|http://127.0.0.1:59999/\|g-io-error-quark\|39\|.*'
+heard 'failed\|1\|[0-9]*\|http://no.such.host.invalid/\|g-resolver-error-quark\|.*'
+heard 'at\|1\|.*\|had none\|0\|1\|0'
+heard 'at\|2\|1\|BASE/cookie\|had kept=yes\|0\|0\|0'
+never 'passwd'
+# It is told where a page is at its own pace, not the page's: 20 times a second at most.
+[ "$(grep -c 'flood' "$work/heard")" -lt 60 ] || fail "the page said too much"
+# Two are wanted still, and nothing of the closed tab's is there.
+heard '2 files'
+[ "$(grep -c '^popup|4|' "$work/heard")" -le 4 ] || fail 'one press opens too many tabs'
+heard 'popup\|4\|.*'
+heard 'crashed\|4\|1'
+heard 'at\|4\|2\|BASE/two\|Two\|0\|.\|0'
+heard 'ended Ok\(Some\(0\)\)'
+
+cat >"$work/steps" <<'END'
+> here 0 1
+size 1 300 200 1
+> open 1 BASE/cookie
+> seen 1 1
+wait 2000
+END
+run "$work/profile" "$work/steps"
+heard 'at\|1\|1\|BASE/cookie\|had kept=yes\|0\|0\|0'
+run "" "$work/steps"
+heard 'at\|1\|1\|BASE/cookie\|had none\|0\|0\|0'
+
+# The way to localhost of a server on another computer.
+other=$(python3 -c 'import socket; s = socket.socket(type=socket.SOCK_DGRAM); s.connect(("192.0.2.1", 9)); print(s.getsockname()[0])')
+python3 "$here/tabs-door.py" "$other" >"$work/asked" 2>&1 & doors=$!
+trap 'kill $server $doors 2>/dev/null; rm -rf "$work"' EXIT
+for _ in $(seq 50); do ! grep -q ^ports "$work/asked" || break; sleep 0.1; done
+read -r _ _ own _ away _ door _ <"$work/asked"
+sed "s#OTHER#http://$other:$away#g; s/OWN/$own/g; s/DOOR/$door/g" "$here/tabs-door-steps" >"$work/steps"
+run "" "$work/steps"
+sed -i "s#http://$other:$away#OTHER#g; s/$own/OWN/g" "$work/heard"
+fail() { cat "$work/heard" "$work/errors" "$work/asked"; echo "try-tabs: $1" >&2; exit 1; }
+nothing='fetch nothing, name nothing, number nothing, dots nothing, dotted socket nothing, redirect nothing, script nothing, socket nothing, worker nothing'
+for tab in 1 2; do heard "at\|$tab\|1\|OTHER/steals\|$nothing\|0\|0\|0"; done
+near='number W, hex W, six W, name W, word W, redirect W, picture W, socket W, worker W, public got'
+heard "at\|2\|[0-9]*\|http://site.example/asks-near\|${near//W/nothing}\|0\|0\|0"
+heard "at\|2\|[0-9]*\|http://localhost:OWN/asks-near\|${near//W/nothing}\|0\|1\|0"
+# The frame says nothing of itself: the last page alone asks for it, and gets the picture too.
+[ "$(grep -c '/near$' "$work/asked")" = 10 ] || fail 'a page got something that it does not say'
+# Not a picture, but it came.
+near=${near//W/got}
+heard "at\|2\|[0-9]*\|http://192.168.77.1/asks-near\|${near/picture got/picture nothing}\|0\|1\|0"
+heard 'local\|1\|[0-9]*\|'
+heard 'at\|1\|[0-9]*\|http://localhost:OWN/page\|http://localhost:OWN page=yes hello true\|0\|1\|0'
+heard 'failed\|1\|[0-9]*\|http://127.0.0.1:OWN/wrong-key\|.*'
+heard 'at\|1\|[0-9]*\|http://app.localhost:OWN/named\|server /named\|0\|1\|0'
+heard 'free\|0\|[0-9]*'
+for one in none led; do heard "failed\|1\|[0-9]*\|http://localhost:OWN/$one\|g-io-error-quark\|39\|"; done
+sed -n '/^failed|1|[0-9]*|http:..localhost:OWN.none|/,$p' "$work/heard" | sed -n 2,3p | grep -q '^at|1|' ||
+  fail 'a refused address says nothing of where the tab is'
+heard 'at\|2\|1\|OTHER/after-refusal\|other /after-refusal\|0\|0\|0'
+heard 'at\|1\|[0-9]*\|http://localhost:OWN/polls\|polls with(out)? a worker\|0\|1\|0'
+heard 'at\|1\|[0-9]*\|OTHER/left\|other /left\|0\|1\|0'
+heard 'at\|1\|[0-9]*\|http://localhost:OWN/wanted\|server /wanted\|0\|1\|0'
+heard 'at\|5\|1\|OTHER/after-loss\|other /after-loss\|0\|0\|0'
+heard 'at\|1\|[0-9]*\|OTHER/left-again\|other /left-again\|0\|1\|0'
+heard 'at\|4\|1\|OTHER/after-all\|other /after-all\|0\|0\|0'
+heard 'at\|4\|[0-9]*\|http://localhost:OWN/here\|own /here\|0\|1\|0'
+# Where the engine's rules do not hold for a worker there is none.
+! grep -q 'polls with a worker' "$work/heard" || grep -qx 'server /worker-poll' "$work/asked" ||
+  fail 'the worker does not poll'
+# Each time the tab goes there anew, and no more.
+[ "$(grep '^local|1|' "$work/heard" | sort -u | wc -l)" = 7 ] || fail 'not seven wishes'
+grep -qx 'door: wrong key' "$work/asked" || fail 'the other key was not tried'
+heard 'broken\|2\|'
+heard 'at\|2\|2\|OTHER/takes\|takes\|0\|1\|0'
+# WebKit connects to where a link leads before it asks whether it may, and sends nothing then.
+sed -i '/^other .leads.taken$/,/^door/{/^own: knocked$/d}' "$work/asked"
+# This computer was asked nothing before the server was on it.
+[ "$(grep -n '^own' "$work/asked" | head -1 | cut -d: -f1)" -gt "$(grep -n ' /after-all$' "$work/asked" | tail -1 | cut -d: -f1)" ] ||
+  fail 'this computer was asked'
+! grep -v ' /leads/' "$work/asked" | grep stolen || fail 'another site got something'
+echo PASS

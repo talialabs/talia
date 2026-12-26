@@ -1,24 +1,28 @@
-//! The limits of the thread's provider, account by account: over the message field after
+//! The limits of the thread's provider, account by account: in the pill over the message field after
 //! `/usage-limits` (`ComposerUsageLimits.tsx`).
 
 use rune::{El, Tx, col, el, hex, icon, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::limits::{self, Window};
 use talia_native_client::time::Millis;
 use talia_native_client::usage::pools::Choice;
 use talia_native_client::usage::pools::panel::{Account, Report};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::notices_over_view::Said;
 use crate::pane_view::way_back;
+use crate::pill_view::once_still;
 use crate::sign_in_view::redacted;
-use crate::usage_limits_view::{layer, manage, pace_words, provider, share};
+use crate::usage_limits_view::{layer, manage, pace_icon, pace_words, provider, share};
 use crate::{icons, usage_chart};
 
 /// Under this much left the panel warns.
 const LOW: u8 = 25;
 const BAR: f32 = 12.0;
 const TRACK: f32 = 6.0;
+/// The column of the pace and the time until the reset.
+const RESETS: f32 = 124.0;
 
 /// The accounts, whose keys are told from those of another pane.
 struct Shown<'a> {
@@ -73,7 +77,6 @@ impl<'a> Shown<'a> {
             .flex_wrap()
             .min_w(0.0)
             .child(label)
-            .children(one.provider.as_deref().map(|words| self.small(words)))
             .children(one.plan.as_deref().map(|words| self.small(words)))
     }
 
@@ -100,7 +103,8 @@ impl<'a> Shown<'a> {
         help.extend(
             { window.resets_at }.map(|at| format!("Resets {}", limits::clock_time(at, self.now))),
         );
-        help.extend(resets);
+        help.extend(resets.clone());
+        let when = resets;
         let tick = time.map(|time| {
             let at = f64::from(limits::share_shown(time).clamp(2, 98));
             layer()
@@ -141,17 +145,22 @@ impl<'a> Shown<'a> {
             .flex_wrap()
             .child(self.small(period))
             .children(parts.map(|model| text(model).font(TINY).color(look.text).wrap()));
+        let pace = limits::pace(window, self.now).map(|pace| pace_icon(look, pace));
         row()
             .min_h(20.0)
             .gap(12.0)
             .items_center()
             .child(label)
+            .child(text(words).font(TINY_MEDIUM).color(look.text))
             .child(bar)
             .child(
                 row()
-                    .w(60.0)
-                    .justify_end()
-                    .child(text(words).font(TINY).color(look.text)),
+                    .w(RESETS)
+                    .gap(6.0)
+                    .items_center()
+                    .children(pace)
+                    .child(el().grow(1.0))
+                    .children(when.map(|when| text(when).font(TINY).color(look.muted))),
             )
     }
 
@@ -164,12 +173,13 @@ impl<'a> Shown<'a> {
             .child(self.small(one.summary.as_str()).grow(1.0))
             .child(
                 Button::new(one.action)
-                    .variant(ButtonVariant::Outline)
-                    .on_press(move |app: &mut App| {
+                    .variant(Variant::Outline)
+                    .size(Size::Xs)
+                    .build(self.look.paint())
+                    .on_press(once_still(move |app: &mut App, _| {
                         crate::limits::open_limits(app);
                         app.wish_credit(input.clone());
-                    })
-                    .build(&self.look.kit)
+                    }))
                     .key(format!("{}:credit:{at}:{index}", self.named)),
             )
     }
@@ -242,8 +252,8 @@ impl<'a> Shown<'a> {
     }
 }
 
-/// The open panel over the message field.
-pub(crate) fn view(app: &App, look: &Look, main: &Main) -> Option<El> {
+/// The panel in the pill over the message field.
+pub(crate) fn view(app: &App, look: &Look, main: &Main) -> Option<Said> {
     let now = app.now;
     let report = main.limits_panel(now)?;
     let shown = Shown::new(look, main, now);
@@ -273,39 +283,35 @@ pub(crate) fn view(app: &App, look: &Look, main: &Main) -> Option<El> {
         .center()
         .hover_fill(look.hover)
         .child(icon(&icons::CLOSE, 12.0).color(look.muted))
-        .on_press(|app: &mut App, tx: &mut Tx| {
+        .on_press(once_still(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.close_limits_panel();
                 // The button that had the keyboard is gone.
                 crate::pane_view::focus_now(main, tx, crate::composer::FIELD, false);
             }
-        });
-    let head = row()
+        }));
+    let head = row().key("limits-panel-summary").child(more);
+    let body = col()
+        .key(way_back(main, "limits-panel"))
+        .role("group")
+        .label("Usage limits")
         .gap(8.0)
-        .items_center()
-        .child(icon(&icons::GAUGE, 14.0).color(ink))
-        .child(text("Usage limits").font(TINY_MEDIUM).color(if low {
-            look.waiting
-        } else {
-            look.title
-        }))
-        .child(row().grow(1.0).min_w(0.0).child(more))
-        .child(dismiss);
-    Some(
-        col()
-            .key(way_back(main, "limits-panel"))
-            .role("group")
-            .label("Usage limits")
-            .px(14.0)
-            .py(8.0)
-            .gap(8.0)
-            .child(head)
-            .child(
-                col()
-                    .key(way_back(main, "limits-panel-body"))
-                    .max_h(280.0)
-                    .scroll(crate::issues_view::scrolls())
-                    .child(col().pr(8.0).gap(12.0).children(shown.accounts(&report))),
-            ),
-    )
+        .child(head)
+        .child(
+            col()
+                .key(way_back(main, "limits-panel-body"))
+                .max_h(280.0)
+                .scroll(crate::issues_view::scrolls())
+                .child(col().pr(8.0).gap(12.0).children(shown.accounts(&report))),
+        );
+    Some(Said {
+        key: "limits-line",
+        sign: &icons::GAUGE,
+        ink,
+        title: "Usage limits".to_owned(),
+        more: None,
+        body: Some(body),
+        ends: vec![dismiss],
+        alert: false,
+    })
 }

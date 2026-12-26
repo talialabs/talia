@@ -2,9 +2,8 @@
 //! thread to a group, renames one or takes its threads out (`ThreadGroupDialog.tsx`). A group is
 //! of no one server, so the window is the app's and each change goes to its thread's server.
 
-use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -14,16 +13,13 @@ use talia_native_client::Call;
 use talia_native_client::commits::refusal_words;
 use talia_native_client::group_icon;
 use talia_native_client::project_setup::icon as project_icon;
-use talia_native_client::shell::across::{Placed, merged};
-use talia_native_client::shell::{self, Section, ThreadRow};
+use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::thread_groups::{self, Group, Line, Part};
 use talia_native_client::threads::snooze::{self, Preset};
 
 use super::folders;
 use super::group_icon::IconEdit;
 use super::one_list::Listed;
-use super::selected_place::Fold;
-use super::tidy::working_shelf;
 use super::{App, Main};
 use crate::app::notices::Notice;
 
@@ -178,7 +174,7 @@ impl App {
         main: &'a Main,
     ) -> impl Iterator<Item = (&'a str, &'a ThreadRow)> {
         self.every_screen(main)
-            .filter(|(_, screen)| thread_groups::enabled(screen.server_config().value()))
+            .filter(|(_, screen)| screen.draws_groups())
             .flat_map(|(server, screen)| {
                 let rows = screen.view.shell.threads.iter();
                 rows.map(move |row| (server, &**row))
@@ -358,66 +354,10 @@ impl App {
         });
     }
 
-    /// The rows of `merged` with those of a group together, as the servers that have groups on
-    /// have them: each with its group, and whether it is listed among the pinned.
-    pub(crate) fn grouped_list<'a>(
-        &'a self,
-        main: &'a Main,
-        shown: impl Fn(&str, &ThreadRow) -> bool,
-        dragged: impl FnOnce(&mut Vec<(Arc<str>, Arc<ThreadRow>)>),
-    ) -> Vec<Grouped> {
-        // Without a Working section what runs is in the list, wherever groups are on: what is
-        // in none gets its order in `without_shelf`.
-        let mixed = !working_shelf(main)
-            && self.every_screen(main).any(|(server, screen)| {
-                !main.hides(server) && thread_groups::enabled(screen.server_config().value())
-            });
-        let mut grouping = HashSet::new();
-        // A server that the filter by machine leaves out has no thread in the list.
-        let lists: Vec<(&str, Cow<'_, [Arc<ThreadRow>]>)> = { self.every_screen(main) }
-            .filter(|(server, _)| !main.hides(server))
-            .map(|(server, screen)| {
-                let rows = &screen.view.shell.threads[..];
-                let groups = thread_groups::enabled(screen.server_config().value());
-                if groups {
-                    grouping.insert(server);
-                }
-                let rows = if mixed {
-                    Cow::Owned(rows.iter().map(shell::unshelved).collect())
-                } else if groups {
-                    Cow::Owned(rows.iter().map(thread_groups::in_place).collect())
-                } else {
-                    Cow::Borrowed(rows)
-                };
-                (server, rows)
-            })
-            .collect();
-        let placed = merged(
-            lists.iter().map(|(server, rows)| (*server, &rows[..])),
-            shown,
-        );
-        let mut listed: Vec<(Arc<str>, Arc<ThreadRow>)> = { placed.iter() }
-            .map(|it| (Arc::from(it.server), Arc::clone(it.row)))
-            .collect();
-        dragged(&mut listed);
-        let placed: Vec<Placed<'_>> = { listed.iter() }
-            .map(|(server, row)| Placed { server, row })
-            .collect();
-        let group_of = in_group(&grouping);
-        let (arranged, pinned) = thread_groups::arrange(placed, &group_of, !mixed);
-        { arranged.iter().enumerate() }
-            .map(|(at, it)| {
-                let group = group_of(it).map(Arc::from);
-                let server = Arc::from(it.server);
-                (server, Arc::clone(it.row), group, at < pinned)
-            })
-            .collect()
-    }
-
     /// Whether the shown server has thread groups on, so that its list may hold headings.
     pub(crate) fn lists_groups(&self) -> bool {
         let main = self.main();
-        main.is_some_and(|main| thread_groups::enabled(main.server_config().value()))
+        main.is_some_and(|main| main.draws_groups())
     }
 
     pub(super) fn toggled_groups(&self) -> &[String] {
@@ -473,8 +413,7 @@ impl App {
                 let it = &of[at];
                 !it.there && main.thread_id() == Some(it.row.id.as_str())
             };
-            let closed = |group: &str, holds| self.group_closed(main, part, group, holds);
-            for line in thread_groups::outline_with(&groups, open, closed) {
+            for line in thread_groups::outline(part, &groups, open, self.toggled_groups()) {
                 lines.push(match line {
                     Line::Row(at) => Entry::Row(range.start + at),
                     Line::Heading(heading) => {
@@ -502,21 +441,10 @@ impl App {
         Some(lines.into())
     }
 
-    /// Whether a group is closed in this part of the list. The one that `holds` the open thread is
-    /// open, unless it was closed over it.
-    pub(super) fn group_closed(&self, main: &Main, part: Part, group: &str, holds: bool) -> bool {
-        let opened = holds && !main.is_shut(&Fold::Group(part, group.to_owned()));
-        !opened && thread_groups::closed(part, group, self.toggled_groups())
-    }
-
     /// Opens a closed group and closes an open one, as it was drawn; it stays so on this device.
     pub(crate) fn turn_group(&mut self, head: &Head) {
         let (part, group) = (head.part, &head.group.id);
         let close = !head.closed;
-        if let Some(main) = self.main() {
-            let fold = Fold::Group(part, group.clone());
-            main.keep_shut(fold, close);
-        }
         if thread_groups::closed(part, group, self.toggled_groups()) != close {
             self.toggle_group(part, group);
         }
@@ -572,13 +500,5 @@ impl App {
         } else if self.groups.sub == Some(which) {
             self.groups.sub = None;
         }
-    }
-}
-
-/// The group each thread stands in, on the servers that have groups on.
-fn in_group<'a, 'b>(grouping: &'b HashSet<&str>) -> impl Fn(&Placed<'a>) -> Option<&'a str> + 'b {
-    move |it: &Placed<'a>| {
-        let member = it.row.group.as_deref()?;
-        (grouping.contains(it.server)).then_some(member.group.id.as_str())
     }
 }

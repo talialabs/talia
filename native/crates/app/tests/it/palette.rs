@@ -150,6 +150,7 @@ fn it_opens_with_the_actions_and_the_threads_last_used_but_the_open_one() {
             "Focus Next Workspace Area",
             "Focus Previous Workspace Area",
             "Show every shortcut",
+            "Report a problem with talia",
             "Open settings",
             "Project settings",
         ]
@@ -342,6 +343,24 @@ fn what_is_chosen_is_not_left_under_the_usage_page() {
     press(&mut runtime, Key::Enter);
     assert!(runtime.find("usage").is_none());
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Appearance));
+}
+
+#[test]
+fn usage_asks_before_what_is_written_in_the_settings_is_lost() {
+    let mut runtime = scene("tools");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Scheduled);
+    main.new_task();
+    assert!(main.task_editor().is_some());
+    settle(&mut runtime);
+    chord(&mut runtime);
+    typed(&mut runtime, "usage");
+    press(&mut runtime, Key::Enter);
+    let main = main_of(&runtime);
+    assert!(main.task_editor().is_some());
+    assert!(main.page().is_none());
+    let asked = |(_, title, _): &(_, String, _)| title == "Leave Settings to see the usage?";
+    assert!(main.notices_said().iter().any(asked));
 }
 
 #[test]

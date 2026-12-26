@@ -2,9 +2,10 @@
 //! (`PullRequestThreadDialog`).
 
 use rune::{El, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::commits::Term;
 use talia_native_client::starts::pull::{self, Found};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use super::{dim, line, mark, over, words};
 use crate::app::starts::pull::Dialog;
@@ -185,7 +186,7 @@ fn field(look: &Look, dialog: &Dialog, label: &str, term: Term) -> El {
         .width(None)
         .on_submit(confirm(true))
         .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match &mut main.starts.pulls.dialog {
+            Screen::Main(main) => match main.checkout_dialog_mut() {
                 Some(dialog) => &mut dialog.field,
                 None => &mut app.nowhere,
             },
@@ -200,25 +201,26 @@ pub(super) fn button(
     look: &Look,
     key: &str,
     words: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     disabled: bool,
     press: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> El {
     Button::new(words.to_owned())
         .variant(variant)
-        .on_press(press)
-        .build(&look.kit)
-        .key(key.to_owned())
+        .size(Size::Xs)
         .disabled(disabled)
+        .build(look.paint())
+        .on_press(press)
+        .key(key.to_owned())
         .press_on_return()
 }
 
 /// The open dialog, over the window.
 pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
-    let pulls = &main.starts.pulls;
-    let (Some(dialog), Some(shown)) = (pulls.dialog.as_ref(), pulls.shown()) else {
+    let Some(dialog) = main.checkout_dialog() else {
         return;
     };
+    let shown = main.starts.pulls.shown(dialog);
     let look = &app.look(dark);
     let (provider, term) = presentation(main, dialog.cwd(), &dialog.field.text);
     let title = format!("Checkout {}", term.long());
@@ -254,7 +256,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     } else {
         "Worktree"
     };
-    let neutral = ButtonVariant::Neutral;
+    let neutral = Variant::Secondary;
     let buttons = row()
         .key("pull-buttons")
         .gap(8.0)
@@ -279,7 +281,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             look,
             "pull-worktree",
             worktree,
-            ButtonVariant::Contrast,
+            Variant::Default,
             waits,
             confirm(true),
         ));

@@ -475,6 +475,49 @@ fn a_commit_and_push_can_go_to_a_branch_of_its_own() {
     assert_eq!(payload["featureBranch"], true);
 }
 
+/// The server knows nothing of a new thread: a branch made beside it is written down in the thread
+/// that is still being written, and its folder is read again (`persistThreadBranchSync`).
+#[test]
+fn a_branch_made_beside_a_new_thread_is_its_branch() {
+    let mut runtime = scene("new-thread");
+    // The state of the new thread's folder is followed once the server is heard.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_at_once(main.view.clone());
+    });
+    settle(&mut runtime);
+    if runtime.find("card-branch").is_none() {
+        click(&mut runtime, "details-toggle");
+    }
+    // The card starts without the buttons of git.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.show_on_card("gitActions", true);
+    });
+    status(&mut runtime, on_main(true, 0));
+    click(&mut runtime, "git-options");
+    click(&mut runtime, "git-commit-push");
+    click(&mut runtime, "question-branch");
+    let (number, payload) = started(&runtime);
+    let main = runtime.state.main().expect("the main screen");
+    let folder = main.new_draft().expect("the new thread").folder();
+    assert_eq!(payload["cwd"], folder);
+    let read = calls(&runtime, "vcs.listRefs").len();
+    let done = json!({"kind": "action_finished", "result": {
+        "commit": {"status": "created"}, "branch": {"status": "created", "name": "feat/lamp"},
+        "pr": {"status": "skipped_not_requested"}, "toast": {"title": "Pushed abc1234"}}});
+    hear(&mut runtime, number, News::Values(vec![done]));
+    hear(&mut runtime, number, News::Ended(None));
+    let main = runtime.state.main().expect("the main screen");
+    let draft = main.new_draft().expect("the new thread");
+    assert_eq!(
+        draft.base().map(|base| base.name.as_str()),
+        Some("feat/lamp")
+    );
+    assert_eq!(calls(&runtime, "vcs.listRefs").len(), read + 1);
+    assert!(calls(&runtime, "orchestration.dispatchCommand").is_empty());
+}
+
 /// A key given to "Commit and push" asks and does the same, and says what came of it over the
 /// window, as the buttons may be hidden.
 #[test]
@@ -534,8 +577,11 @@ fn opened(runtime: &Runtime<App>) -> Value {
 #[test]
 fn the_folder_and_a_changed_file_open_in_an_editor() {
     let mut runtime = scene("git");
-    // A server with no editor offers nothing to press.
-    assert!(runtime.find("environment").is_none());
+    // Where the server has no editor the list says so.
+    click(&mut runtime, "environment");
+    assert!(says(&runtime, "No installed editors found"));
+    click(&mut runtime, "environment");
+    assert!(!says(&runtime, "No installed editors found"));
     runtime.update(|app, _| {
         let config = json!({"availableEditors": ["vscode", "file-manager"]});
         app.main_mut().expect("the main screen").set_config(&config);
@@ -813,7 +859,7 @@ fn an_address_that_is_not_the_webs_is_not_handed_to_the_system() {
     click(&mut runtime, "pull-refresh");
     let odd = json!({"url": "file:///etc/hosts"});
     answer_read(&mut runtime, Ok(pull_detail(odd)));
-    click(&mut runtime, "pull-browser");
+    click(&mut runtime, "pull-number");
     assert_eq!(
         crate::window::toasted(&runtime),
         crate::window::toast("Unable to open link", "file:///etc/hosts")
@@ -835,6 +881,8 @@ fn a_merge_without_an_answer_may_have_happened() {
     assert!(says(&runtime, "The connection broke."));
     assert!(says(&runtime, "Start the fog signal at once"));
     assert!(runtime.find("pull-merge").is_none());
+    // The message lies over the end of the header.
+    crate::window::close_messages(&mut runtime, pass);
     click(&mut runtime, "pull-refresh");
     answer_read(&mut runtime, Ok(pull_detail(json!({"state": "merged"}))));
     assert!(says(&runtime, "Merged into main"));
@@ -1044,9 +1092,8 @@ fn nothing_of_a_confirmed_merge_is_asked_again_later_and_the_choice_stays() {
     });
     click(&mut runtime, "pull-merge");
     assert!(!asks_again(&runtime, "pullRequests.invalidate"));
-    // What was confirmed is what stays chosen: the list of ways does not open.
-    runtime.click("pull-methods");
-    settle(&mut runtime);
+    // What was confirmed is what stays chosen: there is no list of ways beside it.
+    assert!(runtime.find("pull-methods").is_none());
     assert!(runtime.find("pull-method:squash").is_none());
     answer(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
     assert!(!asks_again(&runtime, "pullRequests.detail"));
@@ -1204,8 +1251,7 @@ fn the_second_press_sends_what_the_first_named_and_nothing_changes_meanwhile() {
     });
     pass(&mut runtime, 800);
     click(&mut runtime, "pull-merge");
-    runtime.click("pull-methods");
-    settle(&mut runtime);
+    assert!(runtime.find("pull-methods").is_none());
     assert!(runtime.find("pull-method:squash").is_none());
     answer_read(&mut runtime, Ok(pull_detail(json!({}))));
     let merge = asked(&runtime, "pullRequests.runAction").expect("the merge");
@@ -1428,7 +1474,7 @@ fn the_checked_out_branch_is_named_where_the_thread_last_ran_on_another() {
     // On the details card, and under the field once the card is put away.
     for card in [true, false] {
         runtime.update(|app, _| {
-            app.main_mut().expect("the main screen").details_hidden = !card;
+            app.main_mut().expect("the main screen").hide_details(!card);
         });
         settle(&mut runtime);
         assert!(named(&runtime, "otherside"), "card: {card}");

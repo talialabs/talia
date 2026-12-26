@@ -2,8 +2,9 @@
 //! system that cannot do a thing has no control for it.
 
 use rune::privacy::{self, Permission};
-use rune::{El, ShortcutError, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ShortcutRecorder, shortcut_error_message};
+use rune::{Color, El, ScrollSpec, ShortcutError, col, row, text};
+use rune_kit::{ShortcutRecorder, shortcut_error_message};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::notices::Notice;
 use crate::app::snapshot_settings::{Bound, Choices, Sound, Step, lacks_text_leave, unfit};
@@ -12,6 +13,9 @@ use crate::icons;
 use crate::look::{Look, SMALL, TITLE};
 use crate::preferences_view::marked;
 use crate::settings_page::{card, heading, setting, setting_noted, switch};
+
+/// How wide the set-up is.
+const WIDTH: f32 = 560.0;
 
 pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     let page = col().key("settings-snap-shot").gap(16.0);
@@ -33,9 +37,6 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
             None => page.child(said(look, "Checking this desktop…").key("snap-shot-looking")),
         };
     }
-    if let Some(step) = app.snapshot_step() {
-        return page.child(setup(look, app, step));
-    }
     let on = choices.enabled;
     let about = "Capture a window and attach it to your current draft.";
     let toggle = switch(look, on)
@@ -56,7 +57,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
                         look,
                         "snap-shot-set-up",
                         "Set up",
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                         |app| {
                             app.open_snapshot_setup(Step::Access, true);
                         },
@@ -64,7 +65,8 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
                 })),
         );
     let mut capture = vec![marked(look, main, "snap-shot-enabled", enable)];
-    if on {
+    // While it is set up, the dialog has the keys and what the app may read.
+    if on && app.snapshot_step().is_none() {
         capture.push(shortcut(look, app));
         let row = app_text(look, app, &choices);
         capture.push(marked(look, main, "snap-shot-accessibility", row));
@@ -160,13 +162,14 @@ fn button(
     look: &Look,
     key: &'static str,
     label: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     press: fn(&mut App),
 ) -> El {
     Button::new(label)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key(key)
 }
 
@@ -281,7 +284,7 @@ pub(crate) fn recorder(look: &Look, app: &App) -> El {
             look,
             "snap-shot-again",
             "Try again",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             |app| {
                 app.sync_snapshot_shortcut();
             },
@@ -304,27 +307,24 @@ pub(crate) fn sound(look: &Look, choices: &Choices) -> El {
     let one = |key: &'static str, label: &'static str, sound: Option<Sound>| {
         let chosen = choices.sound == sound;
         let variant = if chosen {
-            ButtonVariant::Submit
+            Variant::Default
         } else {
-            ButtonVariant::Neutral
+            Variant::Secondary
         };
         Button::new(label)
             .variant(variant)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(move |app: &mut App| app.set_snapshot_sound(sound))
-            .build(&look.kit)
             .key(key)
             .checked(chosen)
     };
     let hear = |key: &'static str, label: &'static str, sound: Sound| {
-        el().key(key)
-            .role("button")
-            .focusable(true)
-            .label(label)
-            .size(24.0, 24.0)
-            .radius(6.0)
-            .center()
-            .hover_fill(look.hover)
-            .child(icon(&icons::PLAY, 12.0).color(look.muted))
+        IconButton::new(&icons::PLAY, label)
+            .size(Square::Xs)
+            .icon_size(12.0)
+            .build(look.paint())
+            .key(key)
             .on_press(move |app: &mut App| app.play_snapshot_sound(sound))
     };
     let choices = row()
@@ -357,7 +357,7 @@ fn permission(
     let control = if granted {
         said(look, "Allowed").key(key)
     } else {
-        button(look, key, "Allow", ButtonVariant::Neutral, ask)
+        button(look, key, "Allow", Variant::Secondary, ask)
     };
     // What the press did, until the answer is known.
     let waiting = asked.filter(|_| !granted).map(|opened| {
@@ -389,6 +389,42 @@ fn allow(app: &mut App, which: Permission, title: &str) {
                 .text(format!("Allow talia under Privacy & Security, {title}.")),
         );
     }
+}
+
+/// The set-up, over the window as in the web app (`SnapShotSetupDialog.tsx`): it holds the
+/// keyboard, and Escape or a press beside it ends it as "Finish later" does.
+pub(crate) fn dialog(look: &Look, app: &App, window: (f32, f32)) -> Option<El> {
+    let desktop = app.snapshots.as_deref()?;
+    let card = if desktop.linux().is_some() {
+        let desktop = app.snap.linux.desktop.as_ref()?;
+        crate::snapshot_linux_view::dialog(look, app, desktop, app.snap.step?)
+    } else {
+        setup(look, app, app.snapshot_step()?)
+    };
+    let card = card
+        .w((window.0 - 48.0).min(WIDTH))
+        .max_h(window.1 - 48.0)
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .box_shadow(look.raised_shadow)
+        .modal(true, |app: &mut App| {
+            if !app.snap.linux.busy && !app.snapshot_testing() {
+                app.close_snapshot_setup(false);
+            }
+        });
+    Some(
+        col()
+            .key("snap-shot-over")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .items_center()
+            .justify_center()
+            .fill(Color::BLACK.alpha(0.35))
+            .hit()
+            .child(card),
+    )
 }
 
 fn setup(look: &Look, app: &App, step: Step) -> El {
@@ -467,7 +503,7 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
         } else {
             "Finish later"
         },
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         |app| app.close_snapshot_setup(false),
     );
     let next = match step {
@@ -479,14 +515,14 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
             look,
             "snap-shot-continue",
             "Test capture and continue",
-            ButtonVariant::Submit,
+            Variant::Default,
             App::test_snapshot_capture,
         )),
         Step::Access => Some(button(
             look,
             "snap-shot-continue",
             "Continue",
-            ButtonVariant::Submit,
+            Variant::Default,
             |app| {
                 let was_on = app.snap.was_on();
                 app.open_snapshot_setup(Step::Shortcut, was_on);
@@ -497,28 +533,16 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
             && (app.snap.bound == Bound::On
                 || Choices::of(&app.snapshot_device()).shortcut.is_none()))
         .then(|| {
-            button(
-                look,
-                "snap-shot-done",
-                "Done",
-                ButtonVariant::Submit,
-                |app| {
-                    app.close_snapshot_setup(true);
-                },
-            )
+            button(look, "snap-shot-done", "Done", Variant::Default, |app| {
+                app.close_snapshot_setup(true);
+            })
         }),
     };
     let back = (step == Step::Shortcut).then(|| {
-        button(
-            look,
-            "snap-shot-back",
-            "Back",
-            ButtonVariant::Neutral,
-            |app| {
-                let was_on = app.snap.was_on();
-                app.open_snapshot_setup(Step::Access, was_on);
-            },
-        )
+        button(look, "snap-shot-back", "Back", Variant::Secondary, |app| {
+            let was_on = app.snap.was_on();
+            app.open_snapshot_setup(Step::Access, was_on);
+        })
     });
     col()
         .key("snap-shot-setup")

@@ -299,20 +299,24 @@ impl Main {
                 }
             }
             Some(Said::Download(download)) => {
-                // Every viewer of the tab is told, and a socket that reconnects may be again.
-                let offered = &mut self.browser_extras.offered;
-                if !offered.iter().any(|one| one.download.id == download.id) {
-                    offered.push(Offered {
-                        thread,
-                        tab,
-                        download,
-                        state: Saving::Offered,
-                        seen: false,
-                    });
-                    trim(offered);
-                }
+                self.offer_browser_download(Offered {
+                    thread,
+                    tab,
+                    download,
+                    state: Saving::Offered,
+                    seen: false,
+                });
             }
             None => {}
+        }
+    }
+
+    /// Every viewer of the tab is told, and a socket that reconnects may be again.
+    pub(super) fn offer_browser_download(&mut self, new: Offered) {
+        let offered = &mut self.browser_extras.offered;
+        if !{ offered.iter() }.any(|one| one.download.id == new.download.id) {
+            offered.push(new);
+            trim(offered);
         }
     }
 
@@ -401,6 +405,9 @@ impl Main {
         if self.browser_sending() {
             return;
         }
+        if self.watches_here() {
+            return self.gives_files_here(files);
+        }
         let id = chooser.id.clone();
         let path = upload_path(thread, tab, &id);
         self.extras.sending = Some(id.clone());
@@ -427,6 +434,10 @@ impl Main {
     /// Signs in with what was typed, or dismisses the question.
     /// `challenge` is the question that was read; a newer one is not answered by it.
     pub fn answer_browser_sign_in(&mut self, challenge: &str, accept: bool) {
+        if self.watches_here() {
+            // Another can have come in the page's place since it was last heard.
+            self.hears_pages();
+        }
         let Some(asked) = self.browser_sign_in() else {
             return;
         };
@@ -435,6 +446,9 @@ impl Main {
         }
         let username = asked.username.text.to_string();
         let password = asked.password.text.to_string();
+        if self.watches_here() {
+            return self.signs_in_here(accept.then_some((username, password)));
+        }
         let message = browser_extras::answer_sign_in(
             &asked.challenge,
             accept.then_some((username.as_str(), password.as_str())),
@@ -460,11 +474,11 @@ impl Main {
             return;
         }
         offered.state = Saving::Saving;
-        let job = Job::Download {
-            path: download_path(&offered.thread, &offered.tab, id),
-            folder: folder.to_owned(),
-            name: offered.download.name.clone(),
-        };
+        let name = offered.download.name.clone();
+        let path = download_path(&offered.thread, &offered.tab, id);
+        let folder = folder.to_owned();
+        let here = self.job_here(id, folder.clone(), name.clone());
+        let job = here.unwrap_or(Job::Download { path, folder, name });
         let id = id.to_owned();
         self.browser_file(job, move |main, answer| {
             let offered = main.browser_extras.offered.iter_mut();
@@ -475,6 +489,9 @@ impl Main {
                 Ok(saved) => Saving::Saved(saved["path"].as_str().unwrap_or_default().into()),
                 Err(refusal) => Saving::Failed(refusal.text),
             };
+            if matches!(offered.state, Saving::Saved(_)) {
+                main.drops_here(&id);
+            }
         });
     }
 
@@ -491,6 +508,9 @@ impl Main {
             .offered
             // One that is saving stays, to say how it ended.
             .retain(|one| one.download.id != id || one.state == Saving::Saving);
+        if !{ self.browser_extras.offered.iter() }.any(|one| one.download.id == id) {
+            self.drops_here(id);
+        }
     }
 
     #[must_use]
@@ -551,6 +571,9 @@ impl Main {
 
     /// Changes how the server's browser shows the tab.
     pub fn browser_adjust(&mut self, tab: &str, change: Adjust) {
+        if self.adjusts_here(tab, change) {
+            return;
+        }
         let Some(thread) = self.thread_id() else {
             return;
         };

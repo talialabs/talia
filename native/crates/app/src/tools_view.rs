@@ -4,10 +4,9 @@ mod approvals;
 mod attention;
 
 use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{
-    Button, ButtonVariant, SegmentedControl, Select, SelectOption, TextArea, TextInput,
-};
+use rune_kit::{SegmentedControl, Select, SelectOption, TextArea, TextInput};
 use talia_native_client::tools::{self, Found, Held, Kind, Listed, Note, Problem, SignIn, Tone};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::tools::{Editor, Field, Mode, Signer, Step};
@@ -24,7 +23,7 @@ pub(crate) fn tools(look: &Look, _app: &App, main: &Main, layer: &mut Vec<El>) -
         look,
         "mcp-add",
         "Add server",
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         false,
         Main::add_mcp_server,
     );
@@ -116,7 +115,7 @@ fn servers(look: &Look, main: &Main) -> El {
                     look,
                     "mcp-retry",
                     "Try again",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     false,
                     Main::check_servers,
                 )),
@@ -159,7 +158,7 @@ fn servers(look: &Look, main: &Main) -> El {
                     look,
                     "mcp-gateway-on",
                     "Turn on MCP gateway",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     false,
                     Main::turn_mcp_gateway_on,
                 )),
@@ -213,16 +212,12 @@ fn noted(look: &Look, note: Note) -> El {
 
 /// A button that is only an icon.
 fn sign(look: &Look, drawn: &'static Icon, key: &str, name: String) -> El {
-    el().key(key)
-        .size(26.0, 26.0)
-        .radius(7.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(name.clone())
+    IconButton::new(drawn, name.clone())
+        .size(Square::Xs)
+        .icon_size(13.0)
         .help(name)
-        .hover_fill(look.hover)
-        .child(icon(drawn, 13.0).color(look.muted))
+        .build(look.paint())
+        .key(key)
 }
 
 fn naming(look: &Look, drawn: &'static Icon, name: &str, about: &str, dimmed: bool) -> El {
@@ -280,7 +275,7 @@ fn server_row(
                 look,
                 "mcp-sign-out",
                 words_,
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 out,
                 move |main| main.sign_out_mcp_server(owner.as_deref(), &of),
             )
@@ -294,7 +289,7 @@ fn server_row(
                 look,
                 "mcp-sign-in",
                 "Sign in",
-                ButtonVariant::Contrast,
+                Variant::Default,
                 false,
                 move |main| match &owner {
                     Some(project) => main.begin_project_sign_in(project, &of),
@@ -321,7 +316,7 @@ fn server_row(
                 look,
                 "mcp-check",
                 words_,
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 checking,
                 move |main| match &owner {
                     Some(project) => main.check_project_servers(project),
@@ -443,7 +438,7 @@ fn agents(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                     look,
                     "agents-retry",
                     "Try again",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     false,
                     Main::read_agent_servers,
                 )),
@@ -562,7 +557,7 @@ fn turn_on_agent(look: &Look, main: &Main, name: &str) -> El {
         look,
         "agent-turn-on",
         "Turn on",
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         false,
         move |main| main.switch_agent_server_on(&of),
     )
@@ -615,7 +610,7 @@ fn found_row(
             look,
             "agent-add",
             "Add",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             false,
             move |main| main.take_agent_server(at),
         )
@@ -704,7 +699,7 @@ fn removal_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                         look,
                         "mcp-remove-no",
                         "Cancel",
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                         removal.busy,
                         Main::keep_mcp_server,
                     )
@@ -714,7 +709,7 @@ fn removal_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                     look,
                     "mcp-remove-yes",
                     "Remove",
-                    ButtonVariant::Danger,
+                    Variant::DestructiveOutline,
                     removal.busy,
                     Main::remove_mcp_server,
                 )),
@@ -752,18 +747,20 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                     .gap(8.0)
                     .child(
                         Button::new("Open sign-in page")
-                            .variant(ButtonVariant::Neutral)
+                            .variant(Variant::Secondary)
+                            .size(Size::Xs)
+                            .build(look.paint())
                             .on_press(move |app: &mut App, tx: &mut Tx| {
                                 open_page(app, tx, &opened);
                             })
-                            .build(&look.kit)
                             .key("mcp-open"),
                     )
                     .child(
                         Button::new("Copy link")
-                            .variant(ButtonVariant::Neutral)
+                            .variant(Variant::Secondary)
+                            .size(Size::Xs)
+                            .build(look.paint())
                             .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copied.clone()))
-                            .build(&look.kit)
                             .key("mcp-copy"),
                     ),
             )
@@ -799,7 +796,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
         look,
         "mcp-sign-in-cancel",
         "Cancel",
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         false,
         Main::close_mcp_sign_in,
     );
@@ -809,7 +806,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             look,
             "mcp-sign-in-again",
             "Try again",
-            ButtonVariant::Contrast,
+            Variant::Default,
             false,
             move |main| match &signer {
                 Signer::Gateway(Some(project)) => main.begin_project_sign_in(project, &server),
@@ -823,7 +820,7 @@ fn sign_in_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             look,
             "mcp-sign-in-finish",
             "Finish sign-in",
-            ButtonVariant::Contrast,
+            Variant::Default,
             signing_in.page().is_none() || finishing || empty,
             Main::finish_sign_in,
         )
@@ -910,7 +907,7 @@ fn server_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                     look,
                     "mcp-cancel",
                     "Cancel",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     false,
                     Main::close_mcp_editor,
                 ))
@@ -918,7 +915,7 @@ fn server_dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                     look,
                     "mcp-save",
                     save,
-                    ButtonVariant::Contrast,
+                    Variant::Default,
                     off,
                     Main::save_mcp_server,
                 )),
@@ -1152,7 +1149,7 @@ fn variables(look: &Look, editor: &Editor, problem: Option<Problem>) -> El {
             look,
             "mcp-add-variable",
             add,
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             false,
             Main::add_mcp_variable,
         ));
@@ -1318,7 +1315,7 @@ fn registration(look: &Look, editor: &Editor, problem: Option<Problem>) -> El {
             look,
             "mcp-client-secret-none",
             "Use no client secret",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             false,
             Main::leave_out_mcp_client_secret,
         )));

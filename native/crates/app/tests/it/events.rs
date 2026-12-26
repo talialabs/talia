@@ -358,6 +358,23 @@ fn a_chip_in_a_sent_message_opens_its_file() {
     assert!(asked);
 }
 
+/// A file link in a person's own words is looked for as one in an answer is; a chip is not.
+#[test]
+fn a_file_link_in_a_sent_message_is_looked_for() {
+    let mut runtime = scene("events-markdown");
+    let asks = |runtime: &Runtime<App>| {
+        let mut actions = actions(runtime).iter();
+        actions.any(|action| {
+            matches!(action, Action::Call { call, .. }
+                if call.method == "filesystem.getMetadata"
+                    && call.payload.to_string().contains("/src/signal.rs"))
+        })
+    };
+    assert!(!asks(&runtime));
+    press(&mut runtime, "src/signal.rs");
+    assert!(asks(&runtime));
+}
+
 #[test]
 fn a_file_and_a_skill_named_in_a_sent_message_are_chips() {
     let mut runtime = scene("events-markdown");
@@ -417,17 +434,19 @@ fn an_answer_has_a_skill_chip_a_quote_card_and_a_link_to_a_workflow_run() {
 fn a_sent_skill_becomes_a_chip_when_the_folders_skills_arrive() {
     let mut runtime = scene("events-markdown");
     assert!(words(&runtime).contains("$nope"));
-    let (number, instance) = { actions(&runtime).iter().rev() }
+    let (number, asked) = { actions(&runtime).iter().rev() }
         .find_map(|action| match action {
             Action::Call { number, call } if call.method == "server.refreshProviders" => {
-                Some((*number, call.payload["instanceId"].clone()))
+                Some((*number, call.payload.clone()))
             }
             _ => None,
         })
         .expect("the folder is looked into");
     let answer = json!({"providers": [{
-        "instanceId": instance, "driver": instance, "slashCommands": [],
-        "skills": [{"name": "nope", "path": "/x", "enabled": true}],
+        "instanceId": asked["instanceId"], "driver": asked["instanceId"],
+        "slashCommands": [], "skills": [],
+        "workspaceSnapshots": [{"cwd": asked["cwd"], "slashCommands": [],
+            "skills": [{"name": "nope", "path": "/x", "enabled": true}]}],
     }]});
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");

@@ -35,6 +35,20 @@ symlinkSync(join(upstream, "apps/web/node_modules"), join(scratch, "node_modules
 const search = "apps/web/src/components/settings/settingsSearch.ts";
 appendFileSync(join(scratch, search), "\nexport { SETTINGS_SEARCH_ITEMS };\n");
 
+// The shortcuts have the names of the pinned web app, as on their page (`keys_page.mjs`).
+const logic = "apps/web/src/components/settings/KeybindingsSettings.logic.ts";
+const names = (root) => {
+  const source = readFileSync(join(root, logic), "utf8");
+  return source.slice(
+    source.indexOf("const COMMAND_LABELS"),
+    source.indexOf("function titleCaseCommandSegment"),
+  );
+};
+writeFileSync(
+  join(scratch, logic),
+  readFileSync(join(scratch, logic), "utf8").replace(names(scratch), () => names(upstream)),
+);
+
 const store = join(upstream, "node_modules/.pnpm");
 const newest = (name) =>
   readdirSync(store)

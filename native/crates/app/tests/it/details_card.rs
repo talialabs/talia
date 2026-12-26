@@ -532,8 +532,7 @@ fn a_put_aside_servers_forward_is_listed_and_stopped_from_the_palette() {
     let main = runtime.state.main().expect("the main screen");
     let local = main.forwarded_to(port).expect("a forward");
 
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link_b);
     shown(&mut runtime, &id_b);
@@ -1719,4 +1718,51 @@ fn a_press_in_the_list_beside_the_floating_card_closes_it() {
     runtime.click("show-sidebar");
     settle(&mut runtime);
     assert!(runtime.find("details").is_none(), "left over the button");
+}
+
+/// "Open thread details by default" turned off: the card is away until it is opened in a thread,
+/// and what was chosen in one thread says nothing of another.
+#[test]
+fn the_card_starts_away_when_that_is_chosen() {
+    let mut runtime = scene("details-servers");
+    assert!(runtime.find("details").is_some());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.keep_preference("threadDetailsStartOpen", json!(false));
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("details").is_none());
+    let open = |runtime: &mut Runtime<App>, thread: &'static str| {
+        runtime.update(move |app, _| {
+            app.main_mut().expect("the main screen").open_thread(thread);
+        });
+        settle(runtime);
+    };
+    runtime.update(|app, _| {
+        assert!(app.main_mut().expect("the main screen").toggle_card());
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("details").is_some());
+    open(&mut runtime, "t3");
+    assert!(runtime.find("details").is_none());
+    open(&mut runtime, "t1");
+    assert!(runtime.find("details").is_some());
+}
+
+/// Before the first message the card says where the thread will work, and its rows choose it.
+#[test]
+fn the_card_stands_beside_a_new_thread() {
+    let mut runtime = scene("new-thread");
+    if runtime.find("card-workspace").is_none() {
+        press(&mut runtime, "details-toggle");
+    }
+    let all = names(&runtime).join("\n");
+    assert!(runtime.find("card-branch").is_some(), "{all}");
+    // One machine: there is none to choose.
+    assert!(runtime.find("card-machine").is_none(), "{all}");
+    press(&mut runtime, "card-workspace");
+    press(&mut runtime, "mode:Current checkout");
+    let main = runtime.state.main().expect("the main screen");
+    let draft = main.new_draft().expect("the new thread");
+    assert_eq!(draft.mode(), talia_native_client::threads::Mode::Checkout);
 }

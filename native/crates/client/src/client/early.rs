@@ -15,9 +15,14 @@ pub(super) fn waits(action: &Action) -> bool {
         Action::Call { call, .. } => call.only_asks(),
         Action::Fetch { source, .. } => matches!(
             source,
-            Source::Path(_) | Source::Own(_) | Source::Media { served: true, .. }
+            Source::Path(_)
+                | Source::Played(_)
+                | Source::Shown { .. }
+                | Source::Own(_)
+                | Source::Media { served: true, .. }
         ),
         Action::Access { ask, .. } => matches!(ask, Ask::Session),
+        Action::Connect { ask, .. } => matches!(ask, crate::connect::Ask::State),
         Action::Branches { .. } => true,
         _ => false,
     }
@@ -59,6 +64,7 @@ impl Worker {
                     decode,
                 } => self.get(number, source, decode),
                 Action::Access { number, ask } => self.access(number, ask),
+                Action::Connect { number, ask } => self.connect_link(number, ask),
                 // As while there is no connection: the folder is asked about later.
                 _ => {}
             }

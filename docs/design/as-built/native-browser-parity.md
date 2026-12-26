@@ -4,7 +4,9 @@ Compared on 2026-12-23 with upstream `6deba9acf3` (`apps/web/src/browser/`,
 `components/preview/`, `components/device/`). Marks, styles, picking and the
 annotation's card are not listed. Paths are under `native/crates/`. The web's
 own "desktop only" parts (find bar, DevTools, screenshot, recording and
-annotating of a tab it hosts itself) do not apply to a server's tab.
+annotating of a tab it hosts itself) do not apply to a server's tab. What a
+tab in this computer's own web engine has and lacks is in `native.md`, "A tab
+in this computer's web engine".
 
 ## Browser
 

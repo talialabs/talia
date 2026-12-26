@@ -4,26 +4,31 @@ use std::cell::Cell;
 
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
-use talia_native::app::everything::What;
-use talia_native::scenes;
-use talia_native::updates_scenes::config;
-use talia_native_client::updates::{UPDATE_PROVIDER, UPDATE_SERVER_PROGRESS};
-use talia_native_client::{Event, News, Refusal};
+use talia_native::app::everything::{Own, Part, Sign, What};
+use talia_native::app::updater::Installed;
+use talia_native::app::{App, Server};
+use talia_native::updates_scenes::{NEW, OLD, config, session, talia, updates_to_newest};
+use talia_native::{SIZE, scenes};
+use talia_native_client::releases::Newer;
+use talia_native_client::updater::LINUX;
+use talia_native_client::updater::states::Update;
+use talia_native_client::updates::kept;
+use talia_native_client::updates::{LIFECYCLE, UPDATE_PROVIDER, UPDATE_SERVER_PROGRESS};
+use talia_native_client::{Action, Event, News, Refusal, Store};
 
 use crate::updater_folder::set_to_work;
 use crate::updates::{
     called, followed, hear, label, nothing_was_started, press, ready, says, says_to,
 };
 use crate::window::main_of;
-use crate::{scene, scene_timed, settle};
+use crate::{scene, scene_timed, scene_with, settle};
 
 fn has(runtime: &Runtime<App>, key: &str) -> bool {
     runtime.find(key).is_some()
 }
 
 /// The program's installer ends, and the server says so with its next configuration.
-fn program_ends(runtime: &mut Runtime<App>, state: &Value) {
+pub(crate) fn program_ends(runtime: &mut Runtime<App>, state: &Value) {
     let (number, _) = *called(runtime, UPDATE_PROVIDER).last().expect("asked for");
     let answer = json!({"providers": [{"instanceId": "claudeAgent", "driver": "claudeAgent",
         "updateState": state}]});
@@ -217,7 +222,388 @@ fn a_server_that_cannot_update_itself_is_skipped_and_says_why() {
     let plan = runtime.state.everything();
     assert_eq!(plan.rows[0].what, None);
     assert_eq!(plan.rows[0].skipped, ["needs a manual update"]);
-    assert!(!says(&runtime, "needs a manual update"));
-    press(&mut runtime, "updates-skipped");
+    // The person has to do it, so nothing hides it.
     assert!(says(&runtime, "needs a manual update"));
+    press(&mut runtime, "updates-skipped");
+    assert!(!says(&runtime, "needs a manual update"));
+    press(&mut runtime, "updates-close");
+    press(&mut runtime, "release");
+    assert!(says(&runtime, "needs a manual update"));
+}
+
+/// What `server` was asked to update itself to.
+fn asked_of(runtime: &mut Runtime<App>, server: &str) -> Option<Value> {
+    let main = match server {
+        "lighthouse" => runtime.state.main_mut(),
+        server => runtime.state.scripted_aside(server),
+    };
+    let Server::Scripted(actions) = &main.expect("a screen").server else {
+        return None;
+    };
+    actions.iter().find_map(|action| match action {
+        Action::Follow { follow, .. } if follow.method == UPDATE_SERVER_PROGRESS => {
+            Some(follow.payload["targetVersion"].clone())
+        }
+        _ => None,
+    })
+}
+
+/// Every step of the run, as its machine and how that stands.
+fn steps(runtime: &Runtime<App>) -> Vec<(String, Part)> {
+    let run = runtime.state.everything.run().expect("a run");
+    let steps = run.steps.iter();
+    steps
+        .map(|step| (step.label.clone(), step.itself.clone()))
+        .collect()
+}
+
+#[test]
+fn one_press_brings_this_app_and_every_server_to_the_same_release() {
+    let mut runtime = scene("updates-machines");
+    assert_eq!(
+        label(&runtime, "updates-card").as_deref(),
+        Some("Update 4 machines?")
+    );
+    let plan = runtime.state.everything();
+    let to = |row: &talia_native::app::everything::Row| row.to.clone();
+    assert!(plan.updating().all(|row| to(row).as_deref() == Some(NEW)));
+    assert_eq!(plan.app(), Some(NEW));
+    // Each that stays says why: one cannot, and one is not there.
+    let skipped: Vec<String> = { plan.skipped() }
+        .map(|(row, why)| format!("{}: {why}", row.label))
+        .collect();
+    assert_eq!(skipped.len(), 2, "{skipped:?}");
+    assert!(skipped[0].starts_with("Workshop: talia was started by hand"));
+    assert_eq!(
+        skipped[1],
+        "Cellar: Not connected. It is offered when it is back."
+    );
+    press(&mut runtime, "updates-go");
+    for server in ["lighthouse", "harbour", "attic"] {
+        assert_eq!(asked_of(&mut runtime, server), Some(json!(NEW)), "{server}");
+    }
+    assert_eq!(asked_of(&mut runtime, "workshop"), None);
+}
+
+#[test]
+fn this_app_waits_until_every_server_has_its_update_and_not_for_its_end() {
+    let runtime = scene("updates-machines-running");
+    assert!(says(&runtime, "Downloading its server…"));
+    assert!(says(&runtime, "Installing its server…"));
+    assert!(says(&runtime, "Its server restarts…"));
+    let run = runtime.state.everything.run().expect("a run");
+    let app = run.app.as_ref().expect("this app");
+    assert_eq!((app.to.as_str(), &app.stands), (NEW, &Own::Waits));
+    assert!(!runtime.state.updater.versions.waits());
+
+    // One failed, and one still restarts: neither keeps this app from its version, but after a
+    // failure the person says when.
+    let mut runtime = scene("updates-machines-failed");
+    let stand = steps(&runtime);
+    assert_eq!(stand[0], ("Lighthouse".to_owned(), Part::Done));
+    assert!(matches!(&stand[1], (_, Part::Failed(why)) if why.contains("212 MB free")));
+    assert_eq!(stand[2], ("Attic".to_owned(), Part::Runs));
+    assert!(!runtime.state.updater.versions.waits());
+    assert_eq!(own(&runtime), Some(Own::Asks));
+    assert!(says(&runtime, "is ready. Restart to update."));
+    // "Later" puts off this app and nothing else.
+    press(&mut runtime, "updates-later");
+    assert!(!runtime.state.updater.versions.waits());
+    assert_eq!(own(&runtime), None);
+    assert_eq!(steps(&runtime)[2], ("Attic".to_owned(), Part::Runs));
+    // One message says at the end how all of it went, and no machine has one of its own.
+    assert!(main_of(&runtime).notices_said().is_empty());
+    aside_is_back(&mut runtime, "attic");
+    let said = main_of(&runtime).notices_said();
+    let titles: Vec<&str> = said.iter().map(|(_, title, _)| title.as_str()).collect();
+    assert_eq!(titles, ["Not everything was updated"]);
+}
+
+/// The server has restarted into its update.
+fn aside_is_back(runtime: &mut Runtime<App>, server: &str) {
+    let ready = json!({"type": "ready", "payload": {"at": "new",
+        "environment": {"serverVersion": "0.1.17"}, "updateOutcome": {"id": server,
+        "status": "committed", "fromVersion": "0.1.17", "targetVersion": "0.1.17"}}});
+    aside_says(runtime, server, LIFECYCLE, News::Values(vec![ready]));
+}
+
+fn own(runtime: &Runtime<App>) -> Option<Own> {
+    let run = runtime.state.everything.run().expect("a run");
+    run.own().cloned()
+}
+
+/// `server` says this on the last stream of `method`.
+fn aside_says(runtime: &mut Runtime<App>, server: &str, method: &str, news: News) {
+    runtime.update(|app, _| {
+        let main = app.scripted_aside(server).expect("a screen");
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a made-up server");
+        };
+        let number = actions.iter().rev().find_map(|action| match action {
+            Action::Follow { number, follow } if follow.method == method => Some(*number),
+            _ => None,
+        });
+        let number = number.expect("followed");
+        main.heard(Event::Streamed { number, news });
+    });
+    settle(runtime);
+}
+
+/// `server` is of this release now.
+fn aside_is(runtime: &mut Runtime<App>, server: &str, label: &str, release: &str) {
+    runtime.update(|app, _| {
+        let main = app.scripted_aside(server).expect("a screen");
+        main.set_config(&talia(label, &updates_to_newest(release)));
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_machine_that_failed_is_done_once_it_is_up_to_date() {
+    let mut runtime = scene("updates-machines-failed");
+    assert!(matches!(steps(&runtime)[1].1, Part::Failed(_)));
+    // Another window, or `talia update` on that machine.
+    aside_is(&mut runtime, "harbour", "Harbour", NEW);
+    assert_eq!(steps(&runtime)[1].1, Part::Done);
+    let run = runtime.state.everything.run().expect("a run");
+    assert!(!run.has_failed());
+    // What the person was to say is still theirs to say.
+    assert!(!runtime.state.updater.versions.waits());
+}
+
+#[test]
+fn an_update_that_a_server_is_at_already_is_followed() {
+    let mut runtime = scene("updates-machines");
+    press(&mut runtime, "updates-go");
+    let refusal = Refusal {
+        tag: "ServerSelfUpdateError".to_owned(),
+        text: json!({"reason": "A server update is already in progress."}).to_string(),
+    };
+    let news = News::Ended(Some(refusal));
+    aside_says(&mut runtime, "attic", UPDATE_SERVER_PROGRESS, news);
+    assert_eq!(steps(&runtime)[2], ("Attic".to_owned(), Part::Runs));
+    assert!(says(&runtime, "It is updating already…"));
+    aside_is(&mut runtime, "attic", "Attic", NEW);
+    assert_eq!(steps(&runtime)[2].1, Part::Done);
+}
+
+#[test]
+fn a_server_that_waits_for_the_files_of_a_release_says_so() {
+    let mut runtime = scene("updates-machines-running");
+    let stage = json!({"type": "progress", "stage": "downloading", "updateId": "harbour",
+        "note": "Its files are being published…"});
+    let news = News::Values(vec![stage]);
+    aside_says(&mut runtime, "harbour", UPDATE_SERVER_PROGRESS, news);
+    assert!(says(&runtime, "Its files are being published…"));
+    let stage = json!({"type": "progress", "stage": "installing", "updateId": "harbour"});
+    let news = News::Values(vec![stage]);
+    aside_says(&mut runtime, "harbour", UPDATE_SERVER_PROGRESS, news);
+    assert!(!says(&runtime, "Its files are being published…"));
+}
+
+#[test]
+fn a_run_in_which_this_app_failed_says_so() {
+    let runtime = scene("updates-machines-app-failed");
+    let all = steps(&runtime);
+    assert!(all.iter().all(|(_, part)| *part == Part::Done), "{all:?}");
+    assert_eq!(
+        label(&runtime, "updates-card").as_deref(),
+        Some("Not everything was updated")
+    );
+    assert!(says(&runtime, "The connection to GitHub was lost."));
+    assert!(says(&runtime, "3 of 4 updated"));
+    assert!(has(&runtime, "updates-go"));
+}
+
+/// The app that runs alone, whose files are in `folder`.
+fn is_ours(runtime: &mut Runtime<App>, home: &std::path::Path) {
+    let app = home.join(LINUX.app);
+    std::fs::write(&app, "an app").expect("a file");
+    let installed = Installed {
+        package: LINUX,
+        app,
+        this: "0.1.0-rehearsal.34".to_owned(),
+    };
+    runtime.update(|app, _| app.is_installed(installed, false));
+    settle(runtime);
+}
+
+#[test]
+fn a_run_outlives_a_crash_and_a_quit() {
+    let home = tempfile::tempdir().expect("a folder");
+    let own = home.path().join("own");
+    let store = Store::new(own.clone());
+    let clock = || scenes::NOW;
+    let mut runtime = scene_with(own.clone(), "updates-machines-running", SIZE, clock);
+    is_ours(&mut runtime, home.path());
+    // Nothing was ended in order: it is there already.
+    let kept = kept::take(&store).expect("a run");
+    assert_eq!(kept.goal.as_deref(), Some(NEW));
+    assert!(kept.app.as_ref().is_some_and(|app| !app.replaced));
+    // Each server said that it is at it, and goes on without this app.
+    assert_eq!(kept.steps.len(), 3);
+    for step in &kept.steps {
+        let handed = step.handed.as_ref().expect("followed");
+        assert_eq!(handed.update_id.as_deref(), Some(step.server.as_str()));
+        assert_eq!(step.failed, None);
+    }
+    let news = News::Ended(Some(Refusal {
+        tag: "ServerSelfUpdateError".to_owned(),
+        text: json!({"reason": "There is no room."}).to_string(),
+    }));
+    aside_says(&mut runtime, "harbour", UPDATE_SERVER_PROGRESS, news);
+    runtime.update(talia_native::app::quit);
+    let kept = kept::take(&store).expect("a run");
+    let why = kept.steps[1].failed.as_deref();
+    assert!(why.is_some_and(|why| why.contains("There is no room.")));
+}
+
+/// It was closed before it was replaced, while it waited or was about to restart. The start after it
+/// has not heard of the newer version yet.
+#[test]
+fn the_app_that_was_closed_too_early_does_not_say_that_everything_is_updated() {
+    for (name, stands) in [
+        ("updates-machines-running", Own::Waits),
+        ("updates-machines-later", Own::Restarts),
+    ] {
+        let before = scene(name);
+        assert_eq!(own(&before), Some(stands), "{name}");
+        let kept = before.state.kept_run().expect("a run");
+        let mut runtime = scene("updates-machines");
+        runtime.update(|app, _| {
+            app.close_updates();
+            app.updater.show(Update::new(OLD, true, true), None);
+            app.go_on_with_run(kept);
+        });
+        settle(&mut runtime);
+        if name == "updates-machines-running" {
+            // Its servers go on, and a second quit forgets nothing.
+            assert!(main_of(&runtime).notices_said().is_empty());
+            let again = runtime.state.kept_run().and_then(|run| run.app);
+            assert_eq!(
+                again.map(|app| (app.to, app.replaced)),
+                Some((NEW.to_owned(), false))
+            );
+            aside_is(&mut runtime, "harbour", "Harbour", NEW);
+            aside_is(&mut runtime, "attic", "Attic", NEW);
+            runtime.update(|app, _| {
+                let main = app.main_mut().expect("main");
+                main.set_config(&talia("Lighthouse", &updates_to_newest(NEW)));
+            });
+            settle(&mut runtime);
+        }
+        let said = main_of(&runtime).notices_said();
+        let said: Vec<_> = { said.iter() }
+            .map(|(_, title, text)| (title.as_str(), text.as_deref().unwrap_or_default()))
+            .collect();
+        let words = "This app is not updated yet: press the arrow in the sidebar.";
+        assert_eq!(said, [("Everything else is updated", words)], "{name}");
+    }
+}
+
+#[test]
+fn the_app_that_starts_says_what_failed_and_follows_what_goes_on() {
+    let mut runtime = scene("updates-machines-restarted");
+    let stand = steps(&runtime);
+    assert_eq!(stand[0].1, Part::Done);
+    assert!(matches!(&stand[1].1, Part::Failed(why) if why.contains("212 MB free")));
+    assert_eq!(stand[2].1, Part::Runs);
+    assert_eq!(own(&runtime), Some(Own::Done));
+    // The person is told, once.
+    let told: Vec<_> = { main_of(&runtime).notices_said().into_iter() }
+        .filter(|(_, title, _)| title == "Not everything was updated")
+        .collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    let words = told[0].2.as_deref().expect("why");
+    assert!(words.contains("Harbour: ") && words.contains("212 MB free"));
+    assert!(words.ends_with("Attic is still being updated."), "{words}");
+    // It asks for nothing again, and hears of that very update.
+    assert_eq!(asked_of(&mut runtime, "attic"), None);
+    aside_is_back(&mut runtime, "attic");
+    assert_eq!(steps(&runtime)[2].1, Part::Done);
+    assert_eq!(
+        label(&runtime, "updates-card").as_deref(),
+        Some("Not everything was updated")
+    );
+    assert_eq!(sign(&runtime), Some(Sign::Failed));
+}
+
+#[test]
+fn everything_is_updated_and_a_machine_that_comes_back_is_offered() {
+    let runtime = scene("updates-machines-done");
+    let all = steps(&runtime);
+    assert!(all.iter().all(|(_, part)| *part == Part::Done), "{all:?}");
+    assert!(says(&runtime, "3 of 3 updated"));
+
+    let mut runtime = scene("updates-machines-offline");
+    assert_eq!(sign(&runtime), None);
+    assert_eq!(
+        label(&runtime, "updates-card").as_deref(),
+        Some("Nothing to update")
+    );
+    // The machine on the window has gone back to an older one: the same as one that is back.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.set_config(&talia(
+            "Lighthouse",
+            &updates_to_newest("0.1.0-rehearsal.9"),
+        ));
+        session(main);
+    });
+    settle(&mut runtime);
+    assert_eq!(sign(&runtime), Some(Sign::Everything));
+}
+
+/// The app's own server is replaced with the app, and goes nowhere by itself.
+#[test]
+fn the_apps_own_server_is_no_machine_that_is_behind() {
+    let mut runtime = scene("updates-machines");
+    runtime.update(|app, _| app.show_as_own());
+    settle(&mut runtime);
+    let plan = runtime.state.everything();
+    let own = { plan.rows.iter() }.find(|row| row.label == "Lighthouse");
+    assert_eq!(own.expect("a row").what, Some(What::ThisApp));
+    assert!(runtime.state.main().expect("main").server_offer().is_none());
+}
+
+fn sign(runtime: &Runtime<App>) -> Option<Sign> {
+    runtime.state.update_sign().map(|(sign, _)| sign)
+}
+
+/// The sign is quiet while only agents' programs are behind, and not when talia is too.
+#[test]
+fn the_arrow_tells_an_update_of_talia_from_one_of_the_programs() {
+    // The server and Claude.
+    let mut runtime = scene("update-server");
+    assert_eq!(sign(&runtime), Some(Sign::Everything));
+
+    // Claude alone: nothing of talia can be updated from here.
+    runtime.update(|app, _| app.main_mut().expect("main").set_config(&config("")));
+    settle(&mut runtime);
+    assert_eq!(sign(&runtime), Some(Sign::Programs));
+    press(&mut runtime, "release");
+    press(&mut runtime, "updates-go");
+    program_ends(
+        &mut runtime,
+        &json!({"status": "succeeded", "message": null}),
+    );
+    // The server is still to be updated by hand.
+    assert_eq!(
+        label(&runtime, "release").as_deref(),
+        Some("Everything else is updated")
+    );
+    assert_eq!(sign(&runtime), Some(Sign::Programs));
+    press(&mut runtime, "updates-close");
+
+    // A newer version of this app that is fetched by hand.
+    runtime.update(|app, _| {
+        app.releases.found(Newer {
+            version: "0.2.0".to_owned(),
+            page: String::new(),
+            notes: String::new(),
+            folder: None,
+        });
+    });
+    settle(&mut runtime);
+    assert_eq!(sign(&runtime), Some(Sign::Everything));
 }

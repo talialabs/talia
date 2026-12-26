@@ -4,9 +4,8 @@ use std::net::TcpListener;
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
-use talia_native::app::App;
-use talia_native::app::alerts::{Told, clicked};
 use talia_native::app::settings::Page;
+use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::{Session, Store};
@@ -64,8 +63,7 @@ pub(crate) fn pair_both(store: &Store, link_a: &str, link_b: &str) -> (String, S
         open(runtime) == Some("one")
     });
     let id_a = store.load().expect("a session").environment_id;
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, link_b);
     until(&mut runtime, "both in the list", |runtime| {
@@ -119,8 +117,9 @@ fn the_threads_of_every_server_are_in_one_list_and_a_press_goes_to_its_server() 
         Connection::Connected { .. }
     ));
     settle(&mut runtime);
-    // A settle that cannot be sent to its server waits for it, and its row says so.
-    runtime.click("two/card/row-settle");
+    // A settle that cannot be sent to its server waits for it, and its row says so. The row is of the
+    // kept list, which is read beside the first server's and can come after it.
+    press_once_live(&mut runtime, "two/card/row-settle");
     // The answer comes from the connection's own thread, which no count of frames waits for.
     until(&mut runtime, "the waiting change", |runtime| {
         let kept = runtime.state.machines.parked(&id_b).expect("beside");
@@ -340,7 +339,8 @@ fn the_search_finds_a_machines_threads_by_its_name() {
     });
 }
 
-/// The settings page's list has the projects of both, and a press goes to the project's server.
+/// The settings page's list has the projects of both, and a press opens the project's page without
+/// going to its server.
 #[test]
 fn a_project_of_another_server_is_set_up_from_the_list() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
@@ -359,16 +359,32 @@ fn a_project_of_another_server_is_set_up_from_the_list() {
     until(&mut runtime, "the other server's project", |runtime| {
         runtime.find(&theirs).is_some()
     });
-    assert!(runtime.find(&format!("open-project-{PROJECT}")).is_some());
+    // Two of one name: the shown machine's first, and each says its machine and its folder.
+    let own = format!("open-project-{PROJECT}");
+    let place = |key: &str| {
+        let row = runtime.find(key).expect("a project");
+        let all = runtime.elements();
+        let said = all.iter().filter(|one| one.path.contains(key));
+        let mut said = said.filter_map(|one| one.text.clone());
+        let place = said.rfind(|words| words.contains(" · "));
+        (row.1, place.expect("its machine and folder"))
+    };
+    let ((at, said), (below, theirs_said)) = (place(&own), place(&theirs));
+    assert!(at < below);
+    assert_ne!(said, theirs_said);
     assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
     runtime.click(&theirs);
-    until(&mut runtime, "its page on its server", |runtime| {
+    until(&mut runtime, "its page", |runtime| {
         runtime.find("project-name").is_some()
     });
-    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_a));
-    // The settings did not stay open on the server that was left.
-    let left = runtime.state.machines.parked(&id_b).expect("beside");
-    assert!(left.settings_page().is_none());
+    // The window stays on the server that is shown; the page is that of the project's server,
+    // which has the project open, and the settings that are shown are about it.
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
+    let shown = runtime.state.main().expect("the screen");
+    assert_eq!(shown.settings_about(), Some(id_a.as_str()));
+    let far = runtime.state.machines.parked(&id_a).expect("beside");
+    assert!(far.project_page().is_some());
+    assert!(shown.project_page().is_none());
 
     drop(runtime);
     tokio.block_on(async {
@@ -543,6 +559,14 @@ fn one_repository_is_one_project_and_the_thread_keys_go_through_every_server() {
         open(runtime) == Some("two") && runtime.find("one/card").is_some()
     });
 
+    // Whether a server has its data on this computer is read from its configuration, which comes
+    // after its threads on a stream of its own: a line read before says "Also on" of it.
+    until(&mut runtime, "both configurations", |runtime| {
+        let known =
+            |main: &Main| main.server_config().value()["environment"]["environmentId"].is_string();
+        let far = runtime.state.machines.parked(&id_a);
+        runtime.state.main().is_some_and(known) && far.is_some_and(known)
+    });
     runtime.click("project-list");
     // Each server says which repository its project is only after its list.
     until(&mut runtime, "one project", |runtime| {
@@ -641,7 +665,7 @@ fn drag_above(runtime: &mut Runtime<App>, thread: &str, onto: &str) {
     runtime.frame(FRAME);
     runtime.pointer_move(x + 40.0, to);
     settle(runtime);
-    assert!(runtime.find("drop-line").is_some(), "no line");
+    assert!(runtime.state.makes_room(), "no place");
     runtime.pointer_up(x + 40.0, to);
     settle(runtime);
 }
@@ -670,7 +694,7 @@ fn a_dragged_row_is_placed_among_the_threads_of_every_server() {
     // It stands there at once, and nothing was opened.
     assert!(above(&runtime, under, top));
     assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_b));
-    assert!(runtime.find("drop-line").is_none());
+    assert!(!runtime.state.makes_room());
     let words = runtime.state.main().expect("the screen").draft_words();
     assert!(!words.contains("t3-context"), "{words}");
     // Its server has it so: a second start reads that from there.
@@ -831,7 +855,7 @@ fn the_drafts_of_every_server_stand_above_the_threads_and_stay_on_their_own() {
 
     let shown_tab = |runtime: &Runtime<App>| {
         let main = runtime.state.main()?;
-        main.tab_pane()?.active.clone()
+        Some(main.tab_pane()?.shown()?.content.key())
     };
     draft_with(&mut runtime, "Written on the second");
     let tab = shown_tab(&runtime);
@@ -906,7 +930,7 @@ fn the_drafts_of_every_server_stand_above_the_threads_and_stay_on_their_own() {
 }
 
 /// The Shift key goes down, or comes up.
-fn shift(runtime: &mut Runtime<App>, down: bool) {
+pub(crate) fn shift(runtime: &mut Runtime<App>, down: bool) {
     let mods = Mods {
         shift: down,
         ..Mods::NONE
@@ -1185,25 +1209,10 @@ fn a_repository_on_this_machine_and_another_says_also_on() {
     filter_of_two(Some("git@example.invalid:keeper/lighthouse.git"));
 }
 
-/// Which server is shown, and what on it: a page's name, or the open thread.
-fn standing(runtime: &Runtime<App>, first: &str) -> (&'static str, String) {
-    let server = if runtime.state.machines.current.as_deref() == Some(first) {
-        "first"
-    } else {
-        "second"
-    };
-    let main = runtime.state.main().expect("the main screen");
-    let shown = main.page().map(|page| format!("{page:?}"));
-    (
-        server,
-        shown
-            .or_else(|| open(runtime).map(str::to_owned))
-            .unwrap_or_default(),
-    )
-}
-
+/// "Back" under a page goes to the thread of the page's own server that was left, also once the
+/// other server is removed.
 #[test]
-fn back_and_forward_go_through_the_places_of_every_server() {
+fn back_from_a_page_stays_on_its_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let (first, second, own) = (Home::new(), Home::new(), Home::new());
     let (a, link_a) = serve(&tokio, &first, "one", "First thread");
@@ -1215,103 +1224,26 @@ fn back_and_forward_go_through_the_places_of_every_server() {
         open(runtime) == Some("two") && runtime.find("one/card").is_some()
     });
     until_beside_is_live(&mut runtime, &id_a);
-    let goes = |runtime: &mut Runtime<App>, key: &str, server: &str, shown: &str| {
+    let goes = |runtime: &mut Runtime<App>, key: &str, server: &str, thread: Option<&str>| {
         runtime.click(key);
-        until(runtime, &format!("{key} to {server} {shown}"), |runtime| {
-            standing(runtime, &id_a) == (server, shown.to_owned())
+        until(runtime, &format!("{key} to {thread:?}"), |runtime| {
+            let page = runtime.state.main().and_then(Main::page).is_some();
+            let there = runtime.state.machines.current.as_deref() == Some(server);
+            there && page == thread.is_none() && (page || open(runtime) == thread)
         });
     };
 
-    // A thread of the other server, and back to the one that was left.
-    goes(&mut runtime, "one/card", "first", "one");
-    goes(&mut runtime, "back", "second", "two");
-    goes(&mut runtime, "forward", "first", "one");
-    goes(&mut runtime, "back", "second", "two");
+    goes(&mut runtime, "open-pulls", &id_b, None);
+    goes(&mut runtime, "page-back", &id_b, Some("two"));
+    goes(&mut runtime, "one/card", &id_a, Some("one"));
+    goes(&mut runtime, "open-pulls", &id_a, None);
+    goes(&mut runtime, "page-back", &id_a, Some("one"));
 
-    // A page of the first server is a place too, and stays in the row when that server is left.
-    goes(&mut runtime, "one/card", "first", "one");
-    goes(&mut runtime, "open-pulls", "first", "Pulls");
-    goes(&mut runtime, "two/card", "second", "two");
-    goes(&mut runtime, "back", "first", "Pulls");
-    goes(&mut runtime, "back", "first", "one");
-    goes(&mut runtime, "back", "second", "two");
-    assert!(!runtime.state.main().expect("shown").can_go(true));
-    goes(&mut runtime, "forward", "first", "one");
-    goes(&mut runtime, "forward", "first", "Pulls");
-    goes(&mut runtime, "forward", "second", "two");
-    assert!(!runtime.state.main().expect("shown").can_go(false));
-
-    // A server that is removed takes its places with it.
-    goes(&mut runtime, "one/card", "first", "one");
-    assert!(runtime.state.main().expect("shown").can_go(true));
-    runtime.click("environments");
-    runtime.click(&format!("remove-environment:{id_b}"));
-    runtime.click("remove-confirm");
+    crate::machines::forget(&mut runtime, &id_b);
     assert!(runtime.state.machines.parked(&id_b).is_none());
-    assert_eq!(open(&runtime), Some("one"));
-    // What stays is the first server's own places.
-    let escape = KeyEvent {
-        key: Key::Escape,
-        mods: Default::default(),
-    };
-    runtime.key(escape);
-    settle(&mut runtime);
-    goes(&mut runtime, "back", "first", "Pulls");
-    goes(&mut runtime, "back", "first", "one");
-    assert!(!runtime.state.main().expect("shown").can_go(true));
+    goes(&mut runtime, "open-pulls", &id_a, None);
+    goes(&mut runtime, "page-back", &id_a, Some("one"));
     drop(runtime);
     tokio.block_on(a.kill());
     tokio.block_on(b.kill());
-}
-
-/// Opens a thread of the server that is not shown from outside the list, and goes Back: to where
-/// one was, not to what that server happened to have open.
-fn back_from_a_thread_of_another_server(reach: impl FnOnce(&mut Runtime<App>, String)) {
-    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
-    let (first, second, own) = (Home::new(), Home::new(), Home::new());
-    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
-    let (b, session, link_b) = serve_signed_in(&tokio, &second, "two", "Second thread");
-    let store = Store::in_home(&own.path().join("home"));
-    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
-    tokio.block_on(b.create_thread(&session, "three", "Third thread"));
-    let mut runtime = started(&store);
-    until(&mut runtime, "both servers' threads", |runtime| {
-        runtime.find("three/card").is_some() && runtime.find("one/card").is_some()
-    });
-    until_beside_is_live(&mut runtime, &id_a);
-    let stands = |runtime: &mut Runtime<App>, what: &str, server: &str, shown: &str| {
-        until(runtime, &format!("{what}: {server} {shown}"), |runtime| {
-            standing(runtime, &id_a) == (server, shown.to_owned())
-        });
-    };
-    runtime.click("two/card");
-    stands(&mut runtime, "a press", "second", "two");
-    runtime.click("one/card");
-    stands(&mut runtime, "a press", "first", "one");
-
-    reach(&mut runtime, id_b);
-    stands(&mut runtime, "reached", "second", "three");
-    runtime.click("back");
-    stands(&mut runtime, "back", "first", "one");
-    runtime.click("back");
-    stands(&mut runtime, "back again", "second", "two");
-    drop(runtime);
-    tokio.block_on(a.kill());
-    tokio.block_on(b.kill());
-}
-
-#[test]
-fn back_from_a_clicked_notification_goes_where_one_was() {
-    back_from_a_thread_of_another_server(|runtime, server| {
-        let thread = "three".to_owned();
-        let of = Told { server, thread };
-        runtime.update(|app, tx| clicked(app, &of, tx));
-    });
-}
-
-#[test]
-fn back_from_a_moved_thread_goes_where_one_was() {
-    back_from_a_thread_of_another_server(|runtime, server| {
-        runtime.update(|app, tx| app.open_moved(&server, "three", tx));
-    });
 }

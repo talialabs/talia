@@ -2,26 +2,27 @@
 //! pane, whichever has the keyboard, also when it is heard late.
 
 use std::path::Path;
+use std::sync::Arc;
 
-use rune::{ClipboardContent, Key, KeyEvent, Mods, PointerButton, Runtime};
+use rune::{ClipboardContent, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
-use talia_native::app::beside::SEVERAL;
 use talia_native::app::notices::Notice;
 use talia_native::app::pages::Page;
-use talia_native::app::pages::panel::Item;
-use talia_native::app::pulls::Chosen;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native_client::commits::Stacked;
-use talia_native_client::pull_list::Sort;
+use talia_native_client::handoff::Handoff;
 use talia_native_client::requests::Decision;
+use talia_native_client::tabs::{Content, Direction, Layout, Target};
 use talia_native_client::thread::Kind;
 use talia_native_client::{Session, Store};
 use talia_native_testing::{Home, Server, call};
 
+use crate::beside::panel_to_tabs;
 use crate::one_list::{pair_both, started};
 use crate::server::{now, until};
 use crate::threads::{choose, right_click, wait_out_a_double_click};
+use crate::viewer::DIAGRAM;
 use crate::{FRAME, enter, settle};
 
 /// Two servers with a thread each that asks before it does something, and the app that knows both.
@@ -47,7 +48,6 @@ impl Two {
 
     /// `prepare` changes the home of each before its server starts.
     fn with(prepare: impl Fn(&Home)) -> Self {
-        SEVERAL.store(true, std::sync::atomic::Ordering::Relaxed);
         let tokio = tokio::runtime::Runtime::new().expect("a runtime");
         let homes = [Home::new(), Home::new()];
         for home in &homes {
@@ -130,6 +130,12 @@ impl Two {
         let elements = self.runtime.elements();
         let words = elements.iter().filter_map(|one| one.text.as_deref());
         words.collect::<Vec<_>>().join(" | ")
+    }
+
+    /// One of them is on the window.
+    fn alone(&self) -> bool {
+        let shown = [A, B].into_iter().filter_map(|at| self.of(at));
+        shown.filter(|main| main.is_shown()).count() == 1
     }
 
     /// Which one has the keyboard.
@@ -276,12 +282,14 @@ fn a_message_an_approval_and_an_answer_go_to_the_server_of_their_pane() {
     }
     two.until("both ask", |two| two.asks(A) && two.asks(B));
     assert_eq!(two.front(), B);
+    crate::stands(&mut two.runtime);
     two.click(A, "approve");
     two.until("the first is allowed", |two| {
         two.has_said(A, "I was allowed to.")
     });
     assert!(two.asks(B));
     two.click(A, "message");
+    crate::stands(&mut two.runtime);
     two.click(B, "decline");
     two.until("the second is not", |two| {
         two.has_said(B, "I was not allowed to.")
@@ -296,6 +304,7 @@ fn a_message_an_approval_and_an_answer_go_to_the_server_of_their_pane() {
     two.until("both questions", |two| {
         two.find(A, "choice:1").is_some() && two.find(B, "choice:1").is_some()
     });
+    crate::stands(&mut two.runtime);
     two.click(A, "choice:1");
     let blue = r#"They said: {"Which colour?":"Blue"}"#;
     two.until("the first's answer", |two| two.has_said(A, blue));
@@ -327,9 +336,12 @@ fn a_linked_tab_beside_the_shown_server_shows_its_rows() {
     });
     let mut two = two.put_side_by_side();
     let first = two.ids[A].clone();
+    two.click(B, "message");
     two.change(B, |main| {
         main.open_linked_thread(&first, "far", "Tower", None);
+        panel_to_tabs(main);
     });
+    two.click(A, "message");
     two.until("the rows of the linked thread", |two| {
         let mut elements = two.runtime.elements().into_iter();
         elements.any(|one| {
@@ -389,8 +401,11 @@ fn a_file_and_a_shell_are_those_of_the_panes_server() {
     let mut two = Two::side_by_side();
     // Both have the same file open, and each changes its own.
     for at in [A, B] {
+        two.click(at, "message");
         two.change(at, |main| {
             main.open_surface(Surface::File("notes.txt".to_owned()));
+            // The side panel is of one thread alone.
+            panel_to_tabs(main);
         });
     }
     two.until("both editors", |two| {
@@ -477,9 +492,7 @@ fn both_are_there_after_a_restart_and_a_server_that_is_away_leaves_its_pane() {
     // The first one goes away: its pane stays, says so and sends nothing to the other.
     let first = two.servers[A].take().expect("it runs");
     two.tokio.block_on(first.kill());
-    two.until("a word about it", |two| {
-        two.find(A, "connection").is_some() && two.find(A, "server-name").is_some()
-    });
+    two.until("a word about it", |two| two.find(A, "connection").is_some());
     two.click(A, "message");
     enter(&mut two.runtime, "is anyone there");
     two.click(B, "message");
@@ -495,21 +508,19 @@ fn both_are_there_after_a_restart_and_a_server_that_is_away_leaves_its_pane() {
         two.of(B).is_some_and(|main| main.thread().is_some())
     });
     two.until("the pane of the one that is away", |two| {
-        two.find(A, "server-name").is_some() && two.find(A, "connection").is_some()
+        two.find(A, "connection").is_some()
     });
 
-    // Its cross takes it off the window, also for the next start.
-    two.click(A, "take-off");
-    two.until("only the other", |two| {
-        two.runtime.find("server-name").is_none()
-    });
+    // The cross of its tab takes it off the window, also for the next start.
+    two.click(A, "close");
+    two.until("only the other", |two| two.alone());
     assert_eq!(two.front(), B);
     assert!(two.runtime.state.machines.parked(&ids[A]).is_some());
     two.runtime = started(&two.store);
     two.until("the other alone", |two| {
         two.of(B).is_some_and(|main| main.thread().is_some()) && two.of(A).is_some()
     });
-    assert!(two.runtime.find("server-name").is_none());
+    assert!(two.alone());
     assert!(!has(&two.homes[A].path().join("project/shell.txt")));
     two.end();
 }
@@ -555,9 +566,7 @@ fn the_keyboard_goes_from_server_to_server_and_the_last_tab_takes_one_off() {
         key: Key::Command('w'),
         mods,
     });
-    two.until("the second alone", |two| {
-        two.runtime.find("server-name").is_none()
-    });
+    two.until("the second alone", |two| two.alone());
     assert_eq!(two.front(), B);
     two.types("!");
     assert_eq!(two.draft(B), "left!");
@@ -569,7 +578,7 @@ fn the_keyboard_goes_from_server_to_server_and_the_last_tab_takes_one_off() {
     two.runtime.click("one/card");
     two.until("the first again", |two| two.front() == A);
     assert_eq!(two.draft(A), "right");
-    assert!(two.runtime.find("server-name").is_none());
+    assert!(two.alone());
     two.end();
 }
 
@@ -633,7 +642,7 @@ fn a_key_that_stops_or_answers_does_it_only_where_the_keyboard_is() {
     two.runtime.frame(1.0);
     let blue = r#"They said: {"Which colour?":"Blue"}"#;
     for (at, other) in [(A, Some(B)), (B, None)] {
-        two.click(at, "message");
+        two.click(at, "pill-answer");
         two.runtime.key(KeyEvent {
             key: Key::Text("2".to_owned()),
             mods: Mods {
@@ -664,11 +673,9 @@ fn a_server_that_is_removed_takes_its_panes_along_and_what_is_left_keeps_its_own
         assert_eq!(two.front(), B);
         let pane = two.of(removed).expect("a server").keyboard_pane();
         let gone = two.ids[removed].clone();
-        two.runtime.click("environments");
-        two.runtime.click(&format!("remove-environment:{gone}"));
-        two.runtime.click("remove-confirm");
+        crate::machines::forget(&mut two.runtime, &gone);
         two.until("only the other", |two| {
-            two.shown() == Some(left) && two.runtime.find("server-name").is_none()
+            two.shown() == Some(left) && two.alone()
         });
         assert!(two.runtime.state.main_with(pane).is_none());
         assert!(two.runtime.state.machines.parked(&gone).is_none());
@@ -684,13 +691,13 @@ fn a_server_that_is_removed_takes_its_panes_along_and_what_is_left_keeps_its_own
             two.of(left).is_some_and(|main| main.thread().is_some())
         });
         assert!(two.of(removed).is_none());
-        assert!(two.runtime.find("server-name").is_none());
+        assert!(two.alone());
         two.end();
     }
 }
 
 #[test]
-fn a_row_goes_among_the_panes_of_its_own_server_and_an_edge_is_of_one_server() {
+fn a_row_goes_among_the_panes_of_any_server_and_an_edge_is_the_windows() {
     let mut two = Two::side_by_side();
     // Another thread of each, to have something to drag.
     let more = ["one-more", "two-more"];
@@ -726,7 +733,7 @@ fn a_row_goes_among_the_panes_of_its_own_server_and_an_edge_is_of_one_server() {
     let body = |two: &Two, at: usize| two.of(at).expect("a server").pane_frames()[0].frame;
     let columns = |two: &Two| [A, B].map(|at| two.of(at).map_or(0, |main| main.panes().len()));
 
-    // The first has the keyboard. A row of the second does nothing in the first's pane.
+    // The first has the keyboard. A row of the second opens beside the first's pane.
     assert_eq!(two.front(), A);
     let from = middle(&two, "two-more/card", 0.5);
     let over = |frame: talia_native_client::tabs::Frame| {
@@ -734,10 +741,6 @@ fn a_row_goes_among_the_panes_of_its_own_server_and_an_edge_is_of_one_server() {
         [x as f32, ((frame.top + frame.bottom) / 2.0) as f32]
     };
     let to = over(body(&two, A));
-    drag(&mut two, from, to);
-    assert_eq!((columns(&two), two.front()), ([1, 1], A));
-    // In its own it opens there, and its server has the keyboard.
-    let to = over(body(&two, B));
     drag(&mut two, from, to);
     assert_eq!((columns(&two), two.front()), ([1, 2], B));
     assert_eq!(two.of(B).and_then(Main::thread_id), Some("two-more"));
@@ -766,55 +769,33 @@ fn a_row_goes_among_the_panes_of_its_own_server_and_an_edge_is_of_one_server() {
     assert_eq!((two.draft(B), chips(&two)), (kept, 1));
     assert_eq!(columns(&two), [1, 2]);
 
-    // The edge between the two columns of the second is moved while the first has the keyboard.
+    // The edge between two columns is moved whichever has the keyboard.
     two.click(A, "message");
     let wide = |two: &Two| {
         let frames = two.of(B).expect("a server").pane_frames();
-        frames[0].frame.right - frames[0].frame.left
+        let last = frames.last().expect("a pane").frame;
+        last.right - last.left
     };
-    let (before, first) = (wide(&two), body(&two, A));
+    let (before, first) = (wide(&two), body(&two, B));
     let all = two.runtime.elements();
     let edges = all
         .iter()
         .filter(|one| one.path.contains("/edge:") && one.path.ends_with("/face"));
     let edges: Vec<[f32; 4]> = edges.map(|one| one.rect).collect();
-    let [[x, _, w, _]] = edges[..] else {
+    let [_, [x, _, w, _]] = edges[..] else {
         panic!("{edges:?}");
     };
     drag(&mut two, [x + w / 2.0, 300.0], [x + w / 2.0 + 30.0, 300.0]);
     assert!((wide(&two) - before).abs() > 5.0, "{before} {}", wide(&two));
-    assert_eq!(body(&two, A), first);
+    assert_eq!(body(&two, B), first);
     two.end();
 }
 
-/// Three servers on the window leave little room over each.
-#[test]
-fn the_name_of_a_server_covers_no_tab() {
-    let runtime = crate::scene("two-servers-away");
-    let all = runtime.elements();
-    let of = |key: &str| -> Vec<[f32; 4]> {
-        let found = all.iter().filter(|one| one.path.ends_with(key));
-        found.map(|one| one.rect).collect()
-    };
-    let (adds, names) = (of("/new-tab"), of("/server-name"));
-    assert_eq!((adds.len(), names.len()), (2, 2));
-    for (add, name) in adds.iter().zip(&names) {
-        assert!(add[0] + add[2] <= name[0] + 0.5, "{add:?} under {name:?}");
-    }
-}
-
-/// The window's one card is that of the server with the keyboard, and its button covers nothing of
-/// the last server's row. A card that is open goes with the keyboard.
+/// The window's one card is that of the server with the keyboard, and one that is open goes with
+/// it.
 #[test]
 fn the_card_is_of_the_server_with_the_keyboard() {
     let mut runtime = crate::scene("two-servers");
-    let all = runtime.elements();
-    let one = |key: &str| {
-        let mut found = all.iter().filter(|one| one.path.ends_with(key));
-        found.next_back().map(|one| one.rect).expect("its place")
-    };
-    let (button, name) = (one("/details-toggle"), one("/server-name"));
-    assert!(name[0] + name[2] <= button[0] + 0.5, "{name:?} {button:?}");
     let shown = |runtime: &Runtime<App>| runtime.find("details").is_some();
     assert!(!shown(&runtime));
     runtime.click("details-toggle");
@@ -859,6 +840,33 @@ fn a_linked_thread_is_read_on_while_the_other_server_has_the_keyboard() {
     assert!(read(&runtime), "its rows are gone");
 }
 
+/// What fills the window hides the other server's conversation; shown again, it is where it was.
+#[test]
+fn a_conversation_beside_one_that_fills_the_window_keeps_its_place() {
+    let mut runtime = crate::scene("two-servers-turns");
+    keyboard_to(&mut runtime, "env-tower");
+    let end = runtime.state.main().expect("one").current_turn();
+    // Up over the conversation at the right.
+    runtime.wheel(1000.0, 400.0, 6_000.0);
+    settle(&mut runtime);
+    let left = runtime.state.main().expect("one").current_turn();
+    assert!(left.is_some() && left < end, "{left:?} {end:?}");
+    keyboard_to(&mut runtime, "env-desk");
+    // Not `click`, which first ends every movement and so goes to the end of what streams.
+    let press = |runtime: &mut Runtime<App>, key: &str| {
+        let (x, y) = runtime.find(key).expect("a button");
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        settle(runtime);
+    };
+    press(&mut runtime, "panel-toggle");
+    for _ in 0..2 {
+        press(&mut runtime, "panel-fill");
+    }
+    keyboard_to(&mut runtime, "env-tower");
+    assert_eq!(runtime.state.main().expect("one").current_turn(), left);
+}
+
 /// A menu that is open when the keyboard goes to the other server is not there again when it
 /// comes back.
 #[test]
@@ -875,6 +883,47 @@ fn a_menu_does_not_come_back_with_the_keyboard() {
     let main = runtime.state.main().expect("one");
     assert_eq!(main.environment, "Desk");
     assert!(main.link_menu().is_none());
+}
+
+/// A picture that was enlarged is not over the thread again when its server gets the keyboard back.
+#[test]
+fn an_enlarged_picture_goes_with_the_keyboard() {
+    let mut runtime = crate::scene("two-servers");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("one");
+        main.open_diagram("graph TD", DIAGRAM, (10, 10));
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("preview").is_some());
+    keyboard_to(&mut runtime, "env-tower");
+    assert!(runtime.find("preview").is_none());
+    keyboard_to(&mut runtime, "env-desk");
+    assert_eq!(runtime.state.main().expect("one").environment, "Desk");
+    assert!(runtime.find("preview").is_none());
+}
+
+/// What was typed in a dialog waits while the other server has the keyboard.
+#[test]
+fn a_dialog_waits_while_the_other_server_has_the_keyboard() {
+    let mut runtime = crate::scene("two-servers");
+    let words = |runtime: &Runtime<App>| {
+        let dialog = runtime.state.main().expect("one").link_dialog();
+        dialog.map(|dialog| dialog.reference.text.to_string())
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("one");
+        main.open_link_dialog();
+        let dialog = main.link_dialog_mut().expect("the dialog");
+        dialog.reference.replace_text("#63".to_owned());
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("link-pull-dialog").is_some());
+    keyboard_to(&mut runtime, "env-tower");
+    assert!(runtime.find("link-pull-dialog").is_none());
+    assert_eq!(words(&runtime), None);
+    keyboard_to(&mut runtime, "env-desk");
+    assert!(runtime.find("link-pull-dialog").is_some());
+    assert_eq!(words(&runtime).as_deref(), Some("#63"));
 }
 
 /// "Save again" on the message of a server without the keyboard is heard.
@@ -978,19 +1027,21 @@ fn what_is_typed_next_goes_to_the_server_where_the_list_or_the_menu_was() {
         two.runtime.frame(FRAME);
     }
 
-    // "Let me write an answer", while the same question is asked beside it.
+    // An answer in one's own words, while the same question is asked beside it.
     for at in [A, B] {
         two.click(at, "message");
         enter(&mut two.runtime, "wonder Which colour?");
     }
     two.until("both questions", |two| {
-        two.find(A, "own").is_some() && two.find(B, "own").is_some()
+        two.find(A, "pill-answer").is_some() && two.find(B, "pill-answer").is_some()
     });
     for (at, words) in [(A, "Neither"), (B, "Both")] {
-        two.click(at, "own");
+        two.click(at, "pill-answer");
         two.types(words);
     }
-    assert_eq!([two.draft(A), two.draft(B)], ["Neither", "Both"]);
+    let answers = [A, B].map(|at| two.of(at).map(|main| main.answer_field.text.to_string()));
+    assert_eq!(answers, [Some("Neither".into()), Some("Both".into())]);
+    assert_eq!([two.draft(A), two.draft(B)], ["", ""]);
     two.end();
 }
 
@@ -999,6 +1050,7 @@ fn a_shell_gets_the_keyboard_back_from_its_search_and_its_menu_and_a_late_paste(
     let mut two = Two::side_by_side();
     // The web app's name for the first terminal of a thread, so that both have the same.
     for at in [A, B] {
+        two.click(at, "message");
         two.change(at, |main| {
             main.open_surface(Surface::Terminal("term-1".to_owned()));
         });
@@ -1182,127 +1234,209 @@ fn a_commit_and_a_push_are_of_the_checkout_of_the_server_with_the_keyboard() {
     two.end();
 }
 
-/// The same page of both: its list hangs under the button that was pressed, and changes that one.
+/// A page is a tab of the thread it was opened for: each side has its own server's.
 #[test]
-fn a_page_beside_the_same_page_of_another_server_is_its_own() {
+fn a_page_of_each_side_is_its_own_servers() {
     let mut two = Two::side_by_side();
     for at in [A, B] {
         two.click(at, "message");
         two.change(at, |main| main.open_page(Page::Pulls));
         settle(&mut two.runtime);
         assert_eq!(two.front(), at);
+        assert_eq!(two.of(at).and_then(Main::page), Some(Page::Pulls));
     }
-    let sort = |two: &Two, at: usize| two.of(at).expect("a server").pulls.filter().sort;
-    // The order is a choice of this device: every server's list takes it up, as every window of the
-    // web app does. So each picks another one here.
-    let picks = [
-        (A, B, "pull-sort:Oldest shown", Sort::Oldest),
-        (B, A, "pull-sort:Largest shown", Sort::Largest),
-    ];
-    for (at, other, row, picked) in picks {
-        assert_ne!(sort(&two, at), picked);
-        two.click(at, "pull-sort");
-        settle(&mut two.runtime);
-        assert_eq!(two.front(), at);
-        let left = |two: &Two, path: &str| {
-            let path = two.find(at, path).expect("it is there");
-            let elements = two.runtime.elements();
-            let one = elements.iter().find(|one| *one.path == *path);
-            let rect = one.expect("it is drawn").rect;
-            (rect[0], rect[0] + rect[2])
-        };
-        // Both end at the same place on the right.
-        let (button, list) = (left(&two, "pull-sort"), left(&two, "pull-menu"));
-        assert!((button.1 - list.1).abs() < 2.0, "{button:?} {list:?}");
-        // The keyboard goes to the other one: the list is closed.
-        go(&mut two, if at == A { Key::Left } else { Key::Right });
-        assert_eq!(two.front(), other);
-        settle(&mut two.runtime);
-        let menu = two.of(at).expect("a server").pulls.menu();
-        assert!(menu.is_none(), "{menu:?}");
-        assert!(two.find(at, "pull-menu").is_none(), "{}", two.said());
-        two.click(at, "pull-sort");
-        assert!(two.of(other).expect("a server").pulls.menu().is_none());
-        assert!(two.find(other, "pull-menu").is_none(), "{}", two.said());
-        two.click(at, row);
-        assert_eq!(sort(&two, at), picked);
-    }
-    // The name of each stands over its page too, and what is typed is typed there. Once it is
-    // searched for it is a choice of the device, as the order is.
-    assert!(two.runtime.find("server-name").is_some());
-    two.click(A, "pull-search");
+    let layout = two.of(B).and_then(Main::layout).expect("tabs");
+    let pages = { layout.tabs() }.filter(|tab| matches!(tab.content, Content::Page { .. }));
+    assert_eq!(pages.count(), 2);
+    two.click(B, "pull-search");
     two.types("lamp");
-    assert_eq!(two.front(), A);
-    assert_eq!(two.of(A).expect("a server").pulls.search.text, "lamp");
+    assert_eq!(two.of(B).expect("a server").pulls.search.text, "lamp");
     two.end();
 }
 
-/// The tabs beside a page are those of the server of that half: a cross, the middle button and
-/// the menu of one close nothing of the other.
+/// The row of tabs, its panes and what stands beside a thread are the window's: a thread of
+/// another server is opened beside them, and its tab leads back to where it was.
 #[test]
-fn a_tab_beside_a_page_is_closed_on_the_server_of_its_half() {
-    let mut two = Two::side_by_side();
-    for at in [A, B] {
-        two.click(at, "message");
-        two.change(at, |main| {
-            main.open_page(Page::Pulls);
-            for number in [1, 2, 3, 4] {
-                let one = Chosen {
-                    project: "p".to_owned(),
-                    host: "github.com".to_owned(),
-                    repository: "a/b".to_owned(),
-                    number,
-                };
-                main.show_in_panel(Page::Pulls, Item::Pull(one));
-            }
+fn one_row_has_the_threads_of_both() {
+    let mut two = Two::new();
+    let titles = |two: &Two, at: usize| -> Vec<Option<String>> {
+        let main = two.of(at).expect("a server");
+        let tabs = main.layout().into_iter().flat_map(Layout::tabs);
+        tabs.map(|tab| main.server_of(tab).map(str::to_owned))
+            .collect()
+    };
+    let ids = two.ids.clone();
+    let [one, other] = ids.map(Some);
+    let own = two.change(B, |main| {
+        let tab = main
+            .layout()
+            .and_then(Layout::tab)
+            .expect("a tab")
+            .id
+            .clone();
+        // A side with nothing in it yet, which has the keyboard.
+        main.new_pane(Direction::Right);
+        tab
+    });
+    settle(&mut two.runtime);
+    let panes = |two: &Two, at: usize| {
+        let layout = two.of(at).and_then(Main::layout).expect("tabs");
+        layout.workspace().panes().count()
+    };
+    let before = (titles(&two, B).len(), panes(&two, B));
+    assert_eq!(before.1, 2);
+    until(&mut two.runtime, "the row", |runtime| {
+        runtime.find("one/card").is_some()
+    });
+    two.runtime.click("one/card");
+    two.until("the thread of the first", |two| {
+        two.front() == A && two.find(A, "message").is_some()
+    });
+    assert_eq!(panes(&two, A), 2);
+    assert_eq!(titles(&two, A), titles(&two, B));
+    let all = titles(&two, A);
+    assert!(all.contains(&one) && all.contains(&other), "{all:?}");
+    // The tab of the second is there and gives it the keyboard.
+    two.change(A, |main| main.show_tab(&own));
+    settle(&mut two.runtime);
+    assert_eq!(two.front(), B);
+    assert_eq!(two.of(B).and_then(Main::thread_id), Some("two"));
+    // So it is after a restart.
+    let shown = titles(&two, B);
+    two.runtime = started(&two.store);
+    two.until("the same tabs", |two| {
+        two.shown() == Some(B) && two.of(B).is_some_and(|main| main.thread().is_some())
+    });
+    assert_eq!(titles(&two, B), shown);
+    two.end();
+}
+
+/// The tab of the other server's thread is pressed, or comes forward when the one before it is
+/// closed: it is gone to, and no tab is made for its thread on the server that was left.
+#[test]
+fn going_to_a_tab_of_the_other_server_makes_none_on_the_one_that_is_left() {
+    let tabs = |two: &Two| -> Vec<(String, Option<String>)> {
+        let main = two.of(B).expect("a server");
+        let tabs = main.layout().into_iter().flat_map(Layout::tabs);
+        tabs.map(|tab| (tab.id.clone(), main.server_of(tab).map(str::to_owned)))
+            .collect()
+    };
+    for closes in [false, true] {
+        let mut two = Two::side_by_side();
+        let before = tabs(&two);
+        let of = |at: usize| {
+            let mut of_server = before
+                .iter()
+                .filter(|(_, of)| of.as_ref() == Some(&two.ids[at]));
+            of_server.next().expect("its tab").0.clone()
+        };
+        let (own, other) = (of(A), of(B));
+        let (inside, end) = match closes {
+            true => (format!("thread-tab:{own}/"), "/close".to_owned()),
+            false => (String::new(), format!("thread-tab:{other}")),
+        };
+        let pressed = {
+            let elements = two.runtime.elements();
+            let mut paths = elements.iter().map(|one| &*one.path);
+            let found = paths.find(|path| path.contains(&inside) && path.ends_with(&end));
+            found.expect("a tab or its cross").to_owned()
+        };
+        two.runtime.click(&pressed);
+        two.until("the other", |two| {
+            two.front() == B && two.find(B, "message").is_some()
         });
         settle(&mut two.runtime);
+        let mut left = before.clone();
+        left.retain(|(tab, _)| !closes || *tab != own);
+        assert_eq!(tabs(&two), left);
+        assert_eq!(two.of(B).and_then(Main::thread_id), Some("two"));
+        two.end();
     }
-    let left = |two: &Two, at: usize| {
-        let main = two.of(at).expect("a server");
-        let tabs = main.panel_tabs(Page::Pulls).iter();
-        tabs.map(|one| one.id().replace("github.com:a/b#", ""))
-            .collect::<Vec<_>>()
+}
+
+/// The tab with the keyboard is of a server that could not be reached. Who presses in another pane
+/// works there from then on: a new tab comes there too.
+#[test]
+fn a_press_takes_the_keyboard_from_the_tab_of_a_server_that_is_not_there() {
+    let mut runtime = crate::scene("two-servers-away");
+    let main = |runtime: &Runtime<App>| runtime.state.main().expect("a server").pane_key();
+    let own = main(&runtime);
+    let away = {
+        let main = runtime.state.main().expect("a server");
+        let mut tabs = main.layout().into_iter().flat_map(Layout::tabs);
+        let away = tabs.find(|tab| main.server_of(tab) == Some("env-cellar"));
+        away.expect("the tab of the one that is away").id.clone()
     };
-    let tab = |number: u64| format!("panel-tab:github.com:a/b#{number}");
-    // Found by its key in the pane: a path writes the repository's slash in its own way.
-    let at_middle = |two: &Two, at: usize, key: &str| {
-        let main = two.of(at).expect("a server");
-        let pane = main.pane_ref(main.keyboard_pane()).expect("its pane");
-        let inside = format!("pane:{}/", pane.place());
-        let elements = two.runtime.elements();
-        let mut of_pane = elements.iter().filter(|one| one.path.contains(&inside));
-        let one = of_pane.find(|one| one.key.as_deref() == Some(key));
-        let rect = one
-            .unwrap_or_else(|| panic!("no {key}: {}", two.said()))
-            .rect;
-        (rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0)
+    runtime.update(|app, _| app.main_mut().expect("a server").show_tab(&away));
+    settle(&mut runtime);
+    let focused = |runtime: &Runtime<App>| {
+        let layout = runtime.state.main().and_then(Main::layout).expect("tabs");
+        let pane = layout.pane().expect("a pane");
+        (format!("pane:{}", pane.id), pane.tabs.len())
     };
-    assert_eq!(two.front(), B);
-    // The cross of the one that has not the keyboard.
-    let (x, y) = at_middle(&two, A, "panel-close:github.com:a/b#1");
-    two.runtime.pointer_down(x, y);
-    two.runtime.pointer_up(x, y);
+    let (elsewhere, _) = focused(&runtime);
+    assert_ne!(elsewhere, own);
+
+    let elements = runtime.elements();
+    let mut paths = elements.iter().map(|one| one.path.to_string());
+    let field = paths.find(|path| path.contains(&own) && path.ends_with("/message"));
+    drop(elements);
+    runtime.click(&field.expect("its field"));
+    runtime.frame(FRAME);
+    let (there, tabs) = focused(&runtime);
+    assert_eq!(there, own);
+    runtime.update(|app, _| app.main_mut().expect("a server").new_tab());
+    settle(&mut runtime);
+    assert_eq!(focused(&runtime), (own, tabs + 1));
+}
+
+/// An answer that comes late opens something on a server that is out of sight: beside the thread
+/// a person is typing in, not in its place.
+#[test]
+fn what_opens_out_of_sight_takes_no_place_and_no_keyboard() {
+    let mut two = Two::side_by_side();
+    two.click(A, "message");
+    two.types("on");
+    let there = two.ids[B].clone();
+    let tabs = |two: &Two| {
+        let layout = two.of(A).and_then(Main::layout).expect("tabs");
+        layout.tabs().count()
+    };
+    let before = tabs(&two);
+    two.runtime.update(|app, _| {
+        let main = app.scripted_aside(&there).expect("its screen");
+        let project = main.view.shell.projects[0].id.clone();
+        main.new_thread_in(&project);
+    });
     settle(&mut two.runtime);
-    assert_eq!(left(&two, A), ["2", "3", "4"]);
-    assert_eq!(left(&two, B), ["1", "2", "3", "4"]);
-    let (x, y) = at_middle(&two, B, &tab(2));
-    two.runtime.button_down(x, y, PointerButton::Middle);
-    two.runtime.button_up(x, y, PointerButton::Middle);
+    two.types("e");
+    assert_eq!((two.front(), &*two.draft(A)), (A, "one"));
+    assert_eq!(two.of(A).and_then(Main::thread_id), Some("one"));
+    assert_eq!(tabs(&two), before);
+    two.end();
+}
+
+/// A thread is deleted on another device while it is typed in: what is typed next is not for the
+/// thread of the other server that comes in its place.
+#[test]
+fn a_thread_that_goes_gives_its_keys_to_no_thread_of_another_server() {
+    let mut two = Two::side_by_side();
+    two.click(A, "message");
+    two.types("for one");
+    let server_session = &two.sessions[A];
+    let gone = json!({"type": "thread.delete", "commandId": "gone", "threadId": "one"});
+    two.tokio
+        .block_on(call(server_session, "orchestration.dispatchCommand", &gone));
+    two.until("the other", |two| {
+        two.front() == B && two.find(B, "message").is_some()
+    });
     settle(&mut two.runtime);
-    assert_eq!(left(&two, A), ["2", "3", "4"]);
-    assert_eq!(left(&two, B), ["1", "3", "4"]);
-    let (x, y) = at_middle(&two, A, &tab(3));
-    // The pointer comes there first: the half that it is over gets the keyboard by the press.
-    two.runtime.pointer_move(x, y);
-    two.runtime.frame(FRAME);
-    two.runtime.secondary_down(x, y);
-    two.runtime.secondary_up(x, y);
-    settle(&mut two.runtime);
-    two.runtime.click_by_role("menuitem", "Close others");
-    settle(&mut two.runtime);
-    assert_eq!(left(&two, A), ["3"]);
-    assert_eq!(left(&two, B), ["1", "3", "4"]);
+    two.types("more");
+    assert_eq!(two.draft(B), "");
+    // A press says that it is meant now.
+    two.click(B, "message");
+    two.types("two");
+    assert_eq!(two.draft(B), "two");
     two.end();
 }
 
@@ -1424,6 +1558,7 @@ fn a_press_beside_a_shell_of_another_server_takes_the_keys_from_it() {
     for secondly in [false, true] {
         let mut two = Two::side_by_side();
         ask_for_the_link(&mut two, B);
+        two.click(A, "message");
         two.change(A, |main| {
             main.open_surface(Surface::Terminal("term-1".to_owned()));
         });
@@ -1438,7 +1573,8 @@ fn a_press_beside_a_shell_of_another_server_takes_the_keys_from_it() {
         let main = two.of(A).expect("the first stays on the window");
         let shell = main.terminal("term-1").expect("its shell stays");
         assert!(!shell.screen.text().contains("stray"));
-        assert!(two.find(A, "screen:term-1").is_some());
+        // The keyboard may be in the pane of its thread now.
+        assert!(two.runtime.find("screen:term-1").is_some());
         two.end();
     }
 }
@@ -1648,6 +1784,7 @@ fn a_message_of_the_other_server_opens_its_thread_and_goes_when_that_is_seen() {
             mode: talia_native_client::alerts::Mode::Off,
             only_when_needed: false,
             in_app: true,
+            join_requests: true,
         });
     });
     two.runtime.update(|_, _| ());
@@ -1798,4 +1935,116 @@ fn a_settings_page_of_the_server_that_is_not_shown_saves_on_that_one() {
     assert!(!saved(here).contains("example.1password.com"));
     assert_eq!(two.front(), here);
     two.end();
+}
+
+/// The tabs of the window as server and thread, in order.
+fn chats(runtime: &Runtime<App>) -> Vec<(String, String)> {
+    let layout = runtime.state.main().and_then(Main::layout).expect("tabs");
+    let chat = |tab: &talia_native_client::tabs::Tab| match &tab.content {
+        Content::Chat(Target::Thread(of)) => Some((of.environment.clone(), of.thread.clone())),
+        _ => None,
+    };
+    layout.tabs().filter_map(chat).collect()
+}
+
+/// A thread of "Desk" moved to "Tower".
+fn moved_away(runtime: &mut Runtime<App>) {
+    let desk = runtime.state.screen_of_mut("env-desk").expect("Desk");
+    let shell = Arc::make_mut(&mut desk.view.shell);
+    let row = { shell.threads.iter_mut() }.find(|row| row.id == "t1");
+    Arc::make_mut(row.expect("a thread")).handoff = Some(Arc::new(Handoff {
+        state: "departed".to_owned(),
+        handoff_id: "h1".to_owned(),
+        environment_id: "env-tower".to_owned(),
+        label: "Tower".to_owned(),
+        thread_id: Some("t4".to_owned()),
+        last_error: None,
+    }));
+}
+
+/// Several turns of the window, in which it looks at what is in front.
+fn turns(runtime: &mut Runtime<App>) {
+    for _ in 0..4 {
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(runtime);
+    }
+}
+
+/// Closing the tab of a thread that moved here brings the copy that was left on the other server
+/// to the front. That one was followed by itself, so the tab came back each time.
+#[test]
+fn a_moved_thread_stays_closed_and_the_copy_that_was_left_shows() {
+    let there = |thread: &str| ("env-tower".to_owned(), thread.to_owned());
+    for by_key in [false, true] {
+        for followed in [true, false] {
+            let mut runtime = crate::scene("two-servers");
+            runtime.update(|app, _| {
+                let desk = app.screen_of_mut("env-desk").expect("Desk");
+                desk.open_thread("t1");
+            });
+            settle(&mut runtime);
+            if followed {
+                moved_away(&mut runtime);
+            } else {
+                // As after a restart: both are open, and nobody knows that one was followed.
+                runtime.update(|app, tx| {
+                    let tower = app.screen_of_mut("env-tower").expect("Tower");
+                    tower.open_thread("t4");
+                    app.open_moved("env-tower", "t4", tx);
+                });
+                assert_eq!(chats(&runtime).len(), 2);
+                settle(&mut runtime);
+                moved_away(&mut runtime);
+            }
+            turns(&mut runtime);
+            let what = format!("by key: {by_key}, followed: {followed}");
+            let front = |runtime: &Runtime<App>| runtime.state.machines.current.clone();
+            assert!(chats(&runtime).contains(&there("t4")), "{what}");
+            assert_eq!(front(&runtime).as_deref(), Some("env-tower"), "{what}");
+
+            if by_key {
+                let mac = cfg!(target_os = "macos");
+                let mods = Mods {
+                    cmd: true,
+                    ctrl: !mac,
+                    logo: mac,
+                    ..Mods::default()
+                };
+                let key = Key::Command('w');
+                runtime.key(KeyEvent { key, mods });
+            } else {
+                let main = runtime.state.main().expect("main");
+                let shown = main.tab_pane().and_then(|pane| pane.active.clone());
+                let inside = format!("thread-tab:{}/", shown.expect("its tab"));
+                let elements = runtime.elements();
+                let cross = { elements.iter() }
+                    .find(|one| one.path.contains(&inside) && one.path.ends_with("/close"));
+                let cross = cross.expect("a cross").path.clone();
+                runtime.click(&cross);
+            }
+            turns(&mut runtime);
+            assert!(!chats(&runtime).contains(&there("t4")), "{what}");
+            // One that was followed came in the place of the copy, not beside it.
+            if !followed {
+                assert_eq!(front(&runtime).as_deref(), Some("env-desk"), "{what}");
+                let shown = runtime.state.main().and_then(Main::thread_id);
+                assert_eq!(shown, Some("t1"), "{what}");
+            }
+
+            // Chosen again, it takes the person after it again.
+            runtime.update(|app, tx| {
+                if followed {
+                    app.open_moved("env-desk", "t1", tx);
+                } else {
+                    let main = app.main_mut().expect("main");
+                    main.open_beside("t1", Direction::Right);
+                }
+            });
+            turns(&mut runtime);
+            assert!(chats(&runtime).contains(&there("t4")), "{what}");
+            assert_eq!(front(&runtime).as_deref(), Some("env-tower"), "{what}");
+        }
+    }
 }

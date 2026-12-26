@@ -74,16 +74,14 @@ struct New {
 }
 
 impl Main {
-    /// The words of the thread's own message, wherever they are: its field may hold the answer to
-    /// a question or the words of a queued message.
-    pub(crate) fn own_words(&self, thread: &str) -> String {
+    /// The words of the thread's own message, wherever they are: its field may hold the words
+    /// of a queued message.
+    #[must_use]
+    pub fn own_words(&self, thread: &str) -> String {
         let shown = self.pane_of(thread).and_then(|pane| {
             self.with_pane(pane, |main| {
-                match (main.own_words_while_editing(), &main.asking) {
-                    (Some(own), _) => own.to_owned(),
-                    (None, Some(asking)) => asking.kept.clone(),
-                    (None, None) => main.draft_words(),
-                }
+                let own = main.own_words_while_editing().map(str::to_owned);
+                own.unwrap_or_else(|| main.draft_words())
             })
         });
         shown.unwrap_or_else(|| self.drafts.get(thread).cloned().unwrap_or_default())
@@ -94,8 +92,6 @@ impl Main {
             self.in_pane(pane, |main| {
                 if let Some(own) = main.kept_while_editing() {
                     words.clone_into(own);
-                } else if let Some(asking) = &mut main.asking {
-                    words.clone_into(&mut asking.kept);
                 } else {
                     main.leave_quotes();
                     main.set_draft_words(words);
@@ -114,25 +110,25 @@ impl Main {
         pictures + self.attached_files().get(thread).map_or(0, Vec::len)
     }
 
-    fn holds_words(&self, thread: &str) -> bool {
+    pub(super) fn holds_words(&self, thread: &str) -> bool {
         has_content(&self.own_words(thread), self.attachments(thread))
     }
 
     /// Whether the thread's row says that something of it is not sent. The open one's does not:
-    /// its field is there to see (`useThreadHasUnsentDraft`).
+    /// its field is there to see (`useThreadHasUnsentDraft`), unless a window of the thread, such
+    /// as a file, covers the conversation. With `here` this is the server with the keyboard:
+    /// elsewhere no thread is the open one, also not the one that was left open there.
     #[must_use]
-    pub fn unsent_mark(&self, thread: &str) -> bool {
-        if self.thread_id() == Some(thread) {
-            return false;
-        }
+    pub fn unsent_mark(&self, thread: &str, here: bool) -> bool {
         if self.pane_of(thread).is_some() {
-            return self.holds_words(thread);
+            let open = here && self.thread_id() == Some(thread);
+            return !open && self.holds_words(thread);
         }
         let words = self.drafts.get(thread).map_or("", String::as_str);
         has_content(words, self.attachments(thread))
     }
 
-    pub(super) fn holds_content(&self, draft: &Draft) -> bool {
+    pub(in crate::app) fn holds_content(&self, draft: &Draft) -> bool {
         draft.launching.is_some() || self.holds_words(&draft.row.id)
     }
 
@@ -276,6 +272,8 @@ impl Main {
             new: new.flatten(),
         };
         self.offer_draft_back(thread, kept);
+        // Nothing else looks whether a server that is out of sight has something to write.
+        self.keep_unsent();
     }
 
     fn cannot_take_back(&self, one: &Discarded) -> Option<&'static str> {
@@ -310,7 +308,9 @@ impl Main {
             .filter(|new| !started || new.draft.unconfirmed.is_some());
         let open = new.as_ref().is_some_and(|new| new.open);
         let writes = new.is_some() && !started;
-        if let Some(new) = new {
+        if let Some(mut new) = new {
+            // What was asked of another machine for it ended as it was thrown away.
+            new.draft.route.preparing = false;
             self.threads.drafts.push(*new.draft);
             if let Some(chosen) = new.chosen {
                 self.field.chosen.insert(id.clone(), chosen);
@@ -354,6 +354,7 @@ impl Main {
         } else if let Some(pane) = self.pane_of(&id) {
             self.in_pane(pane, Self::mark_line_comments);
         }
+        self.keep_unsent();
         Ok(())
     }
 

@@ -1,10 +1,12 @@
-//! What the open thread lies in is open: its shelf, its group, its project's folder. Row 1 of the
-//! behaviours that are checked on every version, as a table: every place a thread can lie in, as
-//! the place was before, by every way a thread is opened that is not a press on its own row (a
-//! closed place shows none to press, and no key stops at it).
+//! A shelf, a group and a project's folder stay as the user left them when a thread in them is
+//! opened, and closed each shows that thread's row alone. Row 1 of the behaviours that are checked
+//! on every version, as a table: every place a thread can lie in, as the place was before, by every
+//! way a thread is opened that is not a press on its own row (a closed place shows none to press,
+//! and no key stops at it).
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::json;
@@ -19,9 +21,9 @@ use crate::keyboard::step;
 use crate::one_list::{pair_both, serve, serve_signed_in, started};
 use crate::palette::chord;
 use crate::server::until;
-use crate::tidy::kept_in;
+use crate::tidy::{full_list, kept_in};
 use crate::window::main_of;
-use crate::{enter_text, scene_folder, scene_with, settle};
+use crate::{enter_text, scene, scene_folder, scene_with, settle};
 use talia_native_testing::{Home, call};
 
 /// A place in the list that closes, with a thread in it.
@@ -125,11 +127,12 @@ const PLACES: &[Place] = &[
         make: |folder| {
             let mut runtime = groups(folder);
             change(&mut runtime, "t5", ThreadRow::settled);
+            press(&mut runtime, "Settled");
             runtime
         },
         thread: "t5",
         other: "t1",
-        headings: &["Settled", "Harbour"],
+        headings: &["Harbour"],
         kept: false,
     },
     Place {
@@ -207,28 +210,20 @@ const WAYS: &[Way] = &[
     (
         "tab",
         |runtime, place| {
-            for thread in [place.thread, place.other] {
-                let main = runtime.state.main_mut().expect("the main screen");
-                main.open_in_tab(thread);
-                settle(runtime);
-            }
+            let main = runtime.state.main_mut().expect("the main screen");
+            main.open_row(place.thread);
+            main.open_to_side(place.other);
+            settle(runtime);
         },
         |runtime, place| {
             let main = runtime.state.main_mut().expect("the main screen");
             let title = &main.view.shell.thread(place.thread).expect("it").title;
-            let pane = main.tab_pane().expect("tabs");
-            let tab = { pane.tabs.iter() }.find(|tab| main.tab_name(tab).title == *title);
-            let tab = tab.expect("its tab").id.clone();
+            let layout = main.layout().expect("tabs");
+            let named = |tab: &&_| main.tab_name(tab).title == *title;
+            let tab = layout.tabs().find(named).map(|tab| tab.id.clone());
+            let tab = tab.expect("its tab");
             main.show_tab(&tab);
         },
-    ),
-    (
-        "back",
-        |runtime, place| {
-            go(runtime, place.thread);
-            go(runtime, place.other);
-        },
-        |runtime, _| runtime.click("back"),
     ),
     (
         "related",
@@ -249,6 +244,12 @@ pub(crate) fn heading(runtime: &Runtime<App>, begins: &str) -> Option<(String, b
         (named && one.role == "button").then(|| (one.path.to_string(), open))
     });
     found.next()
+}
+
+fn press(runtime: &mut Runtime<App>, begins: &str) {
+    let (path, _) = heading(runtime, begins).expect("a heading");
+    runtime.click(&path);
+    settle(runtime);
 }
 
 fn is_open(runtime: &Runtime<App>, place: &Place) -> bool {
@@ -294,7 +295,7 @@ enum Before {
 }
 
 #[test]
-fn a_thread_that_is_opened_opens_what_it_lies_in() {
+fn a_thread_that_is_opened_is_seen_in_what_it_lies_in() {
     let mut wrong = Vec::new();
     let mut lines = 0;
     for place in PLACES {
@@ -335,6 +336,7 @@ fn a_thread_that_is_opened_opens_what_it_lies_in() {
                     );
                 }
 
+                let left = is_open(&runtime, place);
                 open(&mut runtime, place);
                 settle(&mut runtime);
                 assert_eq!(
@@ -342,7 +344,7 @@ fn a_thread_that_is_opened_opens_what_it_lies_in() {
                     Some(place.thread),
                     "{line}: the way led elsewhere"
                 );
-                if !is_open(&runtime, place) || !drawn(&runtime, place.thread) {
+                if is_open(&runtime, place) != left || !drawn(&runtime, place.thread) {
                     wrong.push(line);
                     continue;
                 }
@@ -353,10 +355,10 @@ fn a_thread_that_is_opened_opens_what_it_lies_in() {
                 if is_open(&runtime, place) || !drawn(&runtime, place.thread) {
                     wrong.push(format!("{line}, then closed over it"));
                 }
-                // Opened another time, it opens it again.
+                // Opened another time, it is as it was left.
                 go(&mut runtime, place.other);
                 go(&mut runtime, place.thread);
-                if !is_open(&runtime, place) || !drawn(&runtime, place.thread) {
+                if is_open(&runtime, place) || !drawn(&runtime, place.thread) {
                     wrong.push(format!("{line}, then opened again"));
                 }
             }
@@ -378,66 +380,101 @@ fn close_shelf(runtime: &mut Runtime<App>, shelf: &str) {
 
 fn in_section(section: Section) -> impl Fn(ThreadRow) -> ThreadRow {
     move |mut row| {
+        if section == Section::Snoozed {
+            return snoozed(row);
+        }
         (row.section, row.settled) = (section, section == Section::Settled);
         row
     }
 }
 
-#[test]
-fn a_shelf_closed_over_the_open_thread_stays_closed_while_it_comes_and_goes() {
-    let open = |runtime: &Runtime<App>, shelf| heading(runtime, shelf).map(|it| it.1);
-    let mut runtime = tools(&scene_folder());
-    // Closed by hand before the thread is opened says nothing for it.
-    close_shelf(&mut runtime, "Settled");
-    go(&mut runtime, "t4");
-    change(&mut runtime, "t4", in_section(Section::Working));
-    assert_eq!(open(&runtime, "Working"), Some(true));
-    close_shelf(&mut runtime, "Working");
-    // Three messages, one after the other: it works, and is done.
-    for message in 1..=3 {
-        assert_eq!(open(&runtime, "Working"), Some(false), "message {message}");
-        assert!(drawn(&runtime, "t4"), "message {message}");
-        change(&mut runtime, "t4", in_section(Section::Active));
-        assert!(drawn(&runtime, "t4"), "message {message}, done");
-        assert_eq!(
-            open(&runtime, "Working"),
-            Some(false),
-            "message {message}, done"
-        );
-        change(&mut runtime, "t4", in_section(Section::Working));
-    }
-    // One that was not closed while it is open does open, and Working is as it was then.
-    change(&mut runtime, "t4", in_section(Section::Settled));
-    assert_eq!(open(&runtime, "Settled"), Some(true));
-    change(&mut runtime, "t4", in_section(Section::Working));
-    assert_eq!(open(&runtime, "Working"), Some(false));
-    // Opened by hand it is open for good.
-    let (path, _) = heading(&runtime, "Working").expect("the shelf");
-    runtime.click(&path);
-    settle(&mut runtime);
-    change(&mut runtime, "t4", in_section(Section::Active));
-    change(&mut runtime, "t4", in_section(Section::Working));
-    assert_eq!(open(&runtime, "Working"), Some(true));
-    // One closed by hand before the thread comes to it stays closed too, and shows its row.
-    change(&mut runtime, "t4", in_section(Section::Active));
-    close_shelf(&mut runtime, "Working");
-    change(&mut runtime, "t4", in_section(Section::Working));
-    assert_eq!(open(&runtime, "Working"), Some(false));
-    assert!(drawn(&runtime, "t4"));
-    // Another thread, and this one again: anew.
-    go(&mut runtime, "t1");
-    assert_eq!(open(&runtime, "Working"), Some(false));
-    go(&mut runtime, "t4");
-    assert_eq!(open(&runtime, "Working"), Some(true));
+/// Three threads in every shelf, and one that is active.
+fn full_shelves() -> Runtime<App> {
+    shelved(scene("several"))
 }
 
-/// A closed place opens when its open thread is asked for from somewhere else, and not by a press
-/// on the row that is left of it.
+fn shelved(mut runtime: Runtime<App>) -> Runtime<App> {
+    full_list(&mut runtime, &[]);
+    go(&mut runtime, "t30");
+    // No others, so that every heading is in sight.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut shell = (*main.view.shell).clone();
+    let listed = |id: &str| SHELVES.iter().any(|(_, threads)| threads.contains(&id));
+    shell
+        .threads
+        .retain(|row| row.id == "t30" || listed(&row.id));
+    main.view.shell = Arc::new(shell);
+    for (section, threads) in SHELVES {
+        for thread in *threads {
+            change(&mut runtime, thread, in_section(*section));
+        }
+    }
+    runtime
+}
+
+const SHELVES: &[(Section, [&str; 3])] = &[
+    (Section::Working, ["t12", "t11", "t10"]),
+    (Section::Snoozed, ["t9", "t8", "t7"]),
+    (Section::Settled, ["t6", "t5", "t4"]),
+];
+
+/// The threads of the shelves that have a row.
+fn on_shelves(runtime: &Runtime<App>) -> Vec<&'static str> {
+    let all = SHELVES.iter().flat_map(|(_, threads)| *threads);
+    all.filter(|thread| drawn(runtime, thread)).collect()
+}
+
 #[test]
-fn asked_for_again_from_elsewhere_the_open_threads_place_opens() {
+fn a_closed_shelf_shows_the_open_thread_alone() {
+    let mut runtime = full_shelves();
+    let open = |runtime: &Runtime<App>, shelf: &str| heading(runtime, shelf).map(|it| it.1);
+    for (section, [first, second, third]) in SHELVES {
+        let shelf = format!("{section:?}");
+        for thread in [second, first, third] {
+            go(&mut runtime, thread);
+            assert_eq!(on_shelves(&runtime), [*thread], "{shelf}");
+            assert_eq!(open(&runtime, &shelf), Some(false), "{shelf}");
+        }
+        // Its heading opens the rest, and closes it to the one row again.
+        press(&mut runtime, &shelf);
+        assert_eq!(on_shelves(&runtime), [*first, *second, *third], "{shelf}");
+        press(&mut runtime, &shelf);
+        assert_eq!(on_shelves(&runtime), [*third], "{shelf}");
+        // One the user opened stays open when the thread is left.
+        press(&mut runtime, &shelf);
+        go(&mut runtime, "t30");
+        assert_eq!(on_shelves(&runtime), [*first, *second, *third], "{shelf}");
+        press(&mut runtime, &shelf);
+        assert!(on_shelves(&runtime).is_empty(), "{shelf}");
+    }
+}
+
+#[test]
+fn a_shelf_stays_as_it_was_left_while_the_open_thread_comes_and_goes() {
+    let mut runtime = tools(&scene_folder());
+    let open = |runtime: &Runtime<App>| heading(runtime, "Working").map(|it| it.1);
+    go(&mut runtime, "t4");
+    for left in [false, true] {
+        // Three messages, one after the other: it works, and is done.
+        for message in 1..=3 {
+            change(&mut runtime, "t4", in_section(Section::Working));
+            assert_eq!(open(&runtime), Some(left), "message {message}");
+            assert!(drawn(&runtime, "t4"), "message {message}");
+            change(&mut runtime, "t4", in_section(Section::Active));
+            assert_eq!(open(&runtime), Some(left), "message {message}, done");
+            assert!(drawn(&runtime, "t4"), "message {message}, done");
+        }
+        press(&mut runtime, "Working");
+    }
+}
+
+/// A closed place opens neither by a press on the row that is left of it nor when its open thread
+/// is asked for from somewhere else.
+#[test]
+fn asked_for_again_the_open_threads_place_stays_closed() {
     for place in PLACES {
         for (way, _, ask) in WAYS {
-            if ["back", "tab"].contains(way) {
+            if *way == "tab" {
                 continue;
             }
             let line = format!("{}, by {way}", place.name);
@@ -455,13 +492,14 @@ fn asked_for_again_from_elsewhere_the_open_threads_place_opens() {
             assert!(!is_open(&runtime, place), "{line}: by its own row");
             ask(&mut runtime, place);
             settle(&mut runtime);
-            assert!(is_open(&runtime, place), "{line}");
+            assert!(!is_open(&runtime, place), "{line}");
+            assert!(drawn(&runtime, place.thread), "{line}");
         }
     }
 }
 
 #[test]
-fn what_an_open_thread_moves_to_opens() {
+fn an_open_thread_that_moves_to_a_closed_shelf_is_seen_there() {
     type Move = (&'static str, fn(ThreadRow) -> ThreadRow, &'static str);
     let moves: &[Move] = &[
         (
@@ -490,7 +528,7 @@ fn what_an_open_thread_moves_to_opens() {
             go(&mut runtime, "t4");
             change(&mut runtime, "t4", to);
             let open = heading(&runtime, begins).map(|it| it.1);
-            assert_eq!(open, Some(true), "{line}");
+            assert_eq!(open, Some(false), "{line}");
             assert!(drawn(&runtime, "t4"), "{line}");
 
             // What wakes or is taken up again is in the list, which is never closed.
@@ -543,7 +581,7 @@ fn the_keys_stop_at_the_open_threads_row_in_a_closed_place() {
 
 /// With two servers a shelf holds the threads of both, and so does the start of the app.
 #[test]
-fn with_two_servers_and_after_a_start_the_shelf_of_the_open_thread_is_open() {
+fn with_two_servers_and_after_a_start_a_closed_shelf_shows_the_open_thread() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let (first, second, own) = (Home::new(), Home::new(), Home::new());
     let (a, session, link_a) = serve_signed_in(&tokio, &first, "one", "First thread");
@@ -572,19 +610,14 @@ fn with_two_servers_and_after_a_start_the_shelf_of_the_open_thread_is_open() {
         thread: "one".to_owned(),
     };
     runtime.update(move |app, tx| clicked(app, &told, tx));
-    until(&mut runtime, "its shelf", |runtime| {
-        main_of_is(runtime, "one") && settled(runtime) == Some(true) && drawn(runtime, "one")
+    until(&mut runtime, "its row", |runtime| {
+        main_of_is(runtime, "one") && settled(runtime) == Some(false) && drawn(runtime, "one")
     });
-    let (path, _) = heading(&runtime, "Settled").expect("the shelf");
-    runtime.click(&path);
-    settle(&mut runtime);
-    assert_eq!(settled(&runtime), Some(false));
-    assert!(drawn(&runtime, "one"));
-    // The next start opens the thread, and so its shelf.
+    // The next start opens the thread, and leaves its shelf closed.
     drop(runtime);
     let mut runtime = started(&store);
-    until(&mut runtime, "its shelf after a start", |runtime| {
-        main_of_is(runtime, "one") && settled(runtime) == Some(true) && drawn(runtime, "one")
+    until(&mut runtime, "its row after a start", |runtime| {
+        main_of_is(runtime, "one") && settled(runtime) == Some(false) && drawn(runtime, "one")
     });
     drop(runtime);
     tokio.block_on(a.kill());
@@ -593,4 +626,84 @@ fn with_two_servers_and_after_a_start_the_shelf_of_the_open_thread_is_open() {
 
 fn main_of_is(runtime: &Runtime<App>, thread: &str) -> bool {
     { runtime.state.main() }.is_some_and(|main| main.thread_id() == Some(thread))
+}
+
+/// A message is sent and its thread leaves for Working: the headings come up by a row, and a press
+/// that was on its way to the next thread lands on one of them.
+#[test]
+fn a_press_on_a_heading_that_a_sent_message_moved_opens_no_shelf() {
+    static AFTER: AtomicI64 = AtomicI64::new(0);
+    let clock = || scenes::NOW + AFTER.load(Ordering::SeqCst);
+    let mut runtime = shelved(crate::scene_timed("several", clock));
+    for (section, _) in SHELVES {
+        close_shelf(&mut runtime, &format!("{section:?}"));
+    }
+    runtime.state.shift_guard = true;
+    let working = |runtime: &Runtime<App>| heading(runtime, "Working").map(|it| it.1);
+    let press = |runtime: &mut Runtime<App>| {
+        let (path, _) = heading(runtime, "Working").expect("the heading");
+        runtime.click(&path);
+        settle(runtime);
+    };
+
+    // One that stands still takes each press.
+    AFTER.fetch_add(5_000, Ordering::SeqCst);
+    press(&mut runtime);
+    assert_eq!(working(&runtime), Some(true));
+    press(&mut runtime);
+    assert_eq!(working(&runtime), Some(false));
+
+    runtime.click("message");
+    enter_text(&mut runtime, "Go on");
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    AFTER.fetch_add(200, Ordering::SeqCst);
+    change(&mut runtime, "t30", in_section(Section::Working));
+    assert_eq!(working(&runtime), Some(false), "sending opens nothing");
+    AFTER.fetch_add(300, Ordering::SeqCst);
+    press(&mut runtime);
+    assert_eq!(working(&runtime), Some(false), "it had just moved");
+
+    AFTER.fetch_add(1_000, Ordering::SeqCst);
+    press(&mut runtime);
+    assert_eq!(working(&runtime), Some(true), "it is meant now");
+}
+
+/// The same with the first message of a new thread, whose row stands above all others.
+#[test]
+fn a_press_on_a_heading_that_a_new_thread_moved_opens_no_shelf() {
+    static AFTER: AtomicI64 = AtomicI64::new(0);
+    let clock = || scenes::NOW + AFTER.load(Ordering::SeqCst);
+    let mut runtime = crate::scene_timed("drafts", clock);
+    close_shelf(&mut runtime, "Working");
+    runtime.state.shift_guard = true;
+    let working = |runtime: &Runtime<App>| heading(runtime, "Working").map(|it| it.1);
+    let drafts = |runtime: &Runtime<App>| main_of(runtime).listed_drafts().len();
+    crate::keyboard::letter(&mut runtime, '1');
+    settle(&mut runtime);
+    AFTER.fetch_add(5_000, Ordering::SeqCst);
+    let before = drafts(&runtime);
+    // It is sent, and the server lists it among those that work.
+    let main = runtime.state.main_mut().expect("the main screen");
+    let id = main.thread_id().expect("the draft").to_owned();
+    let mut view = main.view.clone();
+    let shell = Arc::make_mut(&mut view.shell);
+    let mut row = (*shell.threads[0]).clone();
+    row.id = id;
+    let row = in_section(Section::Working)(row);
+    shell.threads.push(Arc::new(row));
+    main.show_at_once(view);
+    settle(&mut runtime);
+    assert_eq!(drafts(&runtime), before - 1, "it is no draft any more");
+
+    let press = |runtime: &mut Runtime<App>| {
+        let (path, _) = heading(runtime, "Working").expect("the heading");
+        runtime.click(&path);
+        settle(runtime);
+    };
+    press(&mut runtime);
+    assert_eq!(working(&runtime), Some(false), "it had just moved");
+    AFTER.fetch_add(1_000, Ordering::SeqCst);
+    press(&mut runtime);
+    assert_eq!(working(&runtime), Some(true), "it is meant now");
 }

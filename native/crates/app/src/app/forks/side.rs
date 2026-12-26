@@ -157,6 +157,9 @@ impl Main {
     #[must_use]
     pub fn side_aside(&self, thread: &str, row: &Row) -> Aside {
         let mut aside = Aside::default();
+        if let Row::Item(item) | Row::Member(item) | Row::Live { item, .. } = row {
+            aside.reads = self.reads(item);
+        }
         if let Row::Item(item) | Row::Member(item) | Row::Card { item, .. } = row {
             aside.events = self.told_events(item, Some(thread));
         }
@@ -173,6 +176,7 @@ impl Main {
                     .any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
             }
             Kind::Approval(approval) if approval.waiting.pending => {
+                aside.decided = self.is_decided(&approval.request);
                 aside.card = (self.cards.get(&approval.request))
                     .cloned()
                     .unwrap_or_default();
@@ -231,7 +235,7 @@ impl Main {
             self.open_surface(Surface::Side(thread.to_owned()));
         } else {
             // Also a side chat, which `open_thread` puts beside its thread.
-            self.chose_thread();
+            self.chose_thread(thread);
             self.open_alone(thread);
         }
     }
@@ -239,6 +243,7 @@ impl Main {
     /// Opens a subagent that a row or a card names. One the list no longer has opens beside too,
     /// where its tab says whether it is gone: the open thread stays.
     pub fn open_subagent(&mut self, thread: &str) {
+        self.close_background_work();
         let open = self.thread_id();
         let known = self.view.shell.thread(thread).is_some() || is_subagent_id(thread);
         if known || open.is_none_or(|open| open == thread) {
@@ -648,6 +653,12 @@ impl Main {
             .flat_map(|view| view.items.iter().map(|item| &item.kind))
     }
 
+    /// What is in all of them.
+    pub(crate) fn every_side_item(&self) -> impl Iterator<Item = &Kind> {
+        let chats = self.forks.side.chats.keys();
+        chats.flat_map(|thread| self.side_items(thread))
+    }
+
     /// The approvals that wait in side chats.
     pub(crate) fn side_approvals(&self) -> impl Iterator<Item = String> {
         let chats = self.forks.side.chats.keys();
@@ -708,8 +719,10 @@ impl Main {
         self.close_side_apps();
         let following = &mut self.forks.side.following;
         let is_shown = |thread: &String| shown.iter().any(|(_, one)| one == thread);
+        let comes = shown.iter().any(|(_, one)| !following.contains_key(one));
         let (gone, left): (Vec<String>, Vec<u64>) =
             following.extract_if(|thread, _| !is_shown(thread)).unzip();
+        let changed = comes || !gone.is_empty();
         for thread in gone {
             self.stop_side_printing(&thread);
         }
@@ -732,6 +745,10 @@ impl Main {
                 main.keep_cards();
             }
         });
+        // What it asks goes from the pill to the panel, or back.
+        if changed {
+            self.each_pane(Self::settle_requests);
+        }
         // A linked thread in a tab is read as long as it is shown, as these are.
         self.refold_linked();
     }
@@ -841,7 +858,7 @@ impl Main {
 }
 
 /// False when the stream has a gap that a new one mends.
-fn apply(fold: &mut ThreadFold, values: Vec<Value>) -> bool {
+pub(crate) fn apply(fold: &mut ThreadFold, values: Vec<Value>) -> bool {
     for value in values {
         let applied = serde_json::from_value::<ThreadItem>(value)
             .map_err(|error| error.to_string())
@@ -850,7 +867,7 @@ fn apply(fold: &mut ThreadFold, values: Vec<Value>) -> bool {
             if fold.sequence().is_some() {
                 return false;
             }
-            fold.set_problem(format!("This side chat cannot be read: {reason}"));
+            fold.set_problem(format!("This thread cannot be read: {reason}"));
         }
     }
     true

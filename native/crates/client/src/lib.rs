@@ -10,6 +10,7 @@
 
 pub mod about_licenses;
 pub mod access;
+pub mod account;
 pub mod acp_registry;
 pub mod activity;
 pub mod alerts;
@@ -41,6 +42,8 @@ pub mod commands;
 pub mod comment_help;
 pub mod commits;
 pub mod composer_tokens;
+pub mod connect;
+pub mod connect_devices;
 pub mod connection;
 pub mod context_handoff;
 #[cfg(test)]
@@ -54,6 +57,7 @@ pub mod device_settings_clouds;
 pub mod devices;
 pub mod dictation;
 pub mod directives;
+pub mod doing;
 pub mod earlier;
 pub mod effort_button;
 pub mod emoji;
@@ -61,6 +65,7 @@ pub mod events;
 pub mod everywhere;
 pub mod fault_reports;
 pub mod favicons;
+pub mod file_by_name;
 pub mod file_icons;
 pub mod file_link;
 pub mod file_look;
@@ -94,6 +99,7 @@ pub mod layout_prefs;
 pub mod layout_template;
 mod lenient;
 pub mod limits;
+pub mod link_batch;
 pub mod link_request;
 pub mod link_subject;
 pub mod linked;
@@ -101,11 +107,13 @@ pub mod linking;
 pub mod links;
 pub mod local_env;
 pub mod machines;
+pub mod machines_map;
 pub mod many;
 pub mod mcp_apps;
 pub mod mcp_frame;
 pub mod mcp_sign_in;
 pub mod media_reference;
+pub mod media_relay;
 pub mod middle;
 pub mod missing_folder;
 pub mod model_editor;
@@ -120,6 +128,7 @@ pub mod offline;
 pub mod other_tools;
 pub mod output;
 pub mod outside;
+pub mod page_heights;
 pub mod pages;
 pub mod pairing;
 pub mod palette;
@@ -174,12 +183,14 @@ pub mod recent_threads;
 pub(crate) mod refusals;
 pub mod releases;
 pub mod remote_open;
+pub mod report_box;
 pub mod requests;
 pub mod restore;
 pub mod restoring;
 pub mod retry;
 pub mod review;
 pub mod rewind;
+pub mod routes;
 pub mod row_layout;
 pub mod rpc;
 pub mod saved_views;
@@ -245,12 +256,13 @@ pub mod workflows;
 pub mod writing;
 
 pub use client::{
-    Action, Beside, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView,
+    Action, Beside, Call, Client, Event, Follow, InUse, NOT_CONNECTED, NOT_REACHED, News, RunView,
     STALLED, Script, View, Wake, new_id,
 };
+pub use keys::{Route, Shut};
 pub use pairing::Pairing;
 pub use rpc::Refusal;
-pub use store::{Locked, Machine, Opened, Session, Store, Unopened, Vault};
+pub use store::{Added, Adopted, Left, Locked, Machine, Opened, Session, Store, Unopened, Vault};
 pub use transport::Trust;
 
 /// `text` with each run of white space as one space, as a web page draws it.

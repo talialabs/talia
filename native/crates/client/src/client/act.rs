@@ -59,6 +59,14 @@ impl Worker {
                 self.show_kept_threads().await;
                 self.subscribe_vcs(link).await
             }
+            Action::Ahead(threads) => {
+                for request in self.load_ahead(threads) {
+                    link.interrupt(request).await?;
+                }
+                self.subscribe_threads(link).await?;
+                self.show_kept_threads().await;
+                Ok(())
+            }
             Action::Send { thread, message } => {
                 let shell = Arc::clone(&self.publisher.borrow().shell);
                 let running = shell
@@ -147,9 +155,26 @@ impl Worker {
                 self.load_older(link, Some(&thread));
                 Ok(())
             }
-            Action::RetryNow => Ok(()),
+            Action::RetryNow => {
+                self.look_anew();
+                Ok(())
+            }
+            Action::Ways(ways) => {
+                if self.change_ways(ways) {
+                    if self.gate.at().is_none() {
+                        return Err(Ended::Stale);
+                    }
+                    self.look_at_new_ways();
+                }
+                Ok(())
+            }
             Action::Wake(wake) => match self.wakes.take(wake) {
-                Some(wake) => self.probe(link, wake).await,
+                Some(wake) => {
+                    if wake != Wake::Seen {
+                        self.look_anew();
+                    }
+                    self.probe(link, wake).await
+                }
                 None => Ok(()),
             },
             Action::Fetch {
@@ -200,11 +225,16 @@ impl Worker {
                 self.access(number, ask);
                 Ok(())
             }
+            Action::Connect { number, ask } => {
+                self.connect_link(number, ask);
+                Ok(())
+            }
             action @ (Action::Watch { .. }
             | Action::Tell { .. }
             | Action::Unwatch { .. }
             | Action::Screen { .. }
             | Action::Forward { .. }
+            | Action::Door { .. }
             | Action::DeviceHub { .. }
             | Action::BrowserFile { .. }) => {
                 self.watching(action);

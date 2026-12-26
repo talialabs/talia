@@ -19,8 +19,8 @@ use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_F
 use talia_native_client::places::projects::{self, Folder};
 use talia_native_client::places::pulls;
 use talia_native_client::places::{
-    self, Abilities, Found, Kind, Machine, Mention, Offer, Pick, Project, Provided, Row, Skill,
-    Trigger, detect, trigger,
+    self, Abilities, Found, Kind, Machine, Mention, Offer, Pick, Project, Row, Skill, Trigger,
+    detect, trigger,
 };
 use talia_native_client::pull_list;
 use talia_native_client::send::{MOST_PICTURES, Picture};
@@ -192,7 +192,8 @@ struct Scan {
     /// There was no answer, so it is asked again after the next letter and with the next
     /// connection.
     failed: bool,
-    provided: Option<Provided>,
+    /// What the provider offers in the folder, by the last answer.
+    offers: Option<Abilities>,
 }
 
 /// The open list, as it is drawn.
@@ -262,7 +263,7 @@ impl Main {
         // An answer of the user to a question is taken as it is written.
         let answering = match side {
             Some(side) => self.side_words_aside(side).is_some(),
-            None => self.ask().is_some(),
+            None => false,
         };
         let mentions = &mut self.places.mentions;
         let looked = mentions.fields.entry(of).or_default();
@@ -392,14 +393,14 @@ impl Main {
         if old.is_some_and(|one| one.under_way || lasts(one)) {
             return;
         }
-        let provided = scans.remove(&key).and_then(|one| one.provided);
+        let offers = scans.remove(&key).and_then(|one| one.offers);
         scans.insert(
             key.clone(),
             Scan {
                 asked: now,
                 under_way: true,
                 failed: false,
-                provided,
+                offers,
             },
         );
         let (method, payload) = places::scan(&key.0, &key.1);
@@ -511,11 +512,10 @@ impl Main {
         if let Some(scan) = self.places.mentions.scans.get_mut(&key) {
             scan.under_way = false;
             scan.failed = answer.is_err();
-            if let Ok(answer) = answer
-                && let Some(provided) = places::scanned(&answer, &key.0)
-            {
-                learned = scan.provided.as_ref() != Some(&provided);
-                scan.provided = Some(provided);
+            if let Ok(answer) = answer {
+                let offers = places::scanned(&answer, &key.0, &key.1);
+                learned = scan.offers != offers;
+                scan.offers = offers;
             }
         }
         // A `$skill` that was written before the provider's skills were known.
@@ -545,14 +545,9 @@ impl Main {
         let open = mentions.open.as_ref()?;
         let side = mentions.beside.as_deref();
         let (thread, field) = (self.listed_row()?, self.listed_field()?);
-        let instance = &self.selection_of(thread).instance_id;
-        let provider = self.catalog().provider(instance);
-        let scan = mentions.scans.get(&(instance.clone(), thread.cwd.clone()));
-        let provided = scan
-            .and_then(|scan| scan.provided.as_ref())
-            .or_else(|| provider.map(|provider| &provider.provided));
         let none = Abilities::default();
-        let abilities = provided.map_or(&none, |one| one.in_folder(&thread.cwd).0);
+        let abilities = self.offered_to(thread).unwrap_or(&none);
+        let provider = (self.catalog()).provider(&self.selection_of(thread).instance_id);
         let projects: Vec<Project<'_>> = self
             .view
             .shell
@@ -654,7 +649,7 @@ impl Main {
         let own = side.is_none();
         let offer = Offer {
             abilities,
-            driver: provided.map_or("", |one| one.driver.as_str()),
+            driver: provider.map_or("", |one| one.provided.driver.as_str()),
             at_start: trigger::at_prompt_start(&field.text, open),
             compact: said && alone,
             hide_clear: if own {
@@ -697,13 +692,19 @@ impl Main {
 
     /// The same for another thread, such as a side chat.
     pub(crate) fn skill_of(&self, thread: &ThreadRow, name: &str) -> Option<&Skill> {
+        let skills = &self.offered_to(thread)?.skills;
+        skills.iter().find(|skill| skill.name == name)
+    }
+
+    /// The commands and skills of the thread's provider in the thread's folder, and until the
+    /// server has looked into that those it has everywhere.
+    fn offered_to(&self, thread: &ThreadRow) -> Option<&Abilities> {
         let instance = &self.selection_of(thread).instance_id;
         let scan = (self.places.mentions.scans).get(&(instance.clone(), thread.cwd.clone()));
-        let provided = scan
-            .and_then(|scan| scan.provided.as_ref())
-            .or_else(|| Some(&self.catalog().provider(instance)?.provided))?;
-        let skills = &provided.in_folder(&thread.cwd).0.skills;
-        skills.iter().find(|skill| skill.name == name)
+        scan.and_then(|scan| scan.offers.as_ref()).or_else(|| {
+            let provider = self.catalog().provider(instance)?;
+            Some(provider.provided.in_folder(&thread.cwd).0)
+        })
     }
 
     /// The side chat `beside` that something is in, else the open thread.
@@ -1381,6 +1382,8 @@ pub struct Adding {
     pub(crate) machine: Option<String>,
     /// The folder that was listed, and what is in it.
     listed: Option<(String, Vec<Folder>)>,
+    /// Where the server says that folder is, without `~`.
+    listed_at: Option<String>,
     listing: Option<String>,
     /// What went wrong last.
     pub error: Option<String>,
@@ -1431,6 +1434,20 @@ impl Adding {
         self.highlighted
     }
 
+    /// The typed folder as the listing has it, where it does (`resolvedAddProjectPath`): the
+    /// listed folder itself, or the one in it of that name.
+    fn in_full(&self, typed: &str) -> Option<&str> {
+        let (folder, folders) = self.listed.as_ref()?;
+        if folder != projects::folder_of(typed) {
+            return None;
+        }
+        if typed.ends_with('/') {
+            return self.listed_at.as_deref();
+        }
+        let named = folders.iter().find(|one| one.name == projects::leaf(typed));
+        named.map(|one| one.path.as_str())
+    }
+
     /// Whether the typed path is not there and will be made.
     #[must_use]
     pub fn creates(&self) -> bool {
@@ -1472,6 +1489,7 @@ impl Main {
             highlighted: Some(0),
             machine: None,
             listed: None,
+            listed_at: None,
             listing: None,
             error: None,
             busy: false,
@@ -1619,6 +1637,11 @@ impl Main {
                 return;
             };
             adding.listing = None;
+            let at = answer
+                .as_ref()
+                .ok()
+                .and_then(|one| one["parentPath"].as_str());
+            adding.listed_at = at.map(str::to_owned);
             // A folder that is not there has nothing in it; it can still be made.
             let folders = answer.map(|answer| projects::folders(&answer));
             adding.listed = Some((folder, folders.unwrap_or_default()));
@@ -1741,14 +1764,21 @@ impl Main {
             );
             return;
         }
-        if let Some(existing) = self.project_at(path) {
+        // A project is found by the folder's full path, which `~` is not (`findProjectByPath`).
+        let full = self
+            .places
+            .adding
+            .as_ref()
+            .and_then(|one| one.in_full(path));
+        let path = full.unwrap_or(path).to_owned();
+        if let Some(existing) = self.project_at(&path) {
             self.bring_project_back(&existing);
             self.project_added(existing);
             return;
         }
         let project = self.new_id("project");
         let command = self.new_id("command");
-        let call = projects::create(&command, &project, path);
+        let call = projects::create(&command, &project, &path);
         self.busy_adding();
         self.call(call, move |main, answer| match answer {
             Ok(_) => main.project_added(project),

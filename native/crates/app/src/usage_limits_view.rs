@@ -1,5 +1,5 @@
-//! The Limits tab of the usage page (`UsageLimitsPooled`): for each provider a card per window,
-//! with what is left of it over all logins and a bar per login.
+//! The limits, on top of the usage page (`UsageMeters.tsx`): for each provider a card with a low row
+//! for each window: what is left of it over all logins, and a bar with a part for each login.
 
 use crate::app::notices::Notice;
 use rune::tok::TextStyle;
@@ -15,9 +15,9 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::usage_chart::color;
 use crate::{agent_sign, icons, usage_credit_view, usage_segment_view};
 
-const PERCENT: TextStyle = TextStyle::new(28.0, 600.0);
+const PERCENT: TextStyle = TextStyle::new(20.0, 600.0);
 /// The column beside the bars, and what is between them.
-const SIDE: f32 = 176.0;
+const SIDE: f32 = 216.0;
 const BESIDE: f32 = 24.0;
 const PADDING: f32 = 16.0;
 const BAR: f32 = 32.0;
@@ -26,9 +26,17 @@ const GAP: f32 = 4.0;
 /// One of several parts that is narrower than this has no words: its pop-up says them
 /// (`SEGMENT_LABEL_MIN_WIDTH` of refurnish's `UsageMeters.tsx`).
 const WORDS: f32 = 72.0;
-/// What the name and the share need beside the banked credits, and beside the time of the reset.
-const CREDITS: f32 = 120.0;
-const REFILL: f32 = 172.0;
+/// Before and after the words of a part, and between two of them.
+const EDGE: f32 = 8.0;
+const APART: f32 = 6.0;
+/// What a name asks for at the most: a longer one is cut there, as in refurnish (`max-width: 9em`).
+const NAME: f32 = 99.0;
+/// The sign of the banked credits with what follows it, and the box around them and the reset.
+const TICKET: f32 = 14.0;
+const CHIP: f32 = 12.0;
+/// How far the mark of the pace reaches into a part from above and from below. Between the two
+/// stand the words.
+const NOTCH: f32 = 6.0;
 const HATCH: f32 = 7.0;
 
 pub(crate) fn provider(driver: &str) -> Option<Provider> {
@@ -90,7 +98,7 @@ pub(crate) fn pace_words(pace: Pace) -> &'static str {
     }
 }
 
-fn pace_icon(look: &Look, pace: Pace) -> El {
+pub(crate) fn pace_icon(look: &Look, pace: Pace) -> El {
     let sign: &'static Icon = match pace {
         Pace::Ahead => &icons::TRENDING_UP,
         Pace::On => &icons::GAUGE,
@@ -132,14 +140,155 @@ fn hatch(ink: Color) -> El {
     })
 }
 
+fn wide(words: &str) -> f32 {
+    rune::text::measure(words, &[], TINY_MEDIUM, None).0
+}
+
+/// What a name and what is said after it need of a part. The room after them is a child too, with a
+/// gap of its own before it.
+fn asked(name: &str, said: &str) -> f32 {
+    2.0 * EDGE + wide(name).min(NAME) + 2.0 * APART + wide(said)
+}
+
+fn percent(one: &pools::Segment) -> String {
+    format!("{}%", limits::share_shown(one.remaining))
+}
+
+/// Whether every account of a bar has room for its name. Cut short, names that begin alike cannot be
+/// told apart, and a name on some parts only would say that the others have none.
+fn names_fit(columns: &[pools::Column], width: f32) -> bool {
+    columns.iter().all(|column| match column {
+        pools::Column::Segment(one) => asked(&one.who(), &percent(one)) <= width,
+        pools::Column::Cap(Some(name)) => asked(name, NO_CAP) <= width,
+        pools::Column::Cap(None) | pools::Column::Empty => true,
+    })
+}
+
+const NO_CAP: &str = "$0 cap";
+
+/// When an account's limit is reset, as short as it goes: "now" in the last minute and after it,
+/// for which the pop-up has a sentence. None for a window that has not begun.
+fn reset(one: &pools::Segment) -> Option<&str> {
+    let words = one.refill.as_deref().filter(|words| !words.is_empty())?;
+    Some(if words.starts_with('↻') {
+        words
+    } else {
+        "↻ now"
+    })
+}
+
+/// The room of a part after its name and its share, for what else is told in it.
+fn free(one: &pools::Segment, width: f32, several: bool, named: bool) -> f32 {
+    let mut free = width - 2.0 * EDGE - 2.0 * APART - CHIP;
+    if named {
+        let who = if several {
+            one.who()
+        } else {
+            limits::driver_name(&one.driver).to_owned()
+        };
+        free -= wide(&who).min(NAME);
+    }
+    if several {
+        free -= wide(&percent(one)) + if named { APART } else { 0.0 };
+    }
+    free
+}
+
+/// Where the times of the resets of several accounts stand. All of a bar in one way, so that one
+/// without a time is an account that has none.
+#[derive(Clone, Copy, PartialEq)]
+enum Resets {
+    /// Behind the name and the share.
+    Inside,
+    /// Each under its part.
+    Under,
+    /// The parts have no words, or one of them is narrower than its time: a list under the bar says
+    /// whose is what.
+    Listed,
+}
+
+impl Resets {
+    fn of(columns: &[pools::Column], width: f32, named: bool) -> Self {
+        let all = |room: &dyn Fn(&pools::Segment) -> f32| {
+            columns.iter().all(|column| match column {
+                pools::Column::Segment(one) => {
+                    reset(one).is_none_or(|words| wide(words) <= room(one))
+                }
+                pools::Column::Cap(_) | pools::Column::Empty => true,
+            })
+        };
+        let behind = |one: &pools::Segment| {
+            let credits = match one.credits {
+                0 => 0.0,
+                some => wide(&some.to_string()) + TICKET + APART,
+            };
+            free(one, width, true, named) - credits
+        };
+        if width < WORDS || !all(&|_| width - EDGE) {
+            Self::Listed
+        } else if all(&behind) {
+            Self::Inside
+        } else {
+            Self::Under
+        }
+    }
+}
+
+/// The times of the resets, each under its part. What reads the screen aloud has them with the part.
+fn under(look: &Look, columns: &[pools::Column]) -> Option<El> {
+    let times: Vec<_> = { columns.iter() }
+        .map(|column| match column {
+            pools::Column::Segment(one) => reset(one),
+            pools::Column::Cap(_) | pools::Column::Empty => None,
+        })
+        .collect();
+    times.iter().any(Option::is_some).then(|| {
+        let times = times.into_iter().map(|time| {
+            let time = time.map(|words| text(words).font(TINY).color(look.muted));
+            row().w(0.0).grow(1.0).min_w(0.0).pl(EDGE).children(time)
+        });
+        row().gap(GAP).a11y_hidden().children(times)
+    })
+}
+
+/// Every account with its share and its reset, in columns as wide as the longest needs.
+fn listed(look: &Look, columns: &[pools::Column], room: f32) -> El {
+    let accounts = columns.iter().filter_map(|column| match column {
+        pools::Column::Segment(one) => Some((one.who(), percent(one), reset(one))),
+        pools::Column::Cap(Some(name)) => Some((name.clone(), NO_CAP.to_owned(), None)),
+        pools::Column::Cap(None) | pools::Column::Empty => None,
+    });
+    let accounts: Vec<_> = accounts.collect();
+    let needs = |(who, has, time): &(String, String, Option<&str>)| {
+        let time = time.map_or(0.0, |time| APART + wide(time));
+        // What follows it in the next column stands apart from it.
+        (wide(who) + APART + wide(has) + time + 2.0 * EDGE).ceil()
+    };
+    let widest = accounts.iter().map(needs).fold(0.0, f32::max).min(room);
+    let accounts = accounts.into_iter().map(|(who, has, time)| {
+        let who = text(who).font(TINY).color(look.muted);
+        row()
+            .w(widest)
+            .gap(APART)
+            .child(who.min_w(0.0).truncate())
+            .child(text(has).font(TINY_MEDIUM).color(look.text))
+            .children(time.map(|time| text(time).font(TINY).color(look.muted)))
+    });
+    row().flex_wrap().a11y_hidden().children(accounts)
+}
+
 struct Bar {
     key: String,
     /// What its pop-up is known by.
     part: String,
     open: bool,
     ink: Color,
-    /// More than one login stands side by side: each says which it is and what it has.
+    /// More than one login stands side by side: each says what it has.
+    several: bool,
+    /// And which it is, where there is room for all their names.
     named: bool,
+    /// The reset is told elsewhere, for all the parts of the bar.
+    apart: bool,
     width: f32,
 }
 
@@ -173,44 +322,69 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
             .child(share(100.0 - left - back))
             .child(share(back).child(hatch(ink)))
     };
+    // At the edges only: across the middle it would lie over a word.
     let tick = one.time_left.map(|time| {
-        let time = limits::share_shown(time);
+        let time = f64::from(limits::share_shown(time).clamp(2, 98));
+        let notch = || el().w(2.0).h(NOTCH).fill(look.title);
         layer()
-            .items_center()
-            .child(share(f64::from(time.clamp(2, 98))))
-            .child(el().w(2.0).h(BAR - 4.0).radius(1.0).fill(look.title))
-            .child(share(100.0 - f64::from(time.clamp(2, 98))))
+            .child(share(time))
+            .child(
+                col()
+                    .key(format!("{}:pace", bar.key))
+                    .h_full()
+                    .justify_between()
+                    .child(notch())
+                    .child(notch()),
+            )
+            .child(share(100.0 - time))
     });
-    let who = if bar.named {
+    let who = if bar.several {
         one.who()
     } else {
         limits::driver_name(&one.driver).to_owned()
     };
-    let roomy = |needed: f32| !bar.named || bar.width >= needed;
-    let refill = one.refill.as_deref().filter(|_| roomy(REFILL));
-    let credits = one.credits > 0 && roomy(CREDITS);
+    let has = bar.several.then(|| percent(one));
+    // What is told beside the name and the share, as far as there is room.
+    let mut free = free(one, bar.width, bar.several, bar.named);
+    let mut fits = |words: &str, sign: f32| {
+        let left = free - wide(words) - sign;
+        let fits = left >= 0.0;
+        if fits {
+            free = left - APART;
+        }
+        fits
+    };
+    let credits = one.credits > 0 && fits(&one.credits.to_string(), TICKET);
+    let refill = if bar.several {
+        reset(one).filter(|_| !bar.apart)
+    } else {
+        one.refill.as_deref()
+    };
+    let refill = refill.filter(|words| !words.is_empty() && fits(words, 0.0));
     let chip = (refill.is_some() || credits).then(|| {
         row()
-            .px(6.0)
+            .px(CHIP / 2.0)
             .h(18.0)
             .radius(4.0)
-            .gap(6.0)
+            .gap(APART)
             .items_center()
             .fill(look.raised.alpha(0.85))
             .children(refill.map(|words| text(words).font(TINY).color(look.text)))
             .children(credits.then(|| ticket(look, one.credits)))
     });
-    let words = roomy(WORDS).then(|| {
+    let words = (!bar.several || bar.width >= WORDS).then(|| {
         layer()
-            .px(8.0)
-            .gap(6.0)
+            .px(EDGE)
+            .gap(APART)
             .items_center()
-            .child(text(who).font(TINY_MEDIUM).color(look.text).truncate())
-            .children(bar.named.then(|| {
-                text(format!("{}%", limits::share_shown(one.remaining)))
+            .children({ bar.named }.then(|| {
+                text(who)
                     .font(TINY_MEDIUM)
-                    .color(look.title)
+                    .color(look.text)
+                    .min_w(0.0)
+                    .truncate()
             }))
+            .children(has.map(|has| text(has).font(TINY_MEDIUM).color(look.title)))
             .child(el().grow(1.0))
             .children(chip)
     });
@@ -235,7 +409,7 @@ fn cap_named(part: El, name: Option<&str>) -> El {
     part.role("img").label(words.as_str()).help(words)
 }
 
-/// How the cards are laid out.
+/// How the rows are laid out.
 #[derive(Clone, Copy)]
 struct Room {
     /// The bars stand beside the figure.
@@ -262,7 +436,7 @@ impl Room {
 }
 
 #[expect(clippy::too_many_arguments, reason = "all of it is of one card")]
-fn window_card(
+fn window_row(
     app: &App,
     look: &Look,
     main: &Main,
@@ -273,8 +447,10 @@ fn window_card(
     over: &mut Vec<El>,
 ) -> El {
     let ink = provider(&pool.driver).map_or(look.title, |one| color(look, one));
-    let named = window.columns.len() > 1;
+    let several = window.columns.len() > 1;
     let part_width = room.part(window.columns.len());
+    let named = !several || (part_width >= WORDS && names_fit(&window.columns, part_width));
+    let resets = several.then(|| Resets::of(&window.columns, part_width, named));
     let bars = window.columns.iter().enumerate().map(|(at, column)| {
         let key = format!("usage-limit-{}-{}-{at}", pool.driver, window.key);
         match column {
@@ -302,7 +478,9 @@ fn window_card(
                         part,
                         open,
                         ink,
+                        several,
                         named,
+                        apart: resets.is_some_and(|resets| resets != Resets::Inside),
                         width: part_width,
                     },
                     one,
@@ -313,21 +491,36 @@ fn window_card(
                 .grow(1.0)
                 .min_w(0.0)
                 .h(BAR)
-                .px(8.0)
-                .gap(6.0)
+                .px(EDGE)
+                .gap(APART)
                 .items_center()
                 .radius(6.0)
                 .border(1.0, look.line)
+                .children({ name.as_deref() }.filter(|_| named).map(|name| {
+                    text(name)
+                        .font(TINY)
+                        .color(look.muted)
+                        .min_w(0.0)
+                        .truncate()
+                }))
                 .children(
-                    { name.as_deref() }
-                        .filter(|_| part_width >= WORDS)
-                        .map(|name| text(name).font(TINY).color(look.muted).truncate()),
-                )
-                .child(text("$0 cap").font(TINY).color(look.muted).truncate()),
+                    (!several || part_width >= WORDS)
+                        .then(|| text(NO_CAP).font(TINY).color(look.muted).truncate()),
+                ),
             pools::Column::Empty => el().w(0.0).grow(1.0),
         }
     });
-    let bars = row().gap(GAP).children(bars);
+    let resets = match resets {
+        Some(Resets::Under) => under(look, &window.columns),
+        Some(Resets::Listed) => Some(listed(look, &window.columns, room.bar)),
+        Some(Resets::Inside) | None => None,
+    };
+    let resets =
+        resets.map(|one| one.key(format!("usage-limit-resets-{}-{}", pool.driver, window.key)));
+    let bars = col()
+        .gap(GAP)
+        .child(row().gap(GAP).children(bars))
+        .children(resets);
     let label = window.label.as_deref();
     let pace = window.pace.map(|one| match one {
         Pace::Ahead => ", ahead of pace",
@@ -340,30 +533,31 @@ fn window_card(
         limits::share_words(window.remaining),
         pace.unwrap_or_default()
     );
-    let side = col()
-        .gap(4.0)
-        .children(label.map(|label| text(label).font(SMALL_MEDIUM).color(look.text)))
-        .child(
-            row()
-                .gap(8.0)
-                .items_center()
-                .child(
-                    text(format!("{}%", limits::share_shown(window.remaining)))
-                        .font(PERCENT)
-                        .color(look.title),
-                )
-                .child(
-                    text(if limits::shows_used() { "used" } else { "left" })
-                        .font(SMALL)
-                        .color(look.muted),
-                )
-                .children(window.pace.map(|pace| pace_icon(look, pace))),
-        )
+    let name = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(1.0)
+        .children(label.map(|label| text(label).font(SMALL_MEDIUM).color(look.text).wrap()))
         .children(window.refill.as_ref().map(|(percent, within)| {
             text(format!("+{percent}% in {within}"))
                 .font(TINY)
                 .color(look.muted)
         }));
+    let figure = row()
+        .gap(6.0)
+        .items_center()
+        .child(
+            text(format!("{}%", limits::share_shown(window.remaining)))
+                .font(PERCENT)
+                .color(look.title),
+        )
+        .child(
+            text(if limits::shows_used() { "used" } else { "left" })
+                .font(SMALL)
+                .color(look.muted),
+        )
+        .children(window.pace.map(|pace| pace_icon(look, pace)));
+    let side = row().gap(8.0).items_center().child(name).child(figure);
     let bars = col().gap(8.0).child(bars).children(told);
     let top = if room.wide {
         row()
@@ -372,11 +566,14 @@ fn window_card(
             .child(side.w(SIDE))
             .child(bars.grow(1.0).min_w(0.0))
     } else {
-        col().gap(12.0).child(side).child(bars)
+        col().gap(8.0).child(side).child(bars)
     };
     let named = format!("usage-card-{}-{}", pool.driver, window.key);
-    card(look)
+    col()
         .key(named)
+        .px(PADDING)
+        .py(10.0)
+        .gap(6.0)
         .role("group")
         .label(spoken)
         .child(top)
@@ -446,21 +643,26 @@ fn pool_section(
             manage(look, format!("usage-manage-{}", link.driver), &link.url).help(link_words(link))
         }));
     let named = format!("usage-section-{}", pool.driver);
-    let cards = pool.windows.iter().map(|window| {
+    let rows = pool.windows.iter().enumerate().map(|(at, window)| {
         let here = Some((pool.driver.as_str(), window.key.as_str()));
         let told = { told.iter() }.filter(|(place, _)| *place == here);
         let told = told
             .map(|(_, one)| usage_credit_view::told(look, one))
             .collect();
-        window_card(app, look, main, pool, window, room, told, over)
+        let row = window_row(app, look, main, pool, window, room, told, over);
+        if at == 0 {
+            return row;
+        }
+        row.border_sides([1.0, 0.0, 0.0, 0.0], look.line)
     });
-    col().key(named).gap(10.0).child(heading).children(cards)
+    let rows = card(look).padding(0.0).gap(0.0).children(rows);
+    col().key(named).gap(6.0).child(heading).child(rows)
 }
 
-/// The provider and the window of a card.
+/// The provider and the window of a row.
 type Place<'a> = (&'a str, &'a str);
 
-/// The card in which it is said what came of a credit: that of the bar it was used from, or else
+/// The row in which it is said what came of a credit: that of the bar it was used from, or else
 /// the first with a part of that login. None where the login has no part any more.
 fn place_of<'a>(view: &'a pools::View, told: &Told) -> Option<Place<'a>> {
     let pool = view.pools.iter().find(|pool| pool.driver == told.driver)?;
@@ -554,11 +756,11 @@ fn empty(look: &Look, noticed: bool) -> El {
         "No provider on the selected environments reports subscription limits."
     };
     col()
-        .key("usage-notice")
+        .key("usage-no-limits")
         .role("status")
         .label("No limits to show")
         .w_full()
-        .py(64.0)
+        .py(24.0)
         .gap(8.0)
         .items_center()
         .child(icon(&icons::GAUGE, 22.0).color(look.faint))
@@ -572,7 +774,7 @@ fn empty(look: &Look, noticed: bool) -> El {
         )
 }
 
-/// The tab's parts, from the top, over the chosen machines. None while none has said anything. The
+/// Its parts, from the top, over the chosen machines. None while none has said anything. The
 /// open pop-up of a bar goes into `over`. `width` is what a card has.
 pub fn body(
     app: &App,
@@ -613,7 +815,7 @@ pub fn body(
     }
     let left_out = missing.into_iter().enumerate().map(|(at, words)| {
         text(words)
-            .key(format!("usage-left-out-{at}"))
+            .key(format!("usage-limits-left-out-{at}"))
             .role("status")
             .font(SMALL)
             .color(look.muted)

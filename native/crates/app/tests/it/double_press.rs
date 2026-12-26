@@ -12,16 +12,31 @@ use talia_native_client::thread::{Item, Kind, ThreadView};
 
 use crate::no_second_approve::{another, beside};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter_text, scene, scene_in, settle};
+use crate::{FRAME, enter_text, scene, scene_in, settle, stands};
 
 type Scene = fn() -> Runtime<App>;
 
 pub(crate) fn wait(runtime: &mut Runtime<App>, seconds: f64) {
     let mut left = seconds;
     while left > 0.0 {
+        crate::later(FRAME);
         runtime.frame(FRAME);
         left -= FRAME;
     }
+}
+
+/// The time that the guards against a wrong press go by.
+pub(crate) fn now(runtime: &mut Runtime<App>) -> f64 {
+    let mut now = 0.0;
+    runtime.update(|_, tx| now = tx.clock());
+    now
+}
+
+/// Waits until that time is `then`, also where coming to rest took some of it: the colour of a
+/// button eases under the pointer.
+pub(crate) fn wait_until(runtime: &mut Runtime<App>, then: f64) {
+    let left = then - now(runtime);
+    wait(runtime, left);
 }
 
 /// Down and up as a hand does it.
@@ -63,20 +78,13 @@ pub(crate) fn done(runtime: &Runtime<App>) -> Vec<String> {
     done.collect()
 }
 
-/// The list opens inside the message field and lifts the card above it. While a row closes it the
-/// card glides back, and its buttons pass under the pointer: a second press goes to one of them.
+/// A list of the message field lies over what asks there, and closes with the first press.
 #[test]
 fn a_double_press_on_a_row_of_a_list_approves_nothing() {
     let (mut tried, mut wrong) = (0, Vec::new());
     let open = |size, list: &str| {
         let mut runtime = scene_in("approval", size, || scenes::NOW);
-        let columns: Vec<_> = { ["approve", "decline", "session"].into_iter() }
-            .filter_map(|button| {
-                places(&runtime, button)
-                    .first()
-                    .map(|rect| middle(*rect)[0])
-            })
-            .collect();
+        stands(&mut runtime);
         runtime.click(list);
         settle(&mut runtime);
         let all = runtime.elements().into_iter();
@@ -88,27 +96,22 @@ fn a_double_press_on_a_row_of_a_list_approves_nothing() {
             })
             .map(|one| one.rect)
             .collect();
-        (runtime, columns, rows)
+        (runtime, rows)
     };
     for size in [(1360.0, 430.0), (1360.0, 860.0)] {
         for list in ["effort", "access"] {
-            let (_, columns, rows) = open(size, list);
-            for (row, x) in rows
-                .iter()
-                .flat_map(|row| columns.iter().map(move |x| (row, *x)))
-            {
+            let (_, rows) = open(size, list);
+            let ends = |row: &[f32; 4]| [0.1, 0.9].map(|part| row[0] + row[2] * part);
+            for (row, x) in { rows.iter() }.flat_map(|row| ends(row).map(|x| (row, x))) {
                 let at = [x, middle(*row)[1]];
-                if !has(*row, at) {
-                    continue;
-                }
-                for pause in [0.1, 0.2, 0.3, 0.4, 0.5] {
-                    let (mut runtime, ..) = open(size, list);
+                for pause in [0.1, 0.3, 0.5] {
+                    let (mut runtime, _) = open(size, list);
                     press(&mut runtime, at);
                     wait(&mut runtime, pause);
                     press(&mut runtime, at);
                     settle(&mut runtime);
                     tried += 1;
-                    if !done(&runtime).is_empty() || runtime.find("always-on").is_some() {
+                    if !done(&runtime).is_empty() {
                         let done = done(&runtime);
                         wrong.push(format!("{size:?}, {list}, {at:?}, {pause} s: {done:?}"));
                     }
@@ -145,7 +148,7 @@ fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_no
             view.thread = Some(Arc::new(ThreadView { items, ..thread }));
             main.show_at_once(view);
         });
-        settle(&mut runtime);
+        stands(&mut runtime);
         runtime
     };
     let queue = || scene("queue");
@@ -169,7 +172,7 @@ fn a_double_press_on_a_row_of_a_list_takes_nothing_from_the_queue_and_answers_no
             queue,
             &["send-queued", "remove-queued", "move-up", "move-down"],
         ),
-        (question, &["skip", "answer"]),
+        (question, &["dismiss", "answer"]),
         // A run that failed is sent again by one press.
         (failed, &["retry"]),
     ];
@@ -245,8 +248,9 @@ fn a_double_press_in_the_queue_is_for_one_message() {
 /// The list of commands is a dialog, behind which the window itself hears no press.
 #[test]
 fn a_double_press_on_a_row_of_the_palette_approves_nothing() {
-    for button in ["approve", "decline", "session"] {
+    for button in ["approve", "decline"] {
         let mut runtime = scene("approval");
+        stands(&mut runtime);
         let at = middle(places(&runtime, button)[0]);
         runtime.update(|app, _| {
             app.main_mut().expect("a screen").open_palette(scenes::NOW);
@@ -262,25 +266,24 @@ fn a_double_press_on_a_row_of_the_palette_approves_nothing() {
         press(&mut runtime, at);
         settle(&mut runtime);
         assert!(done(&runtime).is_empty(), "{button}: {:?}", done(&runtime));
-        assert!(runtime.find("always-on").is_none(), "{button}");
     }
 }
 
 #[test]
 fn a_double_press_on_one_approval_answers_no_other() {
     for button in ["approve", "decline"] {
-        for card in [0, 1] {
-            for pause in [0.05, 0.3, 0.45] {
-                let mut runtime = beside(another);
-                let at = middle(places(&runtime, button)[card]);
-                press(&mut runtime, at);
-                assert_eq!(done(&runtime).len(), 1, "the first press answers");
-                wait(&mut runtime, pause);
-                press(&mut runtime, at);
-                settle(&mut runtime);
-                let done = done(&runtime);
-                assert_eq!(done.len(), 1, "{button} {card} {pause}: {done:?}");
-            }
+        for pause in [0.05, 0.3, 0.45, 2.0] {
+            let mut runtime = beside(another);
+            stands(&mut runtime);
+            assert_eq!(places(&runtime, button).len(), 1, "one is shown");
+            let at = middle(places(&runtime, button)[0]);
+            press(&mut runtime, at);
+            assert_eq!(done(&runtime).len(), 1, "the first press answers");
+            wait(&mut runtime, pause);
+            press(&mut runtime, at);
+            settle(&mut runtime);
+            let done = done(&runtime);
+            assert_eq!(done.len(), 1, "{button} {pause}: {done:?}");
         }
     }
 }
@@ -302,16 +305,17 @@ pub(crate) fn only_approvals(runtime: &mut Runtime<App>, without: &str) {
     });
 }
 
-/// In a thread that does not fill the window the card below comes up to where the answered one was,
-/// as soon as the server has the answer.
+/// The next one comes to where the answered one was, once that was said for a moment, and takes no
+/// press until it has stood there.
 #[test]
 fn a_double_press_on_one_approval_does_not_answer_the_one_that_comes_up() {
     let mut under = 0;
     for button in ["approve", "decline"] {
-        for pause in [0.1, 0.2, 0.3, 0.5] {
+        for pause in [0.3, 0.9, 1.3, 1.45, 1.6] {
             let mut runtime = beside(another);
             only_approvals(&mut runtime, "");
             settle(&mut runtime);
+            stands(&mut runtime);
             let at = middle(places(&runtime, button)[0]);
             press(&mut runtime, at);
             assert_eq!(done(&runtime), ["decided delete"]);
@@ -337,6 +341,7 @@ fn a_row_of_presses_answers_one_request() {
             let mut runtime = beside(another);
             only_approvals(&mut runtime, "");
             settle(&mut runtime);
+            stands(&mut runtime);
             let at = middle(places(&runtime, button)[0]);
             press(&mut runtime, at);
             assert_eq!(done(&runtime), ["decided delete"]);
@@ -346,8 +351,8 @@ fn a_row_of_presses_answers_one_request() {
                 press(&mut runtime, at);
             }
             assert_eq!(done(&runtime), ["decided delete"], "{button}, {pause} s");
+            wait(&mut runtime, 2.0);
             assert!(has(places(&runtime, button)[0], at), "it is under it");
-            wait(&mut runtime, 0.8);
             press(&mut runtime, at);
             assert_eq!(done(&runtime).len(), 2, "{button}, {pause} s, after a rest");
         }
@@ -397,6 +402,7 @@ fn a_double_press_on_send_does_not_stop_the_turn() {
 #[test]
 fn a_quick_press_elsewhere_counts() {
     let mut runtime = scene("approval");
+    stands(&mut runtime);
     let [decline, approve] = ["decline", "approve"].map(|key| middle(places(&runtime, key)[0]));
     let beside = [decline[0], decline[1] - 40.0];
     press(&mut runtime, beside);

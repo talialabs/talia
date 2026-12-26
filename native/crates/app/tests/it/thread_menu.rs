@@ -142,7 +142,6 @@ fn the_menu_under_the_title_has_the_web_apps_entries() {
         entries(&runtime),
         [
             // What is done with the tab comes first.
-            "Keep open",
             "Split right",
             "Split down",
             "Close",
@@ -179,7 +178,7 @@ fn the_menu_under_the_title_has_the_web_apps_entries() {
     runtime.secondary_down(x, y);
     runtime.secondary_up(x, y);
     settle(&mut runtime);
-    assert_eq!(entries(&runtime).len(), 17);
+    assert_eq!(entries(&runtime).len(), 16);
 }
 
 #[test]
@@ -187,9 +186,7 @@ fn the_menu_of_another_tab_acts_on_its_thread() {
     let mut runtime = offered();
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        let shown = main.tab_pane().and_then(|pane| pane.active.clone());
-        main.keep_tab(&shown.expect("a tab"));
-        main.open_thread("t2");
+        main.open_to_side("t2");
     });
     settle(&mut runtime);
     row_is(&mut runtime, "t1", |row| {
@@ -203,14 +200,8 @@ fn the_menu_of_another_tab_acts_on_its_thread() {
     runtime.secondary_up(x + w / 2.0, y + h / 2.0);
     settle(&mut runtime);
     let shown = entries(&runtime);
-    let of_the_tab = [
-        "Split right",
-        "Split down",
-        "Move to a new column",
-        "Close",
-        "Close others",
-    ];
-    assert_eq!(shown[..5], of_the_tab, "{shown:?}");
+    let of_the_tab = ["Split right", "Split down", "Fill the window", "Close"];
+    assert_eq!(shown[..4], of_the_tab, "{shown:?}");
     assert!(shown.contains(&"Settle thread".to_owned()), "{shown:?}");
     choose(&mut runtime, "Rename thread");
     // Its tab is shown, and the field stands in it.
@@ -588,16 +579,6 @@ fn the_menu_under_the_title_works_on_the_real_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
     let (mut runtime, server, session) = on_a_real_server(&tokio, &home);
-    let quay = home.path().join("quay");
-    std::fs::create_dir_all(&quay).expect("a folder");
-    tokio.block_on(async {
-        let project = json!({
-            "type": "project.create", "commandId": "command-quay",
-            "projectId": "project-quay", "title": "Quay",
-            "workspaceRoot": quay.display().to_string(),
-        });
-        call(&session, "projects.mutate", &project).await;
-    });
     runtime.click("new-thread");
     crate::take_the_current(&mut runtime);
     until(&mut runtime, "what to run it with", |runtime| {
@@ -612,6 +593,23 @@ fn the_menu_under_the_title_works_on_the_real_server() {
         })
     });
     let id = row(&runtime).expect("the thread").id.clone();
+
+    // Only now, so that the thread cannot have started in it.
+    let quay = home.path().join("quay");
+    std::fs::create_dir_all(&quay).expect("a folder");
+    tokio.block_on(async {
+        let project = json!({
+            "type": "project.create", "commandId": "command-quay",
+            "projectId": "project-quay", "title": "Quay",
+            "workspaceRoot": quay.display().to_string(),
+        });
+        call(&session, "projects.mutate", &project).await;
+    });
+    until(&mut runtime, "the other project", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        let mut projects = main.view.shell.projects.iter();
+        projects.any(|project| project.id == "project-quay")
+    });
 
     open(&mut runtime);
     choose(&mut runtime, "Auto-settle behavior");

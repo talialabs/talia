@@ -9,6 +9,7 @@ use crate::kept_folder;
 use crate::threads::wait_out_a_double_click;
 use rune::{ElementInfo, Env, Key, KeyEvent, Mods, QuitReason, Runtime};
 use talia_native::app::App;
+use talia_native::web_engine::tab::Profile;
 use talia_native::{SIZE, host_with};
 use talia_native_client::commands::{self, Delivery};
 use talia_native_client::connection::State as Connection;
@@ -195,6 +196,15 @@ impl Day {
             std::thread::sleep(Duration::from_millis(5));
         }
         self.runtime.frame(FRAME);
+    }
+
+    /// Presses what asks in the pill, once that has stood there for a moment: before, it hears no
+    /// pointer (`pill_view::once_still`).
+    fn answer(&mut self, role: &str, name: &str) {
+        let what = format!("{role} {name:?}");
+        self.until(&what, |day| day.shows(role, name));
+        crate::stands(&mut self.runtime);
+        self.press(role, name);
     }
 
     /// Opens the thread of this title from the list.
@@ -415,7 +425,7 @@ fn a_thread_works_from_start_to_end() {
 
     // A command waits for a yes.
     day.say("need a permission");
-    day.press("button", "Approve");
+    day.answer("button", "Approve");
     day.until("the question going", |day| !day.shows("button", "Approve"));
     day.rests();
 
@@ -465,13 +475,13 @@ fn a_turn_is_answered_and_added_to() {
     day.pair();
 
     day.say("need a permission");
-    day.press("button", "Decline");
+    day.answer("button", "Decline");
     day.sees("I was not allowed to.");
     day.rests();
 
     day.say("wonder Which colour?");
-    day.press("radio", "Blue");
-    day.press("button", "Answer");
+    // One choice of one question is sent by itself, a moment after the press.
+    day.answer("radio", "Blue");
     day.sees("They said:");
     day.sees("Blue");
     day.rests();
@@ -817,12 +827,15 @@ fn an_open_diff_comes_back_after_a_start() {
     assert!(day.shows("textbox", "Message"));
 
     day.press("button", "Close First thread");
-    day.until("the diff alone", |day| !day.shows("textbox", "Message"));
-    day.reopen();
-    day.until("the file without its conversation", |day| {
-        day.shows("button", file)
+    // What stood beside the conversation goes and comes with it.
+    day.until("nothing of the thread", |day| {
+        !day.shows("textbox", "Message") && !day.shows("button", file)
     });
-    assert!(!day.shows("textbox", "Message"));
+    day.reopen();
+    day.open("First thread");
+    day.until("the file with its conversation", |day| {
+        day.shows("button", file) && day.shows("textbox", "Message")
+    });
     day.end();
 }
 
@@ -852,6 +865,10 @@ fn a_thread_in_its_own_worktree_is_deleted_with_it() {
     day.press("button", "New thread");
     day.press("button", "Work in");
     day.press("menuitemradio", "New worktree");
+    // Without a branch to begin from, the message is refused: the server's list may take a moment.
+    day.until("its base branch", |day| {
+        day.shows("button", "Base branch: From main")
+    });
     day.say("Count the lamps");
     day.sees("You said: Count the lamps");
     day.rests();
@@ -1249,9 +1266,16 @@ fn drafts_stay_through_a_new_pairing_and_go_with_their_server() {
     day.until("the draft on disk", |day| day.saved().contains("lamp.png"));
 
     let id = day.session.environment_id.clone();
+    // What the pages of its browser's tabs kept, and those of another's.
+    let profiles = day.disk().join("browser/profiles");
+    let [its, anothers] = [&*id, "another"].map(|id| Profile::folder_of(&profiles, id));
+    for folder in [&its, &anothers] {
+        std::fs::create_dir_all(folder.join("1/data")).expect("a folder");
+    }
     day.runtime.update(|app, tx| app.remove_machine(&id, tx));
     day.runtime.frame(FRAME);
     assert_eq!(day.saved(), "");
+    assert!(!its.exists() && anothers.exists());
     assert!(!day.disk().join("servers").join(&id).join("drafts").exists());
     day.end();
 }
@@ -1297,7 +1321,7 @@ fn every_control_of_the_main_path_does_something() {
     day.until("the question", |day| day.shows("button", "Approve"));
     day.every_control("an approval", "First thread", &[], &mut dead);
     day.again("First thread", &[]);
-    day.press("button", "Approve");
+    day.answer("button", "Approve");
     day.rests();
 
     day.say("break down");

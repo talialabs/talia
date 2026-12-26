@@ -89,6 +89,7 @@ impl Feature for SchedulesFeature {
             scratch: app.wants(),
             ceiling: app.wants(),
             secrets: app.wants(),
+            relay: app.wants(),
             random: Arc::new(SystemRandom),
         };
         let schedules = Schedules::new(ports, self.zone.clone());

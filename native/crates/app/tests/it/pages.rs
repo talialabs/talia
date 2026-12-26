@@ -1,4 +1,4 @@
-//! The pages: usage over the window, and issues, pull requests and workflows as tabs, one of each.
+//! The pages: usage in the place of the panes, and issues, pull requests and workflows as tabs, one of each.
 
 use std::cell::RefCell;
 
@@ -126,6 +126,51 @@ fn a_new_tab_becomes_the_page_or_goes_to_it() {
     assert_eq!(tabs(&runtime).concat().len(), count);
 }
 
+/// From a thread's new tab the lists begin with its project, each thread has its own, and from the
+/// list of threads they are of all projects.
+#[test]
+fn a_page_of_a_thread_begins_with_its_project() {
+    let mut runtime = scene("tools");
+    let project = |runtime: &Runtime<App>, thread: &str| {
+        let row = main_of(runtime).view.shell.thread(thread);
+        row.expect("a thread").project_id.clone()
+    };
+    let (first, second) = (project(&runtime, "t1"), project(&runtime, "t2"));
+    assert_ne!(first, second);
+    let pulls = |runtime: &Runtime<App>| main_of(runtime).pulls.filter().project_id.clone();
+    let hidden = |runtime: &Runtime<App>, project: &str| {
+        let main = main_of(runtime);
+        main.issues.filter().hidden.contains(project)
+    };
+    command(&mut runtime, 't', false);
+    press(&mut runtime, "start-page:Pull requests");
+    assert_eq!(pulls(&runtime).as_ref(), Some(&first));
+    command(&mut runtime, 't', false);
+    press(&mut runtime, "start-page:Issues");
+    assert!(!hidden(&runtime, &first) && hidden(&runtime, &second));
+    change(&mut runtime, |main| main.open_row("t2"));
+    command(&mut runtime, 't', false);
+    press(&mut runtime, "start-page:Pull requests");
+    assert_eq!(pulls(&runtime).as_ref(), Some(&second));
+    // All are chosen in the one thread, and the other one's stays as it was.
+    change(&mut runtime, |main| main.set_pull_project(None));
+    change(&mut runtime, |main| main.open_row("t1"));
+    change(&mut runtime, |main| {
+        let pane = main.tab_pane().expect("tabs");
+        let tab = { pane.tabs.iter() }.find(|tab| main.tab_name(tab).title == "Pull requests");
+        let tab = tab.expect("its page").id.clone();
+        main.show_tab(&tab);
+    });
+    assert_eq!(pulls(&runtime).as_ref(), Some(&first));
+    change(&mut runtime, |main| main.open_row("t2"));
+    assert_eq!(main_of(&runtime).page(), Some(Page::Pulls));
+    assert_eq!(pulls(&runtime), None);
+    // The entry of the list shows all, also of a thread that has the page already.
+    change(&mut runtime, |main| main.open_thread("t1"));
+    press(&mut runtime, "open-pulls");
+    assert_eq!(pulls(&runtime), None);
+}
+
 /// Closes the tab that is shown, as its cross does.
 fn close_page_tab(runtime: &mut Runtime<App>) {
     change(runtime, |main| {
@@ -155,42 +200,6 @@ fn a_closed_page_comes_back_with_what_was_chosen_on_it() {
     close_page_tab(&mut runtime);
     press(&mut runtime, "open-issues");
     assert_eq!(chosen(&runtime), None);
-}
-
-#[test]
-fn back_and_forward_go_through_the_pages() {
-    let mut runtime = scene("tools");
-    press(&mut runtime, "open-issues");
-    change(&mut runtime, |main| main.open_page(Page::Pulls));
-    change(&mut runtime, |main| main.open_thread("t4"));
-    let mut seen = Vec::new();
-    for back in [true, true, true, false, false, false] {
-        assert!(main_of(&runtime).can_go(back));
-        change(&mut runtime, |main| main.go(back));
-        let main = main_of(&runtime);
-        seen.push((main.page(), main.thread_id().map(str::to_owned)));
-    }
-    let (issues, pulls) = ((Some(Page::Issues), None), (Some(Page::Pulls), None));
-    let thread = |id: &str| (None, Some(id.to_owned()));
-    let wanted = [
-        pulls.clone(),
-        issues.clone(),
-        thread("t1"),
-        issues,
-        pulls,
-        thread("t4"),
-    ];
-    assert_eq!(seen, wanted);
-    assert!(!main_of(&runtime).can_go(false));
-    // A page that was closed since is opened again.
-    change(&mut runtime, |main| main.go(true));
-    command(&mut runtime, 'w', false);
-    assert_eq!(has(&runtime, "Pull requests"), 0);
-    while main_of(&runtime).page() != Some(Page::Pulls) {
-        assert!(main_of(&runtime).can_go(true));
-        change(&mut runtime, |main| main.go(true));
-    }
-    assert_eq!(has(&runtime, "Pull requests"), 1);
 }
 
 #[test]
@@ -300,4 +309,119 @@ fn the_pages_are_there_after_a_restart() {
     assert_eq!(main_of(&runtime).page(), Some(Page::Issues));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+fn focused(runtime: &Runtime<App>, at: &str) -> bool {
+    let elements = runtime.elements();
+    let found = { elements.iter() }.find(|one| one.focused);
+    found.is_some_and(|one| one.path.contains(at))
+}
+
+/// Usage is open, beside the list, and has the keyboard.
+fn with_usage() -> Runtime<App> {
+    let mut runtime = scene("tools");
+    press(&mut runtime, "open-usage");
+    assert_eq!(main_of(&runtime).page(), Some(Page::Usage));
+    let mut elements = runtime.elements().into_iter();
+    let pane = elements.find(|one| one.key.as_deref() == Some("usage"));
+    let pane = pane.expect("the page").rect;
+    assert!(pane[0] > 0.0 && pane[1] == 0.0, "{pane:?}");
+    assert_eq!((pane[0] + pane[2], pane[3]), SIZE);
+    assert!(focused(&runtime, "usage"));
+    runtime
+}
+
+#[test]
+fn escape_the_cross_and_its_own_key_leave_the_usage_for_the_thread() {
+    type Leave = fn(&mut Runtime<App>);
+    let ways: [(&str, Leave); 3] = [
+        ("Escape", |runtime| {
+            runtime.key(KeyEvent::from(Key::Escape));
+        }),
+        ("the cross", |runtime| runtime.click("close-usage")),
+        ("its key", |runtime| {
+            runtime.update(|app, tx| {
+                let main = app.main_mut().expect("the main screen");
+                assert!(main.run_command("usage.open", 0, tx));
+            });
+        }),
+    ];
+    for (name, leave) in ways {
+        let mut runtime = with_usage();
+        leave(&mut runtime);
+        settle(&mut runtime);
+        assert_eq!(main_of(&runtime).page(), None, "{name}");
+        assert!(runtime.find("usage").is_none(), "{name}");
+        assert_eq!(main_of(&runtime).thread_id(), Some("t1"), "{name}");
+        assert!(focused(&runtime, "/message"), "{name}");
+    }
+}
+
+#[test]
+fn a_press_in_the_list_leaves_the_usage_for_that_thread() {
+    // The open one and another.
+    let other = {
+        let elements = with_usage().elements();
+        let cards = elements.iter().filter_map(|one| {
+            let (_, id) = one.path.strip_suffix("/card")?.rsplit_once('/')?;
+            one.path.contains("sidebar").then(|| id.to_owned())
+        });
+        { cards }.find(|id| id != "t1").expect("another thread")
+    };
+    for thread in ["t1", &other] {
+        let mut runtime = with_usage();
+        press(&mut runtime, &format!("{thread}/card"));
+        assert_eq!(main_of(&runtime).page(), None, "{thread}");
+        assert_eq!(main_of(&runtime).thread_id(), Some(thread));
+    }
+    let mut runtime = with_usage();
+    press(&mut runtime, "open-pulls");
+    assert_eq!(main_of(&runtime).page(), Some(Page::Pulls));
+    assert!(runtime.find("usage").is_none());
+}
+
+#[test]
+fn usage_and_the_settings_take_each_others_place() {
+    let mut runtime = with_usage();
+    press(&mut runtime, "open-settings");
+    assert!(main_of(&runtime).settings_page().is_some());
+    assert!(runtime.find("usage").is_none());
+    assert!(focused(&runtime, "settings"));
+    press(&mut runtime, "open-usage");
+    assert!(main_of(&runtime).settings_page().is_none());
+    assert!(runtime.find("settings").is_none());
+    assert!(focused(&runtime, "usage"));
+    // One step leads to the thread, not to the settings.
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("settings").is_none());
+    assert!(focused(&runtime, "/message"));
+}
+
+#[test]
+fn the_sheet_of_shortcuts_opens_over_the_usage() {
+    let mut runtime = with_usage();
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        assert!(main.run_command("layout.shortcutSheet", 0, tx));
+    });
+    settle(&mut runtime);
+    let place = |key: &str| {
+        let mut elements = runtime.elements().into_iter();
+        elements.position(|one| one.key.as_deref() == Some(key))
+    };
+    let (page, sheet) = (place("usage"), place("shortcut-sheet"));
+    // What is drawn later lies over what was drawn before.
+    assert!(page.is_some() && page < sheet, "{page:?} {sheet:?}");
+}
+
+#[test]
+fn in_a_narrow_window_the_usage_covers_the_list() {
+    let mut runtime = crate::scene_in("tools", (700.0, 860.0), || talia_native::scenes::NOW);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_usage(talia_native::scenes::NOW);
+    settle(&mut runtime);
+    let mut elements = runtime.elements().into_iter();
+    let pane = elements.find(|one| one.key.as_deref() == Some("usage"));
+    assert_eq!(pane.expect("the page").rect, [0.0, 0.0, 700.0, 860.0]);
 }

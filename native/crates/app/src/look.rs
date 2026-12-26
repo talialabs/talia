@@ -42,6 +42,8 @@ pub struct Look {
     pub edge: Color,
     /// The track of a switch that is off, and the edge of a checkbox.
     pub input: Color,
+    /// The ground of a button that destroys (`--destructive`).
+    pub(crate) red: Color,
     pub text: Color,
     /// Titles and names, a step brighter than running text.
     pub title: Color,
@@ -76,6 +78,8 @@ pub struct Look {
     /// The user is in another app, as the last frame was told: signs that something runs hold still.
     /// They also do in a row that is out of sight, while that is drawn (`sight.rs`).
     pub(crate) away: std::cell::Cell<bool>,
+    /// "Reduce motion" is on, as the last frame was told. Signs of work go on nevertheless.
+    pub(crate) still: std::cell::Cell<bool>,
     /// A sign that moves was drawn with this look, at rest or not.
     pub(crate) signs: std::cell::Cell<bool>,
     /// Links, and the chips of quotes in the message field.
@@ -121,6 +125,17 @@ pub const ACCOUNT: TextStyle = TextStyle::new(9.0, 700.0);
 
 /// The space beside the conversation in a narrow window.
 pub const COLUMN_PAD: f32 = 24.0;
+
+/// The same beside a conversation and its message field in a pane this wide (`.chat-composer-lane`):
+/// where the pane has room for it, enough for the marks of the user's messages (`TimelineMinimap`).
+#[must_use]
+pub fn lane_pad(wide: f32) -> f32 {
+    if wide < 360.0 {
+        COLUMN_PAD
+    } else {
+        2.0 * COLUMN_PAD
+    }
+}
 
 /// Gray, red, orange, amber, yellow, lime, green, emerald, teal, cyan, sky, blue, indigo, violet,
 /// purple, fuchsia, pink, rose.
@@ -281,7 +296,7 @@ pub fn painted(colors: &Colors, role: &str) -> Color {
 }
 
 /// `share` of `color` and the rest of `other`, in Oklab, as `color-mix` does.
-fn mixed(other: Color, color: Color, share: f32) -> Color {
+pub(crate) fn mixed(other: Color, color: Color, share: f32) -> Color {
     let (a, b) = (other.to_oklab(), color.to_oklab());
     Color::from_oklab_mapped(std::array::from_fn(|i| a[i] + (b[i] - a[i]) * share))
 }
@@ -331,6 +346,8 @@ impl Look {
             line: self.line,
             hover: self.hover,
             input: self.input,
+            red: self.red,
+            styled: self.finishes.is_some(),
         }
     }
 
@@ -338,6 +355,19 @@ impl Look {
     pub(crate) fn spinner(&self, size: f32, color: Color) -> El {
         let spinner = Spinner::new().size(size).color(color).fps(10.0);
         spinner.build(&self.kit)
+    }
+
+    /// The same, which holds still while the user is in another app. Not for a row that is kept from
+    /// one drawing to the next: it would stay as it was then.
+    pub(crate) fn resting_spinner(&self, size: f32, color: Color) -> El {
+        if self.away.get() {
+            // Another element, as one that only loses its movement goes on asking Rune for frames.
+            rune::icon(&crate::icons::SPINNER_RESTS, size)
+                .color(color)
+                .key("rests")
+        } else {
+            self.spinner(size, color).key("turns")
+        }
     }
 
     /// `version` of something drawn with this look, as another one after every change of the
@@ -677,6 +707,7 @@ impl Look {
                 None if dark => Color::WHITE.alpha(values::INPUT_DARK),
                 None => color(values::INPUT),
             }),
+            red: of("error", values::RED, values::RED_DARK),
             text,
             title: contrast.words(title),
             muted,
@@ -696,6 +727,7 @@ impl Look {
             math: false,
             stamp: 0,
             away: false.into(),
+            still: false.into(),
             signs: false.into(),
             markdown,
             link,

@@ -5,7 +5,7 @@
 //! and, on Linux and macOS, serves only processes of this user; it takes at most
 //! [`MOST_CONNECTIONS`] at once. The token goes to the server that gave it and to no other. It ends
 //! when the caller drops its sender: when it is stopped, when the session is over, and with the
-//! client. A dropped connection does not end it: it serves again once the server is back.
+//! client. Over Talia Connect it also ends by itself when the person signs out. A dropped connection does not end it: it serves again once the server is back.
 
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -20,11 +20,13 @@ use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::browser::stand_in::Talk;
 use crate::browser::stream::Seen;
 use crate::store::keys::{Keys, Socket, Unopened};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(10);
 #[cfg(target_os = "macos")]
 const OWNER_TIMEOUT: Duration = Duration::from_secs(5);
 const MOST_CONNECTIONS: usize = 64;
@@ -176,6 +178,20 @@ impl Server {
 pub(crate) async fn run(
     keys: Keys,
     forward: Forward,
+    inbox: mpsc::UnboundedReceiver<String>,
+    tell: Arc<dyn Fn(Seen) + Send + Sync>,
+) {
+    let session = keys.clone();
+    tokio::select! {
+        () = serve_port(keys, forward, inbox, tell) => {}
+        // Its listener and every connection go with it.
+        () = session.over() => {}
+    }
+}
+
+async fn serve_port(
+    keys: Keys,
+    forward: Forward,
     mut inbox: mpsc::UnboundedReceiver<String>,
     tell: Arc<dyn Fn(Seen) + Send + Sync>,
 ) {
@@ -239,8 +255,17 @@ pub(crate) async fn run(
                     while open.try_join_next().is_some() {}
                     // Closed at once, so that nobody can queue sockets to the server.
                     if open.len() < MOST_CONNECTIONS {
-                        let server = Arc::clone(&server);
-                        open.spawn(serve(server, connection, client, address, port));
+                        // It ends with what the way it goes over came from, whatever other one
+                        // there is by then.
+                        let keys = server.keys.pinned();
+                        let over = keys.clone();
+                        open.spawn(async move {
+                            let server = Arc::new(Server { keys });
+                            tokio::select! {
+                                () = serve(server, connection, client, address, port) => {}
+                                () = over.over() => {}
+                            }
+                        });
                     }
                 }
                 // Out of files, for one: not in a busy circle.
@@ -252,7 +277,7 @@ pub(crate) async fn run(
 }
 
 /// Resolves when the caller wants no more.
-async fn stopped(inbox: &mut mpsc::UnboundedReceiver<String>) {
+pub(crate) async fn stopped(inbox: &mut mpsc::UnboundedReceiver<String>) {
     while inbox.recv().await.is_some() {}
 }
 
@@ -306,6 +331,11 @@ async fn serve(
     let Ok(socket) = server.dial(port).await else {
         return;
     };
+    carry(connection, socket, None).await;
+}
+
+/// Passes on what both ends say until one has said all.
+pub(crate) async fn carry(connection: TcpStream, socket: Socket, talk: Option<&Talk>) {
     let (mut from_client, mut to_client) = connection.into_split();
     let (mut to_server, mut from_server) = socket.split();
     {
@@ -317,17 +347,31 @@ async fn serve(
                     Message::Close(_) => break,
                     _ => continue,
                 };
+                let bytes = talk.map_or(bytes.clone(), |talk| talk.down(&bytes).into());
                 if to_client.write_all(&bytes).await.is_err() {
-                    break;
+                    return;
                 }
+            }
+            if let Some(talk) = talk {
+                let _ = to_client.write_all(&talk.ends()).await;
             }
         };
         let up = async {
             let mut piece = vec![0; CHUNK];
             while let Ok(read @ 1..) = from_client.read(&mut piece).await {
-                let message = Message::binary(piece[..read].to_vec());
-                if to_server.send(message).await.is_err() {
-                    break;
+                let sent = &piece[..read];
+                let sent = talk.map_or_else(|| sent.to_vec(), |talk| talk.up(sent));
+                if sent.is_empty() {
+                    continue;
+                }
+                for part in sent.chunks(CHUNK) {
+                    let message = Message::binary(part.to_vec());
+                    if to_server.send(message).await.is_err() {
+                        return;
+                    }
+                }
+                if let Some(talk) = talk {
+                    talk.sent();
                 }
             }
         };
@@ -336,12 +380,16 @@ async fn serve(
             () = up => {}
         }
     }
-    let _ = to_server.close().await;
+    if let Some(talk) = talk {
+        talk.sent();
+    }
+    // A server that reads no more is not waited for.
+    let _ = tokio::time::timeout(CLOSE_TIMEOUT, to_server.close()).await;
 }
 
 /// Whether the other end of a connection is a process of this user. A connection whose owner cannot
 /// be read is refused; other systems than Linux and macOS have no such check.
-async fn own_connection(client: SocketAddr, listener: SocketAddr) -> bool {
+pub(crate) async fn own_connection(client: SocketAddr, listener: SocketAddr) -> bool {
     #[cfg(target_os = "linux")]
     {
         let mut tables = String::new();

@@ -28,7 +28,7 @@ use talia_native_client::updater::states::Action as Update;
 
 use super::find::{Empty, Searcher};
 use super::forwards::PortAct;
-use super::one_list::Names;
+use super::kept_list::Names;
 use super::palette_rest::LAYOUT;
 use super::preferences::page_of;
 use super::settings::Page as Settings;
@@ -55,7 +55,9 @@ struct Over<'a> {
     /// Each server's environment and screen, the shown one first.
     servers: Vec<(&'a str, &'a Main)>,
     groups: Vec<Repository<'a>>,
-    names: Names,
+    names: Arc<Names>,
+    /// Where a thread without a project starts.
+    scratch: Option<&'a str>,
 }
 
 impl Over<'_> {
@@ -76,6 +78,16 @@ struct Candidate {
     row: Arc<ThreadRow>,
     /// The word of its row, as its server is reached.
     status: Option<Mark>,
+}
+
+/// Where "New thread" begins one.
+enum Begins {
+    /// On the shown server, in the project of the open thread, else its first.
+    Here,
+    /// In this project of this server.
+    There(String, String),
+    /// The projects are offered.
+    Asks,
 }
 
 /// `command` on the screen of `server`, or here.
@@ -161,6 +173,8 @@ pub enum Command {
     FocusArea(bool),
     /// The sheet of every shortcut.
     ShortcutSheet,
+    /// The box in the window's corner.
+    ReportProblem,
     ChooseSnooze,
     Snooze(String, Preset),
     SnoozeForm(String),
@@ -917,8 +931,7 @@ impl Main {
                 name.clone_into(title);
             }
         }
-        let drafting = self.thread_in_front().is_some() && self.new_draft().is_some();
-        if drafting {
+        if self.thread_in_front().is_some() && self.chooses_workspace() {
             let terms = ["branch", "worktree", "checkout", "workspace"];
             let command = Command::ChooseWorkspace;
             offers.push(action(command, "Choose workspace", &terms).keys("composer.workspace"));
@@ -941,7 +954,7 @@ impl Main {
                 .more(),
             );
         }
-        if self.can_start_without_project() {
+        if self.starts_without_project(over) {
             let terms = [
                 "new thread",
                 "no project",
@@ -1146,6 +1159,9 @@ impl Main {
             action(Command::ShortcutSheet, "Show every shortcut", &terms)
                 .keys("layout.shortcutSheet"),
         );
+        let terms = ["report", "problem", "bug", "issue", "feedback", "talia"];
+        let title = "Report a problem with talia";
+        offers.push(action(Command::ReportProblem, title, &terms));
         offers.push(action(
             Command::Settings(Settings::Appearance),
             "Open settings",
@@ -1278,17 +1294,20 @@ impl Main {
         self.scratch_root().is_some() && !self.view.shell.projects.is_empty()
     }
 
+    /// The same, with more than one server, on the one where such a thread starts.
+    fn starts_without_project(&self, over: Option<&Over>) -> bool {
+        match over {
+            Some(over) => over.scratch.is_some(),
+            None => self.can_start_without_project(),
+        }
+    }
+
     /// A new thread without a project (`startScratchThread`). False where there is none.
     pub(crate) fn new_without_project(&mut self) -> bool {
         if !self.can_start_without_project() {
             return false;
         }
-        let projects = self.view.shell.projects.iter();
-        let scratch = projects
-            .into_iter()
-            .find(|project| self.is_scratch(project))
-            .map(|project| project.id.clone());
-        match scratch {
+        match self.scratch_project() {
             Some(project) => self.new_thread_in(&project),
             // The server makes the folder the first time; the draft moves there when it has.
             None => {
@@ -1688,12 +1707,11 @@ impl Main {
                 Page::Forwarded(local) => ("Forwarded ports", self.port_offers(Some(local), "")),
                 Page::NewThreadIn | Page::Root => ("Projects", self.project_offers(over, false)),
             };
-            if palette.page == Page::NewThreadIn && self.can_start_without_project() {
+            if palette.page == Page::NewThreadIn && self.starts_without_project(over) {
                 let at = self.no_project_at(over, offers.len());
                 let terms = ["no project", "without project", "none"];
                 let mut none = action(Command::WithoutProject, "No project", &terms);
-                // It is begun on the shown server.
-                none.entry.machine = over.and_then(|over| over.machine(over.servers[0].0));
+                none.entry.machine = over.and_then(|over| over.machine(over.scratch?));
                 offers.insert(at, none.keys("chat.newWithoutProject"));
             }
             if offers.is_empty() && palette.page == Page::NewThreadIn {
@@ -1887,44 +1905,129 @@ fn pulls_terms() -> [&'static str; 20] {
 
 impl App {
     /// "New thread", by the sidebar's button or `chat.new` (`handleNewThreadClick`): at once where
-    /// there is one project it can be, else the projects of every server are offered.
-    pub(crate) fn new_thread_asked(&mut self, tx: &mut Tx) {
-        let asks = self.main().is_some_and(|main| self.asks_project(main));
-        let now = self.now;
-        let Some(main) = self.main_mut() else {
+    /// there is one project it can be, on whichever server that is, else the projects of every
+    /// server are offered. With `shift` it is begun where the open one is, and nothing is asked.
+    pub(crate) fn new_thread_asked(&mut self, shift: bool, tx: &mut Tx) {
+        self.leave_settings_for();
+        self.keep_typed_names();
+        let Some(begins) = self.main().map(|main| self.begins(main, shift)) else {
             return;
         };
-        if asks {
-            main.open_palette(now);
-            main.palette_enter(Page::NewThreadIn);
-        } else {
-            main.new_thread();
+        let now = self.now;
+        match begins {
+            Begins::There(server, project) => self.begin_there(&server, &project, tx),
+            Begins::Here => {
+                if let Some(main) = self.main_mut() {
+                    main.new_thread_here();
+                    composer::focus(main, tx);
+                }
+            }
+            Begins::Asks => {
+                if let Some(main) = self.main_mut() {
+                    main.open_palette(now);
+                    main.palette_enter(Page::NewThreadIn);
+                }
+            }
+        }
+    }
+
+    /// `chat.newLocal` where the shown server has nothing to begin a thread in
+    /// ([`App::elsewhere`]). False where that is not so: its screen does it.
+    pub(crate) fn new_thread_elsewhere(&mut self, tx: &mut Tx) -> bool {
+        let Some((server, project)) = self.main().and_then(|main| self.elsewhere(main)) else {
+            return false;
+        };
+        self.keep_typed_names();
+        self.begin_there(&server, &project, tx);
+        true
+    }
+
+    /// A new thread in a project of any server, which is then the one shown.
+    fn begin_there(&mut self, server: &str, project: &str, tx: &mut Tx) {
+        self.open_there(server, tx, |main| main.new_thread_in(project));
+        if let Some(main) = self.main_mut() {
             composer::focus(main, tx);
         }
     }
 
-    fn asks_project(&self, main: &Main) -> bool {
+    /// Where the shown server has no project and no thread open, the first project of the others,
+    /// with its server (`resolveThreadActionProjectRef`, `resolveDefaultProjectRef`). None while
+    /// the list of the shown one has not arrived (`defaultProjectFallbackReadyAtom`).
+    pub(super) fn elsewhere(&self, main: &Main) -> Option<(String, String)> {
+        let arrived = main.view.shell.loaded;
+        if !arrived || main.thread_row().is_some() || main.first_project().is_some() {
+            return None;
+        }
+        let first = *self.choices(main).first()?.first()?;
+        Some((first.server.to_owned(), first.project.id.clone()))
+    }
+
+    /// What "New thread" does, as the web app's button decides.
+    fn begins(&self, main: &Main, shift: bool) -> Begins {
+        let hidden = !main.hidden_servers().is_empty();
+        let choices = self.choices(main);
+        let filtered = |member: &Member| {
+            self.server_screen(member.server).is_some_and(|screen| {
+                let scoped = screen.scoped_projects();
+                scoped.iter().any(|one| one.id == member.project.id)
+            })
+        };
+        // A filter on one project says which, and so does a filter on machines that leaves one
+        // (`resolveScopedNewThreadProjectRef`). The list by folders has no filter on projects.
+        let narrowed: Vec<&Vec<Member>> = if hidden && choices.len() == 1 {
+            choices.iter().collect()
+        } else if folders::on(main) {
+            Vec::new()
+        } else {
+            let chosen = choices.iter();
+            chosen
+                .filter(|choice| choice.iter().any(filtered))
+                .collect()
+        };
+        if let [only] = narrowed[..]
+            && !shift
+        {
+            // Of its copies the one in use, else the one that stands for it.
+            let shown = self.shown_server();
+            let open = main.thread_row().map(|row| row.project_id.as_str());
+            let used = only
+                .iter()
+                .find(|one| one.server == shown && Some(one.project.id.as_str()) == open);
+            if let Some(member) = used.or_else(|| only.first()) {
+                return Begins::There(member.server.to_owned(), member.project.id.clone());
+            }
+        }
         // With a machine filtered out, the open thread may be one of its own.
-        if !main.hidden_servers().is_empty() {
-            return true;
+        if shift || (!hidden && choices.len() <= 1) {
+            return match self.elsewhere(main) {
+                Some((server, project)) => Begins::There(server, project),
+                None => Begins::Here,
+            };
         }
-        // A filter on one project says which (`resolveScopedNewThreadProjectRef`).
-        if !folders::on(main) && main.scoped_projects().len() == 1 {
-            return false;
-        }
+        Begins::Asks
+    }
+
+    /// The projects a new thread can be in, of the servers the list shows: the checkouts of one
+    /// repository as one, the one that stands for it first, and after them the folders of threads
+    /// without a project as one (`groupScratchProjects`, `pickableProjectGroups`).
+    fn choices<'a>(&'a self, main: &'a Main) -> Vec<Vec<Member<'a>>> {
         let screens: Vec<(&str, &Main)> = self.every_screen(main).collect();
-        let without = |member: &Member| {
+        let scratch = |member: &Member| {
             let mut screens = screens.iter();
             screens.any(|(id, screen)| *id == member.server && screen.is_scratch(member.project))
         };
-        let groups = self.project_groups(main);
-        let open = |group: &&Repository, scratch: bool| {
-            let mut members = group.members.iter();
-            members.any(|one| !one.project.archived && without(one) == scratch)
-        };
-        let projects = groups.iter().filter(|group| open(group, false)).count();
-        let none = groups.iter().any(|group| open(&group, true));
-        projects + usize::from(none) > 1
+        let mut found = Vec::new();
+        let mut none = Vec::new();
+        for group in self.project_groups(main) {
+            let all = std::iter::once(group.representative).chain(group.members);
+            let open = all.filter(|one| !one.project.archived && !main.hides(one.server));
+            let (without, with): (Vec<_>, Vec<_>) = open.partition(scratch);
+            none.extend(without);
+            found.push(with);
+        }
+        found.push(none);
+        found.retain(|choice| !choice.is_empty());
+        found
     }
 
     /// The rows of the palette of `main`, the shown server's screen, as they are now: with more
@@ -1934,6 +2037,7 @@ impl App {
             servers: self.every_screen(main).collect(),
             groups: self.project_groups(main),
             names: self.project_names(main),
+            scratch: self.scratch_server(),
         });
         let row = main.thread_in_front().and_then(|id| main.listed(id));
         let row = row.filter(|_| main.palette().is_some());

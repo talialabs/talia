@@ -5,9 +5,12 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc;
 
 use serde_json::json;
+use talia_native_client::access::Extent;
+use talia_native_client::connect::over_connect;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Outcome, Scan, Selection};
 use talia_native_client::first_run::{self, Local, Marker, Status, Supervisor, sessions};
+use talia_native_client::ssh::over_ssh;
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Call, NOT_REACHED, Session, usage};
 
@@ -400,7 +403,7 @@ impl Main {
     /// What a welcome asks for as it opens: the agents as they are now, and the folders where
     /// they are what it is opened for, or were picked from before.
     fn welcome_opened(&mut self) {
-        let refresh = Call::read("server.refreshProviders", json!({}));
+        let refresh = Call::read("server.refreshProviders", json!({"omitProviders": true}));
         // A state that stays old is put right by "Check again".
         self.call(refresh, |_, _| ());
         if let Some(welcome) = self.welcome_mut()
@@ -588,6 +591,8 @@ pub struct Here {
     /// Where it is and how it is started. None where there is no program of a server.
     pub(crate) config: Option<Local>,
     supervisor: Option<Supervisor>,
+    /// Its program was started once ahead, while a version just installed shows that it runs.
+    warmed: bool,
     heard: Option<mpsc::Receiver<Status>>,
     /// None until something was said of it.
     pub status: Option<Status>,
@@ -628,6 +633,30 @@ impl Here {
             .as_ref()
             .is_some_and(Supervisor::ends_with_it);
         (ends || self.shown_as_own) && self.environment_id.as_deref() == Some(environment_id)
+    }
+
+    /// See [`Supervisor::every_scope`].
+    pub(super) fn ask_every_scope(&self, session_id: &str) {
+        if let Some(supervisor) = &self.supervisor {
+            supervisor.every_scope(session_id);
+        }
+    }
+
+    /// See [`Supervisor::goes_by`]. Said only where it is news: an order interrupts what the
+    /// supervisor is at.
+    pub(super) fn goes_by(&self, marker: &Marker, session_id: &str, extent: Extent) {
+        let mut now = marker.clone();
+        now.went_by(session_id, extent);
+        if let Some(supervisor) = self.supervisor.as_ref().filter(|_| now != *marker) {
+            supervisor.goes_by(session_id, extent);
+        }
+    }
+
+    /// See [`Supervisor::ended`].
+    pub(super) fn session_ended(&self, session_id: &str) {
+        if let Some(supervisor) = &self.supervisor {
+            supervisor.ended(session_id);
+        }
     }
 
     #[must_use]
@@ -908,10 +937,6 @@ impl App {
     }
 
     pub(crate) fn start_here(&mut self) {
-        // A version that was just installed may go back: until it runs, no server of it touches data.
-        if self.updater.proving() {
-            return;
-        }
         let off = self.store.local_off();
         if off || self.here.looked_after() || !first_run::wanted(&self.store) {
             return;
@@ -919,6 +944,13 @@ impl App {
         let Some(config) = self.here.config.clone() else {
             return;
         };
+        // A version that was just installed may go back: until it runs, no server of it touches data.
+        if self.updater.proving() {
+            if !std::mem::replace(&mut self.here.warmed, true) {
+                config.warm();
+            }
+            return;
+        }
         self.name_here();
         let (tell, heard) = mpsc::channel();
         let waker = self.waker.clone();
@@ -979,12 +1011,24 @@ impl App {
     }
 
     /// Whether this saved server is the one on this computer.
-    pub(super) fn is_this_computer(&self, environment_id: &str) -> bool {
+    pub(crate) fn is_this_computer(&self, environment_id: &str) -> bool {
         let mut known = self.machines.known.iter();
         self.here.environment_id.as_deref() == Some(environment_id)
             && known
                 .find(|one| one.environment_id == environment_id)
                 .is_none_or(|one| first_run::loopback(&one.origin))
+    }
+
+    /// Has the servers on the window know which of them is this computer's.
+    pub(super) fn note_servers_here(&mut self) {
+        let Some(id) = self.here.environment_id.clone() else {
+            return;
+        };
+        let is = self.is_this_computer(&id);
+        for main in self.each_on_window_mut() {
+            let is = is && main.quotes.environment == id;
+            main.note_server_here(is);
+        }
     }
 
     /// The person removed a server from this device.
@@ -1009,10 +1053,14 @@ impl App {
                 ..
             } = status
             {
-                self.here.environment_id = Some(environment_id);
+                self.here.environment_id = Some(environment_id.clone());
                 match session {
+                    Some(session) if self.goes_over_to(&session) => {}
                     Some(session) => self.signed_in_here(session),
-                    None => self.reconnect_here(),
+                    None if self.is_this_computer(&environment_id) => {
+                        self.connect_now(&environment_id);
+                    }
+                    None => {}
                 }
             }
         }
@@ -1038,6 +1086,8 @@ impl App {
         // A server elsewhere with the same id: a data folder was copied. Asked, as by hand.
         if let Some(was) = self.store.elsewhere(&session)
             && !first_run::loopback(&was)
+            // It is reached without the account from here on.
+            && !over_connect(&was)
         {
             self.ask_to_replace(was, session);
             return;
@@ -1079,11 +1129,12 @@ impl App {
         }
     }
 
-    /// The server answers: one that waits to try again need not.
-    fn reconnect_here(&mut self) {
-        if self.shows_this_computer()
-            && let Some(main) = self.main_mut()
-            && !matches!(main.view.connection, Connection::Connected { .. })
+    /// This server can be reached from now on: its screen, shown or not, does not wait until it
+    /// tries again by itself. One that is reached over another way than its own looks at that one.
+    pub(super) fn connect_now(&mut self, server: &str) {
+        if let Some(main) = self.server_mut(server)
+            && (!matches!(main.view.connection, Connection::Connected { .. })
+                || main.is_on_another_way())
         {
             main.act(Action::RetryNow);
         }
@@ -1099,6 +1150,20 @@ impl App {
         }
         if let Some(main) = self.main_mut() {
             main.act(Action::RetryNow);
+        }
+        if let Some(shown) = self.machines.current.clone() {
+            self.begin_own_ways(&shown);
+        }
+    }
+
+    /// "Reconnect" on the row of a machine that turned the app away: it is not tried again by
+    /// itself.
+    pub(crate) fn reconnect_machine(&mut self, id: &str) {
+        if self.is_front_machine(id) {
+            self.retry_connection();
+        } else if let Some(main) = self.server_mut(id) {
+            main.act(Action::RetryNow);
+            self.begin_own_ways(id);
         }
     }
 
@@ -1118,18 +1183,26 @@ impl App {
 
     /// "Pair again" of one server's row. For this computer the app does it itself.
     pub fn pair_machine_again(&mut self, environment_id: &str, tx: &mut rune::Tx) {
+        self.pair_way_again(environment_id, None, tx);
+    }
+
+    /// The same for the way that is saved at this address: it alone gets the new token.
+    pub fn pair_way_again(&mut self, environment_id: &str, way: Option<&str>, tx: &mut rune::Tx) {
         if let Some(supervisor) = &self.here.supervisor
             && self.is_this_computer(environment_id)
         {
             return supervisor.pair_again();
         }
         let mut known = self.machines.known.iter();
-        // The address of a tunnel is of no use for another pairing.
-        let origin = known
+        let first = known
             .find(|one| one.environment_id == environment_id)
-            .filter(|_| self.ssh.name(environment_id).is_none())
-            .map(|one| one.origin.trim_end_matches('/').to_owned());
-        let again = ByHand::Machine(environment_id.to_owned());
+            .map(|one| one.origin.as_str());
+        // The address of a tunnel or of the account is of no use for another pairing.
+        let origin = { way.or(first) }
+            .filter(|way| !over_ssh(way) && !over_connect(way))
+            .map(|way| way.trim_end_matches('/').to_owned());
+        let meant = { way.or(first) }.map(|way| (environment_id.to_owned(), way.to_owned()));
+        let again = ByHand::Machine(environment_id.to_owned(), way.map(str::to_owned));
         if self
             .main_mut()
             .is_some_and(|main| main.ask_before_pairing(again))
@@ -1137,7 +1210,12 @@ impl App {
             return;
         }
         self.add_environment(origin.as_deref());
-        self.ssh_pair_anew(environment_id, tx);
+        if let Screen::Pairing(pairing) = &mut self.screen {
+            pairing.again = meant;
+        }
+        if origin.is_none() {
+            self.ssh_pair_anew(environment_id, tx);
+        }
     }
 
     /// From the pairing screen: tries the server on this computer again.
@@ -1300,6 +1378,49 @@ mod review {
         let welcome = app.main().and_then(|main| main.first_run.welcome.as_ref());
         assert!(welcome.is_some_and(|one| one.importing));
         app
+    }
+
+    /// How often the screen of this server was told to connect without waiting.
+    fn hurried(app: &mut App, server: &str) -> usize {
+        let main = app.server_mut(server).expect("its screen");
+        let Server::Scripted(actions) = &main.server else {
+            unreachable!("a script")
+        };
+        let retries = actions.iter();
+        retries
+            .filter(|action| matches!(action, Action::RetryNow))
+            .count()
+    }
+
+    /// It waited out its own time, up to four seconds and more, where another server was shown.
+    #[test]
+    fn a_server_that_can_be_reached_is_connected_at_once_shown_or_not() {
+        let home = tempfile::tempdir().unwrap();
+        let mut app = App::new(Store::in_home(home.path()), || 0);
+        for id in ["aside", "shown"] {
+            app.park();
+            app.screen = Screen::Main(Box::new(Main::new(Server::Scripted(Vec::new()))));
+            app.machines.current = Some(id.into());
+        }
+        let (tell, heard) = mpsc::channel();
+        app.here.heard = Some(heard);
+        for id in ["aside", "shown"] {
+            assert_eq!(hurried(&mut app, id), 0);
+            let ready = Status::Ready {
+                origin: "http://127.0.0.1:1".into(),
+                environment_id: id.into(),
+                session: None,
+            };
+            tell.send(ready.clone()).unwrap();
+            app.hear_here();
+            assert_eq!(hurried(&mut app, id), 1);
+            // One that is connected is left alone.
+            let main = app.server_mut(id).expect("its screen");
+            main.view.connection = Connection::Connected { failures: 0 };
+            tell.send(ready).unwrap();
+            app.hear_here();
+            assert_eq!(hurried(&mut app, id), 1);
+        }
     }
 
     /// `WelcomePage.tsx`: what of a history did not come is said until it is closed.

@@ -45,8 +45,12 @@ type Key = (String, String);
 
 #[derive(Default)]
 pub struct State {
-    /// The tabs of the server's browser that draw files.
-    pages: page::Pages,
+    /// Counts the pages that were read.
+    page_number: u64,
+    /// Runs an HTML file as a web page. Without it the app draws the file itself.
+    engine: Option<Rc<dyn crate::web_engine::Engine>>,
+    /// Tells the window that a page asks for something.
+    waker: Option<Waker>,
     views: Views,
     /// Where they are kept; a scene has no place.
     store: Option<Store>,
@@ -508,11 +512,10 @@ impl Main {
         file_tools::form(path) == Form::Table && self.renders(path)
     }
 
-    /// Whether an HTML file is shown as the page it is, by the same rule, where the server has a
-    /// browser to draw it.
+    /// Whether an HTML file is shown as the page it is, by the same rule.
     #[must_use]
     pub fn renders_page(&self, path: &str) -> bool {
-        file_tools::form(path) == Form::Page && self.browser_supported() && self.renders(path)
+        file_tools::form(path) == Form::Page && self.renders(path)
     }
 
     /// Whether the other form of a file that has one is chosen, and no line waits to be seen.

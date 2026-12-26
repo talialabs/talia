@@ -1,6 +1,7 @@
 //! A thread of a linked machine read through the shown server, with made-up answers for each
 //! state.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rune::{Env, Runtime, TextEdit};
@@ -206,7 +207,11 @@ fn earlier_turns_and_whole_items_are_asked_over_the_link() {
     );
     assert!(says(&runtime, "I opened the table."));
 
-    let command = named_beginning(&runtime, "Ran command");
+    // What the turn does right now is one line, and the step stands in it.
+    let line = named_beginning(&runtime, "Running cat", true);
+    press(&mut runtime, &line);
+    assert!(calls(&runtime, "peerLinks.threadItem").is_empty());
+    let command = named_beginning(&runtime, "Ran command", false);
     press(&mut runtime, &command);
     let asked = calls(&runtime, "peerLinks.threadItem");
     // The id the thread's own machine has, without what this window puts before it.
@@ -273,11 +278,13 @@ fn a_linked_thread_keeps_its_place_as_an_earlier_page_comes() {
     assert_eq!(calls(&runtime, "peerLinks.threadHistoryPage").len(), 1);
 }
 
-fn named_beginning(runtime: &Runtime<App>, beginning: &str) -> String {
+/// The line of what a turn does right now, or the step in it, by its words.
+fn named_beginning(runtime: &Runtime<App>, beginning: &str, line: bool) -> String {
     let elements = runtime.elements();
     let found = elements.iter().find(|one| {
         let text = one.text.as_deref();
-        text.is_some_and(|text| text.starts_with(beginning) || text.contains("december"))
+        one.path.contains("group:") == line
+            && text.is_some_and(|text| text.starts_with(beginning) || text.contains("december"))
     });
     found.expect(beginning).path.clone()
 }
@@ -375,7 +382,7 @@ fn an_open_step_leads_nowhere_on_this_server() {
     let asked_before = calls(&runtime, "assets.createUrl");
     // The newest step of a running turn stands for those before it, and opens to them.
     for (row, last) in [
-        ("december", false),
+        ("Running cat", false),
         ("signal.rs", false),
         ("december", true),
     ] {
@@ -512,7 +519,10 @@ fn a_code_entered_by_hand_is_for_the_machine_of_the_thread() {
     runtime.click("connect");
     // A scene is not woken: the answer is looked for.
     let asked = Instant::now();
-    while !says(&runtime, "Another server answers at") {
+    while !says(
+        &runtime,
+        "a different machine. Add it as its own environment",
+    ) {
         assert!(asked.elapsed() < Duration::from_secs(60), "not refused");
         runtime.update(|app, tx| {
             talia_native::app::poll(app, 0.0, tx);
@@ -837,4 +847,50 @@ fn a_thread_that_moved_to_a_linked_machine_is_followed_and_paired_with_by_itself
     });
     // Nobody pressed, so the form does not open over the person.
     assert!(runtime.find("link").is_none());
+}
+
+/// The other machine is not paired with: closing the tab in front of the copy opens nothing, and
+/// choosing the copy still goes after the thread.
+#[test]
+fn a_moved_thread_in_front_for_a_closed_tab_is_followed_once_it_is_chosen() {
+    let (away, moved) = {
+        let runtime = scene("handoff-moved");
+        let main = runtime.state.main().expect("the main screen");
+        let row = main.thread_id().and_then(|id| main.view.shell.thread(id));
+        let row = Arc::clone(row.expect("the thread that moved"));
+        (row.id.clone(), row)
+    };
+    let mut runtime = scene("tools");
+    let turn = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, tx| {
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        settle(runtime);
+    };
+    // Its move is not heard of before another thread is in front.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_thread(&away);
+        main.open_to_side("t4");
+        let shell = Arc::make_mut(&mut main.view.shell);
+        for one in &mut shell.threads {
+            if one.id == away {
+                *one = Arc::clone(&moved);
+            }
+        }
+    });
+    turn(&mut runtime);
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").close_shown_tab();
+    });
+    turn(&mut runtime);
+    let open = runtime.state.main().and_then(|main| main.thread_id());
+    assert_eq!(open, Some(&*away));
+    assert_eq!(follows(&runtime).len(), 0);
+
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").open_thread(&away);
+    });
+    turn(&mut runtime);
+    assert_eq!(follows(&runtime).len(), 1);
 }

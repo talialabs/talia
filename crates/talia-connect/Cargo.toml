@@ -1,0 +1,47 @@
+[package]
+name = "talia-connect"
+version = "0.0.0"
+description = "Talia Connect, the machine's side: the link with an account and the devices that come through it"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
+ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+talia-app = { path = "../talia-app" }
+talia-auth = { path = "../talia-auth" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-net = { path = "../talia-net" }
+talia-prims = { path = "../talia-prims" }
+talia-store = { path = "../talia-store" }
+talia-tls = { path = "../talia-tls" }
+talia-tunnel = { path = "../talia-tunnel" }
+tempfile.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+talia-contracts = { path = "../talia-contracts" }
+talia-opencode = { path = "../talia-opencode" }
+tokio-rustls.workspace = true

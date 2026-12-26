@@ -8,7 +8,7 @@ use talia_native::app::{App, Main, PaneId};
 use talia_native::{diff_scenes, host_with, issues_scenes, pull_head_scenes};
 use talia_native::{scenes, workflows_scenes};
 use talia_native_client::Store;
-use talia_native_client::tabs::Direction;
+use talia_native_client::tabs::{Content, Where};
 
 use crate::panes::{both, with_pages};
 use crate::window::main_of;
@@ -25,31 +25,13 @@ fn there<T>(runtime: &mut Runtime<App>, pane: PaneId, act: impl FnOnce(&mut Main
     main.in_pane(pane, act).expect("the pane")
 }
 
-/// Two servers beside each other, each with the same done in its pane.
-fn of_two_servers(open: fn(&mut Main)) -> Panes {
+/// Two servers beside each other.
+fn of_two_servers() -> Runtime<App> {
     let host = host_with(Store::new(scene_folder()), || scenes::NOW);
     let mut runtime = host.headless_runtime(ROOM, Env::new(false, 1.0));
     pull_head_scenes::on_two_servers(&mut runtime.state);
-    let panes = ["env-desk", "env-tower"].map(|server| {
-        let main = runtime.state.screen_of_mut(server).expect("the server");
-        open(main);
-        main.pane()
-    });
-    assert_ne!(panes[0], panes[1]);
     settle(&mut runtime);
-    (runtime, panes)
-}
-
-/// The page of the workflows of two servers.
-fn of_two_workflows() -> Panes {
-    let (mut runtime, panes) = of_two_servers(|_| {});
-    let panes = panes.map(|pane| {
-        runtime.update(|app, tx| app.keyboard_in(pane, tx));
-        workflows_scenes::page(&mut runtime.state, false, None);
-        settle(&mut runtime);
-        main_of(&runtime).pane()
-    });
-    (runtime, panes)
+    runtime
 }
 
 /// Two threads in two panes of one server, each with the same done in its pane.
@@ -78,15 +60,15 @@ fn folders_known(app: &mut App) {
     main.show_at_once(view);
 }
 
-/// The tab just opened stays, in a pane of its own: the next one neither takes its place nor
-/// covers it. A tab that is alone in its pane has one already.
+/// The tab just opened goes below its conversation: the next one neither takes its place nor
+/// covers it, and the panel is of one thread alone.
 fn beside(app: &mut App) {
     let main = app.main_mut().expect("main");
     let pane = main.tab_pane().expect("the new tab's pane");
-    let (tab, shared) = (pane.active.clone().expect("it"), pane.tabs.len() > 1);
+    let tab = pane.active.clone().expect("it");
     main.keep_tab(&tab);
-    if shared {
-        main.split_tab(&tab, Direction::Down);
+    if main.window_stands(&tab) != Some(Where::Below) {
+        main.move_windows(&[tab], Where::Below);
     }
 }
 
@@ -139,24 +121,66 @@ fn written_in_turn(panes: &mut Panes, key: &str, text: fn(&Main) -> String) {
     assert_eq!(texts, [[0, 2, 0], [2, 0, 2]], "{key}");
 }
 
+/// Each server's thread has its own tab of a page. What is written on it stays with the server: in the second, then in the first, then in the second again.
+/// `then` is done where a server has just opened it, with whether that is for the first time.
+fn written_on_the_page_in_turn(
+    page: Page,
+    then: fn(&mut Main, bool),
+    key: &str,
+    text: fn(&Main) -> String,
+) {
+    let mut runtime = of_two_servers();
+    let servers @ [a, b] = ["env-desk", "env-tower"];
+    for (server, words, new) in [(b, "77", true), (a, "88", true), (b, "99", false)] {
+        let main = runtime.state.screen_of_mut(server).expect("the server");
+        main.open_page(page);
+        then(main, new);
+        settle(&mut runtime);
+        let main = runtime.state.screen_of_mut(server).expect("the server");
+        assert_eq!(main.page(), Some(page), "of {server}");
+        let pane = main.pane();
+        press(&mut runtime, pane, key, true);
+        types(&mut runtime, words);
+        let layout = main_of(&runtime).layout().expect("the tabs");
+        let pages = { layout.tabs() }.filter(|tab| matches!(tab.content, Content::Page { .. }));
+        let expected = if words == "77" { 1 } else { 2 };
+        assert_eq!(pages.count(), expected, "{key}");
+    }
+    let texts = servers.map(|server| {
+        let main = runtime.state.screen_of_mut(server).expect("the server");
+        count(&text(main))
+    });
+    assert_eq!(texts, [[0, 2, 0], [2, 0, 2]], "{key}");
+}
+
 #[test]
 fn a_search_of_the_pull_requests_is_its_own_servers() {
-    let open = |main: &mut Main| main.open_page(Page::Pulls);
-    written_in_turn(&mut of_two_servers(open), "pull-search", |main| {
-        main.pulls.search.text.clone()
-    });
+    written_on_the_page_in_turn(
+        Page::Pulls,
+        |_, _| {},
+        "pull-search",
+        |main| main.pulls.search.text.clone(),
+    );
 }
 
 #[test]
 fn a_search_of_the_issues_is_its_own_servers() {
-    let open = |main: &mut Main| main.open_page(Page::Issues);
-    written_in_turn(&mut of_two_servers(open), "issue-search", |main| {
-        main.issues.search.text.clone()
-    });
+    written_on_the_page_in_turn(
+        Page::Issues,
+        |_, _| {},
+        "issue-search",
+        |main| main.issues.search.text.clone(),
+    );
 }
 
-fn an_issue(main: &mut Main) {
-    main.open_page(Page::Issues);
+/// The issue with the field for a comment. A page that comes back has put that away, and pressing
+/// "Comment" brings what was written.
+fn an_issue(main: &mut Main, new: bool) {
+    if !new {
+        let id = main.issues.selected().expect("the issue").to_owned();
+        main.write_comment(&id);
+        return;
+    }
     let listed = issues_scenes::listing(vec![issues_scenes::detail()]);
     issues_scenes::answer(main, "issues.list", Ok(listed));
     let listing = main.issues.listing();
@@ -169,18 +193,23 @@ fn an_issue(main: &mut Main) {
 
 #[test]
 fn a_comment_on_an_issue_is_its_own_servers() {
-    written_in_turn(
-        &mut of_two_servers(an_issue),
-        "issue-comment-field",
-        |main| main.issues.comment.text.clone(),
-    );
+    written_on_the_page_in_turn(Page::Issues, an_issue, "issue-comment-field", |main| {
+        main.issues.comment.text.clone()
+    });
 }
 
 #[test]
 fn a_filter_of_the_workflows_is_its_own_servers() {
-    written_in_turn(&mut of_two_workflows(), "workflows-filter", |main| {
-        main.workflows.filter.text.clone()
-    });
+    written_on_the_page_in_turn(
+        Page::Workflows,
+        |main, new| {
+            if new {
+                workflows_scenes::listed(main);
+            }
+        },
+        "workflows-filter",
+        |main| main.workflows.filter.text.clone(),
+    );
 }
 
 #[test]

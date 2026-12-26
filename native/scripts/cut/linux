@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# What a version that is out already gets for Linux: the servers, for version.yml, and an hour later the app, for linux.yml.
+#
+#   native/scripts/cut/linux which                       the newest version, if it has no Linux app yet: version= and commit= into $GITHUB_OUTPUT
+#   native/scripts/cut/linux servers <run> <folder>       puts the servers into the release that a run of version.yml made, of their version
+#   native/scripts/cut/linux add <version> <file> <sum>…  puts files into the release, and their lines into SHA256SUMS
+#
+# What is out for the Mac stays byte for byte as it is, and so do its lines. The text stays too: the app shows it as what is new.
+set -euo pipefail
+name=talia-desktop-linux-x64.tar.gz
+servers="talia-linux-x64.tar.gz talia-linux-arm64.tar.gz"
+ours="$name $servers"
+repo=$GITHUB_REPOSITORY
+out=${GITHUB_OUTPUT:-/dev/null}
+fail() { echo "::error::$*"; exit 1; }
+# number of an asset by its name, or nothing
+asset() { gh api "repos/$repo/releases/$1/assets?per_page=100" --jq ".[] | select(.name == \"$2\" and .state == \"uploaded\") | .id"; }
+
+case "${1:-}" in
+which)
+  # A version made here has its Mac app and its sums. Numbers, not dates: 9 comes before 10.
+  newest=$(gh api "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft | not) | select([.assets[].name] | contains(["SHA256SUMS", "talia-mac-app-arm64.zip"]))
+    | [.tag_name, .id] | @tsv' | grep -P '^v0\.1\.0-rehearsal\.[1-9][0-9]*\t' | sort -t. -k4,4n | tail -1) || true
+  [ -n "$newest" ] || fail "no version is out, or GitHub did not say"
+  tag=${newest%%$'\t'*} id=${newest##*$'\t'} version=${newest%%$'\t'*}; version=${version#v}
+  there=$(asset "$id" "$name")
+  if [ -n "$there" ]; then echo "$tag has its Linux app"; exit; fi
+  # The commit itself, or a file with its name (docs/design/as-built/versions.md).
+  read -r type commit < <(gh api "repos/$repo/git/ref/published/$version" --jq '.object | [.type, .sha] | @tsv') || fail "of which commit $version was made is not known"
+  [ "$type" != blob ] || commit=$(gh api "repos/$repo/git/blobs/$commit" --jq .content | base64 -d)
+  [[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "of which commit $version was made is not known"
+  status=$(gh api "repos/$repo/compare/main...$commit" --jq .status)
+  [ "$status" = identical ] || [ "$status" = behind ] || fail "$commit is not a commit of main ($status)"
+  printf 'version=%s\ncommit=%s\n' "$version" "$commit" | tee -a "$out"
+  ;;
+add)
+  version=$2; shift 2
+  [ $# -gt 0 ] && [ $(($# % 2)) = 0 ] || fail "each file with the sum of its build"
+  id=$(gh api "repos/$repo/releases/tags/v$version" --jq 'select(.draft | not) | .id')
+  [ -n "$id" ] || fail "v$version is not out"
+  work=$(mktemp -d); trap 'rm -r "${work:?}"' EXIT
+  files=() names=()
+  : > "$work/lines"
+  while [ $# -gt 0 ]; do
+    file=$1 sum=$2 its=$(basename "$1"); shift 2
+    [[ " $ours " = *" $its "* ]] || fail "none of $ours: $file"
+    [[ $sum =~ ^[0-9a-f]{64}$ ]] || fail "no sum of the build of $its"
+    echo "$sum  $file" | sha256sum -c - || fail "not the file that was built: $its"
+    # Unpacked nowhere: the file beside the program says which version it is.
+    tar -xzOf "$file" "${its%.tar.gz}/VERSION" | grep -xF "release $version" || fail "$its is not of version $version"
+    there=$(asset "$id" "$its")
+    if [ -n "$there" ]; then echo "v$version has its $its"; continue; fi
+    files+=("$file") names+=("$its")
+    echo "$sum  $its" >> "$work/lines"
+  done
+  [ ${#files[@]} -gt 0 ] || exit 0
+
+  old=$(asset "$id" SHA256SUMS)
+  new=$(asset "$id" SHA256SUMS.new)
+  if [ -z "$old" ] && [ -n "$new" ]; then
+    # An attempt before this one ended between the two steps below.
+    gh api -X PATCH "repos/$repo/releases/assets/$new" -f name=SHA256SUMS --silent
+    old=$new new=
+  fi
+  [ -n "$old" ] || fail "v$version has no SHA256SUMS"
+  gh api -H 'Accept: application/octet-stream' "repos/$repo/releases/assets/$old" > "$work/before"
+  # A line of an earlier attempt is not of this build.
+  { awk -v names=" ${names[*]} " 'index(names, " " $2 " ") == 0' "$work/before"; cat "$work/lines"; } > "$work/SHA256SUMS.new"
+  listed=$(awk '{print $2}' "$work/SHA256SUMS.new")
+  [ -z "$(sort <<<"$listed" | uniq -d)" ] && [ "$(grep -c '^talia-mac-app-arm64\.' <<<"$listed")" = 2 ] ||
+    fail "SHA256SUMS of v$version does not list the Mac's two files once"
+  for its in $listed; do
+    [[ " talia-mac-app-arm64.dmg talia-mac-app-arm64.zip $ours " = *" $its "* ]] || fail "SHA256SUMS of v$version lists something else: $its"
+  done
+  [ -z "$new" ] || gh api -X DELETE "repos/$repo/releases/assets/$new"
+  # The sums first: whoever takes a file looks for its line then. The new list goes up whole under another
+  # name, so that a failed upload leaves the old one where the Mac app looks for it.
+  gh release upload "v$version" -R "$repo" --clobber "$work/SHA256SUMS.new"
+  new=$(asset "$id" SHA256SUMS.new)
+  [ -n "$new" ] || fail "the new sums did not arrive"
+  gh api -X DELETE "repos/$repo/releases/assets/$old"
+  for _ in 1 2 3 4 5; do
+    gh api -X PATCH "repos/$repo/releases/assets/$new" -f name=SHA256SUMS --silent && break
+    sleep 5
+  done
+  [ "$(asset "$id" SHA256SUMS)" = "$new" ] || fail "v$version has SHA256SUMS.new and no SHA256SUMS: no app can update to it. Run this job again"
+  # --clobber: GitHub keeps the name of an upload that broke off.
+  for file in "${files[@]}"; do gh release upload "v$version" -R "$repo" --clobber "$file"; done
+  gh release view "v$version" -R "$repo" --json url,assets --jq '[.url, (.assets | map(.name) | join(" "))] | @tsv'
+  ;;
+servers)
+  run=$2 to=$3
+  [[ $run =~ ^[1-9][0-9]*$ ]] || fail "not the number of a run: $run"
+  mkdir -p "$to"
+  given=() lacks=() version=
+  for its in $servers; do
+    # GitHub's own sum of what the run made. An archive that this run did not leave is not there: its build failed.
+    read -r id digest < <(gh api "repos/$repo/actions/runs/$run/artifacts?name=${its%.tar.gz}&per_page=100" --jq '.artifacts[] | select(.expired | not) | [.id, .digest] | @tsv') || true
+    if [ -z "${id:-}" ]; then lacks+=("$its"); continue; fi
+    gh api "repos/$repo/actions/artifacts/$id/zip" > "$to/one.zip"
+    echo "${digest#sha256:}  $to/one.zip" | sha256sum -c - || fail "what was fetched is not the $its that the run made"
+    unzip -q -o "$to/one.zip" "$its" -d "$to"
+    rm "$to/one.zip"
+    says=$(tar -xzOf "$to/$its" "${its%.tar.gz}/VERSION" | sed -n 's/^release //p')
+    [ -z "$version" ] || [ "$says" = "$version" ] || fail "the servers of run $run are of two versions: $version and $says"
+    version=$says
+    given+=("$to/$its" "$(sha256sum "$to/$its" | cut -d' ' -f1)")
+    id=
+  done
+  [ ${#given[@]} -gt 0 ] || fail "run $run made no server: machines with one stay at the version before, until the next version"
+  "$0" add "$version" "${given[@]}"
+  [ ${#lacks[@]} = 0 ] || fail "run $run did not make ${lacks[*]}: machines that need it stay at the version before"
+  ;;
+*) sed -n 's/^# \{0,1\}//p' "$0" | sed -n 2,8p; exit 2 ;;
+esac

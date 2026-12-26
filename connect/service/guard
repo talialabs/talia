@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Are the two GitHub environments of connect.yml protected? connect.yml asks this before it starts a job that
+# names one: a run that names an environment which does not exist makes one, without any protection.
+#
+#   connect           has the secrets. Open to `main` alone. Nobody is asked: only `deploy --small` runs without a yes.
+#   connect-approve   has nothing. A person has to allow each run there, before anything larger.
+#
+#   GITHUB_REPOSITORY=owner/name connect/service/guard
+#
+# It only reads, through `gh`. On a public repository anybody may read these rules. It is no help
+# against a token of whoever may administer the repository: with it one can allow a run, or change the rules.
+set -euo pipefail
+
+stop() {
+  echo "guard: $1. See connect/service/README.md, step 5." >&2
+  exit 1
+}
+is() { jq --exit-status "$1" >/dev/null 2>&1; }
+
+for name in connect connect-approve; do
+  environment="repos/$GITHUB_REPOSITORY/environments/$name"
+  rules=$(gh api "$environment") || stop "the environment $name is not there, or cannot be read"
+  [ "$name" = connect ] ||
+    is '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length > 0' <<<"$rules" ||
+    stop "nobody has to allow a run in the environment $name (\"Required reviewers\")"
+  is '.can_admins_bypass == false' <<<"$rules" ||
+    stop "administrators may go past the rules of the environment $name"
+  is '.deployment_branch_policy.custom_branch_policies == true' <<<"$rules" ||
+    stop "the environment $name is not limited to selected branches"
+  branches=$(gh api "$environment/deployment-branch-policies") || stop "the branches of the environment $name cannot be read"
+  is '[.branch_policies[] | [.name, .type]] == [["main", "branch"]]' <<<"$branches" ||
+    stop "the environment $name is open to something else than the branch main"
+done
+echo "guard: both environments are open to main alone, and a person has to allow each run in connect-approve" >&2

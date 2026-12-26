@@ -11,7 +11,7 @@ use talia_native_client::thread::{Item, Kind, ThreadView};
 
 use crate::forks::side_faults::{asked, hear, open_aside, waits};
 use crate::window::{actions, main_of};
-use crate::{scene, settle};
+use crate::{scene, settle, stands};
 
 const ASIDE: &str = "thread-aside";
 
@@ -59,6 +59,7 @@ fn two(side: bool, many: bool) -> Runtime<App> {
         main.show_at_once(view);
     });
     settle(&mut runtime);
+    stands(&mut runtime);
     runtime
 }
 
@@ -191,7 +192,7 @@ fn the_next_question_is_answered_after_tab() {
 #[test]
 fn skip_still_skips() {
     for (side, skip, says) in [
-        (false, "skip", "skipped t1"),
+        (false, "dismiss", "skipped t1"),
         (true, "side-skip", "skipped thread-aside"),
     ] {
         for by_key in [false, true] {

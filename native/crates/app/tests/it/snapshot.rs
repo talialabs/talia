@@ -250,6 +250,66 @@ fn a_new_thread_s_first_message_says_what_the_picture_is_of() {
     assert_eq!(title_sent(attachments), "Shopping", "{}", launch.payload);
 }
 
+/// With nothing here to begin a thread in, the picture is for one on the machine that has a
+/// project.
+#[test]
+fn a_snapshot_with_no_project_here_begins_its_thread_on_another_machine() {
+    let mut runtime = scene("spread");
+    let project = crate::spread::only_tower_has_a_project(&mut runtime);
+    runtime.state.snapshots = Some(Arc::new(Stood::default()));
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference(ENABLED, json!(true));
+    runtime.update(|app, _| app.take_snapshot());
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    assert_eq!(main.environment, "Tower");
+    let draft = main.new_draft().expect("a new thread");
+    assert_eq!(draft.row.project_id, project);
+}
+
+/// The window is not moved where this machine may only not have said yet what it has: while its
+/// list has not arrived, or with a thread open that the list does not have.
+#[test]
+fn a_snapshot_stays_here_while_this_machine_may_have_a_place_for_it() {
+    for way in ["no list", "a thread without a row"] {
+        let mut runtime = scene("spread");
+        crate::spread::only_tower_has_a_project(&mut runtime);
+        runtime.state.snapshots = Some(Arc::new(Stood::default()));
+        let main = runtime.state.main_mut().expect("main");
+        main.keep_preference(ENABLED, json!(true));
+        match way {
+            "no list" => Arc::make_mut(&mut main.view.shell).loaded = false,
+            _ => main.open_thread("not-listed"),
+        }
+        runtime.update(|app, _| app.take_snapshot());
+        settle(&mut runtime);
+        let main = runtime.state.main().expect("main");
+        assert_eq!(main.environment, "Desk", "{way}");
+    }
+}
+
+/// Without leave to record the screen it is refused where the window is, and nothing is begun.
+#[test]
+fn a_snapshot_without_leave_moves_no_window() {
+    let _turn = turn();
+    privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Denied);
+    let mut runtime = scene("spread");
+    crate::spread::only_tower_has_a_project(&mut runtime);
+    runtime.state.snapshots = Some(Arc::new(Stood {
+        asks_leave: true,
+        ..Stood::default()
+    }));
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference(ENABLED, json!(true));
+    runtime.update(|app, _| app.take_snapshot());
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    assert_eq!(main.environment, "Desk");
+    assert_eq!(main.thread_id(), None);
+    assert_eq!(toasted(&runtime).expect("a notice").0, "Snapshot failed");
+    privacy::clear_headless_status(Permission::ScreenRecording);
+}
+
 #[test]
 fn a_message_to_several_models_says_it_to_each() {
     let mut runtime = many::writing();
@@ -308,7 +368,8 @@ fn a_drawing_over_it_is_still_of_that_window() {
         let main = app.main_mut().expect("main");
         let old = Arc::clone(&main.pictures()[0].bytes);
         let drawn = Picture::new("drawn.png", old.to_vec()).expect("a picture");
-        main.replace_picture(&old, drawn);
+        let thread = main.thread_id().expect("open").to_owned();
+        assert!(main.replace_picture(&thread, &old, drawn));
     });
     let [picture] = main_of(&runtime).pictures() else {
         panic!("one picture");
@@ -410,16 +471,14 @@ fn a_capture_ends_in_the_server_that_asked_after_another_was_shown() {
     let main = runtime.state.main_mut().expect("main");
     main.keep_preference(ENABLED, json!(true));
     runtime.update(|app, _| app.take_snapshot());
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link_b);
     until(&mut runtime, "the second server", |runtime| {
         open(runtime) == Some("two")
     });
     release.send(()).expect("the capture waits");
-    runtime.click("environments");
-    runtime.click(&format!("environment:{id_a}"));
+    crate::machines::switch_to(&mut runtime, &id_a);
     until(&mut runtime, "the picture", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| main.pictures_for("one").len() == 1)
@@ -534,7 +593,7 @@ fn a_system_that_cannot_has_no_row_for_it() {
 
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
-        main.open_settings(Page::Keybindings);
+        main.open_settings(Page::Home);
     });
     settle(&mut runtime);
     assert!(runtime.find("nav-keybindings").is_some());
@@ -1028,6 +1087,12 @@ fn a_mac_s_set_up_tries_a_capture_before_it_goes_on() {
         runtime.find("snap-shot-continue").is_none(),
         "one at a time"
     );
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(
+        runtime.find("snap-shot-setup").is_some(),
+        "not while a step is at work"
+    );
     assert_eq!(tried(&mut runtime), None, "this app is not passed over");
     let said = named_under(&runtime, "snap-shot-test-failed");
     assert!(said.contains("No window is available"), "{said}");
@@ -1122,7 +1187,7 @@ fn a_chord_of_the_menus_is_named_for_what_it_does() {
         ("ctrl+super+f", "Toggle Full Screen"),
         ("super+h", "Hide"),
         ("super+m", "Minimize"),
-        ("super+bracketleft", "Go back"),
+        ("super+k", "Command Palette: Toggle"),
     ] {
         assert_eq!(said(true, keys), taken(name), "{keys}");
     }
@@ -1131,7 +1196,17 @@ fn a_chord_of_the_menus_is_named_for_what_it_does() {
         assert_eq!(said(false, keys), None, "{keys}");
     }
     // What talia's own rules hold stays held there.
-    assert_eq!(said(false, "super+bracketleft"), taken("Go back"));
+    assert_eq!(said(false, "super+k"), taken("Command Palette: Toggle"));
+    // talia has no Back, but a system-wide shortcut would take it from every browser.
+    for (keys, name) in [
+        ("super+bracketleft", "Back"),
+        ("super+bracketright", "Forward"),
+    ] {
+        let common = format!("This shortcut is {name} in most apps.");
+        for mac in [true, false] {
+            assert_eq!(said(mac, keys), Some(common.clone()), "{keys}");
+        }
+    }
 }
 
 #[test]

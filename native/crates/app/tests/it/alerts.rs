@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use rune::{Env, Runtime};
+use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::alerts::{Order, Told, clicked};
 use talia_native::app::{App, Main};
@@ -28,6 +28,7 @@ fn device(mode: Mode) -> (tempfile::TempDir, Runtime<App>) {
         mode,
         only_when_needed: false,
         in_app: false,
+        join_requests: true,
     };
     store.change_alerts(store.alerts(), chosen).expect("kept");
     let host = host_with(store, || NOW);
@@ -214,6 +215,17 @@ fn the_settings_start_off_and_keep_what_is_chosen() {
     assert!(runtime.find("only-when-needed").is_none());
     appearance::click(&mut runtime, "notification-mode-trigger");
     settle(&mut runtime);
+    // Opened with the mouse, the list begins at what is chosen: Down goes on from there.
+    let marked = |runtime: &Runtime<App>| {
+        let all = runtime.elements();
+        let one = all.into_iter().find(|one| one.focused)?;
+        one.key.map(|key| key.to_string())
+    };
+    let options = Mode::ALL.map(|mode| format!("notification-mode-option-{}", mode.word()));
+    assert_eq!(marked(&runtime).as_ref(), Some(&options[0]));
+    runtime.key(KeyEvent::from(Key::Down));
+    settle(&mut runtime);
+    assert_eq!(marked(&runtime).as_ref(), Some(&options[1]));
     runtime.click("notification-mode-option-notifications");
     settle(&mut runtime);
     assert_eq!(store.alerts().mode, Mode::Notifications);
@@ -254,6 +266,7 @@ fn a_real_servers_turns_and_approvals_are_posted() {
         mode: Mode::Notifications,
         only_when_needed: false,
         in_app: false,
+        join_requests: true,
     };
     store.change_alerts(store.alerts(), chosen).expect("kept");
     let host = host_with(store.clone(), now);
@@ -352,6 +365,7 @@ fn a_server_that_is_not_shown_is_told_of_and_counted_too() {
         mode: Mode::Notifications,
         only_when_needed: false,
         in_app: false,
+        join_requests: true,
     };
     store.change_alerts(store.alerts(), chosen).expect("kept");
     let host = host_with(store.clone(), now);
@@ -367,8 +381,7 @@ fn a_server_that_is_not_shown_is_told_of_and_counted_too() {
     enter(&mut runtime, &link_a);
     until(&mut runtime, "the first server", shows("First thread"));
     let id_a = store.load().expect("a session").environment_id;
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link_b);
     until(&mut runtime, "the second server", shows("Second thread"));
@@ -381,8 +394,7 @@ fn a_server_that_is_not_shown_is_told_of_and_counted_too() {
         let row = main_of(runtime).view.shell.thread("one");
         row.is_some_and(|row| row.facts.run().1 == Some("running"))
     });
-    runtime.click("environments");
-    runtime.click(&format!("environment:{id_a}"));
+    crate::machines::switch_to(&mut runtime, &id_a);
     until(
         &mut runtime,
         "the first server again",
@@ -418,11 +430,8 @@ fn a_server_that_is_not_shown_is_told_of_and_counted_too() {
     assert_eq!(orders(&mut runtime), []);
 
     // A server that is removed takes its notification with it.
-    runtime.click("environments");
-    runtime.click(&format!("environment:{id_a}"));
-    runtime.click("environments");
-    runtime.click(&format!("remove-environment:{id_b}"));
-    runtime.click("remove-confirm");
+    crate::machines::switch_to(&mut runtime, &id_a);
+    crate::machines::forget(&mut runtime, &id_b);
     settle(&mut runtime);
     assert_eq!(
         orders(&mut runtime),
@@ -473,6 +482,7 @@ fn a_window_left_on_the_pairing_screen_is_told_of_the_others() {
         mode: Mode::Notifications,
         only_when_needed: false,
         in_app: false,
+        join_requests: true,
     };
     store.change_alerts(store.alerts(), chosen).expect("kept");
     let host = host_with(store.clone(), now);
@@ -491,8 +501,7 @@ fn a_window_left_on_the_pairing_screen_is_told_of_the_others() {
         let row = main_of(runtime).view.shell.thread("one");
         row.is_some_and(|row| row.facts.run().1 == Some("running"))
     });
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.window_focus(false);
     settle(&mut runtime);
     for number in 1..=3 {
@@ -527,6 +536,7 @@ fn what_ended_while_the_app_was_closed_is_not_posted() {
             mode: Mode::Notifications,
             only_when_needed: false,
             in_app: false,
+            join_requests: true,
         };
         store.change_alerts(store.alerts(), chosen).expect("kept");
         let host = host_with(store, now);

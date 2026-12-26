@@ -17,7 +17,6 @@ use crate::{composer, pane_view, sidebar, tidy_view};
 pub const KEY: &str = "thread-menu";
 
 pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
-    crate::thread_menu_view::menu(app, shown, dark, layer);
     // The menu of a row is on the screen of the row's server.
     let Some((server, main)) = app.screen_with(shown, |screen| screen.row_menu().is_some()) else {
         return;
@@ -57,9 +56,7 @@ pub fn view(app: &App, shown: &Main, dark: bool, layer: &mut Vec<El>) {
         menu = menu.item(side_item(&server, &row.id)).separator();
     }
     // Into the message being written, which is on this server's screen.
-    let adds = std::ptr::eq(main, shown)
-        && main.thread_id().is_some_and(|open| open != row.id)
-        && main.takes_quote();
+    let adds = std::ptr::eq(main, shown) && main.thread_id().is_some_and(|open| open != row.id);
     let entries = if open.only_times {
         if glance::woke(row) {
             let (id, of) = (row.id.clone(), Arc::clone(&server));
@@ -203,6 +200,7 @@ fn add_item(server: &Arc<str>, thread: &str) -> MenuItem {
     MenuItem::new("Add to message")
         .key(format!("{KEY}-add-to-message"))
         .on_select_tx(move |app: &mut App, tx: &mut Tx| {
+            app.leave_settings_for();
             if let Some(main) = app.server_mut(&server) {
                 main.close_row_menu();
                 main.add_to_chat(&id);

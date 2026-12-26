@@ -1,6 +1,7 @@
 //! "Fold each turn's work": a finished turn is one line, which opens.
 
 use talia_native::app::App;
+use talia_native::app::pill::About;
 
 use crate::window::main_of;
 use crate::{scene_with, settle};
@@ -137,15 +138,8 @@ fn a_steered_turn_has_one_line_and_with_the_setting_off_one_for_each_message() {
     let home = tempfile::tempdir().expect("a folder");
     let tall = (SIZE.0, 2_000.0);
     let mut runtime = scene_with(home.path().to_path_buf(), "one-fold", tall, || scenes::NOW);
-    let one = [
-        "ask",
-        "turn-fold:r1",
-        "drawn",
-        "blue",
-        "coloured",
-        "legend",
-        "done",
-    ];
+    // A short word before one that was sent in folds with the work; an answer stays.
+    let one = ["ask", "blue", "turn-fold:r1", "coloured", "legend", "done"];
     assert_eq!(rows(&runtime), one);
     assert_eq!(
         (says(&runtime, "Worked for"), says(&runtime, "Continued")),
@@ -195,13 +189,13 @@ fn only_finished_turns_change_with_the_setting() {
     ] {
         assert_eq!(says(&runtime, words), times, "{words}");
     }
-    // The error keeps its row. That the user stopped a turn is only on its line.
+    // The error keeps its row. That the user stopped a turn is only on its closed line.
     let has = |runtime: &Runtime<App>, key: &str| rows(runtime).iter().any(|row| row == key);
     assert!(has(&runtime, "broke") && !has(&runtime, "send"));
     assert!(!has(&runtime, "stop"));
     runtime.click("turn-fold:r2/fold");
     settle(&mut runtime);
-    assert!(!has(&runtime, "stop") && has(&runtime, "draw"));
+    assert!(has(&runtime, "stop") && has(&runtime, "draw"));
     keep(&mut runtime, "oneFoldPerTurn", false);
     assert_eq!(running(&runtime), on);
     assert_eq!(says(&runtime, "Stopped at"), 0);
@@ -256,12 +250,20 @@ fn a_running_turns_line_says_what_waits_and_goes_there_without_answering_it() {
     let mut runtime = scene_with(home.path().to_path_buf(), "fold-approval", low, || {
         scenes::NOW
     });
-    // The card is at the end. Wheeled up to the line, the window is too low to show it too.
-    runtime.wheel(600.0, 180.0, 200.0);
-    settle(&mut runtime);
+    // Its line is at the end. Wheeled up to that of the turn, the window is too low to show both.
     let at = rows(&runtime).iter().position(|row| row == "publish");
-    let at = at.expect("the card's row");
+    let at = at.expect("the approval's row");
     let seen = |runtime: &Runtime<App>| main_of(runtime).navigate.seen.clone();
+    // Closed, the pill leaves the conversation its place.
+    runtime.update(|app, _| app.main_mut().expect("main").turn_pill(About::Approval));
+    settle(&mut runtime);
+    for _ in 0..20 {
+        if !seen(&runtime).contains(&at) {
+            break;
+        }
+        runtime.wheel(600.0, 180.0, 40.0);
+        settle(&mut runtime);
+    }
     let before = seen(&runtime);
     assert!(!before.contains(&at), "{at} in {before:?}");
     let (path, name) = chip(&runtime);
@@ -286,16 +288,16 @@ fn the_chip_of_a_question_opens_it_and_gives_the_field_the_keyboard() {
         scenes::NOW
     });
     runtime.update(|app, tx| {
-        app.main_mut().expect("main").collapse();
+        app.main_mut().expect("main").turn_pill(About::Asked);
         tx.blur();
     });
     settle(&mut runtime);
-    assert!(main_of(&runtime).ask().is_some_and(|ask| ask.collapsed));
+    assert!(!main_of(&runtime).pill_is_open(About::Asked));
     let (path, name) = chip(&runtime);
-    assert!(name.ends_with(". Answer in the message field"), "{name}");
+    assert!(name.ends_with(". Answer over the message field"), "{name}");
     runtime.click(&path);
     settle(&mut runtime);
-    assert!(main_of(&runtime).ask().is_some_and(|ask| !ask.collapsed));
+    assert!(main_of(&runtime).pill_is_open(About::Asked));
     let elements = runtime.elements();
     let focused = elements
         .iter()
@@ -312,4 +314,41 @@ fn the_line_says_that_the_setup_failed() {
     });
     assert_eq!(says(&runtime, "Setup failed"), 1);
     chip(&runtime);
+}
+
+#[test]
+fn a_long_unfolded_group_scrolls_by_itself_and_a_step_tells_its_time_on_the_pointers_arrival() {
+    let home = tempfile::tempdir().expect("a folder");
+    let mut runtime = scene_with(home.path().to_path_buf(), "long-group", SIZE, || {
+        scenes::NOW
+    });
+    let elements = runtime.elements();
+    let room = { elements.iter() }
+        .find(|one| one.role == "region" && one.label.as_deref() == Some("Tool calls"))
+        .expect("the room of the steps");
+    let high = room.rect[3];
+    assert!((200.0..=288.0).contains(&high), "{high} points high");
+    // The time of each step stands ready, and shows only under the pointer.
+    let time = talia_native_client::time::clock(scenes::NOW - 80_000, scenes::NOW);
+    let shows = |runtime: &Runtime<App>| -> Vec<(String, bool)> {
+        (runtime.elements().iter())
+            .filter(|one| one.path.contains("/step-") && one.text.as_deref() == Some(&*time))
+            .map(|one| (one.path.clone(), one.opacity > 0.5))
+            .collect()
+    };
+    let rest = shows(&runtime);
+    assert!(
+        !rest.is_empty() && rest.iter().all(|(_, seen)| !seen),
+        "{rest:?}"
+    );
+    let (top, bottom) = (room.rect[1], room.rect[1] + high);
+    let step = { elements.iter() }
+        .filter(|one| one.path.contains("/step-") && one.path.ends_with("/work"))
+        .find(|one| one.rect[1] >= top && one.rect[1] + one.rect[3] <= bottom)
+        .expect("a step in sight");
+    let [x, y, w, h] = step.rect;
+    runtime.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut runtime);
+    let seen = shows(&runtime);
+    assert_eq!(seen.iter().filter(|(_, seen)| *seen).count(), 1, "{seen:?}");
 }

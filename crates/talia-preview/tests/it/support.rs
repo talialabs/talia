@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -18,11 +18,11 @@ use futures_util::stream::BoxStream;
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use talia_app::{
-    App, ClientSession, Feature, Registry, RpcError, RpcRequest, ServerOptions, Want, assemble,
+    App, ClientSession, Feature, Registry, RpcError, RpcRequest, ServerOptions, assemble,
 };
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_contracts::ServerSettings;
-use talia_kernel::{EffectTable, Env, PageRenderer, SettingsReader};
+use talia_kernel::{EffectTable, Env, SettingsReader};
 use talia_preview::PreviewFeature;
 use talia_preview::chrome::install::{Archives, Download};
 use talia_prims::{Clock, SeededRandom, SystemClock, Uuids};
@@ -242,25 +242,9 @@ pub fn environment(home: &std::path::Path) -> Vec<(OsString, OsString)> {
     ]
 }
 
-/// Takes what the feature offers to the rest of the server.
-#[derive(Default)]
-struct Takes(OnceLock<Want<dyn PageRenderer>>);
-
-impl Feature for Takes {
-    fn name(&self) -> &'static str {
-        "takes"
-    }
-
-    fn register(&self, app: &mut Registry) {
-        let _ = self.0.set(app.wants::<dyn PageRenderer>());
-    }
-}
-
 /// A running server of the preview alone.
 pub struct Server {
     pub app: App,
-    /// What draws an agent's page.
-    pub renderer: Arc<dyn PageRenderer>,
     pub address: std::net::SocketAddr,
     pub home: tempfile::TempDir,
     /// One per socket the server took, to end it as a revoked session is.
@@ -319,11 +303,8 @@ impl Server {
             environment: environment(home.path()),
             archives: Arc::new(Offline),
         };
-        let takes = Takes::default();
-        let mut app = assemble(&[&around, &preview, &takes])
-            .map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
-        let renderer = takes.0.get().and_then(Want::get);
-        let renderer = Arc::clone(renderer.ok_or_else(|| anyhow::anyhow!("no renderer"))?);
+        let mut app =
+            assemble(&[&around, &preview]).map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
         for (_, _, hook) in &app.start {
             hook(CancellationToken::new())
                 .await
@@ -338,7 +319,6 @@ impl Server {
         });
         Ok(Self {
             app,
-            renderer,
             address,
             home,
             open,
@@ -660,4 +640,39 @@ pub fn processes_under(directory: &std::path::Path) -> Vec<u32> {
                 .is_ok_and(|line| String::from_utf8_lossy(&line).contains(&wanted))
         })
         .collect()
+}
+
+/// What the page of a tab in the app answers the server: one that shows
+/// `http://localhost:5173/`, called "In the app", and is 1000 by 600.
+pub fn app_page(message: &str) -> anyhow::Result<(String, String)> {
+    let asked: Value = serde_json::from_str(message)?;
+    let method = asked["method"].as_str().unwrap_or_default().to_owned();
+    let result = match method.as_str() {
+        "Target.getTargets" => {
+            json!({ "targetInfos": [{ "type": "page", "targetId": "page" }] })
+        }
+        "Target.attachToTarget" => json!({ "sessionId": "session" }),
+        "Page.getFrameTree" => json!({
+            "frameTree": { "frame": { "id": "main", "url": "http://localhost:5173/" } }
+        }),
+        "Page.getNavigationHistory" => json!({ "currentIndex": 0, "entries": [{ "id": 1 }] }),
+        "Page.createIsolatedWorld" => json!({ "executionContextId": 9 }),
+        "Runtime.evaluate" => {
+            let expression = asked["params"]["expression"].as_str().unwrap_or_default();
+            let value = match expression {
+                "document.readyState" => json!("complete"),
+                "document.title" => json!("In the app"),
+                "navigator.pdfViewerEnabled" => json!(true),
+                size if size.contains("innerWidth") => json!({ "width": 1000, "height": 600 }),
+                _ => Value::Null,
+            };
+            json!({ "result": { "value": value } })
+        }
+        _ => json!({}),
+    };
+    let mut answer = json!({ "id": asked["id"], "result": result });
+    if let Some(session) = asked.get("sessionId") {
+        answer["sessionId"] = session.clone();
+    }
+    Ok((method, answer.to_string()))
 }

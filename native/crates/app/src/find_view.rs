@@ -136,20 +136,20 @@ pub(crate) fn choice(look: &Look, key: String, label: &str, sign: El, on: Option
 }
 
 /// A server and a project of it.
-type ProjectOf = (Arc<str>, String);
+pub(crate) type ProjectOf = (Arc<str>, String);
 
 /// A line of the list of projects: a project, or with several servers those of one repository.
-struct Line {
-    name: String,
+pub(crate) struct Line {
+    pub name: String,
     /// The one its key and its settings are.
-    stands: ProjectOf,
-    members: Vec<ProjectOf>,
+    pub stands: ProjectOf,
+    pub members: Vec<ProjectOf>,
     /// Of those on other machines, once the list has the projects of more than one server: the
     /// first one's sign, and what is said of them all.
-    away: Option<(Machine, String)>,
+    pub away: Option<(Machine, String)>,
 }
 
-fn project_lines(app: &App, main: &Main) -> Vec<Line> {
+pub(crate) fn project_lines(app: &App, main: &Main) -> Vec<Line> {
     if !app.several_servers() {
         let server: Arc<str> = Arc::from(app.shown_server());
         let projects = main.projects_in_order(&main.view.shell.projects);
@@ -186,7 +186,7 @@ fn project_lines(app: &App, main: &Main) -> Vec<Line> {
                     continue;
                 }
                 away += 1;
-                let kind = screen.server_config().machine();
+                let kind = screen.drawn_config().machine();
                 others.push((&screen.environment, kind));
             }
             others.sort_by_key(|&(name, _)| name);
@@ -238,7 +238,7 @@ fn pick(app: &mut App, tx: &mut Tx, members: &[ProjectOf], on: bool, more: bool)
 }
 
 /// The key of a line. Those of the shown server have the plain ones.
-fn line_key(app: &App, line: &Line) -> String {
+pub(crate) fn line_key(app: &App, line: &Line) -> String {
     let (server, id) = &line.stands;
     if **server == *app.shown_server() {
         id.clone()
@@ -320,6 +320,8 @@ impl Offer {
         match self {
             Self::Add => {
                 close(app);
+                // The project's thread comes in their place.
+                app.leave_settings_for();
                 app.add_project();
             }
             Self::All => {
@@ -564,13 +566,16 @@ pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
         .children((!none && filtered && scoped.is_empty()).then(|| tidy_view::show_all(look)))
 }
 
-/// The row of the thread that a search result led to.
-pub fn mark(look: &Look, row: El) -> El {
+/// The row of the thread that a search result or a quote led to, with so much light on it, of 255.
+/// Its box stays when the light has gone, so that nothing in the row is made anew.
+pub fn mark(look: &Look, row: El, light: u8) -> El {
+    let strongest = look.hover;
+    let fill = strongest.alpha(strongest.a * f32::from(light) / 255.0);
     // The outer box takes the row's own key from the list that holds it.
     let tinted = col()
         .key("found-message")
         .radius(10.0)
-        .fill(look.hover)
+        .fill(fill)
         .child(row);
     col().child(tinted)
 }

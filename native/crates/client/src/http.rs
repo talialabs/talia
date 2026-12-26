@@ -5,13 +5,14 @@ use std::time::Duration;
 
 use http_body_util::{BodyExt as _, Full, Limited};
 use hyper::body::Bytes;
-use hyper::{Method, Request, StatusCode, header};
+use hyper::{Method, Request, Response, StatusCode, header};
 use hyper_util::rt::TokioIo;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use url::Url;
 use url::form_urlencoded::Serializer;
 
+use crate::access::{Ask, Reply};
 use crate::keys::Keys;
 use crate::pairing::Pairing;
 use crate::store::Session;
@@ -23,8 +24,6 @@ const PATIENCE: Duration = Duration::from_secs(15);
 /// As upstream's `THREAD_HISTORY_TIMEOUT_MS` (`threadHistoryHttp.ts`): an older page can be large
 /// and the link slow.
 const HISTORY_PATIENCE: Duration = Duration::from_secs(60);
-/// The server draws a shown page's picture when it is asked for, and waits for a browser to do so.
-const PICTURE_PATIENCE: Duration = Duration::from_secs(60);
 /// A page of a thread can hold large command outputs.
 const LARGEST_ANSWER: usize = 64 * 1024 * 1024;
 /// The version of the orchestration protocol, which every client names.
@@ -39,7 +38,10 @@ pub enum HttpError {
     NotSent(String),
     #[error("The server did not answer in time.")]
     Silent,
-    #[error("Another server answers at {0}.")]
+    /// The name that whoever answers there gives itself.
+    #[error(
+        "That address reaches {0}, a different machine. Add it as its own environment instead."
+    )]
     OtherMachine(String),
     /// The pairing code is not good: wrong, used or too old. In the web app's words.
     #[error("The environment credential is invalid.")]
@@ -97,7 +99,7 @@ pub(crate) async fn public(
     trust: &Trust,
     agent: &str,
     largest: usize,
-) -> Result<(StatusCode, Bytes), HttpError> {
+) -> Result<Response<Bytes>, HttpError> {
     let at = url.as_str();
     let request = Request::builder()
         .uri(&url[url::Position::BeforePath..url::Position::AfterQuery])
@@ -106,11 +108,11 @@ pub(crate) async fn public(
         .header(header::ACCEPT, "application/json")
         .body(Full::new(Bytes::new()))
         .map_err(|error| HttpError::Unreachable(at.to_owned(), error.to_string()))?;
-    send_one(PATIENCE, at, url, trust, request, largest).await
+    send_whole(PATIENCE, at, url, trust, request, largest).await
 }
 
-/// One request on a connection of its own, and its whole answer.
-async fn send_one(
+/// The status and the body of [`send_whole`].
+pub(crate) async fn send_one(
     patience: Duration,
     origin: &str,
     url: &Url,
@@ -118,6 +120,19 @@ async fn send_one(
     request: Request<Full<Bytes>>,
     largest: usize,
 ) -> Result<(StatusCode, Bytes), HttpError> {
+    let answer = send_whole(patience, origin, url, trust, request, largest).await?;
+    Ok((answer.status(), answer.into_body()))
+}
+
+/// One request on a connection of its own, and its whole answer.
+async fn send_whole(
+    patience: Duration,
+    origin: &str,
+    url: &Url,
+    trust: &Trust,
+    request: Request<Full<Bytes>>,
+    largest: usize,
+) -> Result<Response<Bytes>, HttpError> {
     let failed = |error: &dyn std::fmt::Display| {
         HttpError::Unreachable(origin.to_owned(), error.to_string())
     };
@@ -134,13 +149,13 @@ async fn send_one(
             .send_request(request)
             .await
             .map_err(|error| failed(&error))?;
-        let status = answer.status();
-        let body = Limited::new(answer.into_body(), largest)
+        let (head, body) = answer.into_parts();
+        let body = Limited::new(body, largest)
             .collect()
             .await
             .map_err(|error| HttpError::Unreadable(error.to_string()))?
             .to_bytes();
-        Ok((status, body))
+        Ok(Response::from_parts(head, body))
     };
     tokio::time::timeout(patience, answer)
         .await
@@ -341,23 +356,14 @@ pub(crate) async fn file(keys: &Keys, path: &str) -> Result<Vec<u8>, HttpError> 
 /// As [`file`].
 pub(crate) async fn own_file(keys: &Keys, path: &str) -> Result<Vec<u8>, HttpError> {
     let request = Request::builder().uri(path);
-    let drawn = path.starts_with("/api/talia/page-picture?");
     // A whole thread, which the web app waits a minute for.
     let transcript = path.ends_with("/transcript");
-    let patience = if drawn {
-        PICTURE_PATIENCE
-    } else if transcript {
+    let patience = if transcript {
         HISTORY_PATIENCE
     } else {
         PATIENCE
     };
     let (status, body) = keys.transfer(patience, request, Bytes::new(), true).await?;
-    // Why a page is not drawn is said to the person, so it is kept.
-    if drawn && status == StatusCode::SERVICE_UNAVAILABLE && (1..=MOST_WORDS).contains(&body.len())
-    {
-        let words = String::from_utf8_lossy(&body).into_owned();
-        return Err(HttpError::Refused(status, words));
-    }
     let too_large = |body: &Bytes| {
         let said = serde_json::from_slice::<serde_json::Value>(body);
         said.is_ok_and(|said| said["reason"] == crate::thread_file::TOO_LARGE)
@@ -368,9 +374,6 @@ pub(crate) async fn own_file(keys: &Keys, path: &str) -> Result<Vec<u8>, HttpErr
     }
     Ok(read_status(status, body)?.to_vec())
 }
-
-/// The longest refusal that is read as words for the person.
-const MOST_WORDS: usize = 500;
 
 /// A request of the server's API with this session: a `GET`, or a `POST` of a JSON body.
 pub(crate) async fn own_json(
@@ -445,7 +448,7 @@ async fn exchange(
     let environment = environment_trusting(&pairing.origin, trust).await?;
     // The code is not given to a server that is not the one it is for.
     if expected.is_some_and(|expected| expected != environment.environment_id) {
-        return Err(HttpError::OtherMachine(pairing.origin.clone()));
+        return Err(HttpError::OtherMachine(crate::one_line(&environment.label)));
     }
     let body = Serializer::new(String::new())
         .append_pair(
@@ -483,6 +486,21 @@ async fn exchange(
     })
 }
 
+/// Which session this is on the server, by its id, and what it may do.
+///
+/// # Errors
+/// When the server is not there, or does not accept the session any more.
+pub async fn own_session(session: &Session) -> Result<(String, Vec<String>), HttpError> {
+    let keys = Keys::of(session.clone());
+    let answer = own_json(&keys, Ask::Own.path(), None).await?;
+    let answer: serde_json::Value = read(&answer)?;
+    match Ask::Own.read(&answer) {
+        Some(Reply::Own { session_id, scopes }) => Ok((session_id, scopes)),
+        // It tells whoever has no session that there is none, with a yes.
+        _ => Err(HttpError::SignInRefused),
+    }
+}
+
 /// [`pair`] for a caller without a runtime. Waits for the server: not for the thread that draws.
 ///
 /// # Errors
@@ -518,8 +536,8 @@ pub(crate) async fn history(
     cursor: &str,
 ) -> Result<HistoryPage, HttpError> {
     let origin = keys.origin();
-    let mut url = Url::parse(origin)
-        .map_err(|error| HttpError::Unreachable(origin.to_owned(), error.to_string()))?;
+    let mut url = Url::parse(&origin)
+        .map_err(|error| HttpError::Unreachable(origin.clone(), error.to_string()))?;
     if let Ok(mut path) = url.path_segments_mut() {
         path.clear()
             .extend(["api", "orchestration", "threads", thread, "history"]);

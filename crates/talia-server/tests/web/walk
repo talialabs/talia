@@ -51,6 +51,6 @@ for argument in "$@"; do
   case "$argument" in --binary | --binary=* | --package | --package=* | --upstream) build= ;; esac
 done
 if [ -n "$build" ]; then
-  (cd "$root" && scripts/heavy cargo build --quiet -p talia-server 2> >(grep -A8 '^error' >&2))
+  (cd "$root" && scripts/heavy cargo build --quiet -p talia-server 2> >(grep -A8 -E '^(error|\[heavy\])' >&2))
 fi
 exec "$root/scripts/heavy" node "$here/walk.mjs" "$@"

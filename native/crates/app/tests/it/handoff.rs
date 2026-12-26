@@ -12,7 +12,7 @@ use talia_native::usage_scenes::sessions_asked;
 use talia_native::{SIZE, host_with};
 use talia_native_client::attached::File;
 use talia_native_client::client::Event;
-use talia_native_client::handoff::Handoff;
+use talia_native_client::handoff::{Handoff, Known};
 use talia_native_client::thread::Kind;
 use talia_native_client::{Action, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server, call};
@@ -40,6 +40,7 @@ fn says(runtime: &Runtime<App>, words: &str) -> bool {
 
 fn press(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
+    crate::stands(runtime);
     runtime.click(key);
     settle(runtime);
 }
@@ -827,7 +828,7 @@ fn a_thread_moves_to_a_linked_server_and_goes_on_there_with_its_changes() {
     until(&mut runtime, "the other machine's answer", |runtime| {
         let main = runtime.state.main();
         let dialog = main.and_then(|main| main.handoff.dialog.as_ref());
-        dialog.is_some_and(|dialog| dialog.ready().is_some())
+        dialog.is_some_and(|dialog| dialog.ready(&Known::default()).is_some())
     });
     assert!(says(&runtime, "1 file with uncommitted changes"));
     let dialog = runtime
@@ -859,7 +860,7 @@ fn a_thread_moves_to_a_linked_server_and_goes_on_there_with_its_changes() {
     });
     let moved = runtime.state.main().and_then(|main| main.thread_id());
     let moved = moved.expect("its id there").to_owned();
-    // Coming back by the list of machines shows the copy that was left, and stays on it.
+    // Switching back to the machine shows the copy that was left, and stays on it.
     runtime.update(|app, tx| app.switch_machine(&desk, tx));
     until(&mut runtime, "the copy left here", |runtime| {
         on_the_open_thread(runtime).is_some()

@@ -289,6 +289,7 @@ fn the_devices_choice_is_kept_and_off_until_made() {
         mode: Mode::WithSound,
         only_when_needed: true,
         in_app: true,
+        join_requests: true,
     };
     let before = store.alerts();
     store.change_alerts(before, chosen).expect("kept");
@@ -348,4 +349,19 @@ fn what_is_told_is_what_the_web_app_tells() {
         cases.len(),
         wrong[..wrong.len().min(10)].join("\n")
     );
+}
+
+/// The thread of a report is in no list, and its box says how far it is.
+#[test]
+fn the_thread_of_a_report_is_told_by_its_box() {
+    let mut watch = Watch::default();
+    let row = |fields: &Value| {
+        row(
+            "report-box:1",
+            &with(fields.clone(), json!({"id": "report-box:1"})),
+        )
+    };
+    assert!(watch.list(&[row(&running())], at(LATER)).is_empty());
+    assert!(watch.list(&[row(&completed(END))], at(LATER)).is_empty());
+    assert!(spoken(&[row(&running())], at(LATER)).is_empty());
 }

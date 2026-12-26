@@ -5,9 +5,8 @@ use rune::Tx;
 use serde_json::json;
 use talia_native_client::forks::lineage;
 use talia_native_client::palette_rest::{self as copy, PromptContext, Shown, Target};
-use talia_native_client::places::projects;
 use talia_native_client::settings as server_settings;
-use talia_native_client::tabs::{Content, Direction, Ids, Layout, NewTabAt, Open, Target as Held};
+use talia_native_client::tabs::{Content, Direction, Ids, Layout};
 use talia_native_client::thread_pulls;
 use talia_native_client::threads::actions::thread_link;
 use talia_native_client::{Call, NOT_REACHED, Refusal};
@@ -42,20 +41,20 @@ pub(super) const LAYOUT: &[(&str, &str, &[&str])] = &[
     ("layout.pullRight", "Push pane out to its own column", &[]),
 ];
 
-fn change(command: &str, layout: &mut Layout, context: Option<Held>, ids: Ids) {
-    let new_pane = |layout: &mut Layout, open, ids: Ids| {
-        let launcher = Content::launcher(context.clone(), ids);
-        layout.open(launcher, open, NewTabAt::AfterCurrent, ids);
+fn change(command: &str, layout: &mut Layout, ids: Ids) {
+    let new_side = |layout: &mut Layout, side, ids: Ids| {
+        let launcher = Content::launcher(None, ids);
+        layout.open_side(launcher, side, ids);
     };
     match command {
-        "layout.splitRight" => new_pane(layout, Open::NewColumn, ids),
-        "layout.splitDown" => new_pane(layout, Open::SplitDown, ids),
+        "layout.splitRight" => new_side(layout, Direction::Right, ids),
+        "layout.splitDown" => new_side(layout, Direction::Down, ids),
         "layout.focusLeft" => layout.focus_direction(Direction::Left, ids),
         "layout.focusRight" => layout.focus_direction(Direction::Right, ids),
         "layout.focusUp" => layout.focus_direction(Direction::Up, ids),
         "layout.focusDown" => layout.focus_direction(Direction::Down, ids),
-        "layout.moveLeft" => layout.move_focused(Direction::Left, ids),
-        "layout.moveRight" => layout.move_focused(Direction::Right, ids),
+        "layout.moveLeft" => layout.shift(Direction::Left, ids),
+        "layout.moveRight" => layout.shift(Direction::Right, ids),
         "layout.moveUp" => layout.move_focused(Direction::Up, ids),
         "layout.moveDown" => layout.move_focused(Direction::Down, ids),
         "layout.focusFirstColumn" => layout.focus_edge(false, ids),
@@ -78,11 +77,11 @@ fn change(command: &str, layout: &mut Layout, context: Option<Held>, ids: Ids) {
 }
 
 /// The parts of the window the keys go round (`workspaceFocus.ts`).
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 enum Area {
     Sidebar,
-    /// A conversation, or what stands beside one.
-    Pane(PaneId),
+    /// A conversation, or what stands beside one, of whichever server: its place.
+    Pane(String),
     /// The messages over the window.
     Messages,
 }
@@ -205,6 +204,7 @@ impl Main {
         };
         let payload = json!({
             "instanceId": row.selection.instance_id, "cwd": row.cwd, "fresh": true,
+            "workspaceSnapshotsOnDemand": true,
         });
         self.notify(
             Notice::success("Agent session will restart")
@@ -221,7 +221,7 @@ impl Main {
     }
 
     /// The settings or the usage lie over the panes. Any other page is in one of them.
-    pub(super) fn panes_covered(&self) -> bool {
+    pub(crate) fn panes_covered(&self) -> bool {
         self.covers_panes() || self.settings_page().is_some()
     }
 
@@ -235,10 +235,13 @@ impl Main {
         };
         let mut after = before.clone();
         let mut count = 0;
-        change(command, &mut after, self.tab_context(), &mut |kind| {
+        let ids = &mut |kind: &str| {
             count += 1;
             format!("{kind}-dry-{count}")
-        });
+        };
+        change(command, &mut after, ids);
+        // Such as the side panel, which stays the last column.
+        self.companions().clone().settle(&before, &mut after, ids);
         after != before
     }
 
@@ -247,8 +250,7 @@ impl Main {
         if !self.can_lay_out(command) {
             return false;
         }
-        let context = self.tab_context();
-        self.rearrange(|layout, ids| change(command, layout, context, ids));
+        self.rearrange(|layout, ids| change(command, layout, ids));
         true
     }
 
@@ -258,12 +260,17 @@ impl Main {
             return false;
         }
         let sidebar = (!self.sidebar_hidden).then_some(Area::Sidebar);
-        let columns = self.pane_columns().into_iter();
+        let columns = self.columns(|pane| Some(pane.id.clone())).into_iter();
         let panes = columns.flat_map(|column| column.panes);
+        let mut panes: Vec<String> = panes.map(|(pane, _)| pane).collect();
+        if panes.is_empty() {
+            // Nothing was opened yet.
+            panes.push(String::new());
+        }
         // The messages are the last, while one is shown.
         let messages = self.any_notice_shown().then_some(Area::Messages);
         let areas: Vec<Area> = { sidebar.into_iter() }
-            .chain(panes.map(|(pane, _)| Area::Pane(pane)))
+            .chain(panes.into_iter().map(Area::Pane))
             .chain(messages)
             .collect();
         if areas.len() < 2 {
@@ -278,17 +285,18 @@ impl Main {
         } else if path.split('/').any(|step| step == "sidebar") {
             Area::Sidebar
         } else {
-            Area::Pane(self.keyboard_pane())
+            let front = self.layout().and_then(Layout::pane);
+            Area::Pane(front.map(|pane| pane.id.clone()).unwrap_or_default())
         };
         let at = areas.iter().position(|one| *one == now).unwrap_or(0);
         let step = if back { areas.len() - 1 } else { 1 };
-        match areas[(at + step) % areas.len()] {
+        match &areas[(at + step) % areas.len()] {
             Area::Sidebar => tx.focus_next_in("sidebar", true),
             Area::Messages => {
                 self.focus_notices(tx);
             }
             Area::Pane(pane) => {
-                self.focus_pane(pane);
+                self.focus_place(pane);
                 tabs_view::focus(self, tx);
             }
         }
@@ -343,25 +351,10 @@ impl Main {
             self.copied_reference(done, &text);
         }
     }
-
-    /// "Pin project" and "Unpin project".
-    pub(crate) fn pin_project(&mut self, project: &str, pinned: bool) {
-        let call = projects::organize(&self.new_id("command"), project, "pinned", pinned);
-        self.call(call, move |main, answer| {
-            if let Err(refusal) = answer {
-                let title = if pinned {
-                    "Failed to pin project"
-                } else {
-                    "Failed to unpin project"
-                };
-                main.notify(Notice::error(title).text(why(&refusal)));
-            }
-        });
-    }
 }
 
 /// A call that was sent and not answered may well have been done.
-fn why(refusal: &Refusal) -> String {
+pub(super) fn why(refusal: &Refusal) -> String {
     if refusal.tag == NOT_REACHED && !refusal.never_sent() {
         "No answer came; it may have been done".to_owned()
     } else {

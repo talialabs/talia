@@ -13,21 +13,22 @@ use talia_agent_scope::AgentScopes;
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_auth::SessionCheck;
 use talia_kernel::{
-    EffectError, EffectHandler, Env, OrchestrationRegistry as _, PageRenderer, PendingEffect,
-    SettingsReader,
+    EffectError, EffectHandler, Env, OrchestrationRegistry as _, PendingEffect, SettingsReader,
 };
 use talia_mcp::ToolError;
 use talia_prims::{Clock, UuidSource};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
+use crate::app_socket::Came;
 use crate::browser::{Config, ServerBrowser};
 use crate::chrome::install::{Archives, Online};
+use crate::desktop::Desktop;
 use crate::open_route;
-use crate::render::{LIVE_PATH, LivePages, PICTURE_PATH, Pictures, Renderer};
+use crate::render::{LIVE_PATH, LivePages, Renderer};
 use crate::sessions::Sessions;
 use crate::tools::broker::Broker;
-use crate::{chrome, rpc, stream, tools, tunnel};
+use crate::{app_socket, chrome, rpc, stream, tools, tunnel};
 
 const STREAM: &str = "/api/preview-stream/ws";
 const DOWNLOAD: &str = "/api/preview-stream/download";
@@ -36,6 +37,8 @@ const UPLOAD: &str = "/api/preview-stream/upload";
 pub(crate) struct Services {
     pub sessions: Arc<Sessions>,
     pub browser: Arc<ServerBrowser>,
+    /// The tabs the app on this computer draws.
+    pub desktop: Arc<Desktop>,
     pub auth: Arc<dyn SessionCheck>,
     pub clock: Arc<dyn Clock>,
     pub uuids: Arc<dyn UuidSource>,
@@ -103,9 +106,11 @@ impl Needs {
             environment: self.environment,
             scopes: AgentScopes::of(&self.scopes),
         };
+        let desktop = Desktop::new(Arc::clone(&env.clock));
         let browser = ServerBrowser::new(
             config,
             Arc::clone(&sessions),
+            Arc::clone(&desktop),
             Arc::clone(&env.clock),
             Arc::clone(&env.uuids),
             self.archives,
@@ -118,6 +123,7 @@ impl Needs {
         Services {
             sessions,
             browser,
+            desktop,
             auth: Arc::clone(self.auth.get()),
             clock: Arc::clone(&env.clock),
             uuids: Arc::clone(&env.uuids),
@@ -197,17 +203,7 @@ impl Feature for PreviewFeature {
         rpc::register(app, &services);
         tools::register(app, &services);
         let renderer = Arc::new(Renderer::new(services.clone()));
-        app.provides::<dyn PageRenderer>(renderer.clone());
-        let pictures = Pictures::new(services.clone(), renderer.clone());
-        app.http(
-            Method::GET,
-            PICTURE_PATH,
-            get(move |request: Request| {
-                let pictures = pictures.clone();
-                async move { pictures.serve(request).await }
-            }),
-        );
-        let live = LivePages::new(services.clone(), renderer.clone());
+        let live = LivePages::new(services.clone(), renderer);
         let running = live.clone();
         app.http(
             Method::GET,
@@ -268,6 +264,17 @@ impl Feature for PreviewFeature {
                 async move { tunnel::serve(services.get(), request).await }
             }),
         );
+        let drawing = services.clone();
+        app.http(
+            Method::GET,
+            app_socket::PATH,
+            get(move |request: Request| {
+                let services = drawing.clone();
+                async move {
+                    app_socket::serve(services.get(), Came::ThroughThePort, request).await
+                }
+            }),
+        );
         app.effect("preview.cleanup", Arc::new(Cleanup(services.clone())));
         // The web app opens server tabs only where this is said.
         // And the switch of the tunnel only where this is.
@@ -280,19 +287,18 @@ impl Feature for PreviewFeature {
                 let browser = &services.get().browser;
                 browser.warn_of_a_blocked_sandbox();
                 browser.start();
+                app_socket::listen(&services);
                 Ok(())
             }
         });
         let stopped = services.clone();
         app.on_stop(move || {
             let services = stopped.clone();
-            let renderer = Arc::clone(&renderer);
             let running = running.clone();
             async move {
                 let services = services.get();
                 services.stopping.cancel();
                 running.ended().await;
-                renderer.ended().await;
                 services.browser.shutdown().await;
                 Ok(())
             }

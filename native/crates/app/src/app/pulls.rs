@@ -427,6 +427,7 @@ impl ViewsPage for PullViews {
         placeholder: "PRs Requesting My Review",
     };
     const FILE: &'static str = "pull-views.json";
+    const PAGE: Page = Page::Pulls;
 
     fn saved(main: &Main) -> &SavedViews<Filter> {
         &main.pulls.views
@@ -698,6 +699,7 @@ impl Main {
         }
         self.pulls.filter = filter;
         self.keep_pulls();
+        self.note_projects(Page::Pulls);
         self.sync_pulls();
     }
 

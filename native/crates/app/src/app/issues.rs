@@ -27,7 +27,9 @@ pub enum Dropdown {
     Sort,
     Filters,
     Tracker,
-    /// What can be done with the shown issue.
+    /// The states the shown issue can go to.
+    State,
+    /// What else can be done with it.
     Actions,
     /// The threads it is linked to.
     Linked,
@@ -172,6 +174,27 @@ struct Pressed {
 }
 
 impl Opened {
+    /// The editors of the same issue on a screen that is replaced, with what they are compared to.
+    /// This one may be being read already, and goes on with that.
+    fn take_over(&mut self, old: Self) {
+        self.reference = old.reference;
+        self.seed = self.seed.take().or(old.seed);
+        self.detail = self.detail.take().or(old.detail);
+        if self.url.is_empty() {
+            self.url = old.url;
+        }
+        self.title = old.title;
+        self.body = old.body;
+        for editor in [&mut self.title, &mut self.body].into_iter().flatten() {
+            // Its answer does not come any more.
+            if std::mem::take(&mut editor.saving) {
+                let words = "No answer came; the change may have been saved. Look before saving it \
+                             again.";
+                self.problem = Some(words.to_owned());
+            }
+        }
+    }
+
     fn editor(&mut self, what: Wording) -> &mut Option<Rewriting> {
         match what {
             Wording::Title => &mut self.title,
@@ -266,10 +289,16 @@ pub fn id(issue: &Reference) -> String {
 }
 
 impl State {
-    /// The unsent comments of a screen this one takes the place of.
+    /// The unsent comments of a screen this one takes the place of, and the titles and texts that
+    /// were being rewritten there.
     pub(super) fn take_over(&mut self, old: Self) {
         self.drafts = old.drafts;
         self.public = old.public;
+        for (id, old) in old.opened {
+            if old.title.is_some() || old.body.is_some() {
+                self.opened.entry(id).or_default().take_over(old);
+            }
+        }
     }
 
     #[must_use]
@@ -320,6 +349,12 @@ impl State {
     #[must_use]
     pub fn writing(&self, id: &str) -> bool {
         self.writing.as_deref() == Some(id)
+    }
+
+    /// The comment on this issue that was begun and put away.
+    #[must_use]
+    pub fn draft(&self, id: &str) -> &str {
+        self.drafts.get(id).map_or("", String::as_str)
     }
 
     #[must_use]
@@ -434,6 +469,7 @@ impl Main {
             let _ = store.keep_issue_filter(&filter);
         }
         self.narrow_issues(filter, true);
+        self.note_projects(Page::Issues);
     }
 
     /// The list is another one from here on; `read`: the page is there to show it.
@@ -1017,7 +1053,11 @@ impl Main {
     }
 
     /// Whether the comment goes to the customer, where the tracker keeps notes apart.
+    /// Not while it is on its way: refused, it would be there to go to somebody else.
     pub fn set_comment_public(&mut self, id: &str, public: bool) {
+        if self.issues.opened(id).is_some_and(|one| one.posting) {
+            return;
+        }
         if public {
             self.issues.public.insert(id.to_owned());
         } else {
@@ -1374,6 +1414,7 @@ impl ViewsPage for IssueViews {
         placeholder: "Issues Assigned to Me",
     };
     const FILE: &'static str = "issue-views.json";
+    const PAGE: Page = Page::Issues;
 
     fn saved(main: &Main) -> &SavedViews<Filter> {
         &main.issues.views

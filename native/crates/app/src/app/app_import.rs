@@ -57,7 +57,7 @@ impl Main {
                 return;
             }
         }
-        self.set_message_words(app_import::PROMPT.to_owned());
+        self.set_draft_words(app_import::PROMPT);
         // The next tick sends it.
         self.hold(&thread, false, None);
     }

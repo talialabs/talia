@@ -1,0 +1,277 @@
+//! When a better way takes over, against sockets whose other end the test holds.
+
+use tokio::sync::mpsc;
+
+use super::*;
+use crate::client::calls::tests::{link, worker};
+use crate::offline::Keeper;
+use crate::store::Store;
+
+const OWN: &str = "http://192.168.1.10:3773";
+const FARTHER: &str = "https://desk.example.com";
+
+fn route(saved: &str) -> Route {
+    let session = Session {
+        origin: saved.to_owned(),
+        environment_id: String::new(),
+        label: String::new(),
+        token: "made-up".into(),
+    };
+    Route::paired(saved, session)
+}
+
+async fn landed(saved: &str) -> Landed {
+    let (near, _far) = tokio::io::duplex(1 << 10);
+    let near: Box<dyn crate::transport::Stream> = Box::new(near);
+    let role = tokio_tungstenite::tungstenite::protocol::Role::Client;
+    Landed {
+        route: route(saved),
+        socket: tokio_tungstenite::WebSocketStream::from_raw_socket(near, role, None).await,
+        capabilities: serde_json::from_value(json!({})).expect("capabilities"),
+    }
+}
+
+/// Connected over the second of two ways.
+fn over_the_second() -> (Worker, mpsc::UnboundedReceiver<Event>) {
+    let (mut worker, _actions, said) = worker();
+    assert!(worker.change_ways(vec![route(OWN), route(FARTHER)]));
+    worker.gate.open(route(FARTHER));
+    worker.went_over(Some(&Tried::default()), false);
+    (worker, said)
+}
+
+fn call(number: u64, call: Call) -> Action {
+    Action::Call { number, call }
+}
+
+#[tokio::test(start_paused = true)]
+async fn it_goes_over_to_a_better_way_only_when_nothing_would_be_cut_off() {
+    let (mut worker, _said) = over_the_second();
+    let (mut link, _server) = link().await;
+    let change = Call::change("projects.mutate", json!({"type": "project.delete"}));
+    worker.act(&mut link, call(1, change)).await.ok();
+    assert!(worker.is_asking(&link));
+    worker.take_looked(vec![(OWN.to_owned(), Some(Ok(landed(OWN).await)))]);
+    // The request may have been done: it is waited for, and not asked a second time.
+    assert!(worker.switch_or_look(&link).is_ok());
+    assert_eq!(worker.ways.when(), Some(Instant::now() + STILL_BUSY));
+    worker.commands.clear();
+    let ended = worker.switch_or_look(&link);
+    assert!(matches!(ended, Err(Ended::Switch(next)) if next.route.saved() == OWN));
+
+    // One that waited too long may be dead: the way is tried anew.
+    worker.take_looked(vec![(OWN.to_owned(), Some(Ok(landed(OWN).await)))]);
+    tokio::time::sleep(KEPT_READY).await;
+    assert!(worker.switch_or_look(&link).is_ok());
+    assert!(worker.ways.ready.is_none() && worker.ways.looking.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_plain_read_holds_no_better_way_up_and_a_message_does() {
+    let (mut worker, _said) = over_the_second();
+    let (mut link, _server) = link().await;
+    // One that may take minutes. The next connection asks it again.
+    let read = Call::read("server.getConfig", json!({}));
+    worker.act(&mut link, call(1, read)).await.ok();
+    assert_eq!(worker.commands.len(), 1);
+    assert!(!worker.is_asking(&link));
+    let message = Call::command(json!({"type": "thread.delete", "threadId": "thread"}));
+    let message = call(2, message.repeatable());
+    worker.act(&mut link, message).await.ok();
+    assert!(worker.is_asking(&link));
+    worker.commands.pop();
+    worker.take_looked(vec![(OWN.to_owned(), Some(Ok(landed(OWN).await)))]);
+    let ended = worker.switch_or_look(&link);
+    assert!(matches!(ended, Err(Ended::Switch(next)) if next.route.saved() == OWN));
+}
+
+#[tokio::test(start_paused = true)]
+async fn while_something_is_asked_for_long_a_better_way_is_not_opened_again_and_again() {
+    let (mut worker, _said) = over_the_second();
+    let (mut link, _server) = link().await;
+    let change = Call::change("projects.mutate", json!({"type": "project.delete"}));
+    worker.act(&mut link, call(1, change)).await.ok();
+    worker.take_looked(vec![(OWN.to_owned(), Some(Ok(landed(OWN).await)))]);
+    tokio::time::sleep(KEPT_READY).await;
+    assert!(worker.switch_or_look(&link).is_ok());
+    assert!(worker.ways.ready.is_none() && worker.ways.looking.is_none());
+    assert_eq!(worker.ways.when(), Some(Instant::now() + LOOK_AFTER));
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_a_sleep_that_only_the_clocks_tell_of_the_ways_are_looked_at_anew() {
+    let (mut worker, _said) = over_the_second();
+    let ahead = crate::client::wake::tests::wall(&mut worker);
+    let (mut link, _server) = link().await;
+    let (_pages, mut incoming) = mpsc::unbounded_channel();
+    worker.take_looked(vec![(OWN.to_owned(), None)]);
+    // Nothing is opened for this test.
+    let later = Instant::now() + COOL_DOWN;
+    worker.ways.cooled.insert(OWN.to_owned(), later);
+    ahead.store(3600, std::sync::atomic::Ordering::Relaxed);
+    // It ends at once: nobody holds the client.
+    let ended = worker.converse(&mut link, &mut incoming).await;
+    assert!(matches!(ended, Ended::Closed));
+    assert!(worker.ways.silent.is_empty(), "it may be back by now");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_better_way_that_stays_away_is_looked_at_less_and_less() {
+    let (mut worker, _said) = over_the_second();
+    assert_eq!(worker.ways.when(), Some(Instant::now() + LOOK_AFTER));
+    let mut waits = Vec::new();
+    for _ in 0..6 {
+        worker.take_looked(vec![(OWN.to_owned(), None)]);
+        let (until, _) = worker.ways.silent[OWN];
+        waits.push(until.duration_since(Instant::now()).as_secs() / 60);
+    }
+    assert_eq!(waits, [2, 4, 8, 16, 30, 30]);
+    worker.look(false);
+    assert!(worker.ways.looking.is_none());
+    // On another network it may be there at once.
+    worker.look_anew();
+    assert!(worker.ways.looking.is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_way_that_does_not_hold_goes_behind_the_others_for_a_while() {
+    let (mut worker, _said) = over_the_second();
+    let short = Duration::from_secs(5);
+    worker.way_broke(short, 0);
+    assert!(
+        worker.ways.plan(&worker.gate, 0).cooled.is_empty(),
+        "once is nothing"
+    );
+    worker.way_broke(STABLE_AFTER, 3);
+    assert!(
+        worker.ways.plan(&worker.gate, 0).cooled.is_empty(),
+        "it held"
+    );
+    worker.way_broke(short, 1);
+    assert_eq!(worker.ways.plan(&worker.gate, 0).cooled, [1].into());
+
+    // One that has just taken over is not tried again at once.
+    worker.gate.open(route(OWN));
+    worker.went_over(None, true);
+    worker.way_broke(short, 0);
+    assert_eq!(worker.ways.plan(&worker.gate, 0).cooled, [0, 1].into());
+    tokio::time::sleep(COOL_DOWN).await;
+    assert!(worker.ways.plan(&worker.gate, 0).cooled.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_way_that_worked_last_has_one_turn_before_the_others() {
+    let (mut worker, _actions, _said) = worker();
+    let first = |worker: &Worker| worker.ways.plan(&worker.gate, 0).first;
+    worker.ways.recall(Some(FARTHER.to_owned()));
+    // The ways are told of one after the other: an attempt without it does not use it up.
+    worker.change_ways(vec![route(OWN)]);
+    assert_eq!(first(&worker), None);
+    worker.drop_hint();
+    worker.change_ways(vec![route(OWN), route(FARTHER)]);
+    assert_eq!(first(&worker), Some(1));
+    worker.drop_hint();
+    assert_eq!(first(&worker), None);
+
+    // Connected over it: those before it are looked at at once, and not after a minute.
+    worker.ways.recall(Some(FARTHER.to_owned()));
+    worker.gate.open(route(FARTHER));
+    worker.went_over(Some(&Tried::default()), false);
+    assert!(worker.ways.looking.is_some());
+    assert_eq!(first(&worker), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_order_forgets_the_way_that_worked_last() {
+    let (mut worker, _actions, _said) = worker();
+    worker.change_ways(vec![route(OWN), route(FARTHER)]);
+    worker.ways.recall(Some(FARTHER.to_owned()));
+    worker.change_ways(vec![route(FARTHER), route(OWN)]);
+    assert_eq!(worker.ways.plan(&worker.gate, 0).first, None);
+    assert_eq!(worker.ways.remembered, None);
+}
+
+/// Upstream's `reorderRoutes` forgets it whether there is a connection or not. Until the app has gone
+/// over, or where it does not get to it, the next start would begin with the way of before, and a
+/// way over the account that comes first is not looked at from there.
+#[tokio::test]
+async fn a_new_order_while_connected_counts_at_the_next_start() {
+    const ACCOUNT: &str = "https://0123456789abcdef.connect.invalid";
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().join("app"));
+    let session = Session {
+        origin: OWN.to_owned(),
+        environment_id: "environment".to_owned(),
+        label: "A machine".to_owned(),
+        token: "made-up".into(),
+    };
+    store.save(&session).expect("saved");
+    let keeper = || Some(Keeper::new(store.clone(), &session));
+    let on_disk = |mut worker: Worker| async move {
+        let (done, wait) = std::sync::mpsc::channel();
+        worker.keep_now(done);
+        // The sender goes once it is written.
+        let written = tokio::task::spawn_blocking(move || wait.recv());
+        let _ = written.await.expect("no panic");
+        worker
+    };
+
+    let (mut worker, _actions, _said) = worker();
+    worker.kept = keeper();
+    worker.change_ways(vec![route(FARTHER), route(OWN), route(ACCOUNT)]);
+    worker.gate.open(route(FARTHER));
+    worker.state = State::Connected { failures: 0 };
+    worker.went_over(Some(&Tried::default()), false);
+    let mut worker = on_disk(worker).await;
+    let mut next = self::worker().0;
+    next.kept = keeper();
+    next.show_kept_list().await;
+    assert_eq!(next.ways.hint.as_deref(), Some(FARTHER));
+
+    // The account is put first. The app ends before it has gone over.
+    worker.change_ways(vec![route(ACCOUNT), route(FARTHER), route(OWN)]);
+    assert_eq!(worker.ways.remembered, None);
+    drop(on_disk(worker).await);
+    let mut next = self::worker().0;
+    next.kept = keeper();
+    next.show_kept_list().await;
+    // The ways are told of one after the other, while an attempt runs.
+    next.change_ways(vec![route(FARTHER)]);
+    next.change_ways(vec![route(ACCOUNT), route(FARTHER), route(OWN)]);
+    let plan = next.ways.plan(&next.gate, 0);
+    assert_eq!((plan.first, plan.cooled.len()), (None, 0));
+}
+
+/// The app's own sign-in is replaced by one that may do more, while the server is in use.
+#[tokio::test(start_paused = true)]
+async fn a_way_that_was_paired_anew_goes_over_beside_the_connection() {
+    let paired = |token: &str| {
+        let session = Session {
+            origin: OWN.to_owned(),
+            environment_id: String::new(),
+            label: String::new(),
+            token: token.into(),
+        };
+        Route::paired(OWN, session)
+    };
+    let (mut worker, _actions, _said) = worker();
+    assert!(worker.change_ways(vec![paired("before")]));
+    assert!(!worker.gate.open(paired("before")));
+    worker.went_over(Some(&Tried::default()), false);
+    let (mut link, _server) = link().await;
+
+    // The connection stays, and the new token is tried beside it.
+    let told = worker.act(&mut link, Action::Ways(vec![paired("after")]));
+    assert!(told.await.is_ok());
+    assert_eq!(worker.gate.at(), Some(1));
+    assert!(worker.ways.looking.is_some());
+    // Told once more, it is no other.
+    assert!(!worker.change_ways(vec![paired("after")]));
+
+    // Where it does not open, the way goes on with the token of before.
+    assert!(!worker.gate.open(paired("before")));
+    assert_eq!(worker.gate.routes().len(), 2);
+    assert!(worker.gate.open(paired("after")), "it is let go");
+    assert_eq!(worker.gate.at(), Some(0));
+    assert_eq!(worker.gate.routes().len(), 1);
+}

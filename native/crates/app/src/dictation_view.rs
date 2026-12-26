@@ -6,6 +6,7 @@ use rune::{
     row, text,
 };
 use rune_kit::TextAreaMetrics;
+use talia_native_client::time::Millis;
 
 use crate::app::dictation::{Dictating, LINE, Phase};
 use crate::app::settings::Page;
@@ -17,13 +18,14 @@ use crate::{composer, icons, keys, quotes_view};
 
 /// The microphone's button; none when this app cannot record or has nowhere to send the sound.
 pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
-    let shown = main.dictating();
+    let shown = main.dictating().filter(|_| !main.dictates_answer());
     // "Raw audio" records a file, with no place for the sound to be written down.
     let audio = main.attaches_audio();
     if shown.is_none() && main.voice_way().is_none() && !audio {
         main.thread_id()?;
         if main.voice_needs_model() {
-            return Some(set_up(look));
+            let button = set_up(look, "dictate".to_owned(), 32.0);
+            return Some(row().key("dictation").child(button));
         }
         return main.voice_unavailable().map(|why| unavailable(look, why));
     }
@@ -51,7 +53,7 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
             (name, message.as_str(), usable)
         }
         Some(Phase::Silent { .. }) => (start, "No speech heard", usable),
-        None if main.dictating_elsewhere() => {
+        None if main.dictating_elsewhere() || main.dictating_answer() => {
             (start, "Another voice recording is already active.", false)
         }
         None => (start, "", usable),
@@ -86,7 +88,7 @@ pub fn button(look: &Look, main: &Main, usable: bool) -> Option<El> {
                 if cleaning {
                     main.skip_cleanup();
                 } else {
-                    main.press_dictation();
+                    main.press_message_dictation();
                 }
                 composer::focus(main, tx);
             }
@@ -301,16 +303,15 @@ pub fn comment_preview(look: &Look, main: &Main) -> Option<El> {
     live(look, main.dictating_comment()?)
 }
 
-/// The button while the server has no model: it leads to where one is downloaded.
-fn set_up(look: &Look) -> El {
-    let button = el()
-        .key("dictate")
+/// The microphone's button while the server has no model: it leads to where one is downloaded.
+pub(crate) fn set_up(look: &Look, key: String, side: f32) -> El {
+    el().key(key)
         .role("button")
         .focusable(true)
         .label("Set up voice input")
         .help("Set up voice input")
-        .size(32.0, 32.0)
-        .radius(10.0)
+        .size(side, side)
+        .radius(if side < 32.0 { 8.0 } else { 10.0 })
         .center()
         .hover_fill(look.hover)
         .child(icon(&icons::MIC, 16.0).color(look.muted))
@@ -318,8 +319,7 @@ fn set_up(look: &Look) -> El {
             if let Some(main) = app.main_mut() {
                 main.open_settings(Page::Voice);
             }
-        });
-    row().key("dictation").child(button)
+        })
 }
 
 fn status(said: &str) -> El {
@@ -331,8 +331,8 @@ fn status(said: &str) -> El {
 
 /// The line of levels that floats over the composer while the microphone is open and, dimmed,
 /// while the words are written down (`ComposerDictationLevelPill`).
-pub fn level(look: &Look, main: &Main) -> Option<El> {
-    let shown = main.dictating()?;
+pub fn level(look: &Look, main: &Main, now: Millis) -> Option<El> {
+    let shown = main.dictating().filter(|_| !main.dictates_answer())?;
     if !matches!(shown.phase, Phase::Recording | Phase::Transcribing) {
         return None;
     }
@@ -371,11 +371,17 @@ pub fn level(look: &Look, main: &Main) -> Option<El> {
                 .items_center()
                 .children(bars),
         );
-    // Over "Scroll to end" while that is shown.
-    let up = if main.navigate.away && main.navigate.find.is_none() {
-        52.0
-    } else {
-        8.0
+    // Over the pill or "Scroll to end" while one of them is shown; an open pill has the room.
+    let pill_there = main.pill_face(now);
+    if { pill_there.as_ref() }.is_some_and(|face| main.pill_is_open(face.about)) {
+        return None;
+    }
+    let away = main.navigate.away && main.navigate.find.is_none();
+    let up = match (pill_there.is_some(), away) {
+        // Both are there where the way to the end is not the pill's.
+        (true, true) if !main.pill_leads_to_end() => 92.0,
+        (false, false) => 8.0,
+        _ => 52.0,
     };
     // No height of its own: what is under it stays where it is.
     Some(
@@ -386,6 +392,53 @@ pub fn level(look: &Look, main: &Main) -> Option<El> {
                 .child(pill),
         ),
     )
+}
+
+/// The microphone beside the answer to a question; none where nothing can be dictated.
+pub(crate) fn answer_button(look: &Look, main: &Main, usable: bool) -> Option<El> {
+    let shown = main.dictating().filter(|_| main.dictates_answer());
+    if shown.is_none() && main.voice_way().is_none() {
+        return None;
+    }
+    let phase = shown.as_ref().map(|shown| shown.phase);
+    let (name, on) = match phase {
+        Some(Phase::Preparing) => ("Cancel voice input", true),
+        Some(Phase::Recording) => ("Stop voice input", true),
+        Some(Phase::Transcribing) => ("Transcribing…", false),
+        Some(Phase::Failed { message, .. }) => (message.as_str(), usable),
+        Some(Phase::Silent { .. }) => ("No speech heard", usable),
+        None if main.dictating().is_some() || main.dictating_elsewhere() => {
+            ("Another voice recording is already active.", false)
+        }
+        None => ("Dictate the answer", usable),
+    };
+    let button = el()
+        .key("dictate-answer")
+        .role("button")
+        .focusable(true)
+        .preserve_focus_on_press(true)
+        .label(name)
+        .help(name)
+        .aria_disabled(!on)
+        .size(32.0, 32.0)
+        .radius(10.0)
+        .center()
+        .hover_fill(look.hover)
+        .child(sign(look, shown.as_ref()));
+    if !on {
+        return Some(button);
+    }
+    Some(button.on_press(|app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.press_answer_dictation();
+        }
+    }))
+}
+
+/// The words so far of an answer.
+pub(crate) fn answer_preview(look: &Look, main: &Main) -> Option<El> {
+    let shown = main.dictating().filter(|_| main.dictates_answer())?;
+    live(look, shown)
 }
 
 /// What the empty field says instead of its placeholder while the words so far stand there.
@@ -475,7 +528,8 @@ pub fn preview(look: &Look, main: &Main) -> Option<El> {
     if main.live_words().is_some() {
         return None;
     }
-    live(look, main.dictating()?).map(|words| words.mx(12.0).mt(10.0))
+    let shown = main.dictating().filter(|_| !main.dictates_answer())?;
+    live(look, shown).map(|words| words.mx(12.0).mt(10.0))
 }
 
 pub(crate) fn live(look: &Look, shown: Dictating<'_>) -> Option<El> {

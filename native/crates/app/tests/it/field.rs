@@ -546,6 +546,7 @@ fn clear_arms_a_fresh_session_for_the_next_message() {
     settle(&mut runtime);
     assert_eq!(words(&runtime), "");
     assert!(runtime.find("fresh-session").is_some());
+    crate::stands(&mut runtime);
     runtime.click("fresh-keep");
     settle(&mut runtime);
     assert!(runtime.find("fresh-session").is_none());
@@ -647,6 +648,31 @@ fn what_is_no_web_address_and_what_goes_into_code_stays_as_copied() {
     runtime.key(line);
     pasted(&mut runtime, copied("see the manual now", MANUAL));
     assert_eq!(words(&runtime), "```\nsee the manual now\n```");
+}
+
+/// As a Mac makes HTML of a clipboard that has the words as RTF only.
+const FORMATTED: &str = r#"<html><head><style type="text/css">p.p1 {margin: 0.0px}</style></head><body>
+<p class="p1"><b>One</b><span class="Apple-converted-space">&nbsp;</span>line</p>
+<p class="p1">and <a href="https://example.com/manual">the manual</a></p>
+</body></html>"#;
+
+#[test]
+fn words_that_are_only_there_as_formatted_text_are_pasted() {
+    let linked = "One line\nand [the manual](https://example.com/manual)";
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    pasted(&mut runtime, copied("", FORMATTED));
+    assert_eq!(words(&runtime), linked);
+
+    // Without a link too, and once.
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    pasted(&mut runtime, copied("", "<p>Two</p>\n<p>lines</p>"));
+    assert_eq!(words(&runtime), "Two\nlines");
+
+    // A clipboard with nothing to read pastes nothing.
+    pasted(&mut runtime, copied("", "<p></p>"));
+    assert_eq!(words(&runtime), "Two\nlines");
 }
 
 #[test]
@@ -771,15 +797,41 @@ fn a_file_dropped_on_the_conversation_goes_to_its_message() {
     let rows = shown.iter().find(|one| one.path.ends_with("/timeline"));
     let [x, _, w, _] = rows.expect("the conversation").rect;
     // In the middle of the window's height, which the conversation fills.
-    let over = Some((x + w / 2.0, SIZE.1 / 2.0));
+    let middle = (x + w / 2.0, SIZE.1 / 2.0);
+    let over = Some(middle);
     // As a drag from outside goes: it comes over, then is let go. A step of it waits for the
     // next build, hence a frame before what settles.
+    let says = |runtime: &Runtime<App>| runtime.find("file-drop").is_some();
+    assert!(!says(&runtime));
+    runtime.drag_files(vec![note.clone()], over);
+    runtime.frame(FRAME);
+    settle(&mut runtime);
+    assert!(says(&runtime));
+    // Over the message field too, and no longer where the thread ends.
+    let shown = runtime.elements();
+    let field = shown.iter().find(|one| one.path.ends_with("/composer"));
+    let [left, top, wide, high] = field.expect("the message field").rect;
+    for (at, said) in [
+        ((left + wide / 2.0, top + high / 2.0), true),
+        ((100.0, 26.0), false),
+        (middle, true),
+    ] {
+        runtime.drag_files_to(Some(at));
+        runtime.frame(FRAME);
+        settle(&mut runtime);
+        assert_eq!(says(&runtime), said, "{at:?}");
+    }
+    runtime.drag_files_leave();
+    runtime.frame(FRAME);
+    settle(&mut runtime);
+    assert!(!says(&runtime));
     runtime.drag_files(vec![note.clone()], over);
     runtime.frame(FRAME);
     settle(&mut runtime);
     runtime.drop_files(vec![note], over);
     runtime.frame(FRAME);
     settle(&mut runtime);
+    assert!(!says(&runtime));
     let files: Vec<&str> = { main_of(&runtime).files().iter() }
         .map(|file| file.name.as_str())
         .collect();

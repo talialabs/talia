@@ -93,6 +93,7 @@ impl Machine {
             random: Arc::new(SystemRandom),
             data_dir: Box::new(|named| Ok(PathBuf::from(named.unwrap()))),
             address: Box::new(|_, _, _| String::new()),
+            names: Box::new(|text, _| text.to_owned()),
             thread: None,
             local: Box::new(|_| Box::pin(async { Err(LocalError::Failed(String::new())) })),
             data: Box::new(|_| Box::pin(async { Err(LocalError::Failed(String::new())) })),

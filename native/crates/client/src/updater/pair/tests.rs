@@ -520,6 +520,7 @@ fn every_command_of_the_server_is_known() {
     let helpers = [
         include_str!("../../../../../../crates/talia-documents/src/child.rs"),
         include_str!("../../../../../../crates/talia-sign-ins/src/chatgpt/token.rs"),
+        include_str!("../../../../../../crates/talia-pages/src/child.rs"),
         include_str!("../../../../../../crates/talia-acp-bridge/src/lib.rs"),
     ];
     let quoted = |text: &str, before: &str| -> Vec<String> {
@@ -527,15 +528,17 @@ fn every_command_of_the_server_is_known() {
             .map(|rest| rest.split('"').next().unwrap().to_owned())
             .collect()
     };
-    // One of the three is the bridge's two.
+    // One of the four is the bridge's two.
     assert_eq!(main.matches("Some(first) if ").count(), helpers.len());
     let (_, cli) = cli.split_once("\nasync fn command(").unwrap();
     let mut all = quoted(options, "first == \"");
     all.extend(quoted(cli, "Some(\""));
-    for (helper, names) in helpers
-        .iter()
-        .zip([&["COMMAND"][..], &["COMMAND"], &["BRIDGE", "CALL"]])
-    {
+    for (helper, names) in helpers.iter().zip([
+        &["COMMAND"][..],
+        &["COMMAND"],
+        &["COMMAND"],
+        &["BRIDGE", "CALL"],
+    ]) {
         for name in names {
             all.extend(quoted(helper, &format!("pub const {name}: &str = \"")));
         }

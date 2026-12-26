@@ -185,7 +185,7 @@ fn another_thread_is_added_from_the_at_list_the_rows_menu_and_by_a_drag() {
     assert_eq!(threads, ["t4", "t3", "t5"]);
 }
 
-/// The row of `thread` carried to a point and let go there; whether a line showed a place.
+/// The row of `thread` carried to a point and let go there; whether the list made room for it.
 fn carry(runtime: &mut Runtime<App>, thread: &str, to: (f32, f32)) -> bool {
     let [x, y, w, h] = row_of(runtime, thread);
     runtime.pointer_down(x + w / 2.0, y + h / 2.0);
@@ -193,10 +193,10 @@ fn carry(runtime: &mut Runtime<App>, thread: &str, to: (f32, f32)) -> bool {
     runtime.frame(crate::FRAME);
     runtime.pointer_move(to.0, to.1);
     settle(runtime);
-    let line = runtime.find("drop-line").is_some();
+    let place = runtime.state.makes_room();
     runtime.pointer_up(to.0, to.1);
     settle(runtime);
-    line
+    place
 }
 
 #[test]
@@ -211,7 +211,7 @@ fn a_dragged_row_moves_over_the_list_and_is_added_over_the_message_field() {
     let at = |runtime: &Runtime<App>, thread| row_of(runtime, thread)[1];
     let was = (at(&runtime, "t3"), at(&runtime, "t5"));
 
-    assert!(!carry(&mut runtime, "t5", field), "a line off the list");
+    assert!(!carry(&mut runtime, "t5", field), "room off the list");
     assert!(
         main_of(&runtime)
             .draft_words()
@@ -231,9 +231,30 @@ fn a_dragged_row_moves_over_the_list_and_is_added_over_the_message_field() {
 
     let words = main_of(&runtime).draft_words();
     let [x, y, w, _] = row_of(&runtime, "t3");
-    assert!(carry(&mut runtime, "t5", (x + w / 2.0, y + 8.0)), "no line");
+    assert!(carry(&mut runtime, "t5", (x + w / 2.0, y + 8.0)), "no room");
     assert!(at(&runtime, "t5") < at(&runtime, "t3"));
     assert_eq!(main_of(&runtime).draft_words(), words);
+}
+
+#[test]
+fn a_row_let_go_in_the_empty_space_below_the_list_goes_under_the_last_one() {
+    // Without group headings, and with them.
+    for (name, thread, last) in [("tools", "t3", "t5"), ("thread-groups", "t1", "t4")] {
+        let mut runtime = scene(name);
+        let [x, y, w, h] = row_of(&runtime, last);
+        assert!(row_of(&runtime, thread)[1] < y, "{name}: it is above");
+        let to = y + h + 16.0;
+        let elements = runtime.elements();
+        let mut shelves = elements.iter();
+        let shelves = shelves.find(|one| one.key.as_deref() == Some("shelves"));
+        let foot = shelves.expect("the shelves").rect[1];
+        assert!(to < foot, "{name}: no empty space at {to}, above {foot}");
+
+        let room = carry(&mut runtime, thread, (x + w / 2.0, to));
+        assert!(room, "{name}: no room");
+        let (moved, last) = (row_of(&runtime, thread), row_of(&runtime, last));
+        assert!(moved[1] > last[1], "{name}: it went back");
+    }
 }
 
 #[test]
@@ -289,6 +310,7 @@ fn a_dollar_sign_lists_the_skills_and_the_folder_is_scanned_once() {
     let scans = asked(&runtime, "server.refreshProviders");
     assert_eq!(scans.len(), 1);
     assert_eq!(scans[0].1["cwd"], "/work/lighthouse");
+    assert_eq!(scans[0].1["workspaceSnapshotsOnDemand"], true);
     press(&mut runtime, Key::Tab);
     assert_eq!(main_of(&runtime).draft_words(), "Use $tide-tables ");
 }
@@ -630,6 +652,44 @@ fn a_folder_is_browsed_and_added_as_a_project() {
     answer(&mut runtime, "projects.mutate", json!({}));
     assert!(runtime.find("add-input").is_none());
     assert_eq!(typed(&runtime), None);
+}
+
+/// `findProjectByPath` on `resolvedAddProjectPath`: the folder as the server has it, not as it is
+/// typed with `~`, so one that is a project already is opened and not added again.
+#[test]
+fn a_folder_that_is_a_project_already_is_opened_however_it_is_typed() {
+    // Gone into, where the listing is of the folder itself, and typed by its name.
+    for typed in ["orchard/", "orchard"] {
+        let mut runtime = adding("source-folder");
+        let project = main_of(&runtime).view.shell.projects[0].clone();
+        let entry = json!({"name": "orchard", "fullPath": &project.workspace_root});
+        let listed = json!({"parentPath": "/home/keeper", "entries": [entry]});
+        answer(&mut runtime, "filesystem.browse", listed);
+        type_in(&mut runtime, typed);
+        if typed.ends_with('/') {
+            let inside = json!({"parentPath": &project.workspace_root, "entries": []});
+            answer(&mut runtime, "filesystem.browse", inside);
+        }
+        submit(&mut runtime);
+        assert!(asked(&runtime, "projects.mutate").is_empty(), "{typed}");
+        assert!(runtime.find("add-input").is_none(), "{typed}");
+        let row = main_of(&runtime).thread_row().expect("its thread");
+        assert_eq!(row.project_id, project.id, "{typed}");
+    }
+}
+
+/// One that is not a project yet is added by the same full path.
+#[test]
+fn a_listed_folder_is_added_by_its_full_path() {
+    let mut runtime = adding("source-folder");
+    let entry = json!({"name": "meadow", "fullPath": "/home/keeper/meadow"});
+    let listed = json!({"parentPath": "/home/keeper", "entries": [entry]});
+    answer(&mut runtime, "filesystem.browse", listed);
+    type_in(&mut runtime, "meadow");
+    submit(&mut runtime);
+    let (_, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");
+    assert_eq!(payload["workspaceRoot"], "/home/keeper/meadow");
+    assert_eq!(payload["title"], "meadow");
 }
 
 #[test]
@@ -1198,6 +1258,7 @@ fn a_project_that_is_being_cloned_says_so_and_takes_no_message() {
     settle(&mut runtime);
     assert_eq!(actions(&runtime).len(), before);
 
+    crate::stands(&mut runtime);
     runtime.click("cancel-clone");
     settle(&mut runtime);
     let project = main_of(&runtime)
@@ -1244,12 +1305,14 @@ fn a_clone_that_failed_is_tried_again_or_its_project_removed() {
         .expect("open")
         .project_id
         .clone();
+    crate::stands(&mut runtime);
     runtime.click("retry-clone");
     settle(&mut runtime);
     let (_, payload) = asked(&runtime, "projectClone.retry").pop().expect("a call");
     assert_eq!(payload, json!({ "projectId": project }));
 
     // Through the question there is for any project.
+    crate::stands(&mut runtime);
     runtime.click("remove-clone");
     settle(&mut runtime);
     assert!(runtime.find("project-question").is_some());
@@ -1326,6 +1389,7 @@ fn a_real_server_says_why_a_clone_failed() {
             .expect("git");
         assert!(done.success());
     }
+    crate::stands(&mut runtime);
     runtime.click("retry-clone");
     until(&mut runtime, "the second try", |runtime| {
         main_of(runtime).open_clone().is_none() && runtime.find("clone-banner").is_none()

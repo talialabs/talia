@@ -1,0 +1,67 @@
+// The few texts that patches/ add to upstream's app, in every language it has: upstream has no
+// translations of them. In upstream's words, as its own are: rename.mjs puts our names in afterwards.
+// translations.mjs files them, and stops when a language is missing here.
+export const TEXTS = {
+  // patches/05: /connect, when it is the desktop app that signs in.
+  "Signing in the desktop app": {
+    de: "Die Desktop-App wird angemeldet",
+    es: "Iniciando sesión en la app de escritorio",
+    fr: "Connexion de l’app desktop",
+    ja: "デスクトップアプリにサインインしています",
+    ko: "데스크톱 앱에 로그인하는 중",
+    pl: "Logowanie w aplikacji desktopowej",
+    "pt-BR": "Entrando no app para desktop",
+    ru: "Вход в десктопное приложение",
+    sv: "Loggar in i skrivbordsappen",
+    zh: "正在登录桌面应用",
+  },
+  "Redirecting to authorize T3 Connect for the desktop app…": {
+    de: "Weiterleitung zur Autorisierung von T3 Connect für die Desktop-App…",
+    es: "Redirigiendo para autorizar T3 Connect para la app de escritorio…",
+    fr: "Redirection pour autoriser T3 Connect pour l’app desktop…",
+    ja: "デスクトップアプリ用の T3 Connect を承認するためにリダイレクトしています…",
+    ko: "데스크톱 앱용 T3 Connect를 인증하도록 이동하는 중…",
+    pl: "Przekierowanie, aby autoryzować T3 Connect dla aplikacji desktopowej…",
+    "pt-BR": "Redirecionando para autorizar o T3 Connect no app para desktop…",
+    ru: "Переход к авторизации T3 Connect для десктопного приложения…",
+    sv: "Omdirigerar för att auktorisera T3 Connect för skrivbordsappen…",
+    zh: "正在跳转，为桌面应用授权 T3 Connect…",
+  },
+  "Sign in to continue authorizing T3 Connect for the desktop app.": {
+    de: "Melde dich an, um mit der Autorisierung von T3 Connect für die Desktop-App fortzufahren.",
+    es: "Inicia sesión para seguir autorizando T3 Connect para la app de escritorio.",
+    fr: "Connectez-vous pour continuer à autoriser T3 Connect pour l’app desktop.",
+    ja: "デスクトップアプリ用の T3 Connect の承認を続けるには、サインインしてください。",
+    ko: "데스크톱 앱용 T3 Connect 인증을 계속하려면 로그인하세요.",
+    pl: "Zaloguj się, aby kontynuować autoryzację T3 Connect dla aplikacji desktopowej.",
+    "pt-BR": "Entre para continuar autorizando o T3 Connect no app para desktop.",
+    ru: "Войдите, чтобы продолжить авторизацию T3 Connect для десктопного приложения.",
+    sv: "Logga in för att fortsätta auktorisera T3 Connect för skrivbordsappen.",
+    zh: "请登录，以继续为桌面应用授权 T3 Connect。",
+  },
+  // The button of our app is in English in every language.
+  "Only go on if you have just pressed “Sign in” in the T3 Code app.": {
+    de: "Fahre nur fort, wenn du gerade in der T3 Code-App auf „Sign in“ geklickt hast.",
+    es: "Continúa solo si acabas de pulsar «Sign in» en la app T3 Code.",
+    fr: "Ne continuez que si vous venez de cliquer sur « Sign in » dans l’app T3 Code.",
+    ja: "T3 Code アプリで「Sign in」を押した直後の場合にのみ、続行してください。",
+    ko: "방금 T3 Code 앱에서 ‘Sign in’을 누른 경우에만 계속하세요.",
+    pl: "Kontynuuj tylko wtedy, gdy przed chwilą kliknięto „Sign in” w aplikacji T3 Code.",
+    "pt-BR": "Continue somente se você acabou de clicar em “Sign in” no app T3 Code.",
+    ru: "Продолжайте, только если вы только что нажали «Sign in» в приложении T3 Code.",
+    sv: "Fortsätt bara om du nyss har tryckt på ”Sign in” i T3 Code-appen.",
+    zh: "仅当你刚刚在 T3 Code 应用中点击了“Sign in”时才继续。",
+  },
+  "The link is missing its authorization request. Press “Sign in” in the T3 Code app again.": {
+    de: "Dem Link fehlt die Autorisierungsanfrage. Klicke in der T3 Code-App erneut auf „Sign in“.",
+    es: "Al enlace le falta la solicitud de autorización. Pulsa de nuevo «Sign in» en la app T3 Code.",
+    fr: "Il manque au lien sa demande d’autorisation. Cliquez à nouveau sur « Sign in » dans l’app T3 Code.",
+    ja: "リンクに承認リクエストが含まれていません。T3 Code アプリでもう一度「Sign in」を押してください。",
+    ko: "링크에 인증 요청이 없습니다. T3 Code 앱에서 ‘Sign in’을 다시 누르세요.",
+    pl: "W linku brakuje żądania autoryzacji. Kliknij ponownie „Sign in” w aplikacji T3 Code.",
+    "pt-BR": "O link não contém a solicitação de autorização. Clique novamente em “Sign in” no app T3 Code.",
+    ru: "В ссылке нет запроса на авторизацию. Снова нажмите «Sign in» в приложении T3 Code.",
+    sv: "Länken saknar sin auktoriseringsbegäran. Tryck på ”Sign in” i T3 Code-appen igen.",
+    zh: "该链接缺少授权请求。请在 T3 Code 应用中再次点击“Sign in”。",
+  },
+};

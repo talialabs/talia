@@ -1,16 +1,17 @@
 //! Background activity: the section of the page Maintenance, and the dialog of its intervals.
 
 use rune::{El, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, SelectOption, TextInput};
+use rune_kit::{SelectOption, TextInput};
 use talia_native_client::everywhere::BACKGROUND;
 use talia_native_client::upkeep::background::{self, Interval, Pause, Profile};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use super::{Field, back_to, edited, for_all, locked, policy, section};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TITLE};
-use crate::preferences_view::{differs, marked};
+use crate::preferences_view::{differs, marked, switch_of};
 use crate::settings_page::{Pick, pick, setting, setting_noted, switch};
 
 pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
@@ -41,14 +42,14 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     );
     let configure = (current == "advanced").then(|| {
         Button::new("Configure")
-            .variant(ButtonVariant::Neutral)
-            .control_size(ControlSize::Regular)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.open_background_dialog();
                 }
             })
-            .build(&look.kit)
             .key("background-configure")
             .label("Configure advanced background activity")
     });
@@ -84,7 +85,8 @@ pub(super) fn rows(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             |main| main.set_keeps_awake(true),
         )
     });
-    let control = switch(look, awake)
+    let (control, awake) = switch_of(look, main, "keepAwakeWhileAgentsWork", awake);
+    let control = control
         .key("keep-awake")
         .label("Keep awake while agents work")
         .on_press(move |app: &mut App| {
@@ -156,28 +158,18 @@ pub(super) fn stepper(
             (&icons::MINUS, "Decrease", less)
         };
         let disabled = off || (!up && at_fewest);
-        let square = rune::el()
-            .key(format!("{verb}-{}", interval as usize))
-            .size(24.0, 24.0)
-            .radius(6.0)
-            .center()
-            .role("button")
-            .focusable(!disabled)
+        IconButton::new(sign, name)
+            .size(Square::Xs)
+            .icon_size(12.0)
+            .variant(Variant::Outline)
             .disabled(disabled)
-            .label(name)
-            .border(1.0, look.line)
-            .child(rune::icon(sign, 12.0).color(if disabled { look.faint } else { look.text }));
-        if disabled {
-            square
-        } else {
-            square
-                .hover_fill(look.hover)
-                .on_press(move |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.step_background_interval(interval, up);
-                    }
-                })
-        }
+            .build(look.paint())
+            .key(format!("{verb}-{}", interval as usize))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.step_background_interval(interval, up);
+                }
+            })
     };
     let input = TextInput::new(main.upkeep_field(field))
         .label(typed.to_owned())
@@ -208,15 +200,16 @@ pub(super) fn stepper(
     } else {
         "seconds"
     };
-    let controls = row()
+    let unit = text(unit).font(SMALL).color(look.muted);
+    row()
         .key("stepper")
         .gap(6.0)
         .items_center()
         .child(step(false))
         .child(input)
         .child(step(true))
-        .child(text(unit).font(SMALL).color(look.muted));
-    if off { controls.opacity(0.5) } else { controls }
+        // The buttons and the field fade by themselves.
+        .child(if off { unit.opacity(0.5) } else { unit })
 }
 
 fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>) {
@@ -282,22 +275,24 @@ fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>) {
             .child(control)
     }));
     let reset = Button::new("Reset all")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.choose_background_profile(Profile::Balanced);
             }
         })
-        .build(&look.kit)
         .key("background-reset-all");
     let done = Button::new("Done")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_background_dialog();
             }
         })
-        .build(&look.kit)
         .key("background-done")
         .autofocus();
     let body = col()

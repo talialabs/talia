@@ -38,6 +38,41 @@ each value stands the file and the line it is from. The colours are the app's (`
 - What repeats (a spinner, the sign of a thread that works) draws only its own small place, never the
   row, the list or the window it is in.
 
+## Buttons
+
+The app had 484 buttons made by hand (`.role("button")`) and 310 of the kit's on 25 December 2026.
+Those made by hand come down to five forms:
+
+| form | how many | the part |
+|---|---|---|
+| an icon alone, a square of 16 to 32 | 174 | `IconButton`, `Ghost` |
+| words, often with an icon or an arrow; a ground under the pointer | 98 | `Button`, `Ghost` or `GhostMuted` |
+| words with a line around them, or on a ground | 34 | `Button`, `Outline` or `Secondary` |
+| words alone, without room around them | 39 | none yet |
+| a whole row, a card, a heading or a picture that is pressed | 139 | no button: a later part |
+
+The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
+`Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
+
+- They are moved area by area; the small ones of the settings are done, 452 by hand are left in all.
+  The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
+  when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
+  `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
+  one has more, never when it has fewer. `scripts/buttons-by-hand` lowers the numbers to what is
+  there: run it when an area has moved over. A whole row or card that is pressed has no part yet:
+  for one of those the number is raised by hand.
+- Choices of which one is on (the schedule form's days and kinds) are no buttons on the web but a
+  toggle group. They wait for a part of their own.
+- The boxes and colours are measured on refurnish's button in a browser, not read:
+  `tests/web/buttons.json`, by `tools/parts-video/web-buttons.mjs`. Which of two classes wins is
+  seen only there: at desktop width an icon is 16 also where its size names another.
+- The web app gives many an icon a size of its own at the place; `icon_size` is for those.
+- At work (`loading`) a button keeps its size, its place and the keyboard: what turns takes the place
+  of its icon, or of the words where it has none. `turning` is for one that gives up what goes on
+  ("Skip cleanup"): it looks the same, not dimmed, and is still pressed.
+- `icon_color` is for an icon whose colour says something, as the red one that stops a recording.
+- `Outline` is the app's own and not refurnish's, which fills it.
+
 ## A new part
 
 1. One file with its sizes, its states and its movement. It takes a `Paint` and gives back an `El`;
@@ -53,6 +88,7 @@ each value stands the file and the line it is from. The colours are the app's (`
 ## Approved pictures
 
 `pictures/` has each part in each state, and each change at its start, middle and end, as CI's Linux
-machine draws it. CI is red when a picture looks otherwise, or a part asks for a frame at rest. A
+machine draws it. `pictures.mjs` is red when a picture looks otherwise, or a part asks for a frame at
+rest. No CI job runs it yet, so run it before a pull request that touches a part. A
 look that changed on purpose brings its new pictures in the same commit; the lead who merges opens
 them and says so. How: `tools/parts-video/README.md`.

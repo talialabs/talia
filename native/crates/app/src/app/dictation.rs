@@ -165,7 +165,7 @@ struct Behind {
 /// What the field was for, and what waited.
 #[derive(Clone)]
 struct Aim {
-    /// The request and the question the field answers; none while it holds a message.
+    /// The request and the question the words answer; none for those of a message.
     asked: Option<(String, String)>,
     approvals: Vec<String>,
 }
@@ -611,7 +611,14 @@ impl Main {
     pub fn dictating(&self) -> Option<Dictating<'_>> {
         let run = self.dictation.run.as_ref()?;
         let mine = run.note.is_none() && Some(run.thread.as_str()) == self.thread_id();
-        mine.then(|| run.shown())
+        mine.then(|| self.shown_of(run))
+    }
+
+    /// A recording as it is drawn: without its words where the person wants none before the last.
+    fn shown_of<'a>(&self, run: &'a Run) -> Dictating<'a> {
+        let mut shown = run.shown();
+        shown.partial = shown.partial.filter(|_| self.voice_device().live_words);
+        shown
     }
 
     /// Whether the thread's conversation, with its message field, is on the screen.
@@ -643,7 +650,7 @@ impl Main {
             .or_else(|| run.name.clone());
         Some((
             title.unwrap_or_else(|| "Untitled thread".to_owned()),
-            run.shown(),
+            self.shown_of(run),
         ))
     }
 
@@ -668,16 +675,43 @@ impl Main {
         { self.dictating() }.is_some_and(|shown| shown.phase.is_under_way())
     }
 
-    /// Whether what the open thread's field holds now is what the words are for: the message, that
-    /// answer or that queued message. A question that came meanwhile has a field of its own.
+    /// Whether what the open thread's field holds now is what the words are for: the message or
+    /// that queued message. The answer to a question has a field of its own.
     #[must_use]
     pub fn dictation_is_for_the_field(&self) -> bool {
         self.dictating().is_some()
             && self.dictation.run.as_ref().is_some_and(|run| {
-                let asked = self.aim().asked;
-                run.aim.asked == asked
-                    && (asked.is_some() || run.edit.as_deref() == self.editing_queued())
+                run.aim.asked.is_none() && run.edit.as_deref() == self.editing_queued()
             })
+    }
+
+    /// The recording is for the question the pill asks, or for one it asked before.
+    #[must_use]
+    pub fn dictates_answer(&self) -> bool {
+        let run = self.dictation.run.as_ref();
+        self.dictating().is_some() && run.is_some_and(|run| run.aim.asked.is_some())
+    }
+
+    /// The words are still on their way into the answer: nothing goes past it before they are
+    /// there.
+    #[must_use]
+    pub fn dictating_answer(&self) -> bool {
+        self.dictates_answer() && self.dictation_under_way()
+    }
+
+    /// The answer's field goes out of sight, and with it the button that stops: what was said so
+    /// far is written down.
+    pub(super) fn finish_answer_dictation(&mut self) {
+        if self.dictating_answer() {
+            self.finish_dictation();
+        }
+    }
+
+    /// The microphone beside the answer.
+    pub fn press_answer_dictation(&mut self) {
+        let had = std::mem::replace(&mut self.pill.answering, true);
+        self.press_dictation();
+        self.pill.answering = had;
     }
 
     /// Words are on their way into what the field holds now, so there is something to send
@@ -700,6 +734,7 @@ impl Main {
         if self.settings_page().is_some() {
             self.close_settings();
         }
+        self.leave_usage();
         if listed {
             self.open_thread(&thread);
         }
@@ -841,6 +876,12 @@ impl Main {
         }));
     }
 
+    /// The message field's microphone.
+    pub fn press_message_dictation(&mut self) {
+        self.pill.answering = false;
+        self.press_dictation();
+    }
+
     /// The microphone's button: record, stop, or try again.
     pub fn press_dictation(&mut self) {
         let mine = Some(self.thread_id().unwrap_or_default().to_owned());
@@ -945,7 +986,8 @@ impl Main {
             return;
         }
         // A file needs no place to send sound to be written down.
-        let audio = self.next_attaches_audio();
+        let answers = self.pill.answering && self.asks().is_some();
+        let audio = !answers && self.next_attaches_audio();
         let way = if audio {
             Some(Way::Server)
         } else {
@@ -962,6 +1004,17 @@ impl Main {
         }
         self.cancel_dictation();
         self.close_model_test();
+        if answers {
+            let field = &self.answer_field;
+            let (start, end) = field.range();
+            let captured = Draft {
+                text: field.text.to_string(),
+                start,
+                end,
+            };
+            self.begin(thread, way, captured.clone(), captured, None, None);
+            return;
+        }
         let (start, end) = self.draft.range();
         let captured = Draft {
             text: self.draft.text.to_string(),
@@ -987,9 +1040,11 @@ impl Main {
     ) {
         // The words of a comment are written down: a file cannot go with them.
         let words = note.is_some() || aimed.is_some();
-        let audio = (!words && self.next_attaches_audio()).then(Vec::new);
+        let answers = !words && self.pill.answering;
+        let audio = (!words && !answers && self.next_attaches_audio()).then(Vec::new);
         let number = self.dictation.number();
-        let edited = note.is_none() && self.asking.is_none();
+        let aim = self.aim(answers);
+        let edited = note.is_none() && aim.asked.is_none();
         let edit = edited.then(|| self.editing_queued()).flatten();
         let edit = edit.map(str::to_owned);
         let name = self.name_of_thread(&thread);
@@ -1006,7 +1061,7 @@ impl Main {
             thread,
             name,
             way,
-            aim: self.aim(),
+            aim,
             permission: None,
             captured,
             captured_words,
@@ -1027,8 +1082,9 @@ impl Main {
         self.open_microphone();
     }
 
-    fn aim(&self) -> Aim {
-        let request = self.asking.as_ref().map(|asking| asking.request.clone());
+    /// `answers`: the words are for the question in the pill, not for the message.
+    fn aim(&self, answers: bool) -> Aim {
+        let request = self.asking.clone().filter(|_| answers);
         Aim {
             asked: request.zip(self.current_question()),
             approvals: { self.approvals() }
@@ -1281,15 +1337,15 @@ impl Main {
         let thread = self.selected.clone();
         let editing = self.editing_queued().map(str::to_owned);
         // What waits now has been seen by the one who presses: only what comes later stops it.
-        let seen = self.aim().approvals;
-        // Words for a question's answer are not those of the edit that may be open beside it.
-        let asking = self.asking.is_some();
+        let seen = self.aim(false).approvals;
         let Some(run) = &mut self.dictation.run else {
             return false;
         };
         if run.note.is_some()
             || Some(&run.thread) != thread.as_ref()
-            || (!asking && run.edit != editing)
+            // Those of an answer are not the message's.
+            || run.aim.asked.is_some()
+            || run.edit != editing
             || !matches!(run.phase, Phase::Recording | Phase::Transcribing)
         {
             return false;
@@ -1306,6 +1362,11 @@ impl Main {
     pub fn dictation_takes_return(&mut self, tx: &mut Tx) -> bool {
         match self.dictating().map(|shown| shown.phase) {
             Some(Phase::Preparing) => true,
+            Some(Phase::Recording) if self.dictates_answer() => {
+                self.finish_dictation();
+                true
+            }
+            Some(Phase::Transcribing) if self.dictates_answer() => true,
             Some(Phase::Recording | Phase::Transcribing) => {
                 self.send_as(tx, false);
                 true
@@ -1359,6 +1420,8 @@ impl Main {
     pub(super) fn dictation_parks(&mut self) {
         self.field_server_left();
         self.stop_recording_player(None);
+        self.close_full_player();
+        self.pause_players(false);
         self.where_dictated(|main| {
             main.dictation_leaves();
             // Nothing of a server that is put aside is shown or ticked.
@@ -1723,18 +1786,24 @@ impl Main {
             }
             return;
         }
-        let now = here.then(|| self.aim());
-        // The field is for something else than when the recording began: an agent has asked in
-        // between, or its question is gone. The words stay with what they were said for.
-        let moved = match &now {
-            Some(now) => now.asked != run.aim.asked,
-            None => run.aim.asked.is_some(),
-        };
-        if moved {
-            self.dictated_aside(&run, transcript);
-            if run.send.is_some() || run.left {
-                self.notify(Notice::error(ASKED));
+        // An answer's words stay with their question, also where the pill asks another one now.
+        if run.aim.asked.is_some() {
+            if !(here && run.aim.asked == self.aim(true).asked) {
+                self.dictated_aside(&run, transcript);
+                return;
             }
+            let (start, end) = self.answer_field.range();
+            let text = self.answer_field.text.to_string();
+            let current = Draft { text, start, end };
+            let Some(change) = change(&run.captured, &current, transcript, "auto") else {
+                self.answer_field.set_caret(current.text.len());
+                self.answer_field.insert(&appended("", transcript));
+                return;
+            };
+            let (from, to) = (change.replaced.start, change.replaced.end);
+            self.answer_field.set_selection(from, to);
+            self.answer_field.insert(&change.inserted);
+            self.answer_field.set_selection(change.start, change.end);
             return;
         }
         // The thread's own words may stand beside the field: a queued message was taken up since.
@@ -1813,8 +1882,6 @@ impl Main {
         if self.thread_id() != Some(run.thread.as_str()) {
             let kept = self.drafts.entry(run.thread.clone()).or_default();
             *kept = appended(kept, transcript);
-        } else if let Some(asking) = &mut self.asking {
-            asking.kept = appended(&asking.kept, transcript);
         } else {
             self.append_to_draft(transcript.trim());
         }
@@ -1866,8 +1933,10 @@ impl Main {
             // A pull request's field that is gone takes no words.
             let lost = (run.and_then(|run| run.aimed.as_ref())).is_some_and(|one| one.lost);
             if self.field_recording_hidden() && !lost && !self.field_server_was_left() {
-                self.field_send_dropped("the field you were dictating into is gone.");
-                self.cancel_dictation();
+                if !self.field_ends_kept() {
+                    self.field_send_dropped("the field you were dictating into is gone.");
+                    self.cancel_dictation();
+                }
                 changed = true;
             }
         } else if (self.is_recording() || opening) && unseen && !goes_on {
@@ -1875,14 +1944,12 @@ impl Main {
             changed = true;
         }
         if let Some(send) = self.dictation.send_now.take() {
-            let now = self.aim();
+            let now = self.aim(false);
             let answered = |request| send.aim.approvals.contains(request);
             if self.thread_id() != Some(send.thread.as_str()) {
                 self.notify(Notice::error(LEFT));
-            } else if now.asked != send.aim.asked
-                // A message declines what waits, and the person has not seen what came since.
-                || !now.approvals.iter().all(answered)
-            {
+            // A message declines what waits, and the person has not seen what came since.
+            } else if !now.approvals.iter().all(answered) {
                 self.notify(Notice::error(ASKED));
             } else if self.holds_linked() {
                 // Nor are a link's words sent, which may have come while the person spoke.

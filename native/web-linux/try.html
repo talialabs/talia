@@ -1,0 +1,31 @@
+<!doctype html>
+<title>try</title>
+<style>
+  body { margin: 0; height: 3000px }
+  * { box-sizing: border-box }
+  button, input, a, select { position: absolute; left: 20px; width: 200px; height: 30px }
+</style>
+<input id="field" style="top: 20px">
+<a href="https://example.com/pressed" style="top: 60px">out</a>
+<select id="list" style="top: 100px"><option>one<option>two<option>three</select>
+<button id="tell" style="top: 300px">Tell</button>
+<script>
+  const did = [];
+  field.oninput = () => (did[0] = field.value);
+  list.onchange = () => did.push(list.value);
+  onscroll = () => (did[9] = 'scrolled ' + scrollY);
+  // What it was asked goes the way of a copy: the only one out of the page.
+  tell.onclick = () => {
+    field.value = did.filter(Boolean).join(', ') + ', ' + [innerWidth, innerHeight, devicePixelRatio];
+    field.select();
+    document.execCommand('copy');
+  };
+  window.open('https://example.com/unasked');
+  setTimeout(() => {
+    const link = document.createElement('a');
+    link.href = 'https://example.com/unasked-too';
+    link.target = '_blank';
+    document.body.append(link);
+    link.click();
+  }, 300);
+</script>

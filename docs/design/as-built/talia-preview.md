@@ -6,18 +6,25 @@ The preview: the browser tab beside a conversation that the person and the agent
 
 Two kinds of browser, chosen per tab by `runtime`:
 
-- **`desktop`**: a webview of the Electron app. The server reaches it through
-  file descriptors the desktop shell gave it (`DesktopBrowserChannel`), and agents' calls go to the
-  app over `previewAutomation.connect`. Only the desktop app can do this.
-- **`server`**: a headless Chromium on the server (`ServerBrowser`, driven by Playwright over the
-  DevTools protocol), whose tab is streamed as JPEG frames over the WebSocket
-  `/api/preview-stream/ws`; the viewer sends back mouse, key and navigation messages. It runs on
-  Linux, macOS and Windows. The browser is a pinned `chrome-headless-shell`, downloaded on first use.
+- **`desktop`**: a webview of the Electron app on another computer than the server's. The server
+  only knows that it is there; no agent can use it.
+- **`server`**: a tab the server drives (`ServerBrowser`, Playwright over the DevTools protocol), a
+  person's and an agent's alike. Its page is one of two:
+  - a webview of the Electron app that started the server, which is on the same computer. The server
+    drives it through file descriptors the app gave it (`DesktopBrowserChannel`).
+  - a headless Chromium on the server, where the app does not take the tab or there is none (the
+    session is then `headless`). It is streamed as JPEG frames over the WebSocket
+    `/api/preview-stream/ws`; the viewer sends back mouse, key and navigation messages. It runs on
+    Linux, macOS and Windows. The browser is a pinned `chrome-headless-shell`, downloaded on first
+    use.
+
+Agents' calls always end at the server's browser code. `PreviewAutomationBroker` can still choose
+among several hosts, but no client can become one: nothing on the wire leads there.
 
 A person using the web app (no desktop app) sees the **server** browser: the environment
 announces `capabilities.serverBrowser`, the app then opens tabs with `runtime: "server"`, and on
-the web there is no other preview. So that is what is built here. With no desktop app connected,
-upstream's server does nothing with desktop tabs (they are a session and no page).
+the web there is no other preview. So that is what was built here first. With desktop tabs
+upstream's server does nothing (they are a session and no page).
 
 The pieces of upstream and where they are here:
 
@@ -29,7 +36,8 @@ The pieces of upstream and where they are here:
 | Playwright | `cdp.rs`: our own client over `--remote-debugging-pipe` |
 | `preview/ServerBrowser.ts`, `ServerBrowserPage.ts`, `SessionControl.ts` | `browser/` |
 | `preview/ServerBrowserStream.ts` | `stream.rs` |
-| `htmlRender/headlessChrome.ts`, `publicProxy.ts` | `render/` |
+| `preview/DesktopBrowserChannel.ts` | `desktop.rs`; who may be the app: `app_socket.rs` |
+| `publicProxy.ts`, and how `htmlRender/headlessChrome.ts` starts a browser | `render/`; the drawing is in talia-pages |
 | `mcp/toolkits/preview*`, `PreviewAutomationBroker.ts` | `tools/` |
 
 The names of the tools are in talia-mcp's catalogue: `preview_open`, `preview_status`,
@@ -48,9 +56,57 @@ runs over two pipes that only this process holds (fds 3 and 4 of the child). No 
 user or agent can connect to it.
 
 `POST /api/preview/open` (`open_route.rs`) lets a session with `preview:operate` open an http(s)
-address in a new, shown tab of a thread's browser, as upstream's does. talia has no desktop
-mode, so it always answers `{"target":"app"}`. Its caller in upstream, `browser open` with
+address in a new, shown tab of a thread's browser, as upstream's does. It always answers `{"target":"app"}`. Its caller in upstream, `browser open` with
 `BROWSER` set in a thread's terminal, is not built yet (T94).
+
+## Tabs the app on this computer draws
+
+The app can take over a `server` tab: the page is then in the app's own engine, and the server
+drives it there, for agents as well (`desktop.rs`). **No app does so yet**: talia's comes with the
+next step, and until then every tab is as it was.
+
+Upstream's app starts its server and hands it two file descriptors. talia's server runs on its own
+and the app comes and goes, so the app has to show two things (`app_socket.rs`):
+
+1. **It is a process of the server's user on the server's computer.** It comes through the socket
+   `<state>/preview-app.sock` (mode 0600, in a directory of mode 0700), and the system is asked
+   whose process it is. The address it comes from would prove nothing: a proxy and a tunnel come
+   from 127.0.0.1 too. The app has to look for the socket in the state directory it knows itself,
+   never at a path that a server names.
+2. **Its sign-in has `preview:operate`.** The request through the socket is an ordinary one,
+   `GET /api/preview/app` as a WebSocket, with the sign-in the app has with this server. So what
+   the socket proves is proved for that sign-in: another server the app talks to cannot pass it on.
+
+On the server's port the same route refuses with 403. That is the one line that would change for a
+server on another computer; the way itself would stay. Agents run as the same user, so the socket
+alone does not keep them out: the sign-in is asked for as everywhere, and one that takes the user's
+own is as strong here as at any other route.
+
+What goes over it are upstream's messages, one JSON text each: `attached`, `detached`, `shown`,
+`loadFailed` and `cdp` from the app; `cdp`, `release`, `pointer`, `viewerSize` and `turn` to it.
+
+Which tabs the app gets is upstream's choice: a `server` tab that is not `headless` is told to the
+app every second until it says `attached`, at most 10 s. Then it is `headless` for good and gets the
+server's Chromium, and `preview_status` has upstream's `profileWarning`. A tab the app loses keeps
+its session, and is taken up again when the app has it back or an agent needs it.
+`tests/upstream/desktop_channel.record.ts` and `desktop_choice.record.ts` have upstream's answers.
+
+Differs from upstream, because the app is not there from start to end:
+
+- With no app connected nothing is waited for. The warning is still given if one was connected since
+  the server started: the agent then lacks the sign-ins of the app's tabs all the same.
+- An app that leaves loses all its tabs at once. One app at a time; a second one gets 409.
+- A tab closed while the app is waited for starts no browser.
+- A viewer's size is taken back when the last viewer leaves, not already when it lets go. While
+  others stay, the size of the one that left stays too; upstream goes back to the newest of theirs.
+
+Not there yet, and coming with the app's side: `turn` and `pointer` are not sent, a file picker is
+held as in the server's browser, a page is not given time to unload when its tab closes, a resize
+does not wait until the app has drawn it, a window that a page opens becomes no tab by itself, and
+downloads and recordings of such a tab are not looked at.
+
+A message has no longest length, as upstream: one over a limit would end the connection for every
+tab, and a page decides how long what it logs is. The app has to keep a page's messages short.
 
 ## What an agent reads and does
 
@@ -113,24 +169,13 @@ pieces over the protocol, also when large, and a crashed encoder is noticed only
 
 ## Drawing an agent's page
 
-`render/` is upstream's `htmlRender/headlessChrome.ts` and `publicProxy.ts`, behind
-`talia_kernel::PageRenderer` for `html_preview` and `html_render`. It shares the install and the
-environment with the tabs and nothing else. Each render starts a browser with upstream's arguments
-and an empty profile in a temporary folder of its own, hands it the page from memory under
-`http://t3-page.localhost`, and keeps the main frame there. Everything the browser asks of the
-network goes to a SOCKS5 proxy on loopback that refuses loopback, private, link-local and
-multicast addresses and every address this machine holds, resolving names itself. A picture is
-given up after 20 s, measuring after 6 s, and the browser's process group is killed. Two browsers
-draw at once at most. The browser is closed after the limit, in 2 s of its own, so a finished
-result is not lost to a slow close. Renders end when the server stops. `tests/upstream/proxy.record.ts`
-records upstream's verdicts on addresses and SOCKS requests; `it::render` runs a real browser
-against a listener on this machine, `render/tests.rs` a redirect to it.
-
-What a page can make the server hold is bounded more tightly than upstream does: a browser whose
-message is over 64 MiB is given up ("exited unexpectedly"), of a console argument 8 KiB are
-looked at, a tab is given the page 32 times, and the page's bytes are shared by those answers.
-
-Unlike upstream, a browser that dies is reported without its exit code.
+Not here: `html_preview` and `html_render` are drawn without a browser (talia-pages). `render/` keeps what
+runs an MCP app for the native app: a browser started with the arguments of upstream's
+`htmlRender/headlessChrome.ts` and an empty profile in a temporary folder of its own, which gets the page from
+memory under `http://t3-page.localhost` and keeps the main frame there. Everything the browser asks of the
+network goes to a SOCKS5 proxy on loopback (`publicProxy.ts`) that refuses loopback, private, link-local and
+multicast addresses and every address this machine holds, resolving names itself. `tests/upstream/proxy.record.ts`
+has upstream's answers for the addresses. The browser's process group is killed at the end.
 
 ## Files pages download
 
@@ -260,27 +305,10 @@ Less than upstream:
 - One lock serves all profiles, where upstream waits per profile: while one is cleared (a slow
   close, a large directory), a tab of another profile waits to open.
 
-## Talia only: the picture of a shown page
+## Talia only: a page that runs for a viewer
 
-`GET /api/talia/page-picture?thread=&page=&width=&scale=&appearance=&background=&from=`
-(`render/picture_route.rs`). Upstream has no such route: its clients draw an `html_render` page in
-a frame or a web view. The native app has neither and shows this PNG.
-
-- Needs `orchestration:read`. The page is named by its thread and attachment id; the id must be of
-  that thread's segment. The caller never gives HTML, a path or an address.
-- Drawn by the same throwaway browser as `html_preview`: empty profile, no file, no address of
-  this machine or its networks (`render/proxy.rs`). It **may** load from the public internet, as
-  the web app's frame may; the frame can also reach the viewer's own network, this cannot.
-- One answer is a strip of 1600 CSS pixels at most, from `from` (up to 20,000) down. Each names
-  the whole page's height, in `x-talia-content-height` and in a `taHt` chunk of the PNG.
-- Limits: width 240–1144, scale 1–2, page 26 MiB, 45 s, 8 calls at most drawing or waiting.
-  Readers hold one of the two browsers, so `html_preview` and `html_render` always have the other.
-  A caller's place is held until its picture is sent. A caller that leaves ends its browser.
-- Reading downloads no browser: with none installed it is 503 at once.
-- 410: no such page. 413: too large. 416: `from` is past the end. 503: not drawn, or too many
-  wait, with the reason in words.
-- Images and frames marked `loading="lazy"` are fetched before a strip is taken. A page whose
-  first strip is not the same 300 ms later has an empty `taMv` chunk: it moves.
+`GET /api/talia/page-picture` is gone since December 25, 2026: the native app draws pages itself. An app from before
+says that a page with video, a frame or the like could not be drawn, until it has updated itself.
 
 `GET /api/talia/page-live?thread=&page=&width=&height=&scale=&appearance=&background=`
 (`render/live.rs`, a WebSocket) runs such a page for somebody who looks at it, in the same kind of

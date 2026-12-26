@@ -1,5 +1,5 @@
-# Every hour the newest commit of `main` as a version of the Mac app: built, tried, signed, notarized and published as a pre-release,
-# from which the app updates itself. No person, no agent and no other machine has a part in it. docs/design/as-built/versions.md
+# Every two hours the newest commit of `main` as a version of the Mac app: built, tried, signed, notarized and published as a pre-release,
+# from which the app updates itself. The complete run of all tests (task.yml) goes on beside it and stops nothing here. No person, no agent and no other machine has a part in it. docs/design/as-built/versions.md
 #
 # On and off: the repository variable VERSIONS. Only `on` is on: gh variable set VERSIONS --body off -R talialabs/talia
 # By hand: gh workflow run version.yml -R talialabs/talia. It asks the same questions.
@@ -7,18 +7,18 @@
 #   ask    whether there is a version now (native/scripts/cut/decide). If not it ends here, green, with one line why
 #   app    builds the app and tries the package for a moment. The server inside is the last one's while its sources are the same
 #   trial  "the app takes the next update", when that is due
-#   sign   asks once more and starts sign.yml on the locked branch `signing`, which alone has the key, and waits for it
+#   servers  the servers for Linux, x64 and arm64, of the same version (servers.yml). Red is told and does not hold back the app
+#   sign   asks once more and starts sign.yml on the locked branch `signing`, which alone has the key, and waits for it.
+#          Then it starts site-pictures.yml
+#   add    puts the servers into the release, and starts linux.yml, which adds the Linux app an hour later
 #   long   every scene, both looks and the measuring. Red is told and takes nothing back
 #
-# Something that went wrong is a red run, and GitHub writes to whoever changed the clock last. A push to version-try/<name> tries the
+# clock.yml starts it. Something that went wrong is a red run, and the next look of the clock is red as well. A push to version-try/<name> tries the
 # building: it asks but goes on whatever the answer is, and nothing of it is signed.
 name: Version
 
 on:
-  schedule:
-    # Not at the full hour: GitHub is late or leaves out runs then.
-    - cron: "23 * * * *"
-  workflow_dispatch:
+  workflow_dispatch: # by clock.yml, every two hours
   push:
     branches: ["version-try/**"]
 
@@ -41,13 +41,17 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
-      contents: write # the mark that a green complete run was looked at
+      contents: read
       actions: read
       checks: read # what was told today already
     outputs:
       build: ${{ steps.ask.outputs.build || github.event_name == 'push' }}
       trial: ${{ steps.ask.outputs.trial }}
       sign: ${{ steps.ask.outputs.sign }}
+      version: ${{ steps.plan.outputs.version }}
+      new: ${{ steps.plan.outputs.new }}
+      warm: ${{ steps.plan.outputs.warm }}
+      server: ${{ steps.plan.outputs.server }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -58,6 +62,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: native/scripts/cut/decide ask
+      # Once, for the app and the servers: they are of one version.
+      - name: What it is
+        id: plan
+        if: steps.ask.outputs.build == 'true' || github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: native/scripts/cut/plan "$GITHUB_OUTPUT"
 
   app:
     runs-on: macos-15
@@ -72,20 +83,13 @@ jobs:
       CARGO_BUILD_JOBS: "3"
       GH_TOKEN: ${{ github.token }}
     steps:
-      # The history for what is new.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 500
-          filter: blob:none
-      - name: What it is
-        id: plan
-        run: native/scripts/cut/plan "$GITHUB_OUTPUT"
       - name: The compiler
         run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal --no-self-update
       - name: The build folder of the version before
-        if: steps.plan.outputs.warm != ''
+        if: needs.ask.outputs.warm != ''
         env:
-          WARM: ${{ steps.plan.outputs.warm }}
+          WARM: ${{ needs.ask.outputs.warm }}
         run: |
           set -euo pipefail
           gh run download "$WARM" -R "$GITHUB_REPOSITORY" -n warm -D "$RUNNER_TEMP/warm"
@@ -95,7 +99,7 @@ jobs:
           echo "and unpacked at $SECONDS s"
       - name: The server inside the app
         env:
-          BEFORE: ${{ steps.plan.outputs.server }}
+          BEFORE: ${{ needs.ask.outputs.server }}
         run: native/scripts/cut/server "$RUNNER_TEMP/server" "$BEFORE"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -106,12 +110,12 @@ jobs:
       - name: The app
         working-directory: native
         env:
-          TALIA_RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+          TALIA_RELEASE_VERSION: ${{ needs.ask.outputs.version }}
         run: cargo build --release --locked -p talia-native --timings
       - name: talia.app
         env:
-          VERSION: ${{ steps.plan.outputs.version }}
-          NEW: ${{ steps.plan.outputs.new }}
+          VERSION: ${{ needs.ask.outputs.version }}
+          NEW: ${{ needs.ask.outputs.new }}
         run: |
           set -euo pipefail
           native/scripts/mac-app native/target/release/talia-native made "$RUNNER_TEMP/server/talia"
@@ -153,6 +157,21 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # The servers for Linux of the same commit and version, beside the app: a machine with one is updated to what the app is.
+  servers:
+    needs: ask
+    if: needs.ask.outputs.build == 'true'
+    uses: ./.github/workflows/servers.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      servers: '[{"platform":"linux-x64","runner":"ubuntu-22.04"},{"platform":"linux-arm64","runner":"ubuntu-22.04-arm"}]'
+      version: ${{ needs.ask.outputs.version }}
+      commit: ${{ github.sha }}
+      keep: true
+      before: ${{ needs.ask.outputs.server }}
+
   # The same trial that a push to ci-update/<name> makes, of this commit.
   trial:
     needs: ask
@@ -161,15 +180,19 @@ jobs:
     permissions:
       contents: read
 
+  # Not `servers` in its needs. One that hangs, or that waits for a machine to build on, would hold back the Mac app. And when a failed
+  # one is run again, this job would run again with it, find its version published, and `add` would be passed over.
   sign:
     needs: [ask, app, trial]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.app.result == 'success' || needs.ask.outputs.sign != '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     permissions:
-      contents: write # the mark, when a complete run ended meanwhile
-      actions: write # starts sign.yml
+      contents: read
+      actions: write # starts sign.yml and site-pictures.yml
       checks: read
+    outputs:
+      signed: ${{ steps.again.outputs.fit }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -196,6 +219,43 @@ jobs:
           [ -n "$id" ] || { echo "::error::sign.yml did not start"; exit 1; }
           echo "https://github.com/$GH_REPO/actions/runs/$id" | tee -a "$GITHUB_STEP_SUMMARY"
           gh run watch "$id" --exit-status --interval 30 > /dev/null || { echo "::error::it was not signed and published: https://github.com/$GH_REPO/actions/runs/$id"; exit 1; }
+
+      # Not by its own `workflow_run`: GitHub starts none after a run that a run started.
+      - name: The site's pictures are drawn of it
+        if: steps.again.outputs.fit == 'true'
+        run: |
+          gh workflow run site-pictures.yml --ref main || echo "::warning::site-pictures.yml did not start: the page keeps its pictures"
+
+  # The version is out, by sign.yml, with the Mac's files alone: the servers are put beside them as soon as both are there. "Re-run failed
+  # jobs" after one that was not built comes here again, with what `sign` said the first time. Then an hour's build is started, for which
+  # nobody waits: the two would write the same list of sums.
+  add:
+    needs: [ask, servers, sign]
+    if: ${{ !cancelled() && needs.sign.result == 'success' && needs.sign.outputs.signed == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: publish # for `main` only
+    concurrency:
+      group: files-of-a-version
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: write # starts linux.yml
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ needs.ask.outputs.sign || github.run_id }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: native/scripts/cut
+      - name: The servers of this version
+        run: native/scripts/cut/linux servers "$RUN" "$RUNNER_TEMP/servers"
+      # An hour's build, for which nobody waits. When it does not start, the next version has it again.
+      - name: The Linux app is built for it
+        if: ${{ !cancelled() }}
+        run: |
+          gh workflow run linux.yml --ref main || echo "::warning::linux.yml did not start: this version has no Linux app"
 
   # Every scene, both looks and the measuring: red here is told and takes nothing back.
   long:

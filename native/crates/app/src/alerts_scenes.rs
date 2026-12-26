@@ -12,5 +12,6 @@ pub fn settings(app: &mut App, dark: bool) {
         mode: Mode::Notifications,
         only_when_needed: true,
         in_app: true,
+        join_requests: true,
     });
 }

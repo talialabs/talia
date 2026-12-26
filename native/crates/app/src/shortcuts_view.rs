@@ -3,13 +3,14 @@
 use std::collections::HashMap;
 
 use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Menu, MenuItem, TextInput};
+use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::shortcuts::page::{self, Row, Source};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::shortcuts::settings::{CAPTURE, Edit};
-use crate::app::{App, Main, Screen};
+use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::settings_page::{card, heading};
 
 const SEARCH: &str = "keybinding-search";
@@ -17,12 +18,11 @@ const WHEN: &str = "keybinding-when";
 const PICK: &str = "keybinding-command-search";
 const NEW: &str = "keybinding-new";
 
-const KEYS_WIDTH: f32 = 128.0;
+/// The field that keys are recorded in (`w-44`).
+const KEYS_WIDTH: f32 = 176.0;
 const WHEN_WIDTH: f32 = 160.0;
-const END_WIDTH: f32 = 64.0;
-/// Under this the table has the command on a line of its own and no head, as the web app's
-/// (`@max-lg/keybindings`).
-const TABLE_WIDTH: f32 = 512.0;
+/// Where the keys leave the words less than this they go under them.
+const WORDS_WIDTH: f32 = 200.0;
 
 fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
@@ -31,34 +31,18 @@ fn act(app: &mut App, change: impl FnOnce(&mut Main)) {
 }
 
 fn search_text(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => main.binding_search_mut(),
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| Some(main.binding_search_mut()))
 }
 
 fn when_text(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.binding_edit_mut() {
-            Some(edit) => &mut edit.when,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| main.binding_edit_mut().map(|edit| &mut edit.when))
 }
 
 fn pick_text(app: &mut App) -> &mut TextEdit {
-    match &mut app.screen {
-        Screen::Main(main) => match main.binding_edit_mut().and_then(|e| e.picking.as_mut()) {
-            Some(search) => search,
-            None => &mut app.nowhere,
-        },
-        Screen::Pairing(_) => &mut app.nowhere,
-    }
+    app.field(|main| main.binding_edit_mut()?.picking.as_mut())
 }
 
-pub(crate) fn page(look: &Look, main: &Main, column: f32, layer: &mut Vec<El>) -> El {
-    let stacked = column < TABLE_WIDTH;
+pub(crate) fn page(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let rows = main.binding_rows();
     let query = main.binding_search().text.trim().to_owned();
     let mac = cfg!(target_os = "macos");
@@ -66,35 +50,52 @@ pub(crate) fn page(look: &Look, main: &Main, column: f32, layer: &mut Vec<El>) -
     let edit = main.binding_edit();
     let adding = edit
         .filter(|edit| edit.row.is_none())
-        .map(|edit| new_line(look, main, edit, &rows, stacked));
+        .map(|edit| card(look, vec![new_line(look, main, edit, &rows)]).key("keybinding-adding"));
     let mut seen: HashMap<String, usize> = HashMap::new();
-    let lines = found.iter().map(|line| {
+    let sought = { main.marked_setting() }
+        .and_then(|id| id.strip_prefix(talia_native_client::preferences::KEYBINDING));
+    let mut line = |line: &Row| {
         let id = line.id();
         let times = seen.entry(id.clone()).or_default();
         let key = format!("binding-{id}-{times}");
         *times += 1;
-        entry(look, main, layer, line, &rows, stacked).key(key)
-    });
-    let table: Vec<El> = (!stacked)
-        .then(|| head(look))
+        let drawn = entry(look, main, layer, line, &rows).key(key);
+        // Its first line, when a search led to it.
+        if *times == 1 && sought == Some(line.command.as_str()) {
+            drawn.fill(look.hover)
+        } else {
+            drawn
+        }
+    };
+    // Each by its name: a search takes whole parts away.
+    let parts: Vec<El> = page::parted(&found)
         .into_iter()
-        .chain(adding)
-        .chain(lines)
+        .map(|(name, lines)| {
+            let lines = lines.into_iter().map(&mut line).collect();
+            col()
+                .key(format!("keybinding-part-{name}"))
+                .role("group")
+                .label(name)
+                .gap(8.0)
+                .child(heading(look, name))
+                .child(card(look, lines))
+        })
         .collect();
-    let nothing = found.is_empty() && !query.is_empty();
+    let nothing = parts.is_empty().then(|| {
+        text("No keybindings match your search.")
+            .key("keybindings-none")
+            .role("status")
+            .font(SMALL)
+            .color(look.muted)
+            .wrap()
+    });
     col()
         .key("keybindings")
-        .gap(12.0)
+        .gap(16.0)
         .child(toolbar(look, main))
-        .child(heading(look, "Shortcuts"))
-        .child(card(look, table).key("keybinding-table"))
-        .children(nothing.then(|| {
-            text(format!("No keybindings match “{query}”."))
-                .role("status")
-                .font(SMALL)
-                .color(look.muted)
-                .wrap()
-        }))
+        .children(adding)
+        .child(col().key("keybinding-table").gap(24.0).children(parts))
+        .children(nothing)
 }
 
 fn toolbar(look: &Look, main: &Main) -> El {
@@ -124,11 +125,16 @@ fn toolbar(look: &Look, main: &Main) -> El {
         .as_str()
         .filter(|path| !path.is_empty())
         .map(str::to_owned);
-    let open = Button::new("Open keybindings.json")
-        .icon(&icons::FILE)
-        .variant(ButtonVariant::Neutral)
-        // As in the web app: off where there is no editor to open it with.
-        .disabled(file.is_none() || main.preferred_editor().is_none())
+    // As in the web app: off where there is no editor to open it with.
+    let closed = file.is_none() || main.preferred_editor().is_none();
+    let open = IconButton::new(&icons::FILE, "Open keybindings.json")
+        .size(Square::Lg)
+        .icon_size(14.0)
+        .variant(Variant::Outline)
+        .unavailable(closed)
+        .help("Open keybindings.json")
+        .build(look.paint())
+        .key("keybinding-file")
         .on_press(move |app: &mut App| {
             if let Some(path) = &file {
                 act(app, |main| {
@@ -136,19 +142,18 @@ fn toolbar(look: &Look, main: &Main) -> El {
                 });
             }
         })
-        .build(&look.kit)
-        .key("keybinding-file")
         .press_on_return();
     let adding = main.binding_edit().is_some_and(|edit| edit.row.is_none());
     let add = Button::new("Add keybinding")
         .icon(&icons::PLUS)
-        .variant(ButtonVariant::Neutral)
+        .size(Size::Xs)
+        .variant(Variant::Secondary)
         .disabled(adding)
+        .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             act(app, Main::add_binding);
             tx.focus(PICK, false);
         })
-        .build(&look.kit)
         .key("keybinding-add")
         .press_on_return();
     row()
@@ -156,22 +161,8 @@ fn toolbar(look: &Look, main: &Main) -> El {
         .items_center()
         .flex_wrap()
         .child(col().grow(1.0).min_w(160.0).child(search))
-        .child(open)
         .child(add)
-}
-
-fn head(look: &Look) -> El {
-    let cell = |words: &str| text(words.to_owned()).font(TINY_MEDIUM).color(look.faint);
-    row()
-        .key("keybinding-head")
-        .h(30.0)
-        .px(16.0)
-        .gap(12.0)
-        .items_center()
-        .child(col().grow(1.0).min_w(0.0).child(cell("Command")))
-        .child(col().w(KEYS_WIDTH).child(cell("Keys")))
-        .child(col().w(WHEN_WIDTH).child(cell("When")))
-        .child(el().w(END_WIDTH))
+        .child(open)
 }
 
 fn name(look: &Look, command: &str, source: Source) -> El {
@@ -185,13 +176,14 @@ fn name(look: &Look, command: &str, source: Source) -> El {
             .child(text(source.name()).font(TINY).color(look.muted))
     });
     row()
-        .grow(1.0)
+        .key("name")
+        .h(20.0)
         .min_w(0.0)
-        .gap(6.0)
+        .gap(8.0)
         .items_center()
         .child(
             text(page::label(command))
-                .font(SMALL)
+                .font(TITLE)
                 .color(look.text)
                 .truncate(),
         )
@@ -260,38 +252,19 @@ fn warning(look: &Look, commands: &[String]) -> Option<El> {
     )
 }
 
-/// One line at rest, or being changed.
-fn entry(
-    look: &Look,
-    main: &Main,
-    layer: &mut Vec<El>,
-    line: &Row,
-    rows: &[Row],
-    stacked: bool,
-) -> El {
+/// One line at rest, or being changed: the command with its condition under it, and its keys at
+/// the right.
+fn entry(look: &Look, main: &Main, layer: &mut Vec<El>, line: &Row, rows: &[Row]) -> El {
     let id = line.id();
     let edit = main
         .binding_edit()
         .filter(|edit| edit.row.as_deref() == Some(id.as_str()));
-    let frame = if stacked { col() } else { row() };
-    let frame = frame
-        .role("group")
-        .label(page::label(&line.command))
-        .min_h(40.0)
-        .px(16.0)
-        .py(4.0);
-    // The two halves of a stacked line share it.
-    let part = move |width: f32| {
-        let part = col();
-        if stacked {
-            part.grow(1.0).min_w(0.0)
-        } else {
-            part.w(width)
-        }
-    };
     let command = page::label(&line.command);
     let keys = match edit {
-        Some(edit) => capture(look, edit, &command),
+        Some(edit) => col()
+            .key("recorder")
+            .w(KEYS_WIDTH)
+            .child(capture(look, edit, &command)),
         None => {
             let shown = match line.binding.as_ref().filter(|_| !line.unassigned) {
                 Some(rule) => page::shown(&rule.shortcut, cfg!(target_os = "macos")),
@@ -310,38 +283,13 @@ fn entry(
     };
     let changed = edit.is_some() && main.binding_changed();
     let condition = if line.unassigned && !changed {
-        part(WHEN_WIDTH).child(
-            text("No keyboard shortcut assigned. Click Unassigned to set one.")
-                .font(TINY)
-                .color(look.muted)
-                .wrap(),
-        )
-    } else if let Some(edit) = edit.filter(|edit| edit.asking_when) {
-        part(WHEN_WIDTH).child(field(look, edit, &command))
+        text("No keyboard shortcut assigned. Click Unassigned to set one.")
+            .key("unassigned")
+            .font(SMALL.lh(18.0))
+            .color(look.muted)
+            .wrap()
     } else {
-        let when = edit.map_or(line.when.as_str(), |edit| &*edit.when.text);
-        let words = if when.is_empty() { "Always" } else { when };
-        let line_id = id.clone();
-        part(WHEN_WIDTH).items_start().child(
-            pressable(look, "when", format!("Edit when clause for {command}"))
-                .max_w(WHEN_WIDTH)
-                .max_w_full()
-                .child(
-                    text(words.to_owned())
-                        .font(TINY)
-                        .color(if when.is_empty() {
-                            look.faint
-                        } else {
-                            look.muted
-                        })
-                        .truncate(),
-                )
-                .on_press(move |app: &mut App, tx: &mut Tx| {
-                    act(app, |main| main.change_binding(&line_id, true));
-                    tx.focus(WHEN, false);
-                })
-                .press_on_return(),
-        )
+        when_line(look, line, edit, &command)
     };
     let conflicts = match edit {
         Some(edit) => {
@@ -357,25 +305,68 @@ fn entry(
     } else {
         menu(look, main, layer, line)
     };
-    let end = row()
-        .w(END_WIDTH)
-        .gap(4.0)
-        .justify_end()
+    row()
+        .role("group")
+        .label(command)
+        .px(16.0)
+        .py(10.0)
+        .gap(16.0)
         .items_center()
-        .children(warning(look, &conflicts))
-        .children(last);
-    let title = name(look, &line.command, line.source);
-    let keys = part(KEYS_WIDTH).items_start().child(keys);
-    // One tree at both widths: what records keys or is typed in keeps its place.
-    let values = row()
-        .gap(12.0)
-        .items_center()
-        .children([keys, condition, end]);
-    if stacked {
-        frame.child(title.h(28.0)).child(values)
+        .flex_wrap()
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(WORDS_WIDTH)
+                .gap(2.0)
+                .child(name(look, &line.command, line.source))
+                .child(condition),
+        )
+        .child(
+            row()
+                .key("values")
+                .gap(6.0)
+                .items_center()
+                .children(warning(look, &conflicts))
+                .children(last)
+                .child(keys),
+        )
+}
+
+/// "When", and the condition: pressed to change it, or its field.
+fn when_line(look: &Look, line: &Row, edit: Option<&Edit>, command: &str) -> El {
+    let control = if let Some(edit) = edit.filter(|edit| edit.asking_when) {
+        col()
+            .key("when-field")
+            .grow(1.0)
+            .min_w(0.0)
+            .child(field(look, edit, command))
     } else {
-        frame.gap(12.0).items_center().child(title).child(values)
-    }
+        let when = edit.map_or(line.when.as_str(), |edit| &*edit.when.text);
+        let (words, color) = if when.is_empty() {
+            ("Always", look.faint)
+        } else {
+            (when, look.muted)
+        };
+        let id = line.id();
+        pressable(look, "when", format!("Edit when clause for {command}"))
+            .h(24.0)
+            .shrink()
+            .child(text(words.to_owned()).font(TINY).color(color).truncate())
+            .child(icon(&icons::CHEVRON_DOWN, 10.0).color(look.faint))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                act(app, |main| main.change_binding(&id, true));
+                tx.focus(WHEN, false);
+            })
+            .press_on_return()
+    };
+    row()
+        .key("condition")
+        .min_h(24.0)
+        .min_w(0.0)
+        .gap(4.0)
+        .items_center()
+        .child(text("When").font(TINY).color(look.faint))
+        .child(control)
 }
 
 /// Where the keys of the line are recorded.
@@ -470,10 +461,11 @@ fn save(look: &Look, main: &Main) -> El {
         "Save"
     };
     Button::new(words)
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .disabled(!main.binding_can_be_saved())
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::save_binding))
-        .build(&look.kit)
         .key("keybinding-save")
         .press_on_return()
 }
@@ -489,23 +481,20 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, line: &Row) -> Option<El>
     }
     let label = format!("Actions for {}", page::label(&line.command));
     let busy = main.saving_binding() == Some(line.command.as_str());
-    let trigger = el()
-        .key("more")
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(label.clone())
-        .child(icon(&icons::DOTS, 14.0).color(look.muted));
+    let trigger = IconButton::new(&icons::DOTS, label.clone())
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .unavailable(busy)
+        .build(look.paint())
+        .key("more");
     if busy {
-        return Some(trigger.aria_disabled(true).opacity(0.45));
+        return Some(trigger);
     }
     let open = main.binding_menu() == Some(id.as_str());
     let (toggled, first, second, third) = (id.clone(), id.clone(), id.clone(), id.clone());
     let mut menu = Menu::new(format!("binding-menu-{id}"))
         .label(label)
-        .trigger(trigger.hover_fill(look.hover))
+        .trigger(trigger)
         .open(open)
         .on_toggle(move |app: &mut App| act(app, |main| main.toggle_binding_menu(&toggled)))
         .on_close(|app: &mut App| act(app, Main::close_binding_menu));
@@ -531,7 +520,7 @@ fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, line: &Row) -> Option<El>
 }
 
 /// The line of a new binding: its command, then its keys and its condition.
-fn new_line(look: &Look, main: &Main, edit: &Edit, rows: &[Row], stacked: bool) -> El {
+fn new_line(look: &Look, main: &Main, edit: &Edit, rows: &[Row]) -> El {
     let command = if edit.command.is_empty() {
         "Command".to_owned()
     } else {
@@ -562,20 +551,23 @@ fn new_line(look: &Look, main: &Main, edit: &Edit, rows: &[Row], stacked: bool) 
     let when = edit.condition().map(|node| page::words(node.as_ref()));
     let conflicts = page::conflicts(rows, None, &edit.key, &when.unwrap_or_default(), mac);
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::cancel_binding))
-        .build(&look.kit)
         .key("keybinding-cancel")
         .press_on_return();
     // The list of commands comes and goes before it.
-    let values = row().key("keybinding-values").gap(12.0).items_center();
-    let values = if stacked { values.flex_wrap() } else { values };
-    let values = values
+    let values = row()
+        .key("keybinding-values")
+        .gap(12.0)
+        .items_center()
+        .flex_wrap()
         .child(col().w(KEYS_WIDTH).child(capture(look, edit, &command)))
         .child(
             col()
                 .grow(1.0)
-                .min_w(if stacked { WHEN_WIDTH } else { 0.0 })
+                .min_w(WHEN_WIDTH)
                 .child(field(look, edit, &command)),
         )
         .children(warning(look, &conflicts))

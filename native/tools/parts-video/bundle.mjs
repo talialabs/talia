@@ -86,7 +86,8 @@ export async function bundle({ packages, source, entry, stubs, files }) {
     const words = files.map((file) => readFileSync(join(source, file), "utf8")).join("\n");
     return {
       script: built.outputFiles[0].text.replaceAll("</script", "<\\/script"),
-      style: compiler.build(words.split(/[\s"'`]+/)),
+      // Some classes have quotes inside (`[class*='size-']`): both ways of cutting.
+      style: compiler.build([...words.split(/[\s"'`]+/), ...words.split(/[\s"`]+/)]),
     };
   } finally {
     rmSync(work, { recursive: true, force: true });

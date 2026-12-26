@@ -45,6 +45,9 @@ const NOT_READY_CHECKS: u32 = 6;
 const NOT_READY_CHECKS_MOST: u32 = 60;
 /// A stuck connector can ignore `SIGTERM` for minutes.
 const KILL_AFTER: Duration = Duration::from_secs(5);
+/// How long a server that stops waits for the end of the program: longer than
+/// both signals take.
+pub(crate) const GIVES_UP: Duration = Duration::from_secs(15);
 const GROUP_POLL: Duration = Duration::from_millis(10);
 /// How long Cloudflare's own settings may take to come after a connection. A
 /// tunnel that has none there keeps talia's.
@@ -156,7 +159,7 @@ fn read(line: &str) -> Line {
     }
 }
 
-pub(crate) const NO_CONNECTION: &str = "cloudflared has no connection to Cloudflare, and talia goes \
+const NO_CONNECTION: &str = "cloudflared has no connection to Cloudflare, and talia goes \
     on trying. Is this machine online, and may it reach port 7844 (UDP or TCP) there? talia's log \
     has what cloudflared says.";
 const REFUSED_TOKEN: &str = "Cloudflare does not accept the run token: the tunnel was deleted \
@@ -195,6 +198,37 @@ pub enum State {
     Unrouted,
     Connected,
     Failed(Failure),
+}
+
+impl State {
+    /// Why there is no tunnel, or not yet, when that is known.
+    #[must_use]
+    pub fn why(&self) -> Option<String> {
+        match self {
+            Self::Starting | Self::Unrouted | Self::Connected => None,
+            Self::NoConnection => Some(NO_CONNECTION.to_owned()),
+            Self::Failed(failure) => Some(failure.to_string()),
+        }
+    }
+}
+
+/// What is known of the `cloudflared` that runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Program {
+    pub pid: u32,
+    /// How many connections to Cloudflare it has.
+    pub connections: u32,
+    /// Whether it has had one.
+    pub connected: bool,
+    /// Of the last one: `quic` or `http2`.
+    pub protocol: Option<&'static str>,
+}
+
+/// `/ready` of the program.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Ready {
+    ready_connections: u32,
 }
 
 /// `/config` of the program: what it hands requests to.
@@ -346,6 +380,9 @@ pub struct Connector {
     clock: Arc<dyn Clock>,
     metrics: Option<Http>,
     state: watch::Sender<State>,
+    program: watch::Sender<Option<Program>>,
+    /// Of a lent tunnel: which program its lender wants to start again.
+    lent: Option<watch::Receiver<Option<u32>>>,
 }
 
 /// The programs that ran for this state directory, and no others.
@@ -377,7 +414,18 @@ impl Connector {
             clock,
             metrics: Http::new(true),
             state: watch::channel(State::Starting).0,
+            program: watch::channel(None).0,
+            lent: None,
         }
+    }
+
+    /// For a tunnel that the user did not make: whoever lent it repairs it, so
+    /// the log does not say how the user would. `restarts` is
+    /// [`Lent::restarts`](crate::Lent::restarts).
+    #[must_use]
+    pub(crate) fn lent(mut self, restarts: watch::Receiver<Option<u32>>) -> Self {
+        self.lent = Some(restarts);
+        self
     }
 
     #[must_use]
@@ -388,6 +436,23 @@ impl Connector {
     #[must_use]
     pub fn state(&self) -> watch::Receiver<State> {
         self.state.subscribe()
+    }
+
+    /// The program, while it runs.
+    #[must_use]
+    pub fn running(&self) -> watch::Receiver<Option<Program>> {
+        self.program.subscribe()
+    }
+
+    /// Something was heard of the program that runs.
+    fn learn(&self, learned: impl FnOnce(&mut Program)) {
+        self.program.send_if_modified(|now| {
+            let was = now.clone();
+            if let Some(now) = now {
+                learned(now);
+            }
+            *now != was
+        });
     }
 
     fn set(&self, state: State) {
@@ -401,7 +466,15 @@ impl Connector {
     fn failed(&self, failure: Failure) {
         // Once for each reason, not at each try.
         if *self.state.borrow() != State::Failed(failure.clone()) {
-            tracing::error!("There is no tunnel. {failure}");
+            match &failure {
+                Failure::Token(_) if self.lent.is_some() => {
+                    tracing::warn!("Cloudflare does not accept the run token of the lent tunnel");
+                }
+                Failure::Elsewhere(where_to) if self.lent.is_some() => {
+                    tracing::warn!("The settings of the lent tunnel lead {where_to}; it is ended");
+                }
+                failure => tracing::error!("There is no tunnel. {failure}"),
+            }
         }
         self.set(State::Failed(failure));
     }
@@ -624,6 +697,17 @@ impl Connector {
         stop: &CancellationToken,
     ) -> Ended {
         let pid = started.pid;
+        let mut restarts = self.lent.clone();
+        if let Some(restarts) = &mut restarts {
+            // What was asked before was about another program.
+            restarts.mark_unchanged();
+        }
+        self.program.send_replace(Some(Program {
+            pid,
+            connections: 0,
+            connected: false,
+            protocol: None,
+        }));
         let mut run = Run {
             ingress: &self.ingress,
             metrics: None,
@@ -665,6 +749,9 @@ impl Connector {
                     tracing::warn!(pid, status, "Relay client exited; restarting");
                     break Ended::Exited { registered: run.registered };
                 }
+                () = is_to_restart(&mut restarts, pid) => Verdict::Restart(
+                    "Cloudflare has no live connection from the relay client; restarting it"
+                ),
                 () = &mut settling => {
                     settling = Box::pin(std::future::pending());
                     run.settled = true;
@@ -702,7 +789,16 @@ impl Connector {
                 }
             }
         };
-        if started.end(&*self.clock).await {
+        let mut gone = started.end(&*self.clock).await;
+        if !gone && self.lent.is_some() {
+            tracing::error!(pid, "The relay client of the lent tunnel does not end");
+            // Whoever lent it says that it is closed once it is.
+            while !gone {
+                gone = started.end(&*self.clock).await;
+            }
+        }
+        self.program.send_replace(None);
+        if gone {
             if let Some(entry) = &started.entry {
                 self.ledger.forget(entry).await;
             }
@@ -744,6 +840,11 @@ impl Connector {
             }
             Line::Registered { quic } => {
                 tracing::info!(pid, output, "Relay client tunnel connection registered");
+                self.learn(|program| {
+                    program.connections += 1;
+                    program.connected = true;
+                    program.protocol = Some(if quic { "quic" } else { "http2" });
+                });
                 run.registered = true;
                 life.refusals = 0;
                 life.in_vain = false;
@@ -762,6 +863,9 @@ impl Connector {
             }
             Line::Unregistered => {
                 tracing::info!(pid, output, "Relay client tunnel connection unregistered");
+                self.learn(|program| {
+                    program.connections = program.connections.saturating_sub(1);
+                });
             }
             Line::Refused => {
                 tracing::warn!(pid, output, "Relay client reported a transport warning");
@@ -837,12 +941,16 @@ impl Connector {
     /// go on dialling old ones after the network has changed.
     async fn check_readiness(&self, run: &mut Run<'_>, life: &mut Life) -> Verdict {
         match self.ask(run, "/ready").await {
-            Some(Ok(_)) => {
+            Some(Ok(ready)) => {
+                if let Ok(Ready { ready_connections }) = serde_json::from_value(ready) {
+                    self.learn(|program| program.connections = ready_connections);
+                }
                 run.not_ready = 0;
                 life.not_ready_checks = None;
                 return self.look(run, false).await;
             }
             Some(Err(Failed::Status(503))) => {
+                self.learn(|program| program.connections = 0);
                 life.in_vain = true;
                 self.unconnected(life);
                 run.not_ready += 1;
@@ -859,6 +967,18 @@ impl Connector {
         }
         Verdict::GoOn
     }
+}
+
+/// Returns when the lender of the tunnel wants `pid` to start again.
+async fn is_to_restart(restarts: &mut Option<watch::Receiver<Option<u32>>>, pid: u32) {
+    if let Some(restarts) = restarts {
+        while restarts.changed().await.is_ok() {
+            if *restarts.borrow_and_update() == Some(pid) {
+                return;
+            }
+        }
+    }
+    std::future::pending().await
 }
 
 struct Started {

@@ -1,0 +1,512 @@
+{
+ "names": [
+  {
+   "client": null,
+   "name": "this device",
+   "line": "Unknown device"
+  },
+  {
+   "client": {},
+   "name": "this device",
+   "line": "Unknown device"
+  },
+  {
+   "client": {
+    "label": "Phone",
+    "os": "iOS",
+    "browser": "Safari",
+    "ipAddress": "192.0.2.14"
+   },
+   "name": "Phone",
+   "line": "Phone · iOS · Safari · 192.0.2.14"
+  },
+  {
+   "client": {
+    "label": "iOS",
+    "os": "iOS",
+    "ipAddress": "192.0.2.14"
+   },
+   "name": "iOS",
+   "line": "iOS · 192.0.2.14"
+  },
+  {
+   "client": {
+    "os": "Linux",
+    "browser": "Firefox"
+   },
+   "name": "Linux",
+   "line": "Linux · Firefox"
+  },
+  {
+   "client": {
+    "browser": "Firefox"
+   },
+   "name": "Firefox",
+   "line": "Firefox"
+  },
+  {
+   "client": {
+    "ipAddress": "192.0.2.9"
+   },
+   "name": "this device",
+   "line": "192.0.2.9"
+  }
+ ],
+ "unseen": [
+  {
+   "devices": [],
+   "seen": null,
+   "unseen": [],
+   "newest": 0
+  },
+  {
+   "devices": [],
+   "seen": 0,
+   "unseen": [],
+   "newest": 0
+  },
+  {
+   "devices": [],
+   "seen": 1797847200000,
+   "unseen": [],
+   "newest": 1797847200000
+  },
+  {
+   "devices": [],
+   "seen": 1797850800000,
+   "unseen": [],
+   "newest": 1797850800000
+  },
+  {
+   "devices": [],
+   "seen": 1797854400000,
+   "unseen": [],
+   "newest": 1797854400000
+  },
+  {
+   "devices": [],
+   "seen": 1797854400001,
+   "unseen": [],
+   "newest": 1797854400001
+  },
+  {
+   "devices": [
+    {
+     "proofKeyThumbprint": "a",
+     "verificationCode": "CODE-a",
+     "approvedAt": "2026-12-21T10:00:00.000Z"
+    }
+   ],
+   "seen": null,
+   "unseen": [],
+   "newest": 1797847200000
+  },
+  {
+   "devices": [
+    {
+     "proofKeyThumbprint": "a",
+     "verificationCode": "CODE-a",
+     "approvedAt": "2026-12-21T10:00:00.000Z"
+    }
+   ],
+   "seen": 0,
+   "unseen": [
+    "a"
+   ],
+   "newest": 1797847200000
+  },
+  {
+   "devices": [
+    {
+     "proofKeyThumbprint": "a",
+     "verificationCode": "CODE-a",
+     "approvedAt": "2026-12-21T10:00:00.000Z"
+    }
+   ],
+   "seen": 1797847200000,
+   "unseen": [],
+   "newest": 1797847200000
+  },
+  {
+   "devices": [
+    {
+     "proofKeyThumbprint": "a",
+     "verificationCode": "CODE-a",
+     "approvedAt": "2026-12-21T10:00:00.000Z"
+    }
+   ],
+   "seen": 1797850800000,
+   "unseen": [],
+   "newest": 1797850800000
+  },
+  {
+   "devices": [
+    {
+     "proofKeyThumbprint": "a",
+     "verificationCode": "CODE-a",
+     "approvedAt": "2026-12-21T10:00:00.000Z"
+    }
+   ],
+   "seen": 1797854400000,
+   "unseen": [],
+   "newest": 1797854400000
+  },
+  {
+   "devices": [
+    {
+     "proofKeyThumbprint": "a",
+     "verificationCode": "CODE-a",
+     "approvedAt": "2026-12-21T10:00:00.000Z"
+    }
+   ],
+   "seen": 1797854400001,
+   "unseen": [],
+   "newest": 1797854400001
+  },
+  {
+   "devices": [
+    {
+     "proofKeyThumbprint": "a",
+     "verificationCode": "CODE-a",
+     "approvedAt": "2026-12-21T10:00:00.000Z"
+    },
+    {
+     "proofKeyThumbprint": "b",
+     "verificationCode": "CODE-b",
+     "approvedAt": "2026-12-21T12:00:00.000Z"
+    },
+    {
+     "proofKeyThumbprint": "c",
+     "verificationCode": "CODE-c",
+     "approvedAt": "2026-12-21T11:00:00.000Z"
+    }
+   ],
+   "seen": null,
+   "unseen": [],
+   "newest": 1797854400000
+  },
+  {
+   "devices": [
+    {
+     "proofKeyThumbprint": "a",
+     "verificationCode": "CODE-a",
+     "approvedAt": "2026-12-21T10:00:00.000Z"
+    },
+    {
+     "proofKeyThumbprint": "b",
+     "verificationCode": "CODE-b",
+     "approvedAt": "2026-12-21T12:00:00.000Z"
+    },
+    {
+     "proofKeyThumbprint": "c",
+     "verificationCode": "CODE-c",
+     "approvedAt": "2026-12-21T11:00:00.000Z"
+    }
+   ],
+   "seen": 0,
+   "unseen": [
+    "a",
+    "b",
+    "c"
+   ],
+   "newest": 1797854400000
+  },
+  {
+   "devices": [
+    {
+     "proofKeyThumbprint": "a",
+     "verificationCode": "CODE-a",
+     "approvedAt": "2026-12-21T10:00:00.000Z"
+    },
+    {
+     "proofKeyThumbprint": "b",
+     "verificationCode": "CODE-b",
+     "approvedAt": "2026-12-21T12:00:00.000Z"
+    },
+    {
+     "proofKeyThumbprint": "c",
+     "verificationCode": "CODE-c",
+     "approvedAt": "2026-12-21T11:00:00.000Z"
+    }
+   ],
+   "seen": 1797847200000,
+   "unseen": [
+    "b",
+    "c"
+   ],
+   "newest": 1797854400000
+  },
+  {
+   "devices": [
+    {
+     "proofKeyThumbprint": "a",
+     "verificationCode": "CODE-a",
+     "approvedAt": "2026-12-21T10:00:00.000Z"
+    },
+    {
+     "proofKeyThumbprint": "b",
+     "verificationCode": "CODE-b",
+     "approvedAt": "2026-12-21T12:00:00.000Z"
+    },
+    {
+     "proofKeyThumbprint": "c",
+     "verificationCode": "CODE-c",
+     "approvedAt": "2026-12-21T11:00:00.000Z"
+    }
+   ],
+   "seen": 1797850800000,
+   "unseen": [
+    "b"
+   ],
+   "newest": 1797854400000
+  },
+  {
+   "devices": [
+    {
+     "proofKeyThumbprint": "a",
+     "verificationCode": "CODE-a",
+     "approvedAt": "2026-12-21T10:00:00.000Z"
+    },
+    {
+     "proofKeyThumbprint": "b",
+     "verificationCode": "CODE-b",
+     "approvedAt": "2026-12-21T12:00:00.000Z"
+    },
+    {
+     "proofKeyThumbprint": "c",
+     "verificationCode": "CODE-c",
+     "approvedAt": "2026-12-21T11:00:00.000Z"
+    }
+   ],
+   "seen": 1797854400000,
+   "unseen": [],
+   "newest": 1797854400000
+  },
+  {
+   "devices": [
+    {
+     "proofKeyThumbprint": "a",
+     "verificationCode": "CODE-a",
+     "approvedAt": "2026-12-21T10:00:00.000Z"
+    },
+    {
+     "proofKeyThumbprint": "b",
+     "verificationCode": "CODE-b",
+     "approvedAt": "2026-12-21T12:00:00.000Z"
+    },
+    {
+     "proofKeyThumbprint": "c",
+     "verificationCode": "CODE-c",
+     "approvedAt": "2026-12-21T11:00:00.000Z"
+    }
+   ],
+   "seen": 1797854400001,
+   "unseen": [],
+   "newest": 1797854400001
+  }
+ ],
+ "merged": [
+  {
+   "hosts": [],
+   "reached": [],
+   "devices": []
+  },
+  {
+   "hosts": [
+    [],
+    []
+   ],
+   "reached": [],
+   "devices": []
+  },
+  {
+   "hosts": [
+    [
+     {
+      "proofKeyThumbprint": "p",
+      "verificationCode": "CODE-p",
+      "approvedAt": "2026-12-21T11:00:00.000Z",
+      "client": {
+       "label": "Phone",
+       "os": "iOS",
+       "ipAddress": "192.0.2.1"
+      }
+     }
+    ],
+    [
+     {
+      "proofKeyThumbprint": "p",
+      "verificationCode": "CODE-p",
+      "approvedAt": "2026-12-21T12:00:00.000Z",
+      "client": {
+       "label": "Phone",
+       "os": "iOS",
+       "ipAddress": "192.0.2.2"
+      }
+     },
+     {
+      "proofKeyThumbprint": "l",
+      "verificationCode": "CODE-l",
+      "approvedAt": "2026-12-21T12:00:00.000Z"
+     }
+    ]
+   ],
+   "reached": [
+    0,
+    1
+   ],
+   "devices": [
+    [
+     "p",
+     "Phone · iOS"
+    ],
+    [
+     "l",
+     "Unknown device"
+    ]
+   ]
+  },
+  {
+   "hosts": [
+    [
+     {
+      "proofKeyThumbprint": "p",
+      "verificationCode": "CODE-p",
+      "approvedAt": "2026-12-21T11:00:00.000Z",
+      "client": {
+       "label": "Phone",
+       "os": "iOS",
+       "ipAddress": "192.0.2.1"
+      }
+     }
+    ],
+    [],
+    [
+     {
+      "proofKeyThumbprint": "p",
+      "verificationCode": "CODE-p",
+      "approvedAt": "2026-12-21T12:00:00.000Z",
+      "client": {
+       "label": "Phone",
+       "os": "iOS",
+       "ipAddress": "192.0.2.1"
+      }
+     }
+    ]
+   ],
+   "reached": [
+    0,
+    2
+   ],
+   "devices": [
+    [
+     "p",
+     "Phone · iOS · 192.0.2.1"
+    ]
+   ]
+  },
+  {
+   "hosts": [
+    [
+     {
+      "proofKeyThumbprint": "p",
+      "verificationCode": "CODE-p",
+      "approvedAt": "2026-12-21T11:00:00.000Z",
+      "client": {
+       "label": "Phone",
+       "os": "iOS",
+       "ipAddress": "192.0.2.1"
+      }
+     }
+    ],
+    [
+     {
+      "proofKeyThumbprint": "p",
+      "verificationCode": "CODE-p",
+      "approvedAt": "2026-12-21T12:00:00.000Z"
+     }
+    ]
+   ],
+   "reached": [
+    0,
+    1
+   ],
+   "devices": [
+    [
+     "p",
+     "Phone · iOS"
+    ]
+   ]
+  },
+  {
+   "hosts": [
+    [
+     {
+      "proofKeyThumbprint": "p",
+      "verificationCode": "CODE-p",
+      "approvedAt": "2026-12-21T11:00:00.000Z"
+     }
+    ],
+    [
+     {
+      "proofKeyThumbprint": "p",
+      "verificationCode": "CODE-p",
+      "approvedAt": "2026-12-21T12:00:00.000Z",
+      "client": {
+       "label": "Phone",
+       "os": "iOS",
+       "ipAddress": "192.0.2.1"
+      }
+     }
+    ]
+   ],
+   "reached": [
+    0,
+    1
+   ],
+   "devices": [
+    [
+     "p",
+     "Unknown device"
+    ]
+   ]
+  },
+  {
+   "hosts": [
+    [
+     {
+      "proofKeyThumbprint": "p",
+      "verificationCode": "CODE-p",
+      "approvedAt": "2026-12-21T11:00:00.000Z",
+      "client": {
+       "label": "Phone",
+       "os": "iOS"
+      }
+     }
+    ],
+    [
+     {
+      "proofKeyThumbprint": "p",
+      "verificationCode": "CODE-p",
+      "approvedAt": "2026-12-21T12:00:00.000Z",
+      "client": {
+       "label": "Phone",
+       "os": "iOS",
+       "ipAddress": "192.0.2.1"
+      }
+     }
+    ]
+   ],
+   "reached": [
+    0,
+    1
+   ],
+   "devices": [
+    [
+     "p",
+     "Phone · iOS"
+    ]
+   ]
+  }
+ ]
+}

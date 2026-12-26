@@ -36,7 +36,7 @@ pub(crate) fn short_in(
 fn listed(runtime: &Runtime<App>) -> Vec<(String, [f32; 4])> {
     let elements = runtime.elements().into_iter();
     let mut found: Vec<(String, [f32; 4])> = elements
-        .filter(|one| one.path.contains("short-list"))
+        .filter(|one| one.path.contains("short-list") && !one.exiting)
         .filter_map(|one| {
             let mut parts = one.path.rsplit('/');
             let last = parts.next()?;
@@ -47,6 +47,8 @@ fn listed(runtime: &Runtime<App>) -> Vec<(String, [f32; 4])> {
             } else {
                 return None;
             };
+            // One that went across the others goes by another name each time (`t3~1`).
+            let name = name.split('~').next().unwrap_or_default().to_owned();
             Some((name, one.rect))
         })
         .collect();
@@ -146,7 +148,23 @@ fn a_heading_dragged_to_the_top_is_pinned_on_this_device_alone() {
     let top = listed(&runtime)[0].1[1];
     let x = hold(&mut runtime, "group-active-g-lamps", top - 4.0);
     runtime.pointer_up(x, top - 4.0);
+    runtime.frame(1.0 / 60.0);
+    // It goes from the pointer to its place, and does not come as something new.
+    let heading = |runtime: &Runtime<App>| {
+        // The place it has in the list, and in that itself.
+        let own = "/group-pinned-g-lamps".repeat(2);
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| !one.exiting && one.path.ends_with(&own));
+        let one = one.expect("the pinned heading");
+        (one.rect, one.opacity)
+    };
+    let (seen, whole) = heading(&runtime);
     settle(&mut runtime);
+    let (place, _) = heading(&runtime);
+    assert!(
+        (whole - 1.0).abs() < 0.01 && seen[1] < place[1],
+        "{seen:?} to {place:?}"
+    );
     assert!(told(&runtime).is_empty(), "no server is told");
     let all = names(&runtime);
     assert_eq!(

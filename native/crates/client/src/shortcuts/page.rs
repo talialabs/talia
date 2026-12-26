@@ -11,137 +11,146 @@ use super::{Context, Rule, Shortcut, Stroke, When, normal, shortcut_key, with_mo
 
 /// `STATIC_KEYBINDING_COMMANDS`: every command the app knows without a project.
 pub const COMMANDS: &[(&str, &str)] = &[
-    ("workspace.focusNext", "Focus next workspace area"),
-    ("workspace.focusPrevious", "Focus previous workspace area"),
-    ("sidebar.toggle", "Toggle sidebar"),
-    ("navigation.back", "Go back"),
-    ("navigation.forward", "Go forward"),
-    ("terminal.toggle", "Toggle terminal"),
-    ("terminal.split", "Split terminal"),
-    ("terminal.splitVertical", "Split terminal vertically"),
-    ("terminal.new", "New terminal"),
-    ("terminal.close", "Close terminal"),
+    ("workspace.focusNext", "Focus Next Workspace Area"),
+    ("workspace.focusPrevious", "Focus Previous Workspace Area"),
+    ("sidebar.toggle", "Sidebar: Toggle"),
+    ("navigation.back", "Navigation: Back"),
+    ("navigation.forward", "Navigation: Forward"),
+    ("terminal.toggle", "Terminal: Toggle"),
+    ("terminal.split", "Terminal: Split"),
+    ("terminal.splitVertical", "Terminal: Split Vertical"),
+    ("terminal.new", "Terminal: New"),
+    ("terminal.close", "Terminal: Close"),
     ("terminal.previous", "Terminal: Previous"),
     ("terminal.next", "Terminal: Next"),
-    ("rightPanel.toggle", "Toggle side pane"),
-    ("threadPanel.toggle", "Toggle thread panel"),
+    ("rightPanel.toggle", "Right Panel: Toggle"),
+    ("threadPanel.toggle", "Thread Panel: Toggle"),
     (
         "rightPanel.toggleMaximized",
         "Right Panel: Toggle Maximized",
     ),
-    ("rightPanel.close", "Close right panel"),
-    ("view.reopenClosed", "Reopen closed tab"),
-    ("pullRequest.copyNumber", "Copy pull request number"),
-    ("diff.toggle", "Toggle diff panel"),
-    ("pullRequests.toggle", "Toggle linked pull requests"),
-    ("preview.toggle", "Toggle browser"),
-    ("preview.refresh", "Reload browser"),
-    ("preview.focusUrl", "Focus browser address"),
-    ("preview.zoomIn", "Zoom in browser"),
-    ("preview.zoomOut", "Zoom out browser"),
-    ("preview.resetZoom", "Reset browser zoom"),
-    ("preview.find", "Find on page in Preview"),
-    ("commandPalette.toggle", "Command palette"),
-    ("filePicker.toggle", "Open file"),
-    ("projectSearch.toggle", "Search in project"),
-    ("usage.open", "Toggle usage"),
-    ("theme.select", "Select theme"),
-    ("appearance.cycle", "Cycle appearance"),
-    ("themeEditor.toggle", "Toggle theme editor"),
-    ("composer.stash", "Stash prompt"),
+    ("rightPanel.close", "Right Panel: Close"),
+    ("view.reopenClosed", "Reopen Closed Tab"),
+    ("pullRequest.copyNumber", "Pull Request: Copy Number"),
+    ("diff.toggle", "Diff: Toggle"),
+    ("pullRequests.toggle", "Pull Requests: Toggle"),
+    ("preview.toggle", "Preview: Toggle"),
+    ("preview.refresh", "Preview: Refresh"),
+    ("preview.focusUrl", "Preview: Focus URL"),
+    ("preview.zoomIn", "Preview: Zoom In"),
+    ("preview.zoomOut", "Preview: Zoom Out"),
+    ("preview.resetZoom", "Preview: Reset Zoom"),
+    ("preview.find", "Preview: Find on Page"),
+    ("commandPalette.toggle", "Command Palette: Toggle"),
+    ("filePicker.toggle", "File Picker: Toggle"),
+    ("projectSearch.toggle", "Project Search: Toggle"),
+    ("usage.open", "Usage: Toggle"),
+    ("theme.select", "Theme: Select"),
+    ("appearance.cycle", "Appearance: Cycle"),
+    ("themeEditor.toggle", "Theme Editor: Toggle"),
+    ("composer.stash", "Composer: Stash"),
     (
         "composer.sendAlternate",
-        "Send with the opposite queue or steer action",
+        "Composer: Opposite Queue or Steer Action",
     ),
-    ("composer.sendBackground", "Start in background"),
-    ("composer.sendAndNewThread", "Send and start a new thread"),
+    ("composer.sendBackground", "Composer: Start in Background"),
+    (
+        "composer.sendAndNewThread",
+        "Composer: Send and Start New Thread",
+    ),
     (
         "composer.sendAndNextThread",
         "Composer: Send and Go to Next Thread",
     ),
-    ("composer.dictation", "Start or finish dictation"),
+    ("composer.dictation", "Composer: Start or Finish Dictation"),
 ];
 
 /// The names of the commands that the list above takes from elsewhere in the contract.
 const MORE: &[(&str, &str)] = &[
-    ("composer.host", "Choose machine"),
+    ("composer.host", "Composer: Host"),
     ("composer.cycleHost", "Composer: Cycle Host"),
-    ("composer.effort", "Choose effort"),
-    ("composer.mode", "Choose access mode"),
-    ("composer.workspace", "Choose workspace"),
-    ("composer.previousWorktree", "Use previous worktree"),
-    ("composer.branch", "Choose branch"),
+    ("composer.effort", "Composer: Effort"),
+    ("composer.mode", "Composer: Mode"),
+    ("composer.workspace", "Composer: Workspace"),
+    ("composer.previousWorktree", "Composer: Previous Worktree"),
+    ("composer.branch", "Composer: Branch"),
     ("composer.increaseEffort", "Composer: Increase Effort"),
     ("composer.decreaseEffort", "Composer: Decrease Effort"),
-    ("chat.new", "New thread"),
-    ("chat.newLocal", "New local thread"),
-    ("chat.newWithoutProject", "New thread without a project"),
-    ("chat.citeSelection", "Cite selection in composer"),
-    ("chat.find", "Find in thread"),
-    ("editor.openFavorite", "Open in editor"),
-    ("modelPicker.toggle", "Choose model"),
-    ("modelPicker.previousProvider", "Previous model provider"),
-    ("modelPicker.nextProvider", "Next model provider"),
-    ("thread.stop", "Stop run"),
-    ("thread.steerQueuedMessage", "Send first queued message"),
-    ("thread.editQueuedMessage", "Edit last queued message"),
-    ("thread.previous", "Previous thread"),
-    ("thread.next", "Next thread"),
-    ("thread.previousTurn", "Previous turn"),
-    ("thread.nextTurn", "Next turn"),
-    ("thread.recent.next", "Next recent thread"),
-    ("thread.recent.previous", "Previous recent thread"),
-    ("thread.copyReference", "Copy link to right panel or thread"),
-    ("thread.toggleRead", "Mark thread read or unread"),
-    ("thread.settle", "Settle thread"),
-    ("thread.pin", "Pin thread"),
+    ("chat.new", "Chat: New"),
+    ("chat.newLocal", "Chat: New Local"),
+    ("chat.newWithoutProject", "Chat: New Without Project"),
+    ("chat.citeSelection", "Chat: Cite Selection"),
+    ("chat.find", "Chat: Find"),
+    ("editor.openFavorite", "Editor: Open Favorite"),
+    ("modelPicker.toggle", "Model Picker: Toggle"),
+    (
+        "modelPicker.previousProvider",
+        "Model Picker: Previous Provider",
+    ),
+    ("modelPicker.nextProvider", "Model Picker: Next Provider"),
+    ("thread.stop", "Thread: Stop"),
+    (
+        "thread.steerQueuedMessage",
+        "Queue: Send First Queued Message",
+    ),
+    (
+        "thread.editQueuedMessage",
+        "Queue: Edit Last Queued Message",
+    ),
+    ("thread.previous", "Thread: Previous"),
+    ("thread.next", "Thread: Next"),
+    ("thread.previousTurn", "Thread: Previous Turn"),
+    ("thread.nextTurn", "Thread: Next Turn"),
+    ("thread.recent.next", "Recent Threads: Next"),
+    ("thread.recent.previous", "Recent Threads: Previous"),
+    ("thread.copyReference", "Copy Link: Right Panel or Thread"),
+    ("thread.toggleRead", "Thread: Toggle Read/Unread"),
+    ("thread.settle", "Thread: Settle"),
+    ("thread.pin", "Thread: Pin"),
     ("thread.popout", "Thread: Pop Out into Window"),
     ("thread.regenerateTitle", "Thread: Regenerate Title"),
-    ("thread.undo", "Undo last thread action"),
-    ("git.commitPush", "Commit and push"),
-    ("tab.new", "New tab"),
-    ("tab.close", "Close tab"),
-    ("tab.next", "Next tab"),
-    ("tab.previous", "Previous tab"),
+    ("thread.undo", "Thread: Undo"),
+    ("git.commitPush", "Git: Commit Push"),
+    ("tab.new", "Tab: New"),
+    ("tab.close", "Tab: Close"),
+    ("tab.next", "Tab: Next"),
+    ("tab.previous", "Tab: Previous"),
     ("rightPanel.new", "Right Panel: New"),
-    ("layout.splitRight", "New pane to the right"),
-    ("layout.splitDown", "New pane below"),
-    ("layout.fill", "Fill the window"),
-    ("layout.focusLeft", "Focus pane on the left"),
-    ("layout.focusRight", "Focus pane on the right"),
-    ("layout.focusUp", "Focus pane above"),
-    ("layout.focusDown", "Focus pane below"),
-    ("layout.moveLeft", "Move pane left"),
-    ("layout.moveRight", "Move pane right"),
-    ("layout.moveUp", "Move pane up"),
-    ("layout.moveDown", "Move pane down"),
-    ("layout.focusFirstColumn", "Focus first column"),
-    ("layout.focusLastColumn", "Focus last column"),
-    ("layout.cycleColumnWidth", "Column width ⅓ ½ ⅔"),
-    ("layout.centerColumn", "Center column"),
-    ("layout.pullLeft", "Pull pane into the left column"),
-    ("layout.pullRight", "Push pane out to its own column"),
-    ("layout.shortcutSheet", "Show every shortcut"),
-    ("layout.focusWorkspaceDown", "Next workspace"),
-    ("layout.focusWorkspaceUp", "Previous workspace"),
+    ("layout.splitRight", "Layout: Split Right"),
+    ("layout.splitDown", "Layout: Split Down"),
+    ("layout.fill", "Layout: Fill"),
+    ("layout.focusLeft", "Layout: Focus Left"),
+    ("layout.focusRight", "Layout: Focus Right"),
+    ("layout.focusUp", "Layout: Focus Up"),
+    ("layout.focusDown", "Layout: Focus Down"),
+    ("layout.moveLeft", "Layout: Move Left"),
+    ("layout.moveRight", "Layout: Move Right"),
+    ("layout.moveUp", "Layout: Move Up"),
+    ("layout.moveDown", "Layout: Move Down"),
+    ("layout.focusFirstColumn", "Layout: Focus First Column"),
+    ("layout.focusLastColumn", "Layout: Focus Last Column"),
+    ("layout.cycleColumnWidth", "Layout: Cycle Column Width"),
+    ("layout.centerColumn", "Layout: Center Column"),
+    ("layout.pullLeft", "Layout: Pull Left"),
+    ("layout.pullRight", "Layout: Pull Right"),
+    ("layout.shortcutSheet", "Layout: Shortcut Sheet"),
+    ("layout.focusWorkspaceDown", "Layout: Focus Workspace Down"),
+    ("layout.focusWorkspaceUp", "Layout: Focus Workspace Up"),
     (
         "layout.moveToWorkspaceDown",
-        "Send pane to the next workspace",
+        "Layout: Move To Workspace Down",
     ),
-    (
-        "layout.moveToWorkspaceUp",
-        "Send pane to the previous workspace",
-    ),
-    ("layout.moveWorkspaceDown", "Move workspace down"),
-    ("layout.moveWorkspaceUp", "Move workspace up"),
-    ("layout.overview", "Overview"),
-    ("usage.cost", "Show usage by cost"),
-    ("usage.tokens", "Show usage by tokens"),
-    ("usage.limits", "Show usage limits"),
-    ("usage.period.day", "Show usage for the past 24 hours"),
-    ("usage.period.week", "Show usage for the past 7 days"),
-    ("usage.period.month", "Show usage for the past 30 days"),
-    ("usage.period.quarter", "Show usage for the past 90 days"),
+    ("layout.moveToWorkspaceUp", "Layout: Move To Workspace Up"),
+    ("layout.moveWorkspaceDown", "Layout: Move Workspace Down"),
+    ("layout.moveWorkspaceUp", "Layout: Move Workspace Up"),
+    ("layout.overview", "Layout: Overview"),
+    ("usage.cost", "Usage: Cost"),
+    ("usage.tokens", "Usage: Tokens"),
+    ("usage.limits", "Usage: Limits"),
+    ("usage.period.day", "Usage: Period: Past 24h"),
+    ("usage.period.week", "Usage: Period: 7 days"),
+    ("usage.period.month", "Usage: Period: 30 days"),
+    ("usage.period.quarter", "Usage: Period: 90 days"),
 ];
 
 /// Only the web app's scrolling workspaces answer these, which this app does not have
@@ -192,14 +201,14 @@ pub fn label(command: &str) -> String {
         (number.len() == 1 && number.bytes().all(|b| b.is_ascii_digit())).then_some(number)
     };
     if let Some(number) = jump("thread.jump.") {
-        return format!("Jump to thread {number}");
+        return format!("Thread: Jump: {number}");
     }
     if let Some(number) = jump("modelPicker.jump.") {
-        return format!("Pick model {number}");
+        return format!("Model Picker: Jump: {number}");
     }
     let script = command.strip_prefix("script.");
     if let Some(name) = script.and_then(|name| name.strip_suffix(".run")) {
-        return format!("Run script: {}", title(name));
+        return format!("Run Script: {}", title(name));
     }
     let parts: Vec<String> = command.split('.').map(title).collect();
     parts.join(": ")
@@ -870,8 +879,51 @@ const JUMPS: &[&str] = &[
 /// Whether the page lists this command here. A thread's own window is the web app's alone too.
 #[must_use]
 pub fn listed(command: &str) -> bool {
-    !SCROLLING.contains(&command) && command != "thread.popout"
+    !SCROLLING.contains(&command) && command != "thread.popout" && !super::left_out(command)
 }
+
+/// The parts of the page (`KEYBINDING_GROUPS`): their names, and what the ids of their commands
+/// begin with.
+const PARTS: &[(&str, &[&str])] = &[
+    (
+        "Navigation",
+        &[
+            "navigation",
+            "sidebar",
+            "rightPanel",
+            "commandPalette",
+            "filePicker",
+            "projectSearch",
+            "editor",
+        ],
+    ),
+    ("Threads", &["thread", "chat", "pullRequest"]),
+    ("Composer", &["composer", "modelPicker"]),
+    ("Terminal", &["terminal"]),
+    ("Preview & diff", &["preview", "diff"]),
+    ("Appearance", &["theme", "appearance", "themeEditor"]),
+    ("Project scripts", &["script"]),
+];
+
+/// The lines by the parts of the page, without the empty ones (`groupKeybindingRows`).
+#[must_use]
+pub fn parted<'a>(rows: &[&'a Row]) -> Vec<(&'static str, Vec<&'a Row>)> {
+    let part = |row: &Row| {
+        let first = row.command.split('.').next().unwrap_or_default();
+        let found = PARTS.iter().find(|(_, own)| own.contains(&first));
+        found.map_or(OTHER, |(name, _)| *name)
+    };
+    let names = PARTS.iter().map(|(name, _)| *name).chain([OTHER]);
+    names
+        .map(|name| {
+            let own = rows.iter().copied().filter(|row| part(row) == name);
+            (name, own.collect::<Vec<_>>())
+        })
+        .filter(|(_, own)| !own.is_empty())
+        .collect()
+}
+
+const OTHER: &str = "Other";
 
 /// The commands a new binding can be for, by name (`buildKeybindingCommandOptions`).
 #[must_use]
@@ -1142,6 +1194,30 @@ mod tests {
                 "{command}"
             );
         }
+        let named: Vec<Row> = list(&recorded["labels"])
+            .iter()
+            .map(|pair| Row {
+                command: pair[0].as_str().expect("a command").to_owned(),
+                key: String::new(),
+                when: String::new(),
+                source: Source::Default,
+                unassigned: true,
+                default_key: None,
+                default_when: String::new(),
+                binding: None,
+                conflicts: Vec::new(),
+                previews: Vec::new(),
+            })
+            .collect();
+        let named: Vec<&Row> = named.iter().collect();
+        let ours: Vec<Value> = parted(&named)
+            .into_iter()
+            .map(|(name, rows)| {
+                let rows: Vec<&str> = rows.iter().map(|row| row.command.as_str()).collect();
+                json!([name, rows])
+            })
+            .collect();
+        assert_eq!(json!(ours), recorded["groups"]);
         let scrolling: Vec<&str> = list(&recorded["scrolling"])
             .iter()
             .filter_map(Value::as_str)
@@ -1206,7 +1282,7 @@ mod tests {
     #[test]
     fn the_table_and_its_search_are_the_web_apps() {
         for table in list(&recording()["tables"]) {
-            let rules = super::super::rules(&table["custom"]);
+            let rules = super::super::merged(&table["custom"]);
             let mac = table["platform"] == "MacIntel";
             let send = table["send"].as_str().expect("a setting");
             let rows = rows(&rules, mac, send);

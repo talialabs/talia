@@ -1,0 +1,272 @@
+[
+ {
+  "options": [],
+  "said": null,
+  "lines": []
+ },
+ {
+  "options": [
+   {
+    "id": "reasoningEffort",
+    "value": "high"
+   }
+  ],
+  "said": {
+   "words": [
+    "high"
+   ],
+   "ultracode": false,
+   "detail": "high"
+  },
+  "lines": [
+   [
+    "Reasoning effort",
+    "high"
+   ]
+  ]
+ },
+ {
+  "options": [
+   {
+    "id": "reasoningEffort",
+    "value": "high"
+   },
+   {
+    "id": "serviceTier",
+    "value": "fast"
+   }
+  ],
+  "said": {
+   "words": [
+    "high"
+   ],
+   "ultracode": false,
+   "detail": "high · fast"
+  },
+  "lines": [
+   [
+    "Reasoning effort",
+    "high"
+   ],
+   [
+    "Service Tier",
+    "fast"
+   ]
+  ]
+ },
+ {
+  "options": [
+   {
+    "id": "serviceTier",
+    "value": "Fast"
+   }
+  ],
+  "said": {
+   "words": [
+    "Fast"
+   ],
+   "ultracode": false,
+   "detail": "Fast"
+  },
+  "lines": [
+   [
+    "Service Tier",
+    "Fast"
+   ]
+  ]
+ },
+ {
+  "options": [
+   {
+    "id": "serviceTier",
+    "value": "default"
+   }
+  ],
+  "said": {
+   "words": [
+    "default"
+   ],
+   "ultracode": false,
+   "detail": "default"
+  },
+  "lines": [
+   [
+    "Service Tier",
+    "default"
+   ]
+  ]
+ },
+ {
+  "options": [
+   {
+    "id": "effort",
+    "value": "max"
+   },
+   {
+    "id": "fastMode",
+    "value": true
+   },
+   {
+    "id": "ultracode",
+    "value": true
+   }
+  ],
+  "said": {
+   "words": [
+    "max",
+    "Fast"
+   ],
+   "ultracode": true,
+   "detail": "max Fast · Ultracode"
+  },
+  "lines": [
+   [
+    "Effort",
+    "max"
+   ],
+   [
+    "Fast Mode",
+    "On"
+   ],
+   [
+    "Ultracode",
+    "On"
+   ]
+  ]
+ },
+ {
+  "options": [
+   {
+    "id": "fastMode",
+    "value": false
+   }
+  ],
+  "said": {
+   "words": [
+    "Normal"
+   ],
+   "ultracode": false,
+   "detail": "Normal"
+  },
+  "lines": [
+   [
+    "Fast Mode",
+    "Off"
+   ]
+  ]
+ },
+ {
+  "options": [
+   {
+    "id": "variant",
+    "value": "low"
+   },
+   {
+    "id": "agent",
+    "value": "build"
+   }
+  ],
+  "said": {
+   "words": [
+    "low"
+   ],
+   "ultracode": false,
+   "detail": "low"
+  },
+  "lines": [
+   [
+    "Reasoning",
+    "low"
+   ],
+   [
+    "Agent",
+    "build"
+   ]
+  ]
+ },
+ {
+  "options": [
+   {
+    "id": "agent",
+    "value": "plan"
+   }
+  ],
+  "said": null,
+  "lines": []
+ },
+ {
+  "options": [
+   {
+    "id": "agent",
+    "value": "review"
+   }
+  ],
+  "said": {
+   "words": [
+    "Options"
+   ],
+   "ultracode": false,
+   "detail": "Options"
+  },
+  "lines": [
+   [
+    "Agent",
+    "review"
+   ]
+  ]
+ },
+ {
+  "options": [
+   {
+    "id": "agent",
+    "value": "plan"
+   },
+   {
+    "id": "thinking",
+    "value": true
+   }
+  ],
+  "said": {
+   "words": [
+    "Thinking On"
+   ],
+   "ultracode": false,
+   "detail": "Thinking On"
+  },
+  "lines": [
+   [
+    "Thinking",
+    "On"
+   ]
+  ]
+ },
+ {
+  "options": [
+   {
+    "id": "someOther2Option",
+    "value": "x"
+   },
+   {
+    "id": "thinking_level",
+    "value": "low"
+   }
+  ],
+  "said": {
+   "words": [
+    "low"
+   ],
+   "ultracode": false,
+   "detail": "low"
+  },
+  "lines": [
+   [
+    "Some Other2 Option",
+    "x"
+   ],
+   [
+    "Thinking_level",
+    "low"
+   ]
+  ]
+ }
+]

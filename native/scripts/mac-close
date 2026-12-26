@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# GitHub's Mac presses the red button of the packaged app and looks whether the app goes on: its window is
+# gone, it costs next to nothing, and the Dock icon (the same event as `open`), the menu, a link and a second
+# start each bring the window back with the words that stood in it. Then ⌘Q without a window ends the app, and,
+# started anew, it is closed out of full screen. The server is the one inside the app, with the invented data of native/looks.
+#   native/scripts/mac-close <talia.app> <folder>
+# Into <folder> go pictures of the screen and what the app tells a screen reader.
+#
+# It presses keys for the whole machine: not for a Mac somebody works on.
+set -uo pipefail
+export TALIA_AGENT_SCOPES=
+[ "$(uname)" = Darwin ] || { echo "this is for a Mac"; exit 2; }
+[ "${CI:-}" = true ] || { echo "only on a build machine: it presses keys for the whole system"; exit 2; }
+app=$(cd "$1" && pwd) || exit 2
+mkdir -p "$2" && out=$(cd "$2" && pwd) || exit 2
+here=$(cd "$(dirname "$0")/.." && pwd)
+program=$app/Contents/MacOS/talia-native
+server=$app/Contents/MacOS/talia
+[ -x "$server" ] || { echo "no server is inside $app"; exit 2; }
+dir=$(cd "$(mktemp -d)" && pwd -P) || exit 2
+pid= world= failed=0
+words="half a thought"
+
+note() { echo "$*" | tee -a "$out/summary.txt"; }
+error() { echo "::error::$*"; note "FAILED  $*"; failed=1; }
+
+stop() {
+  [ -z "$pid" ] || kill "$pid" 2>/dev/null
+  exec 9>&-
+  if [ -n "$world" ]; then
+    kill "$world" 2>/dev/null
+    for _ in $(seq 40); do kill -0 "$world" 2>/dev/null || break; sleep 0.5; done
+    kill -9 "$world" 2>/dev/null
+  fi
+  rm -rf "$dir"
+}
+trap stop EXIT
+
+swiftc -o "$dir/ax" "$here/scripts/mac-dialogs.swift" 2> "$out/swift.log" || { cat "$out/swift.log"; error "the reader of windows was not built"; exit 1; }
+"$dir/ax" trusted | tee -a "$out/summary.txt"
+
+mkdir -p "$dir/web" "$dir/home/Library/Application Support/talia desktop"
+echo '<!doctype html><title>talia</title>' > "$dir/web/index.html"
+mkfifo "$dir/hold"
+node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
+world=$!
+exec 9> "$dir/hold"
+for _ in $(seq 180); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/null || break; sleep 1; done
+[ -s "$dir/world" ] || { cat "$out/server.log"; error "the server with the invented data did not start"; exit 1; }
+
+cp "$dir/session.json" "$dir/home/Library/Application Support/talia desktop/session.json"
+start() { # start <log>
+  open -n "$app" --env "HOME=$dir/home" --env TALIA_APP_TRIAL=thread --stdout "$out/$1.out" --stderr "$out/$1.log" ||
+    { error "the app could not be opened"; exit 1; }
+  pid=
+  for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+  [ -n "$pid" ] || { error "the app did not start"; exit 1; }
+  for _ in $(seq 120); do grep -qF "talia: a thread is open" "$out/$1.log" && break; sleep 0.5; done
+  sleep 4
+}
+start app
+
+look() { screencapture -x "$out/$1.png"; "$dir/ax" tree "$pid" > "$out/$1.txt" 2>&1; }
+script() { osascript -e "with timeout of 30 seconds" -e "$1" -e "end timeout" >> "$out/script.log" 2>&1; }
+windows() { # windows <how many>: waits until so many are on the screen
+  for _ in $(seq 40); do [ "$("$dir/ax" windows "$pid")" = "$1" ] && return 0; sleep 0.25; done
+  return 1
+}
+alive() { kill -0 "$pid" 2>/dev/null; }
+close() { # close <name>
+  "$dir/ax" close "$pid" >> "$out/summary.txt" 2>> "$out/ax.log" || error "$1: $(tail -1 "$out/ax.log")"
+  if ! windows 0; then look "$1-closed"; error "$1: the window is still there"; return 1; fi
+  # While a window leaves its space none may be on the screen for a moment.
+  sleep 3
+  look "$1-closed"
+  [ "$("$dir/ax" windows "$pid")" = 0 ] || { error "$1: the window went and came again"; return 1; }
+  alive || { cat "$out"/app*.log; error "$1: the app ended with its window"; exit 1; }
+  note "ok      $1: the window is gone and the app goes on"
+}
+back() { # back <name>: the window is there again, with the words
+  if ! windows 1; then look "$1-back"; error "$1: the window did not come back"; return 1; fi
+  sleep 2
+  look "$1-back"
+  if "$dir/ax" wait "$pid" "$words" 10 2>> "$out/ax.log"; then note "ok      $1: the window is back, with its words"
+  else error "$1: the window is back without its words"; fi
+}
+
+script "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"
+"$dir/ax" type "$words"; sleep 2
+"$dir/ax" wait "$pid" "$words" 10 || error "the words did not reach the message field"
+look start
+
+if close dock; then
+  before=$(ps -o time= -p "$pid"); sleep 20; after=$(ps -o time= -p "$pid")
+  note "        closed: processor time $before, 20 s later $after"
+  spent=$(printf '%s\n%s\n' "$before" "$after" | awk -F: '{ t = 0; for (i = 1; i <= NF; i++) t = t * 60 + $i; if (NR == 1) a = t; else print int(t - a) }')
+  [ "$spent" -lt 5 ] || error "dock: the closed window goes on working: $spent s of 20"
+fi
+open "$app"; back dock
+
+close menu && script "tell application \"System Events\" to tell (first process whose unix id is $pid) to click menu item \"Settings…\" of menu 1 of menu bar item 2 of menu bar 1"
+if windows 1; then sleep 2; look menu-back; note "ok      menu: Settings brought the window back"; "$dir/ax" key 53; sleep 2
+else look menu-back; error "menu: the window did not come back: $(tail -1 "$out/script.log")"; open "$app"; windows 1; fi
+
+close link && open -a "$app" "talia://trial"; back link
+
+close again
+HOME=$dir/home "$program" >> "$out/again.log" 2>&1 & second=$!
+for _ in $(seq 40); do kill -0 "$second" 2>/dev/null || break; sleep 0.25; done
+if kill -0 "$second" 2>/dev/null; then kill "$second"; error "again: a second app runs beside the first"; fi
+back again
+
+close quit
+script "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"
+"$dir/ax" key 12 cmd
+for _ in $(seq 60); do alive || break; sleep 0.25; done
+if alive; then look quit; error "quit: ⌘Q without a window did not end the app"; else note "ok      quit: ⌘Q without a window ended the app"; fi
+
+# The app anew, whatever came of that.
+if alive; then kill "$pid"; for _ in $(seq 40); do alive || break; sleep 0.25; done; fi
+start app-again
+script "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"
+"$dir/ax" wait "$pid" "$words" 10 && note "ok      quit: the words are there after a new start" || error "quit: the words are gone after a new start"
+
+# Its own space: closed without leaving it first, macOS would go on showing it, black.
+"$dir/ax" key 3 cmd ctrl; sleep 4; look full-start
+[ "$("$dir/ax" full "$pid")" = yes ] || error "full: the window did not go into full screen"
+close full; open "$app"; back full
+[ "$("$dir/ax" full "$pid")" = no ] || error "full: the window came back in full screen: it was put away without leaving it"
+
+sleep 5
+find "$HOME/Library/Logs/DiagnosticReports" -name 'talia-native*' -newer "$dir/ax" -exec cp {} "$out/" \; 2>/dev/null
+! ls "$out"/talia-native* > /dev/null 2>&1 || error "the app crashed: see the report"
+echo; cat "$out/summary.txt"
+exit $failed

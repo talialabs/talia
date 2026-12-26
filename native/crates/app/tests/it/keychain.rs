@@ -95,12 +95,11 @@ fn the_window_goes_on_while_the_keychain_asks_and_a_no_is_not_a_sign_out() {
     let mut runtime = start(&store);
     runtime.click("link");
     enter(&mut runtime, &links_a[0]);
-    until(&mut runtime, "the first server", |runtime| {
-        open(runtime).is_some()
+    until(&mut runtime, "the first server saved", |runtime| {
+        open(runtime).is_some() && store.machines().len() == 1
     });
     let id_a = store.machines()[0].environment_id.clone();
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &links_b[0]);
     until(&mut runtime, "the second server saved", |runtime| {
@@ -137,15 +136,13 @@ fn the_window_goes_on_while_the_keychain_asks_and_a_no_is_not_a_sign_out() {
 
     // Another server that is refused does not take the first one away, which needs no asking.
     keychain.refuses_get.store(true, Ordering::SeqCst);
-    runtime.click("environments");
-    runtime.click(&format!("environment:{id_a}"));
+    crate::machines::open_unopened(&mut runtime, &id_a);
     until(&mut runtime, "the refusal", unopened);
     runtime.click(&format!("open:{id_b}"));
     assert_eq!(open(&runtime), Some("one"));
 
     // And it can be let go of from there.
-    runtime.click("environments");
-    runtime.click(&format!("environment:{id_a}"));
+    crate::machines::open_unopened(&mut runtime, &id_a);
     until(&mut runtime, "the refusal", unopened);
     runtime.click("forget");
     assert_eq!(store.machines().len(), 2);
@@ -177,25 +174,22 @@ fn a_token_the_keychain_did_not_take_can_be_saved_again() {
     });
     assert_eq!(store.machines(), []);
     runtime.frame(FRAME);
-    runtime.click("environments");
+    crate::machines::environments(&mut runtime);
     let listed = runtime.state.machines.known[0].clone();
     let id = &listed.environment_id;
-    assert!(runtime.find(&format!("environment:{id}")).is_some());
+    assert!(runtime.find(&format!("machine:{id}")).is_some());
+    assert!(runtime.find("save-again-here").is_some());
     // The notice names it.
     let named = format!("“{}” was not saved", listed.label);
     assert_eq!(said(&runtime).map(|(title, _)| title), Some(named));
 
     // The pairing screen offers to save it, and leads back to it though the store has nothing.
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     assert!(runtime.find("unkept").is_some() && runtime.find("save-again").is_some());
     runtime.click("cancel-pairing");
     assert!(runtime.state.main().is_some());
 
-    runtime.click("environments");
-    if runtime.find("add-environment").is_none() {
-        runtime.click("environments");
-    }
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     keychain.refuses_set.store(false, Ordering::SeqCst);
     runtime.click("save-again");
     until(&mut runtime, "the session saved", |runtime| {
@@ -221,17 +215,10 @@ fn said(runtime: &Runtime<App>) -> Option<(String, String)> {
     toasted(runtime)
 }
 
-fn open_list(runtime: &mut Runtime<App>) {
-    if runtime.find("add-environment").is_none() {
-        runtime.click("environments");
-    }
-}
-
 /// Pairs the server with `link` from wherever the app is, and waits for its screen.
 fn pair(runtime: &mut Runtime<App>, link: &str) {
     if runtime.state.main().is_some() {
-        open_list(runtime);
-        runtime.click("add-environment");
+        crate::machines::pair_another(runtime);
     }
     runtime.click("link");
     enter(runtime, link);
@@ -255,9 +242,7 @@ fn a_removal_answered_late_leaves_the_server_paired_again_alone() {
 
     // A removal that is refused throws no drafts away.
     keychain.refuses_delete.store(true, Ordering::SeqCst);
-    open_list(&mut runtime);
-    runtime.click(&format!("remove-environment:{}", first.environment_id));
-    runtime.click("remove-confirm");
+    crate::machines::forget(&mut runtime, &first.environment_id);
     until(&mut runtime, "the refusal", |runtime| {
         said(runtime).is_some_and(|(title, _)| title.starts_with("Could not remove"))
     });
@@ -268,9 +253,7 @@ fn a_removal_answered_late_leaves_the_server_paired_again_alone() {
     });
 
     let asking = keychain.asking.lock().expect("held");
-    open_list(&mut runtime);
-    runtime.click(&format!("remove-environment:{}", first.environment_id));
-    runtime.click("remove-confirm");
+    crate::machines::forget(&mut runtime, &first.environment_id);
     pair(&mut runtime, &links[1]);
     show(&mut runtime, "one");
     assert_eq!(draft(&runtime), "half written");
@@ -351,9 +334,7 @@ fn the_window_does_not_wait_for_another_app_that_holds_the_lock() {
     pair(&mut runtime, &links[0]);
     let id = store.load().expect("a session").environment_id;
     let held = store.try_hold().expect("free");
-    runtime.click("environments");
-    runtime.click(&format!("remove-environment:{id}"));
-    runtime.click("remove-confirm");
+    crate::machines::forget(&mut runtime, &id);
     runtime.frame(FRAME);
     assert!(runtime.state.main().is_some());
     assert_eq!(store.machines().len(), 1);

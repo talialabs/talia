@@ -12,7 +12,7 @@ use talia_native::updates_scenes::{config, installation};
 use talia_native::usage_scenes::sessions_asked;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::attached::{File, Source};
-use talia_native_client::connection::State;
+use talia_native_client::connection::{State, WayOut};
 use talia_native_client::updates::install;
 use talia_native_client::updates::{
     UPDATE_PROVIDER, UPDATE_SERVER, UPDATE_SERVER_PROGRESS, may_maintain, provider_payload,
@@ -480,6 +480,7 @@ fn a_failed_installer_shows_what_it_printed() {
 #[test]
 fn update_all_asks_for_each_and_says_how_it_went() {
     let mut runtime = scene("update-providers");
+    press(&mut runtime, "settings-back");
     press(&mut runtime, "update-all");
     let calls = called(&runtime, UPDATE_PROVIDER);
     assert_eq!(calls.len(), 1);
@@ -513,7 +514,7 @@ fn a_server_of_another_protocol_ends_the_wait_at_once() {
         let main = app.main_mut().expect("main");
         main.view.connection = State::Blocked {
             reason: why.to_owned(),
-            pair_again: false,
+            way_out: WayOut::None,
         };
     });
     pass(&mut runtime, 0);
@@ -649,7 +650,6 @@ fn no_key_reaches_the_page_beneath_the_removal_question() {
         let mut config = main.server_config().value().clone();
         config["keybindings"] = json!([
             rule("sidebar.toggle", "b"),
-            rule("navigation.back", "["),
             rule("commandPalette.toggle", "k"),
             rule("chat.new", "n"),
         ]);
@@ -665,7 +665,7 @@ fn no_key_reaches_the_page_beneath_the_removal_question() {
         logo: mac,
         ..Mods::default()
     };
-    for letter in ['b', '[', 'k', 'n'] {
+    for letter in ['b', 'k', 'n'] {
         let key = Key::Command(letter);
         runtime.key(KeyEvent { key, mods });
         settle(&mut runtime);

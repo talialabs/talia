@@ -6,16 +6,22 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_native_client::appearance as look_settings;
 use talia_native_client::limits::{self, Details, Reading};
+use talia_native_client::model_list::ModelList;
+use talia_native_client::preferences;
+use talia_native_client::project_setup::ACCESS;
 use talia_native_client::settings::{self, Appearance, Config};
+use talia_native_client::thread_groups;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News, commits};
 
-use super::everywhere::SHARED;
+use super::settings_scope::has_picker;
 use super::{App, Main};
 
 /// A section of the settings page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    /// The list of the pages, which the search is in.
+    Home,
     General,
     Appearance,
     Layout,
@@ -47,16 +53,16 @@ pub enum Page {
     Archived,
     /// The machines the server is linked with.
     Links,
+    /// The person's Talia Connect account.
+    Connect,
 }
-
-/// Pages the web app has and this app does not show yet: whoever builds one takes its line away.
-const NOT_BUILT: &[Page] = &[];
 
 impl Page {
     /// The page's name in an element's key.
     #[must_use]
     pub fn key(self) -> &'static str {
         match self {
+            Self::Home => "home",
             Self::General => "general",
             Self::Appearance => "appearance",
             Self::Layout => "layout",
@@ -84,12 +90,14 @@ impl Page {
             Self::About => "about",
             Self::Archived => "archived",
             Self::Links => "links",
+            Self::Connect => "talia-connect",
         }
     }
 
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
+            Self::Home => "Settings",
             Self::General => "General",
             Self::Appearance => "Appearance",
             Self::Layout => "Layout",
@@ -117,13 +125,20 @@ impl Page {
             Self::About => "About",
             Self::Archived => "Archive",
             Self::Links => "Linked machines",
+            Self::Connect => "Talia Connect",
         }
     }
 
-    /// Whether the page is in the list.
+    /// Where the way back leads from a page that nobody came to from another one
+    /// (`SETTINGS_DETAIL_PAGE_PARENTS`). None from the list: that way leaves the settings.
     #[must_use]
-    pub fn built(self) -> bool {
-        !NOT_BUILT.contains(&self)
+    pub fn parent(self) -> Option<Self> {
+        match self {
+            Self::Home => None,
+            Self::Diagnostics => Some(Self::Maintenance),
+            Self::Connect => Some(Self::Environments),
+            _ => Some(Self::Home),
+        }
     }
 }
 
@@ -162,10 +177,24 @@ pub enum Choice {
 pub struct State {
     /// The server's configuration as last heard.
     config: Config,
+    /// What this device kept of it, with its accounts, until the server says it.
+    kept: Option<(Config, ModelList)>,
     /// What `config` says of the providers' limits.
     reading: Reading,
     /// The section of the settings page that is shown, while it is open.
     page: Option<Page>,
+    /// The page that was last seen on the window, until the settings are seen gone.
+    pub(crate) step: Option<Page>,
+    /// What is searched for in the open menu of for whom the settings are, and the line of it that
+    /// the arrows stand on.
+    pub(crate) scope_query: rune::TextEdit,
+    pub(crate) scope_lit: Option<String>,
+    /// The setting whose list of the projects with a value of their own is open, by its key.
+    overriders: Option<String>,
+    /// The keyboard goes to the search once the list is there.
+    pub(crate) to_search: bool,
+    /// The pages the way back leads to, the last one first in line. It starts at the list.
+    trail: Vec<Page>,
     /// The machine the page is about, where that is not this one (`app/settings_machine.rs`).
     about: Option<String>,
     /// Something is being written on that machine's page.
@@ -174,8 +203,10 @@ pub struct State {
     /// server, with the page about this one, goes there.
     pub(super) to_thread: bool,
     choosing: Option<Choice>,
-    /// The provider whose state the page shows.
+    /// The provider that is open in place of the list of them, a step of its own.
     provider: Option<String>,
+    /// The way back from it leads the keyboard to its row in the list.
+    pub(crate) to_row: Option<String>,
     /// Why the last change was not made.
     problem: Option<String>,
     /// Why the SnapShot chord last recorded was not taken, while the one before it stands. It
@@ -261,7 +292,7 @@ impl Main {
 
     /// The page, if it shows this machine. What asks the server for a page asks this.
     #[must_use]
-    pub(super) fn own_settings_page(&self) -> Option<Page> {
+    pub(crate) fn own_settings_page(&self) -> Option<Page> {
         self.settings.page.filter(|_| self.settings.about.is_none())
     }
 
@@ -291,22 +322,79 @@ impl Main {
     }
 
     pub fn open_settings(&mut self, page: Page) {
-        // From one shared page to another, the machine that was picked stays picked.
-        let shared = |page: &Page| SHARED.contains(page);
-        let stays = self.everywhere.alone
-            && shared(&page)
-            && self.settings.page.as_ref().is_some_and(shared);
-        let about = self.settings.about.clone().filter(|_| stays);
+        // The machine that was picked stays picked until the settings close, also by way of pages
+        // that are of none.
+        let picked = self.everywhere.alone && has_picker(page);
+        let about = { self.everywhere.remembered.server.clone() }.filter(|_| picked);
         self.open_settings_about(page, about);
-        self.everywhere.alone = stays;
+    }
+
+    /// The page stays, and what the search led to: it is drawn from another machine now.
+    pub(super) fn aim_settings_at(&mut self, page: Page, about: Option<String>) {
+        let marked = self.take_marked();
+        self.open_settings_about(page, about);
+        self.keep_marked(marked);
+    }
+
+    /// One step back: to the page before, else to what this one is a part of, and from the list
+    /// out of the settings (`goBack` in `_chat.settings.tsx`).
+    pub fn back_in_settings(&mut self) {
+        let Some(page) = self.settings.page else {
+            return;
+        };
+        let mut trail = std::mem::take(&mut self.settings.trail);
+        let Some(to) = trail.pop().or(page.parent()) else {
+            self.close_settings();
+            return;
+        };
+        self.open_settings(to);
+        self.settings.trail = if to == Page::Home { Vec::new() } else { trail };
+    }
+
+    /// The search was begun on `page`, which the way back from what it finds leads to.
+    pub(super) fn search_from(&mut self, page: Page) {
+        self.open_settings(Page::Home);
+        self.settings.trail = vec![page];
+    }
+
+    pub(super) fn searched_from_page(&self) -> bool {
+        !self.settings.trail.is_empty()
+    }
+
+    /// Whether something on the open page is typed and not saved, or a list or dialog of it is
+    /// open.
+    pub(super) fn settings_touched(&self) -> bool {
+        self.writing_in_settings()
+            || self.settings.choosing.is_some()
+            || self.asking_cleanup()
+            || self.binding_edit().is_some()
+            || self.has_typed_voice()
+            || self.background_dialog_open()
+            || self.has_typed_settings()
     }
 
     pub(super) fn open_settings_about(&mut self, page: Page, about: Option<String>) {
+        // One of them at a time stands in the place of the panes.
+        self.leave_usage();
         // What was typed on the page that goes is sent, while it is still that page's.
         self.commit_typed();
+        // The page of providers is met at its list; what leads to one opens it after this.
+        self.settings.provider = None;
         self.unmark_setting();
-        self.preferences.search_wide = false;
-        self.settings.page = Some(page);
+        if page != Page::Keybindings || about.is_some() {
+            self.cancel_binding();
+        }
+        // An action's form is a part of its project's page.
+        if page != Page::Projects && self.action_form.as_ref().is_some_and(|form| form.on_page) {
+            self.action_form = None;
+        }
+        match self.settings.page.replace(page) {
+            // For another machine or project the results stay, and the way back from them.
+            Some(Page::Home) if page == Page::Home => {}
+            _ if page == Page::Home => self.settings.trail.clear(),
+            Some(before) if before != page => self.settings.trail.push(before),
+            _ => {}
+        }
         self.settings.about = about;
         self.settings.about_written = false;
         self.settings.to_thread = false;
@@ -314,6 +402,7 @@ impl Main {
             self.layout_editor = super::layout_page::Editor::default();
         }
         self.settings.choosing = None;
+        self.settings.overriders = None;
         self.settings.problem = None;
         self.settings.snapshot_refusal = None;
         // A folded section is met folded.
@@ -356,7 +445,10 @@ impl Main {
         self.clear_search();
         self.unmark_setting();
         self.leave_scope();
+        self.cancel_binding();
+        self.everywhere.forget();
         self.settings.page = None;
+        self.settings.trail.clear();
         self.settings.about = None;
         self.settings.about_written = false;
         self.settings.snapshot_refusal = None;
@@ -390,6 +482,30 @@ impl Main {
         self.settings.choosing = None;
     }
 
+    /// Whether the projects that have their own value of a setting are listed under it.
+    pub(crate) fn lists_overriders(&self, key: &str) -> bool {
+        self.settings.overriders.as_deref() == Some(key)
+    }
+
+    pub(crate) fn toggle_overriders(&mut self, key: &str) {
+        let open = !self.lists_overriders(key);
+        self.settings.overriders = open.then(|| key.to_owned());
+    }
+
+    /// Every project listed takes over a setting again that it had for itself. Only on this server,
+    /// whose projects were listed.
+    pub(crate) fn clear_overriders(&mut self, key: &str) {
+        if key == ACCESS && self.access_closed() {
+            return;
+        }
+        let settings = self.held_settings().into_owned();
+        self.settings.overriders = None;
+        for project in preferences::overriders(&settings, key) {
+            let payload = preferences::take_over(&self.machine_settings(), project, key);
+            self.send_project_entry(project, payload);
+        }
+    }
+
     #[must_use]
     pub fn settings_problem(&self) -> Option<&str> {
         self.settings.problem.as_deref()
@@ -415,6 +531,36 @@ impl Main {
         &self.settings.config
     }
 
+    /// Takes what this device kept of the server's configuration.
+    pub(super) fn keep_drawn_config(&mut self, config: Value) {
+        let mut kept = Config::default();
+        kept.apply(&json!({"type": "snapshot", "config": config}));
+        let accounts = ModelList::read(kept.value());
+        self.settings.kept = Some((kept, accounts));
+    }
+
+    fn kept_config(&self) -> Option<&(Config, ModelList)> {
+        { self.settings.kept.as_ref() }.filter(|_| !self.settings.config.loaded())
+    }
+
+    /// The configuration for the signs and the groups of the lists: until the server has spoken,
+    /// what this device kept of it, so that no row changes when it does. The kept one has nothing
+    /// else, and nothing may be asked or allowed by it.
+    #[must_use]
+    pub fn drawn_config(&self) -> &Config {
+        self.kept_config().map_or(&self.settings.config, |it| &it.0)
+    }
+
+    /// The accounts for their signs, as [`Self::drawn_config`].
+    pub(crate) fn drawn_accounts(&self) -> &ModelList {
+        self.kept_config().map_or(&self.catalog().list, |it| &it.1)
+    }
+
+    /// Whether the lists have this server's threads in their groups.
+    pub(crate) fn draws_groups(&self) -> bool {
+        thread_groups::enabled(self.drawn_config().value())
+    }
+
     #[must_use]
     pub fn shown_provider(&self) -> Option<&str> {
         self.settings.provider.as_deref()
@@ -429,14 +575,28 @@ impl Main {
         self.sync_codex_setup();
     }
 
-    /// The provider whose state the page shows: the chosen one, else the first.
+    /// Back from a provider to the list of them.
+    pub fn leave_provider(&mut self) {
+        if self.settings.provider.is_none() {
+            return;
+        }
+        self.commit_typed();
+        self.settings.provider = None;
+        self.settings.problem = None;
+        // A sign-in that was to follow an account just added does not come up over another one.
+        self.providers.sign_in_next = None;
+        self.sync_sign_in();
+        self.sync_providers();
+        self.sync_codex_setup();
+    }
+
+    /// The provider that is open, while the server has it.
     #[must_use]
     pub fn picked_provider(&self) -> Option<String> {
-        let all = settings::providers(&self.settings.config);
-        all.iter()
-            .find(|one| Some(one.instance.as_str()) == self.shown_provider())
-            .or_else(|| all.first())
-            .map(|one| one.instance.clone())
+        let shown = self.shown_provider()?;
+        let mut all = settings::providers(&self.settings.config).into_iter();
+        all.find(|one| one.instance == shown)
+            .map(|one| one.instance)
     }
 
     /// Takes the settings a change answered with.
@@ -524,6 +684,9 @@ impl Main {
         self.heard_themes(event);
         if event["type"] == "snapshot" {
             self.access_extras_heard();
+            self.approval_heard();
+            // Also when nothing of it is new: the connection is.
+            self.check_connect_devices();
         }
         let before = self.settings.config.value()["environment"]["label"]
             .as_str()
@@ -543,6 +706,12 @@ impl Main {
             // Also when only the providers changed: a thread that is begun before the server has
             // looked at them has no model until then.
             self.aim_drafts();
+            if self.settings.config.value()["settings"].is_object() {
+                self.every_pane(|main| {
+                    let waited = main.notice.as_deref() == Some(super::threads::ACCESS_UNKNOWN);
+                    main.notice.take_if(|_| waited);
+                });
+            }
             self.aim_new_task();
             self.sync_fields();
             self.sync_sign_in();

@@ -1,4 +1,4 @@
-//! The servers this app knows: the list at the foot of the sidebar, adding one, switching, removing
+//! The servers this app knows: which there are, adding one, switching, removing
 //! one. A server that was opened keeps its connection and what was written there, so that going back
 //! to it is at once and loses nothing.
 
@@ -8,8 +8,11 @@ use std::sync::Arc;
 use crate::app::notices::Notice;
 use crate::app::outside::ByHand;
 use crate::app::settings::Page;
+use crate::ssh_view;
 use rune::{Latest, Tx};
 use talia_native_client::client::{Action, Event};
+use talia_native_client::connect::Heard;
+use talia_native_client::machines_map::{Focus, node_id};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::pull_talk::Draft;
 use talia_native_client::shell::Section;
@@ -17,6 +20,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::unsent::Shelf;
 use talia_native_client::{Locked, Machine, Session, Store};
 
+use super::server_ways::Ways;
 use super::{App, Main, Pairing, Phase, Screen, Server};
 
 /// An answer that comes sooner is the second press of a double click, which has not read the
@@ -30,8 +34,10 @@ pub(crate) type Place = (Option<String>, Option<String>);
 pub struct State {
     /// Every paired server, without its token. Read from the store when it changes.
     pub known: Vec<Machine>,
-    /// The list is open.
-    pub open: bool,
+    /// The ways to each of them, read with them.
+    pub(super) ways: Ways,
+    /// Of the settings page "Environments".
+    pub map: super::machines_map::State,
     /// The environment whose removal waits to be confirmed.
     pub removing: Option<String>,
     /// What that removal would lose of what was written and not sent, as the question says it.
@@ -51,12 +57,12 @@ pub struct State {
     paired: HashMap<String, u64>,
     /// The server that was shown when "Add environment" was pressed in the settings: once one is
     /// paired the settings are there again.
-    return_to: Option<String>,
+    pub(super) return_to: Option<String>,
     /// What went wrong while the pairing screen is shown.
     pub(crate) said: Option<String>,
     /// The pairing requests under way, by number. Each one's answer is taken, whether or not the
     /// page that sent it is still there.
-    asking: Vec<(u64, Latest<Result<Session, String>>)>,
+    asking: Vec<Request>,
     /// How many were sent since the start.
     asks: u64,
     /// The servers removed since the start, each with how many requests had been sent by then: the
@@ -65,6 +71,15 @@ pub struct State {
     /// That not all of the file with the paired servers could be read. The pairing screen says it,
     /// and then the first server's screen.
     pub(crate) damaged: Option<&'static str>,
+    /// Why the token of a way to a server was not given when it was last asked for, by the server
+    /// and the address of the way.
+    pub(super) locked: HashMap<(String, String), Locked>,
+    /// What is done with the ways to them.
+    pub(super) routes: super::ways_list::State,
+    /// The way to a server that is given up for the one that is being taken now.
+    pub(super) replaces: Option<(String, String)>,
+    /// The servers whose new pairing is on its way to the file, and how many of each.
+    saving: HashMap<String, u32>,
     /// What a server said as it was put aside, until another is shown.
     pub(super) unsaid: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.
@@ -74,8 +89,24 @@ pub struct State {
     pub(super) opened_row: Option<(String, String, Option<Section>, bool)>,
 }
 
+struct Request {
+    number: u64,
+    answer: Latest<Result<Session, String>>,
+    /// Of "Add route": what is paired becomes one more way to its server.
+    adds_route: bool,
+}
+
+/// A pairing request that is answered.
+pub(super) struct Answered {
+    pub(super) number: u64,
+    pub(super) answer: Result<Session, String>,
+    pub(super) adds_route: bool,
+}
+
 struct Unkept {
     session: Session,
+    /// The way that it takes the place of, where that was asked.
+    replaces: Option<String>,
     /// Why it was not saved.
     why: String,
     /// The server on whose screen that was said, and the message's number there.
@@ -83,19 +114,41 @@ struct Unkept {
 }
 
 impl State {
-    /// Keeps a pairing request until its answer comes, and gives its number.
-    pub(super) fn ask(&mut self, answer: Latest<Result<Session, String>>) -> u64 {
+    pub(super) fn next_number(&mut self) -> u64 {
         self.asks += 1;
-        self.asking.push((self.asks, answer));
         self.asks
     }
 
+    /// Whether a server was removed after the pairing request with this number was sent.
+    pub(super) fn was_removed_since(&self, environment_id: &str, number: u64) -> bool {
+        let sent = self.removed.get(environment_id);
+        sent.is_some_and(|&sent| number <= sent)
+    }
+
+    /// Keeps a pairing request until its answer comes, and gives its number.
+    pub(super) fn ask(&mut self, answer: Latest<Result<Session, String>>, adds_route: bool) -> u64 {
+        let number = self.next_number();
+        self.asking.push(Request {
+            number,
+            answer,
+            adds_route,
+        });
+        number
+    }
+
     /// A pairing request that is answered, which is then forgotten.
-    pub(super) fn answered_pairing(&mut self) -> Option<(u64, Result<Session, String>)> {
-        let answered = self.asking.iter_mut().enumerate();
+    pub(super) fn answered_pairing(&mut self) -> Option<Answered> {
+        let mut asking = self.asking.iter_mut().enumerate();
         let (at, answer) =
-            { answered }.find_map(|(at, (_, answer))| answer.take().map(|answer| (at, answer)))?;
-        Some((self.asking.remove(at).0, answer))
+            asking.find_map(|(at, one)| one.answer.take().map(|answer| (at, answer)))?;
+        let Request {
+            number, adds_route, ..
+        } = self.asking.remove(at);
+        Some(Answered {
+            number,
+            answer,
+            adds_route,
+        })
     }
 
     /// How many pairing requests are not answered yet, for a test.
@@ -111,10 +164,16 @@ impl State {
         self.said.as_deref()
     }
 
-    /// A scene's other server, which was never connected.
+    /// A scene's other server, which was never connected. It takes the place of an earlier one.
     pub(crate) fn hold_screen(&mut self, environment_id: &str, mut main: Box<Main>) {
         main.aside = true;
+        self.parked.retain(|(id, _)| id != environment_id);
         self.parked.push((environment_id.to_owned(), main));
+    }
+
+    /// The addresses of the ways to a scene's server.
+    pub(crate) fn has_ways(&mut self, environment_id: &str, ways: Vec<String>) {
+        self.ways.insert(environment_id.to_owned(), ways);
     }
 
     /// A server waits to be saved again.
@@ -133,7 +192,27 @@ impl State {
         ))
     }
 
-    fn times_paired(&self, environment_id: &str) -> u64 {
+    /// A way to this server was paired and is not in the store.
+    pub(super) fn waits_to_be_saved(&self, environment_id: &str) -> bool {
+        { self.unkept.as_ref() }.is_some_and(|held| held.session.environment_id == environment_id)
+    }
+
+    /// Its new pairing is not in the store, or may not be yet.
+    pub(super) fn is_being_saved(&self, environment_id: &str) -> bool {
+        self.waits_to_be_saved(environment_id)
+            || self
+                .saving
+                .get(environment_id)
+                .is_some_and(|saving| *saving > 0)
+    }
+
+    /// The way to this server that the one being taken now takes the place of, where that was asked.
+    pub(super) fn replaced(&self, environment_id: &str) -> Option<&str> {
+        let (of, way) = self.replaces.as_ref()?;
+        (of == environment_id).then_some(way)
+    }
+
+    pub(super) fn times_paired(&self, environment_id: &str) -> u64 {
         self.paired.get(environment_id).copied().unwrap_or(0)
     }
 
@@ -225,7 +304,22 @@ impl State {
 
 impl App {
     pub(super) fn read_machines(&mut self) {
-        let mut known = self.store.machines();
+        let read = self.store.machines_by_way();
+        self.has_read_machines(read);
+    }
+
+    /// Reads them again where what is not there any more has to be known for sure. False, and
+    /// nothing is changed, when that cannot be said.
+    pub(super) fn read_all_machines(&mut self) -> bool {
+        let read = self.store.all_machines_by_way();
+        let whole = read.is_some();
+        if let Some(read) = read {
+            self.has_read_machines(read);
+        }
+        whole
+    }
+
+    fn has_read_machines(&mut self, (mut known, ways): (Vec<Machine>, Ways)) {
         // It is listed also while the store does not have it.
         if let Some(Unkept { session, .. }) = &self.machines.unkept
             && !{ known.iter() }.any(|one| one.environment_id == session.environment_id)
@@ -238,20 +332,25 @@ impl App {
             });
         }
         self.machines.known = known;
+        self.machines.ways = ways;
+        self.machines.keep_wished_order();
+        // A machine that is reached at other addresses is not trusted any more.
+        self.tell_sharing();
     }
 
     /// Connects every saved server that has no screen yet: its list is followed while another one
-    /// is shown, and it is there at once when it is chosen.
-    pub(super) fn connect_others(&mut self) {
+    /// is shown, and it is there at once when it is chosen. `refused`: the Keychain has just said no.
+    pub(super) fn connect_others(&mut self, refused: Option<Locked>) {
         self.read_machines();
         let rest = { self.machines.known.iter().rev() }
             .map(|one| one.environment_id.clone())
             .collect();
-        self.connect_next(rest);
+        self.connect_next(rest, refused);
     }
 
-    /// One after another, the last first: a store that says no to one is not asked for the rest.
-    pub(super) fn connect_next(&mut self, mut rest: Vec<String>) {
+    /// One after another, the last first. A Keychain that says no to one is not asked for the rest,
+    /// which are connected where that needs no word of its.
+    pub(super) fn connect_next(&mut self, mut rest: Vec<String>, refused: Option<Locked>) {
         let id = loop {
             let Some(id) = rest.pop() else {
                 return;
@@ -264,24 +363,32 @@ impl App {
         let asked = id.clone();
         self.keep(
             None,
-            move |store| store.open(&asked),
-            move |app, opened, _| {
-                match opened {
-                    // Shown, removed or paired again meanwhile: that has its screen, or none.
-                    Some(Ok(session))
-                        if !app.has_screen(&id) && app.machines.times_paired(&id) == made =>
-                    {
-                        if let Ok(mut main) = app.connected(session, true) {
-                            // Those that were beside the shown one the last time are again.
-                            main.aside = !app.on_window(&id);
-                            app.machines.parked.push((id, main));
-                            app.settle_window();
-                        }
-                    }
-                    Some(Err(unopened)) if matches!(unopened.why, Locked::Refused(_)) => return,
-                    _ => {}
+            move |store| match refused {
+                Some(why) => (store.open_unasked(&asked, why.clone()), Some(why)),
+                None => (store.open(&asked), None),
+            },
+            move |app, (opened, mut refused), _| {
+                if let Some(Err(unopened)) = &opened {
+                    refused = refused.or_else(|| unopened.why.refusal());
                 }
-                app.connect_next(rest);
+                let session = match opened {
+                    Some(Ok(session)) => Some(session),
+                    Some(Err(unopened)) if app.has_other_way(&unopened) => {
+                        Some(app.without_token(unopened))
+                    }
+                    _ => None,
+                };
+                // Shown, removed or paired again meanwhile: that has its screen, or none.
+                if let Some(session) = session
+                    && !app.has_screen(&id)
+                    && app.machines.times_paired(&id) == made
+                    && let Ok(mut main) = app.connected(session, true)
+                {
+                    main.aside = true;
+                    app.machines.parked.push((id, main));
+                    app.settle_tabs();
+                }
+                app.connect_next(rest, refused);
             },
         );
     }
@@ -301,14 +408,6 @@ impl App {
     pub(crate) fn has_screen(&self, environment_id: &str) -> bool {
         self.machines.current.as_deref() == Some(environment_id)
             || self.machines.parked(environment_id).is_some()
-    }
-
-    pub fn toggle_machines(&mut self) {
-        self.machines.open = !self.machines.open;
-        self.machines.removing = None;
-        if self.machines.open {
-            self.read_machines();
-        }
     }
 
     /// Whether the pairing screen has somewhere to go back to.
@@ -359,7 +458,6 @@ impl App {
             Screen::Main(mut main) => {
                 let said = main.put_aside();
                 self.machines.keep_unsaid(said);
-                self.window_left(&id);
                 self.machines.parked.push((id, main));
                 self.sync_forwards();
             }
@@ -379,32 +477,36 @@ impl App {
     pub(super) fn show_machine(&mut self, session: Session, tx: Option<&mut Tx>) {
         if !self.show_parked(&session.environment_id, tx) {
             self.enter(session, true);
-            self.settle_window();
+            if let Some(main) = self.main_mut() {
+                main.go_to_tabs();
+            }
+            self.settle_tabs();
             self.tell_trouble();
         }
     }
 
     /// Shows a server that was opened before, as it was left. False when it was not: then only its
     /// session can show it. It needs no token, so none is asked for.
-    fn show_parked(&mut self, environment_id: &str, tx: Option<&mut Tx>) -> bool {
+    pub(super) fn show_parked(&mut self, environment_id: &str, tx: Option<&mut Tx>) -> bool {
         let Some(mut main) = self.machines.take(environment_id) else {
             return false;
         };
         if let Some(width) = self.window.width {
             main.drawn_in(width);
+            main.list_gives_way(width);
         }
+        main.beside.behind = false;
         main.take_up(!self.away, self.time());
         self.screen = Screen::Main(main);
         self.tell_menu_bar();
         self.machines.current = Some(environment_id.to_owned());
-        self.settle_window();
+        self.settle_tabs();
         self.sync_forwards();
-        // What came in meanwhile is at the end.
         if let Some(tx) = tx
-            && let Some(main) = self.main()
+            && let Some(main) = self.main_mut()
         {
             tx.settle();
-            tx.scroll_to_bottom_instant(main.scroll_key());
+            main.show_places(tx);
             crate::composer::focus(main, tx);
         }
         self.tell_trouble();
@@ -425,7 +527,6 @@ impl App {
 
     pub fn switch_machine(&mut self, environment_id: &str, tx: &mut Tx) {
         self.machines.return_to = None;
-        self.machines.open = false;
         self.machines.removing = None;
         self.machines.said = None;
         self.machines.turn += 1;
@@ -438,24 +539,8 @@ impl App {
             }
             return;
         }
-        if self
-            .machines
-            .parked(environment_id)
-            .is_some_and(|main| !main.aside)
-            && matches!(self.screen, Screen::Main(_))
-        {
-            // It is on the window already.
-            self.front_server(environment_id, Some(&mut *tx));
-            if let Some(main) = self.main() {
-                crate::composer::focus(main, tx);
-            }
-            return;
-        }
         if self.machines.parked(environment_id).is_some() {
-            self.carry_view(environment_id);
-            self.park();
-            self.show_parked(environment_id, Some(&mut *tx));
-            self.seen_as_it_was();
+            self.show_there(environment_id, Some(&mut *tx), |_| ());
             // Which one is shown is remembered for the next start.
             self.keep(
                 Some(tx),
@@ -519,7 +604,6 @@ impl App {
     /// again. Its session stays in the file until a new one is written over it.
     pub fn add_machine(&mut self) {
         self.machines.return_to = None;
-        self.machines.open = false;
         self.machines.removing = None;
         self.machines.said = None;
         self.machines.turn += 1;
@@ -600,6 +684,12 @@ impl App {
     }
 
     fn take_session_shown(&mut self, session: Session) {
+        self.show_session(session.clone());
+        self.save(session);
+    }
+
+    /// Shows the server of a new session, with what was written there before.
+    pub(super) fn show_session(&mut self, session: Session) {
         // What was shown of it has a connection with the old token.
         let id = session.environment_id.clone();
         let mut old = self.machines.take(&id);
@@ -610,8 +700,11 @@ impl App {
         self.machines.turn += 1;
         self.machines.said = None;
         *self.machines.paired.entry(id.clone()).or_default() += 1;
-        self.enter(session.clone(), old.is_none());
-        self.settle_window();
+        self.enter(session, old.is_none());
+        if let Some(main) = self.main_mut() {
+            main.go_to_tabs();
+        }
+        self.settle_tabs();
         match (self.main_mut(), old) {
             (Some(main), Some(old)) => main.take_over(*old),
             (None, Some(mut old)) => {
@@ -621,19 +714,24 @@ impl App {
             (_, None) => {}
         }
         self.tell_trouble();
-        self.save(session);
     }
 
     /// [`App::take_session`] of a server that is not shown: its screen, where it has one, goes
     /// over to a new one that is put aside as it was. What is shown stays.
     pub(super) fn take_session_aside(&mut self, session: Session) {
+        self.hold_session_aside(session.clone());
+        self.save(session);
+    }
+
+    /// The same for a session that is saved already.
+    pub(super) fn hold_session_aside(&mut self, session: Session) {
         let id = session.environment_id.clone();
         *self.machines.paired.entry(id.clone()).or_default() += 1;
         if let Some(mut old) = self.machines.take(&id) {
             old.stop_keeping();
             let screen = std::mem::replace(&mut self.screen, Screen::Pairing(Box::default()));
             let shown = self.machines.current.clone();
-            self.enter(session.clone(), false);
+            self.enter(session, false);
             match std::mem::replace(&mut self.screen, screen) {
                 Screen::Main(mut main) => {
                     main.aside = old.aside;
@@ -649,29 +747,45 @@ impl App {
             self.machines.current = shown;
             self.tell_menu_bar();
         }
-        self.save(session);
     }
 
-    /// What came of pairing request `asked`, whose page is gone. Its code is used up and the
+    /// What came of a pairing request whose page is gone. Its code is used up and the
     /// server has a client for this app, so the session is kept, as the web app keeps it after its
     /// dialog was closed. What is shown stays.
-    pub(super) fn keep_left_pairing(&mut self, asked: u64, answer: Result<Session, String>) {
+    pub(super) fn keep_left_pairing(&mut self, answered: Answered) {
         // A refusal left nothing behind, and nobody waits for its words.
-        let Ok(session) = answer else {
+        let Ok(session) = answered.answer else {
             return;
         };
-        let removed = self.machines.removed.get(&session.environment_id);
-        if removed.is_some_and(|&sent| asked <= sent) {
+        let id = &session.environment_id;
+        if self.machines.was_removed_since(id, answered.number) {
             return;
         }
-        // A saved server at another address gets no place unasked, and the page that asks is gone.
-        if let Some(was) = self.store.elsewhere(&session) {
-            self.say(format!(
-                "The server at {} says it is the one saved at {was}. Nothing was saved. Pair it \
-                 again to choose.",
-                session.origin
-            ));
-        } else if self.machines.current.as_deref() == Some(session.environment_id.as_str()) {
+        if answered.adds_route {
+            return self.take_way(session, None, true);
+        }
+        if !self.says_it_is_saved(&session) {
+            self.keep_left_session(session);
+        }
+    }
+
+    /// A saved server at another address gets no place unasked, and the page that asks is gone: that
+    /// is said. False where nothing is to be asked.
+    pub(super) fn says_it_is_saved(&mut self, session: &Session) -> bool {
+        let Some(was) = self.store.elsewhere(session) else {
+            return false;
+        };
+        self.say(format!(
+            "{} says it is the one {}. Nothing was saved. Pair it again to choose.",
+            ssh_view::server_at(&session.origin),
+            ssh_view::saved_at(&was)
+        ));
+        true
+    }
+
+    /// Keeps the session of a pairing whose page is gone. What is shown stays.
+    pub(super) fn keep_left_session(&mut self, session: Session) {
+        if self.machines.current.as_deref() == Some(session.environment_id.as_str()) {
             // The shown one, paired again: put aside first, as from the pairing page.
             self.park();
             self.take_session(session);
@@ -711,16 +825,22 @@ impl App {
             })
             .filter(|id| *id != session.environment_id);
         let held = session.clone();
+        let replaces = self.machines.replaced(&id).map(str::to_owned);
+        let instead = replaces.clone();
+        *self.machines.saving.entry(id.clone()).or_default() += 1;
         self.keep(
             None,
             move |store| {
-                store.save(&session)?;
+                store.save_for(&session, instead.as_deref())?;
                 if let Some(shown) = shown {
                     store.choose(&shown)?;
                 }
                 Ok::<_, std::io::Error>(())
             },
             move |app, kept, _| {
+                if let Some(saving) = app.machines.saving.get_mut(&id) {
+                    *saving = saving.saturating_sub(1);
+                }
                 if let Err(error) = kept
                     && app.machines.times_paired(&id) == made
                 {
@@ -737,6 +857,7 @@ impl App {
                     });
                     app.machines.unkept = Some(Unkept {
                         session: held,
+                        replaces,
                         why: error.to_string(),
                         told,
                     });
@@ -747,8 +868,16 @@ impl App {
     }
 
     pub fn save_again(&mut self) {
+        let id = { self.machines.unkept.as_ref() }.map(|held| held.session.environment_id.clone());
+        let replaces = self
+            .machines
+            .unkept
+            .as_mut()
+            .and_then(|held| held.replaces.take());
         if let Some(session) = self.let_go_unkept() {
+            self.machines.replaces = id.zip(replaces);
             self.save(session);
+            self.machines.replaces = None;
         }
     }
 
@@ -781,11 +910,15 @@ impl App {
             return;
         }
         match std::mem::take(&mut pairing.phase) {
-            Phase::Replace { session, .. } => {
+            Phase::Replace { was, session, .. } => {
                 **pairing = Pairing::default();
+                // What the question named is what goes, whatever the file has by now.
+                self.machines.replaces =
+                    replace.then(|| (session.environment_id.clone(), was.clone()));
                 if !self.ssh_replace(&session, replace) && replace {
                     self.take_session(*session);
                 }
+                self.machines.replaces = None;
             }
             other => pairing.phase = other,
         }
@@ -811,6 +944,9 @@ impl App {
     pub fn ask_to_remove(&mut self, environment_id: Option<&str>) {
         self.machines.removing_loses = environment_id.and_then(|id| self.not_sent_of(id));
         self.machines.removing = environment_id.map(str::to_owned);
+        if let Some(id) = environment_id {
+            self.show_in_details(Some(Focus::Node(node_id(id))));
+        }
     }
 
     /// "Remove" of the question. What would be lost is looked up again: where that is no longer
@@ -827,8 +963,8 @@ impl App {
     /// A question about removal that is no longer drawn is not there to be answered later: the
     /// settings were closed on it. True when one was taken away.
     pub(crate) fn drop_unseen_removal(&mut self) -> bool {
-        // The list of the sidebar's foot and the pairing screen draw it too.
-        let unseen = self.machines.removing.is_some() && !self.machines.open && { self.main() }
+        // The pairing screen draws it too.
+        let unseen = self.machines.removing.is_some() && { self.main() }
             .is_some_and(|main| main.settings_page() != Some(Page::Environments));
         if unseen {
             self.machines.removing = None;
@@ -882,24 +1018,26 @@ impl App {
         if reviews > 0 {
             lost.push(format!("a review of {}", counted(reviews, "pull request")));
         }
-        let issues = main.map_or(0, Main::issues_written_on);
-        if issues > 0 {
-            lost.push(format!("what is written on {}", counted(issues, "issue")));
-        }
-        let lines = main.map_or(0, |main| main.open_comments().len());
-        if lines > 0 {
-            lost.push(counted(lines, "unfinished line comment"));
-        }
-        let rewritten = main.map_or(0, Main::pulls_rewritten);
-        if rewritten > 0 {
-            let many = counted(rewritten, "pull request");
-            lost.push(format!("a new title or description for {many}"));
-        }
-        // Half-typed secrets and the other cards and dialogs that are wiped with the screen.
-        if let Some(card) = main.and_then(Main::being_written_anywhere) {
-            lost.push(format!("what is typed into {card}"));
-        }
+        lost.extend(main.into_iter().flat_map(Main::only_on_screen));
         (!lost.is_empty()).then(|| format!("Not sent, and lost: {}", lost.join("; ")))
+    }
+
+    /// What goes with the screen of a server although its drafts are kept: what is on that screen
+    /// and nowhere else.
+    pub(super) fn lost_with_screen(&self, environment_id: &str) -> Option<String> {
+        let main = self.screen_of(environment_id)?;
+        let mut lost = main.unsaved_files();
+        lost.extend(main.only_on_screen());
+        for secret in main.unkept_secrets().iter().map(|name| secret_of(name)) {
+            // Typed again while the one before it is on its way.
+            if !lost.contains(&secret) {
+                lost.push(secret);
+            }
+        }
+        if main.attachments_too_large() {
+            lost.push("an attachment that is too large to be kept".to_owned());
+        }
+        (!lost.is_empty()).then(|| lost.join("; "))
     }
 
     /// Forgets the server and its token on this device.
@@ -917,9 +1055,15 @@ impl App {
         let label = known
             .find(|one| one.environment_id == id)
             .map_or_else(|| "it".to_owned(), |one| format!("“{}”", one.label));
+        let sign_in = self.removed_by_person(&id);
         self.keep(
             Some(tx),
-            move |store| store.remove(&removed),
+            move |store| {
+                store.remove(&removed)?;
+                // At worst a machine of the account comes back, and is removed again.
+                let _ = store.note_removed(&removed, sign_in.as_deref());
+                Ok::<_, std::io::Error>(())
+            },
             move |app, result, tx| {
                 // Paired again meanwhile: the removal was of what there was before.
                 if app.machines.times_paired(&id) != made {
@@ -931,22 +1075,48 @@ impl App {
                     app.read_machines();
                     return;
                 }
-                app.forget(&id, tx);
+                app.forget(&id, "Its server was removed.", true, tx);
             },
         );
     }
 
-    /// Lets go of a server that was removed.
-    fn forget(&mut self, environment_id: &str, tx: Option<&mut Tx>) {
+    /// Lets go of a machine whose Talia Connect sign-in is over. The drafts for it are still there
+    /// when it comes back. What else was on its screen is told, unless the person knew.
+    pub(super) fn forget_signed_out(&mut self, environment_id: &str, tx: Option<&mut Tx>) {
+        const OVER: &str = "The Talia Connect sign-in is over.";
+        let lost = self
+            .lost_with_screen(environment_id)
+            .filter(|_| !self.connect.let_go(environment_id));
+        let name = self
+            .screen_of(environment_id)
+            .map(|main| main.environment.clone());
+        self.forget(environment_id, OVER, false, tx);
+        if let Some((lost, name)) = lost.zip(name) {
+            let title = format!("“{name}” is gone from this device");
+            let words = format!("{OVER} Not saved or sent, and lost: {lost}");
+            self.notify_shown(Notice::warning(title).text(words).stays());
+        }
+    }
+
+    /// Lets go of a server that is not saved any more, for this reason; `drafts` with what was
+    /// written for it.
+    fn forget(&mut self, environment_id: &str, why: &str, drafts: bool, tx: Option<&mut Tx>) {
         if { self.machines.unkept.as_ref() }
             .is_some_and(|held| held.session.environment_id == environment_id)
         {
             self.let_go_unkept();
         }
-        let why = "Its server was removed.";
+        self.connect.forgets(environment_id);
+        self.machines
+            .locked
+            .retain(|(of, _), _| of != environment_id);
+        self.machines.routes.forget(environment_id);
         let parked = self.machines.take(environment_id);
         let mut lost = Vec::new();
         if let Some(mut main) = parked {
+            if !drafts {
+                main.stop_keeping();
+            }
             self.recorded.extend(main.end_all_recordings());
             lost = main.tidy_let_go(why);
             lost.extend(main.adding_lost());
@@ -959,7 +1129,7 @@ impl App {
         // Who went on to another page while the Keychain asked does not land on the next
         // server's page of that name.
         let page = self.main().filter(|_| shown).and_then(Main::settings_page);
-        let page = page.filter(|page| *page == Page::Environments);
+        let page = page.filter(|page| matches!(page, Page::Environments | Page::Connect));
         if shown {
             self.end_recordings();
         }
@@ -971,8 +1141,12 @@ impl App {
             if matches!(&pairing.phase, Phase::Unopened { environment_id: id, .. } if id == environment_id));
         let let_go = shown || asked_about;
         let neighbour = self.window_forgets(environment_id);
+        self.window.trail.forget(environment_id);
         if let_go {
             if shown && let Screen::Main(main) = &mut self.screen {
+                if !drafts {
+                    main.stop_keeping();
+                }
                 lost.extend(main.tidy_let_go(why));
                 lost.extend(main.adding_lost());
             }
@@ -980,12 +1154,16 @@ impl App {
             self.screen = Screen::Pairing(Box::default());
         }
         // What kept its drafts has ended with its screen, so nothing is written behind this.
-        let forgotten = self.store.forget_unsent(environment_id);
-        let forgotten = forgotten.and(self.store.forget_pull_drafts(environment_id));
-        let forgotten = forgotten.and(
-            self.store
-                .keep_stacks_sent(environment_id, &Default::default()),
-        );
+        let forgotten = if drafts {
+            let forgotten = self.store.forget_unsent(environment_id);
+            let forgotten = forgotten.and(self.store.forget_pull_drafts(environment_id));
+            forgotten.and(
+                self.store
+                    .keep_stacks_sent(environment_id, &Default::default()),
+            )
+        } else {
+            Ok(())
+        };
         if let_go {
             self.tell_menu_bar();
             match (neighbour.filter(|_| shown), tx) {
@@ -1003,7 +1181,7 @@ impl App {
                 main.open_settings(page);
             }
         } else {
-            self.settle_window();
+            self.settle_tabs();
         }
         if let Err(error) = forgotten {
             self.say(format!("Its drafts could not be removed: {error}"));
@@ -1012,19 +1190,25 @@ impl App {
         // Paired again it starts untrusted.
         self.drop_pull_sharing(environment_id);
         self.removed_here(environment_id);
+        self.forgets_pages_of(environment_id);
         self.start_here();
         self.sync_forwards();
         // A redemption sent from there is not waited for any more.
         self.credit_bind();
         for notice in lost {
-            match &mut self.screen {
-                Screen::Main(main) => {
-                    main.notify(notice);
-                }
-                Screen::Pairing(_) => {
-                    let text = notice.text.unwrap_or_default();
-                    self.machines.said = Some(format!("{}: {text}", notice.title));
-                }
+            self.notify_shown(notice);
+        }
+    }
+
+    /// Says something over the shown server's screen, or on the pairing screen.
+    pub(super) fn notify_shown(&mut self, notice: Notice) {
+        match &mut self.screen {
+            Screen::Main(main) => {
+                main.notify(notice);
+            }
+            Screen::Pairing(_) => {
+                let text = notice.text.unwrap_or_default();
+                self.machines.said = Some(format!("{}: {text}", notice.title));
             }
         }
     }
@@ -1060,7 +1244,9 @@ impl App {
             }
             // A merge that was confirmed there is not sent late either.
             main.note_time(now);
+            main.note_access_time(now);
             changed |= main.hear_while_away();
+            main.resume_unseen();
             main.gone_while_away();
             changed |= main.hear_pictures();
             main.hear_pages(now);
@@ -1070,11 +1256,51 @@ impl App {
     }
 }
 
+fn secret_of(provider: &str) -> String {
+    format!("the typed secret of {provider}")
+}
+
 impl Main {
+    /// What a quit, "Remove" and the end of a sign-in all name before they take it. Something new
+    /// that can be left unsaved belongs here, but for files of a project, which are asked about by
+    /// their own rule. `sends` as in [`Main::typed_secrets`].
+    pub(super) fn unsaved_work(&self, sends: bool) -> Vec<String> {
+        let file = self.definition_file().filter(|_| self.definition_dirty());
+        let secrets = self.typed_secrets(sends).into_iter();
+        // Words in a box on lines of a diff that were not added: no file has them.
+        let comments = self.open_comments().into_iter();
+        { file.map(|open| open.name.clone()).into_iter() }
+            .chain(secrets.map(|name| secret_of(&name)))
+            .chain(comments.map(|at| format!("the comment on {at}")))
+            .collect()
+    }
+
+    /// What stands on this screen and is kept nowhere else, but for files. More than a quit asks
+    /// about: that loses a rewritten title without a word, as the web app does.
+    fn only_on_screen(&self) -> Vec<String> {
+        let mut lost = self.unsaved_work(false);
+        let issues = self.issues_written_on();
+        if issues > 0 {
+            lost.push(format!("what is written on {}", counted(issues, "issue")));
+        }
+        let rewritten = self.pulls_rewritten();
+        if rewritten > 0 {
+            let many = counted(rewritten, "pull request");
+            lost.push(format!("a new title or description for {many}"));
+        }
+        // Half-typed secrets and the other cards and dialogs that are wiped with the screen.
+        if let Some(card) = self.being_written_anywhere() {
+            lost.push(format!("what is typed into {card}"));
+        }
+        lost
+    }
+
     /// What was written and attached on the screen this one takes the place of.
     pub(super) fn take_over(&mut self, mut old: Main) {
         // What its connections have said by now goes over with the rest.
         old.hear_while_away();
+        // Among it can be a code that has to be ended.
+        self.link_errands.take_over(&mut old.link_errands);
         self.take_over_keyboard(&mut old);
         // A recording that still runs ends here, so that its words come with the rest.
         old.close_microphones();
@@ -1116,6 +1342,7 @@ impl Main {
         self.take_over_records(&mut old);
         let lost = self.take_over_dictation(&mut old);
         self.drafts = old.drafts;
+        self.readings = old.readings;
         self.take_over_keys(std::mem::take(&mut old.pasted));
         // What happened in between is told against what was seen.
         self.alerts = old.alerts;
@@ -1132,6 +1359,7 @@ impl Main {
         self.many.take_over(old.many);
         self.credit.take_over(old.credit);
         self.unsent.take_over(old.unsent);
+        self.take_over_reports(old.report_box);
         self.on_its_way = old.on_its_way;
         self.issues.take_over(old.issues);
         self.take_over_updates(old.updates);
@@ -1149,11 +1377,13 @@ impl Main {
         self.pull_code.take_over(old.pull_code);
         self.workflows.take_over(old.workflows);
         self.browser_extras.take_over(old.browser_extras);
+        self.browser.here.take_over(old.browser.here);
         self.usage.take_over(old.usage);
         // Before anything is said here: going to a thread puts away what was said.
         if let Some(open) = open {
             self.switch(&open);
         }
+        self.connect_switch.take_over(old.connect_switch);
         self.take_over_errors(&mut old.notices);
         if let Some(lost) = lost {
             self.notify(Notice::error(lost));
@@ -1179,6 +1409,8 @@ impl Main {
         self.publish_lost(old.publish.lost());
         self.return_rounds();
         self.side_take_over(side);
+        // What was on its way comes back from the closed connection as not arrived.
+        self.decided = old.decided;
         self.asks = old.asks;
         for ask in self.asks.values_mut() {
             ask.responding = false;
@@ -1191,23 +1423,41 @@ impl Main {
 
     /// What a replaced connection gives back. True when there was something.
     pub(super) fn hear_closing(&mut self) -> bool {
-        let Some(client) = &mut self.closing else {
-            return false;
-        };
-        let events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
-        let back = events.into_iter().filter(|event| {
-            matches!(
-                event,
-                Event::Sent { .. } | Event::NotSent { .. } | Event::NotAnswered { .. }
-            )
-        });
+        let told = self.hear_link_behind();
         // Each goes before what is in the field: the last first keeps their order.
-        let back: Vec<_> = back.collect();
+        let back = std::mem::take(&mut self.returned);
         let heard = !back.is_empty();
         for event in back.into_iter().rev() {
             self.heard(event);
         }
-        heard
+        heard | told
+    }
+
+    /// What a replaced connection tells of the work on the machine's link, which goes on without
+    /// it. That is heard whatever is open; the rest waits for [`Main::hear_closing`].
+    pub(super) fn hear_link_behind(&mut self) -> bool {
+        let Some(client) = &mut self.closing else {
+            return false;
+        };
+        let events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
+        let mut told = false;
+        for event in events {
+            match event {
+                // How the machine stands is asked on the new one.
+                Event::Connect {
+                    number,
+                    heard: heard @ Heard::Told(_),
+                } => {
+                    self.connect_heard(number, heard);
+                    told = true;
+                }
+                Event::Sent { .. } | Event::NotSent { .. } | Event::NotAnswered { .. } => {
+                    self.returned.push(event);
+                }
+                _ => {}
+            }
+        }
+        told
     }
 
     /// [`Main::take_news`] of a server that is not on the screen: nothing scrolls or takes the
@@ -1477,14 +1727,14 @@ mod tests {
         app.park();
         let main = app.machines.parked_mut().map(|(_, main)| main).next();
         let main = main.expect("put aside");
-        assert_eq!(asked(main, "preview.close"), 1);
+        assert_eq!(main.file_page("site/index.html"), None);
         // Also when something there is looked at again.
         let drawn = asked(main, "assets.createUrl");
-        main.sync_browser();
+        main.sync_file_page();
         assert_eq!(asked(main, "assets.createUrl"), drawn);
         assert!(app.show_parked("one", None));
         let main = app.main_mut().expect("the main screen");
-        main.sync_browser();
+        main.sync_file_page();
         assert_eq!(asked(main, "assets.createUrl"), drawn + 1);
     }
 }

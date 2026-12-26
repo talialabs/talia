@@ -1,8 +1,31 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# talia
+# talia: a native app for coding agents, written in Rust
 
-A server for coding agents, written in Rust. The web app of [T3 Code](https://t3.codes) runs on it unchanged. In development: each finished fix goes onto `main`, and all of it is tested every four hours.
+talia is a free, open source desktop app for Claude Code, Codex, Antigravity, OpenCode and Kiro. You run many agents side by side, each in its own thread, with your own accounts. It is an alpha for Macs with Apple silicon and for 64-bit Linux PCs.
+
+**[Website](https://talialabs.dev/)** · **[Download for Mac](https://talialabs.dev/download/mac)** · **[Download for Linux](https://talialabs.dev/download/linux)** · [All versions](https://github.com/talialabs/talia/releases)
+
+<a href="https://talialabs.dev/">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://talialabs.dev/app/dark.webp">
+  <img src="https://talialabs.dev/app/light.webp" width="760" alt="The talia desktop app: a list of threads on the left, on the right a coding agent’s answer with code and a table">
+</picture>
+</a>
+
+## What it does
+
+- **Many agents at once.** The list shows which ones work, wait for you or are done.
+- **Git worktrees.** A thread can have its own, so two agents don’t edit the same files.
+- **Review.** See what changed, comment on lines, commit, and open or review pull requests.
+- **Terminal, files and a browser** next to the conversation, in tabs and panes.
+- **Other machines.** Connect to talia on another computer and see its threads in the same app.
+
+You need your own account for each agent, and git. The Linux app is not signed. There is no version for Intel Macs or Windows yet.
+
+## The server
+
+The app has its server inside, also written in Rust. The web app of [T3 Code](https://t3.codes), made by others, runs on it unchanged. In development: each finished fix goes onto `main`, and all of it is tested every four hours. [docs/running.md](docs/running.md) tells how to run the server by itself on another machine.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/talialabs/talia/progress/progress/calls-dark.svg">

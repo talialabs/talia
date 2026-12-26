@@ -10,6 +10,15 @@
 //! What this does not stop: the server's id is public, so a server that copies it still gets the
 //! token, and over plain `http` anybody on the way can read and change what is sent. `https` is
 //! the answer to both. Pairing sends the code of the link, never a token.
+//!
+//! A machine of a Talia Connect account ([`Machine`]) is one more kind of session ([`Way`]): its
+//! token is had from the account when it is needed and is bound to this device's key, so each
+//! request also carries a proof made for it alone. Who asks for something is not concerned: files,
+//! uploads, pictures and streams go over either kind.
+//!
+//! A server can be reached in several ways ([`Route`]). Each is opened with what it was given and
+//! nothing else: one request or socket takes its address, its token and what is had after a refusal
+//! from the same way, also when the client goes over to another one meanwhile.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,9 +26,9 @@ use std::time::Duration;
 use http_body_util::{BodyExt as _, Full, Limited};
 use hyper::body::{Bytes, Incoming};
 use hyper::client::conn::http1::SendRequest;
-use hyper::header::{self, HeaderValue};
+use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::http::request::Builder;
-use hyper::{Request, Response, StatusCode};
+use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use tokio::sync::watch;
 use tokio_tungstenite::WebSocketStream;
@@ -29,7 +38,10 @@ use tokio_tungstenite::tungstenite::protocol::Role;
 use url::Url;
 
 use crate::client::NOT_CONNECTED;
+use crate::connect::{Kind, Machine, Pass, Refusal};
+use crate::connection::WayOut;
 use crate::http::{HttpError, PROTOCOL};
+use crate::routes::{self, CHECK, Check, Class, Dial, Plan, Tried};
 use crate::rpc::socket_url;
 use crate::store::Session;
 use crate::transport::{self, Trust};
@@ -38,45 +50,344 @@ use crate::wire::{Capabilities, Environment};
 /// Said when something else answers at the saved address.
 pub(crate) const OTHER_SERVER: &str = "Another server answers at this address now.";
 
-/// The client's side: it holds the session and says when the connection is up.
+/// Said when a machine does not take the session the account gave.
+const NOT_TAKEN: &str = "The machine does not accept this device's Talia Connect session.";
+
+/// One way to a server: the address it is saved under, and what opens it.
+#[derive(Clone)]
+pub struct Route {
+    saved: String,
+    way: Way,
+}
+
+impl Route {
+    /// By a session that pairing gave. Its address is where the server answers now, which is not
+    /// the saved one of a machine over SSH.
+    #[must_use]
+    pub fn paired(saved: &str, session: Session) -> Self {
+        Self {
+            saved: saved.to_owned(),
+            way: Way::Paired(Arc::new(session)),
+        }
+    }
+
+    /// Over the person's account.
+    #[must_use]
+    pub fn over_connect(saved: &str, machine: Machine) -> Self {
+        Self {
+            saved: saved.to_owned(),
+            way: Way::Connect(machine),
+        }
+    }
+
+    /// The server's own way, where it cannot be begun on this computer now. It has its place among
+    /// the others and says why; nothing is sent over it.
+    #[must_use]
+    pub fn shut(saved: &str, environment_id: &str, why: Shut) -> Self {
+        Self {
+            saved: saved.to_owned(),
+            way: Way::Shut(environment_id.into(), why),
+        }
+    }
+
+    #[must_use]
+    pub fn saved(&self) -> &str {
+        &self.saved
+    }
+
+    fn environment_id(&self) -> &str {
+        match &self.way {
+            Way::Paired(session) => &session.environment_id,
+            Way::Connect(machine) => machine.environment_id(),
+            Way::Shut(environment_id, _) => environment_id,
+        }
+    }
+
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
+        self.saved == other.saved
+            && match (&self.way, &other.way) {
+                (Way::Paired(one), Way::Paired(other)) => one == other,
+                (Way::Connect(one), Way::Connect(other)) => one.is_same(other),
+                (Way::Shut(_, one), Way::Shut(_, other)) => one == other,
+                _ => false,
+            }
+    }
+
+    /// The sessions of the way before and now, where this is the same way with the token of another
+    /// pairing.
+    pub(crate) fn paired_anew<'a>(
+        &'a self,
+        before: &'a Self,
+    ) -> Option<(&'a Session, &'a Session)> {
+        match (&before.way, &self.way) {
+            (Way::Paired(old), Way::Paired(new)) => {
+                (self.saved == before.saved && new.token != old.token).then_some((old, new))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Names the way and not what opens it.
+impl std::fmt::Debug for Route {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Route").field(&self.saved).finish()
+    }
+}
+
+/// Why a server's own way cannot be begun on this computer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shut {
+    /// It may be possible in a while.
+    Later(String),
+    /// Trying again alone does not help, and what does (`credentialMissingError` in upstream's
+    /// `connection/errors.ts`).
+    Blocked(String, WayOut),
+}
+
+impl Shut {
+    #[must_use]
+    pub fn reason(&self) -> &str {
+        match self {
+            Self::Later(reason) | Self::Blocked(reason, _) => reason,
+        }
+    }
+}
+
+/// The way the client is connected over, or was last.
+struct Active {
+    route: Route,
+    /// There is no other one.
+    only: bool,
+}
+
+/// What an attempt over all ways came to.
+pub(crate) struct Landed {
+    pub(crate) route: Route,
+    pub(crate) socket: Socket,
+    pub(crate) capabilities: Capabilities,
+}
+
+/// The client's side: it holds the ways to the server and says when the connection is up.
 pub(crate) struct Gate {
-    keys: Keys,
-    up: watch::Sender<bool>,
+    /// In the order they are tried. There is always one.
+    routes: Vec<Route>,
+    active: watch::Sender<Active>,
+    trust: Trust,
+    /// The number of the connection, zero while there is none.
+    up: watch::Sender<u64>,
+    /// How many there were.
+    count: u64,
 }
 
 impl Gate {
+    #[cfg(test)]
     pub(crate) fn new(session: Session, trust: Trust) -> Self {
-        let (up, seen) = watch::channel(false);
-        let keys = Keys {
-            session: Arc::new(session),
-            trust,
-            up: seen,
-        };
-        Self { keys, up }
+        let saved = session.origin.clone();
+        Self::by(Route::paired(&saved, session), Vec::new(), trust)
     }
 
-    /// The connection to the checked server is open, or is not.
-    pub(crate) fn set(&self, up: bool) {
-        self.up.send_replace(up);
+    /// `others` that are of another server are left out.
+    pub(crate) fn by(first: Route, others: Vec<Route>, trust: Trust) -> Self {
+        let mut gate = Self {
+            active: watch::Sender::new(Active {
+                route: first.clone(),
+                only: true,
+            }),
+            routes: Vec::new(),
+            trust,
+            up: watch::Sender::new(0),
+            count: 0,
+        };
+        gate.change([first].into_iter().chain(others).collect());
+        gate
+    }
+
+    pub(crate) fn routes(&self) -> &[Route] {
+        &self.routes
+    }
+
+    /// The place of the way in use, or that was in use last. None when it was taken away.
+    pub(crate) fn at(&self) -> Option<usize> {
+        let active = self.active.borrow();
+        self.place_of(&active.route)
+    }
+
+    fn place_of(&self, route: &Route) -> Option<usize> {
+        self.routes.iter().position(|one| one.is_same(route))
+    }
+
+    /// The ways are others now. False when nothing is. One in use that was paired anew stays behind
+    /// itself with its token of before, until it is open with the new one.
+    pub(crate) fn change(&mut self, mut routes: Vec<Route>) -> bool {
+        let active = self.active.borrow().route.clone();
+        routes.retain(|route| route.environment_id() == active.environment_id());
+        if self.place_of(&active).is_some()
+            && let Some(at) =
+                { routes.iter() }.position(|route| route.paired_anew(&active).is_some())
+        {
+            routes.insert(at + 1, active);
+        }
+        let same = routes.len() == self.routes.len() && { routes.iter().zip(&self.routes) }
+            .all(|(new, old)| new.is_same(old));
+        if routes.is_empty() || same {
+            return false;
+        }
+        for route in &mut routes {
+            // That one has the session of the account in it, which is asked for again otherwise.
+            if let Some(known) = self.routes.iter().find(|known| known.is_same(route)) {
+                route.clone_from(known);
+            }
+        }
+        self.routes = routes;
+        let only = self.at().is_some() && self.routes.len() == 1;
+        self.active.send_modify(|active| active.only = only);
+        true
+    }
+
+    /// The connection to the checked server is open, over this way. True when the way is let go that
+    /// it was with its token of before.
+    pub(crate) fn open(&mut self, route: Route) -> bool {
+        let before = self.routes.len();
+        if let Some(at) = self.place_of(&route)
+            && { self.routes.get(at + 1) }.is_some_and(|behind| route.paired_anew(behind).is_some())
+        {
+            self.routes.remove(at + 1);
+        }
+        let paired_anew = self.routes.len() < before;
+        let only = self.place_of(&route).is_some() && self.routes.len() == 1;
+        // First, so that nobody who waits for the connection takes the way before.
+        self.active.send_replace(Active { route, only });
+        self.count += 1;
+        self.up.send_replace(self.count);
+        paired_anew
+    }
+
+    /// There is no connection any more.
+    pub(crate) fn close(&self) {
+        self.up.send_replace(0);
     }
 
     /// For what runs beside the client's connection.
     pub(crate) fn keys(&self) -> Keys {
-        self.keys.clone()
+        Keys {
+            by: By::Now(self.active.subscribe()),
+            trust: self.trust.clone(),
+            up: self.up.subscribe(),
+        }
     }
 
-    /// The worker's own connection, which is what says that the client is connected. The future
-    /// borrows nothing.
+    fn dialing(&self) -> Dialing {
+        let one = |route: &Route| (route.clone(), self.keys().fixed(route.way.clone()));
+        Dialing(self.routes.iter().map(one).collect())
+    }
+
+    /// The worker's own connection, which is what says that the client is connected: over the ways
+    /// in their order, until one opens. The future borrows nothing.
     pub(crate) fn connect(
         &self,
-    ) -> impl Future<Output = Result<(Socket, Capabilities), Unopened>> + use<> {
-        let keys = self.keys();
+        plan: Plan,
+    ) -> impl Future<Output = (Result<Landed, Unopened>, Tried)> + use<> {
+        let dialing = self.dialing();
         async move {
-            let address = socket_url(&keys.session.origin);
-            let opening = keys.upgrade(&address, true, Some(PROTOCOL));
-            tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opening)
-                .await
-                .unwrap_or_else(|_| Err(Unopened::Failed("The server did not answer.".to_owned())))
+            let kinds: Vec<_> = { dialing.0.iter() }
+                .map(|(route, _)| routes::Kind::of(&route.saved))
+                .collect();
+            let (landed, tried) = routes::connect(&dialing, &kinds, &plan).await;
+            let silent = || Unopened::Failed("The server did not answer.".to_owned());
+            let landed = landed.map(|(_, landed)| landed);
+            (landed.map_err(|why| why.unwrap_or_else(silent)), tried)
+        }
+    }
+
+    /// Opens a connection over another way, beside the one that is up. None when whoever answers
+    /// there is not asked for one: it does not answer, or it cannot be known before and is not
+    /// tried `unchecked`.
+    pub(crate) fn preflight(
+        &self,
+        at: usize,
+        unchecked: bool,
+    ) -> impl Future<Output = Option<Result<Landed, Unopened>>> + Send + use<> {
+        let dialing = self.dialing();
+        async move {
+            match dialing.check(at).await {
+                Check::Answered => {}
+                Check::Unchecked if unchecked => {}
+                Check::Unchecked | Check::Silent => return None,
+            }
+            let (route, keys) = dialing.0.get(at)?;
+            Some(keys.open(route.clone()).await)
+        }
+    }
+
+    /// Keeps the session good while the connection is up. Dropped, it stops.
+    pub(crate) fn keep_fresh(&self) -> Fresh {
+        let Way::Connect(machine) = self.active.borrow().route.way.clone() else {
+            return Fresh(None);
+        };
+        let task = tokio::spawn(async move { machine.keep_fresh().await });
+        Fresh(Some(task))
+    }
+
+    /// Waits until what the way in use came from is over.
+    pub(crate) async fn over(&self) {
+        let way = self.active.borrow().route.way.clone();
+        way.over().await;
+    }
+}
+
+/// The ways of one attempt.
+struct Dialing(Vec<(Route, Keys)>);
+
+impl Dial for Dialing {
+    type Up = Landed;
+    type Error = Unopened;
+
+    /// Who answers there is public: nothing of the session or the person is sent.
+    fn check(&self, at: usize) -> impl Future<Output = Check> + Send + 'static {
+        let own = { self.0.get(at) }
+            .filter(|(route, _)| matches!(route.way, Way::Paired(_)))
+            .map(|(_, keys)| keys.clone());
+        async move {
+            let Some(keys) = own else {
+                return Check::Unchecked;
+            };
+            let origin = keys.origin();
+            match tokio::time::timeout(CHECK, keys.checked(&origin)).await {
+                Ok(Ok(_)) => Check::Answered,
+                _ => Check::Silent,
+            }
+        }
+    }
+
+    async fn connect(&self, at: usize) -> Result<Landed, Unopened> {
+        let (route, keys) = &self.0[at];
+        keys.open(route.clone()).await
+    }
+
+    fn class(&self, at: usize, error: &Unopened) -> Class {
+        let own = !matches!(self.0[at].0.way, Way::Connect(_));
+        match error {
+            Unopened::Failed(_)
+            | Unopened::NothingThere
+            | Unopened::OwnPort
+            | Unopened::TunnelOff
+            | Unopened::Unapproved(_) => Class::Later,
+            Unopened::OtherVersion => Class::Unsupported,
+            _ if !own => Class::ByAccount,
+            Unopened::SignIn => Class::NotTaken,
+            Unopened::OtherServer | Unopened::Blocked(..) => Class::Refused,
+        }
+    }
+}
+
+/// See [`Gate::keep_fresh`].
+pub(crate) struct Fresh(Option<tokio::task::JoinHandle<()>>);
+
+impl Drop for Fresh {
+    fn drop(&mut self) {
+        if let Some(task) = &self.0 {
+            task.abort();
         }
     }
 }
@@ -92,16 +403,38 @@ pub(crate) enum Unopened {
     OtherVersion,
     /// The server was reached and nothing listens on the port that the tunnel names.
     NothingThere,
+    /// The port that the tunnel names is the server's own.
+    OwnPort,
+    /// The server's tunnel is switched off.
+    TunnelOff,
+    /// Trying again would fail again: why, in words, and what helps.
+    Blocked(String, WayOut),
+    /// Its owner has to approve this device: what to do, in words.
+    Unapproved(String),
+}
+
+impl From<Refusal> for Unopened {
+    fn from(refusal: Refusal) -> Self {
+        match refusal.kind() {
+            Kind::Later => Self::Failed(refusal.to_string()),
+            Kind::Blocked => Self::Blocked(refusal.to_string(), WayOut::None),
+            Kind::SignedOut => Self::Blocked(refusal.to_string(), WayOut::SignIn),
+            Kind::Unlinked => Self::Blocked(refusal.to_string(), WayOut::Link),
+            Kind::Unapproved => Self::Unapproved(refusal.to_string()),
+        }
+    }
 }
 
 impl Unopened {
     pub(crate) fn words(self) -> String {
         match self {
-            Self::Failed(why) => why,
+            Self::Failed(why) | Self::Blocked(why, _) | Self::Unapproved(why) => why,
             Self::SignIn => "The server does not accept this sign-in any more.".to_owned(),
             Self::OtherServer => OTHER_SERVER.to_owned(),
             Self::OtherVersion => "This server speaks another version.".to_owned(),
             Self::NothingThere => "Nothing listens on that port there.".to_owned(),
+            Self::OwnPort => "That port is the server's own.".to_owned(),
+            Self::TunnelOff => "The preview tunnel is switched off there.".to_owned(),
         }
     }
 }
@@ -115,8 +448,9 @@ pub(crate) enum Unanswered {
     Lost(String),
 }
 
-/// Set by the server's tunnel when it reached the port and nothing listens.
+/// Set by the server's tunnel when it reached the port and nothing listens, and for its own port.
 const PORT_REFUSED: &str = "x-t3-tunnel-port-refused";
+const TUNNEL_DISABLED: &str = "x-t3-tunnel-disabled";
 const SOCKET_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
 /// To open a connection and to be told on it which server it is.
 const CHECK_PATIENCE: Duration = Duration::from_secs(15);
@@ -138,38 +472,211 @@ enum Unsent {
 #[derive(Debug)]
 pub(crate) struct Gone;
 
+/// Which kind of session it is.
+#[derive(Clone)]
+enum Way {
+    /// A token that pairing gave.
+    Paired(Arc<Session>),
+    /// Whatever the account gives for its machine now.
+    Connect(Machine),
+    /// It cannot be begun, to the server with this id.
+    Shut(Arc<str>, Shut),
+}
+
+impl Way {
+    /// Waits until the person has signed out of the account. Never, for a server that was paired.
+    async fn over(&self) {
+        match self {
+            Self::Paired(_) | Self::Shut(..) => std::future::pending().await,
+            Self::Connect(machine) => machine.over().await,
+        }
+    }
+}
+
+/// A header that nothing logs.
+fn secret(text: &str) -> Result<HeaderValue, String> {
+    let value = HeaderValue::from_str(text);
+    let mut value = value.map_err(|_| "The session cannot be sent.".to_owned())?;
+    value.set_sensitive(true);
+    Ok(value)
+}
+
+/// The session as it is good for one request.
+enum Opens {
+    Paired(Arc<Session>),
+    Connect(Pass),
+}
+
+impl Opens {
+    fn origin(&self) -> &str {
+        match self {
+            Self::Paired(session) => &session.origin,
+            Self::Connect(pass) => &pass.origin,
+        }
+    }
+
+    /// Signs a request to `path` of this session's address.
+    fn sign(&self, headers: &mut HeaderMap, method: &Method, path: &str) -> Result<(), String> {
+        let token = match self {
+            Self::Paired(session) => format!("Bearer {}", session.token.0),
+            Self::Connect(pass) => {
+                let token = &pass.token.0;
+                let proof = pass.prove(method.as_str(), path, token);
+                headers.insert("dpop", secret(&proof.map_err(|bad| bad.to_string())?)?);
+                format!("DPoP {token}")
+            }
+        };
+        headers.insert(header::AUTHORIZATION, secret(&token)?);
+        Ok(())
+    }
+
+    /// Proves a ticket in `path`: one that a session bound to a key was given is bound as well.
+    fn prove_ticket(&self, headers: &mut HeaderMap, path: &str) -> Result<(), String> {
+        let Self::Connect(pass) = self else {
+            return Ok(());
+        };
+        let query = path.split_once('?').map_or("", |(_, query)| query);
+        let mut pairs = url::form_urlencoded::parse(query.as_bytes());
+        if let Some((_, ticket)) = pairs.find(|(name, _)| name == "wsTicket") {
+            let proof = pass.prove("GET", path, &ticket);
+            headers.insert("dpop", secret(&proof.map_err(|bad| bad.to_string())?)?);
+        }
+        Ok(())
+    }
+}
+
 /// What a task beside the client's connection has of the session.
 #[derive(Clone)]
 pub(crate) struct Keys {
-    session: Arc<Session>,
+    by: By,
     trust: Trust,
-    up: watch::Receiver<bool>,
+    up: watch::Receiver<u64>,
+}
+
+#[derive(Clone)]
+enum By {
+    /// Whichever way the client is connected over.
+    Now(watch::Receiver<Active>),
+    /// This one.
+    Always(Way),
 }
 
 impl Keys {
+    fn way(&self) -> Way {
+        match &self.by {
+            By::Now(active) => active.borrow().route.way.clone(),
+            By::Always(way) => way.clone(),
+        }
+    }
+
+    fn fixed(&self, way: Way) -> Self {
+        Self {
+            by: By::Always(way),
+            ..self.clone()
+        }
+    }
+
+    /// The same for the way in use now, whatever is used later: for what belongs together, as a
+    /// ticket and the socket it opens.
+    pub(crate) fn pinned(&self) -> Self {
+        self.fixed(self.way())
+    }
+
+    /// The worker's own connection over this way.
+    async fn open(&self, route: Route) -> Result<Landed, Unopened> {
+        // Before the time for the socket begins: it may take a word of the account service.
+        let pass = self.pass().await?;
+        let address = socket_url(pass.origin());
+        let opening = self.upgrade(&address, true, Some(PROTOCOL));
+        let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opening)
+            .await
+            .unwrap_or_else(|_| Err(Unopened::Failed("The server did not answer.".to_owned())));
+        let (Way::Connect(machine), Opens::Connect(pass)) = (&route.way, &pass) else {
+            let (socket, capabilities) = opened?;
+            return Ok(Landed {
+                route,
+                socket,
+                capabilities,
+            });
+        };
+        let opened = opened.map_err(|why| {
+            // The machine may have another address by now, which the next try asks for.
+            machine.drop_pass(pass);
+            // Pairing it anew is not the way out.
+            match why {
+                Unopened::SignIn => Unopened::Blocked(NOT_TAKEN.to_owned(), WayOut::None),
+                Unopened::OtherServer if machine.is_new(pass) => {
+                    Unopened::Blocked(OTHER_SERVER.to_owned(), WayOut::None)
+                }
+                Unopened::OtherServer => Unopened::Failed(OTHER_SERVER.to_owned()),
+                why => why,
+            }
+        });
+        let (socket, capabilities) = opened?;
+        Ok(Landed {
+            route,
+            socket,
+            capabilities,
+        })
+    }
+
     /// Which certificates are believed. It holds nothing secret.
     pub(crate) fn trust(&self) -> &Trust {
         &self.trust
     }
 
     /// The address, which is no secret.
-    pub(crate) fn origin(&self) -> &str {
-        &self.session.origin
+    pub(crate) fn origin(&self) -> String {
+        match self.way() {
+            Way::Paired(session) => session.origin.clone(),
+            Way::Connect(machine) => machine.origin(),
+            Way::Shut(..) => String::new(),
+        }
+    }
+
+    /// Which server it is, the same for every way. No secret either.
+    pub(crate) fn environment_id(&self) -> String {
+        match self.way() {
+            Way::Paired(session) => session.environment_id.clone(),
+            Way::Connect(machine) => machine.environment_id().to_owned(),
+            Way::Shut(environment_id, _) => environment_id.to_string(),
+        }
+    }
+
+    /// The session as it is good now.
+    async fn pass(&self) -> Result<Opens, Unopened> {
+        match self.way() {
+            Way::Paired(session) => Ok(Opens::Paired(session)),
+            Way::Connect(machine) => Ok(Opens::Connect(machine.pass().await?)),
+            Way::Shut(_, Shut::Later(reason)) => Err(Unopened::Failed(reason)),
+            Way::Shut(_, Shut::Blocked(reason, way_out)) => Err(Unopened::Blocked(reason, way_out)),
+        }
+    }
+
+    /// Another session after the server turned this one down. None where there is no other: then
+    /// the refusal stands.
+    async fn another(&self, refused: &Opens) -> Option<Result<Opens, Unopened>> {
+        let (Way::Connect(machine), Opens::Connect(pass)) = (self.way(), refused) else {
+            return None;
+        };
+        let another = machine.another(pass).await?;
+        Some(another.map(Opens::Connect).map_err(Unopened::from))
     }
 
     fn up(&self) -> Result<(), String> {
-        if *self.up.borrow() {
-            Ok(())
-        } else {
-            Err(NOT_CONNECTED.to_owned())
+        match *self.up.borrow() {
+            0 => Err(NOT_CONNECTED.to_owned()),
+            _ => Ok(()),
         }
     }
 
     /// A new connection on which the server has just said that it is the one of this session.
-    async fn checked(&self) -> Result<(SendRequest<Full<Bytes>>, Environment), Unopened> {
-        let origin = &self.session.origin;
+    async fn checked(
+        &self,
+        origin: &str,
+    ) -> Result<(SendRequest<Full<Bytes>>, Environment), Unopened> {
         let failed = |error: &dyn std::fmt::Display| {
-            let error = HttpError::Unreachable(origin.clone(), error.to_string());
+            let error = HttpError::Unreachable(origin.to_owned(), error.to_string());
             Unopened::Failed(error.to_string())
         };
         let url = Url::parse(origin).map_err(|error| failed(&error))?;
@@ -206,7 +713,7 @@ impl Keys {
             let environment: Environment = serde_json::from_slice(&body).map_err(|error| {
                 Unopened::Failed(HttpError::Unreadable(error.to_string()).to_string())
             })?;
-            if environment.environment_id != self.session.environment_id {
+            if environment.environment_id != self.environment_id() {
                 return Err(Unopened::OtherServer);
             }
             Ok((sender, environment))
@@ -220,6 +727,7 @@ impl Keys {
     /// must be up, which it cannot be for the one that opens it.
     async fn on_checked(
         &self,
+        origin: &str,
         mut request: Request<Full<Bytes>>,
         version: Option<i64>,
         while_up: bool,
@@ -228,7 +736,7 @@ impl Keys {
             if while_up {
                 self.up().map_err(Unsent::Words)?;
             }
-            let (mut sender, environment) = self.checked().await.map_err(Unsent::Unopened)?;
+            let (mut sender, environment) = self.checked(origin).await.map_err(Unsent::Unopened)?;
             if version.is_some() && environment.orchestration_protocol_version != version {
                 return Err(Unsent::Unopened(Unopened::OtherVersion));
             }
@@ -261,17 +769,60 @@ impl Keys {
         body: Bytes,
         signed: bool,
     ) -> Result<Response<Incoming>, Unanswered> {
-        let origin = &self.session.origin;
+        self.pinned().request_over(request, body, signed).await
+    }
+
+    async fn request_over(
+        &self,
+        request: Builder,
+        body: Bytes,
+        signed: bool,
+    ) -> Result<Response<Incoming>, Unanswered> {
+        // Before a session is asked for.
+        self.up().map_err(Unanswered::NotSent)?;
+        let mut request = request
+            .body(Full::new(body))
+            .map_err(|error| Unanswered::NotSent(error.to_string()))?;
+        let mut pass = self.pass().await;
+        let mut again = matches!(self.way(), Way::Connect(_)) && signed;
+        loop {
+            let opens = pass.map_err(|why| Unanswered::NotSent(why.words()))?;
+            self.address(&opens, &mut request, signed)?;
+            // Kept only where there may be another session to send it with, once.
+            let kept = std::mem::take(&mut again).then(|| request.clone());
+            let answer = match self.on_checked(opens.origin(), request, None, true).await {
+                Ok((answer, _)) => answer,
+                Err(Unsent::Words(why)) => return Err(Unanswered::NotSent(why)),
+                Err(Unsent::Unopened(why)) => return Err(Unanswered::NotSent(why.words())),
+                Err(Unsent::Lost(why)) => return Err(Unanswered::Lost(why)),
+            };
+            let Some(same) = kept.filter(|_| answer.status() == StatusCode::UNAUTHORIZED) else {
+                return Ok(answer);
+            };
+            // Turned down before anything was done.
+            let Some(Ok(another)) = self.another(&opens).await else {
+                return Ok(answer);
+            };
+            (pass, request) = (Ok(another), same);
+        }
+    }
+
+    /// Writes on a request where it goes and who sends it.
+    fn address(
+        &self,
+        opens: &Opens,
+        request: &mut Request<Full<Bytes>>,
+        signed: bool,
+    ) -> Result<(), Unanswered> {
+        let origin = opens.origin();
         let not_sent = |error: &dyn std::fmt::Display| {
-            let error = HttpError::Unreachable(origin.clone(), error.to_string());
+            let error = HttpError::Unreachable(origin.to_owned(), error.to_string());
             Unanswered::NotSent(error.to_string())
         };
         let url = Url::parse(origin).map_err(|error| not_sent(&error))?;
-        let mut request = request
-            .body(Full::new(body))
-            .map_err(|error| not_sent(&error))?;
-        let headers = request.headers_mut();
         let host = url.authority().parse().map_err(|error| not_sent(&error))?;
+        let (method, path) = (request.method().clone(), request.uri().to_string());
+        let headers = request.headers_mut();
         headers.insert(header::HOST, host);
         headers.insert(
             header::USER_AGENT,
@@ -279,15 +830,10 @@ impl Keys {
         );
         headers.insert("x-t3-orchestration-protocol", HeaderValue::from(PROTOCOL));
         if signed {
-            let token = self.bearer().map_err(|error| not_sent(&error))?;
-            headers.insert(header::AUTHORIZATION, token);
+            let signing = opens.sign(headers, &method, &path);
+            signing.map_err(|error| not_sent(&error))?;
         }
-        match self.on_checked(request, None, true).await {
-            Ok((answer, _)) => Ok(answer),
-            Err(Unsent::Words(why)) => Err(Unanswered::NotSent(why)),
-            Err(Unsent::Unopened(why)) => Err(Unanswered::NotSent(why.words())),
-            Err(Unsent::Lost(why)) => Err(Unanswered::Lost(why)),
-        }
+        Ok(())
     }
 
     /// [`Keys::request`] with the whole answer, whatever its status. No redirect is followed.
@@ -302,7 +848,7 @@ impl Keys {
             let answer = self.request(request, body, signed).await;
             let answer = answer.map_err(|error| match error {
                 Unanswered::NotSent(why) => HttpError::NotSent(why),
-                Unanswered::Lost(why) => HttpError::Unreachable(self.session.origin.clone(), why),
+                Unanswered::Lost(why) => HttpError::Unreachable(self.origin(), why),
             })?;
             let status = answer.status();
             let body = Limited::new(answer.into_body(), LARGEST_ANSWER)
@@ -321,9 +867,10 @@ impl Keys {
     /// signs for itself).
     pub(crate) async fn socket(&self, path: &str, signed: bool) -> Result<Socket, Unopened> {
         self.up().map_err(Unopened::Failed)?;
+        let keys = self.pinned();
         // `http` to `ws`, `https` to `wss`.
-        let address = format!("{}{path}", self.session.origin.replacen("http", "ws", 1));
-        let (socket, _) = self.upgrade_while(&address, signed, None, true).await?;
+        let address = format!("{}{path}", keys.origin().replacen("http", "ws", 1));
+        let (socket, _) = keys.upgrade_while(&address, signed, None, true).await?;
         Ok(socket)
     }
 
@@ -351,22 +898,47 @@ impl Keys {
         // The connection is the server's already: the request names only the path.
         let path = parts.uri.path_and_query().map_or("/", |path| path.as_str());
         parts.uri = path.parse().map_err(|error| failed(&error))?;
-        if signed {
-            let token = self.bearer().map_err(|error| failed(&error))?;
-            parts.headers.insert(header::AUTHORIZATION, token);
-        }
         let key = parts.headers.get(header::SEC_WEBSOCKET_KEY);
         let accept = derive_accept_key(key.map_or(&[][..], HeaderValue::as_bytes));
-        let request = Request::from_parts(parts, Full::default());
-        let answered = self.on_checked(request, version, while_up).await;
-        let (mut answer, environment) = answered.map_err(|error| match error {
-            Unsent::Words(why) | Unsent::Lost(why) => Unopened::Failed(why),
-            Unsent::Unopened(why) => why,
-        })?;
+        let path = parts.uri.to_string();
+        let request = Request::from_parts(parts, Full::<Bytes>::default());
+        let mut opens = self.pass().await?;
+        let mut again = signed;
+        let (mut answer, environment) = loop {
+            let mut request = request.clone();
+            let headers = request.headers_mut();
+            // The session may have another address than when `address` was written.
+            let host = Url::parse(opens.origin()).map_err(|error| failed(&error))?;
+            let host = host.authority().parse().map_err(|error| failed(&error))?;
+            headers.insert(header::HOST, host);
+            let signing = if signed {
+                opens.sign(headers, &Method::GET, &path)
+            } else {
+                opens.prove_ticket(headers, &path)
+            };
+            signing.map_err(Unopened::Failed)?;
+            let origin = opens.origin();
+            let answered = self.on_checked(origin, request, version, while_up).await;
+            let (answer, environment) = answered.map_err(|error| match error {
+                Unsent::Words(why) | Unsent::Lost(why) => Unopened::Failed(why),
+                Unsent::Unopened(why) => why,
+            })?;
+            if answer.status() == StatusCode::UNAUTHORIZED
+                && std::mem::take(&mut again)
+                && let Some(another) = self.another(&opens).await
+            {
+                opens = another?;
+                continue;
+            }
+            break (answer, environment);
+        };
+        let says = |name| answer.headers().contains_key(name);
         match answer.status() {
             StatusCode::SWITCHING_PROTOCOLS => {}
+            StatusCode::FORBIDDEN if says(TUNNEL_DISABLED) => return Err(Unopened::TunnelOff),
+            StatusCode::FORBIDDEN if says(PORT_REFUSED) => return Err(Unopened::OwnPort),
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => return Err(Unopened::SignIn),
-            _ if answer.headers().contains_key(PORT_REFUSED) => return Err(Unopened::NothingThere),
+            _ if says(PORT_REFUSED) => return Err(Unopened::NothingThere),
             status => return Err(Unopened::Failed(HttpError::Status(status).to_string())),
         }
         let accepted = answer.headers().get(header::SEC_WEBSOCKET_ACCEPT);
@@ -383,42 +955,68 @@ impl Keys {
 
     /// Whether the server can be had now, and is the one of this session. Sends nothing of it.
     pub(crate) async fn reachable(&self) -> bool {
-        self.up().is_ok() && self.checked().await.is_ok()
+        let keys = self.pinned();
+        keys.up().is_ok() && keys.checked(&keys.origin()).await.is_ok()
     }
 
-    fn bearer(&self) -> Result<HeaderValue, header::InvalidHeaderValue> {
-        let mut token = HeaderValue::from_str(&format!("Bearer {}", self.session.token.0))?;
-        token.set_sensitive(true);
-        Ok(token)
-    }
-
-    /// For a test that has no client. The client's own connection counts as up.
-    #[cfg(test)]
+    /// For a question without a client. The client's own connection counts as up.
     pub(crate) fn of(session: Session) -> Self {
-        let gate = Gate::new(session, Trust::default());
-        gate.set(true);
+        let route = Route::paired(&session.origin.clone(), session);
+        let mut gate = Gate::by(route.clone(), Vec::new(), Trust::default());
+        gate.open(route);
         gate.keys()
     }
 
-    /// Waits for the connection.
-    pub(crate) async fn connected(&self) -> Result<(), Gone> {
+    /// Waits for the connection, and gives its number.
+    pub(crate) async fn connected(&self) -> Result<u64, Gone> {
         let mut up = self.up.clone();
-        up.wait_for(|up| *up).await.map(drop).map_err(|_| Gone)
+        up.wait_for(|up| *up != 0)
+            .await
+            .map(|up| *up)
+            .map_err(|_| Gone)
     }
 
-    /// Waits until there is no connection, or no client.
+    /// Waits until the connection there is now is not any more, or there is no client. That one
+    /// over another way took its place at once counts too.
     pub(crate) async fn lost(&self) {
+        let now = *self.up.borrow();
+        self.lost_after(now).await;
+    }
+
+    /// The same for the connection with this number.
+    pub(crate) async fn lost_after(&self, number: u64) {
         let mut up = self.up.clone();
         // An error says that the client is gone, which is lost too.
-        let _ = up.wait_for(|up| !*up).await;
+        let _ = up.wait_for(|up| *up == 0 || *up != number).await;
+    }
+
+    /// Waits until what the session came from is over, and there is no other way to the server: the
+    /// person has signed out of the account. Never, for a server that was paired.
+    pub(crate) async fn over(&self) {
+        let mut active = match &self.by {
+            By::Always(way) => return way.over().await,
+            By::Now(active) => active.clone(),
+        };
+        loop {
+            let (way, only) = {
+                let now = active.borrow_and_update();
+                (now.route.way.clone(), now.only)
+            };
+            tokio::select! {
+                () = way.over(), if only => return,
+                changed = active.changed() => if changed.is_err() {
+                    return way.over().await;
+                },
+            }
+        }
     }
 
     /// Runs `work` while there is a connection, again after each new one, until the client is gone.
     pub(crate) async fn each_connection<W: Future<Output = ()>>(&self, work: impl Fn() -> W) {
-        while self.connected().await.is_ok() {
+        while let Ok(number) = self.connected().await {
             tokio::select! {
-                () = work() => self.lost().await,
-                () = self.lost() => {}
+                () = work() => self.lost_after(number).await,
+                () = self.lost_after(number) => {}
             }
         }
     }
@@ -439,6 +1037,15 @@ mod tests {
         "updater/fetch.rs",
     ];
 
+    /// Who may name the header that opens something. `connect/web.rs` asks the account service with
+    /// the account's own token, and opens no connection itself. The stand-in is a server of the
+    /// tests, which reads it.
+    const NAMES_IT: [&str; 3] = [
+        "connect/tests/stand_in.rs",
+        "connect/web.rs",
+        "store/keys.rs",
+    ];
+
     #[test]
     fn who_opens_a_connection_is_known() {
         fn walk(folder: &Path, root: &Path, found: &mut Vec<String>) {
@@ -456,7 +1063,7 @@ mod tests {
                 let text = std::fs::read_to_string(&path).unwrap_or_default();
                 let header = text.contains("AUTHORIZATION") || text.contains("\"authorization\"");
                 assert!(
-                    !header || name == "store/keys.rs",
+                    !header || NAMES_IT.contains(&name.as_str()),
                     "{name} writes the header itself"
                 );
                 if text.contains("transport::open(") {

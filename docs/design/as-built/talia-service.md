@@ -25,6 +25,11 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
   the user's slice and manager as root, and for the service as the user, in files `90-talia-protect.conf`. Those
   of T3 Code have another name, and neither touches the other's. The files and the root script are compared with
   what upstream's code gives (`tests/upstream/protect.mjs`).
+- `called.rs`: how a command that a text names is called here (upstream's `cli/invocation.ts`): `talia` when that
+  starts this very talia, else the full path, with `--base-dir` when the data is elsewhere. Texts stay as `talia …` in
+  the code; `Called::put` changes what is between the backquotes when they are printed (`talia-server/src/hints.rs`
+  does it for `connect`, `tunnel`, `pair`, `auth` and the like, and for the "Fix:" of a check). So never write a
+  command for *another* machine between backquotes in such a text. The app's own texts do not go through it.
 - `command.rs`: `talia install` (a script `~/.local/bin/talia`) and `talia uninstall` (service, command, versions;
   never the data). A version is removed only when nothing but the parts of a package is in it and no database
   or repository anywhere below (a `.DS_Store` of Finder is nobody's): a new part has to be added to `PARTS`,
@@ -165,9 +170,21 @@ program that they run once.
    `connection/layer.ts:59`, `outdatedHostUpdate.ts:106,246`, the web's `connection/platform.ts:333`, several
    screens of the phone apps, the server's `cli/pair.ts:562`, and the text of a new triage draft ("v talia …").
    None of them breaks; the words look odd.
+   For talia's own app, `capabilities.serverInstallation` says at all times: `release`, and either
+   `updatesTo: "newest"` or `cannotUpdate`, the reason in words for a person (`ahead::why_not`, the policy).
 3. **The press** (`feature.rs`): `server.updateServer` and its stream, with `environment:maintain`. A client
    can name upstream's version, which is what the web app asks for and means the one that waits, or the waiting
-   version itself. Everything else is refused; no address and no file can be named. The answer's `targetVersion`
+   version itself, or one between that and its own, because the hour can have brought a newer one than the client has
+   heard of: the one that waits is installed. **A newer release of the server's own channel than waits here** makes it look at once
+   (`look_now`): the app was updated, and nobody waits for the hour. It is the hourly look, `ahead::look`, with
+   every check and with the channel's newest release as the only one it can bring; the name only says that there
+   is something to look for, and what is found has to be that version or a newer one. One looks at a time. A
+   release that failed its checks is tried again for a press. A version of the Mac app is out a moment before its
+   servers (versions.md): while a release younger than 15 minutes lacks this machine's file or its sums, a press looks
+   again every 30 seconds for five minutes, and the event `downloading` carries `note`, words for a person. Why nothing came of it also goes into the journal,
+   for a client that lost the connection during the download. An update that fails before the restart, which only the one
+   who pressed first is answered, is also told in a `ready` with a new `at` and the outcome: whoever pressed second waits for that. Everything else is refused; no address and no file
+   can be named. The answer's `targetVersion`
    is what the next server will say (`talia service server-version` of the package). GitHub is asked once more
    whether the release was withdrawn, for ten seconds at most; no answer does not stop the press. The events
    `downloading` and `installing` carry `updateId` and `targetVersion`, which upstream sends only at the end:

@@ -13,6 +13,7 @@ mod side;
 mod subagents;
 
 pub use lineage::{Agent, Agents, Card, Group, Line, Merge, Parent, Section};
+pub(crate) use side::apply;
 pub use side::{Chat, SideLine};
 
 #[derive(Default)]

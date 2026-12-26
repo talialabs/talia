@@ -5,9 +5,10 @@ use std::ops::Range;
 
 use rune::{El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::markdown::{Case, Highlight, Markdown};
-use rune_kit::{Button, ButtonVariant, Dialog, SelectOption};
+use rune_kit::{Dialog, SelectOption};
 use talia_native_client::dictation::Provider as Keyed;
 use talia_native_client::read_aloud::{Mark, Provider, SPEEDS};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::read_aloud::{BARS, Status, WORD};
 use crate::app::{App, Main};
@@ -262,20 +263,24 @@ fn consent(look: &Look, main: &Main, provider: Provider, layers: &mut Vec<El>) {
         main.environment
     );
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Outline)
+        .variant(Variant::Outline)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.confirm_reader(None);
             }
         });
     let yes = Button::new(format!("Use {name}"))
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| app.choose_reader(provider));
     let footer = row()
         .gap(8.0)
         .justify_end()
-        .child(cancel.build(&look.kit).key("reader-cancel"))
-        .child(yes.build(&look.kit).key("reader-use"));
+        .child(cancel.key("reader-cancel"))
+        .child(yes.key("reader-use"));
     Dialog::new("reader-consent", format!("Read replies aloud with {name}?"))
         .description(what)
         .open(true)
@@ -360,10 +365,11 @@ fn provider_row(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El
     .build(&look.kit, layers);
     let key = company.map(|company| {
         let at = app.shown_server().to_owned();
-        key_button(look, "reader-manage-key", move |app| {
+        let opening = app.opens_voice_key(&at, company, false);
+        let (key, name) = ("reader-manage-key", "Manage read-aloud key");
+        key_button(look, key, name, opening, move |app| {
             app.manage_voice_key(&at, company, false);
         })
-        .label("Manage read-aloud key")
     });
     let controls = key.into_iter().chain([select]).collect::<Vec<_>>();
     let control = row().gap(6.0).items_center().children(controls);
@@ -476,14 +482,17 @@ fn playing(look: &Look, main: &Main, layers: &mut Vec<El>) -> [El; 3] {
         ("Play preview", &icons::PLAY)
     };
     let preview = Button::new(label)
-        .variant(ButtonVariant::Outline)
-        .leading(icon(sign, 12.0).color(look.text))
+        .variant(Variant::Outline)
+        .size(Size::Xs)
+        .icon(sign)
+        .icon_size(12.0)
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.press_preview();
             }
         });
-    let preview = preview.build(&look.kit).key("reader-preview");
+    let preview = preview.key("reader-preview");
     let sample = "Play a short sample using the selected speech provider.";
     let said = main.preview_error().unwrap_or(sample);
     let about = "Read the prose and inline identifiers without narrating fenced code blocks.";

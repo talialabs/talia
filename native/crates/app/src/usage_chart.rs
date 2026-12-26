@@ -45,7 +45,7 @@ pub(crate) fn color(look: &Look, provider: Provider) -> Color {
 
 pub(crate) fn written(metric: Metric, value: f64) -> String {
     match metric {
-        Metric::Cost | Metric::Limits => usage::usd(value),
+        Metric::Cost => usage::usd(value),
         Metric::Tokens => usage::tokens(value),
     }
 }
@@ -204,7 +204,7 @@ pub fn chart(
                     let totals = data.periods.iter().find(|one| one.period == *period);
                     let amount = totals.and_then(|one| one.by_provider.get(&provider));
                     amount.map_or(0.0, |one| match metric {
-                        Metric::Cost | Metric::Limits => one.cost,
+                        Metric::Cost => one.cost,
                         Metric::Tokens => one.tokens,
                     })
                 })
@@ -219,7 +219,7 @@ pub fn chart(
     let peak = { series.iter().flat_map(|one| &one.values) }.fold(0.0_f64, |a, &b| a.max(b));
     // Labels show whole tokens or whole cents, so finer steps would repeat one.
     let smallest = match metric {
-        Metric::Cost | Metric::Limits => 0.01,
+        Metric::Cost => 0.01,
         Metric::Tokens => 1.0,
     };
     let (max, ticks) = scale(peak, smallest);

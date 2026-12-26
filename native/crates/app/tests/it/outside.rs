@@ -365,8 +365,7 @@ fn a_link_from_the_system_shows_and_asks() {
     }
 
     // Another server is shown only on the person's word.
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link_b);
     until(&mut runtime, "the second server", |runtime| {
@@ -556,7 +555,7 @@ fn a_link_to_a_pull_request_shows_the_thread_or_asks() {
     // A project that was put away is not brought back by a link: the repository is not here.
     runtime.update(|app, _| {
         let main = app.main_mut().expect("a server");
-        main.organize_project(PROJECT, "archived", true);
+        main.archive_project(PROJECT, true, Vec::new());
     });
     until(&mut runtime, "the project put away", |runtime| {
         put_away(runtime, PROJECT)
@@ -588,13 +587,12 @@ fn a_question_that_outlives_its_screen_has_no_button_left() {
     ));
     assert!(says(&runtime, "You don't have acme/tower"));
     rest(&mut runtime);
-    runtime.click("environments");
-    runtime.click("add-environment");
+    crate::machines::pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link);
     until(&mut runtime, "the server again", |runtime| {
         let main = runtime.state.main();
-        main.is_some_and(|main| main.view.shell.loaded) && runtime.find("add-environment").is_none()
+        main.is_some_and(|main| main.view.shell.loaded)
     });
     rest(&mut runtime);
     assert!(says(&runtime, "You don't have acme/tower"));
@@ -710,7 +708,7 @@ fn the_command_opens_a_folder_and_is_told_the_ids() {
     let tower = ids(&added).0;
     runtime.update(|app, _| {
         let main = app.main_mut().expect("a server");
-        main.organize_project(&tower, "archived", true);
+        main.archive_project(&tower, true, Vec::new());
     });
     until(&mut runtime, "the project put away", |runtime| {
         put_away(runtime, &tower)

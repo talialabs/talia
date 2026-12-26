@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use rune::{Cycle, El, Span, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::Value;
 use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::{PullNews, Wake};
@@ -17,8 +16,10 @@ use talia_native_client::file_link;
 use talia_native_client::model_switch;
 use talia_native_client::sent;
 use talia_native_client::thread::{Ending, Item, Kind, Status, Steer};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::conversation::Loaded;
+use crate::app::links::Said;
 use crate::app::notices::Notice;
 use crate::app::viewer::Origin;
 use crate::app::{App, Main, PaneId};
@@ -64,6 +65,7 @@ impl Main {
         let known = |thread: &str| self.view.shell.thread(thread);
         let mut told = Told::default();
         match &item.kind {
+            Kind::Question(_) => told.files = self.open.contains(&media::files_key(&item.id)),
             Kind::User { author, .. } => {
                 told.held = self.open.contains(&held_key(&item.id));
                 told.told = self.open.contains(&annotation_card::fold_key(&item.id));
@@ -169,10 +171,10 @@ pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>, pane: Pan
         return row;
     };
     let button = Button::new("Retry")
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
         .disabled(*asked)
-        .build(&look.kit)
+        .build(look.paint())
         .key("prepare-again")
         .label("Retry");
     let again = run.clone();
@@ -483,6 +485,10 @@ fn measured(body: El, id: &str, long: bool, folded: bool) -> El {
     }
 }
 
+/// How much of its row the bubble of a sent message takes at most, and its room at each side.
+const BUBBLE: f32 = 0.8;
+const BUBBLE_SIDE: f32 = 14.0;
+
 fn own(
     item: &Item,
     shown: &Shown,
@@ -528,8 +534,8 @@ fn own(
                 .key("bubble")
                 .role("article")
                 .label(name)
-                .max_w_frac(0.8)
-                .px(14.0)
+                .max_w_frac(BUBBLE)
+                .px(BUBBLE_SIDE)
                 .py(10.0)
                 .radius(14.0),
         )
@@ -545,9 +551,16 @@ fn own(
     let (plain, _) = events::chips(words, context, attached);
     let thread = shown.beside.or_else(|| shown.links.thread_id());
     let thread = thread.unwrap_or_default();
-    col()
-        .hover_group()
-        .pt(24.0)
+    let mut row = col().hover_group();
+    if words.contains("![") {
+        let (id, of) = (item.id.clone(), shown.beside.map(str::to_owned));
+        row = row.on_layout(move |app: &mut App, [_, _, wide, _]: [f32; 4]| {
+            if let Some(main) = app.main_mut() {
+                main.seen_mut().set_room(of.as_deref(), &id, wide);
+            }
+        });
+    }
+    row.pt(24.0)
         .gap(8.0)
         .items_end()
         .children(above)
@@ -655,7 +668,10 @@ fn written(
         })
         .collect();
     let key = format!("sent:{}:{index}", item.id);
-    let lined = media::lined::lined(look, &sent.markdown, main.seen(), beside);
+    let room = main.seen().room(beside, &item.id) * BUBBLE - 2.0 * BUBBLE_SIDE;
+    let folder = main.picture_folder(beside);
+    let folder = folder.as_deref();
+    let lined = media::lined::lined(look, &sent.markdown, main.seen(), beside, folder, room);
     let marked = lined.as_ref().map_or(&*sent.markdown, |lined| &lined.words);
     let written = tables::markdown(marked, false)
         .key(key.clone())
@@ -682,11 +698,23 @@ fn written(
         None => written,
     };
     let chips = Rc::new(chips);
-    let written = links_view::wire_with(look, main, words, written, chips, signs, opened);
+    let stands = Said {
+        item: Some(&item.id),
+        beside: shown.beside,
+    };
+    let written = links_view::wire_with(look, main, stands, words, written, chips, signs, opened);
     let markdown = &sent.markdown;
-    let written = media::inline(look, written, &item.id, markdown, main.seen(), beside);
+    let written = media::inline(
+        look,
+        written,
+        &item.id,
+        markdown,
+        main.seen(),
+        beside,
+        folder,
+    );
     let written = match lined {
-        Some(lined) => lined.written(written, &item.id, beside),
+        Some(lined) => lined.written(look, written, main.seen(), &item.id, beside, folder),
         None => written,
     };
     let written = code_blocks_view::frames(
@@ -732,12 +760,6 @@ fn written(
             main.want_answer_media_of(shown_beside.as_deref(), &id);
         }
     })
-    .children(media::unavailable(
-        look,
-        &sent.markdown,
-        main.seen(),
-        beside,
-    ))
 }
 
 /// What a chip opens, as [`opened`] reads it; none when a press would do nothing.
@@ -892,8 +914,9 @@ fn held(shown: &Shown, item: &str, context: &Value) -> Vec<El> {
                 about.unwrap_or_else(|| "No description is available for this skill.".to_owned());
             instructions = skill.and_then(|skill| skill.2.clone()).map(|path| {
                 let button = Button::new("View instructions")
-                    .variant(ButtonVariant::Neutral)
-                    .control_size(ControlSize::Small)
+                    .variant(Variant::Secondary)
+                    .size(Size::Micro)
+                    .build(look.paint())
                     .on_press(move |app: &mut App| {
                         if let Some(main) = app.main_mut()
                             && !main.open_link(&path)
@@ -901,7 +924,6 @@ fn held(shown: &Shown, item: &str, context: &Value) -> Vec<El> {
                             main.notify(Notice::error("Unable to open link").text(path.clone()));
                         }
                     })
-                    .build(&look.kit)
                     .key(format!("instructions:{index}"))
                     .label("View instructions");
                 rune::row().child(button)
@@ -1099,10 +1121,10 @@ pub fn created(look: &Look, item: &Item, card: bool, opens: bool) -> El {
     }
     let button = opens.then(|| {
         Button::new("Open chat")
-            .variant(ButtonVariant::Neutral)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Secondary)
+            .size(Size::Micro)
+            .build(look.paint())
             .on_press(open)
-            .build(&look.kit)
             .key("open-chat")
             .label(label)
     });

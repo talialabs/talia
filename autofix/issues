@@ -1,0 +1,675 @@
+#!/usr/bin/env python3
+"""From an issue on GitHub, or a red `main`, to a merged repair. Started every two minutes; one runs at a time. README.md has the whole way.
+
+  issues            the next step of every open repair, then one new issue; for what is red on main it writes the issue itself
+  issues --dry      which issues it would take now; changes nothing"""
+
+import calendar
+import fcntl
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import agent  # noqa: E402
+import broken  # noqa: E402
+import folder  # noqa: E402
+import form  # noqa: E402
+import gate  # noqa: E402
+
+REPO = "talialabs/talia"
+KEPT = Path(os.environ.get("AUTOFIX_KEPT", Path.home() / ".local/state/talia-autofix"))
+# {"accounts": ["~/.claude-one", …], "model": "…", "unlimited": [1234, …]}: on the machine and not here, as they are names. Unlimited are the
+# numbers of accounts at GitHub: a login can be given up and taken by somebody else.
+SETTINGS = Path(os.environ.get("AUTOFIX_SETTINGS", Path.home() / ".config/talia/autofix.json"))
+WORDS = Path.home() / ".config/talia/private-words"
+# New issues of one person in a day, but for those that SETTINGS names as unlimited, and how often one goes back to the agent: for a reader's no, for GitHub's.
+# FAILS: how often Claude may give no answer although it has room; MOST: how often it is asked for one issue. Only an account
+# that says within a minute that it has no room does not count.
+A_PERSON, NOES, REDS, FAILS, MOST = 3, 2, 3, 2, 15
+# Repairs at a time: the pull requests of agents and of people share GitHub's machines. OF_MAIN: how many of them, and in a day, for a red `main`,
+# so that people's issues and those do not hold each other up; TWICE: issues for the same thing in a week before a person has it.
+AT_ONCE, OF_MAIN, MAIN_A_DAY, TWICE = 3, 2, 6, 2
+# Seconds: for one command, for one file in rustfmt, and until GitHub's checks have to be done.
+LONG, FORMAT, CHECKS = 180, 10, 6 * 3600
+WORKING, OPENED, PERSON, STRICT = "autofix: working", "autofix: pull request", "autofix: needs a person", "autofix: read strictly"
+LABELS = {WORKING: "An agent is on it", OPENED: "Repaired in a pull request that is being tested",
+          PERSON: "No agent repairs this alone", STRICT: "The strict reader said yes"}
+# Nothing of an agent in it: words in a commit can keep GitHub from running the checks. `main` gets the pull request's text.
+WORDS_OF_COMMIT = "fix: what issue #{} reports\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+TEXT, YES = {"type": "string"}, {"type": "boolean"}
+
+
+def shape(**fields):
+    return {"type": "object", "properties": fields, "required": list(fields)}
+
+
+FIXED = shape(found=YES, title=TEXT, cause=TEXT, repair=TEXT, unsure=TEXT)
+READ = shape(fit=YES, person=YES, must={"type": "array", "items": TEXT}, notes=TEXT)
+
+
+class NeedsPerson(Exception):
+    pass
+
+
+def run(*command, **more):
+    return subprocess.run([str(it) for it in command], check=True, capture_output=True, text=True, errors="replace", timeout=LONG,
+                          stdin=subprocess.DEVNULL, **more).stdout
+
+
+def gh(path, *more, **fields):
+    sent = [it for key, value in fields.items() for it in ("-f", f"{key}={value}")]
+    return json.loads(run("gh", "api", f"repos/{REPO}/{path}", *more, *sent) or "null")
+
+
+def git(*arguments, **more):
+    return run("git", "-C", HERE.parent, *arguments, **more)
+
+
+def label(number, new):
+    """One of its labels at a time; `read strictly` belongs to the pull request."""
+    has = {it["name"] for it in gh(f"issues/{number}")["labels"]}
+    for old in has & {WORKING, OPENED, PERSON} - {new}:
+        gh(f"issues/{number}/labels/{old.replace(' ', '%20')}", "-X", "DELETE")
+    if new and new not in has:
+        run("gh", "api", f"repos/{REPO}/issues/{number}/labels", "-f", f"labels[]={new}")
+
+
+def say(number, what):
+    with (KEPT / "log").open("a") as log:
+        log.write(f"{time.strftime('%Y-%m-%d %H:%M', time.gmtime())}Z #{number} {what}\n")
+
+
+def public(text):
+    """An agent's words as they may stand at GitHub, where some do something: they call a person, close another issue, or keep the checks
+    from running."""
+    text = text.encode("utf-8", "replace").decode().replace("@", "")
+    # Again until nothing changes, as in form.plain.
+    for _ in range(20):
+        before, text = text, form.plain(text)
+        text = re.sub(r"\[\s*(skip|no|ci|actions)[\s-]*(ci|skip|actions)?\s*\]|skip-checks\s*:", "", text, flags=re.I)
+        text = re.sub(r"\b[\w.-]*/[\w.-]*#\d+|#\d+|\bGH-\d+", "another issue", text, flags=re.I)
+        if text == before:
+            return text[:1500].strip()
+    return re.sub(r"[^\w\s.,]", "", text)[:1500].strip()
+
+
+def fenced(**parts):
+    """Texts of others, each between marks that they cannot know."""
+    mark = secrets.token_hex(8)
+    return "\n".join(f"----- {name.replace('_', ' ')} {mark}\n{text}\n----- end {mark}" for name, text in parts.items())
+
+
+class Repair:
+    """What is known of one issue, kept as `<number>/state.json` and written after every step."""
+
+    def __init__(self, number, **known):
+        self.at = KEPT / str(number)
+        self.tree = self.at / "tree"
+        self.known = {"number": number, "noes": 0, "reds": 0, "commit": None, "pushed": None, "pull": None, "ended": None} | known
+        self.number, self.branch = number, f"agent/issue-{number}"
+
+    @classmethod
+    def load(cls, path):
+        known = json.loads(path.read_text())
+        return cls(**known)
+
+    def save(self, **news):
+        self.known |= news
+        self.at.mkdir(parents=True, exist_ok=True)
+        new = self.at / "state.new"
+        new.write_text(json.dumps(self.known, indent=1))
+        new.replace(self.at / "state.json")
+
+    def end(self, how, new=None):
+        self.save(ended=how, ended_at=time.time())
+        say(self.number, how)
+        shutil.rmtree(self.tree, ignore_errors=True)
+        try:
+            label(self.number, new)
+        except subprocess.SubprocessError as why:
+            say(self.number, f"its label is not right: {why}")
+
+    def claude(self, prompt, tools, schema):
+        settings = json.loads(SETTINGS.read_text())
+        wrong = None
+        for account in settings["accounts"]:
+            if self.known.get("asked_claude", 0) >= MOST:
+                raise NeedsPerson(f"Claude was asked {MOST} times")
+            began = time.time()
+            try:
+                self.save(asked_claude=self.known.get("asked_claude", 0) + 1)
+                return agent.ask(prompt, tools, schema, self.tree, settings["model"], account)
+            except agent.NoRoom as why:
+                if time.time() - began < 60:
+                    self.save(asked_claude=self.known["asked_claude"] - 1)
+                wrong = why
+        raise wrong
+
+    # From the report to a commit that the reader finds fit.
+
+    def write(self, answers="", **then):
+        """The agent repairs, the gate and the reader look; a no goes back to it. `then` is kept together with the commit.
+
+        `draft` is a commit that the reader has not answered yet. Stopped there, only the reader is asked again."""
+        known, kept = self.known, self.at / "before.json"
+        # What a first try left half done would look like `main` to the next.
+        first = not (answers or known.get("written") or known.get("draft"))
+        if first or not (self.tree.exists() and kept.exists()):
+            kept.unlink(missing_ok=True)
+            shutil.rmtree(self.tree, ignore_errors=True)
+            before = folder.fill(self.tree, subprocess.run(["git", "-C", str(HERE.parent), "archive", known["base"]],
+                                                          check=True, capture_output=True, timeout=LONG).stdout)
+            kept.write_text(json.dumps(before))
+        before = {path: tuple(mark) for path, mark in json.loads(kept.read_text()).items()}
+        report = json.dumps(known["fields"], indent=1, ensure_ascii=False)
+        while True:
+            if not known.get("draft"):
+                # `written`: the files are there, but putting them into git broke. Claude is not paid again for that.
+                if not known.get("written"):
+                    self.save(answers=answers)
+                    self.ask_for_repair(report, answers)
+                self.save(draft=self.commit(folder.changed(str(self.tree), before)), written=False)
+            commit, said = known["draft"], known["said"]
+            found = gate.look(known["base"], commit, git)
+            if found["verdict"] == "person":
+                raise NeedsPerson("the gate: " + "; ".join(found["why"]))
+            strict = found["verdict"] == "strict"
+            prompt = (HERE / "reader.md").read_text() + ("\n" + (HERE / "strict.md").read_text() if strict else "") + self.of_main() + "\n" + fenced(
+                report=report, what_the_agent_says=json.dumps(said, indent=1), findings="\n".join(found["why"]) or "none",
+                patch=git("diff", "--no-ext-diff", "--no-textconv", "-U12", known["base"], commit))
+            read = self.claude(prompt, "Read,Grep,Glob", READ)
+            self.save(read=read, gate=found)
+            if read["person"]:
+                raise NeedsPerson(f"the reader: {read['notes']}")
+            if read["fit"] and not read["must"]:
+                return self.save(commit=commit, strict=strict, draft=None, answers="", **then)
+            answers = "The second reader says no:\n" + "\n".join(read["must"]) + "\n" + read["notes"]
+            self.save(noes=known["noes"] + 1, draft=None, answers=answers)
+            if known["noes"] > NOES:
+                raise NeedsPerson("the reader still says no: " + "; ".join(read["must"]))
+
+    def of_main(self):
+        """What the agent and the reader get besides, when the issue is one for a red `main`."""
+        if not self.known.get("main"):
+            return ""
+        newest = git("log", "-n25", "--name-only", "--format=%n%h %s", self.known["base"])
+        return "\n" + (HERE / "main.md").read_text() + "\n" + fenced(log=self.known["main"]["log"], newest_commits=newest[:8000])
+
+    def ask_for_repair(self, report, answers):
+        prompt = (HERE / "fixer.md").read_text() + self.of_main() + "\n" + fenced(report=report)
+        if answers:
+            prompt += ("\nYour repair so far is in the files. Repair what is right in these answers to it, and describe the whole repair "
+                       "again.\n" + fenced(what_you_said=json.dumps(self.known.get("said")), answers=answers[-30000:]))
+        said = self.claude(prompt, "Read,Edit,Write,Grep,Glob", FIXED)
+        said |= {it: public(said[it]) for it in ("title", "cause", "repair", "unsure")}
+        if not said["found"]:
+            raise NeedsPerson(f"the agent changed nothing: {said['unsure']}")
+        self.save(said=said, written=True)
+
+    def commit(self, files):
+        """One commit on the base, put together from bytes: git never looks into the agent's folder."""
+        if not files:
+            raise NeedsPerson("the agent changed nothing")
+        base, index = self.known["base"], {**os.environ, "GIT_INDEX_FILE": str(self.at / "index")}
+        git("read-tree", base, env=index)
+        for path, now in files.items():
+            if now is None:
+                git("update-index", "--force-remove", "--", path, env=index)
+                continue
+            mode, content = now
+            if path.endswith(".rs") and mode != "120000":
+                content = formatted(content)
+            made = subprocess.run(["git", "-C", str(HERE.parent), "hash-object", "-w", "--stdin"], input=content, check=True, capture_output=True,
+                                  timeout=LONG)
+            git("update-index", "--add", "--cacheinfo", f"{mode},{made.stdout.decode().strip()},{path}", env=index)
+        tree = git("write-tree", env=index).strip()
+        return git("commit-tree", tree, "-p", base, "-m", WORDS_OF_COMMIT.format(self.number)).strip()
+
+    def title(self):
+        title = " ".join(self.known["said"]["title"].split())[:100]
+        return title if re.match(r"(fix|feat|docs)(\([\w -]+\))?: \S", title) else f"fix: {title}"
+
+    def body(self):
+        said, found = self.known["said"], self.known["gate"]
+        read = "The strict reader said yes to: " + "; ".join(found["why"]) if self.known["strict"] else "Nothing in it needed the strict reader."
+        main = self.known.get("main")
+        of = ("the log of the complete run of `main`, for which the fixer made the issue" if main else
+              "the fields of the issue's form and saw nothing else of the issue")
+        tests = "all tests of talia have run on it" if main else "its tests are green"
+        red = f"**Red on `main` before it.** {', '.join(f'`{it}`' for it in main['tests'][:20]) or main['job']}\n\n" if main else ""
+        return (f"Closes #{self.number}.\n\n{red}**Cause.** {said['cause']}\n\n**Repair.** {said['repair']}\n\n"
+                f"**Not checked.** {said['unsure'] or 'Nothing named.'}\n\n**How it came here.** An agent wrote this from {of}. "
+                "It had files only, no shell and no network. `autofix/gate.py` looked at the patch, a second agent read it, and it is merged "
+                f"when {tests}. {read}\n\n"
+                "🤖 Generated with [Claude Code](https://claude.com/claude-code)\n")
+
+    # From the commit to the merge.
+
+    def push(self):
+        commit, body = self.known["commit"], self.body()
+        words = (WORDS.read_text().splitlines() or [""])[0]
+        if not words or re.search(words, body + self.title(), re.I):
+            raise NeedsPerson("the words of the pull request have something private, or the list of such words is missing")
+        # The hook before a push looks at the commit.
+        git("push", "-q", "--force", "origin", f"{commit}:refs/heads/{self.branch}")
+        (self.at / "body.md").write_text(body)
+        if not self.known["pull"]:
+            # Made already, when this was stopped right after it.
+            for made in gh(f"pulls?state=open&head={REPO.split('/')[0]}:{self.branch}"):
+                self.save(pull=made["number"])
+        if self.known["pull"]:
+            gh(f"pulls/{self.known['pull']}", "-X", "PATCH", "-F", f"body=@{self.at / 'body.md'}", title=self.title())
+        else:
+            made = gh("pulls", "-F", f"body=@{self.at / 'body.md'}", title=self.title(), head=self.branch, base="main")
+            self.save(pull=made["number"])
+        if self.known["strict"]:
+            run("gh", "api", f"repos/{REPO}/issues/{self.known['pull']}/labels", "-f", f"labels[]={STRICT}")
+        self.save(pushed=commit, asked=time.time())
+        say(self.number, f"pull request #{self.known['pull']} at {commit[:10]}")
+        label(self.number, OPENED)
+
+    def follow(self):
+        pull = gh(f"pulls/{self.known['pull']}")
+        if pull["merged"]:
+            return self.end("merged")
+        if pull["state"] == "closed":
+            return self.end("closed by a person", PERSON)
+        if self.known["pushed"] != self.known["commit"]:
+            return self.push()
+        if pull["head"]["sha"] != self.known["commit"]:
+            return self.end("somebody else pushed to it", PERSON)
+        if pull["mergeable"] is False:
+            return self.end("it no longer fits onto main", PERSON)
+        runs = self.runs("pull_request")
+        needed = [runs.get(f".github/workflows/{it}.yml") for it in ("ci", "agent-policy")]
+        if not all(it and it["status"] == "completed" for it in needed):
+            return self.wait()
+        ci, policy = needed
+        if policy["conclusion"] != "success":
+            raise NeedsPerson("the policy check on GitHub says no")
+        wrong, whole = self.wrong(ci), False
+        if not wrong and self.known.get("main"):
+            # A pull request runs neither the slow tests nor all of the others: what was red may not have run at all.
+            ci = self.runs("workflow_dispatch").get(".github/workflows/ci.yml")
+            if not ci and self.known.get("whole") != self.known["commit"]:
+                run("gh", "workflow", "run", "ci.yml", "-R", REPO, "--ref", self.branch)
+                say(self.number, "all tests started")
+                return self.save(whole=self.known["commit"], asked=time.time())
+            if not ci or ci["status"] != "completed":
+                return self.wait()
+            wrong, whole = self.wrong(ci, whole=True), ci["conclusion"] != "success"
+            if not wrong and (missing := not_passed(ci, self.known["main"])):
+                wrong = "These did not pass, as they did not run or have another name now: " + ", ".join(missing)
+        if not wrong:
+            run("gh", "pr", "merge", self.known["pull"], "-R", REPO, "--squash", "--match-head-commit", self.known["commit"])
+            return self.end("merged")
+        if ci["run_attempt"] == 1 and (whole or self.only_red_tests(ci)):
+            # Some tests are red only now and then, and so are the walk and parity, which only a complete run has. The same commit once more costs less than an agent that looks for a fault.
+            run("gh", "run", "rerun", ci["id"], "-R", REPO, "--failed")
+            say(self.number, "red tests run once more")
+            return self.save(asked=time.time())
+        if self.known["reds"] >= REDS:
+            raise NeedsPerson("its checks stay red")
+        self.write("GitHub ran the checks:\n" + wrong, reds=self.known["reds"] + 1)
+        self.push()
+
+    def runs(self, event):
+        """The newest run of each workflow for this very commit, by its file."""
+        runs = gh(f"actions/runs?head_sha={self.known['commit']}&branch={self.branch}&event={event}&per_page=50")["workflow_runs"]
+        # Anybody can put this commit on a branch of a fork, and its runs are listed here too.
+        runs = [it for it in runs if it["head_branch"] == self.branch and (it["head_repository"] or {}).get("full_name") == REPO]
+        return {it["path"].split("@")[0]: it for it in sorted(runs, key=lambda it: it["id"])}
+
+    def wait(self):
+        if time.time() - self.known["asked"] > CHECKS:
+            raise NeedsPerson("GitHub's checks did not run to their end")
+
+    def only_red_tests(self, ci):
+        jobs = list(failed(ci))
+        return bool(jobs) and all(is_red_tests(job) for job in jobs)
+
+    def wrong(self, ci, whole=False):
+        """What is red because of this repair, or nothing. What is as red in the last complete run of main is not, unless it is what this
+        repairs. `whole`: `ci` is a complete run of the branch alone, so what was red beside it in the run that it comes from still is."""
+        if ci["conclusion"] == "success":
+            return ""
+        known, lanes, own = set(), set(), self.known.get("main") or {"tests": [], "job": None, "beside": [], "lanes": []}
+        of_main = gh("actions/workflows/ci.yml/runs?branch=main&event=workflow_dispatch&status=completed&per_page=1")["workflow_runs"]
+        for job in failed(of_main[0]) if of_main else []:
+            known |= red_tests(job["log"])
+            if (job["conclusion"] == "failure" or broken.hung(job)) and not red_tests(job["log"]):
+                lanes.add(broken.lane(job["name"]))
+        known = (known | set(own["beside"]) if whole else known) - set(own["tests"])
+        lanes = (lanes | set(own["lanes"]) if whole else lanes) - {own["job"]}
+        said = []
+        for job in failed(ci):
+            red = red_tests(job["log"])
+            if is_red_tests(job) and red <= known:
+                continue
+            if whole and ci["run_attempt"] > 1 and not red and broken.lane(job["name"]) in lanes:
+                # It names no tests, so nobody can say whether it is red for the same reason. That is not this repair's fault to look for.
+                raise NeedsPerson(f"{broken.lane(job['name'])} is red on main too, so all tests say nothing about this")
+            said.append(f"== {job['name']}: {', '.join(sorted(red - known)) or job['conclusion']}\n{job['log'][-9000:]}")
+        if not said and not any(True for _ in failed(ci)):
+            return f"the run ended as {ci['conclusion']} without a failed job"
+        return "\n".join(said)
+
+
+def is_red_tests(job):
+    return bool(job["conclusion"] == "failure" and "test" in job["name"].lower() and red_tests(job["log"]) and only_tests(job["log"]))
+
+
+def only_tests(log):
+    """Whether red tests are all that is wrong in a job: each program of tests came to its end, and nothing else says error."""
+    errors = re.findall(r"(?mi)^(?:##\[error\]|error(?:\[\w+\])?: )(.*)$", log)
+    known = r"Process completed with exit code (1|100|101)\.?|test failed, to rerun pass.*|\d+ targets? failed:?|test run failed"
+    count = [len(re.findall(rule, log, re.M)) for rule in (r"^running \d+ tests?$", r"^test result: ")]
+    return count[0] == count[1] and all(re.fullmatch(known, it.strip()) for it in errors)
+
+
+def formatted(content):
+    """As cargo fmt leaves it. From stdin, so that rustfmt follows no `mod` to other files; what it cannot read stays, and the compiler says why."""
+    try:
+        done = subprocess.run(["rustfmt", "--edition", "2024", "--emit", "stdout"], input=content, capture_output=True, cwd=HERE, timeout=FORMAT)
+    except subprocess.TimeoutExpired:
+        return content
+    return done.stdout if done.returncode == 0 and done.stdout else content
+
+
+def jobs_of(ci):
+    # These two only say what the others said.
+    return [it for it in gh(f"actions/runs/{ci['id']}/jobs?per_page=100")["jobs"] if it["name"] not in ("Check", "Tests")]
+
+
+def with_log(job):
+    return job | {"log": re.sub(r"(?m)^\ufeff?\S+Z ", "", re.sub(r"\x1b\[[0-9;]*m", "", log_of(job["id"])))}
+
+
+def failed(ci):
+    for job in jobs_of(ci):
+        if job["conclusion"] not in ("success", "skipped", None):
+            yield with_log(job)
+
+
+def passed_tests(log):
+    return set(re.findall(r"(?m)^test (\S+)(?: - should panic)? \.\.\. ok$", log)) | set(
+        re.findall(r"(?m)^ +(?:TRY \d+ )?(?:PASS|LEAK) \[[^\]\n]*\] (?:\([^)\n]*\) )?(\S+ \S+)$", log))
+
+
+def not_passed(ci, group):
+    """What of a group did not pass in a run. That nothing says it is red is not enough: its job may not have come to it."""
+    missing = set(group["tests"])
+    # A complete run also lists the jobs that only a pull request has, as skipped. Parts that were skipped have no number and are no lane of it.
+    lane = [it for it in jobs_of(ci) if group["job"] and it["conclusion"] != "skipped" and broken.lane(it["name"]) == group["job"]]
+    if group["job"] and not (lane and all(it["conclusion"] == "success" or is_red_tests(with_log(it)) for it in lane)):
+        missing.add(group["job"])
+    for job in jobs_of(ci) if group["tests"] else []:
+        if missing and "test" in job["name"].lower() and job["conclusion"] in ("success", "failure"):
+            log = with_log(job)["log"]
+            missing -= passed_tests(log) - red_tests(log)
+    return sorted(missing)
+
+
+def log_of(job):
+    path = f"repos/{REPO}/actions/jobs/{job}/logs"
+    # A newer gh shows no log without this word, an older one does not know it.
+    for more in (["--allow-escape-sequences"], []):
+        done = subprocess.run(["gh", "api", *more, path], capture_output=True, timeout=LONG)
+        wrong = done.stderr.decode("utf-8", "replace")
+        if done.returncode == 0:
+            return done.stdout.decode("utf-8", "replace")
+        if "unknown flag" not in wrong:
+            break
+    if re.search(r"HTTP (404|410)", wrong):
+        return ""  # It never began, or GitHub threw the log away.
+    raise subprocess.CalledProcessError(done.returncode, path, stderr=wrong)
+
+
+def red_tests(log):
+    """The names of what is red, or nothing when a log of nextest does not add up: then nobody knows what else is."""
+    if "Nextest run ID" not in log:
+        return set(re.findall(r"(?m)^test (\S+)(?: - should panic)? \.\.\. FAILED", log))
+    # It tries again, so only its list at the end says what stayed red, and its own count says whether the list was understood.
+    at = [it.start() for it in re.finditer(r"(?m)^ +Summary \[", log)]
+    if len(at) != 1 or log.count("Nextest run ID") != 1:
+        return set()
+    summary, _, listed = log[at[0]:].partition("\n")
+    count = re.fullmatch(r" +Summary \[[^\]]*\] \d+ tests? run: (.*)", summary)
+    red = set(re.findall(r"(?m)^ +(?!(?:FLAKY|SLOW|PASS|LEAK) )\S[^\[\n]*? \[[^\]\n]*\] (?:\([^)\n]*\) )?(\S+ \S+)$", listed))
+    if not count or len(red) != sum(int(it) for it in re.findall(r"(\d+) (?:failed|timed out|exec failed)", count[1])):
+        return set()
+    return red
+
+
+def begun_today(of_main=False):
+    day = time.time() - 24 * 3600
+    known = [json.loads(it.read_text()) for it in KEPT.glob("*/state.json")]
+    return [it for it in known if it.get("begun", 0) > day and bool(it.get("main")) == of_main]
+
+
+def waiting():
+    """Issues that nobody took yet: first those of the unlimited, then the others, each the oldest first."""
+    today, others = begun_today(), []
+    free = set(json.loads(SETTINGS.read_text()).get("unlimited", []))
+    for page in range(1, 51):
+        listed = gh(f"issues?state=open&sort=created&direction=asc&per_page=100&page={page}")
+        for issue in listed:
+            names = {it["name"] for it in issue["labels"]}
+            if "pull_request" in issue or names & set(LABELS) or issue["assignees"] or (KEPT / str(issue["number"]) / "state.json").exists():
+                continue
+            if issue["user"].get("id") in free:
+                yield issue
+            elif len([it for it in today if it.get("author") == issue["user"]["login"]]) < A_PERSON:
+                others.append(issue)
+        if len(listed) < 100:
+            break
+    yield from others
+
+
+def step(repair, work):
+    if repair.known.get("again", 0) > time.time():
+        return
+    try:
+        work()
+        if repair.known.get("silent"):
+            repair.save(silent=0, again=0)
+    except (NeedsPerson, folder.Refused) as why:
+        repair.end(f"needs a person: {why}", PERSON)
+    except agent.Failed as why:
+        if not isinstance(why, agent.NoRoom):
+            # The question itself is too much for it, and each try costs. Never counted back.
+            repair.save(failed=repair.known.get("failed", 0) + 1)
+            if repair.known["failed"] >= FAILS:
+                return repair.end(f"needs a person: Claude gave no answer {FAILS} times: {why}", PERSON)
+        later(repair, why)
+    except Exception as why:  # noqa: BLE001 — one repair must not stop the others, whatever is wrong with it
+        later(repair, why)
+
+
+def later(repair, why):
+    """No room on any account, or Claude or GitHub is not there: the same step again, after two minutes and later once an hour."""
+    say(repair.number, f"stopped by {type(why).__name__}: {why} {str(getattr(why, 'stderr', '') or '')[-300:]}".replace("\n", " "))
+    silent = repair.known.get("silent", 0) + 1
+    repair.save(silent=silent, again=time.time() + min(60 * 2 ** silent, 3600) - 30)
+    if silent > 30:
+        repair.end("needs a person: stopped 30 times", PERSON)
+
+
+def take(issue):
+    # Known as begun before anything else, so that it counts and is not taken twice.
+    repair = Repair(issue["number"], author=issue["user"]["login"], begun=time.time(), body=issue["body"])
+    # One that the fixer made itself, and then it was stopped or a person wants another try.
+    if issue.get("author_association") in ("OWNER", "MEMBER"):
+        group = main_known()["made"].get(issue.get("title"))
+        if group:
+            repair.known["main"] = group
+    repair.save()
+    begin(repair)
+
+
+def begin(repair):
+    def work():
+        if "fields" not in repair.known:
+            try:
+                fields = form.read(repair.known["body"])
+            except form.NoForm as why:
+                raise NeedsPerson(f"not the form, {why}") from None
+            repair.save(fields=fields, base=git("rev-parse", "origin/main").strip())
+            label(repair.number, WORKING)
+            say(repair.number, "begun")
+        if not repair.known["commit"]:
+            repair.write(repair.known.get("answers", ""))
+        repair.push()
+    step(repair, work)
+
+
+def main_known():
+    """`run`: the last run that was looked at, `again`: the one that ran once more, `left`: what has no issue yet, `made`: by title, what has."""
+    at = KEPT / "main.json"
+    return {"run": None, "again": None, "left": [], "made": {}} | (json.loads(at.read_text()) if at.exists() else {})
+
+
+def look_at_main(room):
+    """The complete run of `main`, which clock.yml starts: what is red in it twice becomes issues, and each goes the way of all issues."""
+    at, known = KEPT / "main.json", main_known()
+
+    def save(**news):
+        known.update(news)
+        at.with_suffix(".new").write_text(json.dumps(known, indent=1))
+        at.with_suffix(".new").replace(at)
+
+    last = gh("actions/workflows/ci.yml/runs?branch=main&event=workflow_dispatch&per_page=1")["workflow_runs"]
+    if last and last[0]["status"] == "completed" and known["run"] != last[0]["id"]:
+        ci = last[0]
+        # Also of a run that ended as cancelled: that is what one with a job at its time limit is called.
+        left = broken.groups(failed(ci), red_tests) if ci["conclusion"] != "success" else []
+        if left and ci["run_attempt"] == 1 and known["again"] != ci["id"]:
+            # Known before it is asked for: when GitHub does not want to, the first answer counts.
+            save(again=ci["id"])
+            run("gh", "run", "rerun", ci["id"], "-R", REPO, "--failed")
+            return say("main", f"what is red in run {ci['id']} runs once more")
+        save(run=ci["id"], left=left, about={it: ci[it] for it in ("head_sha", "html_url", "created_at")})
+        say("main", f"run {ci['id']} is {ci['conclusion']}: {', '.join(it['name'] for it in left) or 'nothing to repair'}")
+        close_what_passed(ci)
+    room = min(room, OF_MAIN - len([it for it in of_main() if not it.known["ended"]]))
+    while known["left"] and room > 0 and len(begun_today(of_main=True)) < MAIN_A_DAY:
+        group, *left = known["left"]
+        # First, so that nothing makes the same issue again and again. When GitHub's answer is lost, take() finds in `made` what the issue is for.
+        save(left=left, made=known["made"] | {broken.title(group): group})
+        by = taken_care_of(group, known["about"]["created_at"])
+        if by:
+            say("main", f"{group['name']}: {by}")
+            continue
+        words = (WORDS.read_text().splitlines() or [""])[0]
+        text = broken.issue(group, known["about"])
+        if not words or re.search(words, text + broken.title(group), re.I):
+            text = broken.issue(group, known["about"], short=False)
+        if not words or re.search(words, text + broken.title(group), re.I):
+            say("main", f"{group['name']}: no issue, as it has something private or the list of such words is missing")
+            continue
+        made = gh("issues", title=broken.title(group), body=text)
+        repair = Repair(made["number"], author=made["user"]["login"], begun=time.time(), body=text, main=group)
+        repair.save()
+        say(repair.number, f"made for {group['name']}, red on main")
+        # One in a turn: the open pull requests wait for the end of this.
+        return begin(repair)
+
+
+def of_main():
+    known = [Repair.load(it) for it in KEPT.glob("*/state.json")]
+    return [it for it in known if it.known.get("main")]
+
+
+def taken_care_of(group, began):
+    """Who repairs it already, or nobody. `began`: when the complete run did, as GitHub writes it; so a merge after that is not in it."""
+    before = sorted((it for it in of_main() if it.known["main"]["name"] == group["name"]), key=lambda it: it.known["begun"])
+    week = [it for it in before if it.known["begun"] > time.time() - 7 * 24 * 3600]
+    for repair in before:
+        if not repair.known["ended"]:
+            return f"issue #{repair.number} is being repaired"
+        if repair.known["ended"] == "merged" and repair.known["ended_at"] > calendar.timegm(time.strptime(began, "%Y-%m-%dT%H:%M:%SZ")):
+            return f"issue #{repair.number} was repaired after this run began"
+        issue = gh(f"issues/{repair.number}")
+        if issue["state"] == "open":
+            return f"issue #{repair.number} is open"
+        if issue.get("state_reason") == "not_planned" and repair in week:
+            return f"a person closed issue #{repair.number}"
+    if len(week) >= TWICE:
+        last = week[-1]
+        gh(f"issues/{last.number}", "-X", "PATCH", state="open")
+        label(last.number, PERSON)
+        return f"it came back {TWICE} times, so issue #{last.number} is open again for a person"
+    day = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 24 * 3600))
+    word = f"{group['name'].split(' ')[-1]}::" if group["tests"] else group["name"]
+    if group["name"] == broken.TOGETHER:
+        return None
+    for pull in gh("pulls?state=all&sort=updated&direction=desc&per_page=100"):
+        # Anybody can open one from a fork and write there what they want. And a new feature only names what was red before it.
+        if (pull["head"]["repo"] or {}).get("full_name") != REPO or not pull["title"].startswith("fix") or not re.search(rf"(?<![\w:]){re.escape(word)}", pull["body"] or ""):
+            continue
+        if pull["state"] == "open" and pull["updated_at"] > day or (pull["merged_at"] or "") > began:
+            return f"pull request #{pull['number']} is about it"
+    return None
+
+
+def close_what_passed(ci):
+    """Issues that no agent could repair and that somebody else did."""
+    for repair in of_main():
+        if repair.known["ended"] and gh(f"issues/{repair.number}")["state"] == "open" and not not_passed(ci, repair.known["main"]):
+            gh(f"issues/{repair.number}", "-X", "PATCH", state="closed", state_reason="completed")
+            label(repair.number, None)
+            say(repair.number, "closed: it passes on main")
+
+
+def switched_on():
+    done = subprocess.run(["gh", "api", f"repos/{REPO}/actions/variables/AUTOFIX", "--jq", ".value"], capture_output=True, text=True,
+                          timeout=LONG)
+    return done.returncode == 0 and done.stdout.strip() == "on" and not (KEPT / "OFF").exists()
+
+
+def main():
+    KEPT.mkdir(parents=True, exist_ok=True)
+    turn = (KEPT / "turn").open("w")
+    try:
+        fcntl.flock(turn, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return
+    if "--dry" in sys.argv:
+        for issue in waiting():
+            try:
+                print(issue["number"], json.dumps(form.read(issue["body"]), ensure_ascii=False))
+            except form.NoForm as why:
+                print(issue["number"], f"needs a person: not the form, {why}")
+        return
+    if not switched_on():
+        return
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))
+    git("fetch", "-q", "origin", "main")
+    open_ones = [it for it in map(Repair.load, KEPT.glob("*/state.json")) if not it.known["ended"]]
+    for repair in open_ones:
+        if repair.known["pull"]:
+            step(repair, repair.follow)
+        else:
+            begin(repair)
+    room = AT_ONCE - len([it for it in open_ones if not it.known["ended"]])
+    try:
+        look_at_main(room)
+    except Exception as why:  # noqa: BLE001 — what people report does not wait for this
+        say("main", f"stopped by {type(why).__name__}: {why} {str(getattr(why, 'stderr', '') or '')[-300:]}".replace("\n", " "))
+    if len([it for it in map(Repair.load, KEPT.glob("*/state.json")) if not it.known["ended"]]) < AT_ONCE:
+        for issue in waiting():
+            take(issue)
+            break
+
+
+if __name__ == "__main__":
+    main()

@@ -21,11 +21,7 @@ fn started(store: &Store) -> Runtime<App> {
 }
 
 fn page(runtime: &mut Runtime<App>) {
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("main");
-        main.open_settings(Page::Environments);
-    });
-    settle(runtime);
+    crate::machines::environments(runtime);
 }
 
 fn on_page(runtime: &Runtime<App>) -> bool {
@@ -459,6 +455,7 @@ fn every_button_of_a_row_is_reached_and_pressed_by_keyboard() {
         hit(&mut runtime, with.clone());
         assert!(runtime.find("remove-confirm").is_none(), "{with:?}");
 
+        tab_to(&mut runtime, "machine-show:laptop");
         tab_to(&mut runtime, "add-another");
         hit(&mut runtime, with.clone());
         assert!(
@@ -486,7 +483,6 @@ fn palette(runtime: &mut Runtime<App>, words: &str) {
 #[test]
 fn the_palette_finds_the_page_and_what_is_done_there() {
     let mut runtime = scene("environments");
-    runtime.update(|app, _| app.machines.open = false);
     palette(&mut runtime, "connections");
     assert!(on_page(&runtime));
 

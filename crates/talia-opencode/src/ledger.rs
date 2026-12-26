@@ -109,6 +109,18 @@ async fn ps(selection: &[&str], clock: &dyn Clock) -> Vec<Observed> {
     }
 }
 
+/// A folder can be named in more than one way, as through a link.
+async fn is_same_folder(one: &Path, other: &Path) -> bool {
+    if one == other {
+        return true;
+    }
+    let real = [
+        tokio::fs::canonicalize(one).await,
+        tokio::fs::canonicalize(other).await,
+    ];
+    matches!(real, [Ok(one), Ok(other)] if one == other)
+}
+
 /// Whether any process is left in the group.
 fn group_exists(group: Pid) -> bool {
     test_kill_process_group(group) != Err(rustix::io::Errno::SRCH)
@@ -289,10 +301,10 @@ impl Ledger {
             }
         };
         let entry: Option<Entry> = serde_json::from_slice(&text).ok();
-        let ours = entry.filter(|entry| {
-            entry.version == 1 && Path::new(&entry.state_dir) == self.state_dir.as_path()
-        });
-        if let Some(entry) = ours {
+        let entry = entry.filter(|entry| entry.version == 1);
+        if let Some(entry) = entry
+            && is_same_folder(Path::new(&entry.state_dir), &self.state_dir).await
+        {
             let owner = self.observe(entry.owner.pid).await;
             if owner.is_some_and(|it| !it.zombie && it.start_time == entry.owner.start_time) {
                 return;

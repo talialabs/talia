@@ -3,12 +3,13 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rune::{Pixels, TextEdit};
 use talia_native_client::project_setup as rules;
 
 use super::super::Main;
+use crate::app::notices::Notice;
 
 pub struct Files {
     pub project: String,
@@ -117,6 +118,39 @@ impl Main {
         let cwd = files.cwd.clone();
         for path in wanted {
             self.load_thumbnail(cwd.clone(), path);
+        }
+    }
+
+    /// Takes a picture of this machine as the icon: one in the project's folder by its place there,
+    /// where other machines have it too.
+    pub fn pick_icon_file_here(&mut self, path: &Path) {
+        let Some(files) = &self.project_setup.files else {
+            return;
+        };
+        let folder = Path::new(&files.cwd);
+        // The folder may be written in another way than the dialog has it: through a link, or in
+        // other letters where the disk takes them as the same.
+        let real = || Some((path.canonicalize().ok()?, folder.canonicalize().ok()?));
+        let inside = match path.strip_prefix(folder) {
+            Ok(inside) => Some(inside.to_owned()),
+            Err(_) => real().and_then(|(path, folder)| {
+                let inside = path.strip_prefix(folder).ok();
+                inside.map(Path::to_owned)
+            }),
+        };
+        let parts = inside.as_ref().map(|inside| {
+            let parts = inside.iter().map(|part| part.to_str());
+            parts.collect::<Option<Vec<_>>>()
+        });
+        let written = match parts {
+            Some(parts) => parts.map(|parts| parts.join("/")),
+            None => path.to_str().map(str::to_owned),
+        };
+        match written {
+            Some(path) => self.pick_icon_file(&path),
+            None => {
+                self.notify(Notice::warning("This path cannot be used"));
+            }
         }
     }
 

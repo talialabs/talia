@@ -1,0 +1,557 @@
+//! The pill over the message field: which one thing it says now, and whether it stands open. What
+//! it looks like is [`crate::pill_view`]'s.
+
+use std::collections::HashSet;
+
+use rune::ElementInfo;
+use talia_native_client::background::{Kind as Work, Line as Background};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::doing::{self, Changed, Doing, STEP_NAMED_AFTER};
+use talia_native_client::requests::Asked;
+use talia_native_client::thread::agent::State as AgentState;
+use talia_native_client::thread::panel::Line as Helper;
+use talia_native_client::thread::{Kind, RunStatus, ThreadView};
+use talia_native_client::time::Millis;
+use talia_native_client::timeline::Row;
+use talia_native_parts::surface::Surface;
+
+use talia_native_client::wire::Question;
+
+use super::pill_notices::Over;
+use super::{App, Ask, Main, Screen, pill_asks};
+
+/// What a turn changed is said for this long after it, and after one has looked at it.
+const CHANGED_FOR: Millis = 12_000;
+
+/// How long a message has to rest after its last letter before what asks opens over it.
+const TYPED_FOR: Millis = 1_500;
+
+/// The key of a pane's pill, before that of the pane.
+const KEY: &str = "pill:";
+
+/// What a pane keeps of its pill.
+#[derive(Default)]
+pub struct State {
+    pub surface: Surface,
+    /// Opened by hand, or closed where it opens by itself: of which thread, where one is open,
+    /// and what it said.
+    turned: Option<(Option<String>, About)>,
+    /// The turn that was seen at work here: its thread, and it.
+    ran: Option<(String, String)>,
+    /// When what a turn changed was last closed.
+    looked: Option<Millis>,
+    /// One was looking at it, or at what stood before it, at the last tick.
+    watched: bool,
+    /// The turn whose changes are told no more.
+    old: Option<String>,
+    /// The answer's field has the keyboard.
+    pub(crate) answering: bool,
+    /// Return went on from the answer's field: the caret goes along to the next question.
+    pub(crate) typed_on: bool,
+    /// When a letter of the message was last typed.
+    typed: Option<Millis>,
+    /// What asks came while the message was being typed, and waits closed until that rests.
+    held: bool,
+    /// What waits for an answer.
+    pub(super) asks: pill_asks::State,
+}
+
+/// What the pill is about. Another one is another pill: it does not stay open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum About {
+    /// Something waits for a yes or a no, here or in a thread under this one.
+    Approval,
+    /// A question waits for its answer, likewise.
+    Asked,
+    /// One of them was just answered.
+    Answered,
+    /// Something runs that only the user can finish.
+    ForUser,
+    /// Something about the thread or its machine that the user should know.
+    Notice(Over),
+    /// A turn runs, or something it left running.
+    Work,
+    /// What the turn that has just ended changed.
+    Changed,
+}
+
+impl About {
+    fn opens_itself(self) -> bool {
+        self.asks()
+            || matches!(
+                self,
+                Self::ForUser | Self::Notice(Over::Accounts | Over::Switch)
+            )
+    }
+
+    /// The turn and what it changed are one thing to look at: open, it stays so when it ends.
+    fn is_as(self, other: Self) -> bool {
+        let turn = |one| matches!(one, Self::Work | Self::Changed);
+        self == other || turn(self) && turn(other)
+    }
+
+    /// It waits for an answer.
+    pub(crate) fn asks(self) -> bool {
+        matches!(self, Self::Approval | Self::Asked)
+    }
+}
+
+/// What the closed pill says.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Face {
+    pub about: About,
+    pub words: String,
+    /// Since when, where it counts.
+    pub since: Option<Millis>,
+    /// Nothing moves: no sign turns.
+    pub rests: bool,
+}
+
+impl Main {
+    /// The open thread has a message field, and so a pill that says what it does.
+    pub(crate) fn has_pill(&self) -> bool {
+        match self.thread_row() {
+            Some(row) => row.runs_under.is_none(),
+            None => !self.thread().is_some_and(ThreadView::is_gone),
+        }
+    }
+
+    fn is_connected(&self) -> bool {
+        matches!(self.view.connection, Connection::Connected { .. })
+    }
+
+    /// The pill says what the turn does, and the conversation leaves it to it. While one looks for
+    /// something in the thread it is there to be found.
+    pub(crate) fn pill_tells(&self) -> bool {
+        let finds =
+            self.navigate.find.is_some() && self.navigate.thread.as_deref() == self.thread_id();
+        !finds && self.has_pill() && self.is_connected()
+    }
+
+    /// Leaves out of the conversation what the pill says: that it thinks, and the subagents of the
+    /// running turn but for those that failed or need the user.
+    pub(super) fn leave_to_pill(&mut self, rows: &mut Vec<Row>, asking: &HashSet<String>) {
+        let run = self.thread().and_then(doing::running);
+        let run = run.map(|run| run.id.clone());
+        if let (Some(run), Some(thread)) = (&run, self.thread_id().map(str::to_owned)) {
+            let ran = Some((thread, run.clone()));
+            // What was opened of the turn before is not opened of this one.
+            if self.pill.ran.as_ref().is_some_and(|_| self.pill.ran != ran) {
+                let turn = |(_, about): &mut (Option<String>, About)| about.is_as(About::Work);
+                self.pill.turned.take_if(turn);
+            }
+            self.pill.ran = ran;
+        }
+        // What the user closed is not what may need them next.
+        if { self.pill.turned.as_ref() }.is_some_and(|(_, about)| *about == About::ForUser)
+            && self.background_lines().0.is_none()
+        {
+            self.pill.turned = None;
+        }
+        if !self.pill_tells() {
+            return;
+        }
+        let more = run.as_ref().map(|run| format!("agents:{run}"));
+        rows.retain(|row| match row {
+            Row::Thinking { .. } => false,
+            Row::More { key, .. } => more.as_ref() != Some(key),
+            Row::Item(item) => match &item.kind {
+                Kind::Agent(agent) => {
+                    let needed = matches!(agent.state, AgentState::Failed | AgentState::Waiting)
+                        || { agent.thread.as_ref() }.is_some_and(|thread| asking.contains(thread));
+                    needed || !(agent.state.is_live() || run.is_some() && item.run == run)
+                }
+                _ => true,
+            },
+            _ => true,
+        });
+    }
+
+    /// The one thing the pill says now; none where there is nothing.
+    #[must_use]
+    pub fn pill_face(&self, now: Millis) -> Option<Face> {
+        // What waits for an answer waits without a connection too.
+        if let Some(face) = self.pill_ask_face() {
+            return Some(face);
+        }
+        { self.notice_face(now, false) }
+            .or_else(|| self.work_face(now))
+            .or_else(|| self.notice_face(now, true))
+    }
+
+    /// What the pill says of the turn, where nothing goes before that.
+    #[must_use]
+    pub fn work_face(&self, now: Millis) -> Option<Face> {
+        // Without one nobody knows what still runs.
+        if !self.has_pill() || !self.is_connected() {
+            return None;
+        }
+        let (user, own) = self.background_lines();
+        if let Some(line) = &user {
+            return Some(Face {
+                about: About::ForUser,
+                words: line.title.clone(),
+                since: None,
+                rests: true,
+            });
+        }
+        let working = self.rows.iter().rev().find_map(|entry| match &entry.row {
+            Row::Working {
+                since,
+                paused,
+                compacting,
+                ..
+            } => Some((*since, paused.is_some(), *compacting)),
+            _ => None,
+        });
+        if let Some((since, paused, compacting)) = working {
+            let words = match (paused, compacting) {
+                (true, _) => "Waiting for you".to_owned(),
+                (_, true) => "Compacting context".to_owned(),
+                _ => self.work_words(now),
+            };
+            return Some(Face {
+                about: About::Work,
+                words,
+                since: since.filter(|_| !paused),
+                rests: paused,
+            });
+        }
+        // One that has a line of its own in the conversation instead of the "Working" line.
+        let compacting = self.rows.iter().rev().find_map(|entry| match &entry.row {
+            Row::Item(item) if matches!(item.kind, Kind::Compaction { running: true, .. }) => {
+                Some(item)
+            }
+            _ => None,
+        });
+        if let Some(item) = compacting {
+            let run = { self.thread() }.and_then(|thread| {
+                let of = item.run.as_deref();
+                thread.runs.iter().rfind(|run| Some(&*run.id) == of)
+            });
+            return Some(Face {
+                about: About::Work,
+                words: "Compacting context".to_owned(),
+                since: run.and_then(|run| run.started).or(item.started),
+                rests: false,
+            });
+        }
+        if let Some(line) = &own {
+            return Some(Face {
+                about: About::Work,
+                words: waits_words(line),
+                since: line.tasks.iter().filter_map(|shown| shown.started).min(),
+                rests: false,
+            });
+        }
+        self.just_changed(now).map(|words| Face {
+            about: About::Changed,
+            words,
+            since: None,
+            rests: true,
+        })
+    }
+
+    fn work_words(&self, now: Millis) -> String {
+        let doing = self.doing().unwrap_or_default();
+        if !doing.commands.is_empty() {
+            return "Working".to_owned();
+        }
+        if let Some(step) = &doing.step {
+            // Open, the step has a line of its own. Between two steps there is none to name.
+            let named = !step.item.is_empty() && step.lasts(now);
+            return match named && !self.pill_is_open(About::Work) {
+                true => step.words.clone(),
+                false => "Working".to_owned(),
+            };
+        }
+        match self.helpers().iter().filter(|line| line.active).count() {
+            0 => "Working".to_owned(),
+            count => on_subagents(count),
+        }
+    }
+
+    /// What the running turn is at.
+    #[must_use]
+    pub fn doing(&self) -> Option<Doing> {
+        let thread = self.thread()?;
+        let root = self.thread_row().map(|row| &*row.root);
+        doing::running(thread).map(|run| doing::doing(thread, run, root))
+    }
+
+    /// The files the running turn has changed, or the one that has just ended.
+    #[must_use]
+    pub fn changed_now(&self) -> Option<Changed> {
+        let thread = self.thread()?;
+        doing::changed(thread, self.turn_here(thread)?)
+    }
+
+    /// Whether the newest diff of a turn is that of the turn the pill counts the files of.
+    pub(super) fn has_diff_of_now(&self) -> bool {
+        self.thread().is_some_and(|thread| {
+            let newest = thread.turns.last().map(|turn| turn.run.as_str());
+            newest.is_some() && newest == self.turn_here(thread)
+        })
+    }
+
+    /// The turn that runs, or the last one that was seen at work here.
+    fn turn_here<'a>(&'a self, thread: &'a ThreadView) -> Option<&'a str> {
+        let ran = { self.pill.ran.as_ref() }.filter(|(of, _)| *of == thread.id);
+        let ran = ran.map(|(_, run)| run.as_str());
+        { doing::running(thread) }.map_or(ran, |run| Some(&run.id))
+    }
+
+    /// The subagents at work, and those the running turn or the one that has just ended started.
+    #[must_use]
+    pub fn helpers(&self) -> Vec<Helper> {
+        let Some(thread) = self.thread().filter(|thread| !thread.subagents.is_empty()) else {
+            return Vec::new();
+        };
+        let run = self.turn_here(thread);
+        let own = |record: &str| {
+            let record = { thread.subagents.iter() }.find(|one| one.id == record);
+            run.is_some() && record.is_some_and(|one| one.run_id.as_deref() == run)
+        };
+        let mut lines = self.subagent_lines();
+        lines.retain(|line| line.active || line.record.as_deref().is_some_and(own));
+        lines
+    }
+
+    /// The turn that was at work here and has ended, with when that was, or when one last looked
+    /// at it.
+    fn ended_here(&self) -> Option<(&str, Millis)> {
+        let thread = self.thread()?;
+        let (_, run) = self.pill.ran.as_ref().filter(|(of, _)| *of == thread.id)?;
+        let ended = { thread.runs.iter() }.rfind(|one| one.id == *run)?;
+        let completed = ended.completed?;
+        let since = self.pill.looked.map_or(completed, |at| at.max(completed));
+        (ended.status == RunStatus::Completed).then_some((run, since))
+    }
+
+    /// The same while that is new, with the time at which it is old: none while one looks at it.
+    fn just_ended(&self, now: Millis) -> Option<(&str, Option<Millis>)> {
+        let (run, since) = self.ended_here()?;
+        if self.pill.old.as_deref() == Some(run) {
+            return None;
+        }
+        let looks = self.pill.watched || self.pill_is_looked_at(now);
+        let until = (!looks).then_some(since + CHANGED_FOR);
+        until
+            .is_none_or(|until| now < until)
+            .then_some((run, until))
+    }
+
+    /// What a turn changed grows old: once old it stays so, whatever is opened later, and only from
+    /// when nobody looks at it any more, also where what one looked at went by itself. True when it
+    /// has just become old.
+    pub(super) fn age_pill(&mut self, now: Millis) -> bool {
+        let looks = self.pill_is_looked_at(now);
+        let ended = { self.ended_here() }.map(|(run, since)| (run.to_owned(), since));
+        let watched = std::mem::replace(&mut self.pill.watched, looks);
+        match ended {
+            Some((run, since)) if !watched && !looks && since + CHANGED_FOR <= now => {
+                let before = self.pill.old.replace(run);
+                return before != self.pill.old;
+            }
+            Some(_) if watched && !looks => self.pill.looked = Some(now),
+            _ => {}
+        }
+        false
+    }
+
+    /// The thread is left, and with it what one looked at in its pill.
+    pub(super) fn leave_pill(&mut self) {
+        self.pill.watched = false;
+    }
+
+    /// The pill is open at the turn that has ended, or at what goes before it, with the turn in its
+    /// list; or something in it waits for an answer.
+    fn pill_is_looked_at(&self, now: Millis) -> bool {
+        let before = self.pill_ask_face();
+        let before = before.or_else(|| self.notice_face(now, false));
+        let about = before.map_or(About::Changed, |face| face.about);
+        about.asks() || self.pill_is_open(about)
+    }
+
+    fn just_changed(&self, now: Millis) -> Option<String> {
+        let (run, _) = self.just_ended(now)?;
+        let thread = self.thread()?;
+        if let Some(changed) = doing::changed(thread, run) {
+            return Some(match changed.count {
+                1 => "1 file changed".to_owned(),
+                count => format!("{count} files changed"),
+            });
+        }
+        let of_run = { thread.subagents.iter() }.filter(|one| one.run_id.as_deref() == Some(run));
+        match of_run.count() {
+            0 => None,
+            1 => Some("1 subagent".to_owned()),
+            count => Some(format!("{count} subagents")),
+        }
+    }
+
+    #[must_use]
+    pub fn pill_is_open(&self, about: About) -> bool {
+        let turned =
+            self.pill.turned.as_ref().is_some_and(|(thread, of)| {
+                thread.as_deref() == self.thread_id() && of.is_as(about)
+            });
+        turned != self.pill_opens(about)
+    }
+
+    fn pill_opens(&self, about: About) -> bool {
+        about.opens_itself() && !(about.asks() && self.pill.held)
+    }
+
+    /// The question in the pill while it is there to be read.
+    #[must_use]
+    pub fn asks_in_sight(&self) -> Option<(&Asked, &Ask, &Question)> {
+        self.asks().filter(|_| self.pill_is_open(About::Asked))
+    }
+
+    /// Another request has come into the pill. While a message is being typed it waits closed: a
+    /// letter of it, or the press on Send, would answer.
+    pub(super) fn pill_is_asked(&mut self) {
+        self.pill.turned.take_if(|(_, about)| about.asks());
+        let now = self.time_noted();
+        let types = { self.pill.typed }.is_some_and(|at| (at..at + TYPED_FOR).contains(&now));
+        self.pill.held = types && !self.draft.text.is_empty();
+    }
+
+    /// A letter of the message was typed.
+    pub(crate) fn pill_typed(&mut self, now: Millis) {
+        self.pill.typed = Some(now);
+    }
+
+    /// Opens what came while a message was typed, once that rests or has gone. True when it did.
+    pub(super) fn release_pill(&mut self, now: Millis) -> bool {
+        let next = self.say_no_more(now);
+        let rests = self.pill.typed.is_none_or(|at| at + TYPED_FOR <= now);
+        if !self.pill.held || !(rests || self.draft.text.is_empty()) {
+            return next;
+        }
+        self.open_ask();
+        true
+    }
+
+    /// Opens what waits for an answer.
+    pub(super) fn open_ask(&mut self) {
+        self.pill.held = false;
+        self.pill.turned.take_if(|(_, about)| about.asks());
+    }
+
+    /// Opens the question of the open thread, or what else waits.
+    pub fn show_waiting(&mut self) {
+        let own = self.question().map(|asked| asked.request.clone());
+        match own {
+            Some(request) => self.show_ask(&request),
+            None => self.open_ask(),
+        }
+    }
+
+    /// A notice that opens by itself has come anew: it was closed for the time before.
+    pub(super) fn unfold_notice(&mut self, over: Over) {
+        let is = |about: &About| *about == About::Notice(over);
+        self.pill.turned.take_if(|(_, about)| is(about));
+    }
+
+    pub fn turn_pill(&mut self, about: About) {
+        let thread = self.thread_id().map(str::to_owned);
+        let open = self.pill_is_open(about);
+        let turned = open == self.pill_opens(about);
+        // What it says of the turn that has ended is old some time after one has looked.
+        if open {
+            self.pill.looked = Some(self.time_noted());
+        }
+        self.pill.turned = turned.then_some((thread, about));
+        if about == About::Asked && !self.pill_is_open(about) {
+            self.finish_answer_dictation();
+        }
+    }
+
+    /// When the pill next says something else, but for its time.
+    pub(super) fn pill_due(&self, now: Millis) -> Option<Millis> {
+        let named = { self.doing().into_iter() }
+            .filter_map(|doing| Some(doing.step?.since? + STEP_NAMED_AFTER))
+            .find(|at| *at > now);
+        let held = { self.pill.typed.filter(|_| self.pill.held) }.map(|at| at + TYPED_FOR);
+        let old = self.just_ended(now).and_then(|(_, until)| until);
+        let counts = self.pill_face(now).is_some_and(|face| face.since.is_some());
+        let second = counts.then(|| now - now % 1_000 + 1_000);
+        { named.into_iter().chain(old) }
+            .chain(second)
+            .chain(held)
+            .chain(self.pill_said_until())
+            .min()
+    }
+
+    /// The pill has the way to the end: one has scrolled away from it, and no button of its own
+    /// says that something waits there.
+    #[must_use]
+    pub fn pill_leads_to_end(&self) -> bool {
+        self.navigate.away
+            && self.navigate.find.is_none()
+            && self.navigate.approvals == (0, 0)
+            && self.error_row().is_none()
+    }
+
+    /// The key of the pill of this pane.
+    #[must_use]
+    pub fn pill_key(&self) -> String {
+        format!("{KEY}{}", self.pane_key())
+    }
+
+    /// What was opened by hand closes with a press beside it. True where that changed something.
+    fn close_pill(&mut self) -> bool {
+        let by_hand = |(_, about): &mut (Option<String>, About)| !about.opens_itself();
+        let closed = self.pill.turned.take_if(by_hand).is_some();
+        if closed {
+            self.pill.looked = Some(self.time_noted());
+        }
+        closed
+    }
+}
+
+/// "Waiting on 2 subagents" where nothing else runs, else what the line says.
+fn waits_words(line: &Background) -> String {
+    let agents = { line.tasks.iter() }.all(|shown| shown.task.kind() == Work::Subagent);
+    match agents {
+        true => on_subagents(line.tasks.len()),
+        false => line.title.clone(),
+    }
+}
+
+fn on_subagents(count: usize) -> String {
+    match count {
+        1 => "Waiting on a subagent".to_owned(),
+        count => format!("Waiting on {count} subagents"),
+    }
+}
+
+impl App {
+    /// A press at `place`: an opened pill it is not on closes. True where one did.
+    pub(crate) fn pressed_beside_pill(&mut self, shown: &[ElementInfo], place: [f32; 2]) -> bool {
+        let on = |one: &&ElementInfo| {
+            let [x, y, width, height] = one.visible;
+            !one.exiting
+                && (x..x + width).contains(&place[0])
+                && (y..y + height).contains(&place[1])
+        };
+        let pills = { shown.iter().filter(on) }.filter_map(|one| one.key.as_deref());
+        let hit: Vec<&str> = pills.filter(|key| key.starts_with(KEY)).collect();
+        let front = match &mut self.screen {
+            Screen::Main(main) => Some(&mut **main),
+            Screen::Pairing(_) => None,
+        };
+        let mut closed = false;
+        for main in front.into_iter().chain(self.machines.every_parked()) {
+            for pane in main.panes() {
+                let done = main.in_pane(pane, |main| {
+                    !hit.contains(&&*main.pill_key()) && main.close_pill()
+                });
+                closed |= done.unwrap_or_default();
+            }
+        }
+        closed
+    }
+}

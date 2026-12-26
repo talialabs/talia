@@ -7,9 +7,9 @@
 //! starts the server. This app does not, so it says what is so and where it is changed.
 
 use rune::{El, col, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::access::Secret;
 use talia_native_client::network::{self, Endpoint, EndpointKind};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::access_view::copy;
 use crate::app::{App, Main};
@@ -91,13 +91,14 @@ fn reachable_row(look: &Look, main: &Main, reachable: &Endpoint, more: usize) ->
             format!("+{more} more")
         };
         Button::new(&label)
-            .variant(ButtonVariant::Ghost)
+            .variant(Variant::Ghost)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.toggle_addresses();
                 }
             })
-            .build(&look.kit)
             .key("more-addresses")
             .expanded(open)
     });
@@ -139,13 +140,14 @@ fn endpoint_row(look: &Look, endpoint: &Endpoint, default: bool) -> El {
             .child(text("Default").font(TINY_MEDIUM).color(look.link))
     } else {
         Button::new("Set as default")
-            .variant(ButtonVariant::Neutral)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.choose_address(&url);
                 }
             })
-            .build(&look.kit)
             .key("set-default")
     };
     row()

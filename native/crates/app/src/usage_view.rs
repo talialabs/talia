@@ -1,18 +1,19 @@
-//! The usage page (`UsagePage.tsx`): a sheet over everything, with what the agents' sessions cost,
-//! or how many tokens they took, over a chosen span.
+//! The usage page (`UsagePage.tsx`), in the place of the thread as the settings are: the limits of
+//! every account and, under them, what the agents' sessions cost, or how many tokens they took, over a chosen span.
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, ScrollSpec, col, el, hex, icon, row, text};
+use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, hex, icon, row, text};
 use rune_kit::{Menu, MenuItem};
 use talia_native_client::usage::{self, Model, PERIODS, Period, Provider, Segment, Usage};
 
-use crate::app::usage::{Breakdown, ChartOf, Metric, Pick};
+use crate::app::usage::{Breakdown, ChartOf, Metric};
 use crate::app::usage_many::{Machine, Status, Together, Totals};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::usage_chart::{chart, color, written};
-use crate::{agent_sign, settings_page, usage_limits_view, usage_model_view};
+use crate::usage_segment_view::BODY;
+use crate::{agent_sign, settings_page, sidebar, tabs_view, usage_limits_view, usage_model_view};
 
 const FIGURE: TextStyle = TextStyle::new(36.0, 600.0);
 const BIG: TextStyle = TextStyle::new(16.0, 500.0);
@@ -22,48 +23,57 @@ const COLUMN: f32 = 120.0;
 /// The widest the page is read.
 const CONTENT: f32 = 1040.0;
 const GUTTER: f32 = 24.0;
-/// Narrower sheets stack what stands side by side.
+/// A narrower page stacks what stands side by side.
 const WIDE: f32 = 860.0;
 
-/// Below this width of the sheet the header's two groups are two selects, and below the second
-/// they have a line of their own.
-const SEGMENTED: f32 = 896.0;
-const ONE_LINE: f32 = 640.0;
+/// The two parts of the page, by which the shortcuts find them.
+pub(crate) const LIMITS: &str = "usage-limits";
+pub(crate) const SPEND: &str = "usage-spend";
 
-/// Over everything, as the settings are.
-pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
+/// Below this width of the page the periods are a select, and below the second they have a line of
+/// their own with the button beside them.
+const SEGMENTED: f32 = 760.0;
+const ONE_LINE: f32 = 500.0;
+
+/// The page, by which it is told whether the keyboard is in it, and what it opens over the window.
+const PANE: &str = "usage";
+const OVER: &str = "usage-overlay";
+
+/// Beside the list of the threads, in the place of the panes as the settings are, and what it opens
+/// over the whole window.
+pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 2] {
     let look = app.look(dark);
-    let (x, y) = if window.0 < 900.0 {
-        (16.0, 16.0)
-    } else {
-        (80.0, 40.0)
-    };
-    let wide = window.0 - 2.0 * x >= WIDE;
+    let (left, across) = settings_page::room(main, window.0);
+    let wide = across >= WIDE;
     let mut layer = Vec::new();
     let together = app.usage_together();
-    let header = header(look, main, &together, window.0 - 2.0 * x, &mut layer);
-    let width = (window.0 - 2.0 * x).min(CONTENT) - 2.0 * GUTTER;
+    // Over the list of the threads the window's own buttons are in its corner.
+    let covers = settings_page::covers_threads(main, window.0);
+    let before = if covers {
+        sidebar::WINDOW_BUTTONS
+    } else {
+        GUTTER
+    };
+    let header = header(look, main, &together, across - before + GUTTER, &mut layer);
+    let width = across.min(CONTENT) - 2.0 * GUTTER;
     let parts = body(app, look, main, &together, width, wide, &mut layer);
-    let details = (main.usage.metric != Metric::Limits)
-        .then_some(together.totals.as_ref())
-        .flatten()
+    let details = { together.totals.as_ref() }
         .and_then(|totals| usage_model_view::dialog(app, look, main, totals));
-    let sheet = col()
-        .key("usage")
-        .role("dialog")
+    let pane = col()
+        .key(PANE)
+        .role("region")
         .label("Usage")
-        .w_full()
+        .absolute(left, 0.0)
+        .w(across)
         .h_full()
-        .clip_rounded(14.0)
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .modal(true, |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.close_page();
-            }
-        })
-        .child(header)
+        .fill(look.panel)
+        .hit()
+        .focusable(true)
+        .tab_index(-1)
+        .on_escape(escape)
+        .escape_band(crate::keys::SETTINGS)
+        .child(el().key("usage-came").on_mount(came))
+        .child(header.pl(before))
         .child(
             col()
                 .key("usage-content")
@@ -80,28 +90,57 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> El {
                         .px(GUTTER)
                         .pt(22.0)
                         .pb(32.0)
-                        .gap(20.0)
+                        .gap(28.0)
                         .children(parts),
                 ),
-        )
-        .children(layer)
-        .children(details)
-        .children(crate::usage_rest_view::dialog(app, look, main, window))
-        .children(
-            (main.usage.metric == Metric::Limits)
-                .then(|| crate::usage_credit_view::question(app, look, main))
-                .flatten(),
         );
-    col()
-        .key("usage-layer")
+    let over = col()
+        .key(OVER)
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        .px(x)
-        .py(y)
-        .fill(Color::BLACK.alpha(if dark { 0.55 } else { 0.3 }))
-        .hit()
-        .child(sheet)
+        .children(layer)
+        .children(details)
+        .children(crate::usage_rest_view::dialog(app, look, main, window))
+        .children(crate::usage_credit_view::question(app, look, main));
+    [pane, over]
+}
+
+/// The page has the keyboard when it comes, and none of its controls gets it unasked. A login's
+/// pop-up that comes with the page has it instead.
+fn came(app: &mut App, tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.usage.stood = true;
+        let pop_up = main.usage_segment().is_some_and(|(_, pressed)| pressed);
+        tx.focus(if pop_up { BODY } else { PANE }, false);
+    }
+}
+
+/// Escape leaves the page, but not from the list of the threads.
+fn escape(app: &mut App, tx: &mut Tx) {
+    if tx.focus_within("sidebar") {
+        return;
+    }
+    if let Some(main) = app.main_mut() {
+        main.leave_usage();
+    }
+}
+
+/// Stands in the window while the page does not, and gives the keyboard back to what has it
+/// without it.
+pub(crate) fn away() -> El {
+    el().key("usage-away")
+        .on_mount(|app: &mut App, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            if std::mem::take(&mut main.usage.stood)
+                && main.settings_page().is_none()
+                && (tx.focused().is_none() || tx.focus_within(PANE) || tx.focus_within(OVER))
+            {
+                tabs_view::focus(main, tx);
+            }
+        })
 }
 
 fn button(look: &Look, key: &str, words: &str) -> El {
@@ -271,47 +310,31 @@ fn filter(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
 }
 
 fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut Vec<El>) -> El {
-    let limits = main.usage.metric == Metric::Limits;
-    // Limits are those of now: they have no period.
-    let groups: Vec<El> = if width >= SEGMENTED {
-        let period = (!limits).then(|| period_segments(look, main));
-        period
-            .into_iter()
-            .chain([metric_segments(look, main)])
-            .collect()
+    let period = if width >= SEGMENTED {
+        period_segments(look, main)
     } else {
-        let period = (!limits).then(|| period_select(look, main, layer));
-        period
-            .into_iter()
-            .chain([metric_select(look, main, layer)])
-            .collect()
+        period_select(look, main, layer)
     };
-    let (again, busy) = if limits {
-        ("Refresh limits", main.usage.limits_refreshing())
-    } else {
-        ("Refresh usage", main.usage.loading())
-    };
-    let refresh = tool(look, "usage-refresh", &icons::RESET, again);
-    let refresh = if busy {
+    let refresh = tool(look, "usage-refresh", &icons::RESET, "Refresh usage");
+    // Off while the limits are read: a press would be lost, and a held credit waits for one. Not
+    // while the sessions are counted, which may take minutes the first time.
+    let refresh = if main.usage.limits_refreshing() {
         refresh.aria_disabled(true).opacity(0.4)
     } else {
-        refresh.on_press(move |app: &mut App| {
+        refresh.on_press(|app: &mut App| {
             let now = app.time();
-            if let Some(main) = app.main_mut()
-                && !limits
-            {
+            if let Some(main) = app.main_mut() {
                 main.refresh_usage(now);
             }
-            if limits {
-                app.refresh_all_limits(now);
-            }
+            app.refresh_all_limits(now);
         })
     };
     let close = tool(look, "close-usage", &icons::CLOSE, "Close usage")
-        .autofocus()
+        .help("Close (Esc)")
+        .press_on_return()
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.close_page();
+                main.leave_usage();
             }
         });
     let crumbs = row()
@@ -331,7 +354,7 @@ fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut
         .justify_end()
         .items_center()
         .gap(8.0)
-        .children(groups)
+        .child(period)
         .child(refresh);
     // The same tree at both widths: a control keeps its place when the window is dragged.
     let left = col().key("usage-left").min_w(0.0).child(crumbs);
@@ -341,21 +364,19 @@ fn header(look: &Look, main: &Main, together: &Together, width: f32, layer: &mut
         col().child(left).child(tools)
     };
     row()
-        .min_h(48.0)
-        .pl(20.0)
-        .pr(8.0)
+        .key("usage-bar")
+        .min_h(52.0)
+        .w_full()
+        .pr(12.0)
         .py(8.0)
         .gap(8.0)
         .items_center()
+        .window_drag()
         .child(said.key("usage-head").grow(1.0).min_w(0.0).gap(8.0))
         .child(close)
 }
 
-const METRICS: [(Metric, &str); 3] = [
-    (Metric::Cost, "Cost"),
-    (Metric::Tokens, "Tokens"),
-    (Metric::Limits, "Limits"),
-];
+const METRICS: [(Metric, &str); 2] = [(Metric::Cost, "Cost"), (Metric::Tokens, "Tokens")];
 
 fn show_days(days: u16) -> impl Fn(&mut App) + 'static {
     move |app| {
@@ -368,9 +389,8 @@ fn show_days(days: u16) -> impl Fn(&mut App) + 'static {
 
 fn show_metric(metric: Metric) -> impl Fn(&mut App) + 'static {
     move |app| {
-        let now = app.time();
         if let Some(main) = app.main_mut() {
-            main.show_usage_metric(metric, now);
+            main.show_usage_metric(metric);
         }
     }
 }
@@ -413,11 +433,34 @@ fn period_select(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         .iter()
         .find(|one| one.0 == days)
         .map_or("Period", |one| one.1);
-    let mut menu = chosen(
-        look,
-        (Pick::Period, "usage-period", "Usage period", said),
-        main,
-    );
+    let trigger = row()
+        .key("usage-period-trigger")
+        .h(28.0)
+        .px(8.0)
+        .gap(4.0)
+        .items_center()
+        .radius(7.0)
+        .role("button")
+        .focusable(true)
+        .label(format!("Usage period: {said}"))
+        .hover_fill(look.hover)
+        .child(text(said).font(SMALL).color(look.text))
+        .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.faint));
+    let mut menu = Menu::new("usage-period-menu")
+        .label("Usage period")
+        .trigger(trigger)
+        .open(main.usage.picking())
+        .on_toggle(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                let open = !main.usage.picking();
+                main.pick_usage_period(open);
+            }
+        })
+        .on_close(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.pick_usage_period(false);
+            }
+        });
     for &(one, words) in PERIODS.iter() {
         menu = menu.item(
             MenuItem::new(words)
@@ -429,68 +472,13 @@ fn period_select(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     menu.build(&look.kit, layer)
 }
 
-fn metric_select(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
-    let said = METRICS
-        .into_iter()
-        .find(|one| one.0 == main.usage.metric)
-        .map_or("Metric", |one| one.1);
-    let mut menu = chosen(
-        look,
-        (Pick::Metric, "usage-metric", "Usage metric", said),
-        main,
-    );
-    for (metric, words) in METRICS {
-        menu = menu.item(
-            MenuItem::new(words)
-                .key(format!("usage-{}", words.to_lowercase()))
-                .checked(main.usage.metric == metric)
-                .on_select(show_metric(metric)),
-        );
-    }
-    menu.build(&look.kit, layer)
-}
-
-/// A select of the narrow header, its items still to be added.
-fn chosen(look: &Look, (pick, key, label, said): (Pick, &str, &str, &str), main: &Main) -> Menu {
-    let trigger = row()
-        .key(format!("{key}-trigger"))
-        .h(28.0)
-        .px(8.0)
-        .gap(4.0)
-        .items_center()
-        .radius(7.0)
-        .role("button")
-        .focusable(true)
-        .label(format!("{label}: {said}"))
-        .hover_fill(look.hover)
-        .child(text(said).font(SMALL).color(look.text))
-        .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.faint));
-    Menu::new(format!("{key}-menu"))
-        .label(label)
-        .trigger(trigger)
-        .open(main.usage.picking() == Some(pick))
-        .on_toggle(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                let open = main.usage.picking() != Some(pick);
-                main.pick_usage(open.then_some(pick));
-            }
-        })
-        .on_close(move |app: &mut App| {
-            if let Some(main) = app.main_mut()
-                && main.usage.picking() == Some(pick)
-            {
-                main.pick_usage(None);
-            }
-        })
-}
-
 /// An empty page's or an error's words, in the middle.
 fn notice(look: &Look, title: &str, words: &str, button: Option<El>) -> El {
     col()
         .key("usage-notice")
         .role("status")
         .w_full()
-        .py(96.0)
+        .py(48.0)
         .gap(8.0)
         .items_center()
         .child(text(title).font(TITLE).color(look.text))
@@ -542,17 +530,51 @@ fn body(
         return vec![access(app, look, &asks)];
     }
     if together.machines.iter().all(|one| !one.2) {
-        let words = if main.usage.metric == Metric::Limits {
-            "Select an environment to see limits."
-        } else {
-            "Select an environment to see usage."
-        };
+        let words = "Select an environment to see its limits and its usage.";
         return vec![notice(look, "No environment selected", words, None)];
     }
-    if main.usage.metric == Metric::Limits {
-        return usage_limits_view::body(app, look, main, width, wide, layer)
-            .unwrap_or_else(|| vec![skeleton(look)]);
-    }
+    let limits = usage_limits_view::body(app, look, main, width, wide, layer);
+    let limits = limits.unwrap_or_else(|| {
+        vec![
+            text("Loading limits…")
+                .key("usage-limits-loading")
+                .role("status")
+                .font(SMALL)
+                .color(look.muted),
+        ]
+    });
+    vec![
+        part(look, LIMITS, "Limits", None, limits),
+        part(
+            look,
+            SPEND,
+            "Spend",
+            Some(metric_segments(look, main)),
+            spend(look, main, together, wide),
+        ),
+    ]
+}
+
+/// One of the two parts of the page, under its name.
+fn part(look: &Look, key: &str, name: &str, aside: Option<El>, shown: Vec<El>) -> El {
+    let head = row()
+        .min_h(28.0)
+        .gap(12.0)
+        .items_center()
+        .child(text(name).role("heading").font(TITLE).color(look.text))
+        .child(el().grow(1.0))
+        .children(aside);
+    col()
+        .key(key)
+        .role("group")
+        .label(name)
+        .gap(16.0)
+        .child(head)
+        .children(shown)
+}
+
+/// What the sessions of the chosen period came to.
+fn spend(look: &Look, main: &Main, together: &Together, wide: bool) -> Vec<El> {
     let retry = || {
         button(look, "usage-retry", "Retry").on_press(|app: &mut App| {
             let now = app.time();
@@ -929,7 +951,7 @@ fn overview(look: &Look, main: &Main, shown: &Totals, wide: bool) -> Vec<El> {
     let figure = written(
         metric,
         match metric {
-            Metric::Cost | Metric::Limits => data.cost,
+            Metric::Cost => data.cost,
             Metric::Tokens => data.tokens.total(),
         },
     );
@@ -965,14 +987,14 @@ fn overview(look: &Look, main: &Main, shown: &Totals, wide: bool) -> Vec<El> {
     let value = |provider: Provider| {
         let one = data.providers.iter().find(|one| one.provider == provider);
         one.map_or((0.0, 0.0, 0.0), |one| match metric {
-            Metric::Cost | Metric::Limits => (one.cost, one.cost_share, one.sessions),
+            Metric::Cost => (one.cost, one.cost_share, one.sessions),
             Metric::Tokens => (one.tokens, one.token_share, one.sessions),
         })
     };
     let mut ranked = providers.clone();
     ranked.sort_by(|&a, &b| value(b).0.total_cmp(&value(a).0));
     let of = match metric {
-        Metric::Cost | Metric::Limits => "of cost",
+        Metric::Cost => "of cost",
         Metric::Tokens => "of tokens",
     };
     let by_provider = ranked.iter().map(|&provider| {
@@ -1008,9 +1030,9 @@ fn overview(look: &Look, main: &Main, shown: &Totals, wide: bool) -> Vec<El> {
     let left = col().gap(20.0).child(head).children(by_provider);
     let heading = match (hourly, metric) {
         (true, Metric::Tokens) => "Hourly processed tokens",
-        (true, Metric::Cost | Metric::Limits) => "Hourly cost",
+        (true, Metric::Cost) => "Hourly cost",
         (false, Metric::Tokens) => "Daily processed tokens",
-        (false, Metric::Cost | Metric::Limits) => "Daily cost",
+        (false, Metric::Cost) => "Daily cost",
     };
     let right = col()
         .gap(12.0)
@@ -1172,7 +1194,7 @@ fn shares(look: &Look, data: &Usage, metric: Metric, wide: bool) -> El {
         Metric::Tokens => share_bar(look, "Tokens by type", &data.token_types(), metric, None)
             .into_iter()
             .collect(),
-        Metric::Cost | Metric::Limits => {
+        Metric::Cost => {
             let premium = (data.speed_premium >= 0.005).then(|| {
                 text(format!("+{} for speed", usage::usd(data.speed_premium)))
                     .font(TINY)
@@ -1203,13 +1225,13 @@ fn end(width: f32, cell: El) -> El {
 
 fn model_row(look: &Look, model: &Model, metric: Metric, peak: f64) -> El {
     let value = match metric {
-        Metric::Cost | Metric::Limits => model.cost,
+        Metric::Cost => model.cost,
         Metric::Tokens => model.tokens.total(),
     };
     let share = match metric {
         Metric::Tokens => usage::percent(model.token_share),
-        Metric::Cost | Metric::Limits if model.cost_unknown() => "-".to_owned(),
-        Metric::Cost | Metric::Limits => usage::percent(model.cost_share),
+        Metric::Cost if model.cost_unknown() => "-".to_owned(),
+        Metric::Cost => usage::percent(model.cost_share),
     };
     let cost = if model.cost_unknown() {
         "Unpriced".to_owned()
@@ -1295,7 +1317,7 @@ fn empty(look: &Look) -> El {
 fn by_model(look: &Look, data: &Usage, metric: Metric) -> El {
     let mut models: Vec<&Model> = data.models.iter().collect();
     let value = |model: &Model| match metric {
-        Metric::Cost | Metric::Limits => model.cost,
+        Metric::Cost => model.cost,
         Metric::Tokens => model.tokens.total(),
     };
     if metric == Metric::Tokens {

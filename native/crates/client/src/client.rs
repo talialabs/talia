@@ -15,6 +15,7 @@ mod posted;
 mod receive;
 mod run;
 mod wake;
+mod ways;
 
 use calls::Followed;
 pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, NOT_SENT_LATE, News, STALLED};
@@ -25,6 +26,8 @@ use run::Run;
 pub use run::{RunView, Script};
 pub use wake::Wake;
 use wake::{LOOK_EVERY, Wakes};
+pub use ways::InUse;
+use ways::Ways;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -41,19 +44,22 @@ use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
 use crate::access;
 use crate::attached::{Decoder, File, Source};
+use crate::browser::door::Door;
 use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Catalog};
 use crate::commands;
-use crate::connection::{self, Effect, State, step};
+use crate::connect;
+use crate::connection::{self, Effect, State, WayOut, step};
 use crate::details_card::forward::{self, Forward};
 use crate::devices::screen::{self, Screen};
 use crate::dictation;
 use crate::http::{self, HttpError};
-use crate::keys::{Gate, Keys, Socket, Unopened};
+use crate::keys::{Gate, Keys, Landed, Route, Socket, Unopened};
 use crate::offline::Keeper;
 use crate::output::Detail;
 use crate::read_aloud;
 use crate::requests::Decision;
+use crate::routes::Tried;
 use crate::rpc::{Conversation, Message, Received, Refusal, RequestId};
 use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
@@ -117,6 +123,9 @@ pub enum Action {
     Open(Option<String>),
     /// All threads that are on the screen: they are followed too, in [`View::beside`].
     OnScreen(Vec<String>),
+    /// Threads that may be opened next: they are loaded, and followed in [`View::beside`] until
+    /// they are named no longer. Their folders are not.
+    Ahead(Vec<String>),
     /// Sends a message to a thread.
     Send {
         thread: String,
@@ -161,6 +170,10 @@ pub enum Action {
     Close,
     /// Connects now instead of later.
     RetryNow,
+    /// The ways to the server are these now, in the order they are tried. The connection stays,
+    /// unless it was over one that went, and goes over to a better one that works. Without any the
+    /// server keeps those it has.
+    Ways(Vec<Route>),
     /// The connection may be dead, or a server that was not there may be.
     Wake(Wake),
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
@@ -255,6 +268,12 @@ pub enum Action {
         number: u64,
         ask: access::Ask,
     },
+    /// About the link of this machine with the person's Talia Connect account. Heard by
+    /// [`Event::Connect`]s, also when the connection is gone by then.
+    Connect {
+        number: u64,
+        ask: connect::Ask,
+    },
     /// Sends input to what an [`Action::Watch`] watches.
     Tell {
         number: u64,
@@ -279,6 +298,12 @@ pub enum Action {
     Forward {
         number: u64,
         forward: Forward,
+    },
+    /// The way of a browser's tabs to `localhost` of the server's machine. It says
+    /// [`Seen::Open`] once it is there and [`Seen::Over`] when it ended by itself.
+    Door {
+        number: u64,
+        door: Door,
     },
 }
 
@@ -320,6 +345,9 @@ pub enum Event {
     },
     /// Of an [`Action::Follow`].
     Streamed { number: u64, news: News },
+    /// What this computer kept of the server's configuration ([`crate::settings::SUBSCRIBE`]), for
+    /// drawing until the server says it. It has only what rows of the list are drawn with.
+    KeptConfig(Value),
     /// Of an [`Action::Watch`].
     Seen { number: u64, seen: Seen },
     /// The answer to an [`Action::Access`].
@@ -327,6 +355,11 @@ pub enum Event {
         number: u64,
         answer: Result<access::Reply, Refusal>,
     },
+    /// The server is reached with the token of the new pairing that [`Action::Ways`] gave for the way
+    /// in use, and the one before is not used any more. The connection may never have been away.
+    PairedAnew,
+    /// Of an [`Action::Connect`].
+    Connect { number: u64, heard: connect::Heard },
     /// The answer to an [`Action::Fetch`]. A refusal with [`NOT_REACHED`] can be tried again.
     Fetched {
         number: u64,
@@ -350,6 +383,8 @@ pub struct View {
     pub connection: State,
     /// While it waits: how long from when this was said until it tries again.
     pub retry_in: Duration,
+    /// None before the first connection.
+    pub way: Option<InUse>,
     pub shell: Arc<ShellView>,
     /// The open thread.
     pub thread: Option<Arc<ThreadView>>,
@@ -389,6 +424,22 @@ impl Client {
         Self::launch(session, Trust::default(), None, wake)
     }
 
+    /// [`Client::start`] with a server that can be reached in several ways, given in the order they
+    /// are tried. A way over the person's account ends with their sign-in. With `kept`, what is
+    /// saved of the server, there is a copy as with [`Client::start_keeping`].
+    ///
+    /// # Errors
+    /// As [`Client::start`].
+    pub fn start_over(
+        first: Route,
+        others: Vec<Route>,
+        kept: Option<(&Session, Store)>,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Self> {
+        let kept = kept.map(|(session, store)| Keeper::new(store, session));
+        Self::launch_by(Gate::by(first, others, Trust::default()), kept, wake)
+    }
+
     /// [`Client::start`], keeping a copy of the list and the opened threads beside the sessions of
     /// `store`, which is shown until the server has spoken. See [`crate::offline`].
     ///
@@ -422,6 +473,16 @@ impl Client {
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
         let kept = store.map(|store| Keeper::new(store, &session));
+        let saved = session.origin.clone();
+        let gate = Gate::by(Route::paired(&saved, session), Vec::new(), trust);
+        Self::launch_by(gate, kept, wake)
+    }
+
+    fn launch_by(
+        gate: Gate,
+        kept: Option<Keeper>,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
@@ -429,6 +490,7 @@ impl Client {
         let (publisher, view) = watch::channel(View {
             connection: State::START,
             retry_in: Duration::ZERO,
+            way: None,
             shell: Arc::default(),
             thread: None,
             beside: Arc::default(),
@@ -441,7 +503,7 @@ impl Client {
         });
         let (outbox, events) = mpsc::unbounded_channel();
         let worker = Worker {
-            gate: Gate::new(session, trust),
+            gate,
             wake: Arc::new(wake),
             inbox,
             publisher,
@@ -450,8 +512,10 @@ impl Client {
             shell: ShellFold::default(),
             dictation: dictation::Desk::default(),
             reading: read_aloud::Desk::default(),
+            relay: Arc::default(),
             front: None,
             watched: Vec::new(),
+            ahead: Vec::new(),
             threads: Vec::new(),
             checkouts: Vec::new(),
             run: None,
@@ -461,7 +525,10 @@ impl Client {
             kept,
             watches: Watches::default(),
             wakes: Wakes::default(),
+            ways: Ways::default(),
+            posting: Arc::default(),
             hurried: false,
+            unapproved: 0,
         };
         // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
         // drops the client may be the thread that draws.
@@ -597,10 +664,14 @@ struct Worker {
     shell: ShellFold,
     dictation: dictation::Desk,
     reading: read_aloud::Desk,
+    /// What the system's player has files of the server's from.
+    relay: Arc<crate::media_relay::Relay>,
     /// The open thread.
     front: Option<String>,
     /// The threads that stay followed when another one is opened.
     watched: Vec<String>,
+    /// Those that may be opened next.
+    ahead: Vec<String>,
     threads: Vec<Opened>,
     /// The folders of the threads that are followed.
     checkouts: Vec<Checkout>,
@@ -614,8 +685,13 @@ struct Worker {
     kept: Option<Keeper>,
     watches: Watches,
     wakes: Wakes,
+    ways: Ways,
+    /// Held by every request beside the socket that is not asked again when that ends.
+    posting: Arc<()>,
     /// The last failed attempt was followed by a short wait because of a wake.
     hurried: bool,
+    /// How often in a row its owner had not approved this device yet.
+    unapproved: u32,
 }
 
 /// The app is gone.
@@ -678,6 +754,20 @@ pub fn new_id(kind: &str) -> String {
     commands::id(kind, random())
 }
 
+/// 128 random bits, for what nobody else may guess.
+#[must_use]
+pub fn random_word() -> String {
+    random().iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// `crypto.randomUUID()`.
+#[must_use]
+pub fn random_uuid() -> String {
+    let word = random_word();
+    let (a, b, c, d) = (&word[..8], &word[8..12], &word[13..16], &word[17..20]);
+    format!("{a}-{b}-4{c}-8{d}-{}", &word[20..])
+}
+
 fn random() -> [u8; 16] {
     let mut bytes = [0; 16];
     // Without randomness ids would repeat, and a repeated command is not done.
@@ -731,6 +821,9 @@ impl Worker {
             tokio::select! {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::RetryNow => return Ok(connection::Event::RetryNow),
+                    Action::Ways(ways) => if self.change_ways(ways) {
+                        return Ok(connection::Event::RetryNow);
+                    },
                     Action::Wake(wake) => {
                         if self.wakes.take(wake).is_some() {
                             return Ok(connection::Event::RetryNow);
@@ -747,6 +840,10 @@ impl Worker {
                     }
                     Action::OnScreen(threads) => {
                         self.watch(threads);
+                        self.show_kept_threads().await;
+                    }
+                    Action::Ahead(threads) => {
+                        self.load_ahead(threads);
                         self.show_kept_threads().await;
                     }
                     Action::Send { thread, message } => {
@@ -769,6 +866,7 @@ impl Worker {
                     } => self.hold_family(&thread, list, &answer),
                     Action::Call { number, .. } => self.call_offline(number),
                     Action::Access { number, ask } => self.access(number, ask),
+                    Action::Connect { number, ask } => self.connect_link(number, ask),
                     Action::Fetch {
                         number,
                         source,
@@ -806,6 +904,7 @@ impl Worker {
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
                     | Action::Forward { .. }
+                    | Action::Door { .. }
                     | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
@@ -823,17 +922,17 @@ impl Worker {
     /// Connects and stays until the socket ends; the event says why it did.
     async fn attempt(&mut self) -> Result<connection::Event, Closed> {
         let failed = |reason: String| connection::Event::Failed { reason, held: None };
-        let refused = |reason: &str, pair_again| connection::Event::Refused {
+        let refused = |reason: &str, way_out| connection::Event::Refused {
             reason: reason.to_owned(),
-            pair_again,
+            way_out,
         };
-        let opened = self.gate.connect();
+        let opened = self.dial();
         tokio::pin!(opened);
         let mut woken = false;
-        let opened = loop {
+        let (opened, tried) = loop {
             // An attempt that ran into a sleep is likely stuck.
             if self.wakes.slept() {
-                opened.set(self.gate.connect());
+                opened.set(self.dial());
             }
             let settling = self.settling();
             tokio::select! {
@@ -848,6 +947,10 @@ impl Worker {
                         self.watch(threads);
                         self.show_kept_threads().await;
                     }
+                    Action::Ahead(threads) => {
+                        self.load_ahead(threads);
+                        self.show_kept_threads().await;
+                    }
                     Action::Send { thread, message } => {
                         self.not_sent(thread, message, NOT_CONNECTED, false);
                     }
@@ -857,10 +960,14 @@ impl Worker {
                     | Action::Run(_) => self.fail("Not connected."),
                     Action::Branches { .. }
                     | Action::LoadOlder
-                    | Action::LoadOlderOf(_)
-                    | Action::RetryNow => {}
+                    | Action::LoadOlderOf(_) => {}
+                    // The attempt may have begun before there was anything to reach.
+                    Action::RetryNow => woken = true,
+                    Action::Ways(ways) => if self.change_ways(ways) {
+                        opened.set(self.dial());
+                    },
                     Action::Wake(wake) => match self.wakes.take(wake) {
-                        Some(Wake::Slept) => opened.set(self.gate.connect()),
+                        Some(Wake::Slept) => opened.set(self.dial()),
                         // A slow attempt is let finish; a failed one is soon tried again.
                         other => woken |= other.is_some(),
                     },
@@ -877,6 +984,7 @@ impl Worker {
                     } => self.hold_family(&thread, list, &answer),
                     Action::Call { number, .. } => self.call_offline(number),
                     Action::Access { number, ask } => self.access(number, ask),
+                    Action::Connect { number, ask } => self.connect_link(number, ask),
                     Action::Fetch {
                         number,
                         source,
@@ -914,6 +1022,7 @@ impl Worker {
                     | Action::Unwatch { .. }
                     | Action::Screen { .. }
                     | Action::Forward { .. }
+                    | Action::Door { .. }
                     | Action::DeviceHub { .. }
                     | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
@@ -923,37 +1032,84 @@ impl Worker {
                 () = at(settling) => self.publish_shell(),
             }
         };
+        if opened.is_err() {
+            self.drop_hint();
+        }
         // Not twice in a row, or wakes would undo the longer waits.
         let hurry = woken && !self.hurried && matches!(opened, Err(Unopened::Failed(_)));
         self.hurried = hurry;
-        let (socket, capabilities) = match opened {
-            Ok(opened) => opened,
+        if !matches!(opened, Err(Unopened::Unapproved(_))) {
+            self.unapproved = 0;
+        }
+        let mut landed = match opened {
+            Ok(landed) => landed,
             Err(Unopened::Failed(reason)) if hurry => {
                 return Ok(connection::Event::FailedAfterWake { reason });
             }
             Err(Unopened::Failed(reason)) => return Ok(failed(reason)),
             Err(Unopened::SignIn) => {
-                return Ok(refused(crate::offline::SIGN_IN, true));
+                return Ok(refused(crate::offline::SIGN_IN, WayOut::Pair));
+            }
+            Err(Unopened::Blocked(reason, way_out)) => return Ok(refused(&reason, way_out)),
+            Err(Unopened::Unapproved(reason)) => {
+                self.unapproved = self.unapproved.saturating_add(1);
+                return Ok(connection::Event::Unapproved {
+                    reason,
+                    waits: self.unapproved,
+                });
             }
             Err(Unopened::OtherServer) => {
-                return Ok(refused(crate::keys::OTHER_SERVER, true));
+                return Ok(refused(crate::keys::OTHER_SERVER, WayOut::Pair));
             }
             Err(Unopened::OtherVersion) => {
-                return Ok(refused("This server speaks another version.", false));
+                return Ok(refused("This server speaks another version.", WayOut::None));
             }
             // Only a tunnel is told that; the client opens none.
-            Err(error @ Unopened::NothingThere) => return Ok(failed(error.words())),
+            Err(error @ (Unopened::NothingThere | Unopened::OwnPort | Unopened::TunnelOff)) => {
+                return Ok(failed(error.words()));
+            }
         };
+        let mut tried = Some(tried);
+        loop {
+            match self.stay(landed, tried.take()).await? {
+                Stayed::Ended(event) => return Ok(event),
+                Stayed::Switch(next) => {
+                    landed = *next;
+                    // Nothing failed: the waiting times begin anew.
+                    self.state = State::START;
+                }
+            }
+        }
+    }
+
+    /// Stays connected until the socket ends. `tried`: the attempt that opened it, none for one
+    /// that takes the place of another.
+    async fn stay(&mut self, landed: Landed, tried: Option<Tried>) -> Result<Stayed, Closed> {
         let since = Instant::now();
+        let failures = match &self.state {
+            State::Connecting { failures } => *failures,
+            _ => 0,
+        };
         step(&mut self.state, connection::Event::Opened, 0.0);
-        self.gate.set(true);
+        let Landed {
+            route,
+            socket,
+            capabilities,
+        } = landed;
+        let paired_anew = self.gate.open(route);
+        self.went_over(tried.as_ref(), tried.is_none());
+        if paired_anew {
+            self.tell(Event::PairedAnew);
+        }
+        let fresh = self.gate.keep_fresh();
         self.publish_connection(Duration::ZERO);
         let (pages, mut incoming) = mpsc::unbounded_channel();
         let conversation = Conversation::new(capabilities.ws_ack_window);
         let mut link = Link::new(socket, conversation, pages);
         link.follows_output = capabilities.command_output_streaming == Some(true);
         let ended = self.converse(&mut link, &mut incoming).await;
-        self.gate.set(false);
+        self.gate.close();
+        drop(fresh);
         if let Some(kept) = &mut self.kept {
             kept.flush();
         }
@@ -973,11 +1129,19 @@ impl Worker {
                 link.out.close().await;
                 Err(Closed)
             }
-            Ended::Lost(reason) => Ok(connection::Event::Failed {
-                reason,
-                held: Some(since.elapsed()),
-            }),
-            Ended::Stale => Ok(connection::Event::Stale),
+            Ended::Lost(reason) => {
+                self.way_broke(since.elapsed(), failures);
+                Ok(Stayed::Ended(connection::Event::Failed {
+                    reason,
+                    held: Some(since.elapsed()),
+                }))
+            }
+            Ended::Stale => Ok(Stayed::Ended(connection::Event::Stale)),
+            Ended::Switch(next) => {
+                // What was written last still leaves.
+                tokio::spawn(link.out.close());
+                Ok(Stayed::Switch(next))
+            }
         }
     }
 
@@ -990,10 +1154,11 @@ impl Worker {
             return ended;
         }
         loop {
-            if self.wakes.slept()
-                && let Err(ended) = self.probe(link, Wake::Slept).await
-            {
-                return ended;
+            if self.wakes.slept() {
+                self.look_anew();
+                if let Err(ended) = self.probe(link, Wake::Slept).await {
+                    return ended;
+                }
             }
             // While a long message goes out, what was pressed since has not left yet.
             let deadline = self.commands.iter().map(|command| command.deadline).min();
@@ -1004,6 +1169,7 @@ impl Worker {
             // Streams that failed.
             let again = [self.threads_again_at(), self.follows_again_at()];
             let again = again.into_iter().flatten().min();
+            let look_at = self.ways.when();
             let step = tokio::select! {
                 frame = link.socket.next() => self.hear(link, frame).await,
                 Some(wrote) = link.out.wrote.recv() => match wrote {
@@ -1037,6 +1203,13 @@ impl Worker {
                         Err(Ended::Lost("The server stopped answering.".to_owned()))
                     }
                 }
+                // The next try says so.
+                () = self.gate.over() => Err(Ended::Stale),
+                looked = self.ways.looked() => {
+                    self.take_looked(looked);
+                    Ok(())
+                }
+                () = at(look_at) => self.switch_or_look(link),
                 () = at(deadline) => {
                     self.expire();
                     Ok(())
@@ -1130,9 +1303,10 @@ impl Worker {
     /// Gets a file beside the socket, which it does not need.
     fn get(&self, number: u64, source: Source, decode: Decoder) {
         let keys = self.gate.keys();
+        let relay = Arc::clone(&self.relay);
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
         tokio::spawn(async move {
-            let file = fetch(&keys, source, decode).await;
+            let file = fetch(&keys, &relay, source, decode).await;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Fetched { number, file });
             wake();
@@ -1226,6 +1400,19 @@ impl Worker {
         });
     }
 
+    /// A request about the link with the account. It goes on when this client is gone.
+    fn connect_link(&self, number: u64, ask: connect::Ask) {
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        // Its steps belong together: no better way is gone over to between them.
+        let held = matches!(ask, connect::Ask::Switch { .. }).then(|| Arc::clone(&self.posting));
+        connect::begin(self.gate.keys(), ask, move |heard| {
+            let _held = &held;
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Connect { number, heard });
+            wake();
+        });
+    }
+
     /// The sockets of the preview browser are beside this one, which they do not need.
     fn watching(&mut self, action: Action) {
         match action {
@@ -1244,6 +1431,12 @@ impl Worker {
                 let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
                 self.watches.add(number, outbox);
                 tokio::spawn(forward::run(self.gate.keys(), forward, inbox, tell));
+            }
+            Action::Door { number, door } => {
+                let tell = Arc::new(self.seen(number));
+                let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+                self.watches.add(number, outbox);
+                tokio::spawn(door.run(self.gate.keys(), inbox, tell));
             }
             Action::DeviceHub { number, follow } => {
                 let tell = Arc::new(self.seen(number));
@@ -1334,6 +1527,15 @@ enum Ended {
     Lost(String),
     /// A wake found the socket dead: another one is opened at once.
     Stale,
+    /// Another one is open over a better way.
+    Switch(Box<Landed>),
+}
+
+/// What comes after a connection.
+enum Stayed {
+    Ended(connection::Event),
+    /// The next one, which is open.
+    Switch(Box<Landed>),
 }
 
 impl Link {
@@ -1378,6 +1580,11 @@ impl Link {
 }
 
 impl Command {
+    /// It changes nothing, and is asked again on the next connection.
+    fn is_read(&self) -> bool {
+        self.again && self.until.is_none()
+    }
+
     async fn send(&mut self, link: &mut Link) -> Result<(), Ended> {
         self.request = Some(link.request(self.method, &self.payload).await?);
         Ok(())
@@ -1441,7 +1648,24 @@ fn taken(got: Result<Vec<u8>, HttpError>) -> Result<Arc<[u8]>, Refusal> {
     })
 }
 
-async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Refusal> {
+/// Where the system's player or web engine gets a file.
+fn told_place(place: Result<crate::media_relay::Played, HttpError>) -> Result<Arc<[u8]>, Refusal> {
+    match place {
+        Ok(played) => Ok(serde_json::to_vec(&played).unwrap_or_default().into()),
+        Err(HttpError::Status(status)) if status.is_client_error() => Err(Refusal {
+            tag: String::new(),
+            text: status.to_string(),
+        }),
+        Err(error) => Err(calls::not_reached(&error.to_string())),
+    }
+}
+
+async fn fetch(
+    keys: &Keys,
+    relay: &crate::media_relay::Relay,
+    source: Source,
+    decode: Decoder,
+) -> Result<File, Refusal> {
     let bytes: Arc<[u8]> = match source {
         Source::File(bytes) => bytes,
         Source::Reach => {
@@ -1477,6 +1701,9 @@ async fn fetch(keys: &Keys, source: Source, decode: Decoder) -> Result<File, Ref
             Ok(bytes) => bytes.into(),
             Err(error) => return Err(calls::not_reached(&error.to_string())),
         },
+        Source::Played(path) => told_place(relay.open(keys, &path).await)?,
+        Source::Shown { path, at } => told_place(relay.page(keys, &path, at.as_deref()).await)?,
+        Source::App(path) => told_place(relay.app(keys, &path).await)?,
         // The path was signed for this session.
         Source::Path(path) => {
             match http::file(keys, &path).await {

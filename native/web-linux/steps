@@ -1,0 +1,26 @@
+wait 3000
+at 100 35
+press
+wait 300
+type aZ!ж
+clipboard  and pasted
+ctrl v
+wait 300
+at 100 75
+press
+wait 300
+at 100 115
+press
+wait 700
+key ArrowDown
+key Enter
+wait 300
+at 700 400
+type Z
+wheel 50
+wait 500
+size 700 500 2
+wait 700
+at 100 265
+press
+wait 700

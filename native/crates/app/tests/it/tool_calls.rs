@@ -37,3 +37,17 @@ fn a_call_of_the_servers_own_tools_is_said_in_words() {
     assert!(shows(&runtime, "say: Lamp checked."));
     assert!(shows(&runtime, "Scheduled for 07:00."));
 }
+
+#[test]
+fn the_name_of_a_step_says_what_stands_beside_its_words() {
+    let runtime = scene("tools");
+    let elements = runtime.elements();
+    let named = |end: &str| {
+        { elements.iter() }
+            .filter(|one| one.role == "button")
+            .filter_map(|one| one.label.as_deref())
+            .any(|label| label.ends_with(end))
+    };
+    assert!(named("src/signal.rs, 9 additions, 4 deletions"));
+    assert!(named("cargo test signal, tool call failed"));
+}

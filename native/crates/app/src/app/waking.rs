@@ -14,6 +14,7 @@ impl App {
         for main in self.machines.every_parked() {
             main.act(Action::Wake(wake));
         }
+        self.look_at_connect_again();
     }
 
     /// The system says something of the network.

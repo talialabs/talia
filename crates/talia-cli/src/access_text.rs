@@ -1,8 +1,10 @@
 //! What `talia auth …` prints (upstream's `cliAuthFormat.ts`).
 
 use serde::Serialize;
-use talia_auth::PairingLink;
-use talia_auth::{ClientMetadata, DeviceType, ListedSession, NewPairingLink, NewSession};
+use talia_auth::{
+    ClientMetadata, ConnectDevices, DeviceRequest, DeviceType, ListedSession, NewPairingLink,
+    NewSession, PairingLink, TrustedDevice,
+};
 use talia_contracts::{AuthEnvironmentScope as Scope, ServerAuthSessionMethod as Method};
 use talia_prims::DateTimeUtc;
 
@@ -183,6 +185,42 @@ pub(crate) fn sessions(sessions: &[ListedSession], as_json: bool) -> String {
     blocks(shown, "No active sessions.")
 }
 
+pub(crate) fn connect_devices(devices: &ConnectDevices, as_json: bool) -> String {
+    if as_json {
+        #[derive(Serialize)]
+        struct Shown<'a> {
+            waiting: Vec<&'a DeviceRequest>,
+            trusted: &'a [TrustedDevice],
+        }
+        return json(&Shown {
+            waiting: devices.waiting.iter().map(|(_, device)| device).collect(),
+            trusted: &devices.trusted,
+        });
+    }
+    let who = |known: Option<&ClientMetadata>| client(known.unwrap_or(&ClientMetadata::default()));
+    let mut lines = vec![if devices.waiting.is_empty() {
+        "No devices are waiting for approval.".to_owned()
+    } else {
+        "Waiting for approval:".to_owned()
+    }];
+    lines.extend(devices.waiting.iter().map(|(_, device)| {
+        let who = who(device.client.as_ref());
+        format!("  {}  {who}", device.verification_code)
+    }));
+    lines.push(String::new());
+    lines.push(if devices.trusted.is_empty() {
+        "No trusted Talia Connect devices.".to_owned()
+    } else {
+        "Trusted:".to_owned()
+    });
+    lines.extend(devices.trusted.iter().map(|device| {
+        let who = who(device.client.as_ref());
+        let since = device.approved_at.format_iso();
+        format!("  {}  {who}  since {since}", device.verification_code)
+    }));
+    lines.join("\n") + "\n"
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,6 +304,30 @@ mod tests {
         }
     }
 
+    fn some_devices() -> ConnectDevices {
+        let known = || Some(other_session().client);
+        let waits = |code: &str, client| DeviceRequest {
+            verification_code: code.to_owned(),
+            client,
+        };
+        let trusted = |code: &str, client, day| TrustedDevice {
+            proof_key_thumbprint: format!("the-key-of-{code}"),
+            verification_code: code.to_owned(),
+            client,
+            approved_at: at(day),
+        };
+        ConnectDevices {
+            waiting: vec![
+                ("link-1".to_owned(), waits("K7QM-2XFD", None)),
+                ("link-2".to_owned(), waits("HJ3P-K7QM", known())),
+            ],
+            trusted: vec![
+                trusted("2XFD-HJ3P", known(), 2),
+                trusted("QM2X-FDHJ", None, 1),
+            ],
+        }
+    }
+
     #[test]
     fn what_a_device_says_of_itself_cannot_draw_on_the_terminal() {
         let forged = "x\u{1b}[2J\r\n\nsession-9\n  scopes: access:write\u{9b}";
@@ -315,6 +377,13 @@ mod tests {
             listed_link("link-2", Some("a phone")),
         ];
         let both = [listed_session(), other_session()];
+        let devices = [
+            ConnectDevices {
+                waiting: Vec::new(),
+                trusted: Vec::new(),
+            },
+            some_devices(),
+        ];
         for (as_json, kind) in [(false, "text"), (true, "json")] {
             printed.extend([
                 (
@@ -339,6 +408,14 @@ mod tests {
                 ),
                 (format!("session list 0, {kind}"), sessions(&[], as_json)),
                 (format!("session list 1, {kind}"), sessions(&both, as_json)),
+                (
+                    format!("connect-device list 0, {kind}"),
+                    connect_devices(&devices[0], as_json),
+                ),
+                (
+                    format!("connect-device list 1, {kind}"),
+                    connect_devices(&devices[1], as_json),
+                ),
             ]);
         }
         printed.push((
@@ -350,11 +427,9 @@ mod tests {
             expected["printed"].as_object().unwrap().len()
         );
         for (name, ours) in printed {
-            assert_eq!(
-                Some(ours.as_str()),
-                expected["printed"][&name].as_str(),
-                "{name}"
-            );
+            let theirs = expected["printed"][&name].as_str().unwrap();
+            let theirs = theirs.replace("T3 Connect", "Talia Connect");
+            assert_eq!(ours, theirs, "{name}");
         }
     }
 }

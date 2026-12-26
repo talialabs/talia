@@ -21,11 +21,10 @@ const LIMITS_AGAIN: Millis = 5 * 60_000;
 pub(super) const UNSUPPORTED: &str =
     "This environment does not support this setting. Update talia on it.";
 
-/// What the page shows: the subscription limits, or what the sessions count.
+/// What the chart, the shares and the table under the limits measure.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Metric {
     #[default]
-    Limits,
     Cost,
     Tokens,
 }
@@ -78,13 +77,6 @@ impl Shown {
     }
 }
 
-/// Which of the two selects of a narrow header.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pick {
-    Period,
-    Metric,
-}
-
 /// Where the pointer is in a chart, and how wide the chart is.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Pointer {
@@ -108,8 +100,10 @@ pub struct State {
     hidden: Vec<Provider>,
     /// The list of providers is open.
     filtering: bool,
-    /// The select of a narrow header that is open.
-    picking: Option<Pick>,
+    /// The select of the period in a narrow header is open.
+    picking: bool,
+    /// The page has stood in the window, and its going gives the keyboard back.
+    pub(crate) stood: bool,
     /// Kept while another period is read.
     shown: Option<Shown>,
     /// Counts the reads, so that an old answer is dropped.
@@ -174,7 +168,8 @@ impl Default for State {
             picked: None,
             hidden: Vec::new(),
             filtering: false,
-            picking: None,
+            picking: false,
+            stood: false,
             shown: None,
             asked: 0,
             asked_at: 0,
@@ -237,7 +232,7 @@ impl State {
     }
 
     #[must_use]
-    pub fn picking(&self) -> Option<Pick> {
+    pub fn picking(&self) -> bool {
         self.picking
     }
 
@@ -324,7 +319,16 @@ impl State {
 }
 
 impl Main {
+    /// In the place of the panes, and of the settings if they are open: not of what is written in
+    /// them and not saved, before which the person is asked.
     pub fn open_usage(&mut self, now: Millis) {
+        if self.writing_in_settings() {
+            self.ask_to_see_usage(now);
+            return;
+        }
+        if self.settings_page().is_some() {
+            self.close_settings();
+        }
         self.forget_credit_question();
         self.close_segment();
         self.open_page(Page::Usage);
@@ -336,14 +340,12 @@ impl Main {
         self.usage.may_files = None;
         self.usage.may_write_files = None;
         self.usage.filtering = false;
-        self.usage.picking = None;
+        self.usage.picking = false;
         self.usage.many.opened();
         self.recall_usage_view();
         self.prices_opened_page();
         self.load_usage(now);
-        if self.usage.metric == Metric::Limits {
-            self.look_at_limits(now);
-        }
+        self.look_at_limits(now);
         self.check_session();
     }
 
@@ -464,13 +466,8 @@ impl Main {
         self.close_model_editor();
     }
 
-    pub fn show_usage_metric(&mut self, metric: Metric, now: Millis) {
-        if metric == Metric::Limits && self.usage.metric != metric {
-            self.look_at_limits(now);
-        }
+    pub fn show_usage_metric(&mut self, metric: Metric) {
         self.usage.metric = metric;
-        self.close_segment();
-        self.forget_credit_question();
         self.keep_usage_view();
     }
 
@@ -487,8 +484,8 @@ impl Main {
         self.usage.picked = None;
     }
 
-    pub fn pick_usage(&mut self, pick: Option<Pick>) {
-        self.usage.picking = pick;
+    pub fn pick_usage_period(&mut self, open: bool) {
+        self.usage.picking = open;
     }
 
     pub fn filter_usage(&mut self, open: bool) {
@@ -516,8 +513,7 @@ impl Main {
 
     /// Has the server read the limits again: `fresh` when the user asked.
     pub fn refresh_limits(&mut self, now: Millis, automatic: bool) {
-        // The look at the session that failed: the Limits tab reads nothing else that would
-        // make it again.
+        // The look at the session that failed is made again.
         self.check_session();
         if self.usage.limits_refreshing {
             return;
@@ -534,7 +530,7 @@ impl Main {
         let payload = if due.is_empty() {
             json!({"limitsOnly": true, "fresh": !automatic})
         } else {
-            json!({"fresh": true})
+            json!({"fresh": true, "workspaceSnapshotsOnDemand": true})
         };
         let call = Call::read(usage::pools::REFRESH, payload).within(SCAN);
         self.call(call, move |main, answer| {

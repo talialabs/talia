@@ -11,14 +11,15 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use tokio::process::{Child, Command};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
-use super::keep::private;
+use super::keep::{alive, private, program_now, signal};
 use super::{
-    Marker, Record, log_errors, loopback, pairing_url, record, restart_after, service_installed,
-    shown_lines,
+    Made, Marker, Record, log_errors, loopback, pairing_url, record, restart_after,
+    service_installed, shown_lines,
 };
-use crate::http;
+use crate::access::{Extent, extent};
+use crate::http::{self, HttpError};
 use crate::pairing::Pairing;
 use crate::store::{Session, Store};
 use crate::wire::Environment;
@@ -35,9 +36,13 @@ const TAKEN: i32 = 78;
 /// After this many starts in a row that found the folder taken, the app says so. It goes on.
 const TAKEN_STARTS: u32 = 90;
 const PAIR_PATIENCE: Duration = Duration::from_secs(30);
+const HUNG: &str = "`talia pair` did not finish.";
 /// How long a server is given to end while the app quits, as upstream gives its own; then it is
 /// killed.
 const END_PATIENCE: Duration = Duration::from_secs(5);
+/// The switch of `talia pair` for every scope, and how a program from before it refuses it.
+const EVERY_SCOPE: &str = "--administrative";
+const UNKNOWN_FLAG: &str = "Unrecognized flag: --administrative";
 /// What the server that was started prints, in the app's folder.
 const OUTPUT: &str = "local-server.log";
 
@@ -60,6 +65,36 @@ pub struct Local {
     pub first_delay: Duration,
 }
 
+impl Local {
+    /// Has macOS look through a program that is new here now, which takes it seconds at the first
+    /// start of one, so that the server does not wait for it later. The program is only asked for
+    /// its version: it reads and writes no data.
+    pub fn warm(&self) {
+        if !cfg!(target_os = "macos") {
+            return;
+        }
+        let Some(program) = &self.program else {
+            return;
+        };
+        let mut command = std::process::Command::new(program);
+        command.arg("--version").current_dir(&self.home);
+        if let Some(env) = &self.env {
+            command.env_clear().envs(env.iter().cloned());
+        } else {
+            for (name, _) in std::env::vars_os().filter(|(name, _)| for_a_server(name)) {
+                command.env_remove(name);
+            }
+        }
+        { command.stdin(Stdio::null()) }
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        // Not looked at in time, it is looked at when the server starts.
+        let _ = std::thread::Builder::new()
+            .name("talia-warm".to_owned())
+            .spawn(move || command.status());
+    }
+}
+
 /// What there is to say of the server on this computer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -68,17 +103,26 @@ pub enum Status {
     Ready {
         origin: String,
         environment_id: String,
-        /// The sign-in that was just made, when the app had none for it.
+        /// The sign-in that was just made: the app had none for it, or one that lacks scopes.
         session: Option<Session>,
     },
     /// Nothing more is tried until [`Supervisor::try_again`]; one that comes up is still used.
     Failed { reason: String, lines: Vec<String> },
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scopes {
+    Standard,
+    Every,
+}
+
 enum Order {
     TryAgain,
     Pair,
     Removed(String),
+    EveryScope(String),
+    GoesBy(String, Extent),
+    Ended(String),
     Stop,
 }
 
@@ -88,6 +132,8 @@ pub struct Supervisor {
     orders: mpsc::UnboundedSender<Order>,
     thread: Option<JoinHandle<()>>,
     ends_with_it: Arc<AtomicBool>,
+    /// The session that another is being made for ([`Supervisor::every_scope`]).
+    widens: watch::Sender<Option<String>>,
 }
 
 impl Supervisor {
@@ -102,6 +148,7 @@ impl Supervisor {
     ) -> io::Result<Self> {
         let (orders, received) = mpsc::unbounded_channel();
         let ends_with_it = Arc::new(AtomicBool::new(false));
+        let widens = watch::Sender::new(None);
         let watch = Watch {
             ends_with_it: ends_with_it.clone(),
             local,
@@ -115,6 +162,9 @@ impl Supervisor {
             up: None,
             paired: None,
             pair_again: false,
+            lacks: None,
+            widens: widens.clone(),
+            widened: false,
             refused: false,
             taken: 0,
             stale: None,
@@ -129,6 +179,7 @@ impl Supervisor {
             orders,
             thread: Some(thread),
             ends_with_it,
+            widens,
         })
     }
 
@@ -145,6 +196,41 @@ impl Supervisor {
     /// The person removed a server: if it is this computer's, it stays removed.
     pub fn removed(&self, environment_id: &str) {
         let _ = self.orders.send(Order::Removed(environment_id.to_owned()));
+    }
+
+    /// The app's sign-in, whose session this is, is of a time before it asked for every scope:
+    /// makes another beside it, where the server's program can. Said again for the same one, as
+    /// after a lost connection, it does not begin again.
+    pub fn every_scope(&self, session_id: &str) {
+        let new = self.widens.send_if_modified(|widens| {
+            let new = widens.as_deref() != Some(session_id);
+            if new {
+                *widens = Some(session_id.to_owned());
+            }
+            new
+        });
+        if new {
+            let _ = self.orders.send(Order::EveryScope(session_id.to_owned()));
+        }
+    }
+
+    /// Waits until what [`Supervisor::every_scope`] asked for was made or given up.
+    pub async fn have_asked(&self) {
+        let mut widens = self.widens.subscribe();
+        // It is there for as long as the supervisor.
+        let _ = widens.wait_for(Option::is_none).await;
+    }
+
+    /// The app is connected with this session, which may do so much.
+    pub fn goes_by(&self, session_id: &str, extent: Extent) {
+        let _ = self
+            .orders
+            .send(Order::GoesBy(session_id.to_owned(), extent));
+    }
+
+    /// The session, of [`Marker::left_over`] or [`Marker::made_here`], is over.
+    pub fn ended(&self, session_id: &str) {
+        let _ = self.orders.send(Order::Ended(session_id.to_owned()));
     }
 
     /// Whether the server on this computer is one that ends with the app.
@@ -199,14 +285,59 @@ fn run(mut watch: Watch, mut orders: mpsc::UnboundedReceiver<Order>) {
                 Some(Order::Removed(id)) => {
                     if Marker::read(&watch.store).environment_id.as_deref() == Some(id.as_str()) {
                         watch.had(&id);
+                        // Nothing is to take the place of what is gone.
+                        watch.have_asked();
                     }
                 }
+                Some(Order::EveryScope(session)) => {
+                    watch.widens.send_replace(Some(session.clone()));
+                    watch.lacks = Some(Lacks { session, failed: 0 });
+                    watch.pause = Duration::ZERO;
+                }
+                // Without a note the next start asks once more.
+                Some(Order::GoesBy(session, extent)) => {
+                    watch.change_marker(|marker| marker.went_by(&session, extent));
+                }
+                Some(Order::Ended(session)) => watch.change_marker(|marker| {
+                    marker.replaces.retain(|one| *one != session);
+                    marker.made.retain(|made| made.session != session);
+                }),
                 Some(Order::Stop) | None => return watch.end().await,
             }
         }
     });
     // A name lookup under way would be waited for.
     runtime.shutdown_background();
+}
+
+/// A sign-in that is to have every scope.
+struct Lacks {
+    /// The id of its session.
+    session: String,
+    /// How often that failed.
+    failed: u32,
+}
+
+/// The sign-in that is saved for the server.
+#[derive(Default)]
+struct Saved {
+    session: Option<String>,
+    /// Somebody made it for less than the standard scopes, or it is not known that nobody did.
+    less: bool,
+}
+
+struct Paired {
+    session: Session,
+    /// None: the server did not say.
+    extent: Option<Extent>,
+}
+
+enum NotPaired {
+    /// The program is from before `talia pair --administrative`, as it says itself.
+    UnknownFlag,
+    /// The program hung.
+    TimedOut,
+    Failed(Vec<String>),
 }
 
 struct Watch {
@@ -228,6 +359,10 @@ struct Watch {
     /// Signed in to already, so that it is not done twice while the app saves it.
     paired: Option<(String, String)>,
     pair_again: bool,
+    lacks: Option<Lacks>,
+    widens: watch::Sender<Option<String>>,
+    /// One was made for that while the app runs.
+    widened: bool,
     /// Signing in failed; not tried again until asked or until the server is another.
     refused: bool,
     /// Starts in a row that found another server with the data folder.
@@ -263,6 +398,15 @@ impl Watch {
         self.failed = 0;
         self.looks = 0;
         self.pause = Duration::ZERO;
+    }
+
+    fn change_marker(&self, change: impl FnOnce(&mut Marker)) {
+        let marker = Marker::read(&self.store);
+        let mut next = marker.clone();
+        change(&mut next);
+        if next != marker {
+            let _ = next.write(&self.store);
+        }
     }
 
     async fn step(&mut self) {
@@ -452,7 +596,9 @@ impl Watch {
         let origin = record.origin.clone();
         let signed_in = (id.clone(), origin.clone());
         let mut machines = self.store.machines().into_iter();
-        let unsaved = match machines.find(|machine| machine.environment_id == id) {
+        let machine = machines.find(|machine| machine.environment_id == id);
+        let saved = machine.is_some();
+        let unsaved = match machine {
             // The one that is gone was removed, and stays so.
             None => Marker::read(&self.store).signed_in.as_ref() != Some(&id),
             Some(machine) => {
@@ -463,15 +609,26 @@ impl Watch {
         };
         if !self.pair_again && (!unsaved || self.paired.as_ref() == Some(&signed_in)) {
             self.say(Status::Ready {
-                origin,
-                environment_id: id,
+                origin: origin.clone(),
+                environment_id: id.clone(),
                 session: None,
             });
+            if !saved {
+                // Removed, or not kept: what is made for it would bring it back.
+                self.have_asked();
+            } else if let Some(session) = self.pair_for_every_scope(&origin, &id).await {
+                self.say(Status::Ready {
+                    origin,
+                    environment_id: id,
+                    session: Some(session),
+                });
+            }
             return;
         }
-        match self.pair(&origin, &id).await {
+        match self.pair_new(&origin, &id, saved).await {
             Ok(session) => {
                 self.pair_again = false;
+                self.have_asked();
                 self.paired = Some(signed_in);
                 self.say(Status::Ready {
                     origin,
@@ -537,9 +694,159 @@ impl Watch {
         }
     }
 
-    /// Has the server make a pairing link and exchanges it. The link is never written anywhere.
-    async fn pair(&self, origin: &str, environment_id: &str) -> Result<Session, Vec<String>> {
-        let said = |what: &str| vec![what.to_owned()];
+    /// Signs in with every scope, as upstream's desktop app has them at its own server
+    /// (`AuthAdministrativeClientScopes`), or with the standard ones where that cannot be had. One
+    /// that takes the place of a `saved` one that somebody made for less gets the standard ones.
+    async fn pair_new(
+        &self,
+        origin: &str,
+        environment_id: &str,
+        saved: bool,
+    ) -> Result<Session, Vec<String>> {
+        let before = if saved {
+            self.saved_one(origin, environment_id).await
+        } else {
+            // The app went by one that it could not keep, or that was removed since: nobody has
+            // its token.
+            Saved {
+                session: Marker::read(&self.store).goes_by,
+                less: false,
+            }
+        };
+        let mut marker = Marker::read(&self.store);
+        marker.less = Some(before.less);
+        // Without it the app takes a note of its own once it is signed in.
+        let _ = marker.write(&self.store);
+        let replaces = before.session.as_deref();
+        if !before.less && !self.cannot_give_every_scope() {
+            let paired = self.pair(origin, environment_id, Scopes::Every, replaces);
+            match paired.await {
+                Ok(paired) => return Ok(paired.session),
+                Err(NotPaired::UnknownFlag) => self.note_no_every_scope(),
+                // It would hang once more, for as long.
+                Err(NotPaired::TimedOut) => return Err(vec![HUNG.to_owned()]),
+                // It may pass. The app needs a sign-in now, and asks for the rest of the scopes
+                // once it has one.
+                Err(NotPaired::Failed(_)) => {}
+            }
+        }
+        let paired = self.pair(origin, environment_id, Scopes::Standard, replaces);
+        match paired.await {
+            Ok(paired) => Ok(paired.session),
+            Err(NotPaired::Failed(lines)) => Err(lines),
+            Err(NotPaired::TimedOut) => Err(vec![HUNG.to_owned()]),
+            Err(NotPaired::UnknownFlag) => Err(Vec::new()),
+        }
+    }
+
+    /// What is known of the saved sign-in whose place another is to take: from the app's last
+    /// connection, or else, where an older app saved it, from the server itself.
+    async fn saved_one(&self, origin: &str, environment_id: &str) -> Saved {
+        let marker = Marker::read(&self.store);
+        if let Some(less) = marker.less {
+            let session = marker.goes_by;
+            return Saved { session, less };
+        }
+        let unknown = Saved {
+            session: None,
+            less: true,
+        };
+        let Some(Ok(session)) = self.store.open(environment_id) else {
+            return unknown;
+        };
+        if !this_computer(origin).await {
+            return unknown;
+        }
+        let there = Session {
+            origin: origin.to_owned(),
+            ..session
+        };
+        match http::own_session(&there).await {
+            Ok((session, scopes)) => Saved {
+                session: Some(session),
+                less: extent(&scopes) == Extent::Less,
+            },
+            // It is over, so it allows nothing that would have to stay as it is.
+            Err(HttpError::SignInRefused) => Saved::default(),
+            Err(_) => unknown,
+        }
+    }
+
+    fn cannot_give_every_scope(&self) -> bool {
+        let now = { self.local.program.as_deref() }.and_then(program_now);
+        now.is_some() && Marker::read(&self.store).no_every_scope == now
+    }
+
+    fn note_no_every_scope(&self) {
+        let mut marker = Marker::read(&self.store);
+        marker.no_every_scope = { self.local.program.as_deref() }.and_then(program_now);
+        // Without it the program is asked once more.
+        let _ = marker.write(&self.store);
+    }
+
+    /// Another sign-in with every scope for the one that lacks some. None where there is nothing to
+    /// ask for, and where it cannot be had: the app keeps what it has. A failure that may pass is
+    /// tried a few times, and again when the app asks again.
+    async fn pair_for_every_scope(
+        &mut self,
+        origin: &str,
+        environment_id: &str,
+    ) -> Option<Session> {
+        let session = self.lacks.as_ref()?.session.clone();
+        let marker = Marker::read(&self.store);
+        // One that another running copy of the app has made is on its way there.
+        let made = { marker.made.iter() }.any(Made::runs);
+        let not_now = made || self.widened || marker.less == Some(true);
+        if not_now || self.cannot_give_every_scope() {
+            self.have_asked();
+            return None;
+        }
+        let paired = self.pair(origin, environment_id, Scopes::Every, Some(&session));
+        match paired.await {
+            Ok(paired) => {
+                // Once while the app runs, so that nothing can make one after the other.
+                self.widened = true;
+                self.have_asked();
+                if paired.extent.is_some_and(|extent| extent != Extent::Every) {
+                    // The server does not know them. What was made is ended at the next start.
+                    self.note_no_every_scope();
+                    return None;
+                }
+                return Some(paired.session);
+            }
+            Err(NotPaired::UnknownFlag) => {
+                self.note_no_every_scope();
+                self.have_asked();
+            }
+            Err(NotPaired::Failed(_) | NotPaired::TimedOut) => {
+                let Some(lacks) = &mut self.lacks else {
+                    return None;
+                };
+                lacks.failed += 1;
+                match restart_after(lacks.failed, self.local.first_delay) {
+                    Some(delay) => self.pause = delay,
+                    None => self.have_asked(),
+                }
+            }
+        }
+        None
+    }
+
+    fn have_asked(&mut self) {
+        self.lacks = None;
+        self.widens.send_replace(None);
+    }
+
+    /// Has the server make a pairing link and exchanges it. The link is never written anywhere. The
+    /// session is written down by its id, and so is the one whose place it is to take.
+    async fn pair(
+        &self,
+        origin: &str,
+        environment_id: &str,
+        scopes: Scopes,
+        replaces: Option<&str>,
+    ) -> Result<Paired, NotPaired> {
+        let said = |what: &str| NotPaired::Failed(vec![what.to_owned()]);
         let Some(program) = &self.local.program else {
             return Err(said(
                 "The program of talia's server was not found beside the app.",
@@ -549,16 +856,22 @@ impl Watch {
         command
             .args(["pair", "--base-dir"])
             .arg(&self.local.base_dir);
+        // Which they are is the server's to say: a list here would leave out a newer one's.
+        if scopes == Scopes::Every {
+            command.arg(EVERY_SCOPE);
+        }
         command.kill_on_drop(true);
         let printed = tokio::time::timeout(PAIR_PATIENCE, command.output()).await;
         let printed = printed
-            .map_err(|_| said("`talia pair` did not finish."))?
+            .map_err(|_| NotPaired::TimedOut)?
             .map_err(|error| said(&format!("`talia pair` could not be run: {error}")))?;
         let out = String::from_utf8_lossy(&printed.stdout);
         let Some(link) = pairing_url(&out) else {
-            return Err(shown_lines(
-                String::from_utf8_lossy(&printed.stderr).lines(),
-            ));
+            let why = String::from_utf8_lossy(&printed.stderr);
+            if scopes == Scopes::Every && why.contains(UNKNOWN_FLAG) {
+                return Err(NotPaired::UnknownFlag);
+            }
+            return Err(NotPaired::Failed(shown_lines(why.lines())));
         };
         let code = Pairing::parse(link)
             .map_err(|error| said(&error.to_string()))?
@@ -577,7 +890,22 @@ impl Watch {
         if session.environment_id != environment_id {
             return Err(said("Another server answered."));
         }
-        Ok(session)
+        // Without an answer it is used all the same: it is the only one that has its token.
+        let own = http::own_session(&session).await.ok();
+        self.change_marker(|marker| {
+            if let Some(replaces) = replaces
+                && !marker.replaces.iter().any(|one| one == replaces)
+            {
+                marker.replaces.push(replaces.to_owned());
+            }
+            if let Some((made, _)) = &own {
+                marker.made.push(Made::here(made));
+            }
+        });
+        Ok(Paired {
+            session,
+            extent: own.map(|(_, scopes)| extent(&scopes)),
+        })
     }
 
     fn log(&self) -> PathBuf {
@@ -632,20 +960,6 @@ impl Watch {
             }
         }
     }
-}
-
-/// There is no safe call for it in the standard library.
-fn signal(signal: &str, pid: u32) -> bool {
-    std::process::Command::new("kill")
-        .arg(signal)
-        .arg(pid.to_string())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
-
-fn alive(pid: u32) -> bool {
-    signal("-0", pid)
 }
 
 fn free(port: u16) -> bool {

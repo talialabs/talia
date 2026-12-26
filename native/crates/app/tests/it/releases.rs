@@ -12,6 +12,7 @@ use talia_native::menu;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 use talia_native_client::releases::Newer;
+use talia_native_client::updater::states::{Status, Update};
 
 use crate::{scene, settle};
 
@@ -75,11 +76,16 @@ fn released(app: &mut App, list: String) {
 
 /// Ticks at `now` until an answer has been taken. Answers when the next wake is.
 fn answered(app: &mut App, now: i64) -> Option<i64> {
+    heard(app, now).0
+}
+
+/// The same, and whether there is something new to draw.
+fn heard(app: &mut App, now: i64) -> (Option<i64>, bool) {
     let start = Instant::now();
     loop {
-        let (due, changed) = app.releases_tick(now);
-        if changed {
-            return due;
+        let told = app.releases_tick(now);
+        if !app.releases.asked() {
+            return told;
         }
         assert!(start.elapsed() < Duration::from_secs(20), "no answer");
         std::thread::yield_now();
@@ -138,9 +144,10 @@ fn a_dismissed_version_is_not_told_about_unasked_again() {
     // Nor after the next start, when the same version is found again. The About page still says it.
     let mut again = kept_in(folder.path());
     released(&mut again.state, serve(&[("200 OK", NEWER)]));
-    again.state.releases_tick(0);
-    again.state.releases_tick(15_000);
-    answered(&mut again.state, 16_000);
+    // By the window's own clock, or its next frame asks once more, and nobody answers that.
+    again.state.releases_tick(scenes::NOW);
+    again.state.releases_tick(scenes::NOW + 15_000);
+    answered(&mut again.state, scenes::NOW + 16_000);
     again.update(|app, _| {
         app.main_mut().expect("a window").open_settings(Page::About);
     });
@@ -154,7 +161,7 @@ fn a_dismissed_version_is_not_told_about_unasked_again() {
 }
 
 #[test]
-fn a_released_program_asks_after_its_start_then_hourly_and_tries_a_failure_once_more() {
+fn a_released_program_asks_after_its_start_then_every_ten_minutes_and_tries_a_failure_once_more() {
     let folder = tempfile::tempdir().expect("a folder");
     let mut runtime = kept_in(folder.path());
     let app = &mut runtime.state;
@@ -168,15 +175,141 @@ fn a_released_program_asks_after_its_start_then_hourly_and_tries_a_failure_once_
     ]);
     released(app, list);
     assert_eq!(app.releases_tick(1_000), (Some(16_000), false));
-    assert_eq!(app.releases_tick(16_000), (Some(3_616_000), false));
-    // It failed: two minutes later once more, and after that with the hour.
+    assert_eq!(app.releases_tick(16_000), (Some(616_000), false));
+    // It failed: two minutes later once more, and after that every ten minutes.
     assert_eq!(answered(app, 20_000), Some(140_000));
-    assert_eq!(app.releases_tick(140_000), (Some(3_740_000), false));
-    assert_eq!(answered(app, 141_000), Some(3_740_000));
+    assert_eq!(app.releases_tick(140_000), (Some(740_000), false));
+    assert_eq!(answered(app, 141_000), Some(740_000));
     assert!(app.releases.told().is_none());
-    app.releases_tick(3_740_000);
-    answered(app, 3_741_000);
+    app.releases_tick(740_000);
+    answered(app, 741_000);
     assert_eq!(app.releases.told().map(|one| one.page.as_str()), Some(PAGE));
+}
+
+#[test]
+fn a_look_that_finds_nothing_new_draws_nothing() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    let app = &mut runtime.state;
+    released(app, serve(&[("200 OK", "[]"), ("200 OK", "[]")]));
+    app.releases_tick(0);
+    app.releases_tick(15_000);
+    assert_eq!(heard(app, 16_000), (Some(615_000), true));
+    assert!(app.releases.current());
+    assert_eq!(app.releases_tick(614_999), (Some(615_000), false));
+    assert!(!app.releases.asked());
+    // The computer slept longer than that: once is enough.
+    assert_eq!(app.releases_tick(9_000_000), (Some(9_600_000), false));
+    assert_eq!(heard(app, 9_001_000), (Some(9_600_000), false));
+}
+
+/// A copy that the app can replace, whose sign and About page say more.
+#[test]
+fn a_look_of_a_copy_that_updates_itself_draws_only_what_is_new() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    let app = &mut runtime.state;
+    let list = serve(&[
+        ("200 OK", "[]"),
+        ("200 OK", "[]"),
+        ("500 Internal Server Error", ""),
+        ("429 Too Many Requests", ""),
+        ("200 OK", NEWER),
+    ]);
+    released(app, list);
+    app.updater.show(Update::new("0.1.0", true, true), None);
+    let status = |app: &App| app.updater.update().expect("an update").status;
+    app.releases_tick(0);
+    app.releases_tick(15_000);
+    assert_eq!(status(app), Status::Checking);
+    assert_eq!(heard(app, 15_000), (Some(615_000), true));
+    assert_eq!(status(app), Status::UpToDate);
+    app.releases_tick(615_000);
+    assert_eq!(status(app), Status::UpToDate, "nobody asked");
+    assert_eq!(heard(app, 615_000), (Some(1_215_000), false));
+
+    // What went wrong before GitHub refused is not said any more.
+    app.releases_tick(1_215_000);
+    assert_eq!(heard(app, 1_215_000), (Some(1_335_000), true));
+    assert!(app.releases.failed().is_some());
+    app.releases_tick(1_335_000);
+    assert_eq!(heard(app, 1_335_000), (Some(1_935_000), true));
+    assert_eq!(app.releases.failed(), None);
+    assert_eq!(status(app), Status::Idle);
+
+    // A version that could not be fetched is found again: that stays said.
+    let mut failed = Update::new("0.1.0", true, true);
+    failed.found("0.2.0");
+    failed.download_failed("Away.");
+    app.updater.show(failed.clone(), None);
+    app.releases_tick(1_935_000);
+    heard(app, 1_935_000);
+    assert_eq!(
+        app.updater.update().expect("an update").message,
+        failed.message
+    );
+}
+
+#[test]
+fn a_look_that_is_over_its_time_is_done_when_the_window_is_seen_again() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    let app = &mut runtime.state;
+    assert_eq!(app.releases.put_overdue(9_000, 0), None, "from source");
+    released(
+        app,
+        serve(&[("429 Too Many Requests\r\nretry-after: 5000", "")]),
+    );
+    app.releases_tick(0);
+    assert_eq!(app.releases.put_overdue(14_999, 0), None);
+    app.releases_tick(15_000);
+    assert_eq!(heard(app, 20_000).0, Some(5_020_000));
+    // GitHub wants none yet.
+    assert_eq!(app.releases.put_overdue(5_019_999, 0), None);
+    assert_eq!(app.releases.put_overdue(6_000_000, 15_000), Some(6_015_000));
+    assert_eq!(app.releases_tick(6_000_000), (Some(6_015_000), false));
+    assert!(!app.releases.asked(), "the network comes first");
+    assert_eq!(app.releases.put_overdue(6_020_000, 0), Some(6_020_000));
+}
+
+#[test]
+fn after_too_many_requests_it_waits_as_long_as_github_says_and_shows_no_error() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    let app = &mut runtime.state;
+    let list = serve(&[
+        // Until the second 2000 of the clock on the wall.
+        (
+            "403 Forbidden\r\nx-ratelimit-remaining: 0\r\nx-ratelimit-reset: 2000",
+            "",
+        ),
+        ("429 Too Many Requests\r\nretry-after: 5000", ""),
+        // Sooner than the next look anyway.
+        ("429 Too Many Requests\r\nretry-after: 60", ""),
+        // A clock that is wrong by years.
+        (
+            "403 Forbidden\r\nx-ratelimit-remaining: 0\r\nx-ratelimit-reset: 1900000000",
+            "",
+        ),
+        ("200 OK", NEWER),
+    ]);
+    released(app, list);
+    app.releases_tick(0);
+    app.releases_tick(15_000);
+    assert_eq!(heard(app, 20_000), (Some(2_000_000), false));
+    for (due, next) in [
+        (2_000_000, 7_000_000),
+        (7_000_000, 7_600_000),
+        (7_600_000, 11_200_000),
+    ] {
+        app.releases_tick(due);
+        assert_eq!(heard(app, due), (Some(next), false));
+        assert_eq!(app.releases.failed(), None);
+        assert!(!app.releases.current(), "nothing is known");
+    }
+    app.releases_tick(11_200_000);
+    assert!(heard(app, 11_200_000).1);
+    assert!(app.releases.told().is_some());
 }
 
 #[test]
@@ -241,6 +374,10 @@ fn the_menu_bar_of_a_release_looks_and_shows_the_answer() {
         { items }.find(|item| item.title() == "Check for Updates…")
     };
     assert!(entry(false).is_none());
+    let rules = talia_native_client::shortcuts::defaults();
+    let all = menu::items(true, true, rules);
+    let places = { all.iter() }.filter(|item| item.title() == "Check for Updates…");
+    assert_eq!(places.count(), 2, "in the app's menu and under Help");
     let folder = tempfile::tempdir().expect("a folder");
     let mut runtime = kept_in(folder.path());
     released(&mut runtime.state, serve(&[("200 OK", "[]")]));

@@ -2,9 +2,9 @@
 //! was said of it, its picture, and folded away all of it that the agent gets.
 
 use rune::{Align, El, Pixels, ScrollSpec, Side, SurfaceFit, Tx, col, el, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::Value;
 use talia_native_client::browser_draw::card::{Card, card};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::diff_comments::PEEK;
@@ -46,14 +46,14 @@ pub fn parts(
     };
     let fold = fold.to_owned();
     let button = Button::new(name)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle(&fold);
             }
         })
-        .build(&look.kit)
         .key("annotation-fold")
         .label(name);
     let told = open.then(|| {

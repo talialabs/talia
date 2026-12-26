@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use talia_native_client::View;
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::offline::{countdown, headline};
 use talia_native_client::time::Millis;
 
@@ -25,6 +25,9 @@ pub struct State {
     since: Option<Millis>,
     /// When the next attempt comes.
     retry_at: Option<Millis>,
+    /// Not reached for more than a moment: a second attempt failed too, or none helps. Until it is
+    /// connected, as each look at the window begins the attempts anew.
+    lost: bool,
     /// Why the last attempt failed, for while the next one is under way.
     reason: Option<String>,
     /// The connection changed, and the next tick says when: to the next attempt from then.
@@ -47,6 +50,8 @@ pub struct Banner {
     pub blocked: bool,
     /// "Pair again" is a way out.
     pub pair: bool,
+    /// Signing in to Talia Connect is a way out.
+    pub sign_in: bool,
     /// Nothing has failed yet, so there is nothing to hurry.
     pub first: bool,
     pub trouble: Option<Trouble>,
@@ -60,6 +65,7 @@ impl App {
         if let Screen::Main(main) = &mut self.screen {
             mains.push(main);
         }
+        mains.iter_mut().for_each(|main| main.keep_page_heights());
         let written: Vec<_> = { mains.into_iter() }
             .filter_map(|main| match &mut main.server {
                 Server::Live(client) => Some(client.keep_now()),
@@ -101,10 +107,11 @@ impl Main {
     }
 
     /// The user has chosen a thread.
-    pub(super) fn chose_thread(&mut self) {
+    pub(super) fn chose_thread(&mut self, thread: &str) {
         self.offline.picked = None;
+        self.close_background_work();
         self.arrived();
-        self.linked_threads.chose_thread();
+        self.thread_chosen(thread);
     }
 
     /// Before another view is drawn.
@@ -121,10 +128,19 @@ impl Main {
                 offline.since = None;
                 offline.reason = None;
                 offline.changed = None;
+                offline.lost = false;
             }
-            Connection::Waiting { reason, .. } => offline.reason = Some(reason.clone()),
-            Connection::Connecting { .. } | Connection::Blocked { .. } => {}
+            Connection::Waiting { reason, failures } => {
+                offline.reason = Some(reason.clone());
+                offline.lost |= *failures > 1;
+            }
+            Connection::Connecting { .. } => {}
+            Connection::Blocked { .. } => offline.lost = true,
         }
+    }
+
+    pub(crate) fn is_lost(&self) -> bool {
+        self.offline.lost
     }
 
     /// The time, for the grace and the countdown.
@@ -163,14 +179,15 @@ impl Main {
         let offline = &self.offline;
         let quick = match offline.since {
             Some(since) => offline.now - since < GRACE,
-            None => offline.changed.is_some(),
+            // At the start nobody has said yet how it stands.
+            None => offline.changed.is_some() || offline.seen.is_none(),
         };
         let (blocked, pair, first) = match state {
             Connection::Connected { .. } => return None,
             Connection::Connecting { .. } | Connection::Waiting { .. } if quick => return None,
             Connection::Connecting { failures } => (false, false, *failures == 0),
-            Connection::Waiting { .. } => (false, true, false),
-            Connection::Blocked { pair_again, .. } => (true, *pair_again, false),
+            Connection::Waiting { .. } => (false, !self.over_connect(), false),
+            Connection::Blocked { way_out, .. } => (true, *way_out == WayOut::Pair, false),
         };
         let host = self.environment.as_str();
         let reason = match state {
@@ -190,6 +207,13 @@ impl Main {
             reason,
             blocked,
             pair,
+            sign_in: matches!(
+                state,
+                Connection::Blocked {
+                    way_out: WayOut::SignIn,
+                    ..
+                }
+            ),
             // There is something to do about a server that was given up.
             first: first && offline.trouble.is_none(),
             trouble: offline.trouble.clone(),

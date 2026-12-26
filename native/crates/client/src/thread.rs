@@ -39,9 +39,9 @@ use crate::turns::banners::{self, Interrupt, RunStop};
 use crate::turns::compact;
 use crate::turns::resume;
 use crate::wire::{
-    Attempt, ContextUsage, DeltaTarget, FileOperation, ForkSource, HistoryPage, ProviderThread,
-    ProviderTurn, Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem,
-    VisibleItem,
+    Attempt, ContextUsage, DeltaTarget, FileOperation, ForkSource, HistoryPage, Node,
+    ProviderThread, ProviderTurn, Run, RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot,
+    TurnItem, VisibleItem,
 };
 use crate::workflows::tool::Workflow;
 use crate::{handoff_request, link_request};
@@ -63,6 +63,8 @@ pub struct ThreadView {
     pub behind: bool,
     /// Why there is nothing to show.
     pub problem: Option<String>,
+    /// The server has said that the thread was archived or deleted.
+    pub put_away: bool,
     /// Messages that wait for the running turn to end, the next first.
     pub queued: Arc<[Queued]>,
     /// How full the agent's context is, once it has said.
@@ -91,6 +93,8 @@ pub struct ThreadView {
     pub resume: resume::Facts,
     /// When each item was made and ended, for how long its turn took.
     pub stamps: Arc<crate::timeline::Stamps>,
+    /// Of a subagent that its provider's program runs, which has no turns: how it does.
+    pub alone: Option<agent::Alone>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -495,7 +499,12 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
     let streaming = item.streaming;
     let omitted = item.output_omitted == Some(true) || item.result_omitted == Some(true);
     let declined = item.tool_non_execution_kind.as_deref() == Some("declined");
-    let description = item.description.take().unwrap_or_default();
+    // A search is told by the words its provider gave it.
+    let words = match item.kind.as_str() {
+        "file_search" | "web_search" => item.title.take(),
+        _ => item.description.take(),
+    };
+    let description = words.unwrap_or_default();
     let description = description.trim().to_owned();
     let tool = |kind, title: &str, subject, output, lines, exit_code| {
         Some(Kind::Tool(Tool {
@@ -777,6 +786,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             prompt: text(&mut item.prompt),
             reason: text(&mut item.reason),
             app: text(&mut item.app_name),
+            still_asks: item.full_access_override.take(),
             options: item.options.take(),
             files: Vec::new(),
             waiting: Waiting::default(),
@@ -786,6 +796,7 @@ fn kind(item: &mut TurnItem, local: bool) -> Option<Kind> {
             Some(Kind::Question(Asked {
                 request: text(&mut item.request_id),
                 given: given(&questions, &item.question_answer),
+                files: crate::requests::files(&item.question_answer),
                 questions,
                 message: item.response_mode.as_deref() == Some("message"),
                 waiting: Waiting::default(),
@@ -894,7 +905,9 @@ struct Wire {
     /// Only the beginning of the text is here.
     text_omitted: bool,
     unresponsive: bool,
-    /// Of a `/compact` that was sent by itself.
+    /// The message is a `/compact` and nothing else.
+    compacts: bool,
+    /// Of one that was sent by itself.
     idle: Option<resume::Reason>,
     /// Of a compaction that finished.
     compacted: Option<resume::Compacted>,
@@ -966,6 +979,9 @@ impl Entry {
         let (native, files) = (Native::of(&item), files(&item));
         let preparation = Preparation::of(&item);
         let (idle, compacted) = (resume::reason(&item), compacted(&item));
+        let attached = item.attachments.as_ref().is_some_and(|all| !all.is_empty());
+        let text = item.text.as_deref().unwrap_or_default();
+        let compacts = item.kind == "user_message" && compact::is_command(text, attached);
         let piece = Piece::of(&item).map(Arc::new);
         let app = shown_app(&item);
         let stamp = (Arc::from(item.id.as_str()), Stamp::of(&item));
@@ -1004,6 +1020,7 @@ impl Entry {
             native,
             files,
             idle,
+            compacts,
             compacted,
         };
         let app = app.map(|app| {
@@ -1094,6 +1111,7 @@ pub struct ThreadFold {
     entries: Vec<Entry>,
     runs: Vec<Run>,
     attempts: Vec<Attempt>,
+    nodes: HashMap<String, Node>,
     agents: Vec<ProviderThread>,
     active_agent: Option<String>,
     sessions: Vec<forks::Session>,
@@ -1116,6 +1134,7 @@ pub struct ThreadFold {
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
+    put_away: bool,
     /// Asked for, and not yet heard to be complete.
     behind: bool,
 }
@@ -1132,6 +1151,7 @@ impl ThreadFold {
             said: HashMap::new(),
             tails: HashMap::new(),
             attempts: Vec::new(),
+            nodes: HashMap::new(),
             agents: Vec::new(),
             active_agent: None,
             sessions: Vec::new(),
@@ -1148,6 +1168,7 @@ impl ThreadFold {
             cursor: None,
             older: Older::None,
             problem: None,
+            put_away: false,
             behind: false,
         }
     }
@@ -1296,6 +1317,8 @@ impl ThreadFold {
             self.hear(message);
         }
         self.attempts = projection.attempts;
+        let nodes = projection.nodes.into_iter();
+        self.nodes = nodes.map(|node| (node.id.clone(), node)).collect();
         self.agents = projection.provider_threads;
         self.active_agent = projection.thread.active_provider_thread_id.clone();
         self.sessions = projection.provider_sessions;
@@ -1308,6 +1331,7 @@ impl ThreadFold {
         self.checkpoints = projection.checkpoints;
         self.plans = projection.plans;
         self.record = projection.thread;
+        self.put_away = self.record.archived_at.is_some() || self.record.deleted_at.is_some();
         self.scopes = projection.checkpoint_scopes;
         self.subagents.clear();
         let records = (projection.subagents.iter())
@@ -1526,6 +1550,13 @@ impl ThreadFold {
                 self.active_agent = self.record.active_provider_thread_id.clone();
                 Ok(true)
             }
+            "thread.deleted" | "thread.archived" | "thread.unarchived" => {
+                self.put_away = kind != "thread.unarchived";
+                if let Some(agent) = payload.get("activeProviderThreadId") {
+                    self.active_agent = agent.as_str().map(str::to_owned);
+                }
+                Ok(true)
+            }
             "checkpoint-scope.created" => {
                 let scope = read::<Scope>(payload)?;
                 match self.scopes.iter().position(|old| old.id == scope.id) {
@@ -1593,6 +1624,14 @@ impl ThreadFold {
                     None => self.attempts.push(attempt),
                 }
                 Ok(true)
+            }
+            "node.updated" => {
+                let node = read::<Node>(payload)?;
+                let known = self.nodes.get(&node.id) == Some(&node);
+                if !known {
+                    self.nodes.insert(node.id.clone(), node);
+                }
+                Ok(!known)
             }
             _ => {
                 // An event of the thread itself can move it to another agent.
@@ -1771,13 +1810,53 @@ impl ThreadFold {
         }
     }
 
-    fn lineage_sessions(&self) -> lineage::Sessions {
-        let at_work = self.runs.iter().rfind(|run| {
+    /// The run that is at work (`resolveActiveThreadRun`).
+    fn active_run(&self) -> Option<&Run> {
+        self.runs.iter().rfind(|run| {
             matches!(
                 run.status.as_str(),
                 "preparing" | "starting" | "running" | "waiting"
             )
-        });
+        })
+    }
+
+    /// Whether another program can go on with the conversation (`threadSupportsProviderHandoff`).
+    fn hands_over(&self) -> bool {
+        let active = self.active_run();
+        let agents = || self.agents.iter();
+        let current = self.record.active_provider_thread_id.as_ref();
+        let agent = active
+            .and_then(|run| run.provider_thread_id.as_ref())
+            .or(current);
+        let own = |agent: &&ProviderThread| agent.app_thread_id.as_ref() == Some(&self.id);
+        let agent = agent
+            .and_then(|id| agents().find(|agent| agent.id == *id))
+            .or_else(|| agents().find(|one| own(one) && one.provider_session_id.is_some()));
+        let mut sessions = self.sessions.iter();
+        let session = match agent.and_then(|agent| agent.provider_session_id.as_ref()) {
+            Some(id) => sessions.find(|session| session.id == *id),
+            None => {
+                sessions.rfind(|session| !matches!(session.status.as_str(), "stopped" | "error"))
+            }
+        };
+        if let Some(session) = session {
+            let able = session.capabilities.as_ref();
+            return able.is_some_and(|able| able.sessions.supports_provider_switching_via_handoff);
+        }
+        if active.is_some() {
+            return false;
+        }
+        // Without a session the server hands over what it has kept, of the agent it was with.
+        let instance = &self.record.model_selection.instance_id;
+        self.record.history_origin.as_deref() == Some("v1_import")
+            || self.runs.is_empty()
+            || agents().filter(own).any(|agent| {
+                Some(&agent.id) == current && agent.provider_instance_id.as_ref() == Some(instance)
+            })
+    }
+
+    fn lineage_sessions(&self) -> lineage::Sessions {
+        let at_work = self.active_run();
         lineage::Sessions {
             at_work: at_work.and_then(|run| run.provider_thread_id.clone()),
             agents: { self.agents.iter() }
@@ -1794,7 +1873,12 @@ impl ThreadFold {
 
     /// Of an answer whose session is not known, the server decides.
     fn origins(&self) -> forks::Origins {
+        let instance = &self.record.provider_instance_id;
+        let session = self.sessions.iter();
+        let session = { session }.rfind(|one| one.provider_instance_id == *instance);
         let mut origins = forks::Origins {
+            driver: session.map(|one| one.driver.clone()),
+            hands_over: self.hands_over(),
             transfers: self.transfers.clone(),
             merge_run: lineage::merge_run(&self.runs).map(str::to_owned),
             sessions: self.lineage_sessions(),
@@ -1855,12 +1939,12 @@ impl ThreadFold {
     #[must_use]
     pub fn view(&self) -> ThreadView {
         let starting = self.starting();
-        let idle = self.idle_runs();
+        let compactions = self.compaction_runs();
         let shown = |item: &Arc<Item>| {
             if let Kind::ContextHandoff(line) = &item.kind {
                 return Some(context_handoff::filled(item, line, &self.runs));
             }
-            match item.run.as_deref().and_then(|run| idle.get(run)) {
+            match item.run.as_deref().and_then(|run| compactions.get(run)) {
                 Some(of) => named(item, of),
                 None => Some(self.with_tail(item)),
             }
@@ -1903,6 +1987,7 @@ impl ThreadFold {
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             behind: self.behind,
             problem: self.problem.clone(),
+            put_away: self.put_away,
             context: self.context(),
             workflows: self.workflows.clone().into(),
             subagents: {
@@ -1920,20 +2005,22 @@ impl ThreadFold {
             task_line: self.task_line(),
             resume: self.resume(),
             stamps: Arc::new(self.stamps()),
+            alone: agent::Alone::of(self.nodes.values()),
         }
     }
 
-    /// The turns that are a compaction nobody typed.
-    fn idle_runs(&self) -> HashMap<&str, IdleRun> {
-        let mut idle: HashMap<&str, IdleRun> = { self.entries.iter() }
+    /// The turns that only compact the context: someone typed `/compact`, or the server asked.
+    fn compaction_runs(&self) -> HashMap<&str, CompactionRun> {
+        let mut found: HashMap<&str, CompactionRun> = { self.entries.iter() }
+            .filter(|entry| entry.wire.compacts)
             .filter_map(|entry| {
-                let reason = entry.wire.idle?;
+                let reason = entry.wire.idle;
                 let id = entry.wire.run.as_deref()?;
                 let run = self.runs.iter().rfind(|run| run.id == id);
                 let status = run.map_or(RunStatus::Completed, |run| run_times(run).status);
                 Some((
                     id,
-                    IdleRun {
+                    CompactionRun {
                         reason,
                         status,
                         said: false,
@@ -1941,16 +2028,16 @@ impl ThreadFold {
                 ))
             })
             .collect();
-        if !idle.is_empty() {
+        if !found.is_empty() {
             for entry in &self.entries {
                 let run = entry.wire.run.as_deref();
-                let run = run.and_then(|run| idle.get_mut(run));
+                let run = run.and_then(|run| found.get_mut(run));
                 if let Some(run) = run {
                     run.said |= entry.wire.kind == "compaction";
                 }
             }
         }
-        idle
+        found
     }
 
     fn resume(&self) -> resume::Facts {
@@ -2098,6 +2185,29 @@ impl ThreadFold {
         Arc::clone(item)
     }
 
+    /// The attempt an item was made in, as far as the nodes above it are known (`resolveAttempt`).
+    fn attempt_of<'a>(
+        &self,
+        wire: &Wire,
+        roots: &HashMap<&str, &'a Attempt>,
+    ) -> Option<&'a Attempt> {
+        let run = wire.run.as_deref()?;
+        let of = |node: &str| { roots.get(node).copied() }.filter(|attempt| attempt.run_id == run);
+        let mut node = wire.node.as_deref()?;
+        // A chain that leads back to itself ends too.
+        for _ in 0..=self.nodes.len() {
+            if let Some(attempt) = of(node) {
+                return Some(attempt);
+            }
+            let above = self.nodes.get(node)?;
+            if let Some(attempt) = of(&above.root_node_id) {
+                return Some(attempt);
+            }
+            node = above.parent_node_id.as_deref()?;
+        }
+        None
+    }
+
     /// Each item's times, and the superseded attempt it was made in: that of its node, or of the
     /// provider's turn it came in.
     fn stamps(&self) -> crate::timeline::Stamps {
@@ -2114,14 +2224,19 @@ impl ThreadFold {
                 (attempt, Arc::new(of))
             })
             .collect();
+        let roots: HashMap<_, _> = (self.attempts.iter())
+            .map(|attempt| (attempt.root_node_id.as_str(), attempt))
+            .collect();
         (self.entries.iter())
             .map(|entry| {
                 let (id, mut stamp) = entry.stamp.clone();
                 let wire = &entry.wire;
+                let made_in = self.attempt_of(wire, &roots);
+                stamp.made_in = made_in.map(|attempt| attempt.attempt_ordinal);
                 stamp.attempt = { superseded.iter() }
                     .find(|(attempt, _)| {
                         wire.run.as_ref() == Some(&attempt.run_id)
-                            && (wire.node.as_ref() == Some(&attempt.root_node_id)
+                            && (made_in.is_some_and(|made_in| made_in.id == attempt.id)
                                 || wire.turn.is_some() && wire.turn == attempt.provider_turn_id)
                     })
                     .map(|(_, of)| Arc::clone(of));
@@ -2212,8 +2327,9 @@ fn compacted(item: &TurnItem) -> Option<resume::Compacted> {
     })
 }
 
-struct IdleRun {
-    reason: resume::Reason,
+struct CompactionRun {
+    /// Of one that nobody typed.
+    reason: Option<resume::Reason>,
     status: RunStatus,
     /// The server has its own row for the compaction.
     said: bool,
@@ -2221,37 +2337,38 @@ struct IdleRun {
 
 /// A row of such a turn: the `/compact` itself is not shown, and the line of the compaction says
 /// why it was made (`deriveMessagesTimelineRows`).
-fn named(item: &Arc<Item>, run: &IdleRun) -> Option<Arc<Item>> {
+fn named(item: &Arc<Item>, run: &CompactionRun) -> Option<Arc<Item>> {
     let under_way = matches!(run.status, RunStatus::Running | RunStatus::Held);
-    let ahead = under_way && run.reason == resume::Reason::BeforeExpiry;
+    // Only one that holds back a message is said by the working line.
+    let ahead = under_way && run.reason != Some(resume::Reason::OnReturn);
+    let compacting = { run.reason }.map_or("Compacting context", resume::Reason::compacting);
     let kind = match &item.kind {
+        // One that somebody typed is a message still: only its row is another
+        // (`timeline::compaction_rows`).
+        Kind::User { .. } if run.reason.is_none() => return Some(Arc::clone(item)),
         Kind::User { .. } => {
             if run.said {
                 return None;
             }
-            let words = match run.status {
-                RunStatus::Running | RunStatus::Held => run.reason.compacting(),
-                RunStatus::Interrupted => "Context compaction stopped",
-                RunStatus::Failed => "Context compaction failed",
-                RunStatus::Completed | RunStatus::RolledBack => "Context compaction",
-            };
             Kind::Compaction {
-                words: words.to_owned(),
+                words: compact::asked_words(run.status, compacting).to_owned(),
                 failure: None,
                 running: under_way,
                 ahead,
             }
         }
+        // The line of the compaction says that it was stopped.
+        Kind::Stopped(_) if run.said => return None,
         Kind::Compaction {
             words,
             failure,
             running,
             ..
         } => Kind::Compaction {
-            words: match words.strip_prefix("Context compacted") {
-                Some(counts) => format!("{}{counts}", run.reason.title()),
-                None if *running && ahead => run.reason.compacting().to_owned(),
-                None => words.clone(),
+            words: match (words.strip_prefix("Context compacted"), run.reason) {
+                (Some(counts), Some(reason)) => format!("{}{counts}", reason.title()),
+                (None, _) if *running && ahead => compacting.to_owned(),
+                _ => words.clone(),
             },
             failure: failure.clone(),
             running: *running,
@@ -2261,12 +2378,7 @@ fn named(item: &Arc<Item>, run: &IdleRun) -> Option<Arc<Item>> {
     };
     let mut item = Item::clone(item);
     if matches!(item.kind, Kind::User { .. }) {
-        item.status = match run.status {
-            RunStatus::Running | RunStatus::Held => Status::Running,
-            RunStatus::Interrupted => Status::Cancelled,
-            RunStatus::Failed => Status::Failed,
-            RunStatus::Completed | RunStatus::RolledBack => Status::Done,
-        };
+        item.status = compact::asked_status(run.status);
     }
     item.kind = kind;
     Some(Arc::new(item))

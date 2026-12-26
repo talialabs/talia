@@ -1,5 +1,6 @@
-//! `talia_report`, which upstream does not have: nobody hears of it until a
-//! person switched it on, and what it keeps holds no name this server knows.
+//! `talia_report`, which upstream does not have: every agent of this machine
+//! has it until a person switches it off, and what it keeps holds no name this
+//! server knows.
 
 use serde_json::{Value, json};
 use talia_mcp::{DEFINITIONS, OWN};
@@ -57,36 +58,32 @@ fn it_is_beside_upstreams_tools_and_takes_what_the_folder_takes() {
 
 /// Off, the list is upstream's to the byte, as `listings` compares it.
 #[tokio::test]
-async fn nobody_hears_of_it_until_a_person_switches_it_on() {
+async fn agents_have_it_until_a_person_switches_it_off() {
     let stage = staged().await;
     let (session, _lease) = stage.world.sign_in("t-full").await;
     let agent = session.authorization.reveal();
     let link = "Bearer link-full-access";
-    let before = names(&stage, agent).await;
-    assert!(!before.iter().any(|name| name == TOOL));
+    let with_it = names(&stage, agent).await;
+    assert_eq!(with_it.last().map(String::as_str), Some(TOOL));
+    // Another machine's agents have a talia of their own.
+    assert!(!names(&stage, link).await.iter().any(|name| name == TOOL));
+
+    let folder = Folder::of(stage.state_dir());
+    folder.offer_to_agents(false).unwrap();
+    assert_eq!(names(&stage, agent).await, with_it[..with_it.len() - 1]);
     let refused = report(&stage, agent, draft("It was lost.")).await;
     assert_eq!(
         refused["error"]["message"],
         format!("Tool '{TOOL}' not found")
     );
-
-    let folder = Folder::of(stage.state_dir());
     folder.offer_to_agents(true).unwrap();
-    let mut with_it = before.clone();
-    with_it.push(TOOL.to_owned());
     assert_eq!(names(&stage, agent).await, with_it);
-    // Another machine's agents have a talia of their own.
-    assert!(!names(&stage, link).await.iter().any(|name| name == TOOL));
-
-    folder.offer_to_agents(false).unwrap();
-    assert_eq!(names(&stage, agent).await, before);
 }
 
 #[tokio::test]
 async fn a_report_is_kept_without_the_names_this_server_knows() {
     let stage = staged().await;
     let folder = Folder::of(stage.state_dir());
-    folder.offer_to_agents(true).unwrap();
     let (session, _lease) = stage.world.sign_in("t-full").await;
     let agent = session.authorization.reveal();
     let actual = "It answered project:two not found for /work/plans/engine.txt";
@@ -112,7 +109,6 @@ async fn a_report_is_kept_without_the_names_this_server_knows() {
 async fn an_agent_whose_turn_ended_and_work_from_a_link_file_none() {
     let stage = staged().await;
     let folder = Folder::of(stage.state_dir());
-    folder.offer_to_agents(true).unwrap();
     for thread in ["t-idle", "t-linked"] {
         let (session, _lease) = stage.world.sign_in(thread).await;
         let agent = session.authorization.reveal();
@@ -120,4 +116,24 @@ async fn an_agent_whose_turn_ended_and_work_from_a_link_file_none() {
         assert_eq!(answer["result"]["isError"], true, "{thread}: {answer}");
     }
     assert!(folder.list().unwrap().reports.is_empty());
+}
+
+/// It turns what a person sent into the draft of a public issue. The issue is
+/// filed by a person's press: no tool of its agent makes one, or anything else.
+#[tokio::test]
+async fn an_agent_that_writes_a_report_is_offered_nothing() {
+    let stage = staged().await;
+    let thread = format!("{}one", talia_reports::REPORT_THREAD);
+    let (session, _lease) = stage.world.sign_in(&thread).await;
+    let agent = session.authorization.reveal();
+    assert_eq!(names(&stage, agent).await, Vec::<String>::new());
+    for tool in [TOOL, "create_issue", "comment_on_issue", "tool_call"] {
+        let params = json!({ "name": tool, "arguments": {} });
+        let asked = stage.world.ask_as(agent, "tools/call", params);
+        let refused = stage.passing_time(asked).await;
+        assert_eq!(
+            refused["error"]["message"],
+            format!("Tool '{tool}' not found")
+        );
+    }
 }

@@ -227,6 +227,7 @@ fn an_approval_is_answered_in_its_pane() {
     for button in ["approve", "decline"] {
         let mut runtime = scene("beside-approval");
         let (_, right) = both(&runtime);
+        crate::stands(&mut runtime);
         press(&mut runtime, right, button);
         let answered = actions(&runtime).iter().rev();
         let said = answered.map(|action| format!("{action:?}"));
@@ -242,11 +243,13 @@ fn an_approval_is_answered_in_its_pane() {
 fn a_question_is_answered_in_its_pane() {
     let mut runtime = scene("beside-question");
     let (left, right) = both(&runtime);
+    crate::stands(&mut runtime);
     press(&mut runtime, right, "choice:1");
     // It goes on to the next question by itself, also while the keyboard is elsewhere.
     let main = main_mut(&mut runtime);
     assert!(main.in_pane(right, |main| main.advance()).is_some());
     settle(&mut runtime);
+    crate::stands(&mut runtime);
     press(&mut runtime, right, "choice:0");
     assert!(path_in(&runtime, left, "choice:0").is_none());
     press(&mut runtime, right, "answer");
@@ -386,7 +389,7 @@ fn both_threads_and_what_is_written_in_each_are_there_after_a_restart() {
         shows(runtime, "one") || shows(runtime, "two")
     });
     let main = main_mut(&mut runtime);
-    main.open_in_tab("one");
+    main.open_row("one");
     main.open_beside("two", Direction::Right);
     main.draft.insert("for the second");
     let left = main.pane_of("one").expect("a pane");
@@ -583,6 +586,8 @@ pub(crate) fn with_pages(runtime: &mut Runtime<App>) -> [(PaneId, u64); 2] {
             main.browser_area(area, 0);
             main.open_surface(Surface::Browser("tab-1".to_owned()));
         });
+        // The side panel is of one thread alone.
+        crate::beside::panel_to_tabs(main);
         settle(runtime);
         let watched = actions(runtime)
             .iter()

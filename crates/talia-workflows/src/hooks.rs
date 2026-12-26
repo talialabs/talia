@@ -18,7 +18,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
 use talia_app::{BodyDeadline, Want};
-use talia_kernel::{HookAnswer, HookRequest, TaskHooks};
+use talia_kernel::{HookAnswer, HookRequest, RelayHooks, RelayedDelivery, TaskHooks};
 use talia_prims::{Clock, meter};
 use talia_store::rusqlite::params;
 use talia_store::{FromRow, Query as _};
@@ -201,6 +201,7 @@ pub(crate) async fn deliver(
     hook_id: &str,
     token: &str,
     request: Value,
+    relayed: Option<RelayedDelivery>,
 ) -> Result<Option<String>, Refused> {
     let Some(hook) = opened(engine, hook_id, token).await? else {
         return Ok(None);
@@ -217,7 +218,7 @@ pub(crate) async fn deliver(
         return Err(Refused::Input(problem.to_owned()));
     }
     // A sender's own delivery id is kept on its retry, so the retry is the same
-    // run.
+    // run; so is the account service's for what it sends again.
     let sent = || {
         DELIVERY_HEADERS.iter().find_map(|name| {
             let value = request["headers"][*name].as_str()?;
@@ -228,6 +229,7 @@ pub(crate) async fn deliver(
         .as_str()
         .map(str::to_owned)
         .or_else(sent)
+        .or_else(|| relayed.map(|relayed| format!("relay:{}", relayed.id)))
         .unwrap_or_else(|| engine.env.uuids.v4());
     let key = format!("hook:{}:{key}", hook.id);
     let workflow = hook.definition.name.clone();
@@ -375,6 +377,7 @@ async fn refused(
 async fn received(
     service: Arc<Service>,
     tasks: Want<dyn TaskHooks>,
+    relay: Want<dyn RelayHooks>,
     hook_id: String,
     token: String,
     request: Request<Body>,
@@ -433,6 +436,11 @@ async fn received(
         meter::count(&meter::WEBHOOK_DELIVERIES, &labels);
         return error(too_large, "body_too_large_or_unreadable", "body_too_large");
     };
+    let headers = received_headers(&parts.headers);
+    let relayed = match relay.get() {
+        Some(relay) => relay.delivery(&hook_id, &headers).await,
+        None => None,
+    };
     if !hook_id.starts_with(PREFIX) {
         let Some(tasks) = tasks.get() else {
             return error(StatusCode::NOT_FOUND, "hook_not_found", "not_found");
@@ -442,8 +450,9 @@ async fn received(
             token,
             method: parts.method.to_string(),
             query: parts.uri.query().unwrap_or_default().to_owned(),
-            headers: received_headers(&parts.headers),
+            headers,
             body: whole,
+            relayed,
         };
         return told(&tasks.deliver(request).await);
     }
@@ -453,7 +462,7 @@ async fn received(
         "query": parts.uri.query().unwrap_or_default(),
         "body": String::from_utf8_lossy(&whole),
     });
-    match service.deliver(&hook_id, &token, request).await {
+    match service.deliver(&hook_id, &token, request, relayed).await {
         Ok(Some(run_id)) => answer(
             StatusCode::ACCEPTED,
             &json!({ "runId": run_id }),
@@ -493,10 +502,14 @@ async fn read_whole(body: &mut BodyDataStream) -> Option<Vec<u8>> {
 }
 
 /// Every hook of the server: a workflow's here, any other a scheduled task's.
-pub(crate) fn route(service: Arc<Service>, tasks: Want<dyn TaskHooks>) -> MethodRouter {
+pub(crate) fn route(
+    service: Arc<Service>,
+    tasks: Want<dyn TaskHooks>,
+    relay: Want<dyn RelayHooks>,
+) -> MethodRouter {
     any(
         move |Path((hook_id, token)): Path<(String, String)>, request: Request| {
-            received(service, tasks, hook_id, token, request)
+            received(service, tasks, relay, hook_id, token, request)
         },
     )
 }

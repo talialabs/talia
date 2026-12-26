@@ -10,7 +10,9 @@ use crate::app::linked::{Connect, Read};
 use crate::app::right::Surface;
 use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
+use crate::group_box::{self, Lines, Places};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::select_all::SelectAll as _;
 use crate::{icons, pane_view, thread};
 
 mod rows;
@@ -279,12 +281,58 @@ fn footer(look: &Look, read: &Read, via: &str, working: bool) -> El {
         .child(bar)
 }
 
+/// A row of the thread `at`, when it is scrolled to.
+fn row_at(
+    app: &App,
+    main: &Main,
+    pane: PaneId,
+    dark: bool,
+    at: &(String, String),
+    index: usize,
+) -> El {
+    let Some(read) = main.linked(&at.0, &at.1) else {
+        return el();
+    };
+    let lines = read.rows(pane);
+    let Some(line) = lines.get(index) else {
+        return el();
+    };
+    let tight = lines.get(index + 1).is_some_and(|next| match next {
+        Row::Item(item) => crate::rows::is_step(item),
+        Row::Group { .. } | Row::Live { .. } | Row::Thinking { .. } => true,
+        _ => false,
+    });
+    let aside = main.linked_aside(read, line);
+    let now = matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
+    let heads = crate::rows::heads(lines.iter().take(index + 1));
+    let deps = (
+        (main.linked_revision(), heads),
+        dark,
+        now,
+        main.code_blocks.version(),
+        main.pane(),
+        talia_native_client::time::hour12(),
+        broadcast_view::on(app),
+        app.look(dark).stamp,
+    );
+    // It is built when it is scrolled to, so the walk over the pane misses it.
+    memo(line.key(), deps, || {
+        let look = app.look(dark);
+        let open = main.open.contains(line.key());
+        let row = rows::view(app, main, look, dark, read, line, &aside, open, tight);
+        let row = broadcast_view::shown(app, pane_view::own(main.pane(), row));
+        if heads { row.no_scroll_anchor() } else { row }
+    })
+}
+
 fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
     let (machine, thread) = read.at();
     let at = (machine.to_owned(), thread.to_owned());
     let (of_key, of_row, of_height, of_older) = (at.clone(), at.clone(), at.clone(), at.clone());
     let older = read.view().map_or(Older::None, |view| view.older);
-    let count = read.rows(pane).len();
+    let places = Places::of(read.rows(pane).iter());
+    let (key_places, row_places) = (places.clone(), places.clone());
+    let count = places.count();
     let drawn = col()
         .key("rows")
         .role("log")
@@ -292,63 +340,71 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
         .w_full()
         .px(INSET)
         .pb(16.0)
-        .selection_group(true)
+        .one_selection("rows")
         .growth(GrowthSpec::default())
         .virtual_rows(
             count,
             80.0,
-            move |app: &App, index| {
+            move |app: &App, place| {
                 let read = app
                     .main_with(pane)
                     .and_then(|main| main.linked(&of_key.0, &of_key.1));
-                let row = read.and_then(|read| read.rows(pane).get(index));
-                row.map_or("", Row::key).into()
+                let at = key_places.rows(place).start;
+                let row = read.and_then(|read| read.rows(pane).get(at));
+                row.map_or("".into(), group_box::place_key)
             },
-            broadcast_view::rows(move |app: &App, index| {
+            broadcast_view::rows(move |app: &App, place| {
+                let rows = row_places.rows(place);
                 let row = |main: &Main| {
-                    let Some(read) = main.linked(&of_row.0, &of_row.1) else {
-                        return el();
+                    let steps = { main.linked(&of_row.0, &of_row.1) }
+                        .and_then(|read| {
+                            let lines = read.rows(pane);
+                            Some((lines, lines.get(rows.clone())?))
+                        })
+                        .filter(|(_, steps)| matches!(steps.first(), Some(Row::Member(_))));
+                    let Some((all, steps)) = steps else {
+                        return row_at(app, main, pane, dark, &of_row, rows.start);
                     };
-                    let lines = read.rows(pane);
-                    let Some(line) = lines.get(index) else {
-                        return el();
+                    let keys: Vec<&str> = steps.iter().map(Row::key).collect();
+                    let head = rows.start.checked_sub(1).and_then(|at| all.get(at));
+                    let live = matches!(head, Some(Row::Live { .. }));
+                    let (of_key, of_row) = (of_row.clone(), of_row.clone());
+                    let lines = Lines {
+                        key: move |app: &App, index| {
+                            let read = app
+                                .main_with(pane)
+                                .and_then(|main| main.linked(&of_key.0, &of_key.1));
+                            let row = read.and_then(|read| read.rows(pane).get(index));
+                            row.map_or_else(String::new, |row: &Row| row.key().to_owned())
+                        },
+                        draw: move |app: &App, index| {
+                            let row = |main: &Main| row_at(app, main, pane, dark, &of_row, index);
+                            app.drawn_pane(pane, row).unwrap_or_else(el)
+                        },
+                        version: revision,
                     };
-                    let tight = lines.get(index + 1).is_some_and(|next| match next {
-                        Row::Item(item) => crate::rows::is_step(item),
-                        Row::Group { .. } | Row::Live { .. } | Row::Thinking { .. } => true,
-                        _ => false,
-                    });
-                    let aside = main.linked_aside(read, line);
-                    let now = matches!(line, Row::Working { paused: None, .. })
-                        .then_some(app.now / 1_000);
-                    let heads = crate::rows::heads(lines.iter().take(index + 1));
-                    let deps = (
-                        (main.linked_revision(), heads),
-                        dark,
-                        now,
-                        main.code_blocks.version(),
-                        main.pane(),
-                        talia_native_client::time::hour12(),
-                        broadcast_view::on(app),
-                        app.look(dark).stamp,
+                    let room = group_box::view(
+                        app.look(dark),
+                        main,
+                        pane,
+                        rows.clone(),
+                        &keys,
+                        live,
+                        lines,
                     );
-                    // It is built when it is scrolled to, so the walk over the pane misses it.
-                    memo(line.key(), deps, || {
-                        let look = app.look(dark);
-                        let open = main.open.contains(line.key());
-                        let row =
-                            rows::view(app, main, look, dark, read, line, &aside, open, tight);
-                        let row = broadcast_view::shown(app, pane_view::own(main.pane(), row));
-                        if heads { row.no_scroll_anchor() } else { row }
-                    })
+                    pane_view::own(pane, room)
                 };
                 app.drawn_pane(pane, row).unwrap_or_else(el)
             }),
         )
         .virtual_rows_version(revision)
-        .virtual_row_estimates(move |app: &App, index| {
+        .virtual_row_estimates(move |app: &App, place| {
+            let rows = places.rows(place);
             let read = app.main_with(pane)?.linked(&of_height.0, &of_height.1)?;
-            Some(thread::estimate(read.rows(pane).get(index)?))
+            Some(match read.rows(pane).get(rows.start)? {
+                Row::Member(_) => group_box::estimate(rows.len()),
+                row => thread::estimate(row),
+            })
         })
         .on_visible_rows(move |app: &mut App, visible| {
             let asks = matches!(older, Older::More);

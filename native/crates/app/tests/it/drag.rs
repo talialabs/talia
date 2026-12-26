@@ -210,113 +210,108 @@ fn written(runtime: &Runtime<App>, thread: &str) -> String {
     pane.expect("a pane").draft.text.to_string()
 }
 
+/// The last tab of the scene "tabs".
+const LAMP: &str = "file:src/lamp.rs";
+
 #[test]
 fn a_tab_is_dragged_to_another_place_in_its_row() {
     let mut runtime = scene("tabs");
-    assert_eq!(order(&runtime), "t1* t4 t3!");
+    assert_eq!(order(&runtime), "t1* diff file:src/lamp.rs!");
     let from = on_tab(&runtime, "t1");
-    let to = within(tab(&runtime, "t3").2, 0.9, 0.5);
+    let to = within(tab(&runtime, LAMP).2, 0.9, 0.5);
     hold(&mut runtime, from, to);
     assert_eq!(pill(&runtime).as_deref(), Some("Move here"));
     let hangs = said(&runtime, "carried").expect("the tab at the pointer");
     assert_eq!(hangs, "Dragging Fog signal starts too late");
     // Nothing has happened yet.
-    assert_eq!(order(&runtime), "t1* t4 t3!");
+    assert_eq!(order(&runtime), "t1* diff file:src/lamp.rs!");
     runtime.pointer_up(to[0], to[1]);
     settle(&mut runtime);
-    assert_eq!(order(&runtime), "t4 t3 t1*!");
+    assert_eq!(order(&runtime), "diff file:src/lamp.rs t1*!");
     assert_eq!((pill(&runtime), said(&runtime, "carried")), (None, None));
     // Back between the two others.
     let (from, to) = (
         on_tab(&runtime, "t1"),
-        within(tab(&runtime, "t3").2, 0.2, 0.5),
+        within(tab(&runtime, LAMP).2, 0.2, 0.5),
     );
     drag(&mut runtime, from, to);
-    assert_eq!(order(&runtime), "t4 t1* t3!");
+    assert_eq!(order(&runtime), "diff t1* file:src/lamp.rs!");
 }
 
 #[test]
 fn a_press_that_hardly_moves_only_shows_the_tab() {
     let mut runtime = scene("tabs");
-    let [x, y] = on_tab(&runtime, "t4");
+    let [x, y] = on_tab(&runtime, "diff");
     drag(&mut runtime, [x, y], [x + 5.0, y + 3.0]);
-    assert_eq!(order(&runtime), "t1 t4* t3!");
+    assert_eq!(order(&runtime), "t1 diff* file:src/lamp.rs!");
     // And one that moves does not show it.
     let [x, y] = on_tab(&runtime, "t1");
     drag(&mut runtime, [x, y], [x + 9.0, y]);
-    assert_eq!(order(&runtime), "t1 t4* t3!");
+    assert_eq!(order(&runtime), "t1 diff* file:src/lamp.rs!");
 }
 
 #[test]
-fn a_tab_dropped_on_a_side_of_a_pane_splits_it() {
-    let mut runtime = scene("tabs");
+fn a_window_let_go_at_a_side_of_its_conversation_goes_to_the_panel_or_below() {
+    let runtime = scene("tabs");
     let body = frames(&runtime)[0].frame;
-    // Between the message field, which takes a thread itself, and the window's edge.
     let under = 1.0 - 14.0 / (body.bottom - body.top);
+    let edge = 1.0 - 4.0 / (body.right - body.left);
+    let before = "t1* diff file:src/lamp.rs!";
     for (to, says, there) in [
-        ([0.9, 0.5], "Side by side", "t1* t3 | t4*!"),
-        ([0.1, 0.5], "Side by side", "t4*! | t1* t3"),
-        ([0.5, under], "Below", "t1* t3 / t4*!"),
-        ([0.5, 0.15], "Above", "t4*! / t1* t3"),
+        (
+            [0.9, 0.5],
+            Some("Side panel"),
+            "t1* file:src/lamp.rs | diff*!",
+        ),
+        (
+            [edge, 0.5],
+            Some("Side panel"),
+            "t1* file:src/lamp.rs | diff*!",
+        ),
+        ([0.5, under], Some("Below"), "t1* file:src/lamp.rs / diff*!"),
+        // Only a thread has a side of its own.
+        ([0.1, 0.5], None, before),
+        ([0.5, 0.15], None, before),
     ] {
         let mut runtime = scene("tabs");
-        let from = on_tab(&runtime, "t4");
+        let from = on_tab(&runtime, "diff");
         let to = within(body, to[0], to[1]);
         hold(&mut runtime, from, to);
-        assert_eq!(pill(&runtime).as_deref(), Some(says), "{there}");
+        assert_eq!(pill(&runtime).as_deref(), says, "{there}");
         runtime.pointer_up(to[0], to[1]);
         settle(&mut runtime);
         assert_eq!(order(&runtime), there);
-        assert_eq!(main_of(&runtime).thread_id(), Some("t4"));
-        // The message field of the moved thread has the keyboard.
-        write(&mut runtime, "here");
-        assert_eq!(written(&runtime, "t4"), "here");
+        assert_eq!(main_of(&runtime).thread_id(), Some("t1"));
     }
-    // At the very edge it gets a column beside all others.
-    let from = on_tab(&runtime, "t4");
-    let to = [body.right as f32 - 4.0, 400.0];
-    hold(&mut runtime, from, to);
-    assert_eq!(pill(&runtime).as_deref(), Some("New column"));
-    runtime.pointer_up(to[0], to[1]);
-    settle(&mut runtime);
-    assert_eq!(order(&runtime), "t1* t3 | t4*!");
 }
 
 #[test]
-fn a_tab_goes_to_another_panes_row_with_what_was_written_in_it() {
+fn a_thread_goes_to_another_side_with_what_was_written_in_it() {
     let mut runtime = scene("beside-two");
-    let before = order(&runtime);
-    runtime.update(|app, _| app.main_mut().unwrap().open_in_tab("t5"));
+    assert_eq!(order(&runtime), "t1*! | t3* / t4*");
+    let at = on_tab(&runtime, "t4");
+    let pane = main_of(&runtime).pane_of("t4").expect("its pane");
+    let field = crate::split::inside(&runtime, pane, "message");
+    runtime.click(&field);
     settle(&mut runtime);
-    let place = format!("{}/", main_of(&runtime).keyboard_key());
-    let elements = runtime.elements();
-    let mut fields = elements.iter().filter(|one| one.path.ends_with("/message"));
-    let field = fields.find(|one| one.path.contains(&place));
-    let [x, y, w, h] = field.expect("the message field").rect;
-    click(&mut runtime, [x + w / 2.0, y + h / 2.0], Mods::default());
     write(&mut runtime, "half a word");
-    assert_eq!(written(&runtime, "t5"), "half a word");
-    let split = order(&runtime);
-    assert_ne!(split, before);
-    let from = on_tab(&runtime, "t5");
-    let to = within(tab(&runtime, "t3").2, 0.1, 0.5);
-    hold(&mut runtime, from, to);
-    assert_eq!(pill(&runtime).as_deref(), Some("Add as tab"));
+    assert_eq!(written(&runtime, "t4"), "half a word");
+    // Never among the tabs of another thread.
+    let to = within(tab(&runtime, "t1").2, 0.9, 0.5);
+    hold(&mut runtime, at, to);
+    assert_eq!(pill(&runtime), None);
     runtime.pointer_up(to[0], to[1]);
     settle(&mut runtime);
-    let after = order(&runtime);
-    assert!(after.contains("t5* t3!"), "{after}");
-    assert_eq!(written(&runtime, "t5"), "half a word");
-    // The only tab of a pane takes the pane along.
-    let from = on_tab(&runtime, "t4");
-    let to = within(tab(&runtime, "t1").2, 0.9, 0.5);
-    drag(&mut runtime, from, to);
-    let after = order(&runtime);
-    assert!(
-        after.ends_with("t5* t3") && after.contains("t4*!"),
-        "{after}"
-    );
-    assert_eq!(main_of(&runtime).panes().len(), 2);
+    assert_eq!(order(&runtime), "t1* | t3* / t4*!");
+    let to = within(tab(&runtime, "t1").0.frame, 0.1, 0.5);
+    hold(&mut runtime, at, to);
+    assert_eq!(pill(&runtime).as_deref(), Some("Side by side"));
+    runtime.pointer_up(to[0], to[1]);
+    settle(&mut runtime);
+    assert_eq!(order(&runtime), "t4*! | t1* | t3*");
+    assert_eq!(written(&runtime, "t4"), "half a word");
+    write(&mut runtime, "s");
+    assert_eq!(written(&runtime, "t4"), "half a words");
 }
 
 #[test]
@@ -385,41 +380,46 @@ fn a_thread_that_goes_away_while_its_tab_is_dragged_is_not_dropped() {
 #[test]
 fn several_tabs_are_chosen_moved_and_closed_together() {
     let mut runtime = scene("tabs");
-    let [one, four, three] = ["t1", "t4", "t3"].map(|thread| on_tab(&runtime, thread));
-    click(&mut runtime, three, command());
-    assert_eq!(picked(&runtime), ["t1", "t3"]);
-    assert_eq!(order(&runtime), "t1* t4 t3!");
-    click(&mut runtime, four, shift());
-    assert_eq!(picked(&runtime), ["t1", "t4", "t3"]);
-    click(&mut runtime, four, command());
-    assert_eq!(picked(&runtime), ["t1", "t3"]);
+    let [one, diff, lamp] = ["t1", "diff", LAMP].map(|id| on_tab(&runtime, id));
+    click(&mut runtime, lamp, command());
+    assert_eq!(picked(&runtime), ["t1", LAMP]);
+    assert_eq!(order(&runtime), "t1* diff file:src/lamp.rs!");
+    click(&mut runtime, diff, shift());
+    assert_eq!(picked(&runtime), ["t1", "diff", LAMP]);
+    click(&mut runtime, diff, command());
+    assert_eq!(picked(&runtime), ["t1", LAMP]);
     // A click lets them go, also one on the shown tab; and so does Escape.
     click(&mut runtime, one, Mods::default());
     assert_eq!(picked(&runtime), Vec::<String>::new());
-    click(&mut runtime, four, command());
+    click(&mut runtime, diff, command());
     key(&mut runtime, Key::Escape, Mods::default());
     assert_eq!(picked(&runtime), Vec::<String>::new());
 
-    // Two go to a pane of their own, in their order.
-    click(&mut runtime, three, command());
+    // Two go to the side panel, in their order.
+    click(&mut runtime, diff, Mods::default());
+    let lamp = on_tab(&runtime, LAMP);
+    click(&mut runtime, lamp, command());
     let to = within(frames(&runtime)[0].frame, 0.9, 0.5);
-    hold(&mut runtime, three, to);
-    assert_eq!(picked(&runtime), ["t1", "t3"]);
+    hold(&mut runtime, lamp, to);
+    assert_eq!(picked(&runtime), ["diff", LAMP]);
     runtime.pointer_up(to[0], to[1]);
     settle(&mut runtime);
-    let split = order(&runtime);
-    assert!(split.starts_with("t4* | t1"), "{split}");
-    assert_eq!(main_of(&runtime).panes().len(), 2);
+    let split = order(&runtime).replace('*', "");
+    assert_eq!(split, "t1 | diff file:src/lamp.rs!");
 
     // The menu of one of them closes all.
-    let other = if split.contains("t1*") { "t3" } else { "t1" };
+    let other = if order(&runtime).contains("diff*") {
+        LAMP
+    } else {
+        "diff"
+    };
     let at = on_tab(&runtime, other);
     click(&mut runtime, at, command());
     runtime.secondary_down(at[0], at[1]);
     runtime.secondary_up(at[0], at[1]);
     settle(&mut runtime);
     choose(&mut runtime, "Close selected tabs");
-    assert_eq!(order(&runtime), "t4*!");
+    assert_eq!(order(&runtime), "t1*!");
     // Each can be opened again.
     let again = Mods {
         shift: true,
@@ -427,21 +427,21 @@ fn several_tabs_are_chosen_moved_and_closed_together() {
     };
     key(&mut runtime, Key::Command('t'), again);
     key(&mut runtime, Key::Command('t'), again);
-    assert_eq!(order(&runtime).split(' ').count(), 3);
+    assert_eq!(order(&runtime).split(' ').count(), 4);
 }
 
 #[test]
 fn a_tab_that_is_not_chosen_is_dragged_alone() {
     let mut runtime = scene("tabs");
-    let [four, three] = ["t4", "t3"].map(|thread| on_tab(&runtime, thread));
-    click(&mut runtime, four, command());
-    assert_eq!(picked(&runtime), ["t1", "t4"]);
+    let [diff, lamp] = ["diff", LAMP].map(|id| on_tab(&runtime, id));
+    click(&mut runtime, diff, command());
+    assert_eq!(picked(&runtime), ["t1", "diff"]);
     let to = within(frames(&runtime)[0].frame, 0.9, 0.5);
-    hold(&mut runtime, three, to);
+    hold(&mut runtime, lamp, to);
     assert_eq!(picked(&runtime), Vec::<String>::new());
     runtime.pointer_up(to[0], to[1]);
     settle(&mut runtime);
-    assert_eq!(order(&runtime), "t1* t4 | t3*!");
+    assert_eq!(order(&runtime), "t1* diff | file:src/lamp.rs*!");
 }
 
 #[test]
@@ -466,10 +466,16 @@ fn a_thread_of_the_list_is_dragged_beside_the_open_one() {
     assert_eq!(order(&runtime), "t1*!");
     drag(&mut runtime, from, to);
     assert_eq!(order(&runtime), "t1* | t3*!");
-    // One that has a tab is moved, not opened twice.
+    // It is not opened twice, and one that is let go on the tabs takes the place of their thread.
     let to = within(tab(&runtime, "t1").2, 0.9, 0.5);
     drag(&mut runtime, from, to);
-    assert_eq!(order(&runtime), "t1 t3*!");
+    assert_eq!(order(&runtime), "t1* | t3*!");
+    let from = on(&runtime, "t4/card");
+    hold(&mut runtime, from, to);
+    assert_eq!(pill(&runtime).as_deref(), Some("Show here"));
+    runtime.pointer_up(to[0], to[1]);
+    settle(&mut runtime);
+    assert_eq!(order(&runtime), "t4*! | t3*");
 }
 
 #[test]
@@ -603,7 +609,7 @@ fn the_tab_of_a_file_goes_to_the_side_of_a_conversation_and_back() {
     let from = on_tab(&runtime, a);
     let to = within(tab(&runtime, b).2, 0.1, 0.5);
     hold(&mut runtime, from, to);
-    assert_eq!(pill(&runtime).as_deref(), Some("Add as tab"));
+    assert_eq!(pill(&runtime).as_deref(), Some("Side panel"));
     runtime.pointer_up(to[0], to[1]);
     settle(&mut runtime);
     assert!(shows(&runtime, "a.rs"));
@@ -699,7 +705,7 @@ fn without_the_working_section_what_runs_is_arranged_too() {
     let [x, y] = on(&runtime, &format!("{}/card", before[other]));
     let to = [x, if other > at { y + 30.0 } else { y - 30.0 }];
     hold(&mut runtime, from, to);
-    assert!(runtime.find("drop-line").is_some());
+    assert!(runtime.state.makes_room());
     assert_eq!(pill(&runtime), None);
     runtime.pointer_up(to[0], to[1]);
     settle(&mut runtime);
@@ -714,7 +720,7 @@ fn without_the_working_section_what_runs_is_arranged_too() {
     let to = within(frames(&runtime)[0].frame, 0.9, 0.5);
     hold(&mut runtime, from, to);
     assert!(pill(&runtime).is_some());
-    assert!(runtime.find("drop-line").is_none());
+    assert!(!runtime.state.makes_room());
     runtime.pointer_up(to[0], to[1]);
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).panes().len(), 2);
@@ -923,12 +929,11 @@ fn what_was_arranged_is_there_after_a_restart() {
     let mut runtime = start();
     runtime.update(|app, _| {
         let main = app.main_mut().unwrap();
-        main.open_in_tab("one");
-        main.open_in_tab("two");
+        main.open_row("two");
+        main.open_to_side("one");
     });
-    until(&mut runtime, "two tabs", |runtime| {
-        frames(runtime).iter().any(|pane| pane.tabs.len() == 2)
-    });
+    shown(&mut runtime, 2);
+    assert_eq!(order(&runtime), "two* | one*!");
     // Without waiting for rest: a live window always has something to do.
     let slowly = |runtime: &mut Runtime<App>, from: Point, to: Point| {
         runtime.pointer_move(from[0], from[1]);
@@ -1027,9 +1032,7 @@ fn chosen_tabs_with_a_shell_are_closed_only_after_one_question() {
             cross(&mut runtime);
         }
         // The thread and the file are closed, the shells wait for the answer.
-        let left = order(&runtime);
-        assert!(!left.contains("t1") && !left.contains("file:"), "{left}");
-        assert_eq!(left.matches("terminal:").count(), 2, "{left}");
+        assert_eq!(order(&runtime), "new*!");
         let asks = |runtime: &Runtime<App>| {
             let elements = runtime.elements();
             let mut names = elements
@@ -1042,7 +1045,10 @@ fn chosen_tabs_with_a_shell_are_closed_only_after_one_question() {
         assert!(main_of(&runtime).is_file_unsaved("t1", "notes.txt"));
         runtime.click("close-cancel");
         settle(&mut runtime);
-        assert_eq!(order(&runtime).matches("terminal:").count(), 2);
+        main(&mut runtime, &|main| main.open_row("t1"));
+        let back = order(&runtime);
+        assert_eq!(back.matches("terminal:").count(), 2, "{back}");
+        assert!(!back.contains("file:"), "{back}");
 
         let at = on_tab(&runtime, &others[1]);
         click(&mut runtime, at, Mods::default());

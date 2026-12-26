@@ -1,5 +1,6 @@
 //! `talia up` and `talia status`: whether other devices can reach this
-//! machine's talia. Upstream: `cli/up.ts`, without T3 Connect.
+//! machine's talia. Upstream: `cli/up.ts`. `up` does not link the machine:
+//! `talia connect` or an app does.
 //!
 //! The choice is `--lan` of the service. `up` changes nothing else that the
 //! service was installed with.
@@ -29,9 +30,19 @@ pub struct Up {
 #[serde(rename_all = "camelCase")]
 struct Setup {
     service: ServiceSetup,
-    /// T3 Connect, as a build of upstream without it says.
-    connect: Option<()>,
+    /// None in a talia without Talia Connect.
+    connect: Option<Connect>,
     lan: LanSetup,
+}
+
+/// Whether an account reaches this machine through Talia Connect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Connect {
+    /// It is linked, or is to be, and with a tunnel.
+    pub enabled: bool,
+    /// The machine was taken out of the account.
+    pub revoked: bool,
 }
 
 #[derive(Serialize)]
@@ -60,7 +71,7 @@ struct Found<'a> {
     running: Option<(server::Running, bool)>,
 }
 
-fn setup(found: &Found<'_>, base_dir: &Path) -> Setup {
+fn setup(found: &Found<'_>, base_dir: &Path, around: &Around) -> Setup {
     let installed = found.installed;
     let elsewhere = installed.filter(|installed| installed.base_dir != base_dir);
     let here = installed.filter(|_| elsewhere.is_none());
@@ -77,7 +88,7 @@ fn setup(found: &Found<'_>, base_dir: &Path) -> Setup {
             installed_version: found.version.clone().filter(|_| installed.is_some()),
             other_base_dir: elsewhere.map(|other| other.base_dir.display().to_string()),
         },
-        connect: None,
+        connect: (around.connect)(base_dir),
         lan: LanSetup {
             enabled: lan,
             inherited_default: false,
@@ -86,7 +97,7 @@ fn setup(found: &Found<'_>, base_dir: &Path) -> Setup {
     }
 }
 
-fn said(setup: &Setup, found: &Found<'_>, around: &Around) -> String {
+fn said(setup: &Setup, found: &Found<'_>, base_dir: &Path, around: &Around) -> String {
     let service = &setup.service;
     if let Some(other) = found.installed.filter(|_| service.other_base_dir.is_some()) {
         let mut said = format!(
@@ -111,7 +122,20 @@ fn said(setup: &Setup, found: &Found<'_>, around: &Around) -> String {
         None if setup.lan.enabled => "on · pairing code only".to_owned(),
         None => "off".to_owned(),
     };
-    let mut said = format!("This machine\n  Service        {is}\n  Local network  {lan}\n");
+    let connect = setup.connect.map(|connect| {
+        if connect.enabled {
+            "on · your account".to_owned()
+        } else if connect.revoked {
+            let folder = crate::folder_option(&around.home, base_dir);
+            let command = format!("connect{folder}");
+            format!("off · link revoked. Run `{}`.", around.command(&command))
+        } else {
+            "off".to_owned()
+        }
+    });
+    let connect = connect.map_or_else(String::new, |is| format!("  Talia Connect  {is}\n"));
+    let mut said =
+        format!("This machine\n  Service        {is}\n{connect}  Local network  {lan}\n");
     if setup.lan.enabled {
         said.push_str(
             "\nAnyone on your LAN or tailnet can reach the port. A pairing code is the only lock.\n",
@@ -154,7 +178,7 @@ pub(crate) fn status_without(
         version: None,
         running: server::running(base_dir)?.map(|running| (running, false)),
     };
-    let setup = setup(&found, base_dir);
+    let setup = setup(&found, base_dir, around);
     if json {
         (around.progress)(&why.why.to_string());
         return Ok(written(&setup));
@@ -169,7 +193,7 @@ pub(crate) fn status_without(
     };
     Ok(format!(
         "{}{access}\n{}\n",
-        said(&setup, &found, around),
+        said(&setup, &found, base_dir, around),
         why.why
     ))
 }
@@ -237,20 +261,21 @@ impl Service<'_> {
             version: self.installed_version(),
             running,
         };
-        let setup = setup(&found, base_dir);
+        let setup = setup(&found, base_dir, self.around);
         if json {
             return Ok(written(&setup));
         }
-        let mut said = said(&setup, &found, self.around);
+        let mut said = said(&setup, &found, base_dir, self.around);
         if let Some(program) = self.of_another_home() {
             said.push_str(&format!(
                 "\nThe talia service of this user belongs to another home: it runs {}.\n",
                 program.display()
             ));
         } else if setup.service.other_base_dir.is_none() {
+            let folder = crate::folder_option(&self.around.home, base_dir);
             said.push_str(&format!(
                 "\nChange access: {}\nWhether it runs: {}\n",
-                self.command("up"),
+                self.command(&format!("up{folder}")),
                 self.command("service status")
             ));
         }
@@ -283,11 +308,11 @@ impl Service<'_> {
                 Answer::Said(lan) => Some(lan),
                 Answer::Left => return Ok(nothing()),
                 Answer::Nobody if before.is_none() && !up.yes => {
-                    return Err(Refused(
+                    return Err(Refused(format!(
                         "No terminal. Choose access with --lan or --no-lan, or use --yes for the \
-                         default. See `talia --help`."
-                            .to_owned(),
-                    ));
+                         default. See `{}`.",
+                        self.command("--help")
+                    )));
                 }
                 Answer::Nobody => None,
             };
@@ -301,7 +326,10 @@ impl Service<'_> {
                 return Ok(format!(
                     "Remote access is off. To run talia in the background on this machine only: \
                      `{}`.\n",
-                    self.command("service install")
+                    self.command(&format!(
+                        "service install{}",
+                        self.around.folder_words(&up.fresh)
+                    ))
                 ));
             }
             let options = Install {

@@ -10,9 +10,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use talia_native_page::{Engine, Fonts, Input, Look, Page, Painter, Scroller, Size};
+use talia_native_page::{Beside, Engine, Fonts, Input, Look, Page, Painter, Scroller, Size};
 
-use super::wire::{Ask, STRIP, Said};
+use super::wire::{Ask, LONGEST_WHY, STRIP, Said};
 use crate::pdf::worker::limit_memory;
 
 /// The most address space the worker may have. Its JavaScript engine sets aside more than it uses.
@@ -193,12 +193,17 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
                 html,
                 look,
                 size,
-            } => self.open(*page, html, look, *size),
+                beside,
+            } => self.open(*page, html, beside.clone(), look, *size),
             Ask::Close { page } => {
                 self.pages.remove(page);
                 Ok(())
             }
-            Ask::Resize { page, size } => self.with(*page, |shown| shown.page.resize(*size, now)),
+            Ask::Resize { page, size } => self.with(*page, |shown| {
+                shown.page.resize(*size, now);
+                // The app waits for an answer, also when it is the same.
+                shown.laid = None;
+            }),
             Ask::Hold { page, strips } => {
                 if let Some(shown) = self.pages.get_mut(page) {
                     shown.held = strips.clone();
@@ -213,13 +218,33 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
         }
     }
 
-    fn open(&mut self, page: u64, html: &str, look: &Look, size: Size) -> io::Result<()> {
+    fn open(
+        &mut self,
+        page: u64,
+        html: &str,
+        beside: Option<Beside>,
+        look: &Look,
+        size: Size,
+    ) -> io::Result<()> {
         let now = (self.now)();
         let opened = catch_unwind(AssertUnwindSafe(|| {
-            Page::open(html, look, &self.fonts, &mut self.engine, size, now)
+            let (fonts, engine) = (&self.fonts, &mut self.engine);
+            Page::open_file(html, beside, look, fonts, engine, size, now)
         }));
         let why = match opened {
+            // It is opened anew once they are here: its scripts and styles run in their order.
+            Ok(Ok(opened)) if !opened.wants().is_empty() => {
+                self.pages.remove(&page);
+                let files = opened.wants();
+                return Said::Wants { page, files }.send(self.to);
+            }
             Ok(Ok(opened)) => {
+                // A script says what failed, and may say much.
+                let lacks = opened.lacks().map(ToString::to_string);
+                let lacks = lacks.map(|why| {
+                    let line = why.lines().next().unwrap_or_default();
+                    line.chars().take(LONGEST_WHY).collect::<String>()
+                });
                 let shown = Shown {
                     page: opened,
                     held: 0..0,
@@ -228,7 +253,10 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
                     is_touched: true,
                 };
                 self.pages.insert(page, shown);
-                return Ok(());
+                return match lacks {
+                    Some(why) => Said::Lacks { page, why }.send(self.to),
+                    None => Ok(()),
+                };
             }
             Ok(Err(why)) => why.to_string(),
             Err(_) => "it could not be read".to_owned(),

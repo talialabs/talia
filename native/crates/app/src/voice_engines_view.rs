@@ -3,8 +3,9 @@
 //! (`TranscriptionTest`).
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::dictation::{EngineStatus, Model, ModelChange};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::dictation::{Pick, TryPhase};
 use crate::app::{App, Main};
@@ -27,9 +28,10 @@ const UNLOAD: [(&str, &str); 7] = [
 
 fn button(look: &Look, key: &str, words: &str, off: bool, press: fn(&mut Main)) -> El {
     Button::new(words.to_owned())
-        .variant(ButtonVariant::Outline)
+        .variant(Variant::Outline)
+        .size(Size::Xs)
         .disabled(off)
-        .build(&look.kit)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
@@ -246,9 +248,10 @@ pub fn test_button(look: &Look, main: &Main, model: &Model) -> Option<El> {
     let id = model.id.clone();
     Some(
         Button::new("Test model".to_owned())
-            .variant(ButtonVariant::Outline)
+            .variant(Variant::Outline)
+            .size(Size::Xs)
             .disabled(running)
-            .build(&look.kit)
+            .build(look.paint())
             .on_press(move |app: &mut App| {
                 app.only_this_records();
                 if let Some(main) = app.main_mut() {

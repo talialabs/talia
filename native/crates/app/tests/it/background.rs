@@ -1,6 +1,8 @@
 //! Background tasks and monitors: seeing and stopping them.
 
-use rune::{Env, Runtime};
+use std::sync::Arc;
+
+use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::json;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
@@ -50,11 +52,15 @@ fn followed(runtime: &rune::Runtime<talia_native::app::App>) -> Vec<(String, boo
 
 #[test]
 fn a_command_that_still_runs_is_named_with_its_time() {
-    let runtime = scene("background");
+    let mut runtime = scene("background");
     let (user, own) = main_of(&runtime).background_lines();
     assert!(user.is_none());
     let own = own.expect("a line");
     assert_eq!(own.title, "Running pnpm dev --port 4000");
+    let closed = "Running pnpm dev --port 4000 1m 23s";
+    assert!(names(&runtime).iter().any(|name| name == closed));
+    runtime.click("pill-line");
+    settle(&mut runtime);
     assert!(runtime.find("background-line").is_some());
     assert!(runtime.find("background-line-stop").is_some());
 }
@@ -68,10 +74,65 @@ fn details_show_each_one_and_follow_what_it_prints() {
     settle(&mut runtime);
     assert!(runtime.find("background-work").is_some());
     assert_eq!(followed(&runtime), [("item-serve".to_owned(), true)]);
-    runtime.click("background-line-details");
+    let shown = runtime.elements();
+    let window = { shown.iter() }.find(|one| one.role == "dialog");
+    let name = window.and_then(|window| window.accessible_name.clone());
+    assert_eq!(name.as_deref(), Some("Background work"));
+    runtime.click("background-work-close");
     settle(&mut runtime);
     assert!(runtime.find("background-work").is_none());
     assert_eq!(followed(&runtime)[1], ("item-serve".to_owned(), false));
+
+    // Escape closes it as well, and leaves the pill as it was.
+    runtime.click("background-line-details");
+    settle(&mut runtime);
+    assert!(runtime.find("background-work").is_some());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("background-work").is_none());
+    assert!(runtime.find("background-line-details").is_some());
+}
+
+/// Its thread is left and gone back to: the window was closed with it.
+#[test]
+fn the_window_does_not_come_back_with_its_thread() {
+    let mut runtime = scene("background-open");
+    assert!(runtime.find("background-work").is_some());
+    let others = main_of(&runtime).view.shell.threads.clone();
+    let other = { others.iter() }.find(|row| row.id != "t1" && row.runs_under.is_none());
+    let other = other.expect("another thread").id.clone();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_thread(&other);
+    main.open_thread("t1");
+    main.open_background_work(false);
+    assert!(main.background_open(false));
+    for thread in [other.as_str(), "t1"] {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.open_thread(thread);
+        assert_eq!(main.thread_id(), Some(thread));
+        assert!(!main.background_open(false));
+        settle(&mut runtime);
+        assert!(runtime.find("background-work").is_none());
+    }
+}
+
+/// What runs next is not what the window was opened for.
+#[test]
+fn the_window_of_what_has_ended_does_not_come_back() {
+    let mut runtime = scene("background-open");
+    assert!(runtime.find("background-work").is_some());
+    let was = main_of(&runtime).view.clone();
+    let mut over = was.clone();
+    let thread = Arc::make_mut(over.thread.as_mut().expect("a thread"));
+    thread.work = Arc::default();
+    for view in [over, was] {
+        runtime.update(move |app, _| {
+            app.main_mut().expect("the main screen").show_at_once(view);
+        });
+        settle(&mut runtime);
+        assert!(runtime.find("background-work").is_none());
+    }
+    assert!(title(&runtime).is_some());
 }
 
 #[test]
@@ -151,6 +212,8 @@ fn what_an_agent_leaves_running_is_seen_and_stopped() {
             ended && title(runtime).as_deref() == Some("Waiting on 1 command and 1 monitor")
         },
     );
+    runtime.click("pill-line");
+    runtime.frame(FRAME);
     runtime.click("background-line-details");
     until(&mut runtime, "the two in the details", |runtime| {
         let said = names(runtime);
@@ -159,9 +222,11 @@ fn what_an_agent_leaves_running_is_seen_and_stopped() {
             && reads(runtime, "pnpm dev --port 4000")
             && reads(runtime, "Watch the signal log")
     });
+    runtime.click("background-work-close");
+    runtime.frame(FRAME);
     runtime.click("background-line-stop");
     until(&mut runtime, "the work to be gone", |runtime| {
-        runtime.find("background-line").is_none()
+        title(runtime).is_none()
     });
     let main = runtime.state.main().expect("the main screen");
     assert_eq!(main.notice, None);

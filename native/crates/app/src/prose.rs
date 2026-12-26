@@ -6,13 +6,17 @@ use std::ops::Range;
 
 use rune::El;
 
+use crate::app::App;
+use crate::select_all;
+
 /// The longest text that is checked, in bytes. A Mac's checker is given the whole text at each key
 /// and takes longer than there is between two keys for more than this: the answers would pile up.
 const LONGEST: usize = 10_000;
 
 /// A field one writes prose in, put after its `build`.
 pub trait Prose {
-    /// The system's marks under misspelled words, but not in code and in paths.
+    /// The system's marks under misspelled words, but not in code and in paths, and "Select All" in
+    /// the menu of a right press.
     fn prose(self) -> Self;
 }
 
@@ -25,11 +29,15 @@ impl Prose for El {
             .and_then(|cold| cold.input.as_deref());
         if let Some(input) = input {
             let text = &input.edit.text;
-            if text.len() > LONGEST {
-                return self;
-            }
-            let apart = apart(text);
-            return self.spellcheck(true).spellcheck_skip(apart);
+            let apart = (text.len() <= LONGEST).then(|| apart(text));
+            let field = self.field_menu(
+                |_: &mut App, _, menu| select_all::in_field(menu),
+                |_: &mut App, _, _, _| {},
+            );
+            return match apart {
+                Some(apart) => field.spellcheck(true).spellcheck_skip(apart),
+                None => field,
+            };
         }
         let inner = std::mem::take(&mut self.children);
         self.children(inner.into_iter().map(Prose::prose))

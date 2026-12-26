@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use talia_native::app::shortcuts::{WAITS_FOR_LISTS, behind_a_dialog};
 use talia_native::app::{App, Main};
 use talia_native::front::Front;
-use talia_native::{SIZE, keys, menu, scenes};
+use talia_native::{keys, menu, scenes};
 use talia_native_client::shortcuts;
 
 use crate::escape::run_a_turn;
@@ -102,13 +102,19 @@ fn behind_a_dialog_no_key_stops_the_turn_settles_pins_or_leaves_the_thread() {
     }
 }
 
-/// Drawn as dialogs, but commands work in them: the palette, two pages, and the theme editor
+/// Drawn as dialogs, but commands work in them: the palette, and the theme editor
 /// beside the thread.
-const NOT_IN_THE_WAY: [&str; 4] = ["palette", "settings", "usage", "theme-editor"];
+const NOT_IN_THE_WAY: [&str; 2] = ["palette", "theme-editor"];
 
 /// Dialogs by their role that are popovers and menus in the web app: they hold back only what waits
 /// for a list, [`WAITS_FOR_LISTS`].
-const LISTS: [&str; 3] = ["pressure-list", "pull-menu", "layout-menu-popover-content"];
+const LISTS: [&str; 4] = [
+    "pressure-list",
+    "pull-menu",
+    "layout-menu-popover-content",
+    // What is known of a part of a limit's bar (`SegmentPopover` in `UsageLimitsPooled.tsx`).
+    "usage-segment-content",
+];
 
 /// The list of recent threads takes every key itself while it is open. One without Ctrl means that
 /// Ctrl was let go, and takes the chosen thread (`switcherKeyEvent`).
@@ -143,8 +149,9 @@ fn is_list(key: &str) -> bool {
 }
 
 /// The function keys that commands are bound to here. Not F6: it takes the keyboard to another
-/// part of the window by itself (Rune), also out of a question that stands in a list.
-const KEYS: [u8; 11] = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12];
+/// part of the window by itself (Rune), also out of a question that stands in a list. Nor F10: with
+/// Shift it opens the menu of what has the keyboard (Rune), as of an opened picture.
+const KEYS: [u8; 10] = [1, 2, 3, 4, 5, 7, 8, 9, 11, 12];
 
 /// So many commands can be bound at a time: these keys with every set of three modifiers.
 const AT_ONCE: usize = KEYS.len() * 8;
@@ -209,12 +216,46 @@ fn difference(before: &str, after: &str) -> String {
     }
 }
 
+/// What is shown once this changes nothing any more.
+fn unchanged_by(runtime: &mut Runtime<App>, step: impl Fn(&mut Runtime<App>)) -> String {
+    let mut before = shown(runtime);
+    for _ in 0..20 {
+        step(runtime);
+        let now = shown(runtime);
+        if std::mem::replace(&mut before, now) == before {
+            return before;
+        }
+    }
+    panic!("the screen changes each time, without a command");
+}
+
+/// What is shown before the first command. Rows above a scrolled conversation are built one drawing
+/// after they come near, and the first keys after a scene has come up can still take away a row that
+/// is out of sight: so a key that no command has is pressed, unless a list takes every key. Nothing
+/// but such rows may change with it.
+fn at_rest(runtime: &mut Runtime<App>, takes_all: bool) -> String {
+    let settled = unchanged_by(runtime, settle);
+    if takes_all {
+        return settled;
+    }
+    let still = unchanged_by(runtime, |runtime| {
+        press(runtime, with(Key::Function(20), false, false, true));
+    });
+    let kept = |shown: &str| {
+        let lines = shown.lines().filter(|one| !one.contains("/timeline/rows/"));
+        lines.collect::<Vec<_>>().join("\n")
+    };
+    let (before, after) = (kept(&settled), kept(&still));
+    assert!(before == after, "{}", difference(&before, &after));
+    still
+}
+
 fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -> Vec<String> {
     let open = dialogs(runtime);
     let only_lists = open.iter().all(|key| is_list(key));
     let own = open.contains("file-picker") || open.contains("content-search");
     let takes_all = open.contains(TAKES_ALL);
-    let mut before = shown(runtime);
+    let mut before = at_rest(runtime, takes_all);
     let mut wrong = Vec::new();
     for (command, event, _) in commands {
         if takes_all && (!event.mods.ctrl || command.starts_with("thread.recent.")) {
@@ -243,10 +284,29 @@ fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -
     wrong
 }
 
+/// Large enough for the whole conversation of a scene beside its panel. Where its first message is
+/// out of sight and a turn begins, Rune stops in a debug build at a quarter of a pixel
+/// (`SnapPhase spun`); it does so at smaller sizes for any conversation.
+pub(crate) const ROOMY: (f32, f32) = (1600.0, 1100.0);
+
 #[derive(Default)]
 struct Found {
     wrong: BTreeSet<String>,
     dialogs: BTreeSet<String>,
+    /// The screens without threads: nothing was tried on them.
+    passed_over: BTreeSet<String>,
+    /// The kinds of dialogs that are open in a scene from its start.
+    stood: BTreeSet<String>,
+    /// What this part has to press there.
+    presses: Option<Presses>,
+}
+
+/// Controls of a scene, each by its path and its name.
+struct Presses {
+    screen: &'static str,
+    controls: Vec<(String, String)>,
+    /// The dialogs that are open before a press.
+    stands: BTreeSet<String>,
 }
 
 /// Whether the app knows of a dialog wherever the screen has one, and of none where it has none.
@@ -265,112 +325,242 @@ fn agrees(runtime: &Runtime<App>, whence: &str, found: &mut Found) {
     }
 }
 
-/// Every dialog that the scene has open or that one of its controls opens.
-fn sweep(
-    screen: &str,
-    commands: &[(String, KeyEvent, Value)],
-    [pressed, tried]: [&Mutex<BTreeSet<String>>; 2],
-) -> Found {
-    let mut found = Found::default();
-    let settled = |runtime: &mut Runtime<App>| {
-        still::forget();
-        settle(runtime);
-        still::forget();
-    };
-    let open = || {
-        still::forget();
-        let mut runtime = scene_in(screen, SIZE, || scenes::NOW);
-        run_a_turn(&mut runtime);
-        still::forget();
-        runtime
-    };
-    let new = |set: &Mutex<BTreeSet<String>>, one: String| {
-        set.lock().expect("no sweep fails with it").insert(one)
-    };
-    let mut first = open();
-    if first.state.main().is_none_or(Main::welcome_shown) {
-        return found;
+/// What a control or some dialogs are, whatever numbers they have.
+fn kind(name: &str) -> String {
+    name.replace(|one: char| one.is_ascii_digit(), "")
+}
+
+fn kind_of(open: &BTreeSet<String>) -> String {
+    let all: Vec<String> = open.iter().cloned().collect();
+    kind(&all.join(" + "))
+}
+
+fn opened(screen: &str) -> Runtime<App> {
+    still::forget();
+    let mut runtime = scene_in(screen, ROOMY, || scenes::NOW);
+    run_a_turn(&mut runtime);
+    still::forget();
+    runtime
+}
+
+/// What one of the tests does. Each opens every scene, and so all of them know the same controls and
+/// the same dialogs that stand in a scene: each kind of those belongs to one test.
+struct Part<'a> {
+    part: usize,
+    commands: &'a [(String, KeyEvent, Value)],
+    pressed: Mutex<BTreeSet<String>>,
+    tried: Mutex<BTreeSet<String>>,
+}
+
+impl Part<'_> {
+    fn has(&self, kind: &str) -> bool {
+        kind.bytes().map(usize::from).sum::<usize>() % PARTS.len() == self.part
     }
-    agrees(&first, screen, &mut found);
-    let all = controls(&first);
-    let stands = dialogs(&first);
-    let mut look = |runtime: &mut Runtime<App>, whence: String| {
-        agrees(runtime, &whence, &mut found);
+
+    /// Tries every command behind the dialogs that are open, once for each kind of them.
+    fn tries(&self, runtime: &mut Runtime<App>, whence: &str, found: &mut Found) {
         let name = dialogs(runtime).into_iter().collect::<Vec<_>>().join(" + ");
-        let kind = name.replace(|one: char| one.is_ascii_digit(), "");
-        if name.is_empty() || !new(tried, kind.clone()) {
+        let kind = kind(&name);
+        let mut tried = self.tried.lock().expect("no sweep fails with it");
+        if name.is_empty() || !tried.insert(kind.clone()) {
             return;
         }
+        drop(tried);
         found.dialogs.insert(kind);
-        for command in done_behind(runtime, commands) {
+        for command in done_behind(runtime, self.commands) {
             found.wrong.insert(format!("{whence}: {name}: {command}"));
         }
         still::forget();
-    };
-    if !stands.is_empty() {
-        look(&mut first, screen.to_owned());
     }
-    for control in all.iter().filter(|one| !one.disabled) {
-        let kind = name(control).replace(|one: char| one.is_ascii_digit(), "");
-        if !new(pressed, kind) {
-            continue;
+
+    /// The dialogs that the scene has open, and the controls in it.
+    fn looks_at(&self, screen: &'static str) -> Found {
+        let mut found = Found::default();
+        let mut runtime = opened(screen);
+        if runtime.state.main().is_none_or(Main::welcome_shown) {
+            found.passed_over.insert(screen.to_owned());
+            return found;
         }
-        let mut runtime = open();
-        if runtime.try_click(&control.path).is_err() {
-            continue;
+        agrees(&runtime, screen, &mut found);
+        let stands = dialogs(&runtime);
+        let mut mine = controls(&runtime);
+        mine.retain(|one| {
+            let kind = kind(&name(one));
+            let mut pressed = self.pressed.lock().expect("no sweep fails with it");
+            !one.disabled && self.has(&kind) && pressed.insert(kind)
+        });
+        if !stands.is_empty() {
+            let all = kind_of(&stands);
+            if self.has(&all) {
+                self.tries(&mut runtime, screen, &mut found);
+            }
+            found.stood.insert(all);
         }
-        settled(&mut runtime);
-        if dialogs(&runtime) != stands && runtime.state.main().is_some() {
-            look(&mut runtime, format!("{screen}: {}", name(control)));
-        }
+        let controls = { mine.into_iter() }.map(|one| {
+            let name = name(&one);
+            (one.path, name)
+        });
+        found.presses = Some(Presses {
+            screen,
+            controls: controls.collect(),
+            stands,
+        });
+        found
     }
-    found
+
+    /// The dialogs that these controls open. One that stands in a scene is tried there.
+    fn presses(&self, presses: &Presses, stood: &BTreeSet<String>) -> Found {
+        let mut found = Found::default();
+        for (path, name) in &presses.controls {
+            let mut runtime = opened(presses.screen);
+            if runtime.try_click(path).is_err() {
+                continue;
+            }
+            still::forget();
+            settle(&mut runtime);
+            still::forget();
+            let open = dialogs(&runtime);
+            if open == presses.stands || runtime.state.main().is_none() {
+                continue;
+            }
+            let whence = format!("{}: {name}", presses.screen);
+            agrees(&runtime, &whence, &mut found);
+            if !stood.contains(&kind_of(&open)) {
+                self.tries(&mut runtime, &whence, &mut found);
+            }
+        }
+        found
+    }
 }
 
-/// Every scene and every control in it, so that a new dialog or a new command cannot be forgotten.
-#[test]
-fn whatever_dialog_is_open_no_command_acts_behind_it() {
-    let commands = &every_command();
-    let [pressed, tried] = &[(); 2].map(|()| Mutex::new(BTreeSet::new()));
+/// Runs this for each of them, on a few threads. The thread has the name of its screen, which a panic
+/// then says.
+fn on_threads<T: Sync>(
+    all: &[T],
+    screen: impl Fn(&T) -> &'static str + Sync,
+    run: impl Fn(&T) -> Found + Sync,
+) -> Vec<Found> {
     let next = &AtomicUsize::new(0);
-    let screens: Vec<_> = { scenes::ALL.iter() }
-        .map(|(screen, _)| *screen)
-        .filter(|screen| !screen.ends_with("dark") && *screen != "very-long")
-        .collect();
+    let (screen, run) = (&screen, &run);
     let workers = std::thread::available_parallelism().map_or(2, |all| all.get().min(4));
-    let found: Vec<Found> = std::thread::scope(|scope| {
-        let threads: Vec<_> = (0..workers)
-            .map(|_| {
-                let work = || {
-                    let mut all = Found::default();
-                    while let Some(screen) = screens.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        let one = sweep(screen, commands, [pressed, tried]);
-                        all.wrong.extend(one.wrong);
-                        all.dialogs.extend(one.dialogs);
-                    }
-                    all
-                };
-                let thread = std::thread::Builder::new().stack_size(STACK);
-                thread.spawn_scoped(scope, work).expect("a thread")
-            })
-            .collect();
+    std::thread::scope(|scope| {
+        let work = move || {
+            let mut found = Vec::new();
+            while let Some(one) = all.get(next.fetch_add(1, Ordering::Relaxed)) {
+                let thread = std::thread::Builder::new().name(screen(one).to_owned());
+                let thread = thread
+                    .stack_size(STACK)
+                    .spawn_scoped(scope, move || run(one));
+                found.push(thread.expect("a thread").join().expect("a sweep"));
+            }
+            found
+        };
+        let threads: Vec<_> = (0..workers).map(|_| scope.spawn(work)).collect();
         { threads.into_iter() }
-            .map(|thread| thread.join().expect("a sweep"))
+            .flat_map(|thread| thread.join().expect("a sweep"))
             .collect()
-    });
+    })
+}
+
+/// Every scene, so that a new one cannot be forgotten. A dark one has the dialogs of its light one,
+/// and the longest thread only takes long.
+fn screens() -> Vec<&'static str> {
+    let all: BTreeSet<_> = scenes::ALL.iter().map(|(screen, _)| *screen).collect();
+    let light = |screen: &str| match screen {
+        "dark" => all.contains("light"),
+        _ => { screen.strip_suffix("-dark") }.is_some_and(|light| all.contains(light)),
+    };
+    { scenes::ALL.iter() }
+        .map(|(screen, _)| *screen)
+        .filter(|screen| !light(screen) && *screen != "very-long")
+        .collect()
+}
+
+/// The screens without threads and their list: what connects, signs in or sets up the app.
+const NO_THREADS: &[&str] = &[
+    "connect-first",
+    "connect-route-add",
+    "connect-route-add-ssh",
+    "join-first",
+    "join-first-many",
+    "live",
+    "pairing",
+    "ssh-add",
+    "ssh-host-key-dark",
+    "ssh-password",
+    "welcome",
+    "welcome-projects",
+    "welcome-sign-in",
+];
+
+/// Each part tries at least so many dialogs. Fewer: the controls are no longer found or pressed.
+const DIALOGS: usize = 20;
+
+/// One test for each name. Together they press every control and try every dialog, whatever their
+/// number ([`Part::has`]).
+macro_rules! in_parts {
+    ($($name:ident)*) => {
+        const PARTS: &[&str] = &[$(stringify!($name)),*];
+        $(#[test]
+        fn $name() {
+            no_command_acts_behind_a_dialog_of(stringify!($name));
+        })*
+    };
+}
+
+// They run on different machines.
+in_parts! {
+    whatever_dialog_is_open_no_command_acts_behind_it_part_1
+    whatever_dialog_is_open_no_command_acts_behind_it_part_2
+    whatever_dialog_is_open_no_command_acts_behind_it_part_3
+    whatever_dialog_is_open_no_command_acts_behind_it_part_4
+}
+
+/// Every scene, this part's controls in it, and every command behind each dialog of this part.
+fn no_command_acts_behind_a_dialog_of(part: &str) {
+    let place = { PARTS.iter() }.position(|name| *name == part);
+    let part = Part {
+        part: place.expect("one of the parts"),
+        commands: &every_command(),
+        pressed: Mutex::default(),
+        tried: Mutex::default(),
+    };
+    let screens = screens();
+    let mut found = on_threads(&screens, |&screen| screen, |&screen| part.looks_at(screen));
+    // Each screen was looked at, or is known to have nothing to look at.
+    assert_eq!(found.len(), screens.len());
+    let stood: BTreeSet<_> = { found.iter() }
+        .flat_map(|one| one.stood.iter().cloned())
+        .collect();
+    let presses: Vec<_> = { found.iter_mut() }
+        .filter_map(|one| one.presses.take())
+        .collect();
+    let pressed: usize = presses.iter().map(|one| one.controls.len()).sum();
+    found.extend(on_threads(
+        &presses,
+        |one| one.screen,
+        |one| part.presses(one, &stood),
+    ));
     let mut all = Found::default();
     for one in found {
         all.wrong.extend(one.wrong);
         all.dialogs.extend(one.dialogs);
+        all.passed_over.extend(one.passed_over);
     }
     println!(
-        "{} commands, {} dialogs: {:#?}",
-        commands.len(),
+        "{} screens, {} commands, {pressed} controls, {} dialogs in the scenes, {} tried: {:#?}",
+        screens.len(),
+        part.commands.len(),
+        stood.len(),
         all.dialogs.len(),
         all.dialogs
     );
+    println!("passed over: {:?}", all.passed_over);
     assert!(all.wrong.is_empty(), "{:#?}", all.wrong);
-    assert!(all.dialogs.len() >= 30, "{}", all.dialogs.len());
+    assert!(all.dialogs.len() >= DIALOGS, "{}", all.dialogs.len());
+    let known = { screens.iter() }.filter(|screen| NO_THREADS.contains(screen));
+    let known: BTreeSet<_> = known.map(|screen| (*screen).to_owned()).collect();
+    assert_eq!(all.passed_over, known, "nothing was tried on these screens");
 }
 
 /// The web app keeps these keys from the thread while a list is open, and lets the waiting message
@@ -399,6 +589,46 @@ fn under_an_open_menu_the_thread_is_neither_settled_nor_pinned() {
     }
 }
 
+/// The list hangs in a row of the conversation, which is drawn later than the window around it.
+#[test]
+fn under_the_warnings_of_a_turn_the_thread_is_neither_settled_nor_pinned() {
+    for screen in ["events-running", "beside-warnings"] {
+        for key in ['s', 'p'] {
+            let mut runtime = scene(screen);
+            let chips = { runtime.elements().into_iter() }.filter(|one| one.role == "button");
+            let mut chips =
+                chips.filter(|one| one.key.as_deref().is_some_and(|key| key == "turn-warnings"));
+            let chip = chips.next().expect("a turn that warns");
+            runtime.try_click(&chip.path).expect("in reach");
+            settle(&mut runtime);
+            assert!(main_of(&runtime).is_listed_over(), "{screen}");
+            let before = actions(&runtime).len();
+            let event = with(Key::Command(key), true, false, true);
+            press(&mut runtime, event.clone());
+            assert_eq!(actions(&runtime).len(), before, "{screen}: {key}");
+            press(&mut runtime, KeyEvent::from(Key::Escape));
+            assert!(!main_of(&runtime).is_listed_over(), "{screen}");
+            press(&mut runtime, event);
+            assert!(actions(&runtime).len() > before, "{screen}: {key}, closed");
+        }
+    }
+}
+
+/// In a narrow window only the pane with the keyboard is drawn: what is open in the other one holds
+/// back no key.
+#[test]
+fn warnings_that_are_no_longer_on_the_screen_hold_back_no_key() {
+    let mut runtime = scene_in("events-running", (700.0, 800.0), || scenes::NOW);
+    runtime.click("turn-warnings");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).is_listed_over());
+    let rules = json!([rule("diff.toggle", "f8", false, false, false)]);
+    bound(&mut runtime, &rules);
+    press(&mut runtime, KeyEvent::from(Key::Function(8)));
+    assert!(runtime.find("turn-warnings-list").is_none());
+    assert!(!main_of(&runtime).is_listed_over());
+}
+
 /// Rune closes the window, and with it the app, for a ⌘W that nobody took.
 #[test]
 fn the_key_that_closes_a_tab_is_never_left_to_the_window() {
@@ -406,7 +636,8 @@ fn the_key_that_closes_a_tab_is_never_left_to_the_window() {
     press(&mut menu, with(Key::Command('m'), true, false, true));
     assert!(main_of(&menu).is_listed_over());
     let mut question = scene("environments");
-    question.click("remove-environment:laptop");
+    crate::machines::environments(&mut question);
+    question.click("machine-remove:laptop");
     settle(&mut question);
     assert_eq!(main_of(&question).in_front(), Front::Question);
     for mut runtime in [searching(), menu, question, scene("settings")] {

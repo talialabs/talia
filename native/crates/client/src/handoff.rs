@@ -2,7 +2,6 @@
 //! sent, and what the answers mean (`threadHandoff.*`, `peerLinks.list`; the web app's
 //! `state/peerLinks.ts`).
 
-use std::borrow::Cow;
 use std::time::Duration;
 
 use serde::{Deserialize, Deserializer};
@@ -108,34 +107,76 @@ pub struct Target {
 }
 
 impl Target {
-    /// It can be chosen.
+    /// It can be chosen, also where a project there has to be chosen next.
     #[must_use]
     pub fn open(&self) -> bool {
-        if self.project_selection_required {
-            return !self.choices().is_empty();
-        }
-        self.reason.is_none()
+        self.reason.is_none() || self.project_selection_required
     }
 
+    /// The projects there that the thread can go into (`useHandoffProject`, `candidates`): what
+    /// the server offers, then the others that this app knows of.
     #[must_use]
-    pub fn choices(&self) -> &[Project] {
-        self.project_choices.as_deref().unwrap_or_default()
+    pub fn projects<'a>(&'a self, known: &'a Known) -> Vec<&'a Project> {
+        let offered = self.project_choices.as_deref().unwrap_or_default();
+        let mut found: Vec<&Project> = offered.iter().collect();
+        for (one, _) in known.on(&self.environment_id).unwrap_or_default() {
+            if !found.iter().any(|other| other.id == one.id) {
+                found.push(one);
+            }
+        }
+        found
     }
 
-    /// What is said below its name.
+    /// The one it goes into (`useHandoffProject`, `project`): the picked one, else the only one
+    /// known there with the thread's repository, unless the server found several.
     #[must_use]
-    pub fn about(&self) -> Option<Cow<'_, str>> {
-        let reason = self.reason.as_deref();
-        if self.project_selection_required && self.choices().is_empty() {
-            let said = "No project there is offered for this thread. Add the repository as a \
-                        project there and try again, or move the thread in the web app.";
-            return Some(match reason {
-                Some(reason) => format!("{reason} {said}").into(),
-                None => said.into(),
-            });
-        }
-        reason.map(Cow::Borrowed)
+    pub fn project<'a>(&'a self, known: &'a Known, picked: Option<&str>) -> Option<&'a Project> {
+        let mut all = self.projects(known).into_iter();
+        all.find(|one| Some(one.id.as_str()) == picked)
+            .or_else(|| match self.project_choices {
+                Some(_) => None,
+                None => only_of(
+                    known.on(&self.environment_id).unwrap_or_default(),
+                    known.repository.as_deref(),
+                ),
+            })
     }
+}
+
+/// A project, with the key of its repository.
+pub type WithRepository = (Project, Option<String>);
+
+/// What this app itself knows of the machines a thread could go to.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Known {
+    /// The key of the repository the thread is in.
+    pub repository: Option<String>,
+    /// The projects of each machine this app is paired with.
+    pub machines: Vec<(String, Vec<WithRepository>)>,
+}
+
+impl Known {
+    /// The projects of a machine. None where this app is not paired with it.
+    #[must_use]
+    pub fn on(&self, environment: &str) -> Option<&[WithRepository]> {
+        let mut machines = self.machines.iter();
+        let found = machines.find(|(id, _)| id == environment);
+        found.map(|(_, projects)| projects.as_slice())
+    }
+}
+
+/// The only one of these projects that is of the repository.
+#[must_use]
+pub fn only_of<'a>(
+    projects: &'a [WithRepository],
+    repository: Option<&str>,
+) -> Option<&'a Project> {
+    let repository = repository?;
+    let mut same = projects
+        .iter()
+        .filter(|(_, one)| one.as_deref() == Some(repository));
+    let first = same.next().filter(|_| same.next().is_none());
+    first.map(|(project, _)| project)
 }
 
 /// The answer of [`options`].
@@ -381,16 +422,11 @@ mod tests {
     }
 
     #[test]
-    fn a_project_that_is_not_offered_closes_the_machine() {
+    fn a_machine_where_a_project_has_to_be_chosen_can_be_chosen() {
         let mut one = target("a", Some("Choose the destination project for this thread."));
-        one.project_selection_required = true;
         assert!(!one.open());
-        assert_eq!(chosen(std::slice::from_ref(&one), Some("a")), None);
-        assert!(one.about().is_some_and(|about| {
-            about.starts_with("Choose the destination") && about.contains("Add the repository")
-        }));
-        one.project_choices = Some(vec![Project::default()]);
-        assert!(one.open());
+        one.project_selection_required = true;
+        assert_eq!(chosen(std::slice::from_ref(&one), None), Some(&one));
     }
 
     #[test]

@@ -90,7 +90,7 @@ impl App {
         if self.main().is_none() {
             // The first screen has no draft to put it in; it says so.
             self.machines.said = Some("Connect to a server to take a snapshot.".to_owned());
-            rune_notify::bring_to_front();
+            self.raise();
             return;
         }
         let running = Arc::clone(&self.capturing);
@@ -100,6 +100,16 @@ impl App {
                 main.notify(Notice::warning("A snapshot is already being taken."));
             }
             return;
+        }
+        // Refused before the window is moved or a thread begun.
+        if !{ self.main_mut() }.is_some_and(|main| main.may_record(desktop.as_ref())) {
+            running.store(false, Ordering::Release);
+            return;
+        }
+        // With no thread in front and no project here to begin one in, it is begun where there is one.
+        let empty = self.main().filter(|main| main.thread_id().is_none());
+        if let Some((server, project)) = empty.and_then(|main| self.elsewhere(main)) {
+            self.go_there(&server, None, |main| main.new_thread_in(&project));
         }
         let asked = self.main_mut().is_some_and(|main| {
             let at = talia_native_client::usage::iso(captured_at);
@@ -114,6 +124,23 @@ impl App {
 }
 
 impl Main {
+    /// False, with the reason said, where the system has not let the screen be recorded.
+    fn may_record(&mut self, desktop: &dyn Desktop) -> bool {
+        if !desktop.needs_screen_recording()
+            || privacy::status(Permission::ScreenRecording).is_granted()
+        {
+            return true;
+        }
+        // The system asks once; after that only its settings change the answer.
+        privacy::request(Permission::ScreenRecording, |_| {});
+        let why = match privacy::open_privacy_settings(Permission::ScreenRecording) {
+            Ok(()) => "Allow Screen Recording in System Settings, then restart talia.",
+            Err(_) => "Allow talia to record the screen in System Settings, then restart it.",
+        };
+        self.notify(Notice::error(FAILED).text(why));
+        false
+    }
+
     /// False when nothing was asked for.
     fn take_snapshot(
         &mut self,
@@ -122,18 +149,6 @@ impl Main {
         running: Arc<AtomicBool>,
         choices: &Choices,
     ) -> bool {
-        if desktop.needs_screen_recording()
-            && !privacy::status(Permission::ScreenRecording).is_granted()
-        {
-            // The system asks once; after that only its settings change the answer.
-            privacy::request(Permission::ScreenRecording, |_| {});
-            let why = match privacy::open_privacy_settings(Permission::ScreenRecording) {
-                Ok(()) => "Allow Screen Recording in System Settings, then restart talia.",
-                Err(_) => "Allow talia to record the screen in System Settings, then restart it.",
-            };
-            self.notify(Notice::error(FAILED).text(why));
-            return false;
-        }
         // The thread that is in front now gets it, wherever the person is by then.
         if self.thread_id().is_none() {
             self.new_thread_here();
@@ -183,7 +198,7 @@ impl Main {
             Err(refusal) => Err(refusal.text),
         };
         // The person was at another app.
-        rune_notify::bring_to_front();
+        self.raise();
         match failed {
             Ok(shot) => {
                 // A message sent off before it came does not take it along unseen.
@@ -191,8 +206,8 @@ impl Main {
                 let taken = shot.source["capturedAt"].as_str().filter(|_| animate);
                 self.settings.arrives.taken = taken.map(str::to_owned);
                 let took = self.take_picture(thread, &shot.name, shot.png, Some(shot.source));
-                // The draft is behind Settings, where nothing of it shows.
-                if took && self.settings_page().is_some() {
+                // The draft is behind Settings or the usage, where nothing of it shows.
+                if took && self.panes_covered() {
                     let added = Notice::success("Snapshot added");
                     self.notify(added.text("It is in the draft of the thread you had open."));
                 }

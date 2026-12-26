@@ -1,0 +1,256 @@
+diff --git a/apps/web/src/cloud/connectCliAuth.test.ts b/apps/web/src/cloud/connectCliAuth.test.ts
+index 811011762e..c981414a2d 100644
+--- a/apps/web/src/cloud/connectCliAuth.test.ts
++++ b/apps/web/src/cloud/connectCliAuth.test.ts
+@@ -28,4 +28,27 @@ describe("connectCliAuth", () => {
+     expect(url.searchParams.get("code_challenge")).toBe("challenge-1");
+     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+   });
++
++  it("sends the app and the CLI on with the client id of each", () => {
++    vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", TEST_PUBLISHABLE_KEY);
++    vi.stubEnv("VITE_CLERK_CLI_OAUTH_CLIENT_ID", "oauthapp_123");
++    vi.stubEnv("VITE_CLERK_APP_OAUTH_CLIENT_ID", "oauthapp_456");
++    const request = { state: "state-1", challenge: "challenge-1", loopbackPort: 34339 };
++    const authorize = (client: { readonly client?: "app" }) =>
++      new URL(buildConnectCliClerkAuthorizeUrl({ ...request, ...client })!).searchParams;
++
++    expect(authorize({}).get("client_id")).toBe("oauthapp_123");
++    expect(authorize({ client: "app" }).get("client_id")).toBe("oauthapp_456");
++    expect(authorize({ client: "app" }).get("redirect_uri")).toBe(
++      "http://127.0.0.1:34339/callback",
++    );
++
++    // Clerk is told to ask the person, also after an earlier yes.
++    expect(authorize({ client: "app" }).get("prompt")).toBe("consent");
++    expect(authorize({}).has("prompt")).toBe(false);
++
++    // Never the other one instead of one that is missing.
++    vi.stubEnv("VITE_CLERK_APP_OAUTH_CLIENT_ID", "");
++    expect(buildConnectCliClerkAuthorizeUrl({ ...request, client: "app" })).toBeNull();
++  });
+ });
+diff --git a/apps/web/src/cloud/connectCliAuth.ts b/apps/web/src/cloud/connectCliAuth.ts
+index 33ca07de6d..5a4ac33fdd 100644
+--- a/apps/web/src/cloud/connectCliAuth.ts
++++ b/apps/web/src/cloud/connectCliAuth.ts
+@@ -13,6 +13,10 @@ function resolveConnectCliOAuthClientId(): string | null {
+   return trimNonEmpty(import.meta.env.VITE_CLERK_CLI_OAUTH_CLIENT_ID as string | undefined);
+ }
+ 
++function resolveConnectAppOAuthClientId(): string | null {
++  return trimNonEmpty(import.meta.env.VITE_CLERK_APP_OAUTH_CLIENT_ID as string | undefined);
++}
++
+ function hasConnectCliAuthConfig(): boolean {
+   return Boolean(
+     resolveCloudPublicConfig().clerkPublishableKey && resolveConnectCliOAuthClientId(),
+@@ -25,7 +29,8 @@ export function connectCliAuthRoutesEnabled(): boolean {
+ 
+ export function buildConnectCliClerkAuthorizeUrl(request: ConnectAuthorizeRequest): string | null {
+   const { clerkPublishableKey } = resolveCloudPublicConfig();
+-  const clientId = resolveConnectCliOAuthClientId();
++  const clientId =
++    request.client === "app" ? resolveConnectAppOAuthClientId() : resolveConnectCliOAuthClientId();
+   if (!clerkPublishableKey || !clientId) {
+     return null;
+   }
+@@ -36,6 +41,8 @@ export function buildConnectCliClerkAuthorizeUrl(request: ConnectAuthorizeReques
+     scopes: CONNECT_OAUTH_SCOPES,
+     state: request.state,
+     challenge: request.challenge,
++    // Any program on this computer can ask in the app's name. Clerk asks the person each time anyway.
++    prompt: request.client === "app" ? "consent" : undefined,
+   });
+ }
+ 
+diff --git a/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx b/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
+index b7aa28281f..49e7e9c74b 100644
+--- a/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
++++ b/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
+@@ -1,5 +1,5 @@
+ import { useAuth, useClerk } from "@clerk/react";
+-import { readConnectAuthorizeRequest } from "@t3tools/shared/connectAuth";
++import { isConnectAppAuthorizeUrl, readConnectAuthorizeRequest } from "@t3tools/shared/connectAuth";
+ import { msg, T, useGT, useMessages } from "gt-react";
+ import { useEffect, useEffectEvent, useRef, useState } from "react";
+ 
+@@ -70,7 +70,11 @@ export function ConnectCliAuthorizeSurface() {
+         <StandalonePageHeader
+           context={m(invalidLinkMessage.context)}
+           title={m(invalidLinkMessage.title)}
+-          description={m(invalidLinkMessage.description)}
++          description={
++            isConnectAppAuthorizeUrl(new URL(window.location.href))
++              ? gt`The link is missing its authorization request. Press “Sign in” in the T3 Code app again.`
++              : m(invalidLinkMessage.description)
++          }
+         />
+       </StandalonePage>
+     );
+@@ -80,11 +84,17 @@ export function ConnectCliAuthorizeSurface() {
+     <StandalonePage>
+       <StandalonePageHeader
+         context={gt`Browser authorization`}
+-        title={gt`Connecting your terminal`}
++        title={request.client ? gt`Signing in the desktop app` : gt`Connecting your terminal`}
+         description={
+-          isSignedIn
+-            ? gt`Redirecting to authorize T3 Connect for your CLI…`
+-            : gt`Sign in to continue authorizing T3 Connect for your CLI.`
++          request.client
++            ? `${
++                isSignedIn
++                  ? gt`Redirecting to authorize T3 Connect for the desktop app…`
++                  : gt`Sign in to continue authorizing T3 Connect for the desktop app.`
++              } ${gt`Only go on if you have just pressed “Sign in” in the T3 Code app.`}`
++            : isSignedIn
++              ? gt`Redirecting to authorize T3 Connect for your CLI…`
++              : gt`Sign in to continue authorizing T3 Connect for your CLI.`
+         }
+       />
+       {loadFailed ? (
+diff --git a/apps/web/src/vite-env.d.ts b/apps/web/src/vite-env.d.ts
+index 869702f2ea..dd9cd76097 100644
+--- a/apps/web/src/vite-env.d.ts
++++ b/apps/web/src/vite-env.d.ts
+@@ -11,6 +11,7 @@ interface ImportMetaEnv {
+   readonly VITE_CLERK_PUBLISHABLE_KEY: string;
+   readonly VITE_CLERK_JWT_TEMPLATE: string;
+   readonly VITE_CLERK_CLI_OAUTH_CLIENT_ID: string;
++  readonly VITE_CLERK_APP_OAUTH_CLIENT_ID: string;
+   readonly VITE_T3CODE_RELAY_URL: string;
+   readonly VITE_RELAY_OTLP_TRACES_URL: string;
+   readonly VITE_RELAY_OTLP_TRACES_DATASET: string;
+diff --git a/apps/web/vite.config.ts b/apps/web/vite.config.ts
+index 8078e53526..ebc2d8cae0 100644
+--- a/apps/web/vite.config.ts
++++ b/apps/web/vite.config.ts
+@@ -472,6 +472,9 @@ export default defineConfig(({ command, mode }) => {
+       "import.meta.env.VITE_CLERK_CLI_OAUTH_CLIENT_ID": JSON.stringify(
+         configuredClerkCliOAuthClientId,
+       ),
++      "import.meta.env.VITE_CLERK_APP_OAUTH_CLIENT_ID": JSON.stringify(
++        process.env.VITE_CLERK_APP_OAUTH_CLIENT_ID?.trim() || "",
++      ),
+       "import.meta.env.VITE_RELAY_OTLP_TRACES_URL": JSON.stringify(configuredRelayTracingUrl),
+       "import.meta.env.VITE_RELAY_OTLP_TRACES_DATASET": JSON.stringify(
+         configuredRelayTracingDataset,
+@@ -552,7 +555,8 @@ export default defineConfig(({ command, mode }) => {
+         input: ["index.html", "epub-preview.html"],
+         output: {
+           // Chunks are named after components; a person can see the names in the browser.
+-          chunkFileNames: (chunk) => `assets/${chunk.name.replace(/T3(?=[A-Z])/g, "Talia")}-[hash].js`,
++          chunkFileNames: (chunk) =>
++            `assets/${chunk.name.replace(/T3(?=[A-Z])/g, "Talia")}-[hash].js`,
+           // PDF.js resolves decoder modules and ICC data relative to wasmUrl.
+           assetFileNames: (asset) =>
+             asset.originalFileNames.some((path) => /[/\\]pdfjs-dist[/\\]wasm[/\\]/.test(path))
+diff --git a/packages/shared/src/connectAuth.test.ts b/packages/shared/src/connectAuth.test.ts
+index 7bbab61992..2cb89b0741 100644
+--- a/packages/shared/src/connectAuth.test.ts
++++ b/packages/shared/src/connectAuth.test.ts
+@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
+ import {
+   buildConnectAuthorizeRequestUrl,
+   connectLoopbackRedirectUri,
++  isConnectAppAuthorizeUrl,
+   readConnectAuthorizeRequest,
+ } from "./connectAuth.ts";
+ 
+@@ -40,6 +41,37 @@ describe("connectAuth", () => {
+     ).toBeNull();
+   });
+ 
++  it("takes the app's requests on its registered ports, and no other client", () => {
++    const read = (rest: string) =>
++      readConnectAuthorizeRequest(
++        new URL(`https://app.t3.codes/connect#state=state-1&challenge=challenge-1&${rest}`),
++      );
++    for (const loopbackPort of [34338, 34339, 34340]) {
++      expect(read(`port=${loopbackPort}&client=app`)).toEqual({
++        state: "state-1",
++        challenge: "challenge-1",
++        loopbackPort,
++        client: "app",
++      });
++    }
++    for (const port of ["34337", "34341", "80", ""]) {
++      expect(read(`port=${port}&client=app`), port).toBeNull();
++    }
++    for (const client of ["", "App", "app%20", "cli", "oauthapp_123"]) {
++      expect(read(`port=34338&client=${client}`), client).toBeNull();
++    }
++    expect(read("port=4000")).not.toHaveProperty("client");
++  });
++
++  it("tells a wrong link of the app from one of the command", () => {
++    const isApp = (hash: string) =>
++      isConnectAppAuthorizeUrl(new URL(`https://app.t3.codes/connect${hash}`));
++    expect(isApp("#client=app")).toBe(true);
++    expect(isApp("#state=state-1&challenge=challenge-1&port=80&client=app")).toBe(true);
++    expect(isApp("")).toBe(false);
++    expect(isApp("#state=state-1&port=4000")).toBe(false);
++  });
++
+   it("rejects authorize requests whose loopback port is corrupted", () => {
+     for (const port of ["", "abc", "-1", "0", "65536", "34338x", "34 38"]) {
+       const url = new URL(
+diff --git a/packages/shared/src/connectAuth.ts b/packages/shared/src/connectAuth.ts
+index 41a31a14b6..e04e32a363 100644
+--- a/packages/shared/src/connectAuth.ts
++++ b/packages/shared/src/connectAuth.ts
+@@ -3,6 +3,9 @@ import { readHashParams } from "./remote.ts";
+ const CONNECT_AUTH_STATE_PARAM = "state";
+ const CONNECT_AUTH_CHALLENGE_PARAM = "challenge";
+ const CONNECT_AUTH_PORT_PARAM = "port";
++const CONNECT_AUTH_CLIENT_PARAM = "client";
++/** The ports whose addresses are registered for the desktop app's OAuth application at Clerk. */
++const CONNECT_APP_LOOPBACK_PORTS: ReadonlyArray<number> = [34338, 34339, 34340];
+ const CONNECT_LOOPBACK_CALLBACK_PATH = "/callback";
+ 
+ const CONNECT_AUTHORIZE_PATH = "/connect";
+@@ -15,6 +18,8 @@ export interface ConnectAuthorizeRequest {
+   readonly state: string;
+   readonly challenge: string;
+   readonly loopbackPort: number;
++  /** The desktop app asks, not the command. It is a name, never a client id: a link must not choose one. */
++  readonly client?: "app";
+ }
+ 
+ /** Route through /connect because Clerk's signed-out redirect can lose OAuth query parameters. */
+@@ -41,7 +46,18 @@ export function readConnectAuthorizeRequest(url: URL): ConnectAuthorizeRequest |
+   if (!state || !challenge || loopbackPort === null) {
+     return null;
+   }
+-  return { state, challenge, loopbackPort };
++  const client = params.get(CONNECT_AUTH_CLIENT_PARAM);
++  if (client === null) {
++    return { state, challenge, loopbackPort };
++  }
++  return client === "app" && CONNECT_APP_LOOPBACK_PORTS.includes(loopbackPort)
++    ? { state, challenge, loopbackPort, client }
++    : null;
++}
++
++/** Not a request of the command, whatever else is wrong with it. */
++export function isConnectAppAuthorizeUrl(url: URL): boolean {
++  return readHashParams(url).has(CONNECT_AUTH_CLIENT_PARAM);
+ }
+ 
+ function parseLoopbackPort(value: string): number | null {
+@@ -64,6 +80,7 @@ export function buildConnectClerkAuthorizeUrl(input: {
+   readonly scopes: ReadonlyArray<string>;
+   readonly state: string;
+   readonly challenge: string;
++  readonly prompt?: "consent" | undefined;
+ }): string {
+   const url = new URL(input.authorizationEndpoint);
+   url.searchParams.set("client_id", input.clientId);
+@@ -73,5 +90,6 @@ export function buildConnectClerkAuthorizeUrl(input: {
+   url.searchParams.set("state", input.state);
+   url.searchParams.set("code_challenge", input.challenge);
+   url.searchParams.set("code_challenge_method", "S256");
++  if (input.prompt) url.searchParams.set("prompt", input.prompt);
+   return url.toString();
+ }

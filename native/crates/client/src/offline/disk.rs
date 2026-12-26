@@ -1,7 +1,8 @@
 //! The files of the copy, all that writes or removes one. Folders only their owner can look into,
 //! files only their owner can read, each written beside and renamed over the old one.
 //!
-//! `<the app's folder>/servers/<server>/copy-<sign-in>/list.json` and `…/threads/<thread>.json`.
+//! `<the app's folder>/servers/<server>/copy-<sign-in>/list.json`, `…/config.json`, `…/way.json` and
+//! `…/threads/<thread>.json`.
 //! Other parts of the app keep their own folders beside `copy-…`; only that is removed here, and
 //! the server's folder once nothing is left in it.
 
@@ -13,6 +14,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::value::RawValue;
+use serde_json::{Value, json};
 
 use crate::store::{Session, Store};
 
@@ -70,6 +72,12 @@ impl Place {
     pub(super) fn new(store: Store, session: &Session) -> Self {
         let server = servers(&store).join(server_name(&session.environment_id));
         let copy = server.join(format!("{COPY}{}", session.token.digest()));
+        // The Keychain did not give the token that names the copy: it is the one that is there.
+        let kept = session.token.is_empty().then(|| {
+            let copies = files(&server).filter(|folder| name(folder).starts_with(COPY));
+            copies.min_by_key(|folder| age(folder).unwrap_or(Duration::MAX))
+        });
+        let copy = kept.flatten().unwrap_or(copy);
         Self {
             server_id: session.environment_id.clone(),
             store,
@@ -78,8 +86,32 @@ impl Place {
         }
     }
 
+    /// Where the copy of the `old` sign-in is once the `new` one has its place. None when this is
+    /// not that copy.
+    pub(super) fn renamed(&self, old: &Session, new: &Session) -> Option<Self> {
+        let of = |session| Self::new(self.store.clone(), session);
+        (new.environment_id == self.server_id && of(old).copy == self.copy).then(|| of(new))
+    }
+
+    /// Takes the copy to its new place. One that is there already is of that sign-in, and stays.
+    fn move_to(&self, place: &Self) {
+        let _held = DISK.lock().unwrap_or_else(PoisonError::into_inner);
+        if !place.copy.exists() {
+            // Where there is none yet, nothing is moved.
+            let _ = std::fs::rename(&self.copy, &place.copy);
+        }
+    }
+
     pub(super) fn list(&self) -> PathBuf {
         self.copy.join("list.json")
+    }
+
+    pub(super) fn config(&self) -> PathBuf {
+        self.copy.join("config.json")
+    }
+
+    pub(super) fn way(&self) -> PathBuf {
+        self.copy.join("way.json")
     }
 
     fn threads(&self) -> PathBuf {
@@ -252,6 +284,10 @@ pub(super) enum Job {
         projects: Vec<Arc<RawValue>>,
         threads: Vec<Arc<RawValue>>,
     },
+    /// What is kept of the server's configuration.
+    Config(Value),
+    /// The address of the way that worked last. None: it is forgotten.
+    Way(Option<String>),
     Thread {
         id: String,
         /// The listed threads that it belongs to, when it is not listed itself.
@@ -263,6 +299,8 @@ pub(super) enum Job {
     Remove { id: String },
     /// A whole list arrived: only these threads are still there.
     Prune { keep: HashSet<String> },
+    /// The copy is here from now on.
+    GoesBy(Place),
     /// Told once every job before this one is done.
     Written(mpsc::Sender<()>),
 }
@@ -315,6 +353,18 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
             };
             replace(&place.list(), &serde_json::to_vec(&file)?)
         }
+        Job::Config(config) => {
+            let file = json!({"version": VERSION, "config": config});
+            replace(&place.config(), &serde_json::to_vec(&file)?)
+        }
+        Job::Way(Some(way)) => {
+            let file = json!({"version": VERSION, "way": way});
+            replace(&place.way(), &serde_json::to_vec(&file)?)
+        }
+        Job::Way(None) => match std::fs::remove_file(place.way()) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        },
         Job::Thread { id, of, items } => {
             let file = place.new_thread(&id, &of);
             // Under its other name, if the thread had one.
@@ -347,9 +397,17 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
             }
             Ok(())
         }
-        // Answered above.
-        Job::Written(_) => Ok(()),
+        // Answered above, and by the thread.
+        Job::Written(_) | Job::GoesBy(_) => Ok(()),
     }
+}
+
+/// The address of the way that worked last, as it was kept.
+pub(super) fn read_way(place: &Place) -> Option<String> {
+    let text = std::fs::read(place.way()).ok()?;
+    let file: Value = serde_json::from_slice(&text).ok()?;
+    let way = file["way"].as_str().map(str::to_owned);
+    way.filter(|_| file["version"] == VERSION)
 }
 
 /// Removes the longest unwritten threads beyond [`THREADS`].
@@ -373,15 +431,31 @@ pub(super) struct Writer {
 }
 
 impl Writer {
-    pub(super) fn start(place: Place) -> Self {
+    pub(super) fn start(mut place: Place) -> Self {
         let (jobs, inbox) = mpsc::channel();
         // Without the thread nothing is kept, which is all there is to lose.
         let _ = std::thread::Builder::new()
             .name("talia-offline".to_owned())
             .spawn(move || {
                 let mut made = place.prepare();
+                // The configuration is said once, and may come before the session is saved, for
+                // which the system may ask first. The list is written again by itself.
+                let mut waits = None;
                 for job in inbox {
+                    if let Job::GoesBy(to) = job {
+                        place.move_to(&to);
+                        place = to;
+                        made = place.prepare();
+                        continue;
+                    }
                     made = made || place.prepare_late();
+                    if !made && matches!(job, Job::Config(_)) {
+                        waits = Some(job);
+                        continue;
+                    }
+                    if made && let Some(config) = waits.take() {
+                        let _ = perform(&place, config);
+                    }
                     // A copy that cannot be written is one start older.
                     let _ = perform(&place, job);
                 }

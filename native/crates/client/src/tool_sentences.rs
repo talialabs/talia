@@ -360,6 +360,37 @@ impl Call {
         self.tool.row.get(state.key()).cloned().unwrap_or_default()
     }
 
+    /// The thread it reads, and its title where the answer has that (`threadReadTarget`).
+    #[must_use]
+    pub fn thread_read(&self) -> Option<(String, Option<&str>)> {
+        if self.tool.action != "thread-read" {
+            return None;
+        }
+        let output = self.output.as_ref().filter(|_| !self.refused);
+        let thread = output.and_then(|output| output.get("thread")?.as_object());
+        let answered = thread.and_then(|thread| id(thread.get("threadId")));
+        let given = given(&self.input);
+        let meant = given.as_ref().and_then(|given| id(given.get("threadId")));
+        let read = meant.map(str::trim).or(answered)?.to_owned();
+        let title = thread.filter(|_| answered == Some(&*read));
+        let title = title.and_then(|thread| thread.get("title")?.as_str());
+        Some((read, title.filter(|title| !title.trim().is_empty())))
+    }
+
+    /// The row's sentence about a thread of that title (`threadReadLabel`).
+    #[must_use]
+    pub fn thread_sentence(&self, title: &str) -> String {
+        let verb = match self.state {
+            _ if self.refused => "Failed to read",
+            State::Failed => "Failed to read",
+            State::Completed => "Read",
+            State::Declined => "Declined to read",
+            State::Stopped => "Stopped reading",
+            State::InProgress | State::Other => "Reading",
+        };
+        format!("{verb} thread “{title}”")
+    }
+
     /// `t3ToolOutcomeLabel`: whether the answer tells of another outcome than the verb does.
     fn contradicted(&self) -> bool {
         let output = |key: &str| self.output.as_ref().and_then(|output| output.get(key));
@@ -741,7 +772,7 @@ mod tests {
                     Icon::Device => "device",
                     Icon::PullRequest => "pull-request",
                 };
-                (work::line(&item, None), icon, work::failed(&item))
+                (call.sentence(), icon, work::failed(&item))
             });
             let want = (!want.is_null()).then(|| {
                 let icon = want["icon"].as_str().unwrap();

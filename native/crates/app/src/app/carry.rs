@@ -10,11 +10,10 @@ use std::cell::RefCell;
 
 use rune::Live;
 use talia_native_client::tabs::{
-    Content, Direction, Dragged, Drop, Edge as Side, Frame, Layout, NoRoom, PaneFrame, Picked,
-    Room, Tab, Target, ThreadRef, under,
+    Content, Dragged, Drop, Frame, Layout, NoRoom, PaneFrame, Picked, Room, Tab, Target, ThreadRef,
+    under,
 };
 
-use super::beside::several;
 use super::pages::Page;
 use super::strip::Strip;
 use super::*;
@@ -30,16 +29,10 @@ const ROOM: f64 = 1000.0;
 
 #[derive(Default)]
 pub struct State {
-    picked: Picked,
     carried: Option<Carried>,
     sized: Option<Sized>,
     /// An arrow key has moved this edge, which still has the keyboard.
     stepped: Option<Edge>,
-    /// Where they are drawn, by id. Some may be gone.
-    panes: Places,
-    strips: Places,
-    tabs: Places,
-    fields: Places,
     /// How far the row of tabs of each pane is scrolled, by its id.
     pub(super) scrolled: HashMap<String, Strip>,
 }
@@ -48,7 +41,7 @@ pub struct State {
 /// (`on_drawn_layout`) is not enough: Rune stops telling when the layout has caused several
 /// frames in a row, and the last place is then never heard of.
 #[derive(Default)]
-struct Places(RefCell<HashMap<String, Live<[f32; 4]>>>);
+pub(super) struct Places(RefCell<HashMap<String, Live<[f32; 4]>>>);
 
 impl Places {
     /// For the view, to be given to the element.
@@ -64,8 +57,8 @@ impl Places {
         (rect[2] > 0.0).then(|| frame(rect))
     }
 
-    fn retain(&mut self, stays: impl Fn(&str) -> bool) {
-        self.0.get_mut().retain(|id, _| stays(id));
+    fn retain(&self, stays: impl Fn(&str) -> bool) {
+        self.0.borrow_mut().retain(|id, _| stays(id));
     }
 }
 
@@ -75,11 +68,8 @@ pub enum Load {
     Tabs(String, Vec<String>),
     /// A new tab, from the "+" of this pane.
     New(Content, String),
-    /// A thread of the list.
+    /// A thread of the list, of any server.
     Thread(Content),
-    /// A thread of a server that is not on the window. It goes beside all panes of this one, as a
-    /// pane is of one server.
-    Foreign(Content),
 }
 
 pub struct Carried {
@@ -126,15 +116,13 @@ impl Load {
     fn dragged(&self) -> Dragged<'_> {
         match self {
             Self::Tabs(_, all) => Dragged::Tabs(all),
-            Self::New(content, _) | Self::Thread(content) | Self::Foreign(content) => {
-                Dragged::Content(content)
-            }
+            Self::New(content, _) | Self::Thread(content) => Dragged::Content(content),
         }
     }
 
     /// A row of the list, which hangs on the pointer itself.
     pub(crate) fn is_row(&self) -> bool {
-        matches!(self, Self::Thread(_) | Self::Foreign(_))
+        matches!(self, Self::Thread(_))
     }
 }
 
@@ -151,19 +139,19 @@ fn frame([x, y, w, h]: [f32; 4]) -> Frame {
 /// Where things are drawn.
 impl Main {
     pub(crate) fn place_of_pane(&self) -> Live<[f32; 4]> {
-        self.drag.panes.of(&self.place)
+        self.drawn_at().panes.of(&self.place)
     }
 
     pub(crate) fn place_of_strip(&self) -> Live<[f32; 4]> {
-        self.drag.strips.of(&self.place)
+        self.drawn_at().strips.of(&self.place)
     }
 
     pub(crate) fn place_of_tab(&self, tab: &str) -> Live<[f32; 4]> {
-        self.drag.tabs.of(tab)
+        self.drawn_at().tabs.of(tab)
     }
 
     pub(crate) fn place_of_field(&self) -> Live<[f32; 4]> {
-        self.drag.fields.of(&self.place)
+        self.drawn_at().fields.of(&self.place)
     }
 
     /// The panes on the screen, as they are drawn. None while a page covers them.
@@ -178,10 +166,10 @@ impl Main {
             .filter_map(|(row, pane)| {
                 let row = if filled.is_some() { 0 } else { row };
                 let tabs = { pane.tabs.iter() }
-                    .filter_map(|tab| Some((tab.id.clone(), self.drag.tabs.get(&tab.id)?)));
+                    .filter_map(|tab| Some((tab.id.clone(), self.drawn_at().tabs.get(&tab.id)?)));
                 Some(PaneFrame {
                     pane: pane.id.clone(),
-                    frame: self.drag.panes.get(&pane.id)?,
+                    frame: self.drawn_at().panes.get(&pane.id)?,
                     head: HEADS[row.min(1)],
                     tabs: tabs.collect(),
                 })
@@ -199,7 +187,7 @@ impl Main {
     /// What a pane's tabs are seen through.
     #[must_use]
     pub fn strip_frame(&self, place: &str) -> Option<Frame> {
-        self.drag.strips.get(place)
+        self.drawn_at().strips.get(place)
     }
 
     /// The room all columns have, for [`Layout::arrange`].
@@ -215,7 +203,7 @@ impl Main {
 impl Main {
     #[must_use]
     pub fn is_tab_picked(&self, tab: &str) -> bool {
-        self.drag.picked.has(tab)
+        self.with_picked(|picked| picked.has(tab))
     }
 
     /// Some tabs of the pane are chosen.
@@ -234,20 +222,23 @@ impl Main {
         let Some(layout) = self.tabs.layout() else {
             return;
         };
-        if range {
-            self.drag.picked.range(layout, tab);
-        } else {
-            self.drag.picked.toggle(layout, tab);
-        }
+        self.with_picked(|picked| {
+            if range {
+                picked.range(layout, tab);
+            } else {
+                picked.toggle(layout, tab);
+            }
+        });
     }
 
     pub fn unpick_tabs(&mut self) {
-        self.drag.picked.clear();
+        self.with_picked(Picked::clear);
     }
 
     /// Closes the chosen tabs. False when there are none.
     pub fn close_picked(&mut self) -> bool {
-        let picked = { self.tabs.layout() }.map(|layout| self.drag.picked.tabs(layout));
+        let picked =
+            { self.tabs.layout() }.map(|layout| self.with_picked(|picked| picked.tabs(layout)));
         let picked = picked.unwrap_or_default();
         if picked.is_empty() {
             return false;
@@ -282,7 +273,7 @@ impl Main {
     #[must_use]
     pub fn taking_field(&self) -> Option<Frame> {
         let field = self.pane_ref(self.carried()?.field?)?;
-        self.drag.fields.get(field.place())
+        self.drawn_at().fields.get(field.place())
     }
 
     /// The tab is on its way.
@@ -313,7 +304,7 @@ impl Main {
             return;
         }
         let all = if self.is_tab_picked(tab) {
-            self.drag.picked.tabs(layout)
+            self.with_picked(|picked| picked.tabs(layout))
         } else {
             vec![tab.to_owned()]
         };
@@ -322,61 +313,25 @@ impl Main {
 
     /// The "+" of the pane.
     pub fn carry_new_tab(&mut self) {
-        let context = self.thread_id().map(|id| self.target(id));
-        let content = self.with_ids(|_, ids| Content::launcher(context, ids));
+        // It is of the thread it is let go at, or of none.
+        let content = self.with_ids(|_, ids| Content::launcher(None, ids));
         self.carry(Load::New(content, self.place.clone()));
     }
 
-    /// A page from the foot of the list. Its tab is moved, if it has one.
+    /// A page from the foot of the list, for the thread it is let go at.
     pub fn carry_page(&mut self, page: Page) {
-        let there = self.page_tab(page).map(|(_, content)| content);
-        let Some(content) = there.or_else(|| Some(Content::page(page.kind()?, &[]))) else {
-            return;
-        };
-        self.carry(Load::New(content, self.place.clone()));
+        if let Some(kind) = page.kind() {
+            self.carry(Load::New(
+                super::pages::every_project(kind),
+                self.place.clone(),
+            ));
+        }
     }
 
     pub fn carry_thread(&mut self, thread: &str) {
         // A side chat is a tab of its thread's panel.
         if self.side_parent(thread).is_none() {
             self.carry(Load::Thread(self.chat(thread)));
-        }
-    }
-
-    /// A thread of a server that is not on the window is over the panes: over their left half it
-    /// goes left of all of them, else right. Elsewhere, or with no `at`, it is not carried here.
-    fn carry_foreign(&mut self, server: &str, thread: &str, at: Option<[f32; 2]>) {
-        let at = at.map(|at| at.map(f64::from));
-        let side = at.zip(self.panes_frame()).and_then(|([x, y], all)| {
-            let inside = (all.left..=all.right).contains(&x) && (all.top..=all.bottom).contains(&y);
-            let left = x < (all.left + all.right) / 2.0;
-            inside.then_some(if left { Side::Left } else { Side::Right })
-        });
-        let Some((at, side)) = at.zip(side) else {
-            if self.foreign_over().is_some() {
-                self.give_up_drag();
-            }
-            return;
-        };
-        if self.foreign_over().is_none() {
-            self.carry(Load::Foreign(Content::Chat(Target::Thread(ThreadRef {
-                environment: server.to_owned(),
-                thread: thread.to_owned(),
-            }))));
-        }
-        if let Some(carried) = &mut self.drag.carried {
-            carried.at = at;
-            carried.over = Some(Drop::Edge(side));
-        }
-    }
-
-    /// On which side of all panes such a thread would go.
-    fn foreign_over(&self) -> Option<Direction> {
-        let carried = self.carried()?;
-        match (&carried.load, &carried.over) {
-            (Load::Foreign(_), Some(Drop::Edge(Side::Left))) => Some(Direction::Left),
-            (Load::Foreign(_), _) => Some(Direction::Right),
-            _ => None,
         }
     }
 
@@ -398,6 +353,7 @@ impl Main {
             return Vec::new();
         };
         let tabs = { all.iter() }.filter_map(|tab| Some(layout.tab_at(layout.find_tab(tab)?)));
+        let tabs = tabs.filter(|tab| self.is_mine(tab));
         tabs.filter_map(|tab| match &tab.content {
             Content::Chat(Target::Thread(thread)) => Some(thread.thread.clone()),
             _ => None,
@@ -420,7 +376,7 @@ impl Main {
             has_field
                 && filled.is_none_or(|only| only == main.place())
                 && shown.is_some_and(|tab| !main.is_carried(tab))
-                && { main.drag.fields.get(main.place()) }.is_some_and(|field| {
+                && { main.drawn_at().fields.get(main.place()) }.is_some_and(|field| {
                     (field.left..field.right).contains(&x) && (field.top..field.bottom).contains(&y)
                 })
         };
@@ -448,7 +404,7 @@ impl Main {
         let dragged = carried.load.dragged();
         let over = { self.panes_frame() }
             .and_then(|all| under(x, y, &self.pane_frames(), all, dragged))
-            .filter(|over| { self.layout() }.is_some_and(|layout| layout.is_useful(dragged, over)));
+            .and_then(|over| self.layout()?.rests(dragged, &over));
         if let Some(carried) = &mut self.drag.carried {
             carried.at = [x, y];
             carried.field = None;
@@ -486,7 +442,12 @@ impl Main {
         let Some(over) = carried.over else {
             return false;
         };
-        self.rearrange(|layout, ids| layout.drop(carried.load.dragged(), &over, ids));
+        self.rearrange_with(|companions, layout, ids| {
+            layout.let_go(carried.load.dragged(), &over, companions.below_share(), ids);
+        });
+        if carried.load.is_row() {
+            self.front_chosen();
+        }
         true
     }
 
@@ -498,12 +459,17 @@ impl Main {
 
     /// The layout has changed: what is chosen or dragged may be gone.
     pub(super) fn follow_drag(&mut self, before: &Layout) {
-        let drag = &mut self.drag;
         let Some(now) = self.tabs.layout() else {
-            *drag = State::default();
+            self.drag = State::default();
             return;
         };
-        drag.picked.follow(before, now);
+        self.with_picked(|picked| picked.follow(before, now));
+        let drawn = self.drawn_at();
+        drawn.panes.retain(|pane| now.find_pane(pane).is_some());
+        drawn.strips.retain(|pane| now.find_pane(pane).is_some());
+        drawn.fields.retain(|pane| now.find_pane(pane).is_some());
+        drawn.tabs.retain(|tab| now.find_tab(tab).is_some());
+        let drag = &mut self.drag;
         drag.sized = None;
         drag.stepped = None;
         let place = |layout: &Layout, tab: &String| {
@@ -514,15 +480,27 @@ impl Main {
             Load::Tabs(_, all) => { all.iter() }
                 .all(|tab| place(now, tab).is_some_and(|here| Some(here) == place(before, tab))),
             Load::New(_, pane) => now.find_pane(pane).is_some(),
-            Load::Thread(_) | Load::Foreign(_) => true,
+            Load::Thread(_) => true,
         };
         drag.carried = drag.carried.take_if(stays);
-        drag.panes.retain(|pane| now.find_pane(pane).is_some());
-        drag.strips.retain(|pane| now.find_pane(pane).is_some());
-        drag.fields.retain(|pane| now.find_pane(pane).is_some());
         drag.scrolled
             .retain(|pane, _| now.find_pane(pane).is_some());
-        drag.tabs.retain(|tab| now.find_tab(tab).is_some());
+    }
+
+    /// A thread, or an empty side, is on its way, and no window of a thread.
+    pub(crate) fn carries_side(&self) -> bool {
+        let tab = self.carried_tab();
+        tab.is_some_and(
+            |tab| match (&tab.content, self.carried().map(|one| &one.load)) {
+                (Content::Chat(_), _) => true,
+                (content, Some(Load::New(..))) => content.is_launcher(),
+                _ => false,
+            },
+        )
+    }
+
+    pub(crate) fn is_panel_place(&self, pane: &str) -> bool {
+        self.layout().is_some_and(|layout| layout.is_panel(pane))
     }
 
     /// The tab that is drawn at the pointer.
@@ -533,9 +511,7 @@ impl Main {
                 let layout = self.layout()?;
                 return Some(layout.tab_at(layout.find_tab(tab)?).clone());
             }
-            Load::New(content, _) | Load::Thread(content) | Load::Foreign(content) => {
-                content.clone()
-            }
+            Load::New(content, _) | Load::Thread(content) => content.clone(),
         };
         Some(Tab::new(content, &mut |_| "carried".to_owned()))
     }
@@ -549,14 +525,8 @@ impl Main {
 }
 
 impl App {
-    fn can_stand_beside(&self, row: &ThreadDrag) -> bool {
-        several() && { self.machines.parked(&row.server) }
-            .is_some_and(|there| there.side_parent(&row.thread).is_none())
-    }
-
     /// A row of the list is over the panes, over the message field of one, or has left them (no
-    /// `at`). It goes among the panes of its own server. One of a server that is not on the window
-    /// brings that server beside those that are ([`App::stand_beside`]).
+    /// `at`).
     pub(crate) fn carry_row(
         &mut self,
         row: &ThreadDrag,
@@ -565,53 +535,42 @@ impl App {
     ) {
         // A page of the server with the keyboard covers the panes of all.
         let covered = self.main().is_some_and(Main::covers_panes);
+        // A side chat is a tab of its thread's panel.
+        let there = self.server_screen(&row.server);
+        let has_place = there.is_some_and(|there| there.side_parent(&row.thread).is_none());
         // A group's heading has no place in the panes.
-        let at = at.filter(|_| row.heading.is_none() && !covered);
-        if !self.on_window(&row.server) {
-            let at = at.filter(|_| field.is_none() && self.can_stand_beside(row));
-            for main in self.each_on_window_mut() {
-                main.carry_foreign(&row.server, &row.thread, at);
+        let at = at.filter(|_| row.heading.is_none() && !covered && has_place);
+        let content = Content::Chat(Target::Thread(ThreadRef {
+            environment: row.server.to_string(),
+            thread: row.thread.clone(),
+        }));
+        for (nth, main) in self.each_on_window_mut().enumerate() {
+            // The one with the keyboard comes first. A field is lit by its own server.
+            let holds = field.map_or(nth == 0, |pane| main.has_pane(pane));
+            let Some(at) = at.filter(|_| holds) else {
+                if main.carried().is_some() {
+                    main.give_up_drag();
+                }
+                continue;
+            };
+            if main.carried().is_none() {
+                main.carry(Load::Thread(content.clone()));
             }
-            return;
-        }
-        let Some(main) = self.server_mut(&row.server) else {
-            return;
-        };
-        let mine = field.is_none_or(|pane| main.has_pane(pane));
-        let Some(at) = at.filter(|_| mine) else {
-            main.give_up_drag();
-            return;
-        };
-        if main.carried().is_none() {
-            main.carry_thread(&row.thread);
-        }
-        match field {
-            Some(pane) => main.carry_to_field(at, pane),
-            None => main.carry_to(at),
+            match field {
+                Some(pane) => main.carry_to_field(at, pane),
+                None => main.carry_to(at),
+            }
         }
     }
 
-    /// The row was let go over the panes. Its server gets the keyboard when something came of it.
-    pub(crate) fn drop_among_panes(&mut self, row: &ThreadDrag, tx: &mut Tx) {
-        if !self.on_window(&row.server) {
-            let fronted = self.fronted().to_owned();
-            let main = self.main().map(|main| (fronted.as_str(), main));
-            let parked = { self.machines.every_parked_by_id() }.filter(|(_, main)| !main.aside);
-            let over = { main.into_iter().chain(parked) }
-                .find_map(|(server, main)| Some((server.to_owned(), main.foreign_over()?)));
-            for main in self.each_on_window_mut() {
-                main.give_up_drag();
-            }
-            if let Some((home, side)) = over {
-                self.stand_beside(&home, side, &row.server, &row.thread, tx);
-            }
+    /// The row was let go over the panes. The thread gets the keyboard when something came of it.
+    pub(crate) fn drop_among_panes(&mut self, tx: &mut Tx) {
+        self.stop_lending();
+        if !self.main_mut().is_some_and(Main::drop_carried) {
             return;
         }
-        let main = self.server_mut(&row.server);
-        if !main.is_some_and(Main::drop_carried) {
-            return;
-        }
-        self.front_server(&row.server, Some(&mut *tx));
+        self.settle_tabs();
+        self.machines.revealed = None;
         if let Some(main) = self.main() {
             crate::tabs_view::focus(main, tx);
         }
@@ -713,7 +672,7 @@ impl Main {
         let layout = self.drawn_layout()?;
         let columns = &layout.workspace().columns;
         let stepped = grabbed.is_none();
-        let frame = |pane: &str| self.drag.panes.get(pane);
+        let frame = |pane: &str| self.drawn_at().panes.get(pane);
         match edge {
             Edge::Column(id) => {
                 let column = columns.iter().find(|column| column.id == *id)?;

@@ -1,0 +1,198 @@
+//! An engine that runs nothing, for pictures and tests: what a page would say is put into it, and what
+//! it is told is kept.
+
+use std::cell::{Cell, RefCell};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use rune::{El, Pixels, SurfaceFit, Waker, el};
+use serde_json::Value;
+
+use super::mcp::{Opened, Said};
+use super::tab::{self, Clear, Does, News, Profile, Tab};
+use super::{Engine, Lost, Web};
+
+/// One page of it.
+#[derive(Debug, Default)]
+pub struct Page {
+    pub address: String,
+    pub says: RefCell<Vec<Said>>,
+    pub heard: RefCell<Vec<String>>,
+    pub ends: RefCell<Option<Lost>>,
+    pub ground: Cell<[u8; 3]>,
+    pub picture: Pixels,
+}
+
+impl Page {
+    /// What an app was told since this was last asked.
+    ///
+    /// # Panics
+    /// When that is no call of the script's.
+    #[must_use]
+    pub fn told(&self) -> Vec<Value> {
+        let heard = self.heard.take().into_iter();
+        heard
+            .map(|script| {
+                let inside = script.strip_prefix("taliaSays(");
+                let words = inside.and_then(|rest| rest.strip_suffix(')'));
+                let words: Option<String> = words.and_then(|one| serde_json::from_str(one).ok());
+                let told = words.and_then(|words| serde_json::from_str(&words).ok());
+                told.unwrap_or_else(|| panic!("{script}"))
+            })
+            .collect()
+    }
+}
+
+/// One browser's tab of it.
+#[derive(Debug)]
+pub struct Browsed {
+    pub opened: tab::Opened,
+    /// What it was told, the oldest first.
+    pub did: RefCell<Vec<Does>>,
+    pub says: RefCell<Vec<News>>,
+    pub ends: RefCell<Option<Lost>>,
+    pub picture: Pixels,
+}
+
+impl Browsed {
+    #[must_use]
+    pub fn new(opened: tab::Opened) -> Rc<Self> {
+        Rc::new(Self {
+            opened,
+            did: RefCell::default(),
+            says: RefCell::default(),
+            ends: RefCell::default(),
+            picture: Pixels::new(),
+        })
+    }
+}
+
+/// All that were run, the oldest first: pages, and browser's tabs.
+#[derive(Clone, Debug, Default)]
+pub struct Scripted(
+    pub Rc<RefCell<Vec<Rc<Page>>>>,
+    pub Rc<RefCell<Vec<Rc<Browsed>>>>,
+    /// What of which profile was thrown away.
+    pub Rc<RefCell<Vec<(Profile, Clear)>>>,
+    /// The folders of the servers that were removed.
+    pub Rc<RefCell<Vec<PathBuf>>>,
+    /// Whether it takes doors.
+    pub Rc<Cell<bool>>,
+);
+
+impl Scripted {
+    fn page(&self, address: &str, ground: [u8; 3]) -> Rc<dyn Web> {
+        let page = Rc::new(Page {
+            address: address.to_owned(),
+            ground: Cell::new(ground),
+            ..Page::default()
+        });
+        self.0.borrow_mut().push(Rc::clone(&page));
+        Rc::new(page)
+    }
+}
+
+impl Engine for Scripted {
+    fn open(&self, address: &str, _: Option<Waker>) -> Rc<dyn Web> {
+        self.page(address, [255; 3])
+    }
+
+    fn run(&self, app: Opened) -> Rc<dyn Web> {
+        self.page(&app.address, app.ground)
+    }
+
+    fn browse(&self, opened: tab::Opened) -> Result<Rc<dyn Tab>, Lost> {
+        let tab = Browsed::new(opened);
+        self.1.borrow_mut().push(Rc::clone(&tab));
+        Ok(Rc::new(tab))
+    }
+
+    fn takes_door_to(&self, _address: &str) -> bool {
+        self.4.get()
+    }
+
+    fn clear(&self, profile: &Profile, what: Clear) {
+        self.2.borrow_mut().push((profile.clone(), what));
+    }
+
+    fn forget(&self, server: &Path) -> io::Result<()> {
+        self.3.borrow_mut().push(server.to_owned());
+        Ok(())
+    }
+}
+
+impl Tab for Rc<Browsed> {
+    fn does(&self, does: Does) {
+        self.did.borrow_mut().push(does);
+    }
+
+    fn news(&self) -> Vec<News> {
+        self.says.take()
+    }
+}
+
+impl Web for Rc<Browsed> {
+    fn show(&self, address: &str) {
+        self.does(Does::Go(address.to_owned()));
+    }
+
+    fn reload(&self) {
+        self.does(Does::Reload);
+    }
+
+    fn tend(&self) -> Result<bool, Lost> {
+        self.ends.borrow_mut().take().map_or(Ok(true), Err)
+    }
+
+    fn links(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn draw(&self, place: El) -> El {
+        drawn(place, &self.picture)
+    }
+}
+
+fn drawn(place: El, picture: &Pixels) -> El {
+    place.focusable(true).child(
+        el().absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .pixels_fit(picture, SurfaceFit::Fit),
+    )
+}
+
+impl Web for Rc<Page> {
+    fn show(&self, _: &str) {}
+    fn reload(&self) {}
+
+    fn tend(&self) -> Result<bool, Lost> {
+        self.ends.borrow_mut().take().map_or(Ok(true), Err)
+    }
+
+    fn said(&self) -> Vec<Said> {
+        self.says.take()
+    }
+
+    fn hears(&self, script: String) {
+        self.heard.borrow_mut().push(script);
+    }
+
+    fn ground(&self, colour: [u8; 3]) {
+        self.ground.set(colour);
+    }
+
+    fn links(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn draw(&self, place: El) -> El {
+        place.child(
+            el().absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .pixels_fit(&self.picture, SurfaceFit::Fit),
+        )
+    }
+}

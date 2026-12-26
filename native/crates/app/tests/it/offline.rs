@@ -1,7 +1,9 @@
 //! The copy of the list and the last threads, and why there is no connection, with a real server
 //! that is stopped and started again.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, NetworkKind, NetworkStatus, Runtime};
 use talia_native::app::{App, Server as Screen};
@@ -132,14 +134,34 @@ fn an_app_started_while_its_server_is_away_shows_what_it_kept_and_is_right_when_
     tokio.block_on(server.kill());
 
     let mut runtime = start(&store);
+    // Nothing is said of a connection that has only begun to come.
+    // From the first frame that has the server on, it takes the grace of two seconds; a little less
+    // here, as the app may have looked at its clock before this did.
+    let came = Cell::new(None);
+    let quiet = |runtime: &Runtime<App>| {
+        let Some(main) = runtime.state.main() else {
+            return;
+        };
+        let came = came.get().unwrap_or_else(|| {
+            came.set(Some(Instant::now()));
+            Instant::now()
+        });
+        if main.connection_banner().is_some() || runtime.find("connection").is_some() {
+            let after = came.elapsed();
+            assert!(after > Duration::from_millis(1_800), "said after {after:?}");
+        }
+    };
     until(&mut runtime, "the kept list", |runtime| {
+        quiet(runtime);
         titles(runtime) == ["Door", "Lamp", "Stairs"]
     });
     open(&mut runtime, "one");
     until(&mut runtime, "a kept thread", |runtime| {
+        quiet(runtime);
         said(runtime, "one") == ["Is the lamp on?", "You said: Is the lamp on?"]
     });
     until(&mut runtime, "why there is no connection", |runtime| {
+        quiet(runtime);
         let waits = runtime
             .state
             .main()
@@ -193,9 +215,7 @@ fn an_app_started_while_its_server_is_away_shows_what_it_kept_and_is_right_when_
 
     // Removing the server removes what was kept of it.
     let id = session.environment_id.clone();
-    runtime.click("environments");
-    runtime.click(&format!("remove-environment:{id}"));
-    runtime.click("remove-confirm");
+    crate::machines::forget(&mut runtime, &id);
     until(&mut runtime, "the copy gone", |_| {
         copies(&folder).is_empty()
     });

@@ -6,13 +6,12 @@ use rune::PointerPress;
 use serde_json::json;
 use talia_native_client::changes::{Totals, Turn};
 use talia_native_client::preferences;
-use talia_native_client::thread::Item;
-use talia_native_client::thread::RunStatus;
+use talia_native_client::thread::{Item, Kind, RunStatus, Status, ToolKind};
 
 use crate::app::App;
 use crate::app::links::identity;
 use crate::issues_scenes;
-use crate::scenes::{answer, show, thread_of, user};
+use crate::scenes::{answer, item, show, thread_of, tool, user};
 
 pub const PULL: &str = "https://github.com/harbour/lighthouse/pull/44";
 pub const ISSUE: &str = "https://github.com/harbour/lighthouse/issues/41";
@@ -65,6 +64,30 @@ pub(crate) fn icons(app: &mut App, dark: bool) {
     }
     main.view.shell = Arc::new(shell);
     main.follow_links_now();
+}
+
+/// A thread's title with what Markdown and formulas are written with.
+const BRACKETS: &str = "[Lamp] Keep (again) \\ the $5 oil_can [2]";
+
+const GONE: &str = r"Go on from [\[Buoys\] a \(lost\) \$5 title](t3-thread://v1/nowhere).";
+
+const BRACKETED: &str = r"It goes on in [\[Lamp\] an \(old\) title](t3-thread://v1/t4).";
+
+/// Links to threads as an agent is given them, whose titles have brackets.
+pub(crate) fn brackets(app: &mut App, dark: bool) {
+    answered(app, dark);
+    let items = vec![user("ask", "r0", GONE), answer("said", "r0", BRACKETED)];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    let Some(main) = app.main_mut() else { return };
+    let mut shell = (*main.view.shell).clone();
+    for thread in &mut shell.threads {
+        if thread.id == "t4" {
+            Arc::make_mut(thread).title = BRACKETS.to_owned();
+        }
+    }
+    main.view.shell = Arc::new(shell);
+    main.follow_links_now();
+    issues_scenes::answer(main, "orchestration.getThreadLinkMetadata", Ok(json!({})));
 }
 
 const FOLDED: &str = "The fix is in [lamp.rs](src/lamp.rs:12) and the pictures in \
@@ -141,6 +164,43 @@ pub(crate) fn paths(app: &mut App, dark: bool) {
     let mut view = main.view.clone();
     view.thread = Some(Arc::new(thread_of(items, &[("r1", RunStatus::Completed)])));
     main.show_at_once(view);
+}
+
+/// A side chat beside its thread, with a folder of its own, whose agent went to another one and
+/// names a file there.
+pub(crate) fn aside(app: &mut App, dark: bool) {
+    beside(app, dark, "By `Makefile:12`.");
+}
+
+/// The same, whose answer shows a picture of its folder.
+pub(crate) fn aside_picture(app: &mut App, dark: bool) {
+    beside(app, dark, "![The dock](charts/dock.png)");
+}
+
+fn beside(app: &mut App, dark: bool, words: &str) {
+    answered(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let went = tool(ToolKind::Command, "Ran command", "cd /work/harbour && make");
+    let items = vec![
+        user("why", "s1", "Where is it built?"),
+        item("went", "s1", Status::Done, Kind::Tool(went)),
+        answer("built", "s1", words),
+    ];
+    let mut side = thread_of(items, &[("s1", RunStatus::Completed)]);
+    side.id = "aside".into();
+    // The server's list has it, with its folder.
+    let mut view = main.view.clone();
+    let mut shell = (*view.shell).clone();
+    if let Some(row) = shell.threads.iter().find(|row| row.id == "t1") {
+        let mut listed = (**row).clone();
+        listed.id = "aside".to_owned();
+        listed.cwd = "/work/annex".to_owned();
+        shell.threads.push(Arc::new(listed));
+    }
+    view.shell = Arc::new(shell);
+    main.show_at_once(view);
+    main.open_side_chat("aside");
+    main.hold_side_view("aside", side);
 }
 
 /// The right-click menu of a link of [`folded`], opened at a point.

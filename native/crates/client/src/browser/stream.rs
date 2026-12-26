@@ -175,7 +175,7 @@ pub(crate) async fn run(
             tokio::select! {
                 biased;
                 up = &mut connected => match up {
-                    Ok(()) => break,
+                    Ok(_) => break,
                     Err(_) => return,
                 },
                 message = inbox.recv() => if message.is_none() {

@@ -151,7 +151,11 @@ impl Layout {
         let is_company = |column: &&Column| {
             let mut tabs = column.panes.iter().flat_map(|pane| &pane.tabs);
             tabs.all(|tab| {
-                matches!(&tab.content, Content::Surface { thread, .. } if threads.contains(&thread))
+                let of = match &tab.content {
+                    Content::Surface { thread, .. } => Some(thread),
+                    content => content.empty_panel_of(),
+                };
+                of.is_some_and(|thread| threads.contains(&thread))
             })
         };
         let after = self.workspace_at(at).columns.iter().skip(at.column + 1);

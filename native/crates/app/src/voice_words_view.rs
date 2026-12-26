@@ -1,12 +1,13 @@
 //! The dictionaries and how speech is taken on Settings → Voice.
 
 use rune::{El, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, SelectOption, TextArea, TextInput};
+use rune_kit::{SelectOption, TextArea, TextInput};
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::dictation::vocabulary::{ALIASES, Word, added};
 use talia_native_client::dictation::{Provider, Shortcut, VoiceDevice, Way};
 use talia_native_client::settings::{self, Config};
 use talia_native_client::wire::ModelSelection;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::dictation::{Book, SHARED_WORDS};
 use crate::app::settings::Choice;
@@ -21,9 +22,10 @@ use crate::voice_page_view::lines;
 
 fn button(look: &Look, label: &str, off: bool, press: impl Fn(&mut App) + 'static) -> El {
     Button::new(label.to_owned())
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
         .disabled(off)
-        .build(&look.kit)
+        .build(look.paint())
         .on_press(press)
 }
 
@@ -270,6 +272,18 @@ pub(crate) fn recognition(look: &Look, main: &Main) -> Vec<El> {
     );
     rows.push(around(look, main, "remove-filler-words", fillers));
     rows
+}
+
+/// "Show words while dictating".
+pub(crate) fn live(look: &Look, main: &Main) -> El {
+    toggle(
+        look,
+        "voice-live-words",
+        "Show words while dictating",
+        "Show words in the composer as you speak with a streaming model.",
+        main.voice_device().live_words,
+        |app| app.choose_voice_device(|device| device.live_words = !device.live_words),
+    )
 }
 
 /// "Clean up transcripts": the person's word for it.

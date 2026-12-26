@@ -6,8 +6,8 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
-use talia_contracts_rpc::ScheduledTaskUpsertInput;
-use talia_kernel::{HookRequest, TaskHooks as _};
+use talia_contracts_rpc::{ScheduledTask, ScheduledTaskUpsertInput};
+use talia_kernel::{HookRequest, RelayedDelivery, TaskHooks as _};
 use talia_store::rusqlite::types::Value as Column;
 
 use crate::support::{Bench, difference, millis, payload};
@@ -154,6 +154,24 @@ async fn state(bench: &Bench, names: &mut Names, answer: &Value) -> Value {
     }))
 }
 
+/// What there is besides where the account service has a part.
+async fn relayed(bench: &Bench, url: &Value) -> Value {
+    let claims = select(
+        bench,
+        "SELECT relay_delivery_id, task_id, seen_at
+         FROM scheduled_task_webhook_relay_deliveries ORDER BY relay_delivery_id",
+    )
+    .await;
+    let list = bench.schedules.list().await.expect("the tasks").tasks;
+    let listed: Vec<Value> = list.iter().map(|task| address(Some(task))).collect();
+    json!({ "claims": claims, "url": url, "listed": listed })
+}
+
+fn address(task: Option<&ScheduledTask>) -> Value {
+    let webhook = task.and_then(|task| task.webhook.as_ref()?.as_ref());
+    json!(webhook.and_then(|webhook| webhook.url.as_ref()))
+}
+
 fn told(result: Result<Value, talia_schedules::TaskError>) -> Value {
     match result {
         Ok(value) => json!({ "ok": value }),
@@ -180,6 +198,9 @@ fn expected_hook(answer: &Value) -> Value {
         }),
         "disabled" => json!({
             "status": 409, "body": { "error": "hook_disabled" }, "outcome": "disabled",
+        }),
+        "expired" => json!({
+            "status": 410, "body": { "error": "delivery_too_old" }, "outcome": "expired",
         }),
         other => panic!("no scenario answers {other}"),
     }
@@ -208,6 +229,7 @@ async fn requests_run_tasks_as_upstreams_service_does() {
             *bench.stage.step.lock().expect("the step") = step.clone();
             bench.stage.asked.lock().expect("asked").clear();
             let tasks = &bench.schedules;
+            let mut url = Value::Null;
             let mut answer = match step["op"].as_str().expect("an op") {
                 "upsert" => {
                     let input: ScheduledTaskUpsertInput =
@@ -221,7 +243,13 @@ async fn requests_run_tasks_as_upstreams_service_does() {
                             first.clone_from(&current);
                         }
                     }
+                    url = address(saved.as_ref().ok());
                     told(saved.map(|_| Value::Null))
+                }
+                "link" => {
+                    let base = step["base"].as_str().map(str::to_owned);
+                    *bench.stage.hooks.lock().expect("the address") = base;
+                    json!({ "ok": null })
                 }
                 "hook" => {
                     let body = match &step["body"] {
@@ -248,6 +276,10 @@ async fn requests_run_tasks_as_upstreams_service_does() {
                             .map(|(k, v)| (k.clone(), v.as_str().expect("a value").into()))
                             .collect(),
                         body: body.into_bytes(),
+                        relayed: step.get("relay").map(|relay| RelayedDelivery {
+                            id: relay["id"].as_str().expect("an id").to_owned(),
+                            received_at: relay["receivedAt"].as_str().expect("a time").to_owned(),
+                        }),
                     };
                     let answered = tasks.deliver(request).await;
                     json!({
@@ -263,6 +295,7 @@ async fn requests_run_tasks_as_upstreams_service_does() {
                     {
                         current = webhook.path.rsplit('/').next().unwrap_or_default().into();
                     }
+                    url = address(rotated.as_ref().ok());
                     told(rotated.map(|_| Value::Null))
                 }
                 "list" => {
@@ -290,7 +323,9 @@ async fn requests_run_tasks_as_upstreams_service_does() {
                 "pause" => told(tasks.set_enabled(TASK, false).await.map(|_| Value::Null)),
                 "setEnabled" => {
                     let enabled = step["enabled"] == json!(true);
-                    told(tasks.set_enabled(TASK, enabled).await.map(|_| Value::Null))
+                    let set = tasks.set_enabled(TASK, enabled).await;
+                    url = address(set.as_ref().ok());
+                    told(set.map(|_| Value::Null))
                 }
                 "delete" => told(tasks.delete(TASK).await.map(|_| Value::Null)),
                 other => panic!("no {other}"),
@@ -316,7 +351,12 @@ async fn requests_run_tasks_as_upstreams_service_does() {
                 if let Some(id) = answer["body"]["deliveryId"].as_str() {
                     note(&mut names.ids, &id.into());
                 }
-                let ours = state(&bench, &mut names, &answer).await;
+                let mut ours = state(&bench, &mut names, &answer).await;
+                if expected.get("claims").is_some() {
+                    let part = names.named(relayed(&bench, &url).await);
+                    let part = part.as_object().expect("an object").clone();
+                    ours.as_object_mut().expect("an object").extend(part);
+                }
                 let Some(differs) = difference(&ours, &expected) else {
                     answer = Value::Null;
                     break;

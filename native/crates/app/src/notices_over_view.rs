@@ -1,0 +1,167 @@
+//! What the pill over the message field says of a notice: its line with its buttons, and in the
+//! opened pill all of its words (refurnish's `NoticeFace`). Which one stands in front is decided in
+//! [`crate::app::pill_notices`].
+
+use rune::{Color, El, Icon, col, el, icon, row, text};
+
+use crate::app::pill_notices::Over;
+use crate::app::{App, Main};
+use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::{
+    banners_view, clone_banner, failed, handoff_view, limits_panel_view, offline_view, sign_in_view,
+};
+
+/// One notice, wherever in the pill it stands.
+pub(crate) struct Said {
+    pub key: &'static str,
+    pub sign: &'static Icon,
+    pub ink: Color,
+    pub title: String,
+    /// What it says beside its title, all of it.
+    pub more: Option<String>,
+    /// More than words, in the opened pill.
+    pub body: Option<El>,
+    /// What can be done about it.
+    pub ends: Vec<El>,
+    /// It is told at once.
+    pub alert: bool,
+}
+
+impl Said {
+    /// Whether its line leaves something out.
+    pub(crate) fn has_more(&self) -> bool {
+        self.more.is_some() || self.body.is_some()
+    }
+
+    fn words(&self) -> String {
+        match &self.more {
+            Some(more) => format!("{}. {more}", self.title),
+            None => self.title.clone(),
+        }
+    }
+
+    /// It is read out by [`Said::told`], so that it is not said again when it changes its place.
+    fn named(&self, part: El) -> El {
+        part.key(self.key).role("group").label(self.words())
+    }
+
+    /// What a screen reader says of it when it comes, wherever in the pill it stands and whether
+    /// that is open: nothing of it is seen (refurnish's `ComposerNoticeAnnouncements`).
+    pub(crate) fn told(&self) -> El {
+        el().key(format!("{}-told", self.key))
+            .role(if self.alert { "alert" } else { "status" })
+            .label(self.words())
+            .absolute(0.0, 0.0)
+            .size(1.0, 1.0)
+    }
+
+    /// Its line in the closed pill, or under what is `open` above it.
+    pub(crate) fn line(&mut self, look: &Look, open: bool) -> El {
+        let more = self.more.as_ref().filter(|_| !open).map(|more| {
+            text(more.as_str())
+                .font(TINY)
+                .color(look.muted)
+                .min_w(0.0)
+                .max_w(220.0)
+                .truncate()
+                .help(more.as_str())
+        });
+        let words = row()
+            .gap(8.0)
+            .items_center()
+            .min_w(0.0)
+            .child(icon(self.sign, 14.0).color(self.ink).shrink_by(0.0))
+            .child(
+                text(self.title.as_str())
+                    .font(TINY_MEDIUM)
+                    .color(look.text)
+                    .min_w(0.0)
+                    .truncate()
+                    .help(self.title.as_str()),
+            )
+            .children(more);
+        let ends = std::mem::take(&mut self.ends);
+        self.named(
+            row()
+                .pl(15.0)
+                .pr(if ends.is_empty() { 13.0 } else { 4.0 })
+                .py(4.0)
+                .gap(4.0)
+                .items_center()
+                .min_w(0.0)
+                // In a narrow pane the buttons go under the words.
+                .flex_wrap(),
+        )
+        .child(words)
+        .children(ends)
+    }
+
+    /// All its words, above its line.
+    pub(crate) fn whole(&mut self, look: &Look) -> Option<El> {
+        let body = self.body.take();
+        let more = self.more.as_ref().map(|more| words(look, more));
+        (more.is_some() || body.is_some()).then(|| {
+            col()
+                .key(format!("{}-whole", self.key))
+                .px(14.0)
+                .py(8.0)
+                .gap(6.0)
+                .children(more)
+                .children(body)
+        })
+    }
+
+    /// One that does not stand in front: all of it.
+    pub(crate) fn below(mut self, look: &Look) -> El {
+        let ends = std::mem::take(&mut self.ends);
+        let title = row()
+            .gap(8.0)
+            .items_center()
+            .child(icon(self.sign, 14.0).color(self.ink).shrink_by(0.0))
+            .child(
+                text(self.title.as_str())
+                    .font(TINY_MEDIUM)
+                    .color(look.text)
+                    .wrap()
+                    .grow(1.0)
+                    .min_w(0.0),
+            );
+        let more = self.more.as_ref().map(|more| words(look, more));
+        let body = self.body.take();
+        self.named(col().pl(14.0).pr(8.0).py(8.0).gap(4.0))
+            .child(title)
+            .children(more)
+            .children(body)
+            .children((!ends.is_empty()).then(|| {
+                row()
+                    .gap(4.0)
+                    .items_center()
+                    .justify_end()
+                    .flex_wrap()
+                    .children(ends)
+            }))
+    }
+}
+
+pub(crate) fn words(look: &Look, words: &str) -> El {
+    text(words)
+        .font(TINY)
+        .color(look.muted)
+        .wrap_anywhere()
+        .selectable(true)
+}
+
+pub(crate) fn said(app: &App, look: &Look, main: &Main, over: Over) -> Option<Said> {
+    match over {
+        Over::Accounts => limits_panel_view::view(app, look, main),
+        Over::Limit => banners_view::limit(look, main, app.now),
+        Over::Away => offline_view::banner(look, main),
+        Over::Failed => failed::strip(look, main),
+        Over::Clone => clone_banner::view(look, main),
+        Over::Move => handoff_view::banner(app, look, main),
+        Over::Provider => sign_in_view::notice(look, main),
+        Over::Branch | Over::Switch => banners_view::branch(look, main),
+        Over::Stop => banners_view::stop(look, main),
+        Over::Fresh => banners_view::fresh(look, main),
+    }
+}

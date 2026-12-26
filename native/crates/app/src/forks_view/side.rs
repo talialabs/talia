@@ -19,14 +19,21 @@ use crate::app::{App, Main, handoff_request};
 use crate::broadcast_view;
 use crate::details_card_view;
 use crate::dialogs;
+use crate::group_box::{self, Lines, Places};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::prose::Prose as _;
 use crate::rows::{self, Shown};
-use crate::{attachments, choose, composer, icons, mentions, pane_view, pasted_view, thread};
+use crate::select_all::SelectAll as _;
+use crate::{
+    attachments, choose, composer, icons, media, mentions, pane_view, pasted_view, thread,
+};
 
 mod agent;
 mod ask;
+
+/// The key of a side chat's field, before its thread.
+pub(crate) const SIDE_FIELD: &str = "side-field-";
 
 /// How far the web app keeps the side chat's words and field from the panel's sides.
 const INSET: f32 = 2.0 * COLUMN_PAD;
@@ -203,7 +210,7 @@ fn read(app: &App, main: &Main, dark: bool, thread: &str, words: &Words) -> El {
     // A subagent of the agent's own program takes no messages.
     let under = match (row.filter(|row| row.runs_under.is_some()), &words.above) {
         (None, _) | (_, Above::Side) => Some(writing(look, main, chat, thread, app.now)),
-        (Some(row), Above::Agent) => Some(agent::read_only(look, main, row)),
+        (Some(row), Above::Agent) => Some(agent::read_only(look, main, row, app.now)),
         (Some(_), Above::Nothing) => None,
     };
     frame
@@ -391,6 +398,15 @@ fn conversation(
 ) -> El {
     let (of_key, of_row, of_height) = (thread.to_owned(), thread.to_owned(), thread.to_owned());
     let (pane, revision) = (main.pane(), main.side_revision());
+    let places = Places::of(chat.rows.iter());
+    let (key_at, row_at) = (places.clone(), places.clone());
+    let count = places.count();
+    let version = look.versioned(broadcast_view::of_main(
+        main,
+        revision
+            .wrapping_mul(1_000_003)
+            .wrapping_add(main.viewer_version(Some(thread))),
+    ));
     let rows = col()
         .key("rows")
         .role("log")
@@ -398,32 +414,65 @@ fn conversation(
         .w_full()
         .px(INSET)
         .pb(16.0)
-        .selection_group(true)
+        .one_selection("rows")
         .growth(GrowthSpec::default())
         .virtual_rows(
-            chat.rows.len(),
+            count,
             80.0,
-            move |app: &App, index| {
+            move |app: &App, place| {
                 let chat = { app.main_with(pane) }.and_then(|main| main.side_chat(&of_key));
-                let row = chat.and_then(|chat| chat.rows.get(index));
-                row.map_or("", Row::key).into()
+                let row = chat.and_then(|chat| chat.rows.get(key_at.rows(place).start));
+                row.map_or("".into(), group_box::place_key)
             },
-            broadcast_view::rows(move |app: &App, index| {
-                let row = |main: &Main| side_row(app, main, &of_row, index, revision, dark);
+            broadcast_view::rows(move |app: &App, place| {
+                let rows = row_at.rows(place);
+                let row = |main: &Main| {
+                    let steps = { main.side_chat(&of_row) }
+                        .and_then(|chat| Some((chat, chat.rows.get(rows.clone())?)))
+                        .filter(|(_, steps)| matches!(steps.first(), Some(Row::Member(_))));
+                    let Some((chat, steps)) = steps else {
+                        return side_row(app, main, &of_row, rows.start, revision, dark);
+                    };
+                    let keys: Vec<&str> = steps.iter().map(Row::key).collect();
+                    let head = rows.start.checked_sub(1).and_then(|at| chat.rows.get(at));
+                    let live = matches!(head, Some(Row::Live { .. }));
+                    let (of_key, of_row) = (of_row.clone(), of_row.clone());
+                    let lines = Lines {
+                        key: move |app: &App, index| {
+                            let chat =
+                                { app.main_with(pane) }.and_then(|main| main.side_chat(&of_key));
+                            let row = chat.and_then(|chat| chat.rows.get(index));
+                            row.map_or_else(String::new, |row: &Row| row.key().to_owned())
+                        },
+                        draw: broadcast_view::rows(move |app: &App, index| {
+                            let row =
+                                |main: &Main| side_row(app, main, &of_row, index, revision, dark);
+                            app.drawn_pane(pane, row).unwrap_or_else(el)
+                        }),
+                        version,
+                    };
+                    let room = group_box::view(
+                        app.look(dark),
+                        main,
+                        pane,
+                        rows.clone(),
+                        &keys,
+                        live,
+                        lines,
+                    );
+                    pane_view::own(pane, room)
+                };
                 app.drawn_pane(pane, row).unwrap_or_else(el)
             }),
         )
-        .virtual_rows_version(
-            look.versioned(broadcast_view::of_main(
-                main,
-                revision
-                    .wrapping_mul(1_000_003)
-                    .wrapping_add(main.viewer_version()),
-            )),
-        )
-        .virtual_row_estimates(move |app: &App, index| {
+        .virtual_rows_version(version)
+        .virtual_row_estimates(move |app: &App, place| {
+            let rows = places.rows(place);
             let chat = app.main_with(pane)?.side_chat(&of_height)?;
-            Some(thread::estimate(chat.rows.get(index)?))
+            Some(match chat.rows.get(rows.start)? {
+                Row::Member(_) => group_box::estimate(rows.len()),
+                row => thread::estimate(row),
+            })
         });
     col()
         .key("side-timeline")
@@ -466,6 +515,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
         aside: &aside,
         root: main.view.shell.thread(of_row).map(|row| &*row.root),
         tight,
+        pill: false,
         pictures: main.sent_pictures(),
         seen: main.seen(),
         code: &main.code_blocks,
@@ -486,7 +536,10 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
     let now = matches!(line, Row::Working { paused: None, .. }).then_some(app.now / 1_000);
     let drawn = (
         main.code_blocks.version(),
-        main.viewer_version(),
+        (
+            main.viewer_version(Some(of_row)),
+            media::may_play(line).then(|| main.players_version()),
+        ),
         main.html.version,
         // The pane's revision moves when something of a card does.
         main.revision,
@@ -544,6 +597,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
             app.main_mut()
                 .is_some_and(|main| main.suggestion_key(Some(&pasted), event, tx))
                 || composer::paste(app, event, &pasted)
+                || crate::writing_view::side_key(app, &pasted, event, tx)
         })
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -561,6 +615,8 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .on_input_paste(
             move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
                 app.release_undo_keys();
+                let formatted = crate::writing_view::words_of(content);
+                let content = formatted.as_ref().unwrap_or(content);
                 let Some(main) = app.main_mut() else {
                     return false;
                 };
@@ -573,6 +629,8 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                     { main.side_field(&secret) }
                         .and_then(|field| crate::writing_view::with_links(content, field))
                 });
+                // The field would find no words on the clipboard.
+                let linked = linked.or_else(|| Some(formatted.as_ref()?.text().to_owned()));
                 let written = match linked {
                     Some(text) => {
                         main.paste_side_linked(&secret, &text);
@@ -598,7 +656,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         })
         .build(&look.field)
         .prose()
-        .key(format!("side-field-{thread}"));
+        .key(format!("{SIDE_FIELD}{thread}"));
     let button = action(look, main, chat, thread);
     let line = row().key(composer_key(main));
     let line = if chat.field.focused {

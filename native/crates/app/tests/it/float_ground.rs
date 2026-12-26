@@ -32,10 +32,14 @@ fn name(path: &str) -> String {
 }
 
 /// What may let a press through, by a part of its path without digits, and why.
-const MAY: [(&str, &str); 7] = [
+const MAY: [(&str, &str); 8] = [
     (
         "drag-overlay",
         "it follows a drag: nothing is pressed while it is there",
+    ),
+    (
+        "/map-pull-hint",
+        "the words beside a drawn plus, there only while the pointer holds it",
     ),
     (
         "overview-card",
@@ -67,6 +71,16 @@ fn follows_files(runtime: &Runtime<App>, over: &str) -> bool {
     runtime.dragging_files() && over.ends_with("/folder-drop")
 }
 
+/// The box beside the pointer over a chart follows it, so it may not take the pointer from the strip
+/// it is about, as in the web app (`UsageProviderChart.tsx`). The strips only hear where the pointer
+/// is: a press on one does nothing.
+fn follows_pointer(over: &str, hit: &str) -> bool {
+    let over = over.rsplit('/').next().unwrap_or_default();
+    let hit = hit.rsplit('/').next().unwrap_or_default();
+    { over.strip_suffix("-tooltip") }
+        .is_some_and(|chart| hit.starts_with(&format!("{chart}-column-")))
+}
+
 /// Every surface with a colour of its own over something that a press there reaches.
 fn gaps(runtime: &Runtime<App>, size: (f32, f32)) -> BTreeMap<String, String> {
     let filled: BTreeMap<String, bool> = { runtime.elements().into_iter() }
@@ -95,6 +109,7 @@ fn gaps(runtime: &Runtime<App>, size: (f32, f32)) -> BTreeMap<String, String> {
                 if MAY.iter().any(|(part, _)| plain.contains(part))
                     || own_pane_hears(over.path(), hit.path())
                     || follows_files(runtime, over.path())
+                    || follows_pointer(over.path(), hit.path())
                 {
                     continue;
                 }

@@ -1,0 +1,138 @@
+# Puts Talia Connect's account service up, or changes it, at Cloudflare, with its database (connect/service/README.md, "Putting it up").
+# Started by hand only, and only on `main`.
+#
+# SECURITY: the tokens and keys lie in the environment `connect`, which is open to `main` alone. The owner does not want to be asked at each
+# run, so nobody is, as long as nothing changes but the service's program and its settings (the variables and secrets of `connect`).
+#   - `check`, `plan`: change nothing. `deploy`: makes the plan, reads it (connect/service/small) and goes on only when it is that small.
+#     Else it changes nothing and ends red.
+#   - `prepare`, `deploy-large`: wait first for a person, in the environment `connect-approve`, which has no secrets.
+#   - That holds against a pull request and against a mistake: a run that takes away more than it should. It does NOT hold against whoever
+#     may put something on `main`: that is what runs here, with the secrets. The owner accepts that.
+#   - Both environments have to be there, with their protection, BEFORE the first run: a run that names a missing one makes it, without
+#     protection. `rehearse` looks at that first (connect/service/guard) and ends when something is missing.
+#   - `rehearse` then plays the same deployment against made-up answers. It has no secret.
+#   - `account` is given secrets in one step alone, the last one. What is installed from npm is installed before it, without them.
+#   - No cache, only GitHub's own actions, each by its commit; the token of the run may read this repository and its rules, and nothing else.
+# Before `deploy-large`: run `plan` and read it.
+name: Connect
+run-name: Connect ${{ inputs.what }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "check: are the settings complete? plan: what would change. deploy: change it, if it is only the program and its settings. With a yes: prepare (once, at the very beginning), deploy-large."
+        required: true
+        type: choice
+        default: plan
+        options: [check, plan, deploy, prepare, deploy-large]
+
+permissions: {}
+
+concurrency:
+  group: connect
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TALIA_HEAVY: "1" # the runner is ours: nothing to take turns with
+  # Nothing here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
+
+jobs:
+  rehearse:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read # for the rules of the environment
+    outputs:
+      node: ${{ steps.pin.outputs.node }}
+      pnpm: ${{ steps.pin.outputs.pnpm }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Is the environment protected?
+        run: connect/service/guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - id: pin
+        run: . scripts/upstream-pin.sh && echo "node=$UPSTREAM_NODE_VERSION" >> "$GITHUB_OUTPUT" && echo "pnpm=$UPSTREAM_PNPM_VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ steps.pin.outputs.node }}
+      - run: npm install -g "pnpm@$PNPM"
+        env:
+          PNPM: ${{ steps.pin.outputs.pnpm }}
+      - run: connect/service/test --orders
+
+  approve:
+    needs: rehearse
+    if: github.ref == 'refs/heads/main' && (inputs.what == 'prepare' || inputs.what == 'deploy-large')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: connect-approve
+    permissions: {}
+    steps:
+      - run: echo "A person allowed this run."
+
+  account:
+    needs: [rehearse, approve]
+    # `approve` is left out for what needs no yes. Without `!cancelled()` this job would then be left out, too.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.rehearse.result == 'success' &&
+      (needs.approve.result == 'success' ||
+      (needs.approve.result == 'skipped' && contains(fromJSON('["check", "plan", "deploy"]'), inputs.what)))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: connect
+    permissions:
+      contents: read
+    steps:
+      # A second attempt would deploy an old commit again, perhaps over a newer one. Start a new run instead.
+      - name: Only the first attempt
+        run: '[ "$GITHUB_RUN_ATTEMPT" = 1 ]'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ needs.rehearse.outputs.node }}
+      - run: npm install -g "pnpm@$PNPM"
+        env:
+          PNPM: ${{ needs.rehearse.outputs.pnpm }}
+      - run: connect/service/copy
+      - name: The account service
+        run: |
+          case "$WHAT" in
+            check | prepare | plan) connect/service/deploy "$WHAT" ;;
+            deploy) connect/service/deploy deploy --small ;;
+            deploy-large) connect/service/deploy deploy --yes ;;
+            *) exit 2 ;;
+          esac
+        env:
+          WHAT: ${{ inputs.what }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          RELAY_CLOUDFLARE_API_TOKEN: ${{ secrets.RELAY_CLOUDFLARE_API_TOKEN }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ALCHEMY_STATE_PASSPHRASE: ${{ secrets.ALCHEMY_STATE_PASSPHRASE }}
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+          CLERK_WEBHOOK_SIGNING_SECRET: ${{ secrets.CLERK_WEBHOOK_SIGNING_SECRET }}
+          CONNECT_PUSH_KEY: ${{ secrets.CONNECT_PUSH_KEY }}
+          # This opens nothing, but the log of a run is public, and GitHub masks only what is a secret.
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
+          CLERK_JWT_AUDIENCE: ${{ vars.CLERK_JWT_AUDIENCE }}
+          CLERK_CLI_OAUTH_CLIENT_ID: ${{ vars.CLERK_CLI_OAUTH_CLIENT_ID }}
+          CLERK_APP_OAUTH_CLIENT_ID: ${{ vars.CLERK_APP_OAUTH_CLIENT_ID }}
+          RELAY_API_ZONE_NAME: ${{ vars.RELAY_API_ZONE_NAME }}
+          RELAY_TUNNEL_ZONE_NAME: ${{ vars.RELAY_TUNNEL_ZONE_NAME }}
+          RELAY_DOMAIN: ${{ vars.RELAY_DOMAIN }}
+          RELAY_MAX_TUNNELS: ${{ vars.RELAY_MAX_TUNNELS }}
+          CONNECT_CLOSED: ${{ vars.CONNECT_CLOSED }}
+          CONNECT_PAGE_ORIGIN: ${{ vars.CONNECT_PAGE_ORIGIN }}

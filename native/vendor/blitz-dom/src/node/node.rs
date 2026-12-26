@@ -565,6 +565,9 @@ impl Node {
             return self.any_child_is_or_contains_block();
         }
 
+        // What is in a canvas is not shown.
+        let is_canvas = self.data.is_element_with_tag_name(&local_name!("canvas"));
+
         let style = self.primary_styles();
         let style = style.as_ref();
 
@@ -590,7 +593,11 @@ impl Node {
         match display.outside() {
             DisplayOutside::None => false,
             DisplayOutside::Block => true,
-            _ => display.inside() == DisplayInside::Flow && self.any_child_is_or_contains_block(),
+            _ => {
+                display.inside() == DisplayInside::Flow
+                    && !is_canvas
+                    && self.any_child_is_or_contains_block()
+            }
         }
     }
 

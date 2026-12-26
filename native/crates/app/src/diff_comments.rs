@@ -1,18 +1,19 @@
-//! The cards of comments under the lines of the diff and of a file, and the diff's tray
-//! (`DiffCommentAnnotation`, `DiffReviewTray`).
+//! The cards of comments under the lines of the diff and of a file (`DiffCommentAnnotation`).
 
 use rune::{Align, Cursor, El, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, icon, row, text};
+use rune_kit::TextArea;
 use rune_kit::diff::Annotation;
-use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use serde_json::Value;
 use talia_native_client::review::{self, Record};
+use talia_native_parts::button::{Button, Size, Variant};
 
+use crate::app::comment_help::Field;
+use crate::app::dictation::Press;
 use crate::app::file_tools::Room;
 use crate::app::review::{WRITING, Writing};
 use crate::app::{App, Main, Screen};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::prose::Prose as _;
-use crate::{composer, icons, pane_view};
+use crate::{comment_help_view, composer, icons, pane_view};
 
 /// The key of the field a comment is written in.
 pub const FIELD: &str = "diff-comment";
@@ -20,21 +21,21 @@ pub const FIELD: &str = "diff-comment";
 pub const PEEK: &str = "comment-peek";
 const MONO: rune::TextStyle = TINY.mono().lh(18.0);
 
-fn button(words: &str, variant: ButtonVariant, off: bool) -> Button {
+fn button(words: &str, variant: Variant, off: bool) -> Button {
     Button::new(words)
         .variant(variant)
-        .control_size(ControlSize::Small)
+        .size(Size::Micro)
         .disabled(off)
 }
 
-fn action(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&mut Main)) -> El {
+fn action(look: &Look, key: &str, words: &str, variant: Variant, run: fn(&mut Main)) -> El {
     button(words, variant, false)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 run(main);
             }
         })
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -162,10 +163,23 @@ pub(crate) fn plus(look: &Look, path: &str, line: usize) -> El {
         })
 }
 
+/// "Done", its keys, or "Quote". Pressed while words are recorded, it happens once they are there.
+fn add(app: &mut App, quote: bool) {
+    if let Some(main) = app.main_mut()
+        && let Some(place) = main.writing_key()
+        && !main.field_send_waits(Field::Note, Press::Note { place, quote })
+    {
+        main.add_line_comment(quote);
+    }
+}
+
 fn field(look: &Look, main: &Main, writing: &Writing) -> El {
     let place = main.writing_key().unwrap_or_default();
     let range = writing.range_label();
-    let empty = writing.text.text.trim().is_empty();
+    // While it records, the buttons add what will have been said.
+    let held = main.field_is_held(Field::Note);
+    let prepares = main.field_prepares(Field::Note);
+    let empty = writing.text.text.trim().is_empty() && !held;
     let area = TextArea::new(&writing.text)
         .label(format!("Comment on lines {range}"))
         .placeholder("Add a comment…")
@@ -173,11 +187,6 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
         .auto_grow(2, 8)
         // Return begins a line; with ⌘ or Ctrl it is "Done".
         .return_inserts_newline(true)
-        .on_submit(|app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.add_line_comment(false);
-            }
-        })
         .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
             let escape = event.key == Key::Escape;
             if let Some(main) = app.main_mut().filter(|_| escape) {
@@ -191,43 +200,43 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
                 Screen::Pairing(_) => None,
             }
             .unwrap_or(&mut app.nowhere)
-        })
-        .build(&look.kit)
-        .prose()
-        .key(FIELD);
-    let done = button("Done", ButtonVariant::Contrast, empty)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.add_line_comment(false);
-            }
-        })
-        .build(&look.kit)
+        });
+    let area = comment_help_view::sending_field(look, main, Field::Note, FIELD, area, |app| {
+        add(app, false);
+    });
+    let done = button("Done", Variant::Default, empty || prepares)
+        .build(look.paint())
+        .on_press(|app: &mut App| add(app, false))
         .key("comment-done");
+    let quote = button("Quote", Variant::Secondary, prepares)
+        .build(look.paint())
+        .on_press(|app: &mut App| add(app, true))
+        .key("comment-quote");
     let keys = send_keys();
     let foot = row()
         .gap(6.0)
         .items_center()
+        .flex_wrap()
+        .justify_end()
         .child(
             col()
                 .grow(1.0)
                 .child(text(keys).font(TINY).color(look.muted)),
         )
+        .children(comment_help_view::microphone(
+            look,
+            main,
+            Field::Note,
+            FIELD,
+        ))
         .child(action(
             look,
             "comment-cancel",
             "Cancel",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             Main::cancel_line_comment,
         ))
-        .child(action(
-            look,
-            "comment-quote",
-            "Quote",
-            ButtonVariant::Neutral,
-            |main| {
-                main.add_line_comment(true);
-            },
-        ))
+        .child(quote)
         .child(done);
     card_of(look)
         .key("diff-comment-new")
@@ -378,38 +387,4 @@ pub fn peek(look: &Look, main: &Main) -> Vec<El> {
         .modal_tx(true, close)
         .children(details(look, record));
     vec![scrim, panel]
-}
-
-/// "N comments added to the composer", with "Undo" and "Keep reviewing".
-pub fn tray(look: &Look, main: &Main) -> Option<El> {
-    let count = main.added_line_comments();
-    let words = match count {
-        0 => return None,
-        1 => "1 comment added to the composer".to_owned(),
-        _ => format!("{count} comments added to the composer"),
-    };
-    let buttons = row()
-        .gap(8.0)
-        .child(action(
-            look,
-            "comment-undo",
-            "Undo",
-            ButtonVariant::Neutral,
-            Main::undo_line_comments,
-        ))
-        .child(col().grow(1.0))
-        .child(action(
-            look,
-            "comment-keep",
-            "Keep reviewing",
-            ButtonVariant::Neutral,
-            Main::keep_reviewing,
-        ));
-    Some(
-        card_of(look)
-            .key("diff-tray")
-            .role("status")
-            .child(text(words).font(SMALL).color(look.text).wrap())
-            .child(buttons),
-    )
 }

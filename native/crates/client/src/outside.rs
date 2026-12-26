@@ -28,8 +28,9 @@ pub const LONGEST: usize = 4096;
 pub const MOST_TARGETS: usize = 8;
 /// What the system's handler of links passes before the link (see the `.desktop` file).
 const LINK: &str = "--link";
-/// The address of the hosted web app, whose thread links open here too (`DEFAULT_HOSTED_APP_URL`).
-const HOSTED: &str = "https://app.t3.codes";
+/// The addresses of the hosted web apps, whose links open here too: upstream's
+/// (`DEFAULT_HOSTED_APP_URL`), and the page of Talia Connect.
+const HOSTED: [&str; 2] = ["https://app.t3.codes", "https://app.talialabs.dev"];
 /// First parts of a server's address that are not a thread (`NON_THREAD_SEGMENTS`).
 const NOT_THREADS: [&str; 8] = [
     "api",
@@ -243,8 +244,9 @@ pub struct ThreadLink {
 
 #[must_use]
 pub fn thread_link(href: &str, origins: &[String]) -> Option<ThreadLink> {
-    if let Some(path) = href
-        .strip_prefix(HOSTED)
+    if let Some(path) = HOSTED
+        .iter()
+        .find_map(|app| href.strip_prefix(app))
         .and_then(|rest| rest.strip_prefix("/threads/"))
     {
         return hosted(path);

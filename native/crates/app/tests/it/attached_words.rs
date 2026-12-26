@@ -3,7 +3,7 @@
 //! which words, and what stands in them then. What the server is sent is compared with the web
 //! app's own code in the client crate (`attached/words.rs`).
 
-use rune::{ClipboardContent, ClipboardImage, Key, KeyEvent, Runtime};
+use rune::{ClipboardContent, ClipboardImage, Key, KeyEvent, Mods, Runtime};
 use talia_native::app::App;
 use talia_native::app::quotes::written;
 use talia_native_client::attached;
@@ -203,6 +203,31 @@ fn delete_takes_the_chip_behind_the_caret_and_what_it_stands_for() {
     key(&mut runtime, Key::Left);
     key(&mut runtime, Key::Left);
     key(&mut runtime, Key::Delete);
+    assert_eq!(count(&runtime), 0);
+
+    // So does what is pasted as text over it.
+    (WAYS[0].1)(&mut runtime, vec![file(&home, "b.txt")]);
+    settle(&mut runtime);
+    assert_eq!(count(&runtime), 1);
+    let board = rune::clipboard::memory();
+    board.set_content(ClipboardContent::new("words"));
+    runtime.use_clipboard(&board);
+    let press = |runtime: &mut Runtime<App>, key: char, shift: bool| {
+        let mods = Mods {
+            cmd: true,
+            shift,
+            ..Mods::default()
+        };
+        runtime.key(KeyEvent {
+            key: Key::Command(key),
+            mods,
+        });
+        settle(runtime);
+    };
+    press(&mut runtime, 'a', false);
+    press(&mut runtime, 'v', true);
+    let side = main_of(&runtime).side_chat("aside").expect("a side chat");
+    assert_eq!(side.field.text, "words");
     assert_eq!(count(&runtime), 0);
 }
 

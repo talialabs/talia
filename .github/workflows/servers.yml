@@ -1,0 +1,170 @@
+# The downloads of talia's server, each with upstream's web app, built, packed and tried: the artifacts talia-<platform> of the run
+# that calls it. For release.yml, which makes all downloads by hand, and version.yml, which has them beside each version of the Mac app.
+name: Servers
+
+on:
+  workflow_call:
+    inputs:
+      servers:
+        description: 'What to build: [{"platform": "linux-x64", "runner": "ubuntu-22.04"}, …]'
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      commit:
+        description: The full name of a commit. The caller has checked that it may be built
+        required: true
+        type: string
+      keep:
+        description: Leave the programs for the next version, and take those of the one before while the sources are the same
+        type: boolean
+        default: false
+      before:
+        description: The run of the version before, from which a program may be taken. The caller has checked that it may
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read # the program of the run before
+
+env:
+  CARGO_TERM_COLOR: always
+  # No test or trial here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
+  TALIA_HEAVY: "1" # the runner is ours: nothing to take turns with
+
+jobs:
+  # Upstream's web app, unmodified, once for all the servers: the same files are in each.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: ./.github/actions/upstream
+        with:
+          browser: "false"
+          cache: "false"
+      - run: tar -czf "$RUNNER_TEMP/web.tar.gz" -C "$(dirname "$TALIA_WEB_DIR")" "$(basename "$TALIA_WEB_DIR")"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web
+          path: ${{ runner.temp }}/web.tar.gz
+          compression-level: 0
+          retention-days: 3
+
+  server:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.servers) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      VERSION: ${{ inputs.version }}
+    steps:
+      # What is released, and this workflow's own scripts, which need not be in that commit.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.commit }}
+          path: src
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: tools
+          sparse-checkout: |
+            scripts
+            parity
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: rustup show
+        working-directory: src
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: web
+          path: ${{ runner.temp }}
+      # scripts/package.sh asks upstream's checkout and Node to be there. The web app is built
+      # already, so it runs neither: empty stand-ins are enough, and upstream's licence comes by itself.
+      - name: The web app and upstream's licence
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.cache/talia/web"
+          tar -xzf "$RUNNER_TEMP/web.tar.gz" -C "$HOME/.cache/talia/web"
+          . src/scripts/upstream-pin.sh
+          mkdir -p "$TALIA_UPSTREAM/node_modules" "$TALIA_NODE_DIR/bin"
+          ln -s "$(command -v node)" "$TALIA_NODE_DIR/bin/node"
+          test "$(cat "$HOME/.cache/talia/web/${UPSTREAM_COMMIT:0:7}/.talia-upstream-commit")" = "$UPSTREAM_COMMIT"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/LICENSE-upstream" \
+            "https://raw.githubusercontent.com/pingdotgg/t3code/$UPSTREAM_COMMIT/LICENSE"
+      # package.sh is written for GNU's `strip` and `realpath -m`. A Mac's program must be signed to
+      # start at all on Apple silicon, so the stripped one is signed again, for this purpose only.
+      - name: GNU's two commands, on the Mac
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/shim"
+          cat > "$RUNNER_TEMP/shim/strip" <<'SHIM'
+          #!/bin/sh
+          [ "$1 $2" = "--strip-debug -o" ] || exec /usr/bin/strip "$@"
+          /usr/bin/strip -S -o "$3" "$4" && codesign --force --sign - "$3"
+          SHIM
+          cat > "$RUNNER_TEMP/shim/realpath" <<'SHIM'
+          #!/bin/sh
+          [ "$1" != -m ] || shift
+          exec python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"
+          SHIM
+          chmod +x "$RUNNER_TEMP"/shim/*
+          echo "$RUNNER_TEMP/shim" >> "$GITHUB_PATH"
+      # A version whose server has the sources of the one before takes its program: the build takes half an hour.
+      - name: The program of the version before
+        id: kept
+        if: inputs.keep
+        working-directory: src
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLATFORM: ${{ matrix.platform }}
+          BEFORE: ${{ inputs.before }}
+        run: native/scripts/cut/kept-program take "$PLATFORM" "$RUNNER_TEMP/kept" "$BEFORE"
+      - name: The package
+        working-directory: src
+        env:
+          PROGRAM: ${{ steps.kept.outputs.program }}
+        run: scripts/package.sh ${PROGRAM:+--program "$PROGRAM"} "$PWD/target/package"
+      - name: The program for the version after
+        if: inputs.keep && steps.kept.outputs.program == ''
+        working-directory: src
+        run: native/scripts/cut/kept-program put target/package/talia "$RUNNER_TEMP/kept"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: inputs.keep
+        with:
+          name: program-${{ matrix.platform }}
+          path: ${{ runner.temp }}/kept
+          if-no-files-found: error
+          retention-days: 14
+      - run: >-
+          tools/scripts/release/assemble server "${{ matrix.platform }}" "$VERSION"
+          src src/target/package "$RUNNER_TEMP/LICENSE-upstream" out
+      - run: tools/scripts/release/check-private out/staging
+      - name: The oldest glibc it runs with
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          need=$(readelf -V out/staging/*/talia | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -1)
+          echo "needs $need"
+          [ "$(printf '%s\nGLIBC_2.34\n' "$need" | sort -V | tail -1)" = GLIBC_2.34 ] ||
+            { echo "::error::needs $need, newer than the 2.34 the README promises"; exit 1; }
+      - name: Unpack it, start it, give it a message
+        run: node tools/scripts/release/smoke.mjs "out/talia-${{ matrix.platform }}.tar.gz"
+        timeout-minutes: 10
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: talia-${{ matrix.platform }}
+          path: out/talia-${{ matrix.platform }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

@@ -58,6 +58,7 @@ pub const BUILT: &[&str] = &[
     "chat-width",
     "html-preview-width",
     "thread-details-items",
+    DETAILS_OPEN_ID,
     "interface-font",
     "prompt-font",
     "code-font",
@@ -82,6 +83,7 @@ pub const BUILT: &[&str] = &[
     "terminal-close-confirmation",
     "quit-confirmation",
     "in-app-notifications",
+    JOIN_REQUESTS,
     "archive-confirmation",
     "usage-limits-show-used",
     "time-format",
@@ -133,6 +135,7 @@ pub const BUILT: &[&str] = &[
     "browser-recording-mouse-presses",
     "browser-link-target",
     "browser-auto-show-floating-preview",
+    "browser-on-this-computer",
     "browser-search-engine",
     // Worktrees and Maintenance
     "storage-worktrees-location",
@@ -189,6 +192,7 @@ pub const BUILT: &[&str] = &[
     "sidebar-row-layout",
     // Voice
     "voice-transcription-destination",
+    LIVE_WORDS,
     "voice-raw-audio",
     "speech-models",
     "speech-hardware",
@@ -220,6 +224,9 @@ pub const BUILT: &[&str] = &[
     "tailscale-https",
     "mcp-url",
     "preview-tunnel",
+    TALIA_CONNECT,
+    "hold-webhooks-while-offline",
+    "connect-device-approval",
     // Environments
     "remote-environments",
     "linked-environments",
@@ -284,9 +291,18 @@ fn items() -> &'static Items {
 /// Which list of threads the sidebar shows, a setting of this app alone.
 pub const THREAD_LIST: &str = "thread-list";
 
+/// "Open thread details by default" and "Show words while dictating": settings of refurnish.
+const DETAILS_OPEN_ID: &str = "thread-details-start-open";
+pub const LIVE_WORDS: &str = "voice-live-preview";
+/// Whether a machine is in the person's account.
+pub const TALIA_CONNECT: &str = "talia-connect";
+/// Whether it is told that a machine asks to join the person's account. Upstream's
+/// `host-request-notifications`, which has its name in the title.
+pub const JOIN_REQUESTS: &str = "talia-connect-join-requests";
+
 /// The settings the web app does not have.
 fn own() -> &'static [Item] {
-    static OWN: OnceLock<[Item; 2]> = OnceLock::new();
+    static OWN: OnceLock<[Item; 7]> = OnceLock::new();
     OWN.get_or_init(|| {
         [
             Item {
@@ -309,8 +325,63 @@ fn own() -> &'static [Item] {
                 mac: false,
                 windows: false,
             },
+            Item {
+                id: DETAILS_OPEN_ID.to_owned(),
+                title: "Open thread details by default".to_owned(),
+                page: "appearance".to_owned(),
+                terms: vec!["hide hidden closed collapsed panel card start".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            Item {
+                id: "browser-on-this-computer".to_owned(),
+                title: "Open pages on this computer".to_owned(),
+                page: "browser".to_owned(),
+                terms: vec!["local web engine webkit runtime tab cookies".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            // Upstream's `t3-connect`.
+            Item {
+                id: TALIA_CONNECT.to_owned(),
+                title: "Talia Connect".to_owned(),
+                page: "access".to_owned(),
+                terms: vec!["managed tunnel cloud other devices remote link account".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            Item {
+                id: JOIN_REQUESTS.to_owned(),
+                title: "Talia Connect join requests".to_owned(),
+                page: "general".to_owned(),
+                terms: vec!["Notifications".to_owned(), "Add machine".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            Item {
+                id: LIVE_WORDS.to_owned(),
+                title: "Show words while dictating".to_owned(),
+                page: "voice".to_owned(),
+                terms: vec!["composer speak streaming model live transcript preview".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
         ]
     })
+}
+
+/// More words for a setting of the web app: what it is called here.
+fn also(id: &str) -> &'static [&'static str] {
+    match id {
+        "connect-device-approval" => &["talia connect devices"],
+        "hold-webhooks-while-offline" => &["talia connect"],
+        _ => &[],
+    }
 }
 
 #[must_use]
@@ -369,6 +440,7 @@ fn rank<'a>(query: &str, among: impl Iterator<Item = &'a Item>) -> Vec<&'a Item>
                         .flat_map(|one| [normalized(&one.section), normalized(&one.nav)]),
                 )
                 .chain(item.terms.iter().map(|term| normalized(term)))
+                .chain(also(&item.id).iter().map(|term| normalized(term)))
                 .collect();
             let has = |words: &str| fields.iter().any(|field| field.contains(words));
             if !query.split(' ').all(has) {
@@ -390,11 +462,21 @@ pub fn fits(item: &Item) -> bool {
         && (!item.windows || cfg!(target_os = "windows"))
 }
 
+/// What the ids of the shortcuts among the settings begin with, before the command.
+pub const KEYBINDING: &str = "keybinding-";
+
+fn is_built(id: &str) -> bool {
+    BUILT.contains(&id)
+        || id
+            .strip_prefix(KEYBINDING)
+            .is_some_and(crate::shortcuts::page::listed)
+}
+
 /// The settings this app has that fit `query`, the best first.
 #[must_use]
 pub fn search(query: &str) -> Vec<&'static Item> {
     let built = { items().items.iter().chain(own()) }
-        .filter(|item| BUILT.contains(&item.id.as_str()))
+        .filter(|item| is_built(&item.id))
         .filter(|item| fits(item));
     rank(query, built)
 }
@@ -504,8 +586,24 @@ pub fn effort_bars(device: &Device) -> bool {
 /// "Hide window controls when the sidebar is collapsed": the Mac's three buttons.
 pub const HIDE_WINDOW_CONTROLS: &str = "hideWindowControlsWhenSidebarCollapsed";
 
+/// Whether a thread's details card is there until the person puts it away.
+pub const DETAILS_OPEN: &str = "threadDetailsStartOpen";
+
 /// The settings that draw themselves, in the order of their pages.
 pub const TABLE: &[Setting] = &[
+    Setting {
+        id: DETAILS_OPEN_ID,
+        page: "appearance",
+        section: "Interface",
+        key: DETAILS_OPEN,
+        held: Held::Device,
+        about: "When off, the card stays hidden until you open it in a thread.",
+        label: "Open thread details by default",
+        reset: "Reset thread details to open by default",
+        control: Control::Switch,
+        default: Val::Bool(true),
+        with: None,
+    },
     Setting {
         id: "effort-display",
         page: "appearance",
@@ -1475,6 +1573,19 @@ pub const TABLE: &[Setting] = &[
         with: None,
     },
     Setting {
+        id: "browser-on-this-computer",
+        page: "browser",
+        section: "Browser defaults",
+        key: "browserOnThisComputer",
+        held: Held::Device,
+        about: "New tabs run in this computer's own web engine instead of the server's browser. Cookies and downloads stay here. Agents cannot use these tabs yet, and pages can't be drawn on or recorded.",
+        label: "Open pages on this computer",
+        reset: "Reset where pages open to default",
+        control: Control::Switch,
+        default: Val::Bool(false),
+        with: None,
+    },
+    Setting {
         id: "browser-search-engine",
         page: "browser",
         section: "Browser defaults",
@@ -1662,14 +1773,56 @@ pub fn overridden(settings: &Value, project: &str, key: &str) -> bool {
     entry_of(settings, project).is_some_and(|entry| entry.contains_key(head(key)))
 }
 
-/// How many projects have their own value of `key`.
+/// What the row of `key` stands for within its setting; nothing where that is the whole setting.
+/// The writing style has the person's own words under it (`settingField`).
+fn fields_of(key: &str) -> Vec<&str> {
+    match key.split_once('.') {
+        Some((_, "mode")) if head(key) == head(INSTRUCTIONS.key) => {
+            vec!["mode", "customInstructions"]
+        }
+        Some((_, field)) => vec![field],
+        None => Vec::new(),
+    }
+}
+
+/// The projects that have their own value of `key`. Of a key that is one field of a setting, those
+/// where this field differs (`overrideChangesField`).
 #[must_use]
-pub fn overriding(settings: &Value, key: &str) -> usize {
+pub fn overriders<'a>(settings: &'a Value, key: &str) -> Vec<&'a str> {
     let entries = settings["projectSettingsOverrides"].as_object();
-    entries.map_or(0, |entries| {
-        let has = |entry: &&Value| entry.get(head(key)).is_some();
-        entries.values().filter(has).count()
-    })
+    let entries = entries.into_iter().flatten();
+    let (all, fields) = (&settings[head(key)], fields_of(key));
+    let differs = |own: &Value| {
+        fields.is_empty()
+            || fields
+                .iter()
+                .any(|field| own.get(*field) != all.get(*field))
+    };
+    entries
+        .filter(|(_, entry)| entry.get(head(key)).is_some_and(differs))
+        .map(|(project, _)| project.as_str())
+        .collect()
+}
+
+/// The payload that has a project take over `key` again. Of a setting of several fields the
+/// others stay the project's own (`clearProjectOverrideField`).
+#[must_use]
+pub fn take_over(settings: &Value, project: &str, key: &str) -> Value {
+    let of = head(key);
+    let fields = fields_of(key);
+    let own = entry_of(settings, project).and_then(|entry| entry.get(of)?.as_object());
+    let kept = own.filter(|_| !fields.is_empty()).and_then(|own| {
+        let mut own = own.clone();
+        let all = settings.get(of)?.as_object()?;
+        for field in fields {
+            match all.get(field) {
+                Some(value) => own.insert(field.to_owned(), value.clone()),
+                None => own.remove(field),
+            };
+        }
+        (own != *all).then_some(Value::Object(own))
+    });
+    project_patch(settings, project, of, kept)
 }
 
 /// The settings as they hold for a project; for none, as they are.
@@ -1872,6 +2025,7 @@ pub fn queues(device: &Device, running: bool, approval: bool, other: bool) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::browser_settings;
 
     #[test]
     fn every_built_setting_is_one_the_web_app_knows() {
@@ -1896,7 +2050,13 @@ mod tests {
                 Held::Device => &web["client"],
             };
             // This app's own.
-            if [short_list::CHOICE, "oneFoldPerTurn"].contains(&one.key) {
+            let ours = [
+                short_list::CHOICE,
+                "oneFoldPerTurn",
+                DETAILS_OPEN,
+                browser_settings::ON_THIS_COMPUTER,
+            ];
+            if ours.contains(&one.key) {
                 assert_eq!(read(held, one.key), None);
                 continue;
             }
@@ -1916,13 +2076,44 @@ mod tests {
     }
 
     #[test]
+    fn a_field_is_taken_over_again_without_the_others() {
+        let mode = "sourceControlWritingStyle.mode";
+        let follow = "sourceControlWritingStyle.followChangeRequestTemplates";
+        let style = |mode: &str, follow: bool| {
+            json!({"sourceControlWritingStyle":
+                {"mode": mode, "followChangeRequestTemplates": follow}})
+        };
+        let mut settings = style("auto", true);
+        settings["projectSettingsOverrides"] =
+            json!({"a": style("custom", false), "b": style("custom", true)});
+        assert_eq!(overriders(&settings, mode), ["a", "b"]);
+        assert_eq!(overriders(&settings, follow), ["a"]);
+        let sent = |project: &str, key: &str| {
+            take_over(&settings, project, key)["patch"]["projectSettingsOverrides"][project].clone()
+        };
+        assert_eq!(sent("a", follow), style("custom", true));
+        // Nothing else is its own.
+        assert_eq!(sent("b", mode), Value::Null);
+
+        // The person's own words belong to the mode.
+        let custom = |mode: &str, words: &str| json!({"sourceControlWritingStyle": {"mode": mode, "customInstructions": words}});
+        for all in [custom("custom", "A"), custom("auto", "")] {
+            let mut settings = all;
+            settings["projectSettingsOverrides"] = json!({"a": custom("custom", "B")});
+            assert_eq!(overriders(&settings, mode), ["a"]);
+            let sent = take_over(&settings, "a", mode);
+            assert_eq!(sent["patch"]["projectSettingsOverrides"]["a"], Value::Null);
+        }
+    }
+
+    #[test]
     fn a_project_has_its_own_value_and_takes_over_again() {
         let settings = json!({"defaultRuntimeMode": "auto", "autoResumeLimitedThreads": false,
             "projectSettingsOverrides": {"a": {"defaultRuntimeMode": "full-access",
                 "autoResumeLimitedThreads": true}}});
         assert!(overridden(&settings, "a", "defaultRuntimeMode"));
         assert!(!overridden(&settings, "b", "defaultRuntimeMode"));
-        assert_eq!(overriding(&settings, "defaultRuntimeMode"), 1);
+        assert_eq!(overriders(&settings, "defaultRuntimeMode"), ["a"]);
         let held = effective(&settings, Some("a"));
         assert_eq!(held["defaultRuntimeMode"], "full-access");
         // Not a key of a project.
@@ -1979,7 +2170,7 @@ mod tests {
     fn only_built_settings_are_found() {
         let found: Vec<&str> = search("diff").iter().map(|item| &*item.id).collect();
         assert!(found.contains(&"diff-layout"));
-        assert!(found.iter().all(|id| BUILT.contains(id)));
+        assert!(found.iter().all(|id| is_built(id)));
         assert!(search("").is_empty());
         for words in ["one line per finished turn", "worked for", "continued"] {
             let found = search(words);

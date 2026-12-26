@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Plays a whole round against the local service: sign in, link, list, connect, unlink (src/round.ts).
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+"$here/copy" >/dev/null
+exec {service}< <(exec "$here/local" --page-origin https://app.example.test)
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+read -r line <&"$service"
+"$here/run-in-copy" round.ts "$line"
+kill "$pid"
+wait "$pid"

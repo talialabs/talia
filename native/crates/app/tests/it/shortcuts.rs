@@ -82,17 +82,40 @@ fn a_key_changed_on_the_server_is_the_apps_at_once() {
     assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
 }
 
+/// The web app's `navigation.back` and `navigation.forward`, which the server still sends.
 #[test]
-fn back_and_forward_go_through_the_threads_that_were_open() {
+fn back_and_forward_have_no_keys() {
     let mut runtime = scene("tools");
-    let first = open(&runtime);
+    bound(
+        &mut runtime,
+        json!([
+            rule("navigation.back", "[", true),
+            rule("navigation.forward", "]", true)
+        ]),
+    );
     press(&mut runtime, command(Key::Command('2')));
     let second = open(&runtime);
-    assert_ne!(first, second);
+    for key in ['[', ']'] {
+        press(&mut runtime, command(Key::Command(key)));
+        assert_eq!(open(&runtime), second, "{key}");
+    }
+    runtime.click("open-usage");
+    settle(&mut runtime);
     press(&mut runtime, command(Key::Command('[')));
-    assert_eq!(open(&runtime), first);
-    press(&mut runtime, command(Key::Command(']')));
-    assert_eq!(open(&runtime), second);
+    assert!(runtime.find("usage").is_some());
+    runtime.click("close-usage");
+    settle(&mut runtime);
+    runtime.click("open-settings");
+    settle(&mut runtime);
+    let page = main_of(&runtime).settings_page();
+    press(&mut runtime, command(Key::Command('[')));
+    assert!(page.is_some());
+    assert_eq!(main_of(&runtime).settings_page(), page);
+    let rows = main_of(&runtime).binding_rows();
+    assert!(
+        rows.iter()
+            .all(|row| !row.command.starts_with("navigation."))
+    );
 }
 
 #[test]
@@ -275,7 +298,7 @@ fn a_new_thread_is_started_in_the_background() {
 fn the_usage_page_and_the_card_answer_their_keys() {
     let mut runtime = scene("tools");
     press(&mut runtime, shift(letter('b')));
-    assert!(main_of(&runtime).details_hidden);
+    assert!(main_of(&runtime).details_hidden());
     press(&mut runtime, letter('u'));
     let typed = |runtime: &mut Runtime<App>, letter: &str| {
         press(runtime, KeyEvent::from(Key::Text(letter.to_owned())));
@@ -335,16 +358,26 @@ const REMOVE: &str = "server.removeKeybinding";
 #[test]
 fn the_keybindings_are_listed_and_searched() {
     let mut runtime = scene("keybindings");
-    assert!(says(&runtime, "Run script: Build"));
+    assert!(says(&runtime, "Run Script: Build"));
     assert!(says(&runtime, "No keyboard shortcut assigned."));
+    for part in ["Navigation", "Composer", "Project scripts", "Other"] {
+        assert!(
+            runtime.find(&format!("keybinding-part-{part}")).is_some(),
+            "{part}"
+        );
+    }
+    assert!(says(&runtime, "Composer: Effort"));
     click(&mut runtime, "keybinding-search");
-    write(&mut runtime, "toggle sidebar");
+    write(&mut runtime, "sidebar: toggle");
     settle(&mut runtime);
-    assert!(says(&runtime, "Toggle sidebar"));
-    assert!(!says(&runtime, "Run script: Build"));
+    assert!(says(&runtime, "Sidebar: Toggle"));
+    assert!(!says(&runtime, "Run Script: Build"));
+    // A part without a line is not there.
+    assert!(runtime.find("keybinding-part-Navigation").is_some());
+    assert!(runtime.find("keybinding-part-Composer").is_none());
     write(&mut runtime, " zzz");
     settle(&mut runtime);
-    assert!(says(&runtime, "No keybindings match “toggle sidebar zzz”."));
+    assert!(says(&runtime, "No keybindings match your search."));
     // Escape empties the field, and the settings stay.
     press(&mut runtime, KeyEvent::from(Key::Escape));
     assert!(main_of(&runtime).binding_search().text.is_empty());
@@ -361,7 +394,7 @@ fn a_recorded_key_does_nothing_else_and_is_saved_through_the_server() {
         main.clear_binding_search();
     });
     click(&mut runtime, "keybinding-search");
-    write(&mut runtime, "toggle sidebar");
+    write(&mut runtime, "sidebar: toggle");
     settle(&mut runtime);
     click(&mut runtime, "keys");
     assert!(
@@ -724,9 +757,10 @@ fn what_stands_beside_fills_the_window_by_key_and_goes_back_as_it_was() {
     // Nothing stands beside: it is opened and fills, and goes away with the next press.
     f(&mut runtime, 8);
     assert!(filled(&runtime));
-    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    assert!(runtime.find("open:t").is_some(), "it offers what to open");
     f(&mut runtime, 8);
     assert!(!filled(&runtime));
+    assert!(runtime.find("open:t").is_none());
     assert_eq!(columns(&runtime), 1);
     assert_eq!(main_of(&runtime).surface(), None);
     // What the user had open stays open, and the keyboard is where it was.

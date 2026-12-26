@@ -154,7 +154,7 @@ fn own(url: &Url) -> Result<Link, &'static str> {
 }
 
 fn web(url: &Url, text: &str, origins: &[String]) -> Result<Link, &'static str> {
-    let ours = Url::parse(HOSTED).is_ok_and(|one| one.origin() == url.origin());
+    let ours = HOSTED.contains(&url.origin().ascii_serialization().as_str());
     if ours {
         let path = url.path();
         if matches!(path, "/new" | "/new/") {
@@ -778,6 +778,25 @@ mod tests {
             link("HTTPS://ex\u{E4}mple.test/a b", &origins),
             Ok(Link::Web("https://xn--exmple-cua.test/a%20b".to_owned()))
         );
+    }
+
+    /// Upstream's hosted app and the page of Talia Connect.
+    #[test]
+    fn a_link_to_a_hosted_app_opens_here() {
+        for app in HOSTED {
+            let thread = link(&format!("{app}/threads/env/thread"), &[]);
+            let named = matches!(&thread, Ok(Link::Thread { prompt: None, .. }));
+            assert!(named, "{app}: {thread:?}");
+            let new = link(&format!("{app}/new?prompt=hi"), &[]);
+            assert!(matches!(new, Ok(Link::New(_))), "{app}: {new:?}");
+        }
+        for other in [
+            "https://app.talialabs.dev.example.test",
+            "http://app.talialabs.dev",
+        ] {
+            let page = format!("{other}/threads/env/thread");
+            assert_eq!(link(&page, &[]), Ok(Link::Web(page.clone())), "{page}");
+        }
     }
 
     #[test]

@@ -20,6 +20,7 @@ use talia_native_client::{Call, NOT_REACHED, Refusal, places::link};
 use super::Main;
 use super::notices::Notice;
 use super::right::Surface;
+use crate::browse_view::EXPLORER_WIDTH;
 
 /// The wake of the wait before what is typed is searched for.
 pub const WAKE: WakeKey = WakeKey::new(70);
@@ -43,6 +44,8 @@ pub struct State {
     trees: trees::Trees,
     /// The tree beside an open file is put away.
     pub explorer_hidden: bool,
+    /// How wide the user has made it.
+    pub(super) explorer_width: Option<f32>,
     picker: Option<Picker>,
     search: Option<Search>,
     menu: Option<EntryMenu>,
@@ -87,6 +90,7 @@ struct Find {
 
 /// "Go to file".
 pub struct Picker {
+    thread: Option<String>,
     pub cwd: Option<String>,
     pub input: TextEdit,
     query: String,
@@ -102,6 +106,7 @@ pub struct Picker {
 /// "Search in all files".
 #[derive(Default)]
 pub struct Search {
+    thread: Option<String>,
     pub cwd: Option<String>,
     pub input: TextEdit,
     pub switches: Switches,
@@ -171,6 +176,20 @@ impl Tree {
     #[must_use]
     pub fn loading_folder(&self, folder: &str) -> bool {
         self.asking.contains(folder) && !self.folders.contains_key(folder)
+    }
+
+    /// Whether a folder and those above it are open already, listed or not, and nothing is looked
+    /// for that could hide it. `""` is the project's folder.
+    #[must_use]
+    pub fn has_open(&self, folder: &str) -> bool {
+        let mut at = folder;
+        while !at.is_empty() {
+            if !self.open.contains(at) {
+                return false;
+            }
+            at = calls::parent(at);
+        }
+        !self.filtering()
     }
 
     /// Why something could not be listed or searched.
@@ -357,6 +376,20 @@ impl Main {
         }
     }
 
+    /// How wide the tree beside a file is to be, where there is room.
+    #[must_use]
+    pub fn explorer_width(&self) -> f32 {
+        self.browse.explorer_width.unwrap_or(256.0)
+    }
+
+    /// The tree's edge is moved; `done`: it is let go there.
+    pub(crate) fn size_explorer(&mut self, to: f32, done: bool) {
+        self.browse.explorer_width = Some(to);
+        if done {
+            self.keep_preference(EXPLORER_WIDTH, f64::from(to.round()).into());
+        }
+    }
+
     /// The name of the open thread's project.
     #[must_use]
     pub fn thread_project_name(&self) -> String {
@@ -414,21 +447,10 @@ impl Main {
     /// Called whenever the view changes: a file may have appeared, and the dialogs belong to the
     /// thread they were opened in.
     pub(super) fn watch_workspace(&mut self) {
-        let cwd = self.project_folder();
-        if self
-            .browse
-            .picker
-            .as_ref()
-            .is_some_and(|one| one.cwd != cwd)
-        {
+        if self.picker().is_none() {
             self.browse.picker = None;
         }
-        if self
-            .browse
-            .search
-            .as_ref()
-            .is_some_and(|one| one.cwd != cwd)
-        {
+        if self.content_search().is_none() {
             self.browse.search = None;
         }
         self.every_pane(Self::load_shown_tree);
@@ -782,9 +804,13 @@ impl Main {
 
     /// Saves a file of the project into `folder`, as a browser's download does.
     pub fn download_file(&mut self, folder: PathBuf, path: &str) {
-        let Some(cwd) = self.project_folder() else {
-            return;
-        };
+        if let Some(cwd) = self.project_folder() {
+            self.download_from(&cwd, folder, path);
+        }
+    }
+
+    /// The same for a file named from the folder `cwd`.
+    pub(super) fn download_from(&mut self, cwd: &str, folder: PathBuf, path: &str) {
         let resource = json!({"_tag": "draft-workspace-file", "cwd": cwd, "path": path,
             "disposition": "attachment"});
         let call = Call::read("assets.createUrl", json!({ "resource": resource }));
@@ -824,9 +850,16 @@ impl Main {
 
     // "Go to file".
 
+    /// Whether the open thread and its folder are still those a dialog was opened for.
+    fn browse_is_of(&self, thread: Option<&str>, cwd: Option<&String>) -> bool {
+        self.thread_id() == thread && self.project_folder().as_ref() == cwd
+    }
+
     #[must_use]
     pub fn picker(&self) -> Option<&Picker> {
-        self.browse.picker.as_ref()
+        let picker = self.browse.picker.as_ref()?;
+        self.browse_is_of(picker.thread.as_deref(), picker.cwd.as_ref())
+            .then_some(picker)
     }
 
     pub fn picker_input(&mut self) -> Option<&mut TextEdit> {
@@ -838,6 +871,7 @@ impl Main {
         self.browse.search = None;
         let cwd = self.project_folder();
         self.browse.picker = Some(Picker {
+            thread: self.thread_id().map(str::to_owned),
             pending: cwd.is_some(),
             cwd,
             input: TextEdit::new(""),
@@ -918,7 +952,7 @@ impl Main {
 
     /// Opens the file of this row, unless the list answers an older query. True when it did.
     pub fn picker_pick(&mut self, index: usize) -> bool {
-        let picker = self.browse.picker.as_ref().filter(|one| !one.pending);
+        let picker = self.picker().filter(|one| !one.pending);
         let Some(path) = picker.and_then(|one| Some(one.found.get(index)?.path.clone())) else {
             return false;
         };
@@ -931,7 +965,9 @@ impl Main {
 
     #[must_use]
     pub fn content_search(&self) -> Option<&Search> {
-        self.browse.search.as_ref()
+        let search = self.browse.search.as_ref()?;
+        self.browse_is_of(search.thread.as_deref(), search.cwd.as_ref())
+            .then_some(search)
     }
 
     pub fn content_input(&mut self) -> Option<&mut TextEdit> {
@@ -941,6 +977,7 @@ impl Main {
     pub fn open_content_search(&mut self) {
         self.browse.picker = None;
         self.browse.search = Some(Search {
+            thread: self.thread_id().map(str::to_owned),
             cwd: self.project_folder(),
             ..Search::default()
         });
@@ -1015,7 +1052,7 @@ impl Main {
 
     /// Opens the file of this match at its line, unless the list is not current. True when it did.
     pub fn content_pick(&mut self, index: usize) -> bool {
-        let search = self.browse.search.as_ref();
+        let search = self.content_search();
         let current = search.filter(|one| !one.pending && one.error.is_none());
         let Some(found) = current.and_then(|one| one.results.lines.get(index)) else {
             return false;

@@ -8,11 +8,12 @@ use rune::{
     Color, El, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el, icon, row,
     text,
 };
-use rune_kit::{Button, ButtonVariant, Menu, MenuItem, TextInput};
+use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::issues;
 use talia_native_client::thread_pulls::input::Resolved;
 use talia_native_client::thread_pulls::{self, Line, Link, Snapshot, Sort};
 use talia_native_client::time::Millis;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::right::Surface;
 use crate::app::thread_pulls::Which;
@@ -410,14 +411,15 @@ fn repositories<'a>(links: impl Iterator<Item = &'a Link>) -> usize {
     found.len()
 }
 
-fn link_button(look: &Look, key: &str, variant: ButtonVariant) -> El {
+fn link_button(look: &Look, key: &str, variant: Variant) -> El {
     Button::new("Link pull request")
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             act(app, Main::open_link_dialog);
             tx.focus_when_shown(FIELD, false);
         })
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -458,7 +460,7 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
                 "Pull requests the agent opens from this thread land here. Link one yourself from \
                  a URL or a number.",
             )
-            .child(link_button(look, "link-pull-first", ButtonVariant::Neutral)),
+            .child(link_button(look, "link-pull-first", Variant::Secondary)),
         );
     }
     let lines = thread_pulls::sorted(&links, main.thread_pulls.sort);
@@ -513,7 +515,7 @@ pub fn panel(app: &App, main: &Main, dark: bool) -> El {
             .min_w(0.0)
             .truncate(),
         )
-        .child(link_button(look, "link-pull", ButtonVariant::Ghost));
+        .child(link_button(look, "link-pull", Variant::Ghost));
     let above = issues.then(|| {
         col()
             .key("linked-issues")
@@ -596,7 +598,7 @@ pub fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
 
 fn reference(app: &mut App) -> &mut TextEdit {
     match &mut app.screen {
-        Screen::Main(main) => match &mut main.thread_pulls.dialog {
+        Screen::Main(main) => match main.link_dialog_mut() {
             Some(dialog) => &mut dialog.reference,
             None => &mut app.nowhere,
         },
@@ -615,7 +617,7 @@ fn key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
 
 /// "Link pull request".
 pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
-    let dialog = main.thread_pulls.dialog.as_ref()?;
+    let dialog = main.link_dialog()?;
     let look = app.look(dark);
     let resolved = main.link_resolved();
     let written = dialog.reference.text.trim();
@@ -648,7 +650,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
             let now = app.time();
             act(app, |main| {
                 main.link_reference_typed();
-                if let Some(dialog) = &mut main.thread_pulls.dialog {
+                if let Some(dialog) = main.link_dialog_mut() {
                     dialog.dirty = true;
                 }
                 if let Some(due) = main.preview_tick(now) {
@@ -663,15 +665,17 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
         .on_key_preview(key);
     let said = |words: String, color: Color| text(words).font(TINY.lh(16.0)).color(color).wrap();
     let link = Button::new(if pending { "Linking..." } else { "Link" })
-        .variant(ButtonVariant::Submit)
+        .variant(Variant::Default)
+        .size(Size::Xs)
+        .disabled(pending || found.is_none())
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::submit_link))
-        .build(&look.kit)
-        .key("link-pull-submit")
-        .disabled(pending || found.is_none());
+        .key("link-pull-submit");
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_link_dialog))
-        .build(&look.kit)
         .key("link-pull-cancel");
     let card = col()
         .key("link-pull-dialog")

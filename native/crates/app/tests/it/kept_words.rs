@@ -9,9 +9,9 @@ use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Item, Kind, Queued, ThreadView};
 use talia_native_client::{Action, Event, Store};
 
-use crate::requests::{change, resolve};
+use crate::requests::{ANSWER, change, open_question, resolve};
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{scene, settle};
+use crate::{scene, settle, stands};
 
 fn with_main(runtime: &mut Runtime<App>, with: impl FnOnce(&mut Main)) {
     runtime.update(|app, _| with(app.main_mut().expect("paired")));
@@ -64,7 +64,11 @@ fn written(runtime: &Runtime<App>) -> String {
 }
 
 fn typed(runtime: &mut Runtime<App>, words: &str) {
-    runtime.click("message");
+    types_in(runtime, "message", words);
+}
+
+fn types_in(runtime: &mut Runtime<App>, field: &str, words: &str) {
+    runtime.click(field);
     for letter in words.chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
@@ -73,12 +77,13 @@ fn typed(runtime: &mut Runtime<App>, words: &str) {
 
 fn press(runtime: &mut Runtime<App>, key: &str) {
     assert!(runtime.find(key).is_some(), "no {key}");
+    stands(runtime);
     runtime.click(key);
     settle(runtime);
 }
 
 #[test]
-fn a_message_that_comes_back_waits_with_the_thread_while_a_question_has_the_field() {
+fn a_message_that_comes_back_is_in_its_field_while_a_question_waits() {
     let mut runtime = scene("question");
     with_main(&mut runtime, |main| {
         main.heard(Event::NotSent {
@@ -91,14 +96,24 @@ fn a_message_that_comes_back_waits_with_the_thread_while_a_question_has_the_fiel
             maybe_arrived: false,
         });
     });
-    assert_eq!(written(&runtime), "");
+    assert_eq!(written(&runtime), "Check the lamp");
     press(&mut runtime, "choice:1");
     change(&mut runtime, "limit", resolve);
     assert_eq!(written(&runtime), "Check the lamp");
 }
 
 const SET_ASIDE: &str = "Your typed text was set aside";
-const BACK_AFTER: &str = "It will be back in the composer once the question is answered.";
+const MOVED: &str = "It is in the message field now.";
+
+/// What stands in the answer's own field.
+fn answer(runtime: &Runtime<App>) -> String {
+    main_of(runtime).answer_field.text.to_string()
+}
+
+/// Typed as the answer.
+fn answers(runtime: &mut Runtime<App>, words: &str) {
+    types_in(runtime, ANSWER, words);
+}
 
 /// Of the scene "question", where the message "Also" was being written.
 fn asked_over_a_message() -> Runtime<App> {
@@ -110,22 +125,24 @@ fn asked_over_a_message() -> Runtime<App> {
             asked.waiting.pending = true;
         }
     });
-    assert_eq!(written(&runtime), "");
+    open_question(&mut runtime);
+    assert_eq!(written(&runtime), "Also");
     runtime
 }
 
 #[test]
 fn half_an_answer_goes_to_the_message_when_a_choice_is_clicked() {
     let mut runtime = asked_over_a_message();
-    typed(&mut runtime, " 800 m ");
+    answers(&mut runtime, " 800 m ");
     press(&mut runtime, "choice:0");
-    assert_eq!(written(&runtime), "");
+    assert_eq!(answer(&runtime), "");
+    assert_eq!(written(&runtime), "Also\n\n800 m");
     let chosen = main_of(&runtime).answer().expect("an answer");
     assert_eq!(chosen.selected, ["200 m"]);
-    assert_eq!(toasted(&runtime), toast(SET_ASIDE, BACK_AFTER));
+    assert_eq!(toasted(&runtime), toast(SET_ASIDE, MOVED));
     press(&mut runtime, "answer");
     // The second question takes several choices.
-    typed(&mut runtime, "wind");
+    answers(&mut runtime, "wind");
     press(&mut runtime, "choice:0");
     press(&mut runtime, "choice:1");
     let chosen = main_of(&runtime).answer().expect("an answer");
@@ -135,7 +152,9 @@ fn half_an_answer_goes_to_the_message_when_a_choice_is_clicked() {
     assert_eq!(written(&runtime), "");
     press(&mut runtime, "t1/card");
     change(&mut runtime, "limit", |_| {});
-    assert_eq!(written(&runtime), "");
+    assert_eq!(answer(&runtime), "");
+    // The message was being written a moment ago, on this clock, and what asks waits closed.
+    open_question(&mut runtime);
     press(&mut runtime, "answer");
     assert!(matches!(
         actions(&runtime).last(),
@@ -148,16 +167,15 @@ fn half_an_answer_goes_to_the_message_when_a_choice_is_clicked() {
 #[test]
 fn half_an_answer_goes_to_the_message_when_a_digit_chooses() {
     let mut runtime = scene("question");
-    typed(&mut runtime, "800 m");
+    answers(&mut runtime, "800 m");
     runtime.update(|_, tx| tx.blur());
     settle(&mut runtime);
     runtime.key(KeyEvent::from(Key::Text("2".to_owned())));
     settle(&mut runtime);
     let chosen = main_of(&runtime).answer().expect("an answer");
     assert_eq!(chosen.selected, ["500 m"]);
-    assert_eq!(written(&runtime), "");
-    assert_eq!(toasted(&runtime), toast(SET_ASIDE, BACK_AFTER));
-    // Answered somewhere else: it is there all the same.
+    assert_eq!(written(&runtime), "800 m");
+    assert_eq!(toasted(&runtime), toast(SET_ASIDE, MOVED));
     change(&mut runtime, "limit", resolve);
     assert_eq!(written(&runtime), "800 m");
 }
@@ -167,12 +185,12 @@ fn half_an_answer_goes_to_the_message_when_a_digit_chooses() {
 fn the_words_of_every_question_come_back_when_it_is_answered_elsewhere() {
     for back in [false, true] {
         let mut runtime = asked_over_a_message();
-        typed(&mut runtime, "800 m");
+        answers(&mut runtime, "800 m");
         press(&mut runtime, "answer");
-        typed(&mut runtime, "wind");
+        answers(&mut runtime, "wind");
         if back {
             press(&mut runtime, "previous");
-            typed(&mut runtime, "!");
+            answers(&mut runtime, "!");
         }
         change(&mut runtime, "limit", resolve);
         let first = if back { "800 m!" } else { "800 m" };
@@ -184,11 +202,11 @@ fn the_words_of_every_question_come_back_when_it_is_answered_elsewhere() {
 #[test]
 fn half_an_answer_comes_back_once_when_its_question_is_gone_from_the_thread() {
     let mut runtime = asked_over_a_message();
-    typed(&mut runtime, "800 m");
+    answers(&mut runtime, "800 m");
     press(&mut runtime, "t4/card");
     press(&mut runtime, "t1/card");
     change(&mut runtime, "limit", |_| {});
-    assert_eq!(written(&runtime), "800 m");
+    assert_eq!(answer(&runtime), "800 m");
     server_says(&mut runtime, |view| {
         let items = view.items.iter().filter(|item| item.id != "limit");
         view.items = items.cloned().collect::<Vec<_>>().into();
@@ -196,22 +214,24 @@ fn half_an_answer_comes_back_once_when_its_question_is_gone_from_the_thread() {
     assert_eq!(written(&runtime), "Also\n\n800 m");
 }
 
-/// Half an answer goes under the queued message's words, as in the web app, and the edit is kept
-/// when that message starts.
+/// Half an answer goes into the message, not into the queued one that is being edited, whose edit
+/// ends when it starts, as in the web app.
 #[test]
-fn half_an_answer_over_an_edit_of_a_queued_message_loses_neither() {
+fn half_an_answer_over_an_edit_of_a_queued_message_goes_to_the_message() {
     let mut runtime = scene("cite");
     queue(&mut runtime, "t1", &[("r1", "first")]);
     with_main(&mut runtime, |main| main.edit_queued("r1"));
     typed(&mut runtime, "!");
     ask(&mut runtime);
-    typed(&mut runtime, "800 m");
+    open_question(&mut runtime);
+    answers(&mut runtime, "800 m");
     press(&mut runtime, "choice:0");
+    assert_eq!(written(&runtime), "first!");
     // The message starts from somewhere else.
     queue(&mut runtime, "t1", &[]);
     assert_eq!(main_of(&runtime).editing_queued(), None);
     change(&mut runtime, "limit", resolve);
-    assert_eq!(written(&runtime), "first!\n\n800 m");
+    assert_eq!(written(&runtime), "800 m");
 }
 
 /// Nothing is said, and nothing changes, where nothing was typed.
@@ -224,22 +244,6 @@ fn a_choice_with_an_empty_field_leaves_the_message_as_it_was() {
     assert_eq!(toasted(&runtime), before);
     change(&mut runtime, "limit", resolve);
     assert_eq!(written(&runtime), "Also");
-}
-
-#[test]
-fn an_open_quote_comment_is_kept_before_a_question_takes_the_field() {
-    let mut runtime = scene("cite-comment");
-    press(&mut runtime, "citation-comment");
-    for letter in ["z", "z"] {
-        runtime.key(KeyEvent::from(Key::Text(letter.to_owned())));
-    }
-    settle(&mut runtime);
-    ask(&mut runtime);
-    assert!(runtime.find("citation").is_none());
-    assert_eq!(written(&runtime), "");
-    change(&mut runtime, "limit", resolve);
-    let words = written(&runtime);
-    assert!(words.contains("zz"), "{words}");
 }
 
 #[test]
@@ -270,11 +274,13 @@ fn an_edit_that_ends_under_a_question_leaves_the_answer_alone() {
     queue(&mut runtime, "t1", &[("r1", "first")]);
     with_main(&mut runtime, |main| main.edit_queued("r1"));
     ask(&mut runtime);
-    typed(&mut runtime, "800 m");
+    open_question(&mut runtime);
+    answers(&mut runtime, "800 m");
     // The message starts from somewhere else.
     queue(&mut runtime, "t1", &[]);
     assert_eq!(main_of(&runtime).editing_queued(), None);
-    assert_eq!(written(&runtime), "800 m");
+    assert_eq!(answer(&runtime), "800 m");
+    assert_eq!(written(&runtime), "mine");
     change(&mut runtime, "limit", resolve);
     assert_eq!(written(&runtime), "mine\n\n800 m");
 }
@@ -365,7 +371,7 @@ fn half_an_answer_is_there_again_after_a_quit() {
     kept_in(&mut runtime, &store);
     press(&mut runtime, "choice:1");
     press(&mut runtime, "answer");
-    typed(&mut runtime, "the one in the west");
+    answers(&mut runtime, "the one in the west");
     quit(runtime);
 
     // The new app hears of the question only after it has read its files.
@@ -373,7 +379,8 @@ fn half_an_answer_is_there_again_after_a_quit() {
     kept_in(&mut runtime, &store);
     assert_eq!(written(&runtime), "Also");
     ask(&mut runtime);
-    assert_eq!(written(&runtime), "the one in the west");
+    open_question(&mut runtime);
+    assert_eq!(answer(&runtime), "the one in the west");
     press(&mut runtime, "previous");
     let first = main_of(&runtime).answer().expect("an answer");
     assert_eq!(first.selected, ["500 m"]);
@@ -382,17 +389,17 @@ fn half_an_answer_is_there_again_after_a_quit() {
     let mut runtime = scene("light");
     kept_in(&mut runtime, &store);
     ask(&mut runtime);
+    open_question(&mut runtime);
     let first = main_of(&runtime).answer().expect("an answer");
     assert_eq!(first.selected, ["500 m"]);
-    // The scene has an approval too, whose buttons have the same key.
+    // A row of this conversation has the key of the button.
     let all = runtime.elements();
-    let next = { all.iter() }
-        .find(|one| one.role == "button" && one.accessible_name.as_deref() == Some("Next"))
-        .map(|one| one.path.clone());
-    drop(all);
-    runtime.click(&next.expect("Next"));
-    settle(&mut runtime);
-    assert_eq!(written(&runtime), "the one in the west");
+    let next = all
+        .iter()
+        .find(|one| one.path.ends_with("own-answer/answer"));
+    let next = next.expect("the button to the next question").path.clone();
+    press(&mut runtime, &next);
+    assert_eq!(answer(&runtime), "the one in the west");
     change(&mut runtime, "limit", resolve);
     assert_eq!(written(&runtime), "Also\n\nthe one in the west");
 }
@@ -403,7 +410,7 @@ fn half_an_answer_whose_question_went_while_the_app_was_closed_is_in_the_message
     let store = Store::new(home.path().join("app"));
     let mut runtime = asked_over_a_message();
     kept_in(&mut runtime, &store);
-    typed(&mut runtime, "800 m");
+    answers(&mut runtime, "800 m");
     quit(runtime);
     let mut runtime = scene("light");
     kept_in(&mut runtime, &store);

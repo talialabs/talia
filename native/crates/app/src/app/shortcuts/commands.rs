@@ -3,9 +3,9 @@
 //! Each answers false when there is nothing to do, so the key goes on to whoever else wants it.
 
 use rune::Tx;
-use talia_native_client::keyboard;
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::time;
+use talia_native_client::{effort_button, keyboard};
 
 use crate::app::notices::Notice;
 use crate::app::pages::Page;
@@ -20,8 +20,8 @@ fn sendable(main: &Main) -> bool {
     let written = !main.draft_words().trim().is_empty()
         || !main.pictures().is_empty()
         || !main.files().is_empty();
-    // A question and the edit of a queued message are answered by Return alone.
-    written && main.question().is_none() && main.editing_queued().is_none()
+    // The edit of a queued message is saved by Return alone.
+    written && main.editing_queued().is_none()
 }
 
 /// `composer.sendAlternate`: the other of queue and steer, while a turn runs.
@@ -30,13 +30,6 @@ pub(super) fn send_alternate(main: &mut Main, tx: &mut Tx) -> bool {
         return false;
     }
     main.send_as(tx, main.follow_up_queues(true));
-    true
-}
-
-/// `chat.newWithoutProject`.
-pub(super) fn new_without_project(main: &mut Main, tx: &mut Tx) -> bool {
-    main.new_thread_without_project();
-    composer::focus(main, tx);
     true
 }
 
@@ -93,8 +86,7 @@ pub(super) fn model_menu(main: &mut Main) -> bool {
 /// `composer.effort`: the list of the model's options.
 pub(super) fn effort_menu(main: &mut Main) -> bool {
     let selection = main.selection();
-    let model = selection.and_then(|selection| main.catalog().shown(&selection).model);
-    let there = model.is_some_and(|model| !model.traits.is_empty());
+    let there = selection.is_some_and(|selection| main.catalog().has_options(&selection));
     if there {
         main.open_menu(Menu::Options);
     }
@@ -128,9 +120,7 @@ pub(super) fn branch_menu(main: &mut Main) -> bool {
 
 /// `composer.workspace`: local folder or new worktree, for a new thread.
 pub(super) fn workspace_menu(main: &mut Main) -> bool {
-    let there = main
-        .new_draft()
-        .is_some_and(|draft| draft.stage == threads::Stage::Writing);
+    let there = main.chooses_workspace();
     if there {
         main.open_draft_menu(threads::Menu::Mode);
     }
@@ -149,24 +139,29 @@ pub(super) fn previous_worktree(main: &mut Main) -> bool {
 /// `composer.increaseEffort` and `decreaseEffort` (`getReasoningTraitStep`): the next level that
 /// can be picked, going round.
 pub(super) fn step_effort(main: &mut Main, down: bool) -> bool {
-    if main.question().is_some() || main.editing_queued().is_some() {
+    if main.editing_queued().is_some() {
         return false;
     }
     let step = main.selection().and_then(|selection| {
         let model = main.catalog().shown(&selection).model?;
-        let one = model.traits.iter().find(|one| !one.steps.is_empty())?;
-        let value = talia_native_client::catalog::step(&selection, one, down)?;
+        let words = main.draft_words();
+        let (one, value) = effort_button::step(model, &selection, &words, down)?;
         Some((one.id.clone(), value))
     });
     step.map(|(id, value)| main.choose_option(&id, value))
         .is_some()
 }
 
-/// `usage.cost`, `usage.tokens` and `usage.limits`: on the usage page, outside its fields.
-pub(super) fn usage_metric(main: &mut Main, tx: &mut Tx, metric: Metric) -> bool {
+/// `usage.cost`, `usage.tokens` and, without a measure, `usage.limits`: on the usage page, outside
+/// its fields. Each brings its part of the page to the top.
+pub(super) fn usage_metric(main: &mut Main, tx: &mut Tx, metric: Option<Metric>) -> bool {
     let there = main.page() == Some(Page::Usage) && !tx.text_focused();
     if there {
-        main.show_usage_metric(metric, main.shortcuts.now);
+        if let Some(metric) = metric {
+            main.show_usage_metric(metric);
+        }
+        let part = metric.map_or(crate::usage_view::LIMITS, |_| crate::usage_view::SPEND);
+        tx.scroll_key_to(part, 0.0);
     }
     there
 }

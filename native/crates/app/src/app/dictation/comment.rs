@@ -51,7 +51,7 @@ impl Main {
     pub fn dictating_comment(&self) -> Option<Dictating<'_>> {
         let (run, note) = self.note_run()?;
         let editor = self.quotes.editor.as_ref()?;
-        (editor.link == note.link).then(|| run.shown())
+        (editor.link == note.link).then(|| self.shown_of(run))
     }
 
     /// The field of the popover holds still while its words are recorded and written.
@@ -116,7 +116,7 @@ impl Main {
         if !self.comment_is_held() {
             return false;
         }
-        let aim = self.aim();
+        let aim = self.aim(false);
         if let Some(run) = &mut self.dictation.run
             && let Some(note) = &mut run.note
         {

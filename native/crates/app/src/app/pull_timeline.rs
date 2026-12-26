@@ -1,7 +1,7 @@
 //! The Timeline tab of a pull request's page: its rows, their order, what is opened and what is
 //! new since this device last looked.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use talia_native_client::pull_timeline::{self as timeline, Entry, Life};
 use talia_native_client::time::Millis;
@@ -20,6 +20,8 @@ pub struct State {
     showing: Vec<String>,
     /// How far down each page's timeline was left.
     scrolled: BTreeMap<String, f32>,
+    /// By pane and page: a timeline that came back and is not yet where it was left.
+    returning: BTreeSet<(String, String)>,
 }
 
 impl Main {
@@ -34,11 +36,27 @@ impl Main {
             merged_at: detail.merged_at.as_deref(),
             closed_at: detail.closed_at.as_deref(),
         };
-        let mut rows = timeline::rail(&life, activity);
-        if self.pull_timeline.oldest_first {
-            rows.reverse();
-        }
-        Some(rows)
+        let rail = timeline::rail(&life, activity);
+        let talk = self.pull_page()?.talk.as_ref();
+        let items = talk.map_or(&[][..], |talk| &talk.items);
+        let oldest_first = self.pull_timeline.oldest_first;
+        Some(timeline::with_talk(rail, items, oldest_first))
+    }
+
+    /// How many comments and commits there are, once the activity has been read.
+    #[must_use]
+    pub fn pull_timeline_counts(&self) -> Option<(u64, u64)> {
+        let activity = self.pull_code.activity.get(&self.shown_pull()?.key)?;
+        let held = |list: &str| {
+            activity[list]
+                .as_array()
+                .map_or(0, |list| list.len() as u64)
+        };
+        let comments = activity["commentCount"].as_u64();
+        Some((
+            comments.unwrap_or_else(|| held("comments")),
+            held("commits"),
+        ))
     }
 
     /// Kept as it is scrolled, so that the way back to the tab ends where it was left.
@@ -48,11 +66,29 @@ impl Main {
         }
     }
 
-    #[must_use]
-    pub fn pull_timeline_scrolled(&self) -> Option<f32> {
-        let shown = self.shown_pull()?;
-        let down = self.pull_timeline.scrolled.get(&shown.key).copied();
-        down.filter(|down| *down > 0.0)
+    /// The timeline came back onto the page: how far down it was left.
+    pub(crate) fn return_to_pull_timeline(&mut self) -> Option<f32> {
+        let page = self.shown_pull()?.key;
+        let down = self.pull_timeline.scrolled.get(&page).copied();
+        let down = down.filter(|down| *down > 0.0)?;
+        let place = (self.place().to_owned(), page);
+        self.pull_timeline.returning.insert(place);
+        Some(down)
+    }
+
+    /// Whether what is told of a timeline is still its way back, `down` of `most`, and nobody's
+    /// scrolling: it stands at its top first, and then where it was left.
+    pub(crate) fn pull_timeline_returns(&mut self, page: &str, down: f32, most: f32) -> bool {
+        let place = (self.place().to_owned(), page.to_owned());
+        if !self.pull_timeline.returning.contains(&place) {
+            return false;
+        }
+        let waits = down <= 0.0 && most > 0.0;
+        if !waits {
+            self.pull_timeline.returning.remove(&place);
+        }
+        // With nothing to scroll there is no way back.
+        most > 0.0
     }
 
     pub fn toggle_pull_timeline_order(&mut self) {

@@ -5,8 +5,9 @@
 use std::io;
 
 use serde_json::{Value, json};
-use url::{Host, Url};
+use url::Url;
 
+use super::here::is_own_machine;
 use crate::Store;
 use crate::browser_settings::normalized;
 use crate::device::set_aside_unless;
@@ -47,23 +48,10 @@ fn kept(address: &str) -> Option<Url> {
     (url.as_str().len() <= LONGEST_URL).then_some(url)
 }
 
-/// Whether the address is of the machine that asks for it.
-fn local(url: &Url) -> bool {
-    match url.host() {
-        Some(Host::Domain(name)) => {
-            let name = name.trim_end_matches('.');
-            name == "localhost" || name.ends_with(".localhost")
-        }
-        Some(Host::Ipv4(ip)) => ip.is_loopback() || ip.is_unspecified(),
-        Some(Host::Ipv6(ip)) => ip.is_loopback() || ip.is_unspecified(),
-        None => false,
-    }
-}
-
 /// What two visits of one page have in common: this machine and the server's are `localhost`.
 fn key(address: &str, server: &str) -> Option<String> {
     let mut url = Url::parse(address).ok()?;
-    if local(&url) || url.host_str() == Some(server) {
+    if is_own_machine(&url) || url.host_str() == Some(server) {
         url.set_host(Some("localhost")).ok()?;
     }
     Some(url.into())
@@ -138,7 +126,8 @@ impl Store {
             Some(at) => {
                 let mut entry = visits.remove(at);
                 // The way this machine is named is kept: it means the same on every device.
-                let stable = |address: &str| Url::parse(address).is_ok_and(|url| local(&url));
+                let stable =
+                    |address: &str| Url::parse(address).is_ok_and(|url| is_own_machine(&url));
                 if !stable(&entry.url) && stable(url.as_str()) {
                     entry.url = url.into();
                 }

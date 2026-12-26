@@ -31,6 +31,37 @@ fn window(id: &str, kind: &str, label: &str, used: u8, resets: Millis, length: u
         "resetsAt": at(resets), "windowDurationMins": length})
 }
 
+/// The page of providers with everything the list can say of one, or with the first one open.
+pub fn providers(app: &mut App, dark: bool, open: bool) {
+    page(app, dark, Page::Providers);
+    let Some(main) = app.main_mut() else { return };
+    if open {
+        main.show_provider("codex");
+        return;
+    }
+    let mut config = config(46);
+    let more = json!([
+        {"instanceId": "claude_work", "driver": "claudeAgent", "displayName": "Work",
+         "accentColor": "#16a34a", "enabled": true, "installed": true, "status": "error",
+         "version": "2.1.0", "auth": {"status": "unauthenticated"}, "models": [],
+         "message": "Claude is not signed in. Sign in on this page, or run the login command of \
+    the program in a terminal on this machine, and then check the state of this provider again."},
+        {"instanceId": "opencode", "driver": "opencode", "enabled": true, "installed": true,
+         "status": "warning", "version": "0.9.2", "auth": {"status": "unknown"}, "models": [],
+         "message": "The program answered late.",
+         "compatibilityAdvisory": {"status": "unsupported", "recommendedVersion": "1.4.0"}},
+        {"instanceId": "cursor", "driver": "cursor", "enabled": true, "installed": true,
+         "status": "ready", "version": "1.0.3", "auth": {"status": "authenticated"}, "models": [],
+         "versionAdvisory": {"status": "outdated", "latestVersion": "1.1.0"}},
+        {"instanceId": "antigravity", "driver": "antigravity", "enabled": false,
+         "installed": true, "status": "disabled", "auth": {"status": "unknown"}, "models": []}
+    ]);
+    if let (Some(all), Some(more)) = (config["providers"].as_array_mut(), more.as_array()) {
+        all.extend(more.iter().cloned());
+    }
+    main.set_config(&config);
+}
+
 /// The configuration of a server with two providers, `session` percent of Claude's session spent.
 #[must_use]
 pub fn config(session: u8) -> Value {

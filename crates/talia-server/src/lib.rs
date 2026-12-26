@@ -9,6 +9,7 @@ mod core;
 mod deadline;
 mod features;
 mod front;
+pub mod hints;
 pub mod launcher;
 pub mod listing;
 pub mod logfile;
@@ -31,6 +32,7 @@ pub mod version;
 mod watch;
 mod ws;
 
+pub use access::browse;
 pub use features::features;
 pub use run::{Error, run, system_env};
 pub use serving::DESCRIPTORS;

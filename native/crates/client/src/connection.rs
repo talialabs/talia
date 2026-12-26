@@ -10,6 +10,24 @@ const FIRST_LOSS: Duration = Duration::from_millis(250);
 const BASE: Duration = Duration::from_secs(1);
 const LONGEST: Duration = Duration::from_secs(300);
 
+/// `APPROVAL_PENDING_RETRY_DELAY_MS` and `APPROVAL_PENDING_FAST_RETRIES`: somebody who is asked to
+/// approve this device does it within minutes.
+const APPROVAL: Duration = Duration::from_secs(4);
+const APPROVALS: u32 = 150;
+
+/// What helps where trying again does not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WayOut {
+    /// Nothing a person can do in this app.
+    None,
+    /// Pairing the server again.
+    Pair,
+    /// Signing in to Talia Connect again.
+    SignIn,
+    /// Linking the machine to the account again, on that machine.
+    Link,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
     Connecting {
@@ -26,8 +44,7 @@ pub enum State {
     /// Trying again would fail again: the user has to do something.
     Blocked {
         reason: String,
-        /// The way out is another pairing link.
-        pair_again: bool,
+        way_out: WayOut,
     },
 }
 
@@ -41,7 +58,12 @@ pub enum Event {
     },
     Refused {
         reason: String,
-        pair_again: bool,
+        way_out: WayOut,
+    },
+    /// The server's owner has not approved this device yet, for the `waits`th time in a row.
+    Unapproved {
+        reason: String,
+        waits: u32,
     },
     /// The waiting time is over.
     Due,
@@ -65,6 +87,12 @@ impl State {
     pub const START: Self = Self::Connecting { failures: 0 };
 }
 
+/// How long to wait after this many failures.
+fn ladder(failures: u32, random: f64) -> Duration {
+    let ceiling = BASE * 2_u32.saturating_pow(failures + 1);
+    ceiling.min(LONGEST).mul_f64(0.5 + random / 2.0)
+}
+
 /// `random` is between 0 and 1.
 pub fn step(state: &mut State, event: Event, random: f64) -> Option<Effect> {
     let failures = match state {
@@ -78,8 +106,8 @@ pub fn step(state: &mut State, event: Event, random: f64) -> Option<Effect> {
             *state = State::Connected { failures };
             None
         }
-        Event::Refused { reason, pair_again } => {
-            *state = State::Blocked { reason, pair_again };
+        Event::Refused { reason, way_out } => {
+            *state = State::Blocked { reason, way_out };
             None
         }
         Event::FailedAfterWake { reason } => {
@@ -88,6 +116,16 @@ pub fn step(state: &mut State, event: Event, random: f64) -> Option<Effect> {
                 reason,
             };
             Some(Effect::Wait((BASE * 2).mul_f64(0.5 + random / 2.0)))
+        }
+        // Waiting for a person is no failure: what fails later is tried again soon.
+        Event::Unapproved { reason, waits } => {
+            let (failures, delay) = if waits <= APPROVALS {
+                (failures, APPROVAL)
+            } else {
+                (failures + 1, ladder(failures, random).max(APPROVAL))
+            };
+            *state = State::Waiting { failures, reason };
+            Some(Effect::Wait(delay))
         }
         Event::Stale => {
             *state = State::START;
@@ -101,8 +139,7 @@ pub fn step(state: &mut State, event: Event, random: f64) -> Option<Effect> {
             let delay = if held.is_some() && failures == 0 {
                 FIRST_LOSS.mul_f64(0.5 + random / 2.0)
             } else {
-                let ceiling = BASE * 2_u32.saturating_pow(failures + 1);
-                ceiling.min(LONGEST).mul_f64(0.5 + random / 2.0)
+                ladder(failures, random)
             };
             *state = State::Waiting {
                 failures: failures + 1,
@@ -181,11 +218,33 @@ mod tests {
     }
 
     #[test]
+    fn a_device_that_waits_for_approval_asks_often_and_is_no_failure() {
+        let mut state = State::START;
+        let unapproved = |waits| Event::Unapproved {
+            reason: "approve it".into(),
+            waits,
+        };
+        for waits in [1, 2, 150] {
+            assert_eq!(wait(&mut state, unapproved(waits)).as_secs(), 4);
+            step(&mut state, Event::Due, 1.0);
+        }
+        // Then as seldom as for anything else, and never sooner than before.
+        for expected in [4, 4, 8, 16] {
+            assert_eq!(wait(&mut state, unapproved(151)).as_secs(), expected);
+            step(&mut state, Event::Due, 1.0);
+        }
+        let mut state = State::START;
+        wait(&mut state, unapproved(1));
+        step(&mut state, Event::Due, 1.0);
+        assert_eq!(wait(&mut state, failed(None)).as_secs(), 2);
+    }
+
+    #[test]
     fn a_refusal_waits_for_the_user() {
         let mut state = State::START;
         let refused = Event::Refused {
             reason: "sign in".into(),
-            pair_again: true,
+            way_out: WayOut::Pair,
         };
         assert_eq!(step(&mut state, refused, 0.0), None);
         assert_eq!(step(&mut state, Event::Due, 0.0), None);

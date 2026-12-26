@@ -86,6 +86,8 @@ pub struct Notice {
     pub(crate) open: bool,
     /// Its words say whose it is.
     named: bool,
+    /// Whoever says it says it again on the screen that takes the place of this one.
+    again: bool,
     /// It stands under the tools of a page and a device, not over their record button.
     pub(crate) below_tools: bool,
 }
@@ -106,6 +108,7 @@ impl Notice {
             line: false,
             open: false,
             named: false,
+            again: false,
             below_tools: false,
         }
     }
@@ -236,6 +239,13 @@ impl Notice {
     #[must_use]
     pub(crate) fn naming_servers(mut self) -> Self {
         self.named = true;
+        self
+    }
+
+    /// It is said again by itself where its screen is replaced, so it is not taken over there.
+    #[must_use]
+    pub(super) fn said_again(mut self) -> Self {
+        self.again = true;
         self
     }
 
@@ -422,6 +432,8 @@ impl Main {
     /// The person closes a message: what only it could give back goes with it.
     pub(crate) fn close_notice(&mut self, id: u64) {
         self.drop_held(id);
+        self.connect_notice_left(id, false);
+        self.join_notice_left(id, false);
         self.dismiss_notice(id);
     }
 
@@ -436,9 +448,11 @@ impl Main {
 
     /// A button of a message was pressed: the second one when `other`.
     pub(crate) fn press_notice(&mut self, id: u64, other: bool, tx: &mut Tx) {
-        if self.just_asked(id) {
+        if self.just_asked(id) || self.connect_notice_moved(id, tx) {
             return;
         }
+        self.connect_notice_left(id, true);
+        self.join_notice_left(id, true);
         let run = self.notices.stack.remove(id).and_then(|notice| {
             let Notice {
                 button,
@@ -487,7 +501,7 @@ impl Main {
         let errors = old.stack.entries().iter().rev();
         let errors = errors.filter(|entry| {
             let stays = entry.item.kind == Kind::Warning && entry.item.lasting.is_none();
-            entry.item.kind == Kind::Error || stays
+            entry.item.kind == Kind::Error || (stays && !entry.item.again)
         });
         let errors: Vec<u64> = errors.map(|entry| entry.id).collect();
         for id in errors {

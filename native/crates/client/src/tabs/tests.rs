@@ -48,7 +48,7 @@ impl Names {
                 let context = context.as_ref().map(target_text).unwrap_or_default();
                 format!("+{}{context}", self.name(id))
             }
-            Content::Page { kind, href } => {
+            Content::Page { kind, href, .. } => {
                 format!("{}{}", kind.name(), href.as_deref().unwrap_or_default())
             }
         };
@@ -149,6 +149,7 @@ fn content(text: &str, ids: Ids) -> Content {
                 .find(|one| one.name() == kind)
                 .expect("a page"),
             href: href.first().map(|href| (*href).to_owned()),
+            thread: None,
         },
         ["surface", one, surface] => Content::Surface {
             thread: thread(one),
@@ -436,7 +437,8 @@ fn what_is_chosen_on_a_page_is_read_from_its_address() {
         alone,
         Content::Page {
             kind: PageKind::Issues,
-            href: None
+            href: None,
+            thread: None,
         }
     );
     assert_eq!(alone.chosen(), Vec::new());

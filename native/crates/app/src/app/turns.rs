@@ -30,7 +30,6 @@ use super::notices::Notice;
 pub struct State {
     /// The plan whose list of actions is open, by its item.
     pub plan_menu: Option<String>,
-    pub plan_save: Option<PlanSave>,
     /// The path each plan was last saved to, by its item: offered again for that plan only, as
     /// saving replaces the file.
     saved_paths: HashMap<String, String>,
@@ -230,6 +229,7 @@ impl Main {
         self.give_files_back(thread, files);
         // What is not here yet follows.
         self.move_coming(&key, thread);
+        self.move_viewed(&key, thread);
         self.move_foreign(&key, thread);
         let waiting = self.unsent.uploads.iter_mut();
         for (of, _) in waiting.filter(|(of, _)| *of == key) {
@@ -280,28 +280,9 @@ impl Main {
         self.queued_edit_mut().map(|edit| &mut edit.aside)
     }
 
-    /// What the field holds apart from a question's answer: while a question has the field,
-    /// what waits beside it.
-    pub(super) fn message_words(&self) -> String {
-        match &self.asking {
-            Some(asking) => asking.kept.clone(),
-            None => self.draft_words(),
-        }
-    }
-
-    pub(super) fn set_message_words(&mut self, words: String) {
-        match &mut self.asking {
-            Some(asking) => asking.kept = words,
-            None => self.set_draft_words(&words),
-        }
-    }
-
     /// Why queued messages cannot be edited now, in the web app's words.
     #[must_use]
     pub fn edit_blocked(&self) -> Option<&'static str> {
-        if self.question().is_some() {
-            return Some("Answer the question to edit queued messages");
-        }
         // The field stays while a key in it is saved.
         self.keys_block().filter(|_| self.is_saving_keys())
     }
@@ -316,7 +297,7 @@ impl Main {
     pub(super) fn queued_edits(&self) -> Vec<(String, Editing)> {
         let edits = self.turns.edits.iter().map(|(thread, edit)| {
             let text = if self.selected.as_ref() == Some(thread) {
-                self.message_words()
+                self.draft_words()
             } else {
                 edit.aside.clone()
             };
@@ -342,8 +323,7 @@ impl Main {
     /// An edit that was kept comes back once the thread's queue is here: into the queued message
     /// while that still waits, else into the field.
     fn restore_queued_edit(&mut self) {
-        // A question has the field: its answer is not to be written over.
-        if self.asking.is_some() || self.queued_edit().is_some() {
+        if self.queued_edit().is_some() {
             return;
         }
         let Some(thread) = self.thread() else {
@@ -438,8 +418,8 @@ impl Main {
                 return;
             }
             if main.selected.as_deref() == Some(thread) {
-                let words = change(&main.message_words());
-                main.set_message_words(words);
+                let words = change(&main.draft_words());
+                main.set_draft_words(&words);
             } else if let Some(edit) = main.turns.edits.get_mut(thread) {
                 edit.aside = change(&edit.aside);
             }
@@ -463,7 +443,7 @@ impl Main {
                 self.drop_edit_files(&thread);
             }
             self.leave_quotes();
-            self.set_message_words(edit.aside);
+            self.set_draft_words(&edit.aside);
         }
     }
 
@@ -472,7 +452,7 @@ impl Main {
     pub(super) fn end_queued_edit(&mut self) {
         if let Some(edit) = self.take_queued_edit() {
             self.leave_quotes();
-            self.set_message_words(edit.aside);
+            self.set_draft_words(&edit.aside);
         }
     }
 
@@ -609,7 +589,7 @@ impl Main {
         let shown = self.thread_id() == Some(thread.as_str());
         // While another thread is open the edit's words are kept beside its field.
         let words = if shown {
-            self.message_words()
+            self.draft_words()
         } else {
             self.turns.edits[&thread].aside.clone()
         };
@@ -670,14 +650,14 @@ impl Main {
         // What was taken off or added is as much of the edit as its words are.
         let changed = !edit.removed.is_empty()
             || self.has_attached(&edit_key(&thread))
-            || self.message_words().trim() != edit.original.trim();
+            || self.draft_words().trim() != edit.original.trim();
         if changed && edit.aside.is_empty() && !self.has_attached(&thread) {
             self.keep_edit_files(&thread);
             self.lost_queued_edit(&thread, true);
             return;
         }
         self.drop_edit_files(&thread);
-        self.set_message_words(edit.aside);
+        self.set_draft_words(&edit.aside);
         if changed {
             self.lost_queued_edit(&thread, false);
         }
@@ -857,33 +837,48 @@ impl Main {
         let (Some(root), Some(text)) = (self.workspace(), self.plan_text(&id)) else {
             return;
         };
-        let name = plan::file_name(text);
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let (name, contents, root) = (plan::file_name(text), plan::export(text), root.to_owned());
         let path = self.turns.saved_paths.get(&id).unwrap_or(&name);
-        self.turns.plan_save = Some(PlanSave {
+        let save = PlanSave {
             path: TextEdit::new(path.as_str()),
             item: id,
-            root: root.to_owned(),
-            contents: plan::export(text),
+            root,
+            contents,
             name,
             saving: false,
             error: None,
-        });
+        };
+        self.plan_saves.insert(thread, save);
+    }
+
+    /// The question of the open thread. That of another one waits until it is open again.
+    #[must_use]
+    pub fn plan_save(&self) -> Option<&PlanSave> {
+        self.plan_saves.get(self.thread_id()?)
+    }
+
+    pub fn plan_save_mut(&mut self) -> Option<&mut PlanSave> {
+        let thread = self.thread_id()?.to_owned();
+        self.plan_saves.get_mut(&thread)
     }
 
     /// Not while the file is written.
     pub fn close_plan_save(&mut self) {
-        if self
-            .turns
-            .plan_save
-            .as_ref()
-            .is_some_and(|save| !save.saving)
+        if self.plan_save().is_some_and(|save| !save.saving)
+            && let Some(thread) = self.thread_id().map(str::to_owned)
         {
-            self.turns.plan_save = None;
+            self.plan_saves.remove(&thread);
         }
     }
 
     pub fn save_plan(&mut self) {
-        let Some(save) = &mut self.turns.plan_save else {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let Some(save) = self.plan_saves.get_mut(&thread) else {
             return;
         };
         if save.saving {
@@ -902,23 +897,32 @@ impl Main {
         self.turns.saved_paths.insert(item.clone(), typed);
         self.call(
             Call::change("projects.writeFile", payload),
-            move |main, answer| main.plan_saved(&item, answer),
+            move |main, answer| main.plan_saved(&thread, item, answer),
         );
     }
 
-    fn plan_saved(&mut self, item: &str, answer: Result<Value, talia_native_client::Refusal>) {
-        // One save at a time: the question stays open until the answer is here.
+    fn plan_saved(
+        &mut self,
+        thread: &str,
+        item: String,
+        answer: Result<Value, talia_native_client::Refusal>,
+    ) {
+        // One save at a time for a thread: the question stays until the answer is here.
         match answer {
             Ok(saved) => {
-                self.turns.plan_save = None;
+                self.plan_saves.remove(thread);
                 let path = saved["relativePath"].as_str().unwrap_or_default();
                 let words = format!("Plan saved to workspace: {path}");
-                self.plan_said(item.to_owned(), (words, false));
+                self.plan_said(item, (words, false));
             }
             Err(refusal) => {
-                if let Some(save) = &mut self.turns.plan_save {
+                let why = format!("Could not save plan. {}", refusal.text);
+                if let Some(save) = self.plan_saves.get_mut(thread) {
                     save.saving = false;
-                    save.error = Some(format!("Could not save plan. {}", refusal.text));
+                    save.error = Some(why.clone());
+                }
+                if !self.is_in_sight(thread) {
+                    self.say(None, why);
                 }
             }
         }

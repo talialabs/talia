@@ -174,7 +174,7 @@ fn the_buttons_of_an_approval_stay_on_its_card_in_a_narrow_pane() {
     let buttons = within(&all, &card.path);
     let buttons = buttons.iter().filter(|one| one.role == "button");
     let buttons: Vec<_> = buttons.collect();
-    assert!(buttons.len() >= 4, "{}", buttons.len());
+    assert!(buttons.len() >= 3, "{}", buttons.len());
     for button in &buttons {
         assert!(
             holds(card.rect, button.rect),
@@ -198,15 +198,19 @@ fn the_buttons_of_an_approval_stay_on_its_card_in_a_narrow_pane() {
 /// The words over the message field that start with this are whole: inside the field's card, on
 /// as many lines as they need.
 pub(crate) fn words_wrap_over_the_field(runtime: &Runtime<App>, start: &str) {
+    let words = words_over_the_field(runtime, "", start);
+    assert!(words[3] > 20.0, "one line: {words:?}");
+}
+
+/// Where the words are that start with this, in the part of the field's card that is called so.
+/// They do not leave the card.
+fn words_over_the_field(runtime: &Runtime<App>, part: &str, start: &str) -> [f32; 4] {
     let all = runtime.elements();
     let field = all.iter().find(|one| one.path.ends_with("/under/composer"));
     let field = field.expect("the field").rect;
     let words = all.iter().find(|one| {
-        !one.exiting
-            && one
-                .text
-                .as_deref()
-                .is_some_and(|text| text.starts_with(start))
+        !one.exiting && one.path.contains(part) && { one.text.as_deref() }
+            .is_some_and(|text| text.starts_with(start))
     });
     let words = words.expect("the words");
     assert!(
@@ -214,7 +218,7 @@ pub(crate) fn words_wrap_over_the_field(runtime: &Runtime<App>, start: &str) {
         "{:?} leaves {field:?}",
         words.rect
     );
-    assert!(words.rect[3] > 20.0, "one line: {:?}", words.rect);
+    words.rect
 }
 
 #[test]
@@ -226,7 +230,19 @@ fn a_notice_over_a_narrow_field_is_read_whole() {
             .to_owned(),
     );
     settle(&mut runtime);
-    words_wrap_over_the_field(&runtime, "The server did not take that");
+    // One line says what happened, and all of it is a press away.
+    let start = "The server did not take that";
+    words_over_the_field(&runtime, "/notice/", start);
+    let details = runtime
+        .elements()
+        .into_iter()
+        .find(|one| one.path.contains("/notice/") && one.label.as_deref() == Some("Show details"));
+    let details = details.expect("its button");
+    assert_eq!(details.role, "button");
+    runtime.click(&details.path);
+    settle(&mut runtime);
+    let whole = words_over_the_field(&runtime, "/details-all/", start);
+    assert!(whole[3] > 20.0, "one line: {whole:?}");
 }
 
 /// In a narrow pane the buttons go under the message field instead of leaving it no width: what is
@@ -269,21 +285,33 @@ fn a_side_chats_field_keeps_a_width_to_type_in() {
     assert!(field.rect[2] >= 100.0, "{} {:?}", field.path, field.rect);
 }
 
-/// In a low window the list of a new thread's projects is as high as what is over the message field,
-/// and scrolls: no project is cut off above it.
+/// In a low window the heading of a new thread is whole over the message field, and the list of its
+/// projects ends inside the window and scrolls: no project is cut off, the last line neither.
 #[test]
 fn a_new_threads_projects_are_not_cut_off_in_a_low_window() {
-    let runtime = crate::scene_in("new-thread", (640.0, 420.0), || scenes::NOW);
-    let all = runtime.elements();
-    let of = |end: &str| all.iter().find(|one| one.path.ends_with(end));
-    let above = of("/panel/above").expect("over the field");
-    let list = of("/panel/above/#0/projects").expect("the projects");
-    assert!(
-        holds(above.rect, list.rect),
-        "{:?} {:?}",
-        above.rect,
-        list.rect
-    );
+    let size = (640.0, 420.0);
+    let mut runtime = crate::scene_in("new-thread", size, || scenes::NOW);
+    crate::menu_keys::more_projects(&mut runtime);
+    let rect = |runtime: &Runtime<App>, key: &str| {
+        let all = runtime.elements().into_iter().filter(|one| !one.exiting);
+        let mut all = all.filter(|one| one.key.as_deref() == Some(key));
+        all.next().unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let above = rect(&runtime, "above");
+    let heading = rect(&runtime, "draft-heading");
+    assert!(holds(above, heading), "{above:?} {heading:?}");
+
+    runtime.click("draft-project");
+    settle(&mut runtime);
+    let card = rect(&runtime, "draft-menu");
+    let list = rect(&runtime, "projects");
+    assert!(holds([0.0, 0.0, size.0, size.1], card), "{card:?}");
+    assert!(holds(card, list), "{card:?} {list:?}");
+    // One line up from the first is the last, which comes into sight.
+    runtime.key(KeyEvent::from(Key::Up));
+    settle(&mut runtime);
+    let last = rect(&runtime, "draft-add-project");
+    assert!(holds(list, last), "{list:?} {last:?}");
 }
 
 /// The lists of `@`, `/` and `$` are no wider than the message field's box, as on the web page: in a
@@ -425,23 +453,27 @@ fn a_narrow_settings_page_keeps_its_close_button_and_its_words() {
 }
 
 #[test]
-fn the_providers_stand_under_each_other_on_a_narrow_page() {
+fn a_narrow_list_of_providers_and_the_page_of_one_keep_their_words() {
     for width in NARROW {
-        let runtime = narrow("settings-providers", width);
+        for scene in ["settings-providers-states", "settings-provider"] {
+            let runtime = narrow(scene, width);
+            fits(&runtime, width, scene);
+        }
+        // The switch lies over the room that its line leaves at the end.
+        let runtime = narrow("settings-providers-states", width);
         let all = runtime.elements();
-        let list = all
-            .iter()
-            .find(|one| one.path.ends_with("/providers-body/providers"))
-            .expect("the list");
-        let (body, _) = list.path.rsplit_once('/').expect("its body");
-        let body = all.iter().find(|one| one.path == body).expect("its body");
-        assert!(
-            list.rect[2] >= body.rect[2] - 1.0,
-            "{width}: the list {:?} has its detail beside it in {:?}",
-            list.rect,
-            body.rect
-        );
-        fits(&runtime, width, "settings-providers");
+        let rect = |key: &str| {
+            let one = all.iter().find(|one| one.key.as_deref() == Some(key));
+            one.expect(key).rect
+        };
+        let (line, switch) = (rect("provider-opencode"), rect("enable-opencode"));
+        let (end, middle) = (switch[0] + switch[2], switch[1] + switch[3] / 2.0);
+        assert!((line[0] + line[2] - end - 42.0).abs() < 1.0, "{width}");
+        assert!((line[1] + line[3] / 2.0 - middle).abs() < 1.0, "{width}");
+        for one in { all.iter() }.filter(|one| one.path.contains("/provider-opencode/")) {
+            let words = one.role == "text" && one.rect[0] + one.rect[2] > switch[0];
+            assert!(!words, "{width}: {:?} under the switch", one.text);
+        }
     }
 }
 
@@ -549,10 +581,9 @@ fn a_long_span_name_wraps_in_its_column() {
     assert!(out.is_empty(), "{out:?}");
 }
 
-/// Where no card stands beside the conversation its button lies in the window's corner, and a full
-/// strip leaves it that: "+" is not under it.
+/// A full strip leaves the buttons in the window's corner their room: "+" is not under them.
 #[test]
-fn the_new_tab_button_of_a_full_strip_is_not_under_the_cards_button() {
+fn the_new_tab_button_of_a_full_strip_is_not_under_the_corners_buttons() {
     // Narrow, the smallest window, and wide with the card put away.
     for width in [800.0, 640.0, 1200.0] {
         let mut runtime = crate::scene_in("many-tabs", (width, 640.0), || scenes::NOW);
@@ -567,28 +598,38 @@ fn the_new_tab_button_of_a_full_strip_is_not_under_the_cards_button() {
             let found = all.iter().find(|one| one.key.as_deref() == Some(key));
             found.unwrap_or_else(|| panic!("no {key} at {width}")).rect
         };
-        let [add, card] = [rect("new-tab"), rect("details-toggle")];
-        assert!(!over(add, card), "{width}: {add:?} is under {card:?}");
+        let [add, corner] = [rect("new-tab"), rect("corner-buttons")];
+        assert!(!over(add, corner), "{width}: {add:?} is under {corner:?}");
     }
 }
 
-/// Escape in the strip's search takes the field away and leaves the keyboard on what opened it, as
-/// on the web.
+/// The smallest window shows the thread: the list gives way, and comes back with the room for it.
 #[test]
-fn escape_in_the_strips_search_leaves_the_keyboard_on_its_opener() {
-    let mut runtime = narrow("settings-general", NARROW[1]);
-    let focused = |runtime: &Runtime<App>| {
-        let all = runtime.elements();
-        let found = all.iter().find(|one| one.focused);
-        found.map(|one| one.path.to_string()).unwrap_or_default()
+fn the_list_gives_way_in_the_smallest_window() {
+    let mut runtime = crate::scene_in("tools", talia_native::LEAST_SIZE, || scenes::NOW);
+    settle(&mut runtime);
+    let hidden = |runtime: &Runtime<App>| main_of(runtime).sidebar_hidden;
+    let sized = |runtime: &mut Runtime<App>, size: (f32, f32)| {
+        runtime.set_viewport(size, 1.0);
+        settle(runtime);
     };
-    runtime.click("settings-search-open");
-    settle(&mut runtime);
-    // The keyboard is in the field's own input.
-    let at = focused(&runtime);
-    assert!(at.contains("settings-search/"), "{at}");
-    runtime.key(KeyEvent::from(Key::Escape));
-    settle(&mut runtime);
-    let at = focused(&runtime);
-    assert!(at.contains("settings-search-open"), "{at}");
+    assert!(hidden(&runtime));
+    let all = runtime.elements();
+    let field = all.iter().find(|one| one.key.as_deref() == Some("message"));
+    let [x, y, width, height] = field.expect("the message field").rect;
+    assert!(width >= 140.0 && x + width <= 400.0 && y + height <= 360.0);
+
+    // Asked for, it is there, and stays.
+    runtime.click("show-sidebar");
+    sized(&mut runtime, (420.0, 400.0));
+    assert!(!hidden(&runtime));
+    runtime.click("hide-sidebar");
+    sized(&mut runtime, (900.0, 640.0));
+    assert!(!hidden(&runtime), "the window hid it, not the user");
+
+    // One that the user hid stays hidden.
+    runtime.click("hide-sidebar");
+    sized(&mut runtime, talia_native::LEAST_SIZE);
+    sized(&mut runtime, (900.0, 640.0));
+    assert!(hidden(&runtime));
 }

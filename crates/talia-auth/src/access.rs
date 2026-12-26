@@ -40,20 +40,22 @@ struct LinkView {
 /// A device that waits for someone to compare codes and let it in.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct DeviceRequest {
-    verification_code: String,
+pub struct DeviceRequest {
+    pub verification_code: String,
+    /// What it said of itself, once it did.
     #[serde(skip_serializing_if = "Option::is_none")]
-    client: Option<Client>,
+    pub client: Option<Client>,
 }
 
+/// A device that is let in without asking.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct DeviceView {
-    proof_key_thumbprint: String,
-    verification_code: String,
+pub struct TrustedDevice {
+    pub proof_key_thumbprint: String,
+    pub verification_code: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    client: Option<Client>,
-    approved_at: DateTimeUtc,
+    pub client: Option<Client>,
+    pub approved_at: DateTimeUtc,
 }
 
 #[derive(Serialize)]
@@ -77,7 +79,7 @@ struct SessionView {
 struct Snapshot {
     pairing_links: Vec<LinkView>,
     client_sessions: Vec<SessionView>,
-    connect_devices: Vec<DeviceView>,
+    connect_devices: Vec<TrustedDevice>,
 }
 
 /// The code a waiting device and the one who approves it both see
@@ -100,27 +102,31 @@ fn verification_code(thumbprint: &str) -> String {
     code
 }
 
+/// The device that waits with `link`, if one does.
+pub(crate) fn waiting(link: &mut Link) -> Option<DeviceRequest> {
+    let key = link.proof_key.as_deref();
+    let key = key.filter(|key| link.needs_approval && !key.is_empty())?;
+    Some(DeviceRequest {
+        verification_code: verification_code(key),
+        client: link.requested_client.take(),
+    })
+}
+
 impl From<Link> for LinkView {
-    fn from(link: Link) -> Self {
-        let waiting = link
-            .proof_key
-            .filter(|key| link.needs_approval && !key.is_empty());
+    fn from(mut link: Link) -> Self {
         Self {
+            connect_device_request: waiting(&mut link),
             id: link.id,
             granted: link.scopes.as_slice().into(),
             subject: link.subject,
             label: link.label,
             created_at: link.created_at,
             expires_at: link.expires_at,
-            connect_device_request: waiting.map(|key| DeviceRequest {
-                verification_code: verification_code(&key),
-                client: link.requested_client,
-            }),
         }
     }
 }
 
-impl From<Device> for DeviceView {
+impl From<Device> for TrustedDevice {
     fn from(device: Device) -> Self {
         Self {
             verification_code: verification_code(&device.proof_key),
@@ -160,7 +166,7 @@ fn snapshot(core: &Core, conn: &Connection, current: &str) -> Result<Snapshot> {
             .collect(),
         connect_devices: rows::devices(conn)?
             .into_iter()
-            .map(DeviceView::from)
+            .map(TrustedDevice::from)
             .collect(),
     })
 }

@@ -1,8 +1,9 @@
 //! The rows that add a project, and the forms of a new project and of a repository looked up.
 
 use rune::{El, Tx, col, el, icon, row, text};
-use rune_kit::{ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::starts::projects::{self, Host};
+use talia_native_parts::button::Variant;
 
 use super::pull::button;
 use super::{over, switch_line};
@@ -12,32 +13,6 @@ use crate::app::starts::create::{Form, Kind};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::{composer, icons};
-
-/// The row under the list of projects that adds one.
-pub(crate) fn add_project(look: &Look) -> El {
-    row()
-        .key(super::ADD_PROJECT)
-        .role("listitem")
-        .focusable(true)
-        .press_on_return()
-        .focus_ring(2.0, -2.0, look.kit.c.border_focus)
-        .label("Add project\u{2026}")
-        .h(34.0)
-        .px(10.0)
-        .gap(10.0)
-        .items_center()
-        .radius(8.0)
-        .hover_fill(look.hover)
-        .child(icon(&icons::FOLDER_PLUS, 16.0).color(look.muted))
-        .child(
-            text("Add project\u{2026}")
-                .font(SMALL_MEDIUM)
-                .color(look.text),
-        )
-        .on_press(|app: &mut App| {
-            app.add_project();
-        })
-}
 
 /// The rows of the first step of the dialog that adds a project.
 pub(crate) fn sources(look: &Look, main: &Main, highlighted: Option<usize>) -> Vec<El> {
@@ -132,7 +107,7 @@ fn buttons(look: &Look, words: &str, waits: bool, go: fn(&mut Main)) -> El {
             look,
             "making-cancel",
             "Cancel",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             false,
             close,
         ))
@@ -140,7 +115,7 @@ fn buttons(look: &Look, words: &str, waits: bool, go: fn(&mut Main)) -> El {
             look,
             "making-go",
             words,
-            ButtonVariant::Contrast,
+            Variant::Default,
             waits,
             move |app: &mut App, _: &mut Tx| {
                 app.on_adding(go);
@@ -185,7 +160,7 @@ fn publish(look: &Look, main: &Main, on: bool, root: &str) -> Vec<El> {
                 look,
                 &format!("publish:{kind}"),
                 one.host.label,
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 false,
                 move |app: &mut App, _: &mut Tx| {
                     if let Some(main) = app.adding_main() {

@@ -3,9 +3,10 @@
 //! `OpenSourceLicenses`. talia has no text of a privacy policy, so there is no row for one.
 
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::about_licenses::{self as licenses, Entry};
 use talia_native_client::command_link::{State as Command, Status};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
@@ -18,11 +19,11 @@ const REPOSITORY: &str = "https://github.com/talialabs/talia";
 
 fn small(look: &Look, key: &str, words: &str, on: bool, press: fn(&mut App)) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Regular)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(!on)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key(key.to_owned())
         .press_on_return()
 }
@@ -112,7 +113,7 @@ pub(crate) fn legal(look: &Look) -> El {
         .child(card(look, vec![row]))
 }
 
-fn open_link(app: &mut App, address: &str, tx: &mut Tx) {
+pub(crate) fn open_link(app: &mut App, address: &str, tx: &mut Tx) {
     if tx.open_url(address).is_err()
         && let Some(main) = app.main_mut()
     {
@@ -126,10 +127,10 @@ fn query(app: &mut App) -> &mut TextEdit {
 
 pub(crate) fn link_button(look: &Look, key: &str, words: &str, address: String) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Regular)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| open_link(app, &address, tx))
-        .build(&look.kit)
         .key(key.to_owned())
         .press_on_return()
 }

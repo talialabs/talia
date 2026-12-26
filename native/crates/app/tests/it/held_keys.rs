@@ -12,7 +12,7 @@ use crate::appearance::click;
 use crate::window::{actions, main_of};
 use crate::{SIZE, scene, scene_with, settle};
 
-const SPACE: PhysicalKeyCode = PhysicalKeyCode::Space;
+pub(crate) const SPACE: PhysicalKeyCode = PhysicalKeyCode::Space;
 const ENTER: PhysicalKeyCode = PhysicalKeyCode::Enter;
 
 /// One press as the machine sends it; `repeat` for the ones that come while the key is down.
@@ -148,6 +148,7 @@ fn commands(runtime: &Runtime<App>) -> usize {
 #[test]
 fn a_second_key_does_not_switch_the_branch() {
     let mut runtime = scene("banners");
+    crate::turns::reached(&mut runtime, "restore-branch");
     let before = commands(&runtime);
     asks_and_says_no(
         &mut runtime,
@@ -161,6 +162,7 @@ fn a_second_key_does_not_switch_the_branch() {
 #[test]
 fn a_double_click_does_not_switch_the_branch() {
     let mut runtime = scene("banners");
+    crate::turns::reached(&mut runtime, "restore-branch");
     let switched = |runtime: &Runtime<App>| {
         actions(runtime)
             .iter()
@@ -186,6 +188,7 @@ fn a_double_click_does_not_switch_the_branch() {
 #[test]
 fn a_fresh_return_switches_the_branch_at_once() {
     let mut runtime = scene("banners");
+    crate::turns::reached(&mut runtime, "restore-branch");
     tab_to(&mut runtime, "restore-branch");
     stroke(&mut runtime, SPACE, false);
     tab_to(&mut runtime, "confirm-switch");
@@ -212,14 +215,11 @@ fn a_second_key_does_not_delete_a_side_chat() {
 #[test]
 fn a_second_key_does_not_remove_a_machine() {
     let mut runtime = scene("environments");
-    if runtime.find("environment-list").is_none() {
-        click(&mut runtime, "environments");
-    }
+    crate::machines::environments(&mut runtime);
     let elements = runtime.elements();
     let opener = elements.iter().find_map(|one| {
         let last = one.path.rsplit('/').next().unwrap_or_default();
-        last.starts_with("remove-environment:")
-            .then(|| last.to_owned())
+        last.starts_with("machine-remove:").then(|| last.to_owned())
     });
     let opener = opener.expect("a machine that can go");
     asks_and_says_no(&mut runtime, &opener, "remove-cancel", "remove-confirm");
@@ -231,10 +231,8 @@ fn a_second_key_does_not_remove_a_machine() {
 #[test]
 fn a_held_key_does_not_remove_a_machine() {
     let mut runtime = scene("environments");
-    if runtime.find("environment-list").is_none() {
-        click(&mut runtime, "environments");
-    }
-    let row = "environment:laptop";
+    crate::machines::environments(&mut runtime);
+    let row = "machine:laptop";
     let hold = |runtime: &mut Runtime<App>, code| {
         for _ in 0..5 {
             stroke(runtime, code, true);
@@ -242,13 +240,18 @@ fn a_held_key_does_not_remove_a_machine() {
         assert!(runtime.find(row).is_some());
     };
     for code in [SPACE, ENTER] {
-        tab_to(&mut runtime, "remove-environment:laptop");
+        // The question of the round before keeps the keyboard until "Cancel", which has it.
+        if runtime.find("remove-confirm").is_some() {
+            stroke(&mut runtime, SPACE, false);
+            assert!(runtime.find("remove-confirm").is_none());
+        }
+        tab_to(&mut runtime, "machine-remove:laptop");
         stroke(&mut runtime, code, false);
         hold(&mut runtime, code);
     }
-    // The question stands, from Space; "Cancel" has the keyboard.
+    // The question stands, from Return; "Cancel" has the keyboard.
     if runtime.find("remove-confirm").is_none() {
-        tab_to(&mut runtime, "remove-environment:laptop");
+        tab_to(&mut runtime, "machine-remove:laptop");
         stroke(&mut runtime, SPACE, false);
     }
     tab_to(&mut runtime, "remove-confirm");
@@ -299,7 +302,7 @@ fn a_held_return_does_not_answer_a_workflows_question() {
 /// key; a held key answers nothing at all.
 #[test]
 fn a_held_or_second_key_does_not_answer_the_next_approval() {
-    let mut runtime = scene("approval");
+    let mut runtime = crate::scene_timed("approval", crate::goes_on);
     runtime.state.bare_keys_approve = true;
     runtime.update(|_, tx| tx.blur());
     stroke(&mut runtime, ENTER, false);
@@ -338,6 +341,15 @@ fn a_held_or_second_key_does_not_answer_the_next_approval() {
     thread.items = items.into();
     view.thread = Some(Arc::new(thread));
     main.show_at_once(view);
+    settle(&mut runtime);
+    // "Approved" is said for a moment, and no key answers in it.
+    runtime.frame(1.0);
+    runtime.update(|_, tx| tx.blur());
+    stroke(&mut runtime, ENTER, false);
+    assert_eq!(decided(&runtime), 1, "the next one is not there yet");
+    crate::later(1.3);
+    runtime.update(|_, _| ());
+    runtime.frame(0.01);
     runtime.update(|_, tx| tx.blur());
     stroke(&mut runtime, ENTER, false);
     assert_eq!(decided(&runtime), 1, "it is only now next");

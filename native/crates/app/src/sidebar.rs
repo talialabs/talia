@@ -6,30 +6,34 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use rune::tok::TextStyle;
 use rune::{
-    El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerPress, ScrollSpec, TextEdit, Tx, col,
-    el, icon, memo, row, text,
+    Drag, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, Phase, PointerEvent, PointerPress,
+    ScrollSpec, TextEdit, Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextInput;
 use serde_json::Value;
 use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::row_layout::{Item, Layout};
 use talia_native_client::settings::Machine;
+use talia_native_client::shell::short_drag::Verb;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
+use talia_native_client::thread_groups::Part;
 use talia_native_client::thread_groups::drag::Marker;
-use talia_native_client::thread_groups::{self, Part};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
 use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
 use talia_native_parts::fold;
-use talia_native_parts::list::{self, Rows};
+use talia_native_parts::list::{self, Moves, Rows};
+use talia_native_parts::values::{USUAL, even};
 
 use crate::agent_sign;
-use crate::app::drag::{DISTANCE, Line, Over};
+use crate::app::drag::DISTANCE;
 use crate::app::folders as app_folders;
 use crate::app::glance::Marks;
 use crate::app::glance::card::Part as CardPart;
+use crate::app::list_motion;
 use crate::app::news::Place;
 use crate::app::one_list::{Listed, RowHints};
 use crate::app::short_list as short_rules;
@@ -58,6 +62,7 @@ use crate::short_list;
 use crate::sight;
 use crate::thread_groups_view;
 use crate::tidy_view;
+use crate::title_light;
 use crate::updates_view;
 use crate::{low_limits_view, pressure_view, release_view};
 
@@ -65,8 +70,6 @@ use crate::{low_limits_view, pressure_view, release_view};
 /// The head of the list, to go back to.
 pub(crate) const LIST_TOP: &str = "thread-list-top";
 pub const RENAME: &str = "rename";
-/// So wide the list has room for the logo between the window's buttons and the arrows.
-pub(crate) const NAMED: f32 = 255.0;
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
 pub const RAIL: f32 = 80.0;
 pub(crate) const CARD: f32 = 78.0;
@@ -74,6 +77,8 @@ pub(crate) const CARD: f32 = 78.0;
 pub(crate) const PITCH: f32 = 83.0;
 /// The part of that space above the card.
 pub(crate) const CARD_TOP: f32 = 4.0;
+/// Beside the cards.
+const INSET: f32 = 8.0;
 /// A settled thread is one line.
 const SLIM: f32 = 36.0;
 const SLIM_PITCH: f32 = 40.0;
@@ -104,35 +109,44 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     };
     let searching = !main.thread_query().is_empty();
     let wide = width(main, window);
-    // The short list has the search in its first row, where that is wide enough.
-    let in_line = short_rules::on(main) && wide >= short_list::top::LEAST;
-    let recent = app.recent_searches().filter(|_| !in_line);
+    // The short list draws its own rows, and has the search in its first one.
+    let short_on = short_rules::on(main);
+    let recent = app.recent_searches().filter(|_| !short_on);
     // The threads make room for what was found, and for the searches of before.
     let listing = !searching && recent.is_none();
     let shelved = app_tidy::working_shelf(main);
     let listed: Threads = app_tidy::top_rows(&all, shelved).into();
     let folders = app_folders::on(main);
     let hints = app.row_hints();
-    // The short list draws its own rows.
-    let short_on = short_rules::on(main);
+    // What is written and not sent stands above the threads.
+    let drafts: drafts_view::Drafts = app.every_draft(main).into();
+    // What gives way to the row on the pointer moves.
+    let dragging = if short_on {
+        app.drags_in_short()
+    } else {
+        app.drags_in_cards()
+    };
     // How the rows get to where they are now, if any of them has to.
     let may = !searching && {
         let order = app_tidy::placed(app);
-        let shelves = app_tidy::open_shelves(main, &all);
-        // What the person opens, folds or lets go lands at once, and so does what a timer brings.
-        main.list_seen(order, shelves, app.time()) && app.news.places.asked(&Place::Threads)
+        let shape = app_tidy::shape(app, main, &all);
+        if !short_on {
+            let headings = app_tidy::headings(main, &all, &order);
+            main.headings_seen(headings, app.time());
+        }
+        main.list_seen(order, shape, app.time())
+            && (list_motion::may_move(app) || dragging && list_motion::may_glide(app))
     };
-    // What is written and not sent stands above the threads.
-    let drafts = app.every_draft(main);
     // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
     let none = main.view.shell.loaded
         && drafts.is_empty()
         && all.iter().all(|it| it.row.section == Section::Settled)
         && (all.is_empty() || app.narrowed(main));
-    let short = (listing && !none && short_on).then(|| short_list::view(app, main, &hints, dark));
-    // Whether the cards are drawn: the rows are placed only then.
+    let short =
+        (listing && !none && short_on).then(|| short_list::view(app, main, &hints, may, dark));
+    // Whether the cards are drawn.
     let cards_listed = listing && short.is_none();
-    if !cards_listed {
+    if !listing {
         app.rows.away();
     }
     let top = if searching {
@@ -160,8 +174,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         Vec::new()
     };
     let empty = |marker: Marker| {
-        let line = app.dragged_to(marker);
-        { places.contains(&marker) }.then(|| empty_place(look, marker, line.as_ref()))
+        { places.contains(&marker) }.then(|| empty_place(look, marker, app.goes_to(marker)))
     };
     // After the last card, and scrolled with it. In a short list they stand at the foot.
     let mut foot = Vec::new();
@@ -170,31 +183,67 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
             continue;
         }
         let threads = these(&|row| row.section == section);
-        let settled = (section == Section::Settled).then(|| {
-            let line = app.dragged_to(Marker::SettledHeader);
-            (places.contains(&Marker::SettledHeader), line)
-        });
-        foot.extend(shelf(app, main, section, threads, settled, &hints, dark));
+        // The shelf stays while its last thread is on the pointer, which may bring it back.
+        let kept = match section {
+            Section::Settled => places.contains(&Marker::SettledHeader),
+            _ => threads.is_empty() && app.is_from(main, section),
+        };
+        foot.extend(shelf(app, main, section, threads, kept, &hints, dark));
     }
     let above = match &top {
         Top::Rows(part) => std::slice::from_ref(part),
         Top::Other(_) => &[],
     };
-    let first = above.iter().map(Stretch::len).sum();
+    // What is written and not sent stands above the threads.
+    let written = cards_listed.then(|| drafts_view::rows(&drafts, &hints, dark));
+    let drafted = written.iter().map(Stretch::len).sum();
+    let first = drafted + above.iter().map(Stretch::len).sum::<usize>();
     let moves = cards_listed && {
-        let lines = above.iter().chain(&foot).flat_map(Stretch::lines);
-        app.rows.place(lines, may)
+        let carried = app.dragged_lines();
+        let lines = { written.iter().chain(above).chain(&foot) }.flat_map(Stretch::lines);
+        let lines = lines.map(|(name, line)| line.carried(carried.contains(name)));
+        // What the person folds or puts away is under their eyes.
+        let how = match (may, app.news.places.asked(&Place::Threads)) {
+            (false, _) => Moves::Lands,
+            _ if dragging => Moves::GivesWay,
+            (true, true) => Moves::Near,
+            (true, false) => Moves::Far,
+        };
+        app.rows.place(lines, how)
+    };
+    // What moves does so whoever caused it; another list lands where it belongs.
+    let moved = |part: El| {
+        if moves {
+            part.animated_changes()
+        } else {
+            part.instant_changes()
+        }
     };
     let list = match top {
-        Top::Rows(part) => rows("threads", &app.rows, vec![part]),
+        Top::Rows(part) => {
+            let list = rows("threads", &app.rows.from(drafted), vec![part]);
+            // The rows that the one on the pointer comes past do not light up under it, nor show
+            // their buttons. The viewport takes what is let go.
+            if app.drags_in_cards() {
+                list.inert()
+            } else {
+                list
+            }
+        }
         Top::Other(what) => what,
     };
+    // It stays without drafts, so that the last one is seen leaving.
+    let written = written.map(|part| {
+        let some = part.len() > 0;
+        let list = rows("drafts", &app.rows, vec![part]);
+        if some { list.label("Drafts") } else { list }
+    });
     let shelves = (!foot.is_empty()).then(|| {
         let room = app.rows.room().key("above-shelves");
         [room, rows("shelves", &app.rows.from(first), foot)]
     });
-    let working = agents_work(&all);
-    let (first, second) = if in_line {
+    let (first, second) = if short_on {
+        let working = agents_work(&all);
         (short_list::top::line(app, look, main, wide, working), None)
     } else {
         // The place to pin lies over the search field: nothing under the pointer moves.
@@ -205,7 +254,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                     let over = col().absolute(8.0, 0.0).w(wide - 16.0);
                     over.fill(look.raised).radius(8.0).child(place)
                 }));
-        (header(look, main, wide, working), Some(search))
+        (header(look, main), Some(search))
     };
     col()
         .key("sidebar")
@@ -218,35 +267,33 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .children(second)
         .child(short.unwrap_or_else(|| {
             app.rows
-                .viewport({
-                    let list = col().key("thread-list");
-                    if moves {
-                        app.news.places.moves(&Place::Threads, list)
-                    } else {
-                        list.instant_changes()
-                    }
+                .viewport(moved(col().key("thread-list")), [INSET, 0.0])
+                .on_payload_hover(|app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
+                    app.carry_over(hover.point().is_some(), tx);
+                    app.aim_in_cards();
                 })
+                .on_payload_drop_as(
+                    |app: &mut App, _: &ThreadDrag, at: PointerEvent, _: &mut Tx| {
+                        app.drop_in_cards([at.window_x, at.window_y]);
+                    },
+                )
                 .mt(6.0)
                 .grow(1.0)
                 .min_h(0.0)
-                .px(8.0)
+                .px(INSET)
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 })
+                .scroll_drag_auto_scroll(short_list::edges())
                 .child(el().key(LIST_TOP).h(0.0))
-                .children(
-                    listing
-                        .then(|| drafts_view::rows(app, look, main, &drafts, &hints))
-                        .into_iter()
-                        .flatten(),
-                )
+                .children(written)
                 .child(list)
-                .children(empty(Marker::ActivePlaceholder))
+                .children(empty(Marker::ActivePlaceholder).filter(|_| app.lacks_active(main)))
                 .children(shelves.into_iter().flatten())
         }))
         .children(updates_view::sidebar(look, main))
         .children(low_limits_view::view(app, look, main))
-        .child(environments::switcher(app, main, dark).key("machines"))
+        .children(environments::lost(app, look))
         .child(
             pages_view::footer(app, look, main)
                 .key("footer")
@@ -274,22 +321,16 @@ fn agents_work(all: &[Listed]) -> bool {
     all.iter().any(|one| works(&one.row))
 }
 
-/// The logo. Where the list is too narrow for it the mark stands there.
-pub(crate) fn brand(look: &Look, wide: f32, open: bool) -> El {
-    let drawing = if wide >= NAMED {
-        logo::name(look, 32.0)
-    } else {
-        logo::mark(look, 17.0, open)
-    };
+/// The logo, or the mark where there is no room for it.
+pub(crate) fn brand(drawing: El) -> El {
     logo::named(row().key("brand").items_center().child(drawing))
 }
 
 /// The room the window's buttons have at the left of the first row (macOS).
 pub(crate) const WINDOW_BUTTONS: f32 = 80.0;
 
-/// The row with the window's buttons on the left (macOS), and the way back and forth.
-fn header(look: &Look, main: &Main, wide: f32, working: bool) -> El {
-    let [hide, back, forward] = ways(look, main);
+/// The row with the window's buttons on the left (macOS). The narrowest list has room for the logo.
+fn header(look: &Look, main: &Main) -> El {
     row()
         .h(52.0)
         .pl(WINDOW_BUTTONS)
@@ -297,63 +338,26 @@ fn header(look: &Look, main: &Main, wide: f32, working: bool) -> El {
         .gap(4.0)
         .items_center()
         .window_drag()
-        .child(hide)
-        .child(row().grow(1.0).child(brand(look, wide, working)))
-        .child(back)
-        .child(forward)
+        .child(hide(look, main))
+        .child(brand(logo::name(look, 32.0)))
 }
 
-/// Hide the list, Back and Forward.
-pub(crate) fn ways(look: &Look, main: &Main) -> [El; 3] {
-    let back = main.can_go(true);
-    let forward = main.can_go(false);
-    [
-        tool(
-            look,
-            "hide-sidebar",
-            &icons::SIDEBAR,
-            "Hide sidebar",
-            true,
-            |app, tx| {
-                if let Some(main) = app.main_mut() {
-                    main.sidebar_hidden = true;
-                    main.move_panels(tx);
-                }
-                stays_on(tx, "show-sidebar");
-            },
-            hint(main, "Toggle main sidebar", "sidebar.toggle"),
-        ),
-        tool(
-            look,
-            "back",
-            &icons::BACK,
-            "Back",
-            back,
-            |app, tx| {
-                if let Some(main) = app.main_mut() {
-                    main.go(true);
-                    composer::focus(main, tx);
-                }
-                app.window_asks(tx);
-            },
-            hint(main, "Back", "navigation.back"),
-        ),
-        tool(
-            look,
-            "forward",
-            &icons::FORWARD,
-            "Forward",
-            forward,
-            |app, tx| {
-                if let Some(main) = app.main_mut() {
-                    main.go(false);
-                    composer::focus(main, tx);
-                }
-                app.window_asks(tx);
-            },
-            hint(main, "Forward", "navigation.forward"),
-        ),
-    ]
+pub(crate) fn hide(look: &Look, main: &Main) -> El {
+    tool(
+        look,
+        "hide-sidebar",
+        &icons::SIDEBAR,
+        "Hide sidebar",
+        true,
+        |app, tx| {
+            if let Some(main) = app.main_mut() {
+                main.sidebar_hidden = true;
+                main.move_panels(tx);
+            }
+            stays_on(tx, "show-sidebar");
+        },
+        hint(main, "Toggle main sidebar", "sidebar.toggle"),
+    )
 }
 
 fn rail(main: &Main, look: &Look) -> El {
@@ -385,7 +389,6 @@ fn rail(main: &Main, look: &Look) -> El {
             },
             hint(main, "Toggle main sidebar", "sidebar.toggle"),
         ))
-        .child(environments::sign(main, look))
 }
 
 /// After a press of the keyboard it goes on from the button that stands in this one's place.
@@ -502,15 +505,7 @@ pub(crate) fn new_thread(look: &Look, main: &Main) -> El {
         &icons::SQUARE_PEN,
         "New thread",
         true,
-        |app, tx| {
-            // With Shift it is begun where the open one is, and nothing is asked.
-            if !tx.mods().shift {
-                app.new_thread_asked(tx);
-            } else if let Some(main) = app.main_mut() {
-                main.new_thread();
-                composer::focus(main, tx);
-            }
-        },
+        |app, tx| app.new_thread_asked(tx.mods().shift, tx),
         hint(main, "New thread", new_thread_keys),
     )
 }
@@ -523,19 +518,19 @@ enum Top {
 }
 
 /// Draws one of them, by its place among them.
-type Draw = Box<dyn Fn(&App, usize) -> El>;
+pub(crate) type Draw = Box<dyn Fn(&App, usize) -> El>;
 
 /// Some rows of the list that are drawn in one way.
-struct Stretch {
-    names: Vec<String>,
-    heights: Vec<f32>,
+pub(crate) struct Stretch {
+    pub(crate) names: Vec<String>,
+    pub(crate) heights: Vec<f32>,
     /// Between two of these a row does not slide ([`Line::block`]).
     ///
     /// [`Line::block`]: list::Line::block
-    block: u8,
+    pub(crate) block: u8,
     /// A shelf's heading, which is no row of a list.
-    heading: bool,
-    draw: Draw,
+    pub(crate) heading: bool,
+    pub(crate) draw: Draw,
 }
 
 impl Stretch {
@@ -543,9 +538,9 @@ impl Stretch {
         self.names.len()
     }
 
-    fn lines(&self) -> impl Iterator<Item = list::Line<'_>> {
+    fn lines(&self) -> impl Iterator<Item = (&String, list::Line<'_>)> {
         { self.names.iter().zip(&self.heights) }
-            .map(|(name, height)| list::Line::new(name, *height).block(self.block))
+            .map(|(name, height)| (name, list::Line::new(name, *height).block(self.block)))
     }
 }
 
@@ -555,14 +550,18 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
     let heights: Vec<f32> = { parts.iter() }
         .flat_map(|part| part.heights.iter().copied())
         .collect();
+    let len = heights.len();
     // Shelves that are all closed have headings alone: a reader is told of no empty list.
-    let list = parts.iter().any(|part| !part.heading);
+    let list = { parts.iter() }.any(|part| !part.heading && part.len() > 0);
     let (keyed, drawn) = (placed.clone(), placed.clone());
     let build = move |app: &App, index: usize| {
         let mut at = index;
         for part in &parts {
             if at < part.len() {
-                return sight::row(app, key, index, || drawn.row(index, (part.draw)(app, at)));
+                return sight::row(app, key, index, || {
+                    let line = drawn.row(index, (part.draw)(app, at));
+                    passed(app, &drawn.of(index), line)
+                });
             }
             at -= part.len();
         }
@@ -575,13 +574,13 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
         // As in a browser: a list that stands at its top shows what arrives above its first row.
         .scroll_anchor_off_top()
         .virtual_rows(
-            heights.len(),
+            len,
             PITCH,
             move |_: &App, index| keyed.key(index).into(),
             broadcast_view::rows(build),
         )
         .virtual_row_estimates(move |_: &App, index| heights.get(index).copied());
-    sight::watched(key, all)
+    sight::watched(key, placed.within(len, all))
 }
 
 /// `hidden`: how many the list leaves out, which a last row offers to show.
@@ -648,7 +647,8 @@ fn cards(
         let (thread, server) = (&it.row, &it.server);
         let look = app.look(dark);
         let chosen = !it.there && main.thread_id() == Some(&thread.id);
-        let shown = glance::shown(thread, Link::of(&main.view.connection));
+        let mut shown = glance::shown(thread, Link::of(&main.view.connection));
+        shown.recedes &= !main.is_picked(server, &thread.id);
         // How long the word of the row has been so.
         let counted = shown.since.map(|since| working(app.now - since));
         let when = if main.is_deleting(&thread.id) {
@@ -662,21 +662,21 @@ fn cards(
         // While the times are open from the row's clock, its buttons stay.
         let held = { main.row_menu() }
             .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
-        let draft = main.unsent_mark(&thread.id);
-        // Without a Working section what runs is one of the active.
-        let active = match thread.section {
-            Section::Active => true,
-            Section::Working => !app.main().is_none_or(app_tidy::working_shelf),
-            _ => false,
-        };
+        let draft = main.unsent_mark(&thread.id, !it.there);
         let settled = thread.section == Section::Settled;
-        let (lifted, line) = if active || settled || thread.section == Section::Snoozed {
-            app.dragged(server, &thread.id)
+        // The place in the list of one that is on the pointer.
+        let lifted = app.dragged(it);
+        // With its whole group: the line beside the rows is on the pointer too.
+        let (lifted, taken) = if app.drags_group() {
+            (None, lifted)
         } else {
-            (false, None)
+            (lifted, None)
         };
-        let hint = hints.of(server, &thread.id);
+        // While rows are pulled over no keys are shown: they would take the button's place.
+        let hint = hints.of(server, &thread.id).filter(|_| !app.is_sweeping());
+        let swept = app.swept(server, &thread.id);
         let tinted = (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
+        let lit = title_light::runs(thread, app.now);
         let two = folded && (app.main()).is_some_and(app_folders::multiline);
         let version = (
             (
@@ -688,7 +688,7 @@ fn cards(
                 ),
                 &when,
                 &counted,
-                (&main.environment, main.server_config().machine()),
+                (&main.environment, main.drawn_config().machine()),
                 (&marks, thread.glance.subagents, &hint),
                 icon::version(main, &thread.project_id),
             ),
@@ -696,23 +696,18 @@ fn cards(
                 (shown.mark.map(|mark| mark as u8), shown.recedes),
                 thread.section as u8,
                 thread.pinned,
-                (
-                    thread.settled,
-                    thread.retitling,
-                    snoozable,
-                    held,
-                    glance::woke(thread),
-                ),
+                (thread.settled, lit, snoozable, held, glance::woke(thread)),
                 it.server.as_ref(),
                 (one_line, draft),
                 (
                     main.is_picked(&it.server, &thread.id),
                     main.files_over_row() == Some(&thread.id),
+                    swept.map(|verb| verb as u8),
                 ),
                 chosen,
                 dark,
             ),
-            (lifted, line.as_ref().map(|line| (line.after, line.verb))),
+            (lifted.or(taken).map(|seen| seen > 0.0), taken.is_some()),
             (
                 it.group.is_some(),
                 behind.get(&index).map(Value::to_string),
@@ -723,8 +718,12 @@ fn cards(
         );
         let member = it.group.is_some();
         // A card that is dragged away goes without its group's colour.
-        let tint = { behind.get(&index).filter(|_| tinted && !lifted) }
-            .and_then(|icon| group_icon_view::tint(look, icon));
+        let tint = {
+            behind
+                .get(&index)
+                .filter(|_| tinted && lifted.or(taken).is_none())
+        }
+        .and_then(|icon| group_icon_view::tint(look, icon));
         // A title that is being written is drawn anew with each letter.
         let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
         let title = match renaming {
@@ -733,7 +732,7 @@ fn cards(
         };
         let place = |title: Option<El>| {
             let sign = icon::of(look, main, &thread.project_id, 16.0);
-            let marked = |row| tidy_view::marked(look, row, main, server, &thread.id);
+            let marked = |row| tidy_view::marked(look, row, main, (server, &thread.id), swept);
             if folded {
                 let row = Row {
                     thread,
@@ -742,6 +741,8 @@ fn cards(
                     chosen,
                     hint: hint.as_deref(),
                     draft,
+                    swept,
+                    lit,
                 };
                 let line = folders_view::Folded {
                     layout: &layout,
@@ -752,6 +753,7 @@ fn cards(
                     title,
                     snoozable,
                     held,
+                    carried: false,
                     second: two.then(|| {
                         folder_lines(look, &layout, main, (server, thread), &marks, false)
                     }),
@@ -771,6 +773,8 @@ fn cards(
                     chosen,
                     hint: hint.as_deref(),
                     draft,
+                    swept,
+                    lit,
                 };
                 let short = folders_view::Folded {
                     layout: &layout,
@@ -781,6 +785,7 @@ fn cards(
                     title,
                     snoozable,
                     held,
+                    carried: false,
                     second: Some(folder_lines(
                         look,
                         &layout,
@@ -791,16 +796,12 @@ fn cards(
                     )),
                 };
                 let body = marked(folders_view::thread(look, row, short));
-                let body = if lifted { body.opacity(0.5) } else { body };
+                let body = faint(body, lifted);
                 let height = folders_view::OUTLINE;
-                let place = col().h(height).pb(1.0).child(body).children(
-                    line.as_ref()
-                        .map(|line| drop_line(look, line, folders_view::OUTLINE)),
-                );
+                let place = col().h(height).pb(1.0).child(body);
                 let place = thread_groups_view::member(look, place, member, tint);
-                if active {
-                    takes_row(place, server, &thread.id)
-                } else if settled {
+                let place = faint(place, taken);
+                if settled {
                     takes_place(place, Marker::SettledHeader)
                 } else {
                     place
@@ -813,10 +814,12 @@ fn cards(
                     chosen,
                     hint: hint.as_deref(),
                     draft,
+                    swept,
+                    lit,
                 };
                 let slim = slim(look, sign, row, &when, &marks, title, &layout);
                 let slim = marked(slim);
-                let slim = if lifted { slim.opacity(0.5) } else { slim };
+                let slim = faint(slim, lifted);
                 let line = col().h(SLIM_PITCH).py(2.0).child(slim);
                 let line = thread_groups_view::member(look, line, member, tint);
                 if settled {
@@ -832,10 +835,12 @@ fn cards(
                     chosen,
                     hint: hint.as_deref(),
                     draft,
+                    swept,
+                    lit,
                 };
                 let card = card(
                     look,
-                    (&main.environment, main.server_config().machine()),
+                    (&main.environment, main.drawn_config().machine()),
                     (sign, agent_sign::row_signs(look, main, thread)),
                     row,
                     &when,
@@ -843,22 +848,18 @@ fn cards(
                     app.now,
                     title,
                     &layout,
-                    Buttons { snoozable, held },
+                    Buttons {
+                        snoozable,
+                        held,
+                        carried: false,
+                    },
                 );
                 let card = marked(card);
-                // The card being dragged is fainter where it was.
-                let card = if lifted { card.opacity(0.5) } else { card };
                 let place = col()
                     .pb(PITCH - CARD - CARD_TOP)
                     .pt(CARD_TOP)
-                    .child(card)
-                    .children(line.as_ref().map(|line| drop_line(look, line, PITCH)));
-                let place = thread_groups_view::member(look, place, member, tint);
-                if active {
-                    takes_row(place, server, &thread.id)
-                } else {
-                    place
-                }
+                    .child(faint(card, lifted));
+                faint(thread_groups_view::member(look, place, member, tint), taken)
             }
         };
         match renaming {
@@ -870,7 +871,7 @@ fn cards(
                     version,
                     broadcast_view::on(app),
                     look.stamp,
-                    look.away.get(),
+                    (look.away.get(), look.still.get()),
                 ),
                 || broadcast_view::shown(app, place(None)),
             ),
@@ -928,90 +929,65 @@ fn heights(
         .collect()
 }
 
-/// A card's place in the list, where a dragged row can be let go.
-fn takes_row(place: El, server: &Arc<str>, thread: &str) -> El {
-    let (over_server, over_thread) = (Arc::clone(server), thread.to_owned());
-    let (server, thread) = (Arc::clone(server), thread.to_owned());
-    place
-        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
-            let over = hover.point().map(|point| Over {
-                server: &over_server,
-                thread: &over_thread,
-                heading: None,
-                marker: None,
-                y: point.y,
-            });
-            app.aim_row(over);
-        })
-        .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, _: &mut Tx| {
-            app.drop_row(Over {
-                server: &server,
-                thread: &thread,
-                heading: None,
-                marker: None,
-                y: point.y,
-            });
-        })
+/// A line of the list while rows are pulled over ([`crate::app::sweep`]).
+pub(crate) fn passed(app: &App, key: &str, line: El) -> El {
+    if app.passes_over(key) {
+        line.inert()
+    } else {
+        line
+    }
+}
+
+/// A row in its place in the list, which is on the pointer.
+pub(crate) fn faint(row: El, lifted: Option<f32>) -> El {
+    match lifted {
+        Some(seen) => row.opacity(seen),
+        None => row,
+    }
 }
 
 /// A place with no thread of its own where what is dragged can be let go.
 pub(crate) fn takes_place(place: El, marker: Marker) -> El {
-    let over = move |y| Over {
-        server: "",
-        thread: "",
-        heading: None,
-        marker: Some(marker),
-        y,
-    };
     place
-        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, _: &mut Tx| {
-            app.aim_row(hover.point().map(|point| over(point.y)));
+        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
+            let over = hover.point().is_some();
+            app.carry_over(over, tx);
+            app.aim_at_place(over.then_some(marker));
         })
-        .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, _: &mut Tx| {
-            app.drop_row(over(point.y));
-        })
+        .on_payload_drop_as(
+            move |app: &mut App, _: &ThreadDrag, at: PointerEvent, _: &mut Tx| {
+                app.drop_at_place(marker, [at.window_x, at.window_y]);
+            },
+        )
 }
 
+/// How tall [`empty_place`] is.
+pub(crate) const EMPTY_PLACE: f32 = SLIM_PITCH;
+
 /// The room the list makes for a row in a block that has none.
-fn empty_place(look: &Look, marker: Marker, line: Option<&Line>) -> El {
+fn empty_place(look: &Look, marker: Marker, aimed: bool) -> El {
     let words = if marker == Marker::PinnedHeader {
         "Drop to pin"
     } else {
         "Drop here"
     };
+    let ink = if aimed { look.text } else { look.muted };
     let place = row()
         .key(words)
-        .h(SLIM_PITCH)
+        .h(EMPTY_PLACE)
         .items_center()
         .justify_center()
+        .radius(8.0)
         .role("listitem")
         .label(words)
-        .child(text(words).font(TINY_MEDIUM).color(look.muted))
-        .children(line.map(|line| drop_line(look, line, SLIM_PITCH)));
-    takes_place(place, marker)
-}
-
-/// Between two cards, where the dragged one goes.
-pub(crate) fn drop_line(look: &Look, line: &Line, height: f32) -> El {
-    let top = if line.after { height - 2.0 } else { 0.0 };
-    let verb = line.verb.map(|verb| {
-        el().px(6.0)
-            .radius(6.0)
-            .fill(look.raised)
-            .child(text(verb).font(TINY_MEDIUM).color(look.link))
-    });
-    row()
-        .key("drop-line")
-        .absolute(0.0, top - 7.0)
-        .w_full()
-        .h(16.0)
-        .items_center()
-        .label(match line.verb {
-            Some(verb) => format!("{verb} here"),
-            None => "Move here".to_owned(),
-        })
-        .child(el().h(2.0).grow(1.0).radius(1.0).fill(look.link))
-        .children(verb)
+        .child(text(words).font(TINY_MEDIUM).color(ink));
+    let place = if aimed { place.fill(look.hover) } else { place };
+    // The list itself takes what goes among its rows.
+    if marker == Marker::PinnedHeader {
+        takes_place(place, marker)
+    } else {
+        place
+    }
 }
 
 /// What a row says while its thread is being deleted.
@@ -1027,18 +1003,18 @@ pub(crate) fn when(thread: &ThreadRow, now: Millis) -> String {
 }
 
 /// The heading of a section with the number of its threads, and them when it is open. It is open as
-/// the user left it, else when the open thread is in it.
+/// the user left it; a closed one shows the open thread alone.
 fn shelf(
     app: &App,
     main: &Main,
     section: Section,
     threads: Threads,
-    // Where a row is dragged to settle it: whether the shelf shows with none, and its line.
-    settled: Option<(bool, Option<Line>)>,
+    // Whether the shelf shows with none.
+    kept: bool,
     hints: &RowHints,
     dark: bool,
 ) -> Vec<Stretch> {
-    if threads.is_empty() && !settled.as_ref().is_some_and(|it| it.0) {
+    if threads.is_empty() && !kept {
         return Vec::new();
     }
     // What starts or finishes fades (`crossesWorking`).
@@ -1061,14 +1037,16 @@ fn shelf(
         heading: true,
         draw: Box::new(move |app, _| {
             let heading = shelf_heading(app.look(dark), section, name, count, open);
-            match &settled {
-                Some((_, line)) => {
-                    let line = line.as_ref();
-                    let line = line.map(|line| drop_line(app.look(dark), line, SHELF_HEAD));
-                    takes_place(heading.children(line), Marker::SettledHeader)
-                }
-                None => heading,
+            // Where a row is dragged to settle it.
+            if section != Section::Settled {
+                return heading;
             }
+            let heading = if app.goes_to(Marker::SettledHeader) {
+                heading.fill(app.look(dark).hover)
+            } else {
+                heading
+            };
+            takes_place(heading, Marker::SettledHeader)
         }),
     };
     // A closed one shows the open thread, as the web app does.
@@ -1090,6 +1068,10 @@ fn shelf_heading(
     open: bool,
 ) -> El {
     let press = move |app: &mut App, tx: &mut Tx| {
+        let takes = |main: &Main| main.heading_takes_press(section, app.time());
+        if app.shift_guard && tx.press_point().is_some() && !app.main().is_none_or(takes) {
+            return;
+        }
         if let Some(main) = app.main_mut() {
             main.turn_shelf(section, !open);
         }
@@ -1133,6 +1115,10 @@ pub(crate) struct Row<'a> {
     pub(crate) hint: Option<&'a str>,
     /// Something of it is written and not sent.
     pub(crate) draft: bool,
+    /// The button of a row is pulled over it: what letting go does to it.
+    pub(crate) swept: Option<Verb>,
+    /// A light runs over its title (`title_light::runs`).
+    pub(crate) lit: bool,
 }
 
 pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
@@ -1180,6 +1166,7 @@ pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
 }
 
 /// What a row that is dragged carries: the thread it stands for, and its server.
+#[derive(Clone)]
 pub(crate) struct ThreadDrag {
     pub(crate) server: Arc<str>,
     pub(crate) thread: String,
@@ -1190,8 +1177,13 @@ pub(crate) struct ThreadDrag {
 /// Whether a press on a row counts. One of the keyboard always does, one of the pointer not on a
 /// row that the list has just moved (the web app's shift guard).
 pub(crate) fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> bool {
+    tx.press_point().is_none() || pointer_counts(app, server, thread)
+}
+
+/// The same for what is known to come from the pointer: Rune does not say where a drag began.
+fn pointer_counts(app: &App, server: &Arc<str>, thread: &str) -> bool {
     let takes = |main: &Main| main.row_takes_press(server, thread, app.time());
-    !app.shift_guard || tx.press_point().is_none() || app.main().is_none_or(takes)
+    !app.shift_guard || app.main().is_none_or(takes)
 }
 
 /// A press on a row is a press beside the card that floats over the window.
@@ -1220,8 +1212,7 @@ pub(crate) fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> 
         if !counts(app, &of, &id, tx) {
             return;
         }
-        app.open_there(&of, tx, |main| main.open_in_tab(&id));
-        composer::focus_shown(app, tx);
+        app.open_row_aside(&of, &id, tx);
     });
     // One drag for all: over the list the row moves, over a message field it is added there, and
     // elsewhere it goes into the panes (`drag_view::takes_rows`).
@@ -1232,7 +1223,8 @@ pub(crate) fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> 
     };
     let (of, id) = one();
     let dark = look.kit.dark;
-    let row = draggable(row, carried).drag_preview(move |app: &App| lifted(app, &of, &id, dark));
+    let row =
+        draggable(row, carried, dark).drag_preview(move |app: &App| lifted(app, &of, &id, dark));
     let (of, id) = one();
     let row = row.on_press(move |app: &mut App, tx: &mut Tx| {
         app.close_thread_card();
@@ -1276,28 +1268,57 @@ pub(crate) fn presses(look: &Look, row: El, server: &Arc<str>, thread: &str) -> 
 /// The row that hangs on the pointer (`ThreadContextDragGhost`): on a ground of its own, so that it
 /// is read over a conversation, and askew once it has left the list.
 fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
-    let main = app.server_screen(server);
     if app.main().is_some_and(short_rules::on) {
         return short_list::lifted(app, server, thread, dark);
     }
-    let Some((main, thread)) = main.and_then(|main| Some((main, main.view.shell.thread(thread)?)))
-    else {
-        return el();
-    };
+    let look = app.look(dark);
+    let out = app.any_on_window(Main::has_thread_out);
+    // What letting go does stands over its corner.
+    let verb = app.drop_verb().map(|verb| {
+        row()
+            .key("drop-verb")
+            .pin(None, Some(8.0), Some(8.0), None)
+            .h(20.0)
+            // It covers what the card says of its state.
+            .min_w(88.0)
+            .justify_end()
+            .items_center()
+            .fill(look.raised)
+            .label(verb.words())
+            .child(short_list::verb_badge(look, Some(verb)))
+    });
+    carried_row(app, server, thread, dark).map_or_else(el, |drawn| {
+        drawn
+            .key("lifted")
+            .w_full()
+            .fill(look.raised)
+            .border(1.0, look.line)
+            .box_shadow(look.raised_shadow)
+            .rotate(if out { (-2.0_f32).to_radians() } else { 0.0 })
+            .children(verb)
+    })
+}
+
+/// A row of the cards as it is drawn in the list, without what a pointer does to it.
+pub(crate) fn carried_row(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> Option<El> {
+    let main = app.server_screen(server)?;
+    let thread = main.view.shell.thread(thread)?;
     let look = app.look(dark);
     let row = Row {
         thread,
         server,
         shown: glance::shown(thread, Link::of(&main.view.connection)),
-        chosen: false,
+        chosen: **server == *app.shown_server() && main.thread_id() == Some(thread.id.as_str()),
         hint: None,
         draft: false,
+        swept: None,
+        lit: title_light::runs(thread, app.now),
     };
     let sign = icon::of(look, main, &thread.project_id, 16.0);
     let (when, marks) = (when(thread, app.now), main.row_marks(thread));
     // As it is drawn in the list.
     let layout = app.main().map(Main::row_layout).unwrap_or_default();
-    let grouped = thread.group.is_some() && thread_groups::enabled(main.server_config().value());
+    let grouped = thread.group.is_some() && main.draws_groups();
     let drawn = if grouped {
         let short = folders_view::Folded {
             layout: &layout,
@@ -1308,6 +1329,7 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
             title: None,
             snoozable: false,
             held: false,
+            carried: true,
             second: Some(folder_lines(
                 look,
                 &layout,
@@ -1322,10 +1344,11 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
         slim(look, sign, row, &when, &marks, None, &layout)
     } else {
         let agent = agent_sign::row_signs(look, main, thread);
-        let machine = (&*main.environment, main.server_config().machine());
+        let machine = (&*main.environment, main.drawn_config().machine());
         let buttons = Buttons {
             snoozable: false,
             held: false,
+            carried: true,
         };
         card(
             look,
@@ -1340,25 +1363,18 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
             buttons,
         )
     };
-    let out = app.any_on_window(Main::has_thread_out);
-    drawn
-        .key("lifted")
-        .w_full()
-        .fill(look.raised)
-        .border(1.0, look.line)
-        .box_shadow(look.raised_shadow)
-        .rotate(if out { (-2.0_f32).to_radians() } else { 0.0 })
+    Some(drawn)
 }
 
 /// A row or a heading that can be taken to another place.
-pub(crate) fn draggable(row: El, carried: ThreadDrag) -> El {
+pub(crate) fn draggable(row: El, carried: ThreadDrag, dark: bool) -> El {
     row.drag_payload(carried)
         .drag_threshold(DISTANCE)
         .click_slop(DISTANCE)
-        .on_payload_drag_start(|app: &mut App, payload, _: &mut Tx| {
+        .on_payload_drag_start(move |app: &mut App, payload, tx: &mut Tx| {
             app.close_thread_card();
             if let Some(row) = payload.downcast_ref::<ThreadDrag>() {
-                app.lift_row(row);
+                app.lift_row(row, dark, tx);
             }
         })
         .on_payload_drag_end(|app: &mut App, _, _: &mut Tx| app.end_drag())
@@ -1415,6 +1431,8 @@ struct Buttons {
     snoozable: bool,
     /// They stay without the pointer.
     held: bool,
+    /// The row is on the pointer, and has none.
+    carried: bool,
 }
 
 #[expect(clippy::too_many_arguments, reason = "one card, drawn in one place")]
@@ -1428,7 +1446,11 @@ fn card(
     now: Millis,
     field: Option<El>,
     layout: &Layout,
-    Buttons { snoozable, held }: Buttons,
+    Buttons {
+        snoozable,
+        held,
+        carried,
+    }: Buttons,
 ) -> El {
     let Row {
         thread,
@@ -1437,7 +1459,10 @@ fn card(
         chosen,
         hint,
         draft,
+        swept,
+        lit,
     } = it;
+    let whole = chosen || carried || field.is_some();
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen && shown.recedes;
     let (font, ink) = if receded {
@@ -1445,19 +1470,23 @@ fn card(
     } else {
         (TITLE, look.title)
     };
-    // While the server writes it another.
-    let ink = if thread.retitling { look.muted } else { ink };
     let title = match field {
         Some(field) => field,
-        None if layout.title_wraps() => text(thread.title.as_str())
-            .font(font)
-            .color(ink)
-            .wrap()
-            .max_lines(2),
-        None => text(thread.title.as_str()).font(font).color(ink).truncate(),
+        None if lit => retitled(look, thread, font),
+        None => {
+            let title = text(thread.title.as_str()).font(font).color(ink);
+            let title = list::at_once(title.group_color(look.title));
+            if layout.title_wraps() {
+                title.wrap().max_lines(2)
+            } else {
+                title.truncate()
+            }
+        }
     };
     // Over how the thread is doing: it is on its way out, or it waits to be sent.
-    let corner = if thread.pending {
+    let corner = if swept.is_some() {
+        short_list::verb_badge(look, swept)
+    } else if thread.pending {
         waits_to_sync(look)
     } else {
         let corner = glance_view::corner(
@@ -1478,25 +1507,26 @@ fn card(
         match hint {
             Some(keys) if ends => jump_hint(look, corner, keys),
             _ if held && ends => corner.opacity(0.0),
-            _ if ends => list::under(corner),
+            _ if carried => corner,
+            _ if ends => list::at_once(list::under(corner)),
             _ => corner,
         }
     };
     // Over the first line, and as much of it as they need, under the pointer and while the
     // keyboard is in the row, which a press of the pointer alone does not count as.
-    let buttons = (when != DELETING).then(|| {
+    let buttons = (when != DELETING && !carried).then(|| {
         let buttons = row()
             .absolute(0.0, 0.0)
             .w_full()
             .h(20.0)
             .justify_end()
             .child(actions(look, server, thread, snoozable, draft));
-        if hint.is_some() {
+        if hint.is_some() || swept.is_some() {
             buttons.opacity(0.0)
         } else if held {
             buttons
         } else {
-            list::over(buttons)
+            list::at_once(list::over(buttons))
         }
     });
     let signs = glance_view::marks(look, (server, &thread.id), marks, thread.glance.subagents);
@@ -1517,8 +1547,36 @@ fn card(
         buttons,
     };
     let (lines, height) = row_layout_view::thread_card(look, layout, marks, pieces);
+    let lines = at_work(lines, whole, shown);
     let body = col().min_h(height).px(10.0).py(8.0).child(lines);
     surface(look, body, it)
+}
+
+/// What a row shows. While its agent works it is 70 % there, and whole under the pointer: there is
+/// nothing to look at yet. `whole`: the open one, one on the pointer and one that is being renamed are.
+pub(crate) fn at_work(lines: El, whole: bool, shown: Shown) -> El {
+    let works = matches!(
+        shown.mark,
+        Some(Mark::SettingUp | Mark::Goal | Mark::Working)
+    );
+    if works && shown.recedes && !whole {
+        list::over(lines).group_opacity(0.7, 1.0)
+    } else {
+        lines
+    }
+}
+
+/// The icon of a project in a row that is put away: faint, and as it is under the pointer
+/// (`DIMMED_PROJECT_ICON_CLASS_NAME`). In the light it is grey besides, a picture or emoji
+/// excepted: Rune does not grey those.
+pub(crate) fn dimmed(look: &Look, icon: El) -> El {
+    let motion = even(USUAL);
+    if look.is_dark() {
+        return icon.group_opacity(0.4, 1.0).group_motion(motion, motion);
+    }
+    let faint = icon.clone().grayscale(1.0).group_opacity(0.55, 0.0);
+    let whole = list::over(el().absolute(0.0, 0.0).child(icon)).a11y_hidden();
+    el().child(faint.group_motion(motion, motion)).child(whole)
 }
 
 /// The two lines of a row in a project folder, as the row layout has them.
@@ -1534,7 +1592,7 @@ pub(crate) fn folder_lines(
     let pieces = Pieces {
         thread,
         environment: &main.environment,
-        machine: glance_view::machine(look, main.server_config().machine()),
+        machine: glance_view::machine(look, main.drawn_config().machine()),
         project_icon: el(),
         title: el(),
         pen: None,
@@ -1610,12 +1668,13 @@ pub(crate) fn actions(
             })
     });
     let settle = (!thread.settled).then(|| {
-        small(look, "row-settle", "Settle thread")
+        let button = small(look, "row-settle", "Settle thread")
             .gap(4.0)
             .px(6.0)
             .child(icon(&icons::CHECK, 12.0).color(look.muted))
             .child(text("Settle").font(TINY).color(look.muted))
-            .on_press(row_entry(server, &thread.id, RowAction::Settle))
+            .on_press(row_entry(server, &thread.id, RowAction::Settle));
+        sweeps(button, server, &thread.id, RowAction::Settle)
     });
     row()
         .gap(2.0)
@@ -1638,7 +1697,7 @@ pub(crate) fn slim_action(look: &Look, server: &Arc<str>, thread: &ThreadRow) ->
         .fill(look.raised)
         .child(icon(sign, 14.0).color(look.muted))
         .on_press(row_entry(server, &thread.id, action));
-    Some(button)
+    Some(sweeps(button, server, &thread.id, action))
 }
 
 pub(crate) fn small(look: &Look, key: &str, words: &str) -> El {
@@ -1670,8 +1729,43 @@ pub(crate) fn row_entry(
     }
 }
 
+/// Pressed and pulled over other rows, the button does the same to those ([`crate::app::sweep`]).
+/// A press that stays where it is does what it did before.
+pub(crate) fn sweeps(button: El, server: &Arc<str>, thread: &str, action: RowAction) -> El {
+    // What the drag keeps: a press that does not count, one that has not gone far, a pull.
+    const NOTHING: f32 = 0.0;
+    const PRESSED: f32 = 1.0;
+    const PULLED: f32 = 2.0;
+    let (server, id) = (Arc::clone(server), thread.to_owned());
+    button
+        .click_slop(DISTANCE)
+        .on_drag(
+            move |app: &mut App, drag: &mut Drag, tx: &mut Tx| match drag.phase {
+                Phase::Down => {
+                    let takes = pointer_counts(app, &server, &id);
+                    drag.data = if takes { PRESSED } else { NOTHING };
+                }
+                Phase::Move => {
+                    let far = drag.dx.abs() > DISTANCE || drag.dy.abs() > DISTANCE;
+                    let begins = drag.data == PRESSED && far;
+                    if begins {
+                        drag.data = PULLED;
+                        app.begin_sweep(&server, &id, action);
+                    }
+                    let marks = drag.data == PULLED && app.sweep_to(drag.window_point());
+                    if !begins && !marks {
+                        tx.live_only();
+                    }
+                }
+                Phase::Up if drag.cancelled() => app.give_up_sweep(),
+                Phase::Up if drag.data == PULLED => app.end_sweep(drag.window_point()),
+                Phase::Up => {}
+            },
+        )
+}
+
 /// The mark of a pinned thread, which takes it off again (`SidebarThreadRow`).
-fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
+pub(crate) fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
     let entry = row_entry(server, thread, RowAction::Unpin);
     row()
         .key("unpin")
@@ -1682,9 +1776,17 @@ fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
         .center()
         .w(16.0)
         .h(16.0)
-        .radius(4.0)
-        .hover_fill(look.hover)
-        .child(icon(&icons::PIN, 12.0).color(look.muted))
+        .hover_group()
+        .child(list::at_once(list::under(
+            icon(&icons::PIN, 12.0).color(look.muted),
+        )))
+        .child(list::at_once(list::over(
+            row()
+                .absolute(0.0, 0.0)
+                .size(16.0, 16.0)
+                .center()
+                .child(icon(&icons::PIN_OFF, 12.0).color(look.text)),
+        )))
         .on_press(entry)
 }
 
@@ -1710,6 +1812,12 @@ pub(crate) fn wakes(look: &Look, when: &str) -> El {
         .child(text(when).font(TINY).color(look.working))
 }
 
+/// The title while the server writes another.
+pub(crate) fn retitled(look: &Look, thread: &ThreadRow, font: TextStyle) -> El {
+    let title = text(thread.title.as_str()).font(font).color(look.muted);
+    title_light::over(look, title.truncate())
+}
+
 fn slim(
     look: &Look,
     sign: El,
@@ -1726,6 +1834,8 @@ fn slim(
         chosen,
         hint,
         draft,
+        swept,
+        lit,
     } = it;
     // One that asks for an answer keeps its title bright, also where a subagent asks.
     let asks = matches!(
@@ -1739,6 +1849,11 @@ fn slim(
     } else {
         (BODY, look.muted)
     };
+    let sign = if chosen && thread.section != Section::Settled {
+        sign
+    } else {
+        dimmed(look, sign)
+    };
     // What the layout may hide is in one box, so that the corner keeps its place.
     let left = row()
         .gap(10.0)
@@ -1749,9 +1864,9 @@ fn slim(
         .children(draft.then(|| unsent(look)))
         .child(match field {
             Some(field) => field,
-            None => text(thread.title.as_str())
-                .font(font)
-                .color(if thread.retitling { look.faint } else { ink })
+            None if lit => retitled(look, thread, font).grow(1.0),
+            None => list::at_once(text(thread.title.as_str()).font(font).color(ink))
+                .group_color(look.title)
                 .grow(1.0)
                 .truncate(),
         })
@@ -1766,17 +1881,25 @@ fn slim(
             match slim_action(look, server, thread).filter(|_| when != DELETING && hint.is_none()) {
                 Some(button) => el()
                     .min_w(20.0)
-                    .child(
+                    .child(if swept.is_some() {
+                        let line = row().h(20.0).items_center().justify_end();
+                        line.child(short_list::verb_badge(look, swept))
+                    } else {
                         list::under(row().h(20.0).items_center().justify_end())
-                            .child(rests(look, thread, when)),
-                    )
-                    .child(
-                        list::over(row().absolute(0.0, 0.0).w_full().justify_end())
-                            .children(
-                                draft.then(|| discard(look, server, &thread.id).fill(look.raised)),
-                            )
-                            .child(button),
-                    ),
+                            .child(rests(look, thread, when))
+                    })
+                    .child({
+                        let over = row().absolute(0.0, 0.0).w_full().justify_end();
+                        let over = if swept.is_some() {
+                            over.opacity(0.0)
+                        } else {
+                            list::over(over)
+                        };
+                        over.children(
+                            draft.then(|| discard(look, server, &thread.id).fill(look.raised)),
+                        )
+                        .child(button)
+                    }),
                 None => {
                     let words = rests(look, thread, when);
                     match hint {
@@ -1804,7 +1927,12 @@ pub(crate) fn jump_hint(look: &Look, slot: El, keys: &str) -> El {
 }
 
 /// A plain button of this app. Tab reaches it, and Return and Space press it.
-pub fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> El {
+pub fn button(
+    look: &Look,
+    key: &str,
+    words: &str,
+    press: impl Fn(&mut App, &mut Tx) + 'static,
+) -> El {
     el().key(key)
         .role("button")
         .label(words)

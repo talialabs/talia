@@ -47,7 +47,7 @@ impl Replay {
         trusted.retain(|one| one.environment_id != id);
         trusted.push(Trusted {
             environment_id: id.to_owned(),
-            connection_key: connection_key(id, url).expect("an address"),
+            connection_key: connection_key(id, &[url.to_owned()]).expect("an address"),
             permission,
         });
     }
@@ -70,7 +70,7 @@ impl Machines for Replay {
 
     fn permission(&self, machine: &str) -> Permission {
         let url = text(&self.machine(machine)["url"]);
-        permission_of(&self.trusted.borrow(), machine, url)
+        permission_of(&self.trusted.borrow(), machine, &[url.to_owned()])
     }
 
     fn connected(&self, machine: &str) -> bool {

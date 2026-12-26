@@ -249,7 +249,7 @@ fn the_prefix_example_does_not_name_the_other_app() {
 }
 
 #[test]
-fn a_typed_prefix_is_saved_by_return_and_by_escape_which_closes_the_settings() {
+fn a_typed_prefix_is_saved_by_return_and_by_escape_which_goes_back_to_the_list() {
     let mut runtime = scene("settings-worktrees");
     click(&mut runtime, "branch-prefix");
     runtime.key(KeyEvent::from(Key::End));
@@ -267,7 +267,7 @@ fn a_typed_prefix_is_saved_by_return_and_by_escape_which_closes_the_settings() {
     type_in(&mut runtime, "y");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
-    assert_eq!(main_of(&runtime).settings_page(), None);
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Home));
     let calls = asked(&runtime);
     assert_eq!(calls.len(), 2, "{calls:?}");
     let prefix = calls[1].2["patch"]["branchNamePrefix"].as_str();
@@ -696,6 +696,7 @@ fn review_an_untouched_custom_age_does_not_look_like_a_rule_that_is_on() {
 #[test]
 fn review_a_session_that_could_not_be_read_is_asked_for_again() {
     let mut runtime = scene("settings-worktrees");
+    click(&mut runtime, "settings-back");
     to_maintenance(&mut runtime);
     let fetches = |runtime: &Runtime<App>| {
         let Server::Scripted(actions) = &main_of(runtime).server else {
@@ -853,17 +854,14 @@ fn delete_now_waits_for_a_rule_that_is_on_its_way() {
     assert_eq!(calls.last().map(|one| one.1), Some(RUN), "{calls:?}");
 }
 
-/// With the question `question` up, ⌘K and "back" do nothing, Tab stays in it and Escape ends it.
+/// With the question `question` up, ⌘K does nothing, Tab stays in it and Escape ends it.
 fn holds_the_keys(runtime: &mut Runtime<App>, question: &str) {
     runtime.update(|app, _| {
         let rule = |command: &str, key: &str| {
             json!({"command": command, "shortcut": {"key": key, "metaKey": false,
                 "ctrlKey": false, "shiftKey": false, "altKey": false, "modKey": true}})
         };
-        let rules = json!([
-            rule("navigation.back", "["),
-            rule("commandPalette.toggle", "k")
-        ]);
+        let rules = json!([rule("commandPalette.toggle", "k")]);
         // Not a whole configuration: that is a new connection, which takes a question away.
         let event = json!({"version": 1, "type": "keybindingsUpdated",
             "payload": {"keybindings": rules, "issues": []}});
@@ -874,7 +872,6 @@ fn holds_the_keys(runtime: &mut Runtime<App>, question: &str) {
     let page = main_of(runtime).settings_page();
 
     crate::keyboard::letter(runtime, 'k');
-    crate::keyboard::letter(runtime, '[');
     assert!(main_of(runtime).palette().is_none(), "{question}");
     assert_eq!(main_of(runtime).settings_page(), page, "{question}");
     assert!(runtime.find(question).is_some(), "{question}");
@@ -1269,7 +1266,9 @@ fn picking_another_machine_shows_its_page_and_leaves_the_window_where_it_is() {
     let workshop = Some("environment-workshop".to_owned());
     let mut runtime = two_machines();
     click(&mut runtime, "delete-now");
-    assert!(said(&runtime).contains("Delete now on workshop?"));
+    // Nothing is picked: it is asked about both.
+    let words = said(&runtime);
+    assert!(words.contains(" and attic?"), "{words}");
     runtime.update(|app, _| app.open_settings_of("environment-attic", Page::Maintenance));
     settle(&mut runtime);
     let about = Some("environment-attic".to_owned());

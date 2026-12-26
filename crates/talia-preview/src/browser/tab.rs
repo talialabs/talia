@@ -2,7 +2,7 @@
 //! and what can be done to it.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -26,12 +26,16 @@ use super::viewer::{Output, Viewer};
 use crate::cdp::{BROWSER, CdpError, Event};
 use crate::chrome;
 use crate::chrome::launch::Running;
+use crate::desktop::Drawn;
 use crate::model::{ColorScheme, Download, NavStatus, Snapshot, Viewport};
 use crate::sessions::{Sessions, Status};
 use crate::tools::broker::HostError;
 
 /// A fill viewport nobody has measured (`UNATTACHED_FILL_VIEWPORT`).
 pub const UNATTACHED_SIZE: (u32, u32) = (1280, 800);
+/// How long the size of a page the app draws is waited for.
+const SIZE_READ: Duration = Duration::from_secs(1);
+const SIZE_WORLD: &str = "talia-preview-viewport";
 /// Physical pixels per CSS pixel (`RENDER_SCALE`).
 const RENDER_SCALE: f64 = 2.0;
 /// How many console and network entries a tab keeps.
@@ -118,6 +122,8 @@ struct State {
     zoom: f64,
     /// What a fill viewport takes: the newest size a viewer asked for.
     fill: Option<(u32, u32)>,
+    /// The size of a page the app draws, as it was last read.
+    drawn_size: Option<(u32, u32)>,
     main_frame: String,
     url: String,
     loading: bool,
@@ -178,6 +184,8 @@ pub struct Place {
     pub target: Option<String>,
     /// Its place in the order tabs were made.
     pub created: u64,
+    /// The app on this computer could have drawn it and did not.
+    pub missed: bool,
 }
 
 pub struct Tab {
@@ -210,6 +218,13 @@ pub struct Tab {
     /// Cancelled when the tab closes.
     pub(crate) gone: CancellationToken,
     pub(crate) created: u64,
+    pub(crate) missed: bool,
+    /// Whether a page the app draws may have another size than was read, and
+    /// whether somebody is about to read it.
+    size_stale: AtomicBool,
+    size_asked: AtomicBool,
+    /// Held while the size is read, one read at a time.
+    sizing: tokio::sync::Mutex<()>,
     private: bool,
     /// When an agent last used it, or a person last watched a private one, in
     /// milliseconds.
@@ -333,6 +348,11 @@ impl Tab {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Its place in the app, if the app on this computer draws it.
+    pub(crate) fn drawn(&self) -> Option<&Drawn> {
+        self.browser.drawn()
+    }
+
     /// Sent at once; the answer says nothing, and may be that what it was
     /// about has been given up.
     pub(super) fn tell(&self, method: &str, params: Value) {
@@ -413,6 +433,10 @@ impl Tab {
             paused: Paused::default(),
             gone: CancellationToken::new(),
             created: place.created,
+            missed: place.missed,
+            size_stale: AtomicBool::new(true),
+            size_asked: AtomicBool::new(false),
+            sizing: tokio::sync::Mutex::default(),
             private: snapshot.reveal == Some(false) && snapshot.automation_owner.is_none(),
             used_at: AtomicI64::new(now),
             initial_url: match &snapshot.nav_status {
@@ -489,7 +513,9 @@ impl Tab {
         }
         self.call("Page.setLifecycleEventsEnabled", json!({ "enabled": true }))
             .await?;
-        self.record_copies().await?;
+        if self.drawn().is_none() {
+            self.record_copies().await?;
+        }
         // For picking an element: it has to be there before the page's React.
         let hook = json!({ "source": super::viewer::REACT_GRAB, "runImmediately": true });
         self.call("Page.addScriptToEvaluateOnNewDocument", hook)
@@ -526,6 +552,9 @@ impl Tab {
             json!({ "enabled": true }),
         )
         .await?;
+        if self.drawn().is_some() {
+            return self.set_up_drawn(snapshot).await;
+        }
         let grant = self.browser.connection.send(
             BROWSER,
             "Browser.grantPermissions",
@@ -543,9 +572,88 @@ impl Tab {
             .await
     }
 
+    /// What is left of [`Tab::set_up`] for a page the app draws: it has a size,
+    /// a zoom, permissions and a name of its own.
+    async fn set_up_drawn(&self, snapshot: &Snapshot) -> Result<(), CdpError> {
+        self.apply_rendering(snapshot.color_scheme, None).await?;
+        self.read_size().await;
+        Ok(())
+    }
+
+    /// The page the app draws may have got another size.
+    fn resized(self: &Arc<Self>) {
+        if self.drawn().is_none() {
+            return;
+        }
+        self.size_stale.store(true, Ordering::SeqCst);
+        // One that waits its turn reads what is there then.
+        if self.size_asked.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let tab = Arc::clone(self);
+        tokio::spawn(async move {
+            tab.read_size().await;
+            if tab.lock().drawn_size.is_some() {
+                tab.broadcast(&tab.viewport_message());
+            }
+        });
+    }
+
+    /// Reads the size of a page the app draws, if it may have changed. In a
+    /// world of its own, so that no script of the page says another.
+    pub(crate) async fn read_size(&self) {
+        let _turn = self.sizing.lock().await;
+        self.size_asked.store(false, Ordering::SeqCst);
+        // A dialog holds the page's scripts; its end asks again.
+        if self.lock().dialog.is_some() || !self.size_stale.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        let read = async {
+            let tree = self.call("Page.getFrameTree", json!({})).await?;
+            let world = json!({
+                "frameId": tree["frameTree"]["frame"]["id"],
+                "worldName": SIZE_WORLD,
+            });
+            let world = self.call("Page.createIsolatedWorld", world).await?;
+            let ask = json!({
+                "expression": "({ width: innerWidth, height: innerHeight })",
+                "contextId": world["executionContextId"],
+                "returnByValue": true,
+            });
+            self.call("Runtime.evaluate", ask).await
+        };
+        let answer = timeout(&*self.clock, SIZE_READ, read).await;
+        let size = answer.and_then(Result::ok).and_then(|answer| {
+            let size = &answer["result"]["value"];
+            let side = |name: &str| {
+                let side = size[name]
+                    .as_u64()
+                    .and_then(|side| u32::try_from(side).ok());
+                side.filter(|side| *side > 0)
+            };
+            Some((side("width")?, side("height")?))
+        });
+        match size {
+            Some(size) => self.lock().drawn_size = Some(size),
+            // Asked again when it is needed next.
+            None => self.size_stale.store(true, Ordering::SeqCst),
+        }
+    }
+
+    /// The size a status tells: none for a page of the app that never said.
+    pub(crate) fn known_size(&self) -> Option<(u32, u32)> {
+        match self.drawn() {
+            Some(_) => self.lock().drawn_size,
+            None => Some(self.layout_size()),
+        }
+    }
+
     /// The size pages lay out in: the viewport over the zoom.
     pub(crate) fn layout_size(&self) -> (u32, u32) {
         let state = self.lock();
+        if self.drawn().is_some() {
+            return state.drawn_size.unwrap_or(UNATTACHED_SIZE);
+        }
         let (width, height) = state
             .setting
             .size()
@@ -566,6 +674,12 @@ impl Tab {
     }
 
     async fn apply_viewport(&self) -> Result<(), CdpError> {
+        if let Some(drawn) = self.drawn() {
+            // The app sizes its page itself.
+            let state = self.lock();
+            drawn.viewer_size(state.fill.filter(|_| state.setting == Viewport::Fill));
+            return Ok(());
+        }
         let (width, height) = self.layout_size();
         self.call(
             "Emulation.setDeviceMetricsOverride",
@@ -614,7 +728,8 @@ impl Tab {
         zoom: Option<f64>,
     ) -> Result<(), CdpError> {
         let color_scheme = color_scheme.unwrap_or_default();
-        let zoom = zoom.unwrap_or(1.0);
+        // The app zooms its page itself.
+        let zoom = zoom.filter(|_| self.drawn().is_none()).unwrap_or(1.0);
         let (scheme_changed, zoom_changed) = {
             let mut state = self.lock();
             let changed = (state.color_scheme != color_scheme, state.zoom != zoom);
@@ -805,11 +920,24 @@ impl Tab {
         if state.crash.is_some() {
             return state.crash.clone();
         }
-        state
-            .url
-            .starts_with("chrome-error://")
-            .then(|| state.load_error.clone())
-            .flatten()
+        if !state.url.starts_with("chrome-error://") {
+            return None;
+        }
+        // What the app saw before it was asked, until the page goes anywhere.
+        let before = || {
+            let failure = self.drawn()?.load_failure()?;
+            Some(NavStatus::LoadFailed {
+                url: text::without_data_payload(&failure.url),
+                title: String::new(),
+                code: failure.code,
+                description: failure.description,
+                download: None,
+            })
+        };
+        match &state.load_error {
+            None if state.generation == 0 => before(),
+            known => known.clone(),
+        }
     }
 
     pub(crate) fn setting(&self) -> Viewport {
@@ -1078,7 +1206,12 @@ impl Tab {
                         }
                         Unread::Event(event)
                     }
-                    Some(event) if self.at_once(&event.method, &event.params) => continue,
+                    Some(event) if self.at_once(&event.method, &event.params) => {
+                        if event.method == "Page.javascriptDialogClosed" {
+                            self.resized();
+                        }
+                        continue;
+                    }
                     Some(event) => Unread::Event(event),
                     None => return,
                 },
@@ -1226,7 +1359,9 @@ impl Tab {
                     self.report_loaded().await;
                 }
             }
+            "Page.frameResized" => self.resized(),
             "Page.loadEventFired" => {
+                self.resized();
                 self.lock().loading = false;
                 self.report_loaded().await;
             }
@@ -1621,7 +1756,15 @@ impl Tab {
     }
 
     pub(crate) fn remove_viewer(&self, id: &str) {
-        self.lock().viewers.retain(|viewer| viewer.id != id);
+        let mut state = self.lock();
+        state.viewers.retain(|viewer| viewer.id != id);
+        // The page the app draws goes back to the app's size.
+        if let Some(drawn) = self.drawn()
+            && state.viewers.is_empty()
+            && state.fill.take().is_some()
+        {
+            drawn.viewer_size(None);
+        }
     }
 
     pub(crate) fn viewers(&self) -> Vec<Arc<Viewer>> {
@@ -1691,6 +1834,11 @@ impl Tab {
             }
         };
         let closed = async {
+            if self.drawn().is_some() {
+                // The app closes its page when the session ends.
+                self.browser.close().await;
+                return;
+            }
             let closing = connection.send(
                 BROWSER,
                 "Target.closeTarget",

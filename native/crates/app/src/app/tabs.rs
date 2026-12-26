@@ -6,14 +6,14 @@
 
 use std::borrow::Cow;
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use rune::PointerPress;
 use serde_json::json;
-use talia_native_client::shell::ShellView;
+use talia_native_client::shell::{ShellView, ThreadRow};
 use talia_native_client::tabs::{
     Closed, ClosedTabs, Content, Destination, Direction, Ids, Layout, NewTabAt, NoRoom, Open, Pane,
-    Tab, Target, ThreadRef,
+    Tab, Target, ThreadRef, Where,
 };
 use talia_native_client::thread::agent;
 use talia_native_client::work;
@@ -21,6 +21,7 @@ use talia_native_client::work;
 use super::beside::Ask;
 use super::companions::{self, Held};
 use super::notices::Notice;
+use super::one_row::Row;
 use super::pages::Page;
 use super::right::Surface;
 use super::*;
@@ -36,28 +37,41 @@ struct SideFill {
 
 #[derive(Default)]
 pub struct State {
+    /// What is open on the window, and a copy of it as it was at change `seen`: what follows here
+    /// is that copy, up to `companions`' own.
+    pub(super) row: Row,
+    pub(super) seen: u64,
+    /// The change that the panes follow.
+    pub(super) synced: u64,
     /// None until something is opened.
-    layout: Option<Layout>,
-    closed: ClosedTabs,
+    pub(super) layout: Option<Layout>,
+    pub(super) closed: ClosedTabs,
+    /// The servers of the tabs that show no thread.
+    pub(super) owners: BTreeMap<String, String>,
     /// The server's id.
-    environment: String,
+    pub(super) environment: String,
     store: Option<Store>,
     /// The tabs of the last time, of which nothing is shown yet.
-    kept: bool,
+    pub(super) kept: bool,
     /// They were compared with the copy of the list only, which may lack the newest threads.
-    unsure: bool,
+    pub(super) unsure: bool,
+    /// The person went to this server, which has nothing to show before it has said something.
+    pub(super) wants: bool,
+    /// The tab of this server that was shown last.
+    pub(super) last: Option<String>,
     /// The key of the pane whose thread went without being asked, until the keyboard is taken
     /// from it.
     left_pane: Option<String>,
+    /// The side that went with a thread the person deleted or archived.
+    closed_side: Option<String>,
+    /// That thread was at the front, where a tab of another server is now.
+    gone_from_front: bool,
     /// The thread that came in its place, if any, until the person goes to a field.
     came: Option<Option<String>>,
     /// The thread that had the keyboard on the screen this one takes the place of.
     was_at: Option<String>,
     /// The tab whose menu is open, and where.
     menu: Option<(String, PointerPress)>,
-    /// What fills the window while it has the keyboard, by [`Content::key`]. Not kept: a restart
-    /// shows every pane again.
-    filled: HashSet<String>,
     side_fill: Option<SideFill>,
     /// The window was last drawn too narrow for panes beside each other.
     narrow: Cell<bool>,
@@ -66,7 +80,7 @@ pub struct State {
     sheet: Cell<bool>,
     /// And what it was when the pages were last followed.
     followed_narrow: bool,
-    companions: companions::State,
+    pub(super) companions: companions::State,
     /// Counts the ids of a scene.
     ids: u64,
 }
@@ -85,11 +99,11 @@ const NARROW: f32 = 768.0;
 const SHEET: f32 = 980.0;
 
 /// A column of the shown panes. Widths and heights are shares.
-pub struct PaneColumn {
+pub struct PaneColumn<P = PaneId> {
     pub key: String,
     pub id: String,
     pub width: f32,
-    pub panes: Vec<(PaneId, f32)>,
+    pub panes: Vec<(P, f32)>,
 }
 
 /// What a tab says.
@@ -103,15 +117,10 @@ pub struct Name<'a> {
 
 impl Main {
     /// Reads the tabs of the last time. They are shown when the server has said what there is.
-    pub(super) fn load_tabs(&mut self, store: Store, environment: String) {
-        self.with_ids(|main, ids| {
-            if let Some((layout, closed, beside)) = store.tabs(&environment, ids) {
-                main.tabs.layout = Some(layout);
-                main.tabs.closed = closed;
-                main.tabs.companions.0 = beside;
-                main.tabs.kept = true;
-            }
-        });
+    pub(super) fn load_tabs(&mut self, store: Store, environment: String, row: Row) {
+        self.tabs.row = row;
+        self.take_row();
+        self.tabs.kept = self.tabs.layout.is_some();
         self.load_splits(&store, &environment);
         self.tabs.environment = environment;
         self.tabs.store = Some(store);
@@ -120,7 +129,7 @@ impl Main {
     /// For tests: [`Main::load_tabs`] after `other` has kept its own.
     #[doc(hidden)]
     pub fn tabs_as_kept_by(&mut self, other: &Self) {
-        self.tabs.layout.clone_from(&other.tabs.layout);
+        self.share_row_of(other);
         self.tabs.environment.clone_from(&other.tabs.environment);
         // Ids are counted here.
         self.tabs.ids = other.tabs.ids;
@@ -153,7 +162,8 @@ impl Main {
             ids: first,
             ..State::default()
         };
-        self.open_in_tab(thread);
+        self.show_tab_of(thread);
+        self.open_row(thread);
     }
 
     /// Changes what is open and what is put away beside the threads, and keeps it. Every change
@@ -162,29 +172,61 @@ impl Main {
         &mut self,
         change: impl FnOnce(&mut companions::State, &mut Layout, Ids),
     ) {
+        self.take_row();
+        if !self.aside && !self.beside.behind {
+            // Something else is opened before there was something to go to.
+            self.tabs.wants = false;
+        }
         let mut companions = self.tabs.companions.clone();
         companions.1 = self.layout_prefs();
+        companions.3 = self.holds_panel();
+        let keeps = self.keeps_keyboard();
         let before = self.tabs.layout.take();
-        let (here, keeps) = (self.place.clone(), self.keeps_keyboard());
+        // What was asked for from elsewhere on the window is done where the keyboard is, and so is
+        // what is done at a tab whose server is not there to do it.
+        let front = !self.aside && !self.beside.behind && self.is_front();
+        let tab = before.as_ref().and_then(Layout::tab);
+        let lost = front && tab.is_some_and(|tab| !self.is_mine(tab));
+        let here = (!self.beside.asked && !lost).then(|| self.place.clone());
+        // What the others show stays before the person: nobody asked for something else there.
+        let shown: Vec<String> = { before.iter().filter(|_| self.is_quiet()) }
+            .flat_map(Layout::visible)
+            .filter(|tab| !self.is_mine(tab))
+            .map(|tab| tab.id.clone())
+            .collect();
         let room = self.columns_room();
         let layout = self.with_ids(|_, ids| {
             let mut layout = before.clone().unwrap_or_else(|| Layout::new(ids));
+            let was = layout.clone();
+            // Sizes that are to be given anew are not what the person left.
+            if !companions.2 {
+                companions.measure(&was);
+            }
             // Where the change is made is the pane that is worked for.
-            focus(&mut layout, &here, ids);
+            if let Some(here) = here {
+                focus(&mut layout, &here, ids);
+            }
             change(&mut companions, &mut layout, ids);
+            for tab in shown {
+                let there = layout.find_tab(&tab);
+                if there.is_some_and(|at| layout.pane_at(at).active.as_ref() != Some(&tab)) {
+                    layout.focus_tab(&tab, ids);
+                }
+            }
             if let Some(pane) = keeps {
                 focus(&mut layout, &pane, ids);
             }
-            if let Some(before) = &before {
-                layout.arrange(before, room, NoRoom::Shrink);
+            companions.settle(&was, &mut layout, ids);
+            if before.is_some() {
+                layout.arrange(&was, room, NoRoom::Shrink);
             }
-            companions.take_sizes(&mut layout);
+            companions.take_sizes(&was, &mut layout);
             layout
         });
-        let changed = before.as_ref() != Some(&layout) || companions != self.tabs.companions;
         self.tabs.layout = Some(layout);
         self.tabs.companions = companions;
-        if changed {
+        self.follow_conversation();
+        if self.give_row() {
             if let Some(before) = &before {
                 self.follow_drag(before);
             }
@@ -193,47 +235,31 @@ impl Main {
         self.sync_panes();
     }
 
-    /// The panes of the layout that is shown, and the one with the keyboard.
+    /// The panes on the window that show something of this server, and the one that has the
+    /// keyboard when the server has it. None where nothing was opened yet.
     pub(super) fn tab_places(&self) -> Option<(Vec<String>, String)> {
-        let layout = self.tabs.layout.as_ref().filter(|_| !self.tabs.kept)?;
-        let places = layout.workspace().panes().map(|pane| pane.id.clone());
-        Some((places.collect(), layout.pane()?.id.clone()))
+        let layout = self.layout()?;
+        let places = layout.workspace().panes();
+        let places = places.filter(|pane| self.shows_mine(pane));
+        let places: Vec<String> = places.map(|pane| pane.id.clone()).collect();
+        let focused = &layout.pane()?.id;
+        let front = self.panes.front().place();
+        let front = [focused.as_str(), front]
+            .into_iter()
+            .find(|one| places.iter().any(|it| it == *one));
+        let front = front.or(places.first().map(String::as_str));
+        let front = front.unwrap_or_default().to_owned();
+        Some((places, front))
     }
 
-    /// The panes as they stand on the screen.
+    /// The panes of this server as they stand on the screen.
     #[must_use]
     pub fn pane_columns(&self) -> Vec<PaneColumn> {
-        let layout = self.drawn_layout();
         let shown: HashMap<String, PaneId> =
             { self.of_all_panes(|main| (main.place.clone(), main.pane())) }
                 .into_iter()
                 .collect();
-        let columns = layout
-            .into_iter()
-            .flat_map(|layout| &layout.workspace().columns);
-        let columns = columns.map(|column| PaneColumn {
-            key: format!("column:{}", column.id),
-            id: column.id.clone(),
-            width: column.width as f32,
-            panes: { column.panes.iter() }
-                .filter_map(|pane| Some((*shown.get(&pane.id)?, pane.size as f32)))
-                .collect(),
-        });
-        let mut columns: Vec<_> = columns.filter(|column| !column.panes.is_empty()).collect();
-        if self.shows_one_pane() {
-            let front = layout.and_then(Layout::pane);
-            let front = front.and_then(|pane| shown.get(&pane.id));
-            for column in &mut columns {
-                column.panes.retain(|(pane, _)| Some(pane) == front);
-                // Alone it has all the room: a share below one would leave some empty.
-                column.width = 1.0;
-                column
-                    .panes
-                    .iter_mut()
-                    .for_each(|(_, height)| *height = 1.0);
-            }
-            columns.retain(|column| !column.panes.is_empty());
-        }
+        let columns = self.columns(|pane| shown.get(&pane.id).copied());
         if columns.is_empty() {
             let only = PaneColumn {
                 key: "column:".to_owned(),
@@ -242,6 +268,34 @@ impl Main {
                 panes: vec![(self.pane(), 1.0)],
             };
             return vec![only];
+        }
+        columns
+    }
+
+    /// The panes on the screen, as `shown` has them; those that it has none for are left out.
+    pub(crate) fn columns<P>(&self, shown: impl Fn(&Pane) -> Option<P>) -> Vec<PaneColumn<P>> {
+        let layout = self.drawn_layout();
+        let front = layout.and_then(Layout::pane).map(|pane| &pane.id);
+        let front = front.filter(|_| self.shows_one_pane());
+        let columns = layout
+            .into_iter()
+            .flat_map(|layout| &layout.workspace().columns);
+        let columns = columns.map(|column| PaneColumn {
+            key: format!("column:{}", column.id),
+            id: column.id.clone(),
+            width: column.width as f32,
+            panes: { column.panes.iter() }
+                .filter(|pane| front.is_none_or(|front| pane.id == *front))
+                .filter_map(|pane| Some((shown(pane)?, pane.size as f32)))
+                .collect(),
+        });
+        let mut columns: Vec<_> = columns.filter(|column| !column.panes.is_empty()).collect();
+        if front.is_some() {
+            // Alone it has all the room: a share below one would leave some empty.
+            for column in &mut columns {
+                column.width = 1.0;
+                { column.panes.iter_mut() }.for_each(|(_, height)| *height = 1.0);
+            }
         }
         columns
     }
@@ -268,7 +322,7 @@ impl Main {
     /// The tab with the keyboard fills the window: the other panes are there, and not drawn.
     #[must_use]
     pub fn is_filled(&self) -> bool {
-        { self.focused_tab() }.is_some_and(|tab| self.tabs.filled.contains(&tab.content.key()))
+        { self.focused_tab() }.is_some_and(|tab| self.fills(&tab.content.key()))
     }
 
     /// Only the pane with the keyboard is drawn: it fills the window, or the window is narrow
@@ -280,7 +334,7 @@ impl Main {
 
     /// The window is narrow, and the tab with the keyboard has it whole.
     #[must_use]
-    pub(super) fn is_narrow(&self) -> bool {
+    pub(crate) fn is_narrow(&self) -> bool {
         self.tabs.narrow.get()
     }
 
@@ -300,6 +354,7 @@ impl Main {
     /// The window was laid out this wide: what that hides or shows again is followed.
     pub(super) fn follow_width(&mut self, window: f32) {
         self.drawn_in(window);
+        self.list_gives_way(window);
         if self.tabs.narrow.get() != self.tabs.followed_narrow {
             self.follow_drawn_pages();
         }
@@ -323,11 +378,7 @@ impl Main {
         let Some(key) = tab.map(|tab| tab.content.key()) else {
             return;
         };
-        if filled {
-            self.tabs.filled.insert(key);
-        } else {
-            self.tabs.filled.remove(&key);
-        }
+        self.set_fills(key, filled);
         self.follow_drawn_pages();
     }
 
@@ -368,7 +419,7 @@ impl Main {
 
     /// The tab with the keyboard, whichever pane is worked for, if there are other panes.
     pub(super) fn focused_tab(&self) -> Option<&Tab> {
-        let layout = self.tabs.layout.as_ref().filter(|_| !self.tabs.kept)?;
+        let layout = self.layout()?;
         layout
             .tab()
             .filter(|_| layout.workspace().panes().count() > 1)
@@ -380,56 +431,45 @@ impl Main {
         if self.pages.open.is_some() {
             return false;
         }
-        let before = self.keyboard_key();
+        let focused = |main: &Self| Some(main.layout()?.pane()?.id.clone());
+        let before = focused(self);
         self.rearrange_behind(|layout, ids| layout.focus_direction(direction, ids));
-        self.keyboard_key() != before
+        focused(self) != before
     }
 
-    /// Puts a tab into a pane of its own beside or below this one. The only tab of its pane stays,
-    /// and a new one stands there.
-    pub fn split_tab(&mut self, tab: &str, side: Direction) {
-        let alone = self
-            .layout_pane_of(tab)
-            .is_none_or(|pane| pane.tabs.len() < 2);
-        if alone {
-            self.show_tab(tab);
-            self.new_pane(side);
-            return;
+    /// The tab of this server that is shown, to come back to.
+    pub(super) fn note_last_tab(&mut self, place: &str) {
+        let layout = self.tabs.layout.as_ref();
+        let mut panes = layout.into_iter().flat_map(|one| one.workspace().panes());
+        let shown = panes.find(|pane| pane.id == place).and_then(Pane::shown);
+        if let Some(tab) = shown.map(|tab| tab.id.clone()) {
+            self.tabs.last = Some(tab);
         }
-        self.rearrange(|layout, ids| {
-            let Some(at) = layout.find_tab(tab) else {
-                return;
-            };
-            let to = Destination::split(&layout.pane_at(at).id, side);
-            layout.move_tab(tab, &to, ids);
-        });
     }
 
-    /// Puts a tab into a column of its own.
-    pub fn tab_to_column(&mut self, tab: &str) {
-        self.rearrange(|layout, ids| {
-            let Some(at) = layout.find_tab(tab) else {
-                return;
-            };
-            let to = Destination::Column {
-                workspace: layout.workspace_at(at).id.clone(),
-                index: at.column + 1,
-            };
-            layout.move_tab(tab, &to, ids);
-        });
+    /// The server of a tab by its id.
+    pub(crate) fn owner_of(&self, tab: &str) -> Option<String> {
+        let layout = self.tabs.layout.as_ref()?;
+        let tab = layout.tab_at(layout.find_tab(tab)?);
+        self.server_of(tab).map(str::to_owned)
     }
 
-    fn layout_pane_of(&self, tab: &str) -> Option<&Pane> {
+    /// Closes tabs of a server that is not there.
+    pub(crate) fn drop_tabs(&mut self, tabs: &[String]) {
+        self.tab_closes();
+        self.rearrange(|layout, ids| layout.close_all(tabs, ids));
+    }
+
+    pub(crate) fn layout_pane_of(&self, tab: &str) -> Option<&Pane> {
         let layout = self.tabs.layout.as_ref()?;
         Some(layout.pane_at(layout.find_tab(tab)?))
     }
 
-    /// A new tab in a pane of its own.
+    /// A side of its own that has nothing in it yet.
     pub fn new_pane(&mut self, side: Direction) {
-        self.open_new_tab(if side == Direction::Down {
-            Open::SplitDown
-        } else {
-            Open::NewColumn
+        self.rearrange(|layout, ids| {
+            let launcher = Content::launcher(None, ids);
+            layout.open_side(launcher, side, ids);
         });
     }
 
@@ -439,7 +479,7 @@ impl Main {
 
     /// What is open, with the keyboard where the next change would be made; none until it is shown.
     pub(super) fn layout_as_it_is(&self) -> Option<Layout> {
-        let mut layout = self.tabs.layout.clone().filter(|_| !self.tabs.kept)?;
+        let mut layout = self.layout()?.clone();
         let mut count = 0;
         focus(&mut layout, &self.place, &mut |kind| {
             count += 1;
@@ -448,41 +488,34 @@ impl Main {
         Some(layout)
     }
 
-    /// The thread the keyboard's pane would open a new tab from.
-    pub(super) fn tab_context(&self) -> Option<Target> {
-        self.thread_id().map(|id| self.target(id))
-    }
-
     /// [`Main::arrange`], after which the thread of the tab with the keyboard is shown.
     pub(super) fn rearrange(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
         self.rearrange_with(|_, layout, ids| change(layout, ids));
     }
 
-    fn rearrange_with(&mut self, change: impl FnOnce(&mut companions::State, &mut Layout, Ids)) {
+    pub(super) fn rearrange_with(
+        &mut self,
+        change: impl FnOnce(&mut companions::State, &mut Layout, Ids),
+    ) {
         self.close_tab_menu();
         self.close_page();
         self.leading(|main| {
             main.arrange_with(change);
+            // A tab of another server is in front now: what follows here is not to take that back.
+            let left = !main.is_quiet() && !main.has_focus();
+            let behind = main.beside.behind;
+            main.beside.behind |= left;
             if main.is_front() || main.keeps_keyboard().is_some() {
                 main.follow_tab();
             } else {
                 // The keyboard has left the pane in which this was done.
                 main.follow_front();
             }
+            main.beside.behind = behind;
         });
         self.follow_turned();
         // The keyboard may have gone to a pane that is drawn alone.
         self.follow_drawn_pages();
-    }
-
-    /// [`Main::rearrange`] for the user going to a tab: a conversation that comes to the front
-    /// brings along what stood beside it, and the one it takes the place of takes its own away.
-    fn walk_to(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
-        self.rearrange_with(|companions, layout, ids| {
-            let before = layout.clone();
-            change(layout, ids);
-            companions.follow(&before, layout, ids);
-        });
     }
 
     /// [`Main::rearrange`] for what stands beside the threads. A page stays where it is.
@@ -495,19 +528,29 @@ impl Main {
         self.show_page_again(page);
     }
 
-    /// What is open. None before the server has said what there is.
-    pub(super) fn layout(&self) -> Option<&Layout> {
-        self.tabs.layout.as_ref().filter(|_| !self.tabs.kept)
+    /// The pane with the keyboard shows something of this server. Also when nothing is open.
+    pub(crate) fn has_focus(&self) -> bool {
+        let pane = self.layout().and_then(Layout::pane);
+        pane.is_none_or(|pane| self.shows_mine(pane))
+    }
+
+    /// What is open on the window. None before the server has said what there is.
+    #[must_use]
+    pub fn layout(&self) -> Option<&Layout> {
+        let waits = self.tabs.kept || self.tabs.wants;
+        self.tabs.layout.as_ref().filter(|_| !waits)
     }
 
     /// Another layout or placement was chosen: what was measured under the old one is forgotten
     /// (`forgetCompanionShares`).
     pub(super) fn forget_companion_shares(&mut self) {
+        self.take_row();
         let beside = &mut self.tabs.companions.0;
-        let own = !std::mem::take(&mut beside.panel_shares).is_empty();
-        if beside.share.take().is_some() | beside.panel_share.take().is_some() | own {
-            self.keep_tabs();
-        }
+        beside.panel_shares.clear();
+        (beside.share, beside.panel_share) = (None, None);
+        self.give_row();
+        self.tabs.companions.2 = true;
+        self.arrange_with(|_, _, _| {});
     }
 
     pub(super) fn companions(&self) -> &companions::State {
@@ -520,25 +563,36 @@ impl Main {
     }
 
     fn keep_tabs(&mut self) {
-        let (Some(store), Some(layout)) = (&self.tabs.store, &self.tabs.layout) else {
+        let Some(store) = &self.tabs.store else {
             return;
         };
-        let (server, closed) = (&self.tabs.environment, &self.tabs.closed);
-        let beside = &self.tabs.companions.0;
-        if let Err(error) = store.keep_tabs(server, layout, closed, beside) {
+        if let Err(error) = self.tabs.row.keep(store) {
             self.notify(Notice::error("The open tabs were not saved").text(error.to_string()));
         }
     }
 
     pub(super) fn follow_tab(&mut self) {
         self.drop_file_head();
-        let shown = self.shown_tab().map(|tab| tab.content.clone());
+        // A pane that is worked for until its press is done may have closed, with a tab of another
+        // server in its place.
+        let shown = self.shown_tab().filter(|tab| self.is_mine(tab));
+        let shown = shown.map(|tab| tab.content.clone());
         match shown {
             // A press in the conversation can have opened something in another pane, which has the
             // keyboard now: opening the same thread again would take it back.
             Some(Content::Chat(target))
                 if !self.is_front() && self.selected.as_deref() == Some(id_of(&target)) => {}
-            Some(Content::Chat(target)) => self.open_thread(id_of(&target)),
+            // A side chat that has a tab of its own stays in it.
+            Some(Content::Chat(target)) if self.side_parent(id_of(&target)).is_some() => {
+                self.choosing_nothing(|main| {
+                    main.chose_thread(id_of(&target));
+                    main.clear_picks();
+                    main.open_alone(id_of(&target));
+                });
+            }
+            Some(Content::Chat(target)) => {
+                self.choosing_nothing(|main| main.open_thread(id_of(&target)));
+            }
             // What a new tab is opened from stays behind it, as long as it has a tab itself.
             Some(Content::Launcher { context, .. }) => {
                 let left = { self.thread_id() }.is_some_and(|id| self.tab_of(id).is_none());
@@ -560,6 +614,16 @@ impl Main {
             // `sync_panes` has left the thread.
             Some(Content::Page { .. }) | None => {}
         }
+        self.follow_conversation();
+    }
+
+    /// The conversation is drawn anew when its tab comes back, or its pane from behind another.
+    pub(super) fn follow_conversation(&mut self) {
+        // A tab of another server is not drawn by this one.
+        let shows = self
+            .shown_tab()
+            .is_none_or(|tab| matches!(tab.content, Content::Chat(_)) && self.is_mine(tab));
+        self.conversation_shows(shows && self.is_drawn());
     }
 
     /// The pane shows a surface: its conversation is left, and the thread is the surface's.
@@ -588,25 +652,19 @@ impl Main {
         self.tell_followed();
     }
 
-    /// "Open in main view": the tab of a side chat or a subagent becomes the thread's own
-    /// (`showSideThreadTabAsChat`). Where the thread has a tab, that one is gone to.
+    /// "Open in main view": a side chat or a subagent takes the place of the thread whose window it
+    /// was, whose tab of it goes.
     pub fn tab_to_main_view(&mut self, tab: &str, thread: &str) {
         self.close_tab_menu();
-        let chat = self.chat(thread);
-        if self
-            .tabs
-            .layout
-            .as_ref()
-            .is_some_and(|one| one.find_content(&chat).is_none())
-        {
-            self.arrange_with(|companions, layout, ids| {
-                let before = layout.clone();
-                layout.replace(tab, chat, false, ids);
-                layout.focus_tab(tab, ids);
-                companions.follow(&before, layout, ids);
-            });
-        }
-        self.open_thread(thread);
+        self.arrange_with(|companions, layout, ids| {
+            if let Some(at) = layout.find_tab(tab) {
+                companions.keep(layout.tab_at(at));
+            }
+            layout.close(tab, ids);
+        });
+        // A side chat too, which `open_thread` puts beside its thread.
+        self.chose_thread(thread);
+        self.open_alone(thread);
     }
 
     /// A file of a thread's folder by its whole path, as "Copy path" gives it.
@@ -651,7 +709,7 @@ impl Main {
     fn layout_pane(&self) -> Option<&Pane> {
         let layout = self.tabs.layout.as_ref()?;
         if self.place.is_empty() {
-            return layout.pane();
+            return layout.pane().filter(|pane| self.shows_mine(pane));
         }
         let mut panes = layout.workspace().panes();
         panes.find(|pane| pane.id == self.place)
@@ -664,14 +722,25 @@ impl Main {
         pane.is_some_and(|pane| pane.tabs.iter().any(|tab| tab.content.key() == chat.key()))
     }
 
+    /// In any pane.
+    pub(super) fn has_a_tab(&self, thread: &str) -> bool {
+        let chat = self.chat(thread);
+        let layout = self.tabs.layout.as_ref();
+        layout.is_some_and(|layout| layout.tabs().any(|tab| tab.content.key() == chat.key()))
+    }
+
     /// Goes to the thread's tab if that is in another pane. A thread is never in two.
     pub(super) fn go_to_other_pane(&mut self, thread: &str) -> bool {
+        self.take_row();
         let chat = self.chat(thread);
-        let at = { self.tabs.layout.as_ref() }
-            .and_then(|layout| Some(&layout.pane_at(layout.find_content(&chat)?).id));
-        let elsewhere = at.is_some_and(|at| *at != self.place && self.is_on_screen(at));
+        // A pane that shows something of another server now has it too.
+        let elsewhere = self.layout().is_some_and(|layout| {
+            let mut panes = layout.workspace().panes();
+            let at = layout.find_content(&chat).map(|at| &layout.pane_at(at).id);
+            at.is_some_and(|at| *at != self.place && panes.any(|pane| pane.id == *at))
+        });
         if elsewhere {
-            self.walk_to(|layout, ids| layout.show(chat, ids));
+            self.rearrange(|layout, ids| layout.show(chat, ids));
         }
         elsewhere
     }
@@ -690,9 +759,7 @@ impl Main {
 
     #[must_use]
     pub fn can_close_tab(&self, tab: &str) -> bool {
-        // The last one of a server beside another takes the server off the window.
-        self.beside.shares || { self.tabs.layout.as_ref() }
-            .is_some_and(|layout| layout.can_close(tab))
+        { self.tabs.layout.as_ref() }.is_some_and(|layout| layout.can_close(tab))
     }
 
     /// A new tab is shown, which offers what can be opened in it.
@@ -747,85 +814,77 @@ impl Main {
         let id = id_of(target);
         let row = { self.view.shell.thread(id) }.map(|row| &**row);
         let written = self.threads.row(id);
+        let row = row.or_else(|| written.filter(|_| self.is_unlisted(id)));
         Name {
-            title: row.map_or("New thread", |row| &row.title).into(),
+            title: match row {
+                Some(row) if row.kin.agent => agent::title(&row.title).into(),
+                Some(row) => row.title.as_str().into(),
+                None => "New thread".into(),
+            },
             project: { row.or(written) }.map(|row| &*row.project),
             project_id: { row.or(written) }.map(|row| &*row.project_id),
             draft: row.is_none(),
         }
     }
 
-    /// The thread has become the open one: its tab is shown, or it gets one.
+    /// What opens by itself would take the place of a thread of another server.
+    fn takes_anothers_place(&mut self, thread: &str) -> bool {
+        self.take_row();
+        if !self.is_quiet() || self.has_a_tab(thread) {
+            return false;
+        }
+        self.own_side()
+            .and_then(Pane::shown)
+            .is_some_and(|tab| !self.is_mine(tab))
+    }
+
+    /// The side that is worked for, which another server's can be in front of.
+    pub(super) fn own_side(&self) -> Option<&Pane> {
+        let layout = self.layout()?;
+        let own = self.layout_pane().filter(|pane| self.shows_mine(pane));
+        let Some(own) = own else {
+            return layout.front_side();
+        };
+        if layout.sides().any(|side| side.id == own.id) {
+            return Some(own);
+        }
+        let of = own.thread().and_then(|thread| layout.side_of(thread));
+        of.or_else(|| layout.front_side())
+    }
+
+    /// The thread has become the open one: it is in the front side now, or gone to where it is on
+    /// the screen. One that nobody asked for leaves another server's alone.
     pub(super) fn show_tab_of(&mut self, thread: &str) {
+        if self.takes_anothers_place(thread) {
+            return;
+        }
         let chat = self.chat(thread);
-        self.arrange_with(|companions, layout, ids| {
-            let before = layout.clone();
-            layout.show(chat, ids);
-            companions.follow(&before, layout, ids);
-        });
+        self.arrange_with(|_, layout, ids| layout.show_thread(chat, ids));
+        // A page of the thread that was there is watched no more.
+        self.follow_drawn_pages();
     }
 
-    /// A new thread takes the place of the tab with the keyboard, unless it has a tab.
+    /// A new thread takes the place of the one that is shown, unless it is on the screen.
     pub(super) fn give_tab_to(&mut self, thread: &str) {
-        let chat = self.chat(thread);
-        self.arrange_with(|companions, layout, ids| {
-            let before = layout.clone();
-            let anchor = layout.anchor().map(|at| layout.tab_at(at).id.clone());
-            if let (Some(anchor), None) = (anchor, layout.find_content(&chat)) {
-                layout.replace(&anchor, chat, false, ids);
-                layout.focus_tab(&anchor, ids);
-                companions.follow(&before, layout, ids);
-            }
+        self.show_tab_of(thread);
+    }
+
+    /// A new thread that came from another server has the tab it had there (`was`), or one of its
+    /// own.
+    pub(super) fn place_arrival(&mut self, id: &str, was: Option<&str>) {
+        self.take_row();
+        let chat = self.chat(id);
+        let layout = self.tabs.layout.as_ref();
+        let there = was.filter(|was| {
+            layout
+                .is_some_and(|all| all.find_tab(was).is_some() && all.find_content(&chat).is_none())
         });
-    }
-
-    /// The tab that the new thread `id` is given, and what it shows if that is there to come back.
-    pub(super) fn gives_way(&self, id: &str) -> Option<(String, Content)> {
-        let layout = self.tabs.layout.as_ref()?;
-        if layout.find_content(&self.chat(id)).is_some() {
-            return None;
-        }
-        let tab = layout.tab_at(layout.anchor()?);
-        let keeps = self.is_worth_keeping(&tab.content);
-        keeps.then(|| (tab.id.clone(), tab.content.clone()))
-    }
-
-    fn is_worth_keeping(&self, content: &Content) -> bool {
-        match content {
-            Content::Chat(target) => self.is_there(target),
-            Content::Surface { thread, .. } => {
-                let read = self.tabs.companions.held_in(content).is_some();
-                read && self.is_there(&Target::Thread(thread.clone()))
-            }
-            Content::Page { .. } => true,
-            Content::Launcher { .. } => false,
-        }
-    }
-
-    /// A new thread that came from another server takes no tab away here. `beside`: it stood in a
-    /// pane on that side of this server's, which is gone from the window with it.
-    pub(super) fn place_arrival(&mut self, id: &str, beside: Option<Direction>) {
-        if self.gives_way(id).is_none() {
-            self.give_tab_to(id);
-        } else if let Some(side) = beside {
-            self.open_at_edge(id, side);
-        } else {
-            self.open_in_tab(id);
-        }
-    }
-
-    /// The new thread goes to another server: its tab shows again what it was given instead of.
-    pub(super) fn give_tab_back(&mut self, id: &str, tab: &str, content: Content) {
-        let still = self.tab_of(id).is_some_and(|now| now.id == tab);
-        let layout = self.tabs.layout();
-        let elsewhere = layout.is_some_and(|all| all.find_content(&content).is_some());
-        if still && !elsewhere && self.is_worth_keeping(&content) {
-            let page = self.pages.open;
-            // What stood beside it comes back too.
-            self.walk_to(|layout, ids| {
-                layout.replace(tab, content, false, ids);
-            });
-            self.show_page_again(page);
+        match there {
+            Some(tab) => self.rearrange(|layout, ids| {
+                layout.replace(tab, chat, false, ids);
+                layout.focus_tab(tab, ids);
+            }),
+            None => self.show_tab_of(id),
         }
     }
 
@@ -840,7 +899,7 @@ impl Main {
         let pane = self.keyboard_key();
         let was = self.tabs.was_at.take();
         let was = self.keyboard_thread().map(str::to_owned).or(was);
-        let resumed = linked::State::keeping_gone_to(self, Self::resume_kept_tabs);
+        let resumed = self.choosing_nothing(Self::resume_kept_tabs);
         // It went while the app or its connection was away, and the person may be typing for it.
         let went = was.is_some_and(|was| {
             self.keyboard_thread() != Some(&was)
@@ -855,14 +914,28 @@ impl Main {
     }
 
     fn resume_kept_tabs(&mut self) -> bool {
+        self.take_row();
         let kept = std::mem::take(&mut self.tabs.kept);
+        let wants = std::mem::take(&mut self.tabs.wants);
+        let opened = self.resume_what_is_there(kept);
+        if wants && self.has_tabs() && !self.has_focus() {
+            self.sync_panes();
+            self.show_own_tab();
+            return self.selected.is_some();
+        }
+        opened
+    }
+
+    fn resume_what_is_there(&mut self, kept: bool) -> bool {
         if self.view.shell.copied {
             self.tabs.unsure = true;
-            if kept {
+            // Its panes may be there already ([`Main::begin_tabs`]), with nothing in them yet.
+            let empty = self.selected.is_none() && self.tab_thread().is_some();
+            if kept || empty {
                 self.sync_panes();
                 self.follow_tab();
             }
-            return kept && self.selected.is_some();
+            return (kept || empty) && self.selected.is_some();
         }
         if !(std::mem::take(&mut self.tabs.unsure) || kept) {
             return false;
@@ -878,15 +951,17 @@ impl Main {
         };
         let gone: Vec<String> = { self.tabs.layout.iter() }
             .flat_map(Layout::tabs)
+            .filter(|tab| self.is_mine(tab))
             .filter(gone)
             .map(|tab| tab.id.clone())
             .collect();
         let mut beside = self.tabs.companions.0.clone();
-        let there = |thread: &String| self.is_there(&self.target(thread));
-        beside.hidden.retain(|thread, _| there(thread));
-        beside.fronts.retain(|thread, _| there(thread));
-        beside.previews.retain(|thread, _| there(thread));
-        beside.folded.retain(there);
+        let own = format!("{}:", self.tabs.environment);
+        let there = |key: &str| {
+            let thread = key.strip_prefix(&own);
+            thread.is_none_or(|thread| self.is_there(&self.target(thread)))
+        };
+        beside.retain(there);
         // Of what is open nowhere, and was not closed lately.
         let of = |content: &Content| match content {
             Content::Surface { surface, .. } => Some(surface.clone()),
@@ -897,48 +972,68 @@ impl Main {
             .map(|tab| &tab.content);
         let named: HashSet<String> = { tabs.chain(self.tabs.closed.contents()) }
             .filter_map(of)
-            .chain(beside.hidden.values().flatten().cloned())
+            .chain(
+                beside
+                    .sides
+                    .values()
+                    .flat_map(|side| side.contents())
+                    .filter_map(of),
+            )
             .collect();
         beside.names.retain(|surface, _| named.contains(surface));
         self.tabs.companions.0 = beside;
         self.rearrange_behind(|layout, ids| {
             layout.close_where(|tab| gone.contains(&tab.id), ids);
         });
-        // Nothing of it is there any more: that is no arrangement to keep.
-        let is_blank = |layout: &mut Layout| layout.workspace().is_blank();
-        if !gone.is_empty() {
-            self.tabs.layout.take_if(is_blank);
+        // Nothing of it is there any more: that is no arrangement to keep. A new tab that another
+        // server has open is one.
+        let own = |tab: &Tab| self.is_mine(tab);
+        let blank = { self.tabs.layout.as_ref() }
+            .is_some_and(|all| all.workspace().is_blank() && all.workspace().tabs().all(own));
+        let is_blank = |_: &mut Layout| blank;
+        if !gone.is_empty() && self.tabs.layout.take_if(is_blank).is_some() {
+            self.give_row();
         }
         self.selected.is_some()
     }
 
     fn is_there(&self, target: &Target) -> bool {
+        // A side chat stands beside its thread's conversation.
+        self.side_parent(id_of(target)).is_none() && self.has_row(target)
+    }
+
+    /// Its server has it, as a thread or as a side chat.
+    fn has_row(&self, target: &Target) -> bool {
         let id = id_of(target);
         let Target::Thread(thread) = target else {
             return false;
         };
         thread.environment == self.tabs.environment
-            // A side chat stands beside its thread's conversation.
-            && self.side_parent(id).is_none()
             && (self.view.shell.thread(id).is_some()
                 || self.threads.row(id).is_some()
                 || self.may_be_left_out(id))
     }
 
     /// Closes the tabs of threads that `before` had and the list has no more, such as the side
-    /// chats of a deleted one. A new thread takes the place of the last. The one being deleted here
-    /// stays if it is alone: the answer to that says where the user goes.
-    pub(super) fn close_gone_tabs(&mut self, before: &ShellView) {
+    /// chats of a deleted one, and those of `left_out` ([`Main::follow_unlisted`]). A new thread
+    /// takes the place of the last. The one being deleted here stays if it is alone: the answer to
+    /// that says where the user goes.
+    pub(super) fn close_gone_tabs(&mut self, before: &ShellView, left_out: &[Arc<ThreadRow>]) {
         // A list that is not there yet says nothing about its threads.
         let shell = &self.view.shell;
         let known = shell.loaded && !shell.copied && !self.tabs.kept && !self.tabs.unsure;
         let Some(layout) = self.tabs.layout.as_ref().filter(|_| known) else {
             return;
         };
+        let had = |id: &str| {
+            let left_out = || left_out.iter().find(|row| row.id == id);
+            before.thread(id).or_else(left_out).cloned()
+        };
         // The one in front, taken away elsewhere: what is typed for it is for no other thread.
         let taken = self.keyboard_thread().is_some_and(|id| {
-            before.thread(id).is_some()
+            had(id).is_some()
                 && shell.thread(id).is_none()
+                && !self.is_unlisted(id)
                 && !self.may_be_left_out(id)
                 && !self.is_deleting(id)
                 && !self.is_archiving(id)
@@ -946,26 +1041,37 @@ impl Main {
         let taken = taken.then(|| self.keyboard_key());
         // What stood beside one that is gone.
         let left: Vec<String> = { layout.tabs() }
+            .filter(|tab| self.is_mine(tab))
             .filter(|tab| match &tab.content {
-                Content::Surface { thread, .. } => !self.is_there(&Target::Thread(thread.clone())),
+                Content::Surface { thread, .. } => {
+                    let target = Target::Thread(thread.clone());
+                    // Those of a side chat with a side of its own stay with it.
+                    let stays = layout.side_of(thread).is_some() && self.has_row(&target);
+                    !stays && !self.is_there(&target)
+                }
                 _ => false,
             })
             .map(|tab| tab.id.clone())
             .collect();
-        let gone = layout.tabs().filter_map(|tab| match &tab.content {
-            Content::Chat(target) if !self.is_there(target) => {
-                Some((tab.id.clone(), Arc::clone(before.thread(id_of(target))?)))
+        let mine = layout.tabs().filter(|tab| self.is_mine(tab));
+        let gone = mine.filter_map(|tab| match &tab.content {
+            // It can be a side chat, by "Open in main view".
+            Content::Chat(target) if !self.has_row(target) => {
+                Some((tab.id.clone(), had(id_of(target))?))
             }
             _ => None,
         });
         let mut gone: Vec<_> = gone.collect();
         if !left.is_empty() {
+            self.tab_closes();
             self.rearrange_behind(|layout, ids| layout.close_all(&left, ids));
         }
         // The shown one last, so that none of the others is gone to on the way.
         gone.sort_by_key(|(_, row)| self.thread_id() == Some(row.id.as_str()));
+        let was = self.keyboard_key();
         for (tab, row) in gone {
-            if !self.is_only_tab(&tab) {
+            if !self.is_only_side(&tab) {
+                self.tab_closes();
                 self.rearrange_behind(|layout, ids| layout.close(&tab, ids));
             } else if !self.is_deleting(&row.id) {
                 let page = self.pages.open;
@@ -976,12 +1082,15 @@ impl Main {
         if let Some(pane) = taken {
             self.tabs.left_pane = Some(pane);
             self.stay_with_gone();
+        } else if was != self.keyboard_key() {
+            self.tabs.closed_side = Some(was);
         }
     }
 
     /// What is typed is still meant for the thread that went, not for the one that is there now.
     pub(super) fn stay_with_gone(&mut self) {
         self.tabs.came = Some(self.keyboard_thread().map(str::to_owned));
+        self.tabs.gone_from_front = !self.has_focus();
     }
 
     /// The person was at a thread on the screen this one takes the place of, or at one that had
@@ -997,6 +1106,12 @@ impl Main {
     /// Takes the keyboard from the pane whose thread has just gone elsewhere, so that neither
     /// letters nor Return reach the one that comes in its place.
     pub(super) fn leave_gone_thread(&mut self, tx: &mut Tx) {
+        // The person deleted or archived it, and goes on in the thread on the other side.
+        if let Some(side) = self.tabs.closed_side.take()
+            && tx.focus_within(&side)
+        {
+            crate::tabs_view::focus(self, tx);
+        }
         let Some(pane) = self.tabs.left_pane.take() else {
             return;
         };
@@ -1007,10 +1122,18 @@ impl Main {
         }
     }
 
+    /// A tab of another server came in the place of the thread that went, and that one has the
+    /// keyboard now: what is typed is not for that one either. True when it is so.
+    pub(super) fn hand_over_gone(&mut self) -> bool {
+        let handed = std::mem::take(&mut self.tabs.gone_from_front);
+        handed && self.tabs.came.take().is_some()
+    }
+
     /// It went while its server was not on the screen: nobody was typing there.
     pub(super) fn gone_while_away(&mut self) {
         self.tabs.left_pane = None;
         self.tabs.came = None;
+        self.tabs.gone_from_front = false;
     }
 
     /// Whether a key that nothing has taken may still be meant for a thread that went elsewhere.
@@ -1022,19 +1145,30 @@ impl Main {
     /// The person has gone to a field or a button, or has pressed in the thread.
     pub(crate) fn found_keyboard(&mut self) {
         self.tabs.came = None;
+        self.tabs.gone_from_front = false;
     }
 
     /// [`Main::rearrange`], which leaves a page that covers the thread where it is.
-    fn rearrange_behind(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
+    pub(super) fn rearrange_behind(&mut self, change: impl FnOnce(&mut Layout, Ids)) {
         let page = self.pages.open;
         self.rearrange(change);
         self.show_page_again(page);
     }
 
-    /// Of the shown workspace: the layout always has an empty one in reserve.
-    fn is_only_tab(&self, tab: &str) -> bool {
-        let layout = self.tabs.layout.as_ref();
-        layout.is_some_and(|layout| layout.workspace().tabs().all(|one| one.id == tab))
+    /// Goes to a tab, behind a page that covers the panes.
+    pub(super) fn walk_behind(&mut self, tab: &str) {
+        let page = self.pages.open;
+        self.show_tab(tab);
+        self.show_page_again(page);
+    }
+
+    /// No other thread is on the screen, and no empty side: with this conversation all would go.
+    fn is_only_side(&self, tab: &str) -> bool {
+        self.tabs.layout.as_ref().is_some_and(|layout| {
+            let has_it = |pane: &Pane| pane.tabs.iter().any(|one| one.id == tab);
+            let mut sides = layout.sides();
+            sides.next().is_some_and(has_it) && sides.next().is_none()
+        })
     }
 
     /// For tests: how many tabs there are, in all panes.
@@ -1047,12 +1181,6 @@ impl Main {
             .map_or(0, |layout| layout.workspace().tabs().count())
     }
 
-    /// This server has no tab but that of the thread.
-    pub(super) fn is_only_tab_of(&self, thread: &str) -> bool {
-        self.tab_of(thread)
-            .is_some_and(|tab| self.is_only_tab(&tab.id))
-    }
-
     /// The tab gives way to the next thread that is opened, and looks like it.
     #[must_use]
     pub fn shows_ghost(&self, tab: &str) -> bool {
@@ -1062,7 +1190,6 @@ impl Main {
     /// The thread has left the user's sight for good. If it was the open one, the tab beside it is
     /// shown, or without one what `next` opens.
     pub(super) fn close_thread_tab(&mut self, thread: &str, next: impl FnOnce(&mut Self)) {
-        self.hide_companions(thread);
         let tab = self.tab_of(thread).map(|tab| tab.id.clone());
         let open = self.thread_id() == Some(thread);
         let Some(tab) = tab else {
@@ -1071,80 +1198,75 @@ impl Main {
             }
             return;
         };
-        if open && self.is_only_tab(&tab) {
+        if open && self.is_only_side(&tab) {
             next(self);
         }
-        // What came next may have taken its tab, or there was nothing to open instead.
+        // What came next may have taken its place. Without anything to open instead it stays.
         let tab = self.tab_of(thread).map(|tab| tab.id.clone());
-        if let Some(tab) = tab.filter(|tab| !self.is_only_tab(tab)) {
+        let stays = |tab: &String| {
+            let mut shown = self.layout().into_iter().flat_map(Layout::visible);
+            self.is_only_side(tab) && shown.any(|one| one.id == *tab)
+        };
+        if let Some(tab) = tab.filter(|tab| !stays(tab)) {
+            self.tab_closes();
             self.rearrange_behind(|layout, ids| layout.close(&tab, ids));
         }
     }
 
-    /// A click on a thread in the list. One on the thread that is open already keeps its tab.
+    /// A click on a thread in the list: it takes the place of the one in front, with the tabs it
+    /// had and the one of them that was shown.
     pub fn open_row(&mut self, thread: &str) {
-        if self.thread_id() == Some(thread) && !self.on_new_tab() {
-            self.keep_shown_tab();
-        }
-        self.open_listed(thread);
+        self.take_row();
+        let was = self.front_left(thread).filter(|_| !self.has_a_tab(thread));
+        // One step for the way back.
+        self.leading(|main| {
+            main.open_thread(thread);
+            let tab = main.tabs.layout.as_ref().and_then(|layout| {
+                let is_it = |tab: &Tab| Some(tab.content.key()) == was;
+                Some(layout.tab_at(layout.find(is_it)?).id.clone())
+            });
+            if let Some(tab) = tab.filter(|_| main.thread_id() == Some(thread)) {
+                main.show_tab(&tab);
+            }
+        });
+        self.front_chosen();
     }
 
-    /// Opens a thread in a tab that stays.
-    pub fn open_in_tab(&mut self, thread: &str) {
+    /// Opens a thread in a side of its own right of the front one, or brings it there.
+    pub fn open_to_side(&mut self, thread: &str) {
+        self.open_beside(thread, Direction::Right);
+    }
+
+    /// Opens a thread in a side of its own beside the front one, or brings it there.
+    pub fn open_beside(&mut self, thread: &str, side: Direction) {
         if let Some(parent) = self.side_parent(thread) {
-            self.open_in_tab(&parent);
+            self.open_beside(&parent, side);
             self.open_side_chat(thread);
             return;
         }
         let chat = self.chat(thread);
-        self.walk_to(|layout, ids| layout.open_kept(chat, ids));
-    }
-
-    /// Opens a thread in a pane of its own beside this one, or brings its tab there.
-    pub fn open_beside(&mut self, thread: &str, side: Direction) {
-        let chat = self.chat(thread);
-        self.rearrange(|layout, ids| {
-            let here = layout.pane().map(|pane| Destination::split(&pane.id, side));
-            if let Some(here) = here {
-                layout.place(chat, &here, ids);
-            }
-        });
-    }
-
-    /// Opens the thread in a pane of its own on this side of all that are there.
-    fn open_at_edge(&mut self, thread: &str, side: Direction) {
-        let chat = self.chat(thread);
-        self.rearrange(|layout, ids| {
-            let columns = &layout.workspace().columns;
-            let column = match side {
-                Direction::Left => columns.first(),
-                _ => columns.last(),
-            };
-            let pane = column.and_then(|column| column.panes.first());
-            let there = pane.map(|pane| Destination::split(&pane.id, side));
-            if let Some(there) = there {
-                layout.place(chat, &there, ids);
-            }
-        });
+        self.rearrange(|layout, ids| layout.open_side(chat, side, ids));
+        self.front_chosen();
     }
 
     pub fn show_tab(&mut self, tab: &str) {
-        self.walk_to(|layout, ids| layout.focus_tab(tab, ids));
+        self.rearrange(|layout, ids| layout.focus_tab(tab, ids));
+        self.front_chosen();
     }
 
     /// The next tab, or the one before, going round.
     pub fn step_tab(&mut self, back: bool) {
-        self.walk_to(|layout, ids| layout.focus_adjacent(back, ids));
+        self.rearrange(|layout, ids| layout.focus_adjacent(back, ids));
+        self.front_chosen();
     }
 
     /// The tab stays when another thread, or another file, is opened.
     pub fn keep_tab(&mut self, tab: &str) {
         self.close_tab_menu();
-        let held = self.held_in(tab);
         self.arrange_with(|companions, layout, _| {
             layout.keep(tab);
-            if let Some(held) = &held {
-                companions.keep(held);
+            if let Some(at) = layout.find_tab(tab) {
+                companions.keep(layout.tab_at(at));
             }
         });
     }
@@ -1156,9 +1278,41 @@ impl Main {
         }
     }
 
-    /// An empty tab, which offers what can be opened.
+    /// An empty tab, which offers what can be opened: with a thread its windows, for one of its
+    /// tabs.
     pub fn new_tab(&mut self) {
-        self.open_new_tab(Open::InPane);
+        let context = self.panel_thread().map(Target::Thread);
+        let at = self.layout_prefs().new_tab_at();
+        self.rearrange(|layout, ids| {
+            // From the panel or below a conversation it is with that, too.
+            if let Some(side) = layout.front_side().map(|side| side.id.clone()) {
+                layout.focus_pane(&side, ids);
+            }
+            let launcher = Content::launcher(context, ids);
+            layout.open(launcher, Open::InPane, at, ids);
+        });
+    }
+
+    /// "+" of a pane: beside a conversation the tab offers what can stand there.
+    pub fn add_tab(&mut self) {
+        if self.is_side_pane() {
+            self.add_to_panel();
+        } else {
+            self.new_tab();
+        }
+    }
+
+    /// The thread whose empty side pane is the shown tab.
+    #[must_use]
+    pub fn empty_panel_of(&self) -> Option<&ThreadRef> {
+        self.shown_tab()?.content.empty_panel_of()
+    }
+
+    /// The thread whose windows the shown new tab offers. None in a side that has no thread yet.
+    #[must_use]
+    pub fn launcher_thread(&self) -> Option<&ThreadRef> {
+        let content = &self.shown_tab()?.content;
+        content.thread().filter(|_| content.is_launcher())
     }
 
     /// The new tab that is shown.
@@ -1199,27 +1353,17 @@ impl Main {
         opened
     }
 
-    fn open_new_tab(&mut self, place: Open) {
-        let context = self.thread_id().map(|id| self.target(id));
-        let at = self.layout_prefs().new_tab_at();
-        self.rearrange(|layout, ids| {
-            let launcher = Content::launcher(context, ids);
-            layout.open(launcher, place, at, ids);
-        });
-    }
-
     /// Closes a tab, which can be opened again. A thread goes on; with a terminal's tab its shell
     /// ends, which is asked first and is for good.
     pub fn close_tab(&mut self, tab: &str) {
+        self.tab_closes();
         if let Some(held) = self.held_in(tab) {
             self.close_tab_menu();
             self.close_surface_of(&held.thread, &held.surface.id());
             return;
         }
-        if self.beside.shares && self.is_only_tab(tab) {
-            // It is there again when the server is.
-            self.close_tab_menu();
-            self.ask_window(Ask::Off);
+        if self.is_held_elsewhere(tab) {
+            self.ask_window(Ask::Close(vec![tab.to_owned()]));
             return;
         }
         self.remember_tab(tab);
@@ -1233,18 +1377,24 @@ impl Main {
             self.close_page();
             return true;
         }
-        if self.close_picked() || self.close_shown_panel_tab() {
+        if self.close_picked() || self.has_focus() && self.close_shown_panel_tab() {
             return true;
         }
-        let tab = self.shown_tab().map(|tab| tab.id.clone());
+        // The tab in front may be of a server that is not there.
+        let tab = match self.has_focus() {
+            true => self.shown_tab(),
+            false => self.layout().and_then(Layout::tab),
+        };
+        let tab = tab.map(|tab| tab.id.clone());
         let tab = tab.filter(|tab| self.can_close_tab(tab));
         tab.map(|tab| self.close_tab(&tab)).is_some()
     }
 
     pub fn close_other_tabs(&mut self, tab: &str) {
-        let others: Vec<String> = { self.tab_pane().into_iter() }
+        let others: Vec<String> = { self.layout_pane_of(tab).into_iter() }
             .flat_map(|pane| &pane.tabs)
-            .filter(|one| one.id != tab)
+            // The conversation stays: with it all of them would go.
+            .filter(|one| one.id != tab && !matches!(one.content, Content::Chat(_)))
             .map(|one| one.id.clone())
             .collect();
         self.rearrange(|layout, ids| layout.focus_tab(tab, ids));
@@ -1254,8 +1404,13 @@ impl Main {
     /// Closes several tabs of one pane, each as [`Main::close_tab`] does. Terminals stay until
     /// the one question about all of them is answered.
     pub(super) fn close_tabs(&mut self, tabs: &[String]) {
+        let (away, tabs): (Vec<String>, Vec<String>) =
+            { tabs.iter().cloned() }.partition(|one| self.is_held_elsewhere(one));
+        if !away.is_empty() {
+            self.ask_window(Ask::Close(away));
+        }
         let (held, others): (Vec<String>, Vec<String>) =
-            { tabs.iter().cloned() }.partition(|one| self.held_in(one).is_some());
+            { tabs.into_iter() }.partition(|one| self.held_in(one).is_some());
         for one in &others {
             self.remember_tab(one);
         }
@@ -1265,6 +1420,7 @@ impl Main {
             self.close_tab(one);
             asked.append(&mut self.terminal.closing);
         }
+        self.tab_closes();
         self.rearrange(|layout, ids| layout.close_all(&others, ids));
         self.terminal.closing = asked;
     }
@@ -1275,14 +1431,24 @@ impl Main {
         self.held_of(layout.tab_at(layout.find_tab(tab)?))
     }
 
+    /// None for one of another server, which knows what it is.
     #[must_use]
     pub fn held_of(&self, tab: &Tab) -> Option<Held> {
-        self.tabs.companions.held_by(tab)
+        let own = Some(tab).filter(|tab| self.is_mine(tab))?;
+        self.tabs.companions.held_by(own)
+    }
+
+    /// The tab shows something beside a thread of another server, which alone can close it.
+    fn is_held_elsewhere(&self, tab: &str) -> bool {
+        let layout = self.tabs.layout.as_ref();
+        let tab = layout.and_then(|layout| Some(layout.tab_at(layout.find_tab(tab)?)));
+        tab.is_some_and(|tab| matches!(tab.content, Content::Surface { .. }) && !self.is_mine(tab))
     }
 
     /// The tab of a surface is about to be closed. A shell does not come back, and so is not
     /// remembered; a page does, at its address.
     pub(super) fn remember_surface(&mut self, thread: &str, surface: &str) {
+        self.take_row();
         let content = Content::Surface {
             thread: self.thread_ref(thread),
             surface: surface.to_owned(),
@@ -1303,7 +1469,7 @@ impl Main {
             let names = &mut self.tabs.companions.0.names;
             names.insert(surface.to_owned(), json!({"url": url, "profile": profile}));
         }
-        self.tabs.closed.remember(closed);
+        self.change_closed(|main| main.closed_mut().remember(closed));
     }
 
     /// A closed surface or page can be opened again.
@@ -1324,6 +1490,7 @@ impl Main {
     }
 
     pub(super) fn remember_tab(&mut self, tab: &str) {
+        self.take_row();
         let Some(layout) = &self.tabs.layout else {
             return;
         };
@@ -1332,25 +1499,33 @@ impl Main {
         };
         let content = layout.tab_at(at).content.clone();
         if matches!(content, Content::Chat(_) | Content::Page { .. }) {
-            self.tabs.closed.remember(Closed {
+            let closed = Closed {
                 content,
                 pane: layout.pane_at(at).id.clone(),
                 index: at.tab,
-            });
+            };
+            self.change_closed(|main| main.closed_mut().remember(closed));
         }
     }
 
-    /// Opens the tab that was closed last where it was. False when there is none.
+    /// It was closed, and this server can show it again.
+    pub(super) fn can_reopen(&self, content: &Content) -> bool {
+        match content {
+            Content::Chat(target) => self.is_there(target),
+            other => self.is_openable(other),
+        }
+    }
+
+    /// Opens the tab of this server that was closed last where it was. False when there is none.
     pub fn reopen_tab(&mut self) -> bool {
+        self.take_row();
         let Some(layout) = &self.tabs.layout else {
             return false;
         };
         let mut closed = std::mem::take(&mut self.tabs.closed);
-        let found = closed.take(layout, |content| match content {
-            Content::Chat(target) => self.is_there(target),
-            other => self.is_openable(other),
-        });
+        let found = closed.take(layout, |content| self.can_reopen(content));
         self.tabs.closed = closed;
+        self.give_row();
         let Some(Closed {
             content,
             pane,
@@ -1366,27 +1541,64 @@ impl Main {
                 let of = |name: &str| Some(kept.as_ref()?[name].as_str()?.to_owned());
                 let url = of("url").filter(|url| !url.is_empty());
                 self.reopen_browser_tab(thread, url, of("profile").as_deref());
+                return true;
+            }
+            let of = content.thread();
+            let there = self.layout().is_some_and(|layout| {
+                let at = layout.find_pane(&pane);
+                at.is_some_and(|at| layout.pane_at(at).thread() == of)
+            });
+            if there {
+                let index = Some(index);
+                self.arrange_companions(|_, layout, ids| {
+                    layout.place(content, &Destination::Pane { pane, index }, ids);
+                });
+                self.look_at_surface(&thread, &surface);
             } else {
                 self.open_surface_of(&thread, &surface, None);
             }
             return true;
         }
         self.rearrange(|layout, ids| {
-            if layout.find_pane(&pane).is_some() {
-                let index = Some(index);
-                layout.place(content, &Destination::Pane { pane, index }, ids);
-            } else {
-                layout.open(content, Open::InPane, NewTabAt::AfterCurrent, ids);
+            let blank = layout.workspace().is_blank();
+            match (
+                &content,
+                content.thread().map(|of| layout.side_of(of).is_some()),
+            ) {
+                // A side of its own again, unless nothing else is open.
+                (Content::Chat(_), _) if blank => layout.show_thread(content, ids),
+                (Content::Chat(_), _) => layout.open_side(content, Direction::Right, ids),
+                (_, Some(false)) => {
+                    let of = content.thread().cloned().map(Target::Thread);
+                    if let Some(of) = of {
+                        layout.show_thread(Content::Chat(of), ids);
+                    }
+                    let end = layout.pane().map(|pane| Destination::end_of(&pane.id));
+                    if let Some(end) = end {
+                        layout.place(content, &end, ids);
+                    }
+                }
+                _ if layout.find_pane(&pane).is_some() => {
+                    let index = Some(index);
+                    layout.place(content, &Destination::Pane { pane, index }, ids);
+                }
+                _ => {
+                    let at = NewTabAt::AfterCurrent;
+                    layout.open_window(content, Where::Tabs, at, 0.0, ids);
+                }
             }
         });
+        self.front_chosen();
         true
     }
 
     /// The menu of a tab. For a thread of the list it is the thread's menu too.
     pub fn open_tab_menu(&mut self, tab: &str, at: PointerPress, now: Millis) {
-        let thread = { self.tab_pane().into_iter() }
-            .flat_map(|pane| &pane.tabs)
+        self.take_row();
+        let thread = { self.tabs.layout.iter() }
+            .flat_map(Layout::tabs)
             .find(|one| one.id == tab)
+            .filter(|tab| self.is_mine(tab))
             .and_then(|tab| match &tab.content {
                 Content::Chat(target) => Some(id_of(target).to_owned()),
                 _ => None,
@@ -1409,7 +1621,8 @@ impl Main {
     #[must_use]
     pub fn tab_menu(&self) -> Option<(&Tab, PointerPress)> {
         let (id, at) = self.tabs.menu.as_ref()?;
-        let tab = self.tab_pane()?.tabs.iter().find(|tab| tab.id == *id)?;
+        let mut tabs = self.tabs.layout.as_ref()?.tabs();
+        let tab = tabs.find(|tab| tab.id == *id)?;
         Some((tab, *at))
     }
 }

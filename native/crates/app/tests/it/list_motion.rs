@@ -7,6 +7,8 @@ use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use talia_native::app::{self, App};
 use talia_native_client::shell::{Section, ShellView};
 
+use crate::find::searching;
+use crate::short_drag::{names, rect, short, short_in, under};
 use crate::threads::{choose, right_click};
 use crate::tidy::{full_list, list_rect};
 use crate::{FRAME, scene, settle};
@@ -15,7 +17,7 @@ use crate::{FRAME, scene, settle};
 const PITCH: f32 = 83.0;
 
 /// A server tells of a change, as the window hears it.
-fn told(runtime: &mut Runtime<App>, change: impl FnOnce(&mut ShellView)) {
+pub(crate) fn told(runtime: &mut Runtime<App>, change: impl FnOnce(&mut ShellView)) {
     runtime.update(|app, tx| {
         let main = app.main_mut().expect("the main screen");
         let mut view = main.view.clone();
@@ -25,13 +27,13 @@ fn told(runtime: &mut Runtime<App>, change: impl FnOnce(&mut ShellView)) {
     });
 }
 
-fn put(shell: &mut ShellView, id: &str, section: Section) {
+pub(crate) fn put(shell: &mut ShellView, id: &str, section: Section) {
     let row = { shell.threads.iter_mut() }.find(|row| row.id == id);
     Arc::make_mut(row.expect("the thread")).section = section;
 }
 
 /// It goes to the top.
-fn pin(shell: &mut ShellView, id: &str) {
+pub(crate) fn pin(shell: &mut ShellView, id: &str) {
     let at = shell.threads.iter().position(|row| row.id == id);
     let mut row = shell.threads.remove(at.expect("the thread"));
     Arc::make_mut(&mut row).pinned = true;
@@ -74,6 +76,34 @@ fn between(at: f32, from: f32, to: f32) {
 
 fn at(is: f32, should: f32) {
     assert!((is - should).abs() < 0.75, "{is} instead of {should}");
+}
+
+/// An agent that works has its server say so again and again. The list stands, and only its row in
+/// it is another: put together anew each time, it was a third of what the app at rest cost.
+#[test]
+fn a_message_of_a_thread_that_stays_does_not_make_the_list_again() {
+    let mut runtime = scene("several");
+    full_list(&mut runtime, &[]);
+    settle(&mut runtime);
+    let made = |runtime: &Runtime<App>| runtime.state.lists_made();
+    let before = made(&runtime);
+    for step in 0..5 {
+        told(&mut runtime, |shell| {
+            let row = shell.threads.iter_mut().find(|row| row.id == "t29");
+            Arc::make_mut(row.expect("the thread")).title = format!("Step {step}");
+        });
+        frames(&mut runtime, 2);
+    }
+    let shown = |text: &str| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.text.as_deref().is_some_and(|own| own.contains(text)))
+    };
+    assert!(shown("Step 4") && !shown("Step 3"));
+    assert_eq!(made(&runtime), before);
+    // One that goes elsewhere makes it anew, once.
+    told(&mut runtime, |shell| put(shell, "t29", Section::Settled));
+    settle(&mut runtime);
+    assert_eq!(made(&runtime), before + 1);
 }
 
 #[test]
@@ -169,8 +199,17 @@ fn lines(runtime: &Runtime<App>) -> Vec<(String, f32)> {
             // What is in the row glides; the row itself is at its new place at once.
             let (row, _) = one.path.rsplit_once('/')?;
             let (list, name) = row.rsplit_once('/')?;
-            let list = list.ends_with("/threads") || list.ends_with("/shelves");
-            list.then(|| (name.to_owned(), one.rect[1]))
+            let (_, list) = list.rsplit_once('/')?;
+            let lists = [
+                "drafts",
+                "threads",
+                "shelves",
+                "short-threads",
+                "short-shelves",
+            ];
+            lists
+                .contains(&list)
+                .then(|| (name.to_owned(), one.rect[1]))
         })
         .collect();
     all.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -181,8 +220,19 @@ fn lines(runtime: &Runtime<App>) -> Vec<(String, f32)> {
 /// jump by the difference before they glide.
 #[test]
 fn every_kind_of_row_starts_from_where_it_stood() {
-    for name in ["several", "folders", "folders-two-lines", "thread-groups"] {
-        let mut runtime = scene(name);
+    let cards = ["several", "folders", "folders-two-lines", "thread-groups"];
+    let every = { cards.iter().map(|name| (*name, false)) }.chain([
+        ("short-list", true),
+        ("thread-groups", true),
+        ("folders", true),
+    ]);
+    for (name, in_short) in every {
+        let (mut runtime, _folder) = if in_short {
+            let (runtime, folder) = short(name);
+            (runtime, Some(folder))
+        } else {
+            (scene(name), None)
+        };
         settle(&mut runtime);
         let stood = lines(&runtime);
         assert!(stood.len() > 2, "{name}: {stood:?}");
@@ -197,7 +247,13 @@ fn every_kind_of_row_starts_from_where_it_stood() {
             });
             one.expect("a thread of the list").id.clone()
         };
-        told(&mut runtime, |shell| put(shell, &gone, Section::Settled));
+        told(&mut runtime, |shell| {
+            if in_short {
+                shell.threads.retain(|row| row.id != gone);
+            } else {
+                put(shell, &gone, Section::Settled);
+            }
+        });
         frames(&mut runtime, 1);
         let starts = lines(&runtime);
         let mut same = 0;
@@ -253,11 +309,11 @@ fn a_whole_list_and_a_shelf_that_opens_do_not_move() {
     at(top(&runtime, "t28"), first + PITCH);
     settle(&mut runtime);
 
-    // The open thread settles, and its shelf opens with it.
+    // A shelf is opened by hand.
     let mut runtime = scene("several");
     settle(&mut runtime);
     let stood = lines(&runtime);
-    told(&mut runtime, |shell| put(shell, "t2", Section::Settled));
+    runtime.click("Settled");
     frames(&mut runtime, 1);
     let first = lines(&runtime);
     settle(&mut runtime);
@@ -265,32 +321,242 @@ fn a_whole_list_and_a_shelf_that_opens_do_not_move() {
     assert_ne!(first, stood);
 }
 
-/// What the person does lands at once, and every row that stays keeps its name.
+/// The path of what is pressed by this name, or by this key.
+fn pressed(runtime: &Runtime<App>, what: &str) -> String {
+    let mut all = runtime.elements().into_iter();
+    let one = all.find(|one| {
+        let name = one.accessible_name.as_deref().unwrap_or_default();
+        let head = one.role == "button" && name.starts_with(what);
+        one.key.as_deref() == Some(what) || head
+    });
+    one.unwrap_or_else(|| panic!("no {what}")).path
+}
+
+/// What the person folds and unfolds: all below it slides, however far, from where it stood.
 #[test]
-fn a_folder_that_folds_and_more_of_it_land_at_once() {
+fn a_folder_that_folds_and_more_of_it_move() {
     for press in ["Lighthouse", "folder-more"] {
         let mut runtime = scene("folders");
         settle(&mut runtime);
         let stood = lines(&runtime);
-        let path = { runtime.elements().into_iter() }
-            .find(|one| {
-                let name = one.accessible_name.as_deref().unwrap_or_default();
-                let head = one.role == "button" && name.starts_with(press);
-                one.key.as_deref() == Some(press) || head
-            })
-            .unwrap_or_else(|| panic!("no {press}"))
-            .path;
+        let path = pressed(&runtime, press);
         runtime.click(&path);
         frames(&mut runtime, 1);
-        let first = lines(&runtime);
-        assert_ne!(first.len(), stood.len(), "{press} did something");
-        assert!(
-            first.iter().all(|(name, _)| !name.contains('~')),
-            "{first:?}"
-        );
+        let starts = lines(&runtime);
+        assert_ne!(starts.len(), stood.len(), "{press} did something");
         settle(&mut runtime);
-        assert_eq!(first, lines(&runtime), "{press}");
+        let ends = lines(&runtime);
+        assert_ne!(ends, starts, "{press}");
+        let top = |all: &[(String, f32)], row: &str| {
+            let one = all.iter().find(|one| one.0 == row);
+            one.map(|one| one.1)
+        };
+        let mut moved = 0;
+        for (row, now) in &starts {
+            let (Some(was), Some(to)) = (top(&stood, row), top(&ends, row)) else {
+                continue;
+            };
+            if (to - was).abs() < 0.75 {
+                at(*now, was);
+                continue;
+            }
+            // A press is drawn at once: this is a sixtieth of a second later.
+            let part = (now - was) / (to - was);
+            assert!((0.02..0.3).contains(&part), "{press}, {row}: {part}");
+            moved += 1;
+        }
+        assert!(moved > 1, "{press}: {starts:?}");
     }
+}
+
+/// A second press while the rows are on their way: they turn round where they are.
+#[test]
+fn a_group_that_is_opened_again_on_its_way_does_not_jump() {
+    let (mut runtime, _folder) = short("thread-groups");
+    let group = { names(&runtime).into_iter() }
+        .find(|name| name.starts_with("group-"))
+        .expect("a group");
+    let places = |runtime: &Runtime<App>| {
+        let all = names(runtime).into_iter();
+        let all = all.map(|name| {
+            let [_, y, ..] = rect(runtime, &name);
+            (name, y)
+        });
+        all.collect::<Vec<_>>()
+    };
+    let stood = places(&runtime);
+    let path = pressed(&runtime, &group);
+    runtime.click(&path);
+    frames(&mut runtime, 4);
+    let on_the_way = places(&runtime);
+    let path = pressed(&runtime, &group);
+    runtime.click(&path);
+    frames(&mut runtime, 1);
+    let turned = places(&runtime);
+    // Those that fade are new in their place; the others go on from where they were.
+    let faint = |runtime: &Runtime<App>, name: &str| {
+        cards(runtime, name)[0]
+            .as_ref()
+            .is_some_and(|one| one.opacity < 0.05)
+    };
+    for (name, was) in &on_the_way {
+        let now = turned.iter().find(|one| one.0 == *name);
+        if let Some((_, now)) = now.filter(|_| !faint(&runtime, name)) {
+            assert!((now - was).abs() < 20.0, "{name}: {now}, not {was}");
+        }
+    }
+    settle(&mut runtime);
+    assert_eq!(places(&runtime), stood);
+}
+
+#[test]
+fn the_short_list_moves_as_the_cards_do() {
+    let (mut runtime, _folder) = short("short-list");
+    let all = names(&runtime);
+    let leaves = under(&runtime, "section-Needs you");
+    let place = all.iter().position(|name| *name == leaves);
+    let next = all[place.expect("a row") + 1].clone();
+    let (from, to) = (rect(&runtime, &next)[1], rect(&runtime, &leaves)[1]);
+    told(&mut runtime, |shell| {
+        shell.threads.retain(|row| row.id != leaves);
+    });
+    frames(&mut runtime, 1);
+    at(rect(&runtime, &next)[1], from);
+    frames(&mut runtime, 3);
+    between(rect(&runtime, &next)[1], from, to);
+    frames(&mut runtime, 8);
+    at(rect(&runtime, &next)[1], to);
+    settle(&mut runtime);
+    at(rect(&runtime, &next)[1], to);
+}
+
+/// Its rows are folded away: nothing changes its place but the headings.
+#[test]
+fn a_folder_that_a_server_brings_to_the_top_goes_there_as_a_row_does() {
+    let mut runtime = scene("folders-closed");
+    settle(&mut runtime);
+    let stood = lines(&runtime);
+    told(&mut runtime, |shell| {
+        let project = shell.projects.iter_mut().find(|one| one.id == "p2");
+        Arc::make_mut(project.expect("the project")).pinned = true;
+    });
+    frames(&mut runtime, 1);
+    let starts = lines(&runtime);
+    let went = |all: &[(String, f32)]| -> Vec<String> {
+        let gone = |name: &str| stood.iter().all(|one| one.0 != name);
+        let new = all.iter().filter(|one| gone(&one.0));
+        new.map(|one| one.0.clone()).collect()
+    };
+    let went = went(&starts);
+    assert!(!went.is_empty(), "{stood:?} {starts:?}");
+    for (name, was) in &starts {
+        if let Some((_, stood)) = stood.iter().find(|one| one.0 == *name) {
+            at(*was, *stood);
+        }
+    }
+    let seen = |runtime: &Runtime<App>, name: &str| {
+        let mut all = runtime.elements().into_iter();
+        let row = all.find(|one| one.path.ends_with(&format!("/{name}")));
+        row.expect("the row").opacity
+    };
+    for name in &went {
+        assert!(
+            seen(&runtime, name) < 0.05,
+            "{name} stands among the others"
+        );
+    }
+    settle(&mut runtime);
+    for name in &went {
+        assert!(seen(&runtime, name) > 0.95, "{name}");
+    }
+}
+
+/// What was found stands there, and the list behind it asks for no picture.
+#[test]
+fn a_list_that_is_searched_does_not_move() {
+    let mut runtime = searching("lamp");
+    told(&mut runtime, |shell| put(shell, "t2", Section::Settled));
+    frames(&mut runtime, 1);
+    let mut again = true;
+    for _ in 0..3 {
+        runtime.update(|app, tx| again = app::poll(app, 0.0, tx));
+        frames(&mut runtime, 1);
+    }
+    assert!(!again, "nothing is new any more");
+}
+
+/// No server says that a snooze is over.
+#[test]
+fn a_thread_that_wakes_by_the_clock_comes_as_any_other() {
+    thread_local! {
+        static LATER: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+    }
+    let tall = (1400.0, 1700.0);
+    let (mut runtime, _folder) = short_in("short-list", tall, || {
+        talia_native::scenes::NOW + LATER.get()
+    });
+    let stood = names(&runtime);
+    LATER.set(24 * 60 * 60 * 1000);
+    runtime.update(|app, tx| {
+        app::poll(app, 0.0, tx);
+    });
+    frames(&mut runtime, 1);
+    assert_ne!(names(&runtime), stood);
+    let faint = |runtime: &Runtime<App>| {
+        let [woke, _] = cards(runtime, "t21");
+        woke.expect("the row").opacity
+    };
+    assert!(faint(&runtime) < 0.05, "it is still to be seen");
+    settle(&mut runtime);
+    assert!(faint(&runtime) > 0.95);
+}
+
+/// A new thread that something is written in has a row above the cards, which make room for it.
+#[test]
+fn a_draft_that_is_discarded_lets_the_cards_close_up() {
+    let mut runtime = scene("drafts");
+    settle(&mut runtime);
+    // From its top: a list that is read further down stays where it is.
+    let [x, y, width, _] = list_rect(&runtime);
+    runtime.wheel(x + width / 2.0, y + 200.0, 9_000.0);
+    settle(&mut runtime);
+    let stood = lines(&runtime);
+    let (first, _) = stood[0].clone();
+    assert!(first.starts_with("draft-"), "{stood:?}");
+    let below = { stood.iter() }
+        .find(|(name, _)| !name.starts_with("draft-"))
+        .expect("a card")
+        .clone();
+    let id = first.trim_start_matches("draft-").to_owned();
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").discard_draft(&id);
+    });
+    let top = |runtime: &Runtime<App>| {
+        let all = lines(runtime);
+        let one = all.into_iter().find(|one| one.0 == below.0);
+        one.expect("the card").1
+    };
+    frames(&mut runtime, 1);
+    at(top(&runtime), below.1);
+    frames(&mut runtime, 3);
+    between(top(&runtime), below.1, below.1 - PITCH);
+    settle(&mut runtime);
+    at(top(&runtime), below.1 - PITCH);
+}
+
+/// The two lists have the same threads, and have nothing to do with each other.
+#[test]
+fn another_list_does_not_move() {
+    let (mut runtime, _folder) = short("short-list");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.keep_preference("sidebarThreadList", "cards".into());
+    });
+    frames(&mut runtime, 1);
+    let first = lines(&runtime);
+    assert!(first.len() > 2, "{first:?}");
+    settle(&mut runtime);
+    assert_eq!(first, lines(&runtime));
 }
 
 /// Another name would take the keyboard from it.

@@ -1,0 +1,75 @@
+Only our page may use a visitor's sign-in
+
+Clerk answers every page under its own domain, and the machines' addresses can lie there too: a page
+that a linked machine serves could then ask Clerk for a token of whoever visits it. Clerk writes the
+asking page into the token ("azp"); with CONNECT_PAGE_ORIGIN the service takes tokens of that one page
+only.
+
+The command line signs in with OAuth. Clerk's library takes the tokens of every OAuth application of the
+instance; with CLERK_CLI_OAUTH_CLIENT_ID only those of the command line's own are good. On which page a
+person allowed such a token it does not say, so that cannot be checked here (README.md, step 3).
+
+A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
+
+diff --git a/infra/relay/src/Config.ts b/infra/relay/src/Config.ts
+index ba6854a7a0..c0484c3015 100644
+--- a/infra/relay/src/Config.ts
++++ b/infra/relay/src/Config.ts
+@@ -78,6 +78,10 @@ export class RelayConfiguration extends Context.Service<
+     readonly clerkSecretKey: Redacted.Redacted<string>;
+     readonly clerkPublishableKey: string;
+     readonly clerkJwtAudience: string;
++    /** The page's origin. A session token that Clerk made for another page is refused; unset takes any. */
++    readonly pageOrigin?: string | undefined;
++    /** The OAuth application of the command line. A token of another one is refused; unset takes any. */
++    readonly cliOAuthClientId?: string | undefined;
+     /** Verifies Clerk `user.deleted` webhooks; unset leaves the webhook route disabled. */
+     readonly clerkWebhookSigningSecret?: Redacted.Redacted<string>;
+     readonly apnsDeliveryJobSigningSecret: Redacted.Redacted<string>;
+diff --git a/infra/relay/src/auth/IdentityProvider.ts b/infra/relay/src/auth/IdentityProvider.ts
+index eff8a24adf..790d1e7c99 100644
+--- a/infra/relay/src/auth/IdentityProvider.ts
++++ b/infra/relay/src/auth/IdentityProvider.ts
+@@ -54,6 +54,9 @@ const makeClerk = Effect.gen(function* () {
+           verifyToken(token, {
+             secretKey: Redacted.value(config.clerkSecretKey),
+             audience: config.clerkJwtAudience,
++            // Clerk writes the page that asked for a token into its "azp". Without this, a page under
++            // the same domain that is not ours could use the sign-in of whoever visits it.
++            ...(config.pageOrigin === undefined ? {} : { authorizedParties: [config.pageOrigin] }),
+           }),
+         catch: (cause) => new IdentityProviderError({ operation: "verify_session_token", cause }),
+       });
+@@ -71,6 +74,10 @@ const makeClerk = Effect.gen(function* () {
+           if (!state.isAuthenticated || !auth.userId) {
+             throw new Error("OAuth token is not authenticated.");
+           }
++          // Clerk takes the tokens of every OAuth application of its instance.
++          if (config.cliOAuthClientId !== undefined && auth.clientId !== config.cliOAuthClientId) {
++            throw new Error("OAuth token is of another application.");
++          }
+           return { sub: auth.userId };
+         },
+         catch: (cause) => new IdentityProviderError({ operation: "verify_oauth_token", cause }),
+diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
+index 8bd2bdc2a6..93b24364ee 100644
+--- a/infra/relay/src/worker.ts
++++ b/infra/relay/src/worker.ts
+@@ -110,6 +110,8 @@ export const layer = Api.make(
+     const clerkSecretKey = yield* Config.Redacted("CLERK_SECRET_KEY");
+     const clerkPublishableKey = yield* Config.String("CLERK_PUBLISHABLE_KEY");
+     const clerkJwtAudience = yield* Config.String("CLERK_JWT_AUDIENCE");
++    const pageOrigin = yield* Config.String("CONNECT_PAGE_ORIGIN");
++    const cliOAuthClientId = yield* Config.String("CLERK_CLI_OAUTH_CLIENT_ID");
+     const clerkWebhookSigningSecret = Option.getOrUndefined(
+       Option.filter(
+         yield* Config.option(Config.Redacted("CLERK_WEBHOOK_SIGNING_SECRET")),
+@@ -209,6 +211,8 @@ export const layer = Api.make(
+         clerkSecretKey,
+         clerkPublishableKey,
+         clerkJwtAudience,
++        pageOrigin,
++        cliOAuthClientId,
+         ...(clerkWebhookSigningSecret ? { clerkWebhookSigningSecret } : {}),
+         cloudMintPrivateKey: yield* cloudMintPrivateKey,
+         cloudMintPublicKey: yield* cloudMintPublicKey,

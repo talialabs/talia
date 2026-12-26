@@ -66,7 +66,7 @@ impl fmt::Display for HostName {
 }
 
 /// The tunnel a server was started with.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Setting {
     pub host: HostName,
     pub token_file: PathBuf,

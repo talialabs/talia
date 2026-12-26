@@ -1,0 +1,281 @@
+The sign-in of our desktop app opens the account's machines
+
+T3's desktop app has Clerk's library in it and so a session token, which is what the service exchanges for
+the token that opens machines. Ours signs in with OAuth in the browser, with an application of its own at
+Clerk: CLERK_APP_OAUTH_CLIENT_ID. A token of that application is taken where the command line's is, and
+is exchanged as well. The command line's is still refused there, with the same answer: it lies on a
+server, where agents read files, and must not open the account's other machines. The same id for both
+counts as none for the app. Without the setting only one thing is different: an
+opaque token that Clerk has ended is refused (below).
+
+Clerk's library (@clerk/backend 3.39.0, authenticateRequest with acceptsToken "oauth_token") checks of a
+signed token its kind (header "typ": at+jwt, so no id token and no session), the signature with the keys
+of our instance, "exp", "nbf" and "iat". It does not check who issued it, for which application, for whom
+("aud") or whether it was revoked. The application and, for the app, the issuer are checked here.
+An opaque token ("oat_") it looks up at Clerk, and takes it also when the answer says "revoked" or
+"expired"; both are refused here, for both applications.
+
+A signed token lasts a day, so one of a deleted account can still link a machine after the clean-up is
+done. A deletion is therefore opened again, for two days, when its account has something. It is not kept
+open that long: a sweep looks at 25 open ones, and those would be in the way of all later ones.
+
+A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
+
+diff --git a/infra/relay/src/Config.ts b/infra/relay/src/Config.ts
+index c0484c3015..cdbe1e1033 100644
+--- a/infra/relay/src/Config.ts
++++ b/infra/relay/src/Config.ts
+@@ -82,6 +82,11 @@ export class RelayConfiguration extends Context.Service<
+     readonly pageOrigin?: string | undefined;
+     /** The OAuth application of the command line. A token of another one is refused; unset takes any. */
+     readonly cliOAuthClientId?: string | undefined;
++    /**
++     * The OAuth application of the desktop app. Its token opens the account's machines, as a page's
++     * session does; one of the command line never does. Unset, no OAuth token does.
++     */
++    readonly appOAuthClientId?: string | undefined;
+     /** Verifies Clerk `user.deleted` webhooks; unset leaves the webhook route disabled. */
+     readonly clerkWebhookSigningSecret?: Redacted.Redacted<string>;
+     readonly apnsDeliveryJobSigningSecret: Redacted.Redacted<string>;
+diff --git a/infra/relay/src/accounts/AccountDeletion.ts b/infra/relay/src/accounts/AccountDeletion.ts
+index 94b5d73850..f3008f08b5 100644
+--- a/infra/relay/src/accounts/AccountDeletion.ts
++++ b/infra/relay/src/accounts/AccountDeletion.ts
+@@ -1,5 +1,6 @@
+ import { RelayApi } from "@t3tools/contracts/relay";
+-import { and, asc, eq, gt, isNotNull, isNull, lte, sql } from "drizzle-orm";
++import { and, asc, eq, gt, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
++import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
+ import * as Clock from "effect/Clock";
+ import * as Context from "effect/Context";
+ import * as DateTime from "effect/DateTime";
+@@ -70,6 +71,11 @@ const DELETION_SETTLE = Duration.sum(
+   Duration.fromInputUnsafe(RELAY_DPOP_ACCESS_TOKEN_TTL),
+   Duration.minutes(5),
+ );
++// Clerk's signed OAuth tokens last a day, and Clerk is not asked about them again, so one of a deleted
++// account can still link a machine after the settle. For so long, and as much again for sweeps that did
++// not run, a deletion that is done is taken up again when its account has something. It is not kept
++// open instead: 25 open ones are all that a sweep looks at.
++const REOPEN_WINDOW = Duration.days(2);
+ const PENDING_BATCH_SIZE = 25;
+ // A notice that keeps failing (for example, a dead address) stops being retried after this.
+ const NOTICE_GIVE_UP = Duration.days(1);
+@@ -282,10 +288,36 @@ const make = Effect.gen(function* () {
+       );
+   });
+ 
++  const reopenRefilled = Effect.gen(function* () {
++    const since = DateTime.formatIso(DateTime.subtractDuration(yield* DateTime.now, REOPEN_WINDOW));
++    const { userId } = relayAccountDeletions;
++    const has = (rows: PgTable, owner: PgColumn) =>
++      sql`exists (select 1 from ${rows} where ${owner} = ${userId})`;
++    yield* db
++      .update(relayAccountDeletions)
++      .set({ completedAt: null })
++      .where(
++        and(
++          isNotNull(relayAccountDeletions.completedAt),
++          gt(relayAccountDeletions.requestedAt, since),
++          or(
++            has(relayEnvironmentLinks, relayEnvironmentLinks.userId),
++            has(relayManagedEndpointAllocations, relayManagedEndpointAllocations.userId),
++            has(relayHostRequests, relayHostRequests.approverUserId),
++            has(relayHostRequestAddresses, relayHostRequestAddresses.userId),
++            has(relayMobileDevices, relayMobileDevices.userId),
++            has(relayLiveActivities, relayLiveActivities.userId),
++          ),
++        ),
++      )
++      .pipe(Effect.mapError((cause) => new AccountDeletionQueueFailed({ cause })));
++  });
++
+   const processPending = Effect.gen(function* () {
+     const settledBefore = DateTime.formatIso(
+       DateTime.subtractDuration(yield* DateTime.now, DELETION_SETTLE),
+     );
++    if (config.appOAuthClientId !== undefined) yield* reopenRefilled;
+     const pending = yield* (
+       db
+         .select()
+diff --git a/infra/relay/src/auth/IdentityProvider.ts b/infra/relay/src/auth/IdentityProvider.ts
+index 790d1e7c99..e2e8bc2e2f 100644
+--- a/infra/relay/src/auth/IdentityProvider.ts
++++ b/infra/relay/src/auth/IdentityProvider.ts
+@@ -1,4 +1,6 @@
+ import { createClerkClient, verifyToken } from "@clerk/backend";
++import { decodeJwt } from "@clerk/backend/jwt";
++import { clerkFrontendApiUrlFromPublishableKey } from "@t3tools/shared/relayAuth";
+ import * as Context from "effect/Context";
+ import * as Effect from "effect/Effect";
+ import * as Layer from "effect/Layer";
+@@ -32,7 +34,10 @@ export class IdentityProvider extends Context.Service<
+     ) => Effect.Effect<{ readonly sub?: string; readonly aud?: unknown }, IdentityProviderError>;
+     readonly verifyOAuthToken: (
+       token: string,
+-    ) => Effect.Effect<{ readonly sub: string }, IdentityProviderError>;
++    ) => Effect.Effect<
++      { readonly sub: string; readonly clientId?: string | undefined },
++      IdentityProviderError
++    >;
+     readonly getUserEmails: (
+       userId: string,
+     ) => Effect.Effect<IdentityUserEmails, IdentityProviderError>;
+@@ -47,6 +52,28 @@ const makeClerk = Effect.gen(function* () {
+       publishableKey: config.clerkPublishableKey,
+     });
+ 
++  /** One without a signature. authenticateRequest() would not tell what Clerk says of its state. */
++  const lookUpOAuthToken = async (token: string) => {
++    const found = await makeClient().idPOAuthAccessToken.verify(token);
++    if (!found.subject || found.revoked || found.expired) {
++      throw new Error("OAuth token is revoked or expired.");
++    }
++    return { sub: found.subject, clientId: found.clientId };
++  };
++  const checkSignedOAuthToken = async (token: string) => {
++    const state = await makeClient().authenticateRequest(
++      new Request(config.relayIssuer, {
++        headers: { authorization: `Bearer ${token}` },
++      }),
++      { acceptsToken: "oauth_token" },
++    );
++    const auth = state.toAuth();
++    if (!state.isAuthenticated || !auth.userId) {
++      throw new Error("OAuth token is not authenticated.");
++    }
++    return { sub: auth.userId, clientId: auth.clientId };
++  };
++
+   return IdentityProvider.of({
+     verifySessionToken: Effect.fn("IdentityProvider.verifySessionToken")(function* (token) {
+       return yield* Effect.tryPromise({
+@@ -64,21 +91,30 @@ const makeClerk = Effect.gen(function* () {
+     verifyOAuthToken: Effect.fn("IdentityProvider.verifyOAuthToken")(function* (token) {
+       return yield* Effect.tryPromise({
+         try: async () => {
+-          const state = await makeClient().authenticateRequest(
+-            new Request(config.relayIssuer, {
+-              headers: { authorization: `Bearer ${token}` },
+-            }),
+-            { acceptsToken: "oauth_token" },
+-          );
+-          const auth = state.toAuth();
+-          if (!state.isAuthenticated || !auth.userId) {
+-            throw new Error("OAuth token is not authenticated.");
+-          }
++          const { sub, clientId } = await (token.startsWith("oat_")
++            ? lookUpOAuthToken(token)
++            : checkSignedOAuthToken(token));
+           // Clerk takes the tokens of every OAuth application of its instance.
+-          if (config.cliOAuthClientId !== undefined && auth.clientId !== config.cliOAuthClientId) {
++          const isApp =
++            config.appOAuthClientId !== undefined && clientId === config.appOAuthClientId;
++          if (
++            !isApp &&
++            config.cliOAuthClientId !== undefined &&
++            clientId !== config.cliOAuthClientId
++          ) {
+             throw new Error("OAuth token is of another application.");
+           }
+-          return { sub: auth.userId };
++          // Of a signed token Clerk's library checks the kind ("at+jwt"), the signature and the times,
++          // and not who issued it.
++          if (
++            isApp &&
++            !token.startsWith("oat_") &&
++            decodeJwt(token).payload.iss !==
++              clerkFrontendApiUrlFromPublishableKey(config.clerkPublishableKey)
++          ) {
++            throw new Error("OAuth token is of another issuer.");
++          }
++          return { sub, clientId };
+         },
+         catch: (cause) => new IdentityProviderError({ operation: "verify_oauth_token", cause }),
+       });
+diff --git a/infra/relay/src/http/Api.ts b/infra/relay/src/http/Api.ts
+index 3ae527afbf..41f394570d 100644
+--- a/infra/relay/src/http/Api.ts
++++ b/infra/relay/src/http/Api.ts
+@@ -1304,13 +1304,12 @@ export const layerTokenApi = HttpApiBuilder.group(
+           return yield* new HttpApiError.Unauthorized({});
+         }
+ 
+-        const verified = yield* verifyClerkBearerToken(
++        const verified = yield* verifyExchangeSubjectToken(
++          config,
+           identityProvider,
+           args.payload.subject_token,
+         ).pipe(Effect.catch(() => relayAuthInvalidError("invalid_bearer")));
+-        if (!verified.sub || !hasExpectedClerkAudience(verified.aud, config.clerkJwtAudience)) {
+-          return yield* relayAuthInvalidError("invalid_bearer");
+-        }
++        yield* Effect.annotateCurrentSpan({ "relay.auth.mode": verified.mode });
+         const proofKeyThumbprint = yield* requireDpopProof().pipe(
+           Effect.provideService(DpopProofs.DpopProofReplay, dpopProofs),
+         );
+@@ -1998,6 +1997,39 @@ export function verifyRelayClientBearerToken(
+   );
+ }
+ 
++/**
++ * Whose sign-in becomes a token that opens the account's machines: a page's session, or the desktop
++ * app's. Not the command line's: it lies on a server, where agents read files.
++ */
++function verifyExchangeSubjectToken(
++  config: RelayConfiguration.RelayConfiguration["Service"],
++  identityProvider: IdentityProvider.IdentityProvider["Service"],
++  token: string,
++) {
++  const { appOAuthClientId } = config;
++  const session = verifyClerkBearerToken(identityProvider, token).pipe(
++    Effect.flatMap((verified) =>
++      verified.sub && hasExpectedClerkAudience(verified.aud, config.clerkJwtAudience)
++        ? Effect.succeed({ sub: verified.sub, mode: "clerk_bearer_token_exchange" as const })
++        : Effect.fail(new ClerkTokenVerificationFailed({ cause: "missing_relay_audience" })),
++    ),
++  );
++  // One application for both would open the machines to the command line's sign-in as well.
++  if (appOAuthClientId === undefined || appOAuthClientId === config.cliOAuthClientId)
++    return session;
++  return session.pipe(
++    Effect.catch(() =>
++      verifyClerkOAuthBearerToken(identityProvider, token).pipe(
++        Effect.flatMap((verified) =>
++          verified.clientId === appOAuthClientId
++            ? Effect.succeed({ sub: verified.sub, mode: "clerk_app_oauth_token_exchange" as const })
++            : Effect.fail(new ClerkTokenVerificationFailed({ cause: "not_the_app" })),
++        ),
++      ),
++    ),
++  );
++}
++
+ const requireDpopPrincipalScope = Effect.fn("relay.api.require_dpop_principal_scope")(function* (
+   scope: RelayDpopAccessTokenScope,
+ ) {
+diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
+index 93b24364ee..cb0219524a 100644
+--- a/infra/relay/src/worker.ts
++++ b/infra/relay/src/worker.ts
+@@ -112,6 +112,12 @@ export const layer = Api.make(
+     const clerkJwtAudience = yield* Config.String("CLERK_JWT_AUDIENCE");
+     const pageOrigin = yield* Config.String("CONNECT_PAGE_ORIGIN");
+     const cliOAuthClientId = yield* Config.String("CLERK_CLI_OAUTH_CLIENT_ID");
++    const appOAuthClientId = Option.getOrUndefined(
++      Option.filter(
++        yield* Config.option(Config.String("CLERK_APP_OAUTH_CLIENT_ID")),
++        (value) => value.trim().length > 0,
++      ),
++    );
+     const clerkWebhookSigningSecret = Option.getOrUndefined(
+       Option.filter(
+         yield* Config.option(Config.Redacted("CLERK_WEBHOOK_SIGNING_SECRET")),
+@@ -213,6 +219,7 @@ export const layer = Api.make(
+         clerkJwtAudience,
+         pageOrigin,
+         cliOAuthClientId,
++        appOAuthClientId,
+         ...(clerkWebhookSigningSecret ? { clerkWebhookSigningSecret } : {}),
+         cloudMintPrivateKey: yield* cloudMintPrivateKey,
+         cloudMintPublicKey: yield* cloudMintPublicKey,

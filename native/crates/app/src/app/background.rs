@@ -10,8 +10,8 @@ use super::Main;
 
 #[derive(Default)]
 pub struct State {
-    /// Lines whose details are open: the thread, and whether it is the line for the user.
-    open: HashSet<(String, bool)>,
+    /// The line whose details are open: the thread, and whether it is the line for the user.
+    open: Option<(String, bool)>,
     /// The Stop sent last, by thread.
     stops: HashMap<String, Stop>,
 }
@@ -42,19 +42,49 @@ impl Main {
 
     #[must_use]
     pub fn background_open(&self, for_user: bool) -> bool {
-        let id = self.thread_id().unwrap_or_default();
-        self.background.open.contains(&(id.to_owned(), for_user))
+        let open = self.background.open.as_ref();
+        open.is_some_and(|(thread, of)| Some(&**thread) == self.thread_id() && *of == for_user)
     }
 
-    pub fn toggle_background(&mut self, for_user: bool) {
-        let Some(id) = self.thread_id() else {
-            return;
-        };
-        let key = (id.to_owned(), for_user);
-        if !self.background.open.remove(&key) {
-            self.background.open.insert(key);
-        }
+    /// The line whose details stand in the window "Background work".
+    #[must_use]
+    pub fn background_details(&self) -> Option<Line> {
+        self.background.open.as_ref()?;
+        let (user, own) = self.background_lines();
+        { user.into_iter().chain(own) }.find(|line| self.background_open(line.for_user))
+    }
+
+    pub fn open_background_work(&mut self, for_user: bool) {
+        self.background.open = self.thread_id().map(|id| (id.to_owned(), for_user));
         self.follow_background();
+    }
+
+    pub fn close_background_work(&mut self) {
+        if self.background.open.take().is_some() {
+            self.follow_background();
+        }
+    }
+
+    /// This pane's thread is left: its window does not come back with it.
+    pub(super) fn leave_background_work(&mut self) {
+        let open = self.background.open.as_ref();
+        if open.is_some_and(|(thread, _)| Some(&**thread) == self.thread_id()) {
+            self.close_background_work();
+        }
+    }
+
+    /// Whether the subagent with the thread `thread` waits for an answer, and to what.
+    #[must_use]
+    pub fn subagent_asks(&self, thread: &str) -> Option<&'static str> {
+        let shell = &self.view.shell;
+        let open = self.thread_id()?;
+        let asks = |below: &HashMap<String, Vec<String>>| {
+            { below.get(open) }.is_some_and(|below| below.iter().any(|one| one == thread))
+        };
+        if asks(&shell.approving) {
+            return Some("Open approval");
+        }
+        asks(&shell.questioning).then_some("Open question")
     }
 
     /// Whether the Stop of the open thread's background work is still under way.
@@ -108,7 +138,13 @@ impl Main {
 
     /// Asks for the output that open details show, and lets go of what they show no more.
     pub(super) fn follow_background(&mut self) {
-        if self.background.open.is_empty() && self.followed.is_empty() {
+        // All of it has ended: what runs next does not open the window again.
+        let here = { self.background.open.as_ref() }
+            .is_some_and(|(thread, _)| Some(&**thread) == self.thread_id());
+        if here && self.background_details().is_none() {
+            self.background.open = None;
+        }
+        if self.background.open.is_none() && self.followed.is_empty() {
             return;
         }
         let (user, own) = self.background_lines();

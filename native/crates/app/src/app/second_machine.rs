@@ -817,6 +817,7 @@ enum Step {
 #[cfg(test)]
 mod tests {
     use talia_native_client::client::Action;
+    use talia_native_client::handoff::Known;
     use talia_native_client::{Store, View};
 
     use super::*;
@@ -907,7 +908,7 @@ mod tests {
         // Leaving a thread drops its forms; coming back makes them anew.
         main.handoff_cards.clear();
         main.keep_handoffs();
-        main.move_thread("waits");
+        main.move_thread("waits", &Known::default());
         main.decline_handoff("waits");
         assert_eq!(sent(main, "threadHandoff.start"), 0);
         assert_eq!(sent(main, "threadHandoff.cancel"), 0);

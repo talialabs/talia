@@ -151,7 +151,7 @@ async fn share(client: &mut Client) -> (String, String) {
         .as_str()
         .unwrap_or_else(|| panic!("no link: {answer}"));
     let credential = url
-        .strip_prefix("https://talia.example.org/guest#")
+        .strip_prefix(&format!("https://{HOST}/guest#"))
         .expect("a link");
     let share = made["share"]["id"].as_str().unwrap();
     assert!(credential.starts_with(&format!("{share}.")), "{credential}");

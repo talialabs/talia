@@ -3,7 +3,8 @@
 //! `TimelineMinimap.tsx` and `ThreadFindBar.tsx`.
 
 use rune::{
-    Align, El, Key, KeyEvent, Mods, PointerEvent, Side, TextHighlight, Tx, col, el, icon, row, text,
+    Align, El, Key, KeyEvent, Mods, PointerEvent, ScrollAnchor, Side, TextHighlight, Tx, col, el,
+    icon, row, text,
 };
 use rune_kit::markdown::Highlight;
 use rune_kit::{Case, Markdown, TextInput};
@@ -13,9 +14,9 @@ use talia_native_client::timeline::Row;
 
 use crate::app::navigate::{Find, Scroll, WAKE};
 use crate::app::{App, Main, PaneId};
-use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::rows::Shown;
-use crate::{composer, icons, keys, panel};
+use crate::{composer, group_box, icons, keys, panel};
 
 pub const FIELD: &str = "thread-find-field";
 /// A row of which only this much still shows at the top is not the one being read.
@@ -42,24 +43,49 @@ pub fn edge(main: &Main, edge: &str) -> El {
 
 /// Carries out a jump that is waiting.
 pub fn show(main: &mut Main, tx: &mut Tx) {
+    if main.take_was_there() {
+        // As in [`Main::show`] for one that comes only now. What is read in the pane beside it stays
+        // where it is.
+        tx.settle_keep_scroll();
+        if !main.goes_somewhere() {
+            tx.scroll_to_bottom_instant(main.scroll_key());
+        }
+    }
     let Some(scroll) = main.take_scroll() else {
         return;
     };
     let timeline = main.scroll_key();
     match scroll {
         Scroll::End => tx.scroll_to_bottom(timeline),
+        Scroll::Place(left) => {
+            // With the whole way to its list: a row that is not mounted is found by no other scope.
+            let row = format!("{timeline}/rows/{}", left.key);
+            tx.release_stick_bottom(timeline);
+            tx.scroll_to_anchor(ScrollAnchor::new(row, left.local_offset));
+        }
         Scroll::Top(row) => {
+            let (row, _) = place_of(main, &row);
+            // Two servers beside each other can have rows of one name.
+            let row = format!("{timeline}/rows/{row}");
             tx.release_stick_bottom(timeline);
             tx.scroll_key_to(row, TARGET_OFFSET);
         }
         Scroll::Hit(row) => {
             tx.release_stick_bottom(timeline);
-            tx.scroll_center_highlight_unless_visible_in(main.pane_key(), row, HIT);
+            let (place, in_group) = place_of(main, &row);
+            if in_group {
+                tx.scroll_into_view_in(place.clone(), row);
+            }
+            tx.scroll_center_highlight_unless_visible_in(main.pane_key(), place, HIT);
         }
     }
 }
 
-fn then_show(app: &mut App, tx: &mut Tx, act: impl FnOnce(&mut Main)) {
+fn place_of(main: &Main, row: &str) -> (String, bool) {
+    group_box::place_of(main.rows.iter().map(|entry| &entry.row), row)
+}
+
+pub(crate) fn then_show(app: &mut App, tx: &mut Tx, act: impl FnOnce(&mut Main)) {
     if let Some(main) = app.main_mut() {
         act(main);
         show(main, tx);
@@ -92,7 +118,8 @@ pub fn seen(app: &mut App, pane: PaneId, rows: rune::VisibleRows) -> bool {
 }
 
 fn in_pane(app: &mut App, pane: PaneId, run: impl FnOnce(&mut Main) -> bool) -> bool {
-    let done = app.main_mut().and_then(|main| main.in_pane(pane, run));
+    let main = app.main_with_mut(pane);
+    let done = main.and_then(|main| main.in_pane(pane, run));
     done.unwrap_or(false)
 }
 
@@ -182,13 +209,18 @@ pub fn overlays(app: &App, main: &Main, dark: bool, card: bool) -> Vec<El> {
         let room = if card { panel::COVER + 4.0 } else { 0.0 };
         over.push(find_bar(look, main, find, room));
     } else if main.navigate.away {
-        over.push(to_end(look, main));
+        // The pill over the message field has the way itself, or this stands over it.
+        let pill = main.pill_face(app.now).is_some();
+        if !(pill && main.pill_leads_to_end()) {
+            let over_it = if pill { crate::pill_view::ROOM } else { 0.0 };
+            over.push(to_end(look, main, over_it));
+        }
     }
     over
 }
 
 /// "Scroll to end", which says so when an approval waits there.
-fn to_end(look: &Look, main: &Main) -> El {
+fn to_end(look: &Look, main: &Main, higher: f32) -> El {
     let (own, below) = main.navigate.approvals;
     let total = own + below;
     let words = match (own, total) {
@@ -219,7 +251,12 @@ fn to_end(look: &Look, main: &Main) -> El {
         .box_shadow(look.raised_shadow)
         .hover_fill(look.hover)
         .hit()
-        .anchored(own_key(main, BOTTOM), Side::Top, Align::Center, 10.0)
+        .anchored(
+            own_key(main, BOTTOM),
+            Side::Top,
+            Align::Center,
+            10.0 + higher,
+        )
         .children((total > 0).then(|| icon(&icons::SHIELD, 14.0).color(look.waiting)))
         .child(text(words).font(TINY_MEDIUM).color(look.text))
         .child(icon(&icons::CHEVRON_DOWN, 14.0).color(look.muted))
@@ -238,7 +275,7 @@ fn overview(look: &Look, main: &Main) -> Option<El> {
     if items < navigate::OVERVIEW_MIN || height <= 0.0 {
         return None;
     }
-    let column = (width - 2.0 * COLUMN_PAD).min(look.column);
+    let column = (width - 2.0 * main.lane_pad()).min(look.column);
     let gutter = ((width - column) / 2.0).max(0.0).floor();
     // In a narrow gutter only a thin strip is left, unseen until the pointer is over it.
     let narrow = gutter < 48.0;

@@ -1,0 +1,1050 @@
+[
+ {
+  "name": "a command",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "command_execution",
+   "status": "completed",
+   "title": null,
+   "input": "cargo test --all",
+   "output": "",
+   "exitCode": 0
+  },
+  "action": "command",
+  "failed": false,
+  "single": "cargo test --all",
+  "member": "cargo test --all",
+  "live": "Running cargo",
+  "group": {
+   "words": "Ran 2 commands",
+   "failed": false
+  }
+ },
+ {
+  "name": "a command that failed",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "command_execution",
+   "status": "completed",
+   "title": null,
+   "input": "cargo test --all",
+   "output": "",
+   "exitCode": 1
+  },
+  "action": "command",
+  "failed": true,
+  "single": "cargo test --all",
+  "member": "cargo test --all",
+  "live": "Ran cargo",
+  "group": {
+   "words": "Ran 2 commands",
+   "failed": true
+  }
+ },
+ {
+  "name": "a command whose call failed",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "command_execution",
+   "status": "failed",
+   "title": null,
+   "input": "cargo test",
+   "output": "",
+   "exitCode": 1
+  },
+  "action": "command",
+  "failed": true,
+  "single": "cargo test",
+  "member": "cargo test",
+  "live": "Failed cargo",
+  "group": {
+   "words": "Ran 2 commands",
+   "failed": true
+  }
+ },
+ {
+  "name": "a command of no single program",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "command_execution",
+   "status": "completed",
+   "title": null,
+   "input": "(cd beds; ls) | wc",
+   "output": "",
+   "exitCode": 1
+  },
+  "action": "command",
+  "failed": true,
+  "single": "(cd beds; ls) | wc",
+  "member": "(cd beds; ls) | wc",
+  "live": "Ran command",
+  "group": {
+   "words": "Ran 2 commands",
+   "failed": true
+  }
+ },
+ {
+  "name": "a command with a description",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "command_execution",
+   "status": "completed",
+   "title": "Run the tests",
+   "input": "cargo test",
+   "output": "",
+   "exitCode": 0
+  },
+  "action": "command",
+  "failed": false,
+  "single": "cargo test",
+  "member": "cargo test",
+  "live": "Running cargo",
+  "group": {
+   "words": "Ran 2 commands",
+   "failed": false
+  }
+ },
+ {
+  "name": "a command under way",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": null,
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "command_execution",
+   "status": "running",
+   "title": null,
+   "input": "cargo test",
+   "output": ""
+  },
+  "action": "command",
+  "failed": false,
+  "member": "cargo test",
+  "live": "Running cargo",
+  "group": null
+ },
+ {
+  "name": "a cancelled command",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "command_execution",
+   "status": "cancelled",
+   "title": null,
+   "input": "cargo test",
+   "output": "",
+   "exitCode": 0
+  },
+  "action": "command",
+  "failed": false,
+  "single": "cargo test",
+  "member": "cargo test",
+  "live": "Stopped cargo",
+  "group": {
+   "words": "Ran 2 commands",
+   "failed": false
+  }
+ },
+ {
+  "name": "a file change",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "file_change",
+   "status": "completed",
+   "title": null,
+   "fileName": "beds/north.md",
+   "diffStr": "@@ -1 +1 @@\n-peas\n+beans\n",
+   "additions": 1,
+   "deletions": 1
+  },
+  "action": "edit",
+  "failed": false,
+  "single": "Changed 1 file",
+  "member": "garden/beds/north.md",
+  "live": "garden/beds/north.md",
+  "group": {
+   "words": "Ran 1 command and changed 1 file",
+   "failed": false
+  }
+ },
+ {
+  "name": "a file change that failed",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "file_change",
+   "status": "failed",
+   "title": null,
+   "fileName": "beds/north.md",
+   "diffStr": "@@ -1 +1 @@\n-peas\n+beans\n",
+   "additions": 1,
+   "deletions": 1
+  },
+  "action": "edit",
+  "failed": true,
+  "single": "Changed 1 file",
+  "member": "garden/beds/north.md",
+  "live": "garden/beds/north.md",
+  "group": {
+   "words": "Ran 1 command and changed 1 file",
+   "failed": true
+  }
+ },
+ {
+  "name": "a file change under way",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": null,
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "file_change",
+   "status": "running",
+   "title": null,
+   "fileName": "beds/north.md",
+   "diffStr": "@@ -1 +1 @@\n-peas\n+beans\n",
+   "additions": 1,
+   "deletions": 1
+  },
+  "action": "edit",
+  "failed": false,
+  "member": "garden/beds/north.md",
+  "live": "garden/beds/north.md",
+  "group": null
+ },
+ {
+  "name": "a cancelled file change",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "file_change",
+   "status": "cancelled",
+   "title": null,
+   "fileName": "beds/north.md",
+   "diffStr": "@@ -1 +1 @@\n-peas\n+beans\n",
+   "additions": 1,
+   "deletions": 1
+  },
+  "action": "edit",
+  "failed": false,
+  "single": "Changed 1 file",
+  "member": "garden/beds/north.md",
+  "live": "garden/beds/north.md",
+  "group": {
+   "words": "Ran 1 command and changed 1 file",
+   "failed": false
+  }
+ },
+ {
+  "name": "a file change by its whole path",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "file_change",
+   "status": "completed",
+   "title": null,
+   "fileName": "/home/someone/garden/beds/north.md",
+   "diffStr": "@@ -1 +1 @@\n-peas\n+beans\n",
+   "additions": 1,
+   "deletions": 1
+  },
+  "action": "edit",
+  "failed": false,
+  "single": "Changed 1 file",
+  "member": "garden/beds/north.md",
+  "live": "garden/beds/north.md",
+  "group": {
+   "words": "Ran 1 command and changed 1 file",
+   "failed": false
+  }
+ },
+ {
+  "name": "a change of two files",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "file_change",
+   "status": "completed",
+   "title": null,
+   "fileName": "beds/north.md",
+   "diffStr": "@@ -1 +1 @@\n-peas\n+beans\n",
+   "additions": 1,
+   "deletions": 1,
+   "changes": [
+    {
+     "path": "beds/north.md",
+     "operation": "update"
+    },
+    {
+     "path": "beds/south.md",
+     "operation": "create"
+    }
+   ]
+  },
+  "action": "edit",
+  "failed": false,
+  "single": "Changed 2 files",
+  "member": "garden/beds/north.md +1 more",
+  "live": "garden/beds/north.md +1 more",
+  "group": {
+   "words": "Ran 1 command and changed 2 files",
+   "failed": false
+  }
+ },
+ {
+  "name": "a change of one file twice",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "file_change",
+   "status": "completed",
+   "title": null,
+   "fileName": "beds/north.md",
+   "diffStr": "@@ -1 +1 @@\n-peas\n+beans\n",
+   "additions": 1,
+   "deletions": 1,
+   "changes": [
+    {
+     "path": "beds/north.md",
+     "operation": "update"
+    },
+    {
+     "path": "beds/north.md",
+     "operation": "update"
+    }
+   ]
+  },
+  "action": "edit",
+  "failed": false,
+  "single": "Changed 1 file",
+  "member": "garden/beds/north.md +1 more",
+  "live": "garden/beds/north.md +1 more",
+  "group": {
+   "words": "Ran 1 command and changed 1 file",
+   "failed": false
+  }
+ },
+ {
+  "name": "a web search",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "web_search",
+   "status": "completed",
+   "title": null,
+   "patterns": [
+    "when to plant beans"
+   ],
+   "results": []
+  },
+  "action": "search",
+  "failed": false,
+  "single": "Web search",
+  "member": "when to plant beans",
+  "live": "when to plant beans",
+  "group": {
+   "words": "Ran 1 command and searched the web 1 time",
+   "failed": false
+  }
+ },
+ {
+  "name": "a web search with an address",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "web_search",
+   "status": "completed",
+   "title": null,
+   "patterns": [
+    "https://garden.example/beans"
+   ],
+   "results": []
+  },
+  "action": "search",
+  "failed": false,
+  "single": "Web search",
+  "member": "https://garden.example/beans",
+  "live": "https://garden.example/beans",
+  "group": {
+   "words": "Ran 1 command and searched the web 1 time",
+   "failed": false
+  }
+ },
+ {
+  "name": "a web search with two",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "web_search",
+   "status": "completed",
+   "title": null,
+   "patterns": [
+    "beans",
+    "peas"
+   ],
+   "results": []
+  },
+  "action": "search",
+  "failed": false,
+  "single": "Web search",
+  "member": "beans, peas",
+  "live": "beans, peas",
+  "group": {
+   "words": "Ran 1 command and searched the web 1 time",
+   "failed": false
+  }
+ },
+ {
+  "name": "a web search of nothing told",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "web_search",
+   "status": "completed",
+   "title": null,
+   "patterns": [],
+   "results": []
+  },
+  "action": "search",
+  "failed": false,
+  "single": "Web search",
+  "member": "Web search",
+  "live": "Web search",
+  "group": {
+   "words": "Ran 1 command and searched the web 1 time",
+   "failed": false
+  }
+ },
+ {
+  "name": "a web search with a title",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "web_search",
+   "status": "completed",
+   "title": "Web search",
+   "patterns": [
+    "https://garden.example/beans"
+   ],
+   "results": []
+  },
+  "action": "search",
+  "failed": false,
+  "single": "Web search",
+  "member": "https://garden.example/beans",
+  "live": "https://garden.example/beans",
+  "group": {
+   "words": "Ran 1 command and searched the web 1 time",
+   "failed": false
+  }
+ },
+ {
+  "name": "a web search titled as it was done",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "web_search",
+   "status": "completed",
+   "title": "Searched the web",
+   "patterns": [
+    "beans"
+   ],
+   "results": []
+  },
+  "action": "search",
+  "failed": false,
+  "single": "Searched the web",
+  "member": "beans",
+  "live": "beans",
+  "group": {
+   "words": "Ran 1 command and searched the web 1 time",
+   "failed": false
+  }
+ },
+ {
+  "name": "a web search that failed",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "web_search",
+   "status": "failed",
+   "title": null,
+   "patterns": [
+    "beans"
+   ],
+   "results": []
+  },
+  "action": "search",
+  "failed": true,
+  "single": "Web search",
+  "member": "beans",
+  "live": "beans",
+  "group": {
+   "words": "Ran 1 command and searched the web 1 time",
+   "failed": true
+  }
+ },
+ {
+  "name": "a web search under way",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": null,
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "web_search",
+   "status": "running",
+   "title": null,
+   "patterns": [
+    "beans"
+   ],
+   "results": []
+  },
+  "action": "search",
+  "failed": false,
+  "member": "beans",
+  "live": "beans",
+  "group": null
+ },
+ {
+  "name": "a code search",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "file_search",
+   "status": "completed",
+   "title": null,
+   "pattern": "beans",
+   "results": []
+  },
+  "action": "code-search",
+  "failed": false,
+  "single": "Searched beans",
+  "member": "Searched beans",
+  "live": "Searched beans",
+  "group": {
+   "words": "Ran 1 command and searched code 1 time",
+   "failed": false
+  }
+ },
+ {
+  "name": "a code search with a title",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "file_search",
+   "status": "completed",
+   "title": "Searched beans in beds",
+   "pattern": "beans",
+   "results": []
+  },
+  "action": "code-search",
+  "failed": false,
+  "single": "Searched beans in beds",
+  "member": "Searched beans in beds",
+  "live": "Searched beans in beds",
+  "group": {
+   "words": "Ran 1 command and searched code 1 time",
+   "failed": false
+  }
+ },
+ {
+  "name": "a glob",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "file_search",
+   "status": "completed",
+   "title": "Searched files **/*.md",
+   "pattern": "**/*.md",
+   "results": []
+  },
+  "action": "file-search",
+  "failed": false,
+  "single": "Searched files **/*.md",
+  "member": "Searched files **/*.md",
+  "live": "Searched files **/*.md",
+  "group": {
+   "words": "Ran 1 command and searched files",
+   "failed": false
+  }
+ },
+ {
+  "name": "a glob in a folder",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "file_search",
+   "status": "completed",
+   "title": "Searched files **/*.md in beds",
+   "pattern": "**/*.md",
+   "results": []
+  },
+  "action": "file-search",
+  "failed": false,
+  "single": "Searched files **/*.md in beds",
+  "member": "Searched files **/*.md in beds",
+  "live": "Searched files **/*.md in beds",
+  "group": {
+   "words": "Ran 1 command and searched files",
+   "failed": false
+  }
+ },
+ {
+  "name": "a read",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "dynamic_tool",
+   "status": "completed",
+   "title": null,
+   "toolName": "Read",
+   "input": {
+    "file_path": "/home/someone/garden/beds/north.md"
+   },
+   "output": "ok"
+  },
+  "action": "read",
+  "failed": false,
+  "single": "Read garden/beds/north.md",
+  "member": "Read garden/beds/north.md",
+  "live": "Read garden/beds/north.md",
+  "group": {
+   "words": "Ran 1 command and read 1 file",
+   "failed": false
+  }
+ },
+ {
+  "name": "a read that failed",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "dynamic_tool",
+   "status": "failed",
+   "title": null,
+   "toolName": "Read",
+   "input": {
+    "file_path": "/home/someone/garden/beds/north.md"
+   },
+   "output": "ok"
+  },
+  "action": "read",
+  "failed": true,
+  "single": "Read garden/beds/north.md",
+  "member": "Read garden/beds/north.md",
+  "live": "Read garden/beds/north.md",
+  "group": {
+   "words": "Ran 1 command and read 1 file",
+   "failed": true
+  }
+ },
+ {
+  "name": "a picture looked at",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "dynamic_tool",
+   "status": "completed",
+   "title": null,
+   "toolName": "view_image",
+   "input": {
+    "path": "/home/someone/garden/beds/north.png"
+   },
+   "output": "ok"
+  },
+  "action": "other",
+  "failed": false,
+  "single": "View_image",
+  "member": "View_image",
+  "live": "View_image",
+  "group": {
+   "words": "Ran 1 command and used 1 tool",
+   "failed": false
+  }
+ },
+ {
+  "name": "a picture looked at by imageView",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "dynamic_tool",
+   "status": "completed",
+   "title": null,
+   "toolName": "imageView",
+   "input": {
+    "path": "/home/someone/garden/beds/north.png"
+   },
+   "output": "ok"
+  },
+  "action": "other",
+  "failed": false,
+  "single": "ImageView",
+  "member": "ImageView",
+  "live": "ImageView",
+  "group": {
+   "words": "Ran 1 command and used 1 tool",
+   "failed": false
+  }
+ },
+ {
+  "name": "a picture shown",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "dynamic_tool",
+   "status": "completed",
+   "title": null,
+   "toolName": "view_image",
+   "input": {
+    "path": "/home/someone/garden/beds/north.png"
+   },
+   "output": "ok",
+   "viewedImagePath": "/home/someone/garden/beds/north.png"
+  },
+  "action": "read",
+  "failed": false,
+  "single": "Read garden/beds/north.png",
+  "member": "Read garden/beds/north.png",
+  "live": "Read garden/beds/north.png",
+  "group": {
+   "words": "Ran 1 command and read 1 file",
+   "failed": false
+  }
+ },
+ {
+  "name": "a picture shown, named only by the server",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "dynamic_tool",
+   "status": "completed",
+   "title": null,
+   "toolName": "view_image",
+   "input": {
+    "detail": "high"
+   },
+   "output": "ok",
+   "viewedImagePath": "/home/someone/garden/beds/north.png"
+  },
+  "action": "read",
+  "failed": false,
+  "single": "View_image",
+  "member": "View_image",
+  "live": "View_image",
+  "group": {
+   "words": "Ran 1 command and read 1 file",
+   "failed": false
+  }
+ },
+ {
+  "name": "a picture that was not shown",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "dynamic_tool",
+   "status": "failed",
+   "title": null,
+   "toolName": "view_image",
+   "input": {
+    "path": "/home/someone/garden/beds/north.png"
+   },
+   "output": "ok",
+   "viewedImagePath": "/home/someone/garden/beds/north.png"
+  },
+  "action": "read",
+  "failed": true,
+  "single": "Read garden/beds/north.png",
+  "member": "Read garden/beds/north.png",
+  "live": "Read garden/beds/north.png",
+  "group": {
+   "words": "Ran 1 command and read 1 file",
+   "failed": true
+  }
+ },
+ {
+  "name": "a picture looked at by Read",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "dynamic_tool",
+   "status": "completed",
+   "title": null,
+   "toolName": "Read",
+   "input": {
+    "file_path": "/home/someone/garden/beds/north.png"
+   },
+   "output": "ok"
+  },
+  "action": "read",
+  "failed": false,
+  "single": "Read garden/beds/north.png",
+  "member": "Read garden/beds/north.png",
+  "live": "Read garden/beds/north.png",
+  "group": {
+   "words": "Ran 1 command and read 1 file",
+   "failed": false
+  }
+ },
+ {
+  "name": "a tool",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "dynamic_tool",
+   "status": "completed",
+   "title": null,
+   "toolName": "plant",
+   "input": {
+    "bed": "north"
+   },
+   "output": "ok"
+  },
+  "action": "other",
+  "failed": false,
+  "single": "Plant",
+  "member": "Plant",
+  "live": "Plant",
+  "group": {
+   "words": "Ran 1 command and used 1 tool",
+   "failed": false
+  }
+ },
+ {
+  "name": "a tool that failed",
+  "item": {
+   "id": "c0",
+   "threadId": "t",
+   "runId": "r1",
+   "nodeId": null,
+   "ordinal": 0,
+   "startedAt": "2026-12-21T09:00:00.000Z",
+   "completedAt": "2026-12-21T09:00:02.000Z",
+   "updatedAt": "2026-12-21T09:00:02.000Z",
+   "type": "dynamic_tool",
+   "status": "failed",
+   "title": null,
+   "toolName": "plant",
+   "input": {
+    "bed": "north"
+   },
+   "output": "ok"
+  },
+  "action": "other",
+  "failed": true,
+  "single": "Plant",
+  "member": "Plant",
+  "live": "Plant",
+  "group": {
+   "words": "Ran 1 command and used 1 tool",
+   "failed": true
+  }
+ }
+]

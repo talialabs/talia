@@ -275,3 +275,25 @@ fn escape_closes_the_bar_and_nothing_else() {
         assert_eq!(stops_of(&runtime, "t1").len(), 1, "writing: {writing}");
     }
 }
+
+/// The menu of chosen words has "Select All", which takes the whole conversation.
+#[test]
+fn a_right_press_on_chosen_words_can_choose_all() {
+    let mut runtime = scene("cite");
+    let first = text(&runtime, FIRST);
+    let at = [first[0] + 60.0, first[1] + 10.0];
+    double_click(&mut runtime, at);
+    let word = runtime.selected_text().expect("a word");
+    runtime.secondary_down(at[0], at[1]);
+    runtime.secondary_up(at[0], at[1]);
+    frames(&mut runtime, 3);
+    let menu = runtime.popup_menu().expect("a menu");
+    assert!(menu.find("copy").is_some() && menu.find("select-all-text").is_some());
+    runtime
+        .resolve_popup(Some("select-all-text"))
+        .expect("the entry");
+    settle(&mut runtime);
+    let all = runtime.selected_text().expect("everything");
+    assert!(all.len() > word.len() && all.contains(&word), "{all}");
+    assert!(all.contains("I can make it start"), "{all}");
+}

@@ -15,7 +15,7 @@ use crate::client::calls::tests::{Server, link, worker};
 use crate::connection::Event as Connection;
 
 /// The clock on the wall, which the returned number sets forward by seconds.
-fn wall(worker: &mut Worker) -> Arc<AtomicU64> {
+pub(in crate::client) fn wall(worker: &mut Worker) -> Arc<AtomicU64> {
     let ahead = Arc::new(AtomicU64::new(0));
     let (by, start, from) = (Arc::clone(&ahead), SystemTime::now(), Instant::now());
     worker.wakes.wall =
@@ -114,4 +114,14 @@ async fn a_socket_that_answers_after_a_wake_stays() {
         actions.send(Action::Close).unwrap();
     });
     assert!(matches!(ended, Ended::Closed));
+}
+
+/// A server that comes up while a try of it is failing is not waited for as long as one that is
+/// away.
+#[tokio::test]
+async fn a_try_that_was_under_way_when_the_server_came_up_is_soon_followed_by_another() {
+    let (mut worker, actions, _said) = worker();
+    actions.send(Action::RetryNow).unwrap();
+    let ended = worker.attempt().await;
+    assert!(matches!(ended, Ok(Connection::FailedAfterWake { .. })));
 }

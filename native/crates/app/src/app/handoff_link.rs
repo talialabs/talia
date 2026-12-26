@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 use talia_native_client::access::{Ask, Reply, Secret};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::handoff::{self, Link, Project};
+use talia_native_client::handoff::{self, Link, Project, WithRepository};
 use talia_native_client::handoff_link::{self, Machine};
 use talia_native_client::handoff_request;
 use talia_native_client::{Action, Refusal};
@@ -27,7 +27,7 @@ use crate::app::{App, Main};
 pub struct Other {
     pub machine: Machine,
     /// Its projects, each with its repository.
-    pub projects: Vec<(Project, Option<String>)>,
+    pub projects: Vec<WithRepository>,
     /// It makes codes for a link.
     pub mints: bool,
 }
@@ -114,12 +114,7 @@ pub(super) fn offer(state: &State, repository: Option<&str>, card: &Card<'_>) ->
         let machine = linkable.iter().find(|one| one.environment_id == wanted)?;
         let other = (state.others.iter()).find(|one| one.machine.environment_id == wanted)?;
         let projects: Vec<Project> = other.projects.iter().map(|one| one.0.clone()).collect();
-        let mut same = (other.projects.iter())
-            .filter(|one| repository.is_some() && one.1.as_deref() == repository);
-        let first = same.next();
-        let matching = first
-            .filter(|_| same.next().is_none())
-            .map(|one| one.0.id.clone());
+        let matching = handoff::only_of(&other.projects, repository).map(|one| one.id.clone());
         let (machine_there, project_there) = card.suggested;
         let suggested = project_there.filter(|_| machine_there == Some(wanted));
         Some(Chosen {
@@ -171,11 +166,14 @@ impl Main {
 
     /// An answer to [`Main::make_peer_code`].
     pub(super) fn peer_code_answered(&mut self, number: u64, answer: Result<Reply, Refusal>) {
+        let Some(answer) = self.errand_code_answered(number, answer) else {
+            return;
+        };
         let Some((server, item)) = self.handoff_link.minting.remove(&number) else {
             return;
         };
         let code = match answer {
-            Ok(Reply::Code(code)) => Ok(code),
+            Ok(Reply::PeerCode { code, .. }) => Ok(code),
             Ok(_) => Err(handoff_link::UNAVAILABLE),
             Err(refusal) => Err(handoff_link::code_failure(&refusal)),
         };
@@ -242,22 +240,13 @@ impl App {
             })
             .map(|(id, main)| {
                 let config = main.server_config().value();
-                let projects = (main.view.shell.projects.iter()).map(|one| {
-                    let project = Project {
-                        id: one.id.clone(),
-                        title: one.title.clone(),
-                        workspace_root: one.workspace_root.clone(),
-                    };
-                    let repository = one.repository_identity.as_ref();
-                    (project, repository.map(|one| one.canonical_key.clone()))
-                });
                 Other {
                     machine: Machine {
                         environment_id: id.to_owned(),
                         label: main.environment.clone(),
                         urls: handoff_link::urls(config, &[&main.origin]),
                     },
-                    projects: projects.collect(),
+                    projects: main.projects_for_moves(),
                     mints: config["environment"]["capabilities"]["peerLinkPairingCodes"] == true,
                 }
             })
@@ -322,7 +311,7 @@ impl App {
     }
 
     /// The environments that have a screen.
-    pub(super) fn all_servers(&self) -> Vec<String> {
+    pub(crate) fn all_servers(&self) -> Vec<String> {
         let parked = self
             .machines
             .every_parked_by_id()

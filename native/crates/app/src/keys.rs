@@ -9,16 +9,17 @@ use talia_native_client::time::Millis;
 use crate::app::{App, Main, shortcuts};
 use crate::steady::SHOWN_FOR;
 use crate::{
-    ask, composer, dictation_view, git_actions, pane_view, pull_guide_view, surfaces, tabs_view,
-    workflows_view,
+    ask, composer, corner_view, dictation_view, git_actions, pane_view, pull_guide_view, surfaces,
+    tabs_view, workflows_view,
 };
 
 /// What stands open in the window and closes on Escape, the first of them first: after a menu, a
 /// list or a dialog, and before the message field's own Escape and the window's, which stop the
-/// turn. As in the web app: the options of an approval are a menu there, the buttons over a
+/// turn. As in the web app: the buttons over a
 /// selection listen to the document (`selectionActions.ts`) and find to the window
 /// (`handleEscape` in `useChatShortcuts.ts`).
-pub(crate) const MORE: EscapeBand = EscapeBand::new("approval options", -50);
+/// The settings, in the place of the thread, are before what is open in it.
+pub(crate) const SETTINGS: EscapeBand = EscapeBand::new("settings", -40);
 pub(crate) const SELECTION: EscapeBand = EscapeBand::new("selection", -60);
 pub(crate) const FIND: EscapeBand = EscapeBand::new("find in thread", -70);
 
@@ -118,7 +119,10 @@ pub(crate) fn notes_control(place: [f32; 2], tx: &mut Tx) {
                 && (y..y + height).contains(&place[1])
         };
         app.pressed_control = shown.iter().rfind(hit).map(|one| one.path.clone());
-        tx.live_only();
+        // A press on a menu over the window is on what it was opened from.
+        if layered(shown, &[&BESIDE, &HOVERS]) || !app.pressed_beside_pill(shown, place) {
+            tx.live_only();
+        }
     });
 }
 
@@ -161,7 +165,7 @@ fn is_covered(shown: &[ElementInfo], pane: &str, beside: &[&[&str]]) -> bool {
     let mut parts = held.path.split('/');
     let floats = !matches!(
         parts.nth(1),
-        Some("main-column" | "sidebar" | "details-column" | "details-toggle")
+        Some("main-column" | "sidebar" | "details-column" | corner_view::KEY)
     );
     let elsewhere = parts.any(|part| part.starts_with("pane:") && part != pane);
     field || floats || elsewhere
@@ -173,7 +177,8 @@ pub(crate) fn in_use(shown: &[ElementInfo]) -> bool {
     { shown.iter().filter(|one| !one.exiting) }.any(|one| {
         let field = matches!(one.role, "textbox" | "searchbox" | "combobox");
         // The keyboard is in a part of the message's field.
-        let message = one.path.split('/').any(|part| part == composer::FIELD);
+        let kept = [composer::FIELD, ask::ANSWER];
+        let message = one.path.split('/').any(|part| kept.contains(&part));
         LAYERS.contains(&one.role) || (one.focused && field && !message)
     })
 }
@@ -261,6 +266,23 @@ pub(crate) fn hands_on_nothing(card: El, name: String) -> El {
         } else if app.answering.as_ref() == Some(&name) {
             app.answering = None;
         }
+    })
+}
+
+/// A question that stands in its page, under what it is about, and has the key `scope`. Tab goes
+/// round its buttons `stops`, which are in the order they are drawn: the keyboard leaves it with an
+/// answer or Escape. It is not modal, as the pointer stays free beside it.
+pub(crate) fn holds_tab(question: El, scope: &'static str, stops: Vec<&'static str>) -> El {
+    question.on_key(move |_: &mut App, event: &KeyEvent, tx: &mut Tx| {
+        let mods = event.mods;
+        if event.key != Key::Tab || mods.cmd || mods.ctrl || mods.alt || mods.logo {
+            return false;
+        }
+        let step = if mods.shift { stops.len() - 1 } else { 1 };
+        let here = { stops.iter() }.position(|key| tx.focused() == Some(*key));
+        let to = here.map_or(0, |here| (here + step) % stops.len());
+        tx.focus_in(scope, stops[to], true);
+        true
     })
 }
 
@@ -375,8 +397,8 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 /// ⌘W closes a tab and never the window (`DesktopApplicationMenu.ts`), also where no tab may be
-/// closed, as behind a dialog. Rune asks the window to close for one that nobody took, and with
-/// the window the app ends.
+/// closed, as behind a dialog. Rune asks the window to close for one that nobody took, and
+/// except on a Mac the app ends with it.
 fn keeps_window(app: &App, event: &KeyEvent) -> bool {
     let Mods {
         cmd, shift, alt, ..

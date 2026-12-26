@@ -125,8 +125,8 @@ a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: 
   one that worked in that folder itself gets it as its own. The old `scratch` is a tracked folder of the project,
   because files are written and changes shown only in folders of a project, `talia-projects` makes projects of the
   threads' folders there too, and `talia-handoff` moves them. After an import of an import these two, and the
-  return of a missing folder, know only the last home it came from. Homes imported before December 24, 2026 have two: the
-  native app offers no worktree in either (`starts::without_project`), the web app does in the old one.
+  return of a missing folder, know only the last home it came from. Homes imported before December 24, 2026 had two:
+  the next start of the server merges them (`talia-projects`, `one_scratch.rs`).
 - **Counted**: threads in the old format too, said as such, and of them only those that will be listed: each is
   read as the conversion reads it, and those that do not read are said apart. **Named**: attachments that were there before the
   database was copied and are gone afterwards, and Codex accounts whose login the app keeps itself (`setupMode: "managed"`).

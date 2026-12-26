@@ -50,6 +50,8 @@ pub struct Lost {
 /// What the worker has said since the app last looked, the newest of each kind.
 #[derive(Default)]
 struct Inbox {
+    /// What pages lack. It is said before a page's size, and the app hears it before.
+    lacks: Vec<Said>,
     laid: BTreeMap<u64, Said>,
     drawn: BTreeMap<(u64, u32), Said>,
     /// Wishes and refusals, in their order.
@@ -63,7 +65,11 @@ struct Inbox {
 
 impl Inbox {
     fn is_empty(&self) -> bool {
-        self.laid.is_empty() && self.drawn.is_empty() && self.told.is_empty() && self.lost.is_none()
+        self.lacks.is_empty()
+            && self.laid.is_empty()
+            && self.drawn.is_empty()
+            && self.told.is_empty()
+            && self.lost.is_none()
     }
 
     fn put(&mut self, said: Said) {
@@ -86,13 +92,28 @@ impl Inbox {
                     self.told.push(said);
                 }
             }
+            // It comes once.
+            Said::Lacks { page, .. } => {
+                if self.held.contains_key(page) {
+                    self.lacks.push(said);
+                }
+            }
             // Never left out: the page would be waited for without end. It comes once.
-            Said::Refused { page, .. } => {
+            Said::Refused { page, .. } | Said::Wants { page, .. } => {
                 if self.held.remove(page).is_some() {
                     self.told.push(said);
                 }
             }
         }
+    }
+
+    fn take(&mut self) -> Vec<Said> {
+        let mut said = std::mem::take(&mut self.lacks);
+        said.extend(std::mem::take(&mut self.laid).into_values());
+        said.extend(std::mem::take(&mut self.drawn).into_values());
+        said.append(&mut self.told);
+        self.words = 0;
+        said
     }
 
     /// Follows what the app asks, so that nothing arrives that it no longer wants.
@@ -120,7 +141,7 @@ fn length(told: &Told) -> usize {
     match told {
         Told::Cursor(words) | Told::Link(words) | Told::Copy(words) => words.len(),
         Told::Hint(words) => words.as_ref().map_or(0, String::len),
-        Told::Paste | Told::Typing(_) => 0,
+        Told::Paste | Told::Typing(_) | Told::Keys(_) => 0,
     }
 }
 
@@ -313,12 +334,7 @@ impl Worker {
     pub fn take(&self) -> (Vec<Said>, Option<Lost>) {
         let mut state = self.shared.lock();
         let inbox = &mut state.inbox;
-        let laid = std::mem::take(&mut inbox.laid).into_values();
-        let mut said: Vec<Said> = laid.collect();
-        said.extend(std::mem::take(&mut inbox.drawn).into_values());
-        said.append(&mut inbox.told);
-        inbox.words = 0;
-        (said, inbox.lost.take())
+        (inbox.take(), inbox.lost.take())
     }
 
     /// The process, for a test to see that it ends.
@@ -377,6 +393,28 @@ mod tests {
         });
         assert_eq!(inbox.drawn.len(), 1);
         inbox.asked(&Ask::Close { page: 1 });
+        assert!(inbox.is_empty());
+    }
+
+    #[test]
+    fn what_a_page_lacks_is_heard_before_its_size() {
+        let mut inbox = Inbox::default();
+        inbox.asked(&Ask::Hold {
+            page: 1,
+            strips: 0..2,
+        });
+        let lacks = Said::Lacks {
+            page: 1,
+            why: "it needs a video".to_owned(),
+        };
+        let laid = Said::Laid {
+            page: 1,
+            size: (1, 1),
+            scrollers: Vec::new(),
+        };
+        inbox.put(lacks.clone());
+        inbox.put(laid.clone());
+        assert_eq!(inbox.take(), [lacks, laid]);
         assert!(inbox.is_empty());
     }
 

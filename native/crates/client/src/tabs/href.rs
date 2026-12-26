@@ -27,7 +27,11 @@ impl Content {
         }
         let query = query.finish();
         let href = (!query.is_empty()).then(|| format!("/{}?{query}", kind.name()));
-        Self::Page { kind, href }
+        Self::Page {
+            kind,
+            href,
+            thread: None,
+        }
     }
 
     /// What is chosen on the page.

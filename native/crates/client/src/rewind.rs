@@ -51,6 +51,8 @@ pub struct ThreadRecord {
     pub provider_instance_id: String,
     #[serde(default)]
     pub model_selection: Selection,
+    #[serde(default)]
+    pub history_origin: Option<String>,
     /// Where the thread was forked from.
     #[serde(default)]
     pub forked_from: Option<crate::wire::ForkSource>,
@@ -60,6 +62,10 @@ pub struct ThreadRecord {
     /// Repositories that a finished rewind left as they were.
     #[serde(default)]
     pub rollback_unrestored: Option<Unrestored>,
+    #[serde(default)]
+    pub archived_at: Option<String>,
+    #[serde(default)]
+    pub deleted_at: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

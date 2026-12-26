@@ -17,8 +17,10 @@ use talia_native_client::wire::{HistoryPage, ThreadItem};
 use talia_native_client::{News, Refusal, Session};
 
 use crate::app::notices::Notice;
+use crate::app::one_row::Came;
 use crate::app::right::Surface;
 use crate::app::{App, Aside, Main, PaneId, Screen, WHOLE};
+use crate::ssh_view::name_of_way;
 use talia_native_client::connection::State as Connection;
 
 #[derive(Default)]
@@ -32,23 +34,9 @@ pub struct State {
     /// Moved threads that were followed, and the machines a pairing was tried with by itself.
     followed: HashSet<(String, String)>,
     tried: HashSet<String>,
-    /// Moved threads that were gone to on a connected machine, until one is chosen again.
-    gone_to: HashSet<(String, String)>,
-}
-
-impl State {
-    /// The person has chosen a thread: one that moved takes them after it again.
-    pub(super) fn chose_thread(&mut self) {
-        self.gone_to.clear();
-    }
-
-    /// What `restore` does is nobody's choice.
-    pub(super) fn keeping_gone_to<T>(main: &mut Main, restore: impl FnOnce(&mut Main) -> T) -> T {
-        let gone_to = main.linked_threads.gone_to.clone();
-        let restored = restore(main);
-        main.linked_threads.gone_to = gone_to;
-        restored
-    }
+    /// The moves that are not followed by themselves any more, until their thread is chosen again:
+    /// they were followed, or a tab was closed and left the copy here in front.
+    gone_to: HashSet<String>,
 }
 
 /// The rows of a pane and the open ones they were made with.
@@ -686,12 +674,19 @@ impl App {
             }
             Dialled::Unreachable => return true,
         };
-        if (!stayed || ended.unasked) && self.store.elsewhere(&session).is_some() {
+        let was = self.store.elsewhere(&session);
+        if let Some(was) = was.filter(|_| !stayed || ended.unasked) {
             // The question would come over what the person does meanwhile.
             if let Some(main) = self.main_mut() {
                 let title = format!("Could not connect to {}", ended.label);
-                let words = "It is saved here with another address. \"Connect to interact\" in its \
-                             thread asks whether to replace that.";
+                let (saved, asks) = match name_of_way(&was) {
+                    Some("SSH") => ("You reach it over SSH", "replace that"),
+                    Some(_) => ("You reach it over Talia Connect", "add its address"),
+                    None => ("It is saved here with another address", "replace that"),
+                };
+                let words = format!(
+                    "{saved}. \"Connect to interact\" in its thread asks whether to {asks}."
+                );
                 main.notify(Notice::error(title).text(words));
             }
             return true;
@@ -727,24 +722,49 @@ impl App {
         if main.settings_page().is_some() || main.page().is_some() {
             return false;
         }
+        // Another server's tab may be in front already, whose server has the keyboard next.
+        let Some(here) = main.thread_row().filter(|_| main.has_focus()) else {
+            return false;
+        };
+        let here = main.thread_ref(&here.id);
+        let came = main.take_came();
         let handoff = main.open_handoff().filter(|one| one.state == "departed");
-        let Some((machine, thread, label)) = handoff.and_then(|one| {
+        let Some((id, machine, thread, label)) = handoff.and_then(|one| {
             let thread = one.thread_id.clone()?;
-            Some((one.environment_id.clone(), thread, one.label.clone()))
+            let id = one.handoff_id.clone();
+            Some((id, one.environment_id.clone(), thread, one.label.clone()))
         }) else {
             return false;
         };
         let at = (machine.clone(), thread.clone());
+        if let Some(main) = self.main_mut() {
+            match came {
+                Came::Chosen(chosen) if chosen == here => {
+                    main.linked_threads.gone_to.remove(&id);
+                }
+                // It would bring back the tab that was just closed.
+                Came::Closed => {
+                    main.linked_threads.gone_to.insert(id);
+                    return false;
+                }
+                Came::Chosen(_) | Came::ByItself => {}
+            }
+        }
         if self.connected_to(&machine) {
-            // Once: coming back by the list of machines shows the copy that was left here.
+            // Once: switching back to this machine shows the copy that was left here.
             let main = self.main_mut();
-            if !main.is_some_and(|main| main.linked_threads.gone_to.insert(at)) {
+            if !main.is_some_and(|main| main.linked_threads.gone_to.insert(id)) {
                 return false;
             }
             self.open_there(&machine, tx, |main| main.open_thread(&thread));
             return true;
         }
-        if main.linked_threads.followed.contains(&at) || self.paired_with(&machine) {
+        let Some(main) = self.main() else {
+            return false;
+        };
+        let state = &main.linked_threads;
+        if state.gone_to.contains(&id) || state.followed.contains(&at) || self.paired_with(&machine)
+        {
             return false;
         }
         let title = main.thread_row().map(|row| row.title.clone());

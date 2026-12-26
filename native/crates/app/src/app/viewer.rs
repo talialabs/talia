@@ -4,13 +4,14 @@
 
 mod closer;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use rune::Image;
 use talia_native_client::attached::{self, Decoded, Source};
 use talia_native_client::pictures::{self, Mark, Media, Named};
+use talia_native_client::requests::Asked;
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status, ThreadView, Tool};
 use talia_native_client::{Call, NOT_REACHED, Refusal, file_link, work};
@@ -18,7 +19,9 @@ use talia_native_client::{Call, NOT_REACHED, Refusal, file_link, work};
 use super::drawing::Drawing;
 use super::file_tools::{Shown, whole};
 use super::notices::Notice;
-use super::{Main, PaneId};
+use super::pages::Page;
+use super::players::{self, Shelf};
+use super::{Main, PaneId, settings};
 
 pub use closer::{AREA, Closer, Drawn, Room, STILL, Zoom};
 
@@ -50,7 +53,18 @@ pub enum Origin {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub origin: Origin,
+    /// What the window calls it.
     pub name: String,
+}
+
+impl Entry {
+    /// What its file is called: the words an answer shows a picture with are no name of one.
+    fn file_name(&self) -> String {
+        match &self.origin {
+            Origin::Named { source, .. } => name_of(source, ""),
+            _ => self.name.clone(),
+        }
+    }
 }
 
 /// The picture at its own size, or as large as is kept of it.
@@ -80,6 +94,10 @@ impl Tile {
 pub struct Open {
     /// The pane it was opened from, whose thread it shows.
     pub pane: PaneId,
+    /// What that pane showed then.
+    place: Place,
+    /// The pane that had the keyboard then: another one that gets it is what the person looks at.
+    keyboard: PaneId,
     /// The side chat or subagent beside it whose pictures these are, for those.
     of: Option<String>,
     /// So that what comes late goes to the viewer that asked.
@@ -91,6 +109,18 @@ pub struct Open {
     pub(crate) closer: Closer,
     /// What is being drawn on the shown one.
     pub drawing: Option<Drawing>,
+    /// The message being written whose pictures these are, for those.
+    pub(super) message: Option<String>,
+}
+
+/// What the pictures were opened over: the thread and the page of a pane, and what stands in the
+/// place of all panes. The report box, which has pictures too, floats over that as well.
+#[derive(PartialEq)]
+struct Place {
+    thread: Option<String>,
+    page: Option<Page>,
+    settings: Option<settings::Page>,
+    usage: bool,
 }
 
 impl Open {
@@ -135,8 +165,12 @@ pub struct State {
 pub struct Seen {
     /// By source.
     answers: HashMap<String, Answer>,
+    /// Those that could not be got, also while they are asked for again.
+    lost: HashSet<String>,
     /// Videos and sounds an answer names: the address the server gave, once it is there.
     played: HashMap<String, Option<String>>,
+    /// What plays those here, where this app does.
+    pub(super) players: Shelf,
     /// Pictures that are being decoded.
     decoding: Vec<Image>,
     /// Frames of attached pictures and of files that are being read.
@@ -147,9 +181,14 @@ pub struct Seen {
     coming: Vec<(String, Image)>,
     /// A video's or sound's address that is to be opened now.
     opening: Option<String>,
+    /// How wide the row of a message with pictures is, by [`kept`] and the message's id.
+    rooms: HashMap<String, f32>,
     /// Rows are drawn again when it changes.
     version: u64,
 }
+
+/// A row that is wider has all the room that a picture in it can take.
+const ROOM: f32 = 640.0;
 
 /// A picture that is a file of the host: what is needed to ask for it anew.
 struct Written {
@@ -209,6 +248,10 @@ pub(crate) fn attached_key(id: &str) -> String {
     format!("\0attachment:{id}")
 }
 
+pub(crate) fn is_attached(key: &str) -> bool {
+    key.starts_with("\0attachment:")
+}
+
 /// The name a source is known by: of a file, its last part.
 pub(crate) fn name_of(source: &str, alt: &str) -> String {
     if !alt.is_empty() {
@@ -235,7 +278,7 @@ fn named_by(words: &str) -> Vec<String> {
 }
 
 /// A source of an answer that is shown as a picture.
-fn pictured(source: &str, cwd: Option<&str>) -> bool {
+pub(crate) fn pictured(source: &str, cwd: Option<&str>) -> bool {
     match (pictures::media(source), pictures::named(source, cwd)) {
         (_, Named::Blocked) => false,
         (Some(Media::Picture), _) => true,
@@ -259,10 +302,40 @@ impl Seen {
         matches!(self.answers.get(source), Some(Answer::Failed))
     }
 
+    /// Whether a picture could not be got or read. It stays so until it is here.
+    #[must_use]
+    pub fn gone(&self, source: &str) -> bool {
+        self.lost.contains(source)
+            || self
+                .picture(source)
+                .is_some_and(|one| one.error().is_some())
+    }
+
+    /// How wide the row of the message `item` is, up to [`ROOM`]; as wide until it was laid out.
+    #[must_use]
+    pub fn room(&self, beside: Option<&str>, item: &str) -> f32 {
+        self.rooms.get(&kept(beside, item)).copied().unwrap_or(ROOM)
+    }
+
+    pub(crate) fn set_room(&mut self, beside: Option<&str>, item: &str, wide: f32) {
+        let wide = wide.round().min(ROOM);
+        #[expect(clippy::float_cmp, reason = "whole points")]
+        if wide > 0.0 && self.room(beside, item) != wide {
+            self.rooms.insert(kept(beside, item), wide);
+            self.version += 1;
+        }
+    }
+
     /// Where a video or a sound of an answer is played from, once the server has said.
     #[must_use]
     pub fn played(&self, source: &str) -> Option<&str> {
         self.played.get(source)?.as_deref()
+    }
+
+    /// The player of a video or a sound, by the same key.
+    #[must_use]
+    pub fn player(&self, source: &str) -> Option<players::Shown> {
+        self.players.get(source)
     }
 }
 
@@ -272,11 +345,29 @@ impl Main {
         &self.seen
     }
 
+    pub(crate) fn seen_mut(&mut self) -> &mut Seen {
+        &mut self.seen
+    }
+
     /// What is shown: the open thread, or the side chat or subagent `beside` it.
-    fn view_of(&self, beside: Option<&str>) -> Option<&ThreadView> {
+    pub(super) fn view_of(&self, beside: Option<&str>) -> Option<&ThreadView> {
         match beside {
             None => self.thread(),
             Some(thread) => self.side_chat(thread)?.view(),
+        }
+    }
+
+    /// The same for its pictures: what stands for them is not decided while the thread's row is
+    /// still to come.
+    pub(crate) fn picture_folder(&self, beside: Option<&str>) -> Option<String> {
+        let row = match beside {
+            None => self.thread_row().is_some(),
+            Some(thread) => self.view.shell.thread(thread).is_some(),
+        };
+        if row {
+            self.folder_of(beside)
+        } else {
+            Some("/".to_owned())
         }
     }
 
@@ -301,7 +392,10 @@ impl Main {
     fn pictures_of(&self, beside: Option<&str>, item: &Item, cwd: Option<&str>) -> Vec<Entry> {
         let mut entries = Vec::new();
         match &item.kind {
-            Kind::User { attachments, .. } => {
+            Kind::User { attachments, .. }
+            | Kind::Question(Asked {
+                files: attachments, ..
+            }) => {
                 let attached = attached::attached(attachments);
                 entries.extend(
                     attached
@@ -316,10 +410,10 @@ impl Main {
             Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::SentMessage(text)
                 if text.contains("![") =>
             {
-                for source in pictures::sources(text) {
+                for (source, alt) in pictures::named_sources(text) {
                     if pictured(&source, cwd) {
                         entries.push(Entry {
-                            name: name_of(&source, ""),
+                            name: name_of(&source, alt.trim()),
                             origin: Origin::Named {
                                 item: item.id.clone(),
                                 source,
@@ -384,6 +478,17 @@ impl Main {
             .collect();
         if index < entries.len() {
             self.open_viewer(None, entries, index);
+            if let Some(open) = &mut self.viewer.open {
+                open.message = Some(thread.to_owned());
+            }
+        }
+    }
+
+    /// What the message of `from` had is now in that of `to`, also the picture that is shown.
+    pub(super) fn move_viewed(&mut self, from: &str, to: &str) {
+        let message = { self.viewer.open.as_mut() }.and_then(|open| open.message.as_mut());
+        if let Some(message) = message.filter(|message| *message == from) {
+            to.clone_into(message);
         }
     }
 
@@ -392,6 +497,8 @@ impl Main {
         let tiles = entries.iter().map(|_| Tile::default()).collect();
         self.viewer.open = Some(Open {
             pane: self.pane(),
+            place: self.place_of_pictures(),
+            keyboard: self.keyboard_pane(),
             of,
             number: self.viewer.opened,
             entries,
@@ -399,6 +506,7 @@ impl Main {
             tiles,
             closer: Closer::default(),
             drawing: None,
+            message: None,
         });
         self.look_at(at);
     }
@@ -441,6 +549,47 @@ impl Main {
     #[must_use]
     pub fn viewer(&self) -> Option<&Open> {
         self.viewer.open.as_ref()
+    }
+
+    fn place_of_pictures(&self) -> Place {
+        Place {
+            thread: self.thread_id().map(str::to_owned),
+            page: self.tab_page(),
+            settings: self.settings_page(),
+            usage: self.covers_panes(),
+        }
+    }
+
+    /// The viewer as long as what it was opened from is on the screen: not under the settings or
+    /// the usage, nor over another thread (`registerChatOverlay` in `ExpandedImageDialog.tsx`).
+    /// One with a drawing that is not saved is not closed for that; upstream loses the drawing.
+    #[must_use]
+    pub fn viewer_shown(&self) -> Option<&Open> {
+        let open = self.viewer()?;
+        let drawn_on = open.drawing.as_ref().is_some_and(Drawing::dirty);
+        (drawn_on || self.is_in_place(open)).then_some(open)
+    }
+
+    fn is_in_place(&self, open: &Open) -> bool {
+        // Another server may be on the window, or have the keyboard there.
+        let here = !self.aside && !self.beside.behind;
+        let place = self.with_pane(open.pane, Self::place_of_pictures);
+        here && self.keyboard_pane() == open.keyboard && place.as_ref() == Some(&open.place)
+    }
+
+    /// It was opened over the settings or the usage, from the report box.
+    pub(crate) fn viewer_covers_all(&self) -> bool {
+        self.viewer()
+            .is_some_and(|open| open.place.settings.is_some() || open.place.usage)
+    }
+
+    /// The viewer goes with its place, however that was left.
+    pub(super) fn tick_viewer(&mut self) -> bool {
+        let goes = self.viewer().is_some() && self.viewer_shown().is_none();
+        if goes {
+            self.close_viewer();
+        }
+        goes
     }
 
     pub(super) fn viewer_mut(&mut self) -> Option<&mut Open> {
@@ -670,8 +819,14 @@ impl Main {
     // What an answer names, in the answer.
 
     #[must_use]
-    pub fn viewer_version(&self) -> u64 {
-        self.seen.version
+    pub fn viewer_version(&self, beside: Option<&str>) -> u64 {
+        // A row says of a picture that it is to come only where its folder is known, and the row of
+        // a side chat's thread can come after what was said in it.
+        let homeless = (
+            self.folder_of(beside).is_none(),
+            self.picture_folder(beside).is_none(),
+        );
+        self.seen.version ^ (u64::from(homeless.0) << 63) ^ (u64::from(homeless.1) << 62)
     }
 
     /// Gets what the answer `item` names and is not here: its row is on screen, as a page's
@@ -848,6 +1003,7 @@ impl Main {
                 if shown {
                     self.seen.coming.push((key, image));
                 } else {
+                    self.seen.lost.remove(&key);
                     self.seen.answers.insert(key, Answer::Ready(image));
                 }
             }
@@ -861,6 +1017,7 @@ impl Main {
                 }
             }
             Err(_) => {
+                self.seen.lost.insert(key.clone());
                 self.seen.answers.insert(key, Answer::Failed);
             }
         }
@@ -963,30 +1120,32 @@ impl Main {
 
     fn want_played(&mut self, beside: Option<&str>, source: &str, cwd: Option<&str>) {
         let key = kept(beside, source);
-        if self.seen.played.contains_key(&key) {
+        if self.seen.played.contains_key(&key) || self.seen.players.is_lost(&key) {
             return;
         }
         let Some(thread) = beside.or_else(|| self.thread_id()).map(str::to_owned) else {
             return;
         };
+        let media = pictures::media(source).unwrap_or(Media::Video);
         match pictures::named(source, cwd) {
             Named::Web(address) => {
+                self.player_at_address(&key, media, &address);
                 self.seen.played.insert(key, Some(address));
                 self.seen.version += 1;
             }
             Named::File { path, relative } => {
                 let call = pictures::file_address(&thread, &path, relative);
-                self.play_from(key, call);
+                self.play_from(key, media, call);
             }
             Named::Data(_) | Named::Blocked => {}
         }
     }
 
     /// The same for a video or a sound that was sent with a message.
-    pub fn want_attached_media(&mut self, id: &str) {
+    pub fn want_attached_media(&mut self, id: &str, media: Media) {
         let key = attached_key(id);
-        if !self.seen.played.contains_key(&key) {
-            self.play_from(key, attached::ask(id));
+        if !self.seen.played.contains_key(&key) && !self.seen.players.is_lost(&key) {
+            self.play_from(key, media, attached::ask(id));
         }
     }
 
@@ -1013,19 +1172,28 @@ impl Main {
     }
 
     /// Asks where `key` is played from.
-    fn play_from(&mut self, key: String, call: Call) {
+    pub(super) fn play_from(&mut self, key: String, media: Media, call: Call) {
+        self.player_asked(&key, media, &call);
+        let asked = call.clone();
         self.seen.played.insert(key.clone(), None);
         let origin = self.origin.clone();
+        let of = self.shelf_of();
         self.call(call, move |main, answer| {
+            // Another thread is open now.
+            if main.shelf_of() != of {
+                return;
+            }
             let address = answer.ok();
             match address.as_ref().and_then(attached::address) {
                 Some(path) => {
                     let address = format!("{}{path}", origin.trim_end_matches('/'));
+                    main.player_at_path(&key, path);
                     main.seen.played.insert(key, Some(address));
                 }
-                // Asked again when its row is drawn anew.
+                // Its card says so, and has the button that asks again.
                 None => {
                     main.seen.played.remove(&key);
+                    main.refuse_player(&key, media, asked);
                 }
             }
             main.seen.version += 1;
@@ -1073,10 +1241,13 @@ impl Main {
             self.viewer.open = None;
         }
         self.seen.answers.clear();
+        self.seen.lost.clear();
         self.seen.played.clear();
+        self.seen.players.clear();
         self.seen.decoding.clear();
         self.seen.moving.clear();
         self.seen.files.clear();
+        self.seen.rooms.clear();
         self.seen.coming.clear();
     }
 
@@ -1090,7 +1261,7 @@ impl Main {
         let Some(file) = open.tile().file.clone() else {
             return;
         };
-        let name = attached_name(&open.entry().name, &file);
+        let name = attached_name(&open.entry().file_name(), &file);
         if let Some(picture) = Picture::new(&name, file.to_vec()) {
             let count = |main: &Self| {
                 let coming = main.thread_id().map_or(0, |id| main.pictures_coming(id));
@@ -1115,7 +1286,7 @@ impl Main {
     pub fn saved_picture(&self) -> Option<(String, Arc<[u8]>)> {
         let open = self.viewer.open.as_ref()?;
         let file = open.tile().file.clone()?;
-        Some((attached_name(&open.entry().name, &file), file))
+        Some((attached_name(&open.entry().file_name(), &file), file))
     }
 
     /// Writes the picture where the dialog said, over the file the person gave up there.

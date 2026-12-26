@@ -1,0 +1,27 @@
+.lk{--ink:#0d0d14;--m:color-mix(in oklab,var(--c) 86%,var(--ink));--ac:#4fc8ff;--fl:color-mix(in oklab,#fff 93%,var(--c));--skin:color-mix(in oklab,#ffe9e0 92%,var(--c));--skin2:color-mix(in oklab,#f2b3ae 80%,var(--c));--open:.5}
+.lk:is([data-bot=rex],[data-bot=otto],[data-bot=vera],[data-bot=juno],[data-bot=bea],[data-bot=max],[data-bot=sol]){--ac:#ff2e88}
+.lk .a-tan{--skin:color-mix(in oklab,#c98a63 94%,var(--c));--skin2:color-mix(in oklab,#94573f 90%,var(--c))}
+.lk .a-deep{--skin:color-mix(in oklab,#8d5539 95%,var(--c));--skin2:color-mix(in oklab,#633322 92%,var(--c))}
+.lk{--tip:#9b5cff}.lk[data-bot=rex]{--tip:#6a5cff}.lk[data-bot=otto]{--tip:#ff4fb0}.lk[data-bot=vera]{--tip:#00c9b1}.lk[data-bot=kit]{--tip:#ff2e6a}.lk[data-bot=sol]{--tip:#ff8a1f}.lk[data-bot=zoe]{--tip:#ff2ea0}
+.lk:is(.working,.needs){--m:var(--c);--open:1}
+.lk{--line:color-mix(in oklab,var(--m) 34%,var(--ink))}
+.lk .a-h{fill:var(--m);stroke:var(--line);stroke-width:2.200;stroke-linejoin:round}.lk .a-g{fill:var(--hang);stroke:var(--line);stroke-width:2.200;stroke-linejoin:round}
+.lk .a0{stop-color:var(--m)}.lk .a1{stop-color:color-mix(in oklab,var(--m) 22%,var(--tip))}
+.lk .a-under{opacity:.3}.lk .a-under *{fill:var(--ink);stroke:none}
+.lk .a-a{fill:var(--ac);stroke:var(--ink);stroke-width:2;stroke-linejoin:round}.lk .a-k{fill:var(--ink)}.lk .a-w{fill:#fff}.lk .a-s{fill:var(--skin);stroke:var(--line);stroke-width:2}.lk .a-n{fill:var(--skin2)}
+.lk .a-j{fill:color-mix(in oklab,var(--m) 24%,var(--ink))}
+.lk :is(.a-la,.a-lk,.a-ll,.a-ln){fill:none;stroke-linecap:round;stroke-linejoin:round}.lk .a-la{stroke:var(--ac)}.lk .a-lk{stroke:var(--ink)}.lk .a-ll{stroke:var(--line)}.lk .a-ln{stroke:var(--skin2)}
+.lk .a-cast *{fill:var(--skin2);stroke:none}.lk .a-shine{fill:#fff;opacity:.5}.lk .a-p{fill:color-mix(in oklab,var(--fl) 82%,var(--m));stroke:var(--line);stroke-width:2.200;stroke-linejoin:round}.lk .a-mo{fill:#7c1236;stroke:var(--ink);stroke-width:2}.lk .a-to{fill:#ff7d9c}.lk .a-blush{fill:#ff5c8a;opacity:.38}
+.lk .i0{stop-color:color-mix(in oklab,var(--ac) 30%,var(--ink))}.lk .i1{stop-color:var(--ac)}.lk .i2{stop-color:color-mix(in oklab,var(--ac) 45%,#fff)}
+.lk .a-out *{fill:var(--ink);stroke:var(--ink);stroke-width:9;stroke-linejoin:round}.lk .a-out .a-la{fill:none;stroke-width:12}
+.lk .a-glow{opacity:calc(var(--on)*.9)}.lk .a-glow *{fill:var(--c);stroke:var(--c);stroke-width:14}
+/* eyes: at rest the lid is half down, asleep only a line is left */
+.lk .a-ball{clip-path:inset(calc((1 - var(--open))*100%) 0 0 0);transition:clip-path .15s}.lk .a-lash{transform:translateY(calc((1 - var(--open))*15px)) scaleY(calc(.3 + var(--open)*.7));transition:transform .15s}
+.lk .a-shut{opacity:0}.lk:is(.muted,.offline,.new,.blink) :is(.a-ball,.a-lash,.a-low){opacity:0}.lk:is(.muted,.offline,.new,.blink) .a-shut{opacity:1}
+.lk .a-iris{transition:transform .4s cubic-bezier(.3,1.2,.4,1)}.lk.working .a-iris{transform:translateX(calc(var(--look,0)*.26px))}
+.lk .a-m2{opacity:0}.lk.needs .a-m2{opacity:1}.lk.needs .a-m1{opacity:0}
+.lk.muted .a-all{opacity:.45}.lk.new .a-all{opacity:.34}.lk.offline{filter:grayscale(1)}.lk.offline .a-all{opacity:.6}
+.bot:has(.badge.n) .lk.needs{transform:translate(-2px,2.500px) scale(.86)}
+/* close up */
+.lk-close .a-glow{display:none}.lk .a-pglow{fill:var(--c);stroke:var(--c);stroke-width:5;opacity:calc(var(--on)*.9)}.lk .a-pout{fill:none;stroke:var(--ink);stroke-width:8;stroke-linejoin:round}.lk .a-pbg{fill:color-mix(in oklab,var(--m) 26%,var(--ink))}.lk .a-pfr{fill:none;stroke:var(--m);stroke-width:3.600;stroke-linejoin:round}
+.lk-close.muted :is(.a-pfr,.a-pbg){opacity:.45}.lk-close.new :is(.a-pfr,.a-pbg){opacity:.34}

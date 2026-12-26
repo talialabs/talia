@@ -1,33 +1,46 @@
-//! An HTML file drawn in its tab (`WorkspaceBrowserPreview`): a tab of the server's browser that
-//! the panel does not list, on the file's address, for as long as the file is shown that way.
+//! An HTML file drawn in its tab (`WorkspaceBrowserPreview`), by this computer, for as long as the
+//! file is shown that way: by the system's web engine where the app has one ([`Engine`]), else as
+//! the pages agents show ([`own_page`]).
 //!
-//! The web app has a sandboxed frame there; this app has no web engine of its own. A page that is
-//! not on the screen is closed, so that nothing of the folder runs unseen.
+//! The web app has a sandboxed frame there. A page that is not on the screen is closed, so that
+//! nothing of the folder runs unseen.
+//!
+//! [`own_page`]: super::super::own_page
 
-use std::collections::HashSet;
+use std::rc::Rc;
 use std::sync::Arc;
 
+use rune::Waker;
 use serde_json::Value;
+use talia_native_client::attached::Source;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::file_tools::{self, PageTab};
+use talia_native_client::file_tools;
+use talia_native_client::media_relay::Played;
 use talia_native_client::time::Millis;
-use talia_native_client::{Call, NOT_REACHED, Refusal, browser, outside};
+use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use super::super::conversation::Opened;
+use super::super::pane::PaneId;
 use super::super::right::Surface;
 use super::Main;
+use crate::web_engine::{Engine, Lost, Web};
 
-/// How long before its address stops being served a page is drawn from a new one.
-const AHEAD: Millis = 60_000;
-/// A page stands at least this long, also where this machine's clock is far from the server's.
-const STANDS: Millis = 5 * 60_000;
+/// How often a page looks whether the window has a place for it: at first, and when it takes long,
+/// as behind a dialog.
+const SOON: Millis = 30;
+const LATER: Millis = 250;
+/// So many looks are soon ones.
+const SOON_LOOKS: u32 = 20;
 
 /// How far the page of a file is.
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum At {
-    /// Its address or its tab is asked for.
+    /// It is being read.
     Opening,
-    Tab(String),
+    /// It is drawn, by its name among the pages.
+    Page(String),
+    /// The web engine runs it.
+    Web,
     /// Why there is none.
     Failed(String),
 }
@@ -42,29 +55,28 @@ pub struct Preview {
     /// The file's text as it was when the page was asked for, or as it was first read since.
     seen: Option<Arc<str>>,
     at: At,
+    /// What the web engine runs, and the address it was got from.
+    web: Option<(Rc<dyn Web>, String)>,
+    /// How often it was looked for a place for it.
+    looks: u32,
     /// The server's revision of the page and of the files it asked for, where it tells one.
     revision: Option<String>,
     /// The workspace's state when the revision was last asked.
     workspace: String,
     /// The revision is being asked.
     asking: bool,
-    /// When the address is near its end.
-    renew: Option<Millis>,
+    /// It could not be read for want of a connection.
+    is_lost: bool,
 }
 
 fn revision(answer: &Value) -> Option<String> {
     answer["fileRevision"].as_str().map(str::to_owned)
 }
 
-#[derive(Default)]
-pub(super) struct Pages {
-    /// The tabs opened to draw files and not known closed: thread and tab.
-    open: Vec<(String, String)>,
-    /// Those being closed.
-    closing: HashSet<String>,
-    /// Those an earlier run of the app left have been read.
-    recalled: bool,
-    number: u64,
+/// Where the engine has the page now.
+fn preview_address(main: &Main) -> Option<String> {
+    let (_, at) = main.page.preview.as_ref()?.web.as_ref()?;
+    Some(at.clone())
 }
 
 impl Main {
@@ -74,14 +86,6 @@ impl Main {
         let preview = self.page.preview.as_ref()?;
         let thread = self.thread_id()?;
         (preview.thread == thread && preview.path == path).then_some(&preview.at)
-    }
-
-    /// The browser tab that draws the file at `path`, once there is one.
-    pub(in crate::app) fn file_page_tab(&self, path: &str) -> Option<&str> {
-        match self.file_page(path)? {
-            At::Tab(tab) => Some(tab),
-            At::Opening | At::Failed(_) => None,
-        }
     }
 
     fn connected(&self) -> bool {
@@ -118,26 +122,27 @@ impl Main {
                 Opened::Ready { text, .. } => Some(Arc::clone(text)),
                 Opened::Loading | Opened::Failed(_) => None,
             });
-        let now = self.file_tools.now;
-        if let Some(preview) = &mut self.page.preview
-            && wanted
-                .as_ref()
-                .is_some_and(|(thread, path)| preview.thread == *thread && preview.path == *path)
-        {
-            let changed = matches!(
-                (&preview.seen, &text),
-                (Some(seen), Some(now)) if !Arc::ptr_eq(seen, now) && seen != now
-            );
-            if !changed && preview.renew.is_none_or(|renew| now < renew) {
-                if text.is_some() {
-                    preview.seen = text;
+        let is_same = |preview: &Preview| {
+            let wanted = wanted.as_ref();
+            wanted.is_some_and(|(thread, path)| preview.thread == *thread && preview.path == *path)
+        };
+        if let Some(preview) = &mut self.page.preview {
+            if is_same(preview) {
+                let changed = matches!(
+                    (&preview.seen, &text),
+                    (Some(seen), Some(now)) if !Arc::ptr_eq(seen, now) && seen != now
+                );
+                if !changed {
+                    if text.is_some() {
+                        preview.seen = text;
+                    }
+                    self.ask_page_again();
+                    return;
                 }
-                self.ask_page_again();
-                return;
+            } else {
+                self.close_file_page();
             }
         }
-        // The tab of the one before is closed by [`Main::close_loose_file_pages`].
-        self.page.preview = None;
         if let Some((thread, path)) = wanted
             && self.connected()
         {
@@ -153,45 +158,166 @@ impl Main {
         Some(file_tools::page_resource(thread, cwd, path, begun))
     }
 
+    /// Reads a page. One that is drawn already stays until it is painted anew.
     fn open_file_page(&mut self, thread: String, path: String, seen: Option<Arc<str>>) {
         let Some(call) = self.page_call(&thread, &path) else {
             return;
         };
-        self.file_tools.pages.number += 1;
-        let number = self.file_tools.pages.number;
+        self.file_tools.page_number += 1;
+        let number = self.file_tools.page_number;
+        let (at, web) = match self.page.preview.take() {
+            Some(before) => match before.at {
+                At::Page(_) | At::Web => (before.at, before.web),
+                At::Opening | At::Failed(_) => (At::Opening, None),
+            },
+            None => (At::Opening, None),
+        };
         self.page.preview = Some(Preview {
             number,
-            thread: thread.clone(),
+            thread,
             path,
             seen,
-            at: At::Opening,
+            at,
+            web,
+            looks: 0,
             revision: None,
             workspace: self.workspace_revision(),
             asking: false,
-            renew: None,
+            is_lost: false,
         });
         self.call(call, move |main, answer| {
-            let now = main.file_tools.now;
-            // Left meanwhile: no tab is made.
+            // Left meanwhile: nothing is read.
             let Some(preview) = main.asked_page(number) else {
                 return;
             };
-            if let Ok(value) = &answer {
-                preview.revision = revision(value);
-                let expires = value["expiresAt"].as_i64();
-                preview.renew = expires.map(|expires| (expires - AHEAD).max(now + STANDS));
-            }
-            let address = answer.and_then(|value| {
-                outside::page_address(&main.origin, &value).ok_or_else(|| Refusal {
+            let value = match answer {
+                Ok(value) => value,
+                Err(refusal) => {
+                    main.without_page(number, &refusal);
+                    return;
+                }
+            };
+            preview.revision = revision(&value);
+            let address = value["relativeUrl"].as_str();
+            let own = |address: &&str| address.starts_with('/') && !address.starts_with("//");
+            let Some(address) = address.filter(own).map(str::to_owned) else {
+                let refusal = Refusal {
                     tag: String::new(),
                     text: "The server gave no address for it.".to_owned(),
-                })
-            });
-            match address {
-                Ok(address) => main.browse_page(thread, number, &address),
-                Err(refusal) => main.without_page(number, &refusal),
+                };
+                main.without_page(number, &refusal);
+                return;
+            };
+            if main.file_tools.engine.is_some() {
+                let at = preview_address(main);
+                main.get_file(
+                    Source::Shown { path: address, at },
+                    |_| None,
+                    move |main, file| match file {
+                        Ok(file) => main.run_file_page(number, &file.bytes),
+                        Err(refusal) => main.without_page(number, &refusal),
+                    },
+                );
+                return;
             }
+            main.get_file(
+                Source::Path(address.clone()),
+                |_| None,
+                move |main, file| match file {
+                    Ok(file) => main.draw_file_page(number, &file.bytes, address),
+                    Err(refusal) => main.without_page(number, &refusal),
+                },
+            );
         });
+    }
+
+    fn draw_file_page(&mut self, number: u64, bytes: &[u8], address: String) {
+        let Some(preview) = self.asked_page(number) else {
+            return;
+        };
+        let name = match &preview.at {
+            At::Page(name) => name.clone(),
+            _ => format!("file-{number}"),
+        };
+        preview.at = At::Page(name.clone());
+        let text = String::from_utf8_lossy(bytes).into_owned();
+        self.show_page_of_file(&name, text, address);
+    }
+
+    /// With an engine, an HTML file runs there.
+    pub fn set_web_engine(&mut self, engine: Option<Rc<dyn Engine>>, waker: Option<Waker>) {
+        self.file_tools.engine = engine;
+        self.file_tools.waker = waker;
+    }
+
+    pub(in crate::app) fn web_engine(&self) -> (Option<Rc<dyn Engine>>, Option<Waker>) {
+        (
+            self.file_tools.engine.clone(),
+            self.file_tools.waker.clone(),
+        )
+    }
+
+    /// Has the web engine show the page at the address on this machine that `bytes` name. The same
+    /// address again is the same page after a change: it is loaded anew at its place.
+    fn run_file_page(&mut self, number: u64, bytes: &[u8]) {
+        let (engine, waker) = (
+            self.file_tools.engine.clone(),
+            self.file_tools.waker.clone(),
+        );
+        let Some(preview) = self.asked_page(number) else {
+            return;
+        };
+        let (Some(played), Some(engine)) = (Played::read(bytes), engine) else {
+            return;
+        };
+        let address = played.address;
+        match &mut preview.web {
+            Some((web, at)) if *at == address => web.reload(),
+            Some((web, at)) => {
+                web.show(&address);
+                *at = address;
+            }
+            none => *none = Some((engine.open(&address, waker), address)),
+        }
+        preview.at = At::Web;
+    }
+
+    /// What the web engine runs for this pane.
+    #[must_use]
+    pub(crate) fn file_web(&self) -> Option<&dyn Web> {
+        let (web, _) = self.page.preview.as_ref()?.web.as_ref()?;
+        Some(&**web)
+    }
+
+    /// Starts a page once the window has a place for it. Whether something is to be drawn anew, and
+    /// when to look again.
+    pub(in crate::app) fn tick_file_web(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        match self.file_web().map(Web::tend) {
+            Some(Ok(false)) => {
+                let looks = self.page.preview.as_mut().map_or(0, |preview| {
+                    preview.looks = preview.looks.saturating_add(1);
+                    preview.looks
+                });
+                let next = if looks > SOON_LOOKS { LATER } else { SOON };
+                (false, Some(now + next))
+            }
+            // The app draws such files itself from now on.
+            Some(Err(Lost::Engine(why))) => {
+                eprintln!("talia: no web engine for HTML files: {why}");
+                self.file_tools.engine = None;
+                self.close_file_page();
+                (true, Some(now))
+            }
+            Some(Err(Lost::Page(why))) => {
+                if let Some(preview) = &mut self.page.preview {
+                    preview.web = None;
+                    preview.at = At::Failed(why);
+                }
+                (true, None)
+            }
+            Some(Ok(true)) => (self.file_web().is_some_and(Web::turned), None),
+            None => (false, None),
+        }
     }
 
     /// The workspace changed: the server is asked whether the page or a file it loaded did, and
@@ -202,7 +328,7 @@ impl Main {
         let Some(preview) = &self.page.preview else {
             return;
         };
-        let drawn = matches!(preview.at, At::Tab(_));
+        let drawn = matches!(preview.at, At::Page(_) | At::Web);
         if !drawn || preview.asking || preview.workspace == workspace || !self.connected() {
             return;
         }
@@ -219,32 +345,17 @@ impl Main {
                 return;
             };
             preview.asking = false;
-            // Not answered: the page that is drawn stays.
-            let Ok(value) = answer else {
-                return;
+            let value = match answer {
+                Ok(value) => value,
+                // Not answered: the page that is drawn stays.
+                Err(refusal) => {
+                    preview.is_lost |= refusal.tag == NOT_REACHED;
+                    return;
+                }
             };
             if preview.revision.is_none() || preview.revision != revision(&value) {
                 main.draw_file_page_again();
             }
-        });
-    }
-
-    /// When the first page's address is near its end. One that is there already is drawn anew.
-    pub(super) fn pages_due(&mut self, now: Millis) -> Option<Millis> {
-        let renews = self.of_all_panes(|main| main.page.preview.as_ref()?.renew);
-        let first = renews.into_iter().flatten().min()?;
-        if first > now {
-            return Some(first);
-        }
-        self.sync_browser();
-        None
-    }
-
-    fn browse_page(&mut self, thread: String, number: u64, address: &str) {
-        let call = browser::open_page_of_file(&thread, address);
-        self.call(call, move |main, answer| match answer {
-            Ok(snapshot) => main.keep_page(&thread, number, &snapshot),
-            Err(refusal) => main.without_page(number, &refusal),
         });
     }
 
@@ -254,124 +365,67 @@ impl Main {
     }
 
     fn without_page(&mut self, number: u64, refusal: &Refusal) {
-        if refusal.tag == NOT_REACHED {
-            // Asked again once the server is back.
-            if self.asked_page(number).is_some() {
-                self.page.preview = None;
-            }
-        } else if let Some(preview) = self.asked_page(number) {
-            preview.at = At::Failed(refusal.text.clone());
-        }
-    }
-
-    /// The tab is there, whether or not the file is still shown: one that is not is closed.
-    fn keep_page(&mut self, thread: &str, number: u64, snapshot: &Value) {
-        let Some(tab) = snapshot["tabId"].as_str().map(str::to_owned) else {
+        let Some(preview) = self.asked_page(number) else {
             return;
         };
-        self.recall_pages();
-        let kept = (thread.to_owned(), tab.clone());
-        self.file_tools.pages.open.push(kept);
-        self.keep_pages();
-        self.hidden_browser_tab(thread, snapshot);
-        if let Some(preview) = self.asked_page(number) {
-            preview.at = At::Tab(tab);
+        preview.is_lost = refusal.tag == NOT_REACHED;
+        // What is drawn stays until there is a connection again.
+        if preview.is_lost && matches!(preview.at, At::Page(_) | At::Web) {
+            return;
         }
-        self.sync_browser();
+        preview.web = None;
+        let before = std::mem::replace(&mut preview.at, At::Failed(refusal.text.clone()));
+        if let At::Page(name) = before {
+            self.drop_page_of_file(&name);
+        }
     }
 
-    /// Draws the page anew: a tab from the start.
+    /// Reads the page anew and draws it.
     pub fn draw_file_page_again(&mut self) {
-        self.close_file_page();
-        self.sync_browser();
+        match &self.page.preview {
+            Some(preview) if self.connected() => {
+                let (thread, path) = (preview.thread.clone(), preview.path.clone());
+                let seen = preview.seen.clone();
+                self.open_file_page(thread, path, seen);
+            }
+            _ => {
+                self.close_file_page();
+                self.sync_file_page();
+            }
+        }
+    }
+
+    /// There is a connection again: a page that lacks something for want of one is read anew.
+    pub(in crate::app) fn file_page_reconnected(&mut self) {
+        let is_lost = self.page.preview.as_ref().is_some_and(|preview| {
+            let page = matches!(&preview.at, At::Page(name) if self.page_of_file_is_lost(name));
+            preview.is_lost || page
+        });
+        if is_lost && self.connected() {
+            self.draw_file_page_again();
+        }
     }
 
     pub(super) fn close_file_page(&mut self) {
-        self.page.preview = None;
+        let preview = self.page.preview.take();
+        if let Some(At::Page(name)) = preview.map(|preview| preview.at) {
+            self.drop_page_of_file(&name);
+        }
     }
 
     /// The screen is put aside: its pages are closed. None is drawn until it is back.
     pub(in crate::app) fn leave_file_pages(&mut self) {
-        self.every_pane(|main| main.page.preview = None);
-        self.close_loose_file_pages();
+        self.every_pane(Self::close_file_page);
     }
 
-    /// Closes the tabs that no pane draws any more, also those an earlier run left.
-    pub(crate) fn close_loose_file_pages(&mut self) {
-        if !self.browser_supported() || !self.connected() {
-            return;
-        }
-        self.recall_pages();
-        if self.file_tools.pages.open.is_empty() {
-            return;
-        }
-        let drawn = self.of_all_panes(|main| match &main.page.preview {
-            Some(Preview {
-                at: At::Tab(tab), ..
-            }) => Some(tab.clone()),
-            _ => None,
+    /// A page that is a file has a link to one that lies beside it.
+    pub(in crate::app) fn open_linked_file(&mut self, pane: PaneId, address: &str) {
+        self.in_pane(pane, |main| {
+            let page = main.page.preview.as_ref();
+            if let Some(path) = page.and_then(|page| file_tools::linked(&page.path, address)) {
+                main.open_surface(Surface::File(path));
+            }
         });
-        let pages = &self.file_tools.pages;
-        let loose: Vec<(String, String)> = { pages.open.iter() }
-            .filter(|(_, tab)| !pages.closing.contains(tab))
-            .filter(|(_, tab)| !drawn.iter().flatten().any(|drawn| drawn == tab))
-            .cloned()
-            .collect();
-        for (thread, tab) in loose {
-            self.file_tools.pages.closing.insert(tab.clone());
-            let call = browser::close(&thread, &tab);
-            self.call(call, move |main, answer| {
-                main.file_tools.pages.closing.remove(&tab);
-                // Any other refusal says there is no such tab to close.
-                if !matches!(&answer, Err(refusal) if refusal.tag == NOT_REACHED) {
-                    main.file_tools.pages.open.retain(|(_, one)| *one != tab);
-                    main.keep_pages();
-                }
-            });
-        }
-    }
-
-    /// Which server this is, once it has said.
-    fn server_id(&self) -> Option<String> {
-        let config = self.server_config().value();
-        let id = config["environment"]["environmentId"].as_str()?;
-        Some(id.to_owned())
-    }
-
-    fn recall_pages(&mut self) {
-        if self.file_tools.pages.recalled {
-            return;
-        }
-        let (Some(server), Some(store)) = (self.server_id(), &self.file_tools.store) else {
-            return;
-        };
-        let left = store.page_tabs().into_iter();
-        let left = left.filter(|one| one.server == server);
-        let left: Vec<(String, String)> = left.map(|one| (one.thread, one.tab)).collect();
-        self.file_tools.pages.recalled = true;
-        self.file_tools.pages.open.extend(left);
-    }
-
-    /// Writes down which tabs are open, so that a later run can close them.
-    fn keep_pages(&mut self) {
-        let (Some(server), Some(store)) = (self.server_id(), &self.file_tools.store) else {
-            return;
-        };
-        let mut kept = store.page_tabs();
-        kept.retain(|one| one.server != server);
-        kept.extend(
-            self.file_tools
-                .pages
-                .open
-                .iter()
-                .map(|(thread, tab)| PageTab {
-                    server: server.clone(),
-                    thread: thread.clone(),
-                    tab: tab.clone(),
-                }),
-        );
-        // Not written: a tab left by this run stays until the server ends.
-        let _ = store.keep_page_tabs(&kept);
     }
 }
 
@@ -411,7 +465,7 @@ mod tests {
     /// The workspace changes, and the server says the page's revision is `revision`.
     fn work(main: &mut Main, revision: &str) {
         main.page.preview.as_mut().expect("a page").workspace = "before".into();
-        main.sync_browser();
+        main.sync_file_page();
         let number = *asked(main, "assets.createUrl").last().expect("asked");
         let address = json!({
             "relativeUrl": "/api/assets/made-up/index.html", "fileRevision": revision,
@@ -423,6 +477,157 @@ mod tests {
     }
 
     #[test]
+    fn a_page_whose_connection_broke_is_read_again_with_the_next_one() {
+        let mut app = drawn();
+        let main = app.main_mut().expect("the main screen");
+        main.draw_file_page_again();
+        let number = *asked(main, "assets.createUrl").last().expect("asked");
+        main.heard(Event::Answered {
+            number,
+            answer: Err(Refusal {
+                tag: NOT_REACHED.to_owned(),
+                text: String::new(),
+            }),
+        });
+        let before = asked(main, "assets.createUrl").len();
+        // Not again and again while nothing changed.
+        main.sync_file_page();
+        assert_eq!(asked(main, "assets.createUrl").len(), before);
+        assert!(matches!(
+            main.file_page("site/index.html"),
+            Some(At::Page(_))
+        ));
+        for connection in [
+            Connection::Connecting { failures: 1 },
+            Connection::Connected { failures: 0 },
+        ] {
+            let mut view = main.view.clone();
+            view.connection = connection;
+            main.show_at_once(view);
+        }
+        assert_eq!(asked(main, "assets.createUrl").len(), before + 1);
+    }
+
+    /// What a made-up engine was told, in its order.
+    #[derive(Debug, Default)]
+    struct Told(
+        std::cell::RefCell<Vec<String>>,
+        std::cell::RefCell<Option<Lost>>,
+    );
+
+    impl Web for Told {
+        fn show(&self, address: &str) {
+            self.0.borrow_mut().push(format!("show {address}"));
+        }
+        fn reload(&self) {
+            self.0.borrow_mut().push("reload".into());
+        }
+        fn tend(&self) -> Result<bool, Lost> {
+            self.1.borrow().clone().map_or(Ok(true), Err)
+        }
+        fn links(&self) -> Vec<String> {
+            Vec::new()
+        }
+        fn draw(&self, place: rune::El) -> rune::El {
+            place
+        }
+    }
+
+    struct MadeUp(Rc<Told>);
+
+    impl Engine for MadeUp {
+        fn run(&self, _: crate::web_engine::mcp::Opened) -> Rc<dyn Web> {
+            unreachable!("no app")
+        }
+
+        fn open(&self, address: &str, _: Option<Waker>) -> Rc<dyn Web> {
+            self.0.0.borrow_mut().push(format!("open {address}"));
+            Rc::clone(&self.0) as Rc<dyn Web>
+        }
+    }
+
+    /// The server gives the page's address, and this machine the one for the engine. The address the
+    /// engine has already is named to it.
+    fn run(main: &mut Main, address: &str, before: Option<&str>) {
+        let number = *asked(main, "assets.createUrl").last().expect("asked");
+        let there = json!({ "relativeUrl": "/api/assets/made-up/index.html" });
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(there),
+        });
+        let Server::Scripted(actions) = &main.server else {
+            unreachable!("a script")
+        };
+        let number = { actions.iter().rev() }
+            .find_map(|action| match action {
+                Action::Fetch {
+                    number,
+                    source: Source::Shown { at, .. },
+                    ..
+                } => {
+                    assert_eq!(at.as_deref(), before);
+                    Some(*number)
+                }
+                _ => None,
+            })
+            .expect("the page is got for the engine");
+        let bytes = json!({ "address": address, "size": 1 }).to_string();
+        main.heard(Event::Fetched {
+            number,
+            file: Ok(talia_native_client::attached::File {
+                bytes: bytes.into_bytes().into(),
+                decoded: None,
+            }),
+        });
+    }
+
+    #[test]
+    fn with_a_web_engine_the_page_runs_there_and_a_change_loads_it_anew_at_its_place() {
+        let mut app = drawn();
+        let main = app.main_mut().expect("the main screen");
+        let told = Rc::new(Told::default());
+        main.set_web_engine(Some(Rc::new(MadeUp(Rc::clone(&told)))), None);
+        main.close_file_page();
+        main.sync_file_page();
+        run(main, "http://127.0.0.1:1/a/index.html", None);
+        assert_eq!(main.file_page("site/index.html"), Some(&At::Web));
+        main.draw_file_page_again();
+        // What is there stays until the new one is.
+        assert!(main.file_web().is_some());
+        run(
+            main,
+            "http://127.0.0.1:1/a/index.html",
+            Some("http://127.0.0.1:1/a/index.html"),
+        );
+        main.draw_file_page_again();
+        run(
+            main,
+            "http://127.0.0.1:1/b/index.html",
+            Some("http://127.0.0.1:1/a/index.html"),
+        );
+        let wanted = [
+            "open http://127.0.0.1:1/a/index.html",
+            "reload",
+            "show http://127.0.0.1:1/b/index.html",
+        ];
+        assert_eq!(*told.0.borrow(), wanted);
+        // It ends: the person is told, and may try again.
+        *told.1.borrow_mut() = Some(Lost::Page("It ended.".into()));
+        assert_eq!(main.tick_file_web(0), (true, None));
+        let failed = At::Failed("It ended.".into());
+        assert_eq!(main.file_page("site/index.html"), Some(&failed));
+        assert_eq!(Rc::strong_count(&told), 2, "nothing of it runs on");
+        // There is no engine after all: the app draws the page.
+        main.draw_file_page_again();
+        run(main, "http://127.0.0.1:1/c/index.html", None);
+        *told.1.borrow_mut() = Some(Lost::Engine("no such library".into()));
+        assert_eq!(main.tick_file_web(0), (true, Some(0)));
+        main.sync_file_page();
+        assert!(main.file_web().is_none() && main.file_tools.engine.is_none());
+        assert_eq!(main.file_page("site/index.html"), Some(&At::Opening));
+    }
+
+    #[test]
     fn the_page_is_drawn_anew_when_it_or_a_file_it_loaded_changed() {
         let mut app = drawn();
         let main = app.main_mut().expect("the main screen");
@@ -430,25 +635,15 @@ mod tests {
         let before = asked(main, "assets.createUrl").len();
         work(main, "one");
         assert_eq!(asked(main, "assets.createUrl").len(), before + 1);
-        assert_eq!(main.file_page_tab("site/index.html"), Some("page-1"));
         // Nothing happened since: nothing is asked.
-        main.sync_browser();
+        main.sync_file_page();
         assert_eq!(asked(main, "assets.createUrl").len(), before + 1);
         work(main, "two");
         assert_eq!(asked(main, "assets.createUrl").len(), before + 3);
-        assert_eq!(main.file_page_tab("site/index.html"), None);
-    }
-
-    #[test]
-    fn the_page_is_drawn_anew_before_its_address_ends() {
-        let mut app = drawn();
-        let main = app.main_mut().expect("the main screen");
-        main.page.preview.as_mut().expect("a page").renew = Some(1_000);
-        let before = asked(main, "assets.createUrl").len();
-        assert_eq!(main.files_due(999), Some(1_000));
-        assert_eq!(asked(main, "assets.createUrl").len(), before);
-        main.files_due(1_000);
-        assert_eq!(asked(main, "assets.createUrl").len(), before + 1);
-        assert_eq!(asked(main, "preview.close").len(), 1);
+        // What is drawn stays until the new page is.
+        assert!(matches!(
+            main.file_page("site/index.html"),
+            Some(At::Page(_))
+        ));
     }
 }

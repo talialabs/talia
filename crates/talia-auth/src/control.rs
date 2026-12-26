@@ -14,9 +14,10 @@ use serde::Serialize;
 use talia_contracts::{AuthEnvironmentScope as Scope, ServerAuthSessionMethod as Method};
 use talia_prims::DateTimeUtc;
 
+use crate::access::{DeviceRequest, TrustedDevice, waiting};
 use crate::command_sessions::{CommandError, CommandSessions};
 use crate::core::PAIRING_SUBJECT;
-use crate::rows::{Client, DeviceType};
+use crate::rows::{self, Client, DeviceType};
 
 /// The subject of a session made by hand (`DEFAULT_SESSION_SUBJECT`).
 const SESSION_SUBJECT: &str = "cli-issued-session";
@@ -40,6 +41,13 @@ pub struct PairingLink {
     pub scopes: Vec<Scope>,
     pub created_at: DateTimeUtc,
     pub expires_at: DateTimeUtc,
+}
+
+/// The devices that come in through Talia Connect.
+pub struct ConnectDevices {
+    /// Those that wait to be let in, each with the id of its code.
+    pub waiting: Vec<(String, DeviceRequest)>,
+    pub trusted: Vec<TrustedDevice>,
 }
 
 /// A session just issued. No `Debug`: it holds the token.
@@ -104,6 +112,21 @@ impl CommandSessions {
                 expires_at: link.expires_at,
             })
             .collect())
+    }
+
+    pub async fn connect_devices(&self) -> Result<ConnectDevices, CommandError> {
+        let found = self
+            .0
+            .read(|core, conn| Ok((core.listed_links(conn)?, rows::devices(conn)?)));
+        let (links, trusted) = found.await?;
+        let waiting = links.into_iter().filter_map(|mut link| {
+            let device = waiting(&mut link)?;
+            Some((link.id, device))
+        });
+        Ok(ConnectDevices {
+            waiting: waiting.collect(),
+            trusted: trusted.into_iter().map(TrustedDevice::from).collect(),
+        })
     }
 
     /// A bearer token of `scopes`, for `ttl` millis or thirty days.

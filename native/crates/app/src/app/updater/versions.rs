@@ -164,6 +164,15 @@ impl App {
         }
     }
 
+    /// The person has just said that this app restarts: only agents that work are asked about.
+    pub(in crate::app) fn restart_as_told(&mut self) {
+        self.begin_restart();
+        if self.updater.asking && self.is_quiet() {
+            self.updater.versions.unasked = Some(false);
+            self.restart();
+        }
+    }
+
     /// The restart after everything else was updated. That took minutes: the person may be in the
     /// middle of something, or gone. `interrupts`: they agreed that agents are interrupted.
     pub fn restart_when_free(&mut self, interrupts: bool) {
@@ -174,9 +183,17 @@ impl App {
 
     /// The restart that waited, unless something came between.
     pub(in crate::app) fn restart_that_waited(&mut self) {
+        // It would open a window that the person has closed.
+        if self.is_window_closed() {
+            return;
+        }
         let versions = &self.updater.versions;
         let interrupts = versions.interrupts;
         if !versions.waits() || !(interrupts || self.is_quiet()) || self.is_dictated_to() {
+            return;
+        }
+        // "Retry" of a machine that failed.
+        if self.is_updating_others() {
             return;
         }
         self.updater.versions.wait_no_more();
@@ -259,7 +276,7 @@ impl App {
         changed |= self.written_down(now);
         let mut again = None;
         if let Some(since) = self.updater.versions.waits {
-            let there = self.presence.is_there();
+            let there = self.presence.is_there() && !self.is_window_closed();
             // Whoever left did not mean the agents that began since.
             self.updater.versions.interrupts &= there;
             let quiet = self.updater.versions.interrupts || self.is_quiet();

@@ -9,10 +9,11 @@ use std::sync::Arc;
 use serde_json::Value;
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::client::Action;
+use talia_native_client::effort_button::{self, Typed};
 use talia_native_client::send::Picture;
 use talia_native_client::shell::{Access, ShellView, ThreadRow};
 use talia_native_client::wire::ModelSelection;
-use talia_native_client::{Call, Refusal, commands, commits, many};
+use talia_native_client::{Call, Refusal, account, commands, commits, many, spread};
 
 use crate::app::notices::Notice;
 use crate::app::{Main, attached_words};
@@ -206,19 +207,15 @@ impl Main {
         self.place_picture(thread, &picture, place);
     }
 
-    /// Puts another picture where the one with these bytes is.
-    pub fn replace_picture(&mut self, old: &Arc<[u8]>, picture: Picture) {
-        // The thread's own message, or that of a side chat beside it.
+    /// Puts another picture in the place of the one with these bytes, in the message of `thread`
+    /// alone: another message may have the same one. False when that message has it no longer.
+    pub fn replace_picture(&mut self, thread: &str, old: &Arc<[u8]>, picture: Picture) -> bool {
         let is_old = |one: &Picture| Arc::ptr_eq(&one.bytes, old);
-        let mut kept = self.field.pictures.iter();
-        let Some(thread) = kept
-            .find(|(_, kept)| kept.iter().any(is_old))
-            .map(|(thread, _)| thread.clone())
-        else {
-            return;
-        };
+        if !self.pictures_for(thread).iter().any(is_old) {
+            return false;
+        }
         self.make_thumbnail(&picture);
-        let kept = self.field.pictures.entry(thread).or_default();
+        let kept = self.field.pictures.entry(thread.to_owned()).or_default();
         if let Some(slot) = kept.iter_mut().find(|one| is_old(one)) {
             // Drawn on, it is still a picture of that window.
             let source = slot.source.take().or_else(|| picture.source.clone());
@@ -230,6 +227,7 @@ impl Main {
             };
             attached_words::note_all(std::slice::from_ref(slot), &[]);
         }
+        true
     }
 
     /// Takes dropped or chosen files. Every one that is refused is named, not only the last.
@@ -394,15 +392,55 @@ impl Main {
     }
 
     /// What is chosen, else what the thread runs on. In the place of a model that its account no
-    /// longer lists stands the one that takes over, which the next message then goes to.
+    /// longer lists stands the one that takes over, which the next message then goes to; and so
+    /// with an account that the machine no longer has, or that is turned off.
     pub(crate) fn selection_of<'a>(&'a self, row: &'a ThreadRow) -> Cow<'a, ModelSelection> {
         let chosen = self.field.chosen.get(&row.id);
         let model = chosen.and_then(|one| one.model.as_ref());
         let model = model.unwrap_or(&row.selection);
+        if let Some(moved) = self.moved(row, model) {
+            return Cow::Owned(moved);
+        }
         let own = model.instance_id == row.selection.instance_id
             && model.model == row.selection.model
             && self.view.shell.thread(&row.id).is_some();
         self.catalog().taken(model, own)
+    }
+
+    /// What takes the place of the `wanted` model where its account cannot be used. None where it
+    /// can, or where nothing may take its place: the server then says so.
+    fn moved(&self, row: &ThreadRow, wanted: &ModelSelection) -> Option<ModelSelection> {
+        let config = self.server_config().value();
+        let project = &row.project_id;
+        if wanted.instance_id.is_empty() || spread::offers(config, project, &wanted.instance_id) {
+            return None;
+        }
+        let own = &row.selection;
+        let opened = self.thread().filter(|thread| thread.id == row.id);
+        let opened = opened.or_else(|| self.side_chat(&row.id)?.view());
+        let begun = self.view.shell.thread(&row.id).is_some()
+            && (row.run.requested.is_some()
+                || opened.is_some_and(|thread| !thread.items.is_empty()));
+        // Else the conversation is handed over, as where a person picks another program.
+        let bound = begun && !opened.is_some_and(|thread| thread.origins.hands_over);
+        let bound = bound.then(|| account::Bound {
+            own: &own.instance_id,
+            driver: opened.and_then(|thread| thread.origins.driver.as_deref()),
+        });
+        let usual = talia_native_client::threads::configured_model(config, project);
+        let usual = usual.as_ref().map_or("", |one| one.instance_id.as_str());
+        let accounts = [&wanted.instance_id, &own.instance_id, usual];
+        let to = account::taken(config, project, &accounts, bound)?;
+        let catalog = self.catalog();
+        // A pick for an account that is gone, or of another program, says nothing here any more;
+        // the thread's own model does.
+        if catalog.of_one_program(&wanted.instance_id, to) {
+            catalog.moved(wanted, to)
+        } else if to == own.instance_id {
+            Some(catalog.taken(own, begun).into_owned())
+        } else {
+            catalog.moved(own, to)
+        }
     }
 
     /// The same as it is sent: with its options as the model takes them now.
@@ -436,8 +474,14 @@ impl Main {
         if let Some(several) = self.several_of(&row.id) {
             return many::access(self.server_config().value(), several, wanted).1;
         }
-        let model = chosen.and_then(|one| one.model.as_ref());
-        let instance = &model.unwrap_or(&row.selection).instance_id;
+        self.access_on(row, &self.selection_of(row).instance_id)
+    }
+
+    /// What was picked, else what the thread has now, as this account takes it.
+    fn access_on(&self, row: &ThreadRow, instance: &str) -> &'static str {
+        let chosen = self.field.chosen.get(&row.id);
+        let wanted = chosen.and_then(|one| one.access);
+        let wanted = wanted.unwrap_or(mode(row.access));
         match self.catalog().provider(instance) {
             Some(provider) if !provider.modes.contains(&wanted) => {
                 provider.modes.first().copied().unwrap_or(wanted)
@@ -455,6 +499,27 @@ impl Main {
     ) -> (Option<serde_json::Value>, Option<&'static str>) {
         let access = row.map(|row| (self.access_of(row), mode(row.access)));
         let model = row.map(|row| self.sent_selection(row));
+        self.take_these(row, model, access)
+    }
+
+    /// The same for a message of a thread that was left, whose field showed `model` last. The
+    /// access is that of now: the thread may have been given less of it since.
+    pub(crate) fn take_changes_left(
+        &mut self,
+        row: &ThreadRow,
+        model: Option<ModelSelection>,
+    ) -> (Option<serde_json::Value>, Option<&'static str>) {
+        let model = model.unwrap_or_else(|| self.sent_selection(row));
+        let access = self.access_on(row, &model.instance_id);
+        self.take_these(Some(row), Some(model), Some((access, mode(row.access))))
+    }
+
+    fn take_these(
+        &mut self,
+        row: Option<&ThreadRow>,
+        model: Option<ModelSelection>,
+        access: Option<(&'static str, &'static str)>,
+    ) -> (Option<serde_json::Value>, Option<&'static str>) {
         let model = model.filter(|model| !model.model.trim().is_empty());
         // What was chosen is kept as it is sent: that is what the thread then has.
         if let (Some(row), Some(sent)) = (row, &model)
@@ -562,6 +627,18 @@ impl Main {
         let Some(mut chosen) = self.menu_selection().map(Cow::into_owned) else {
             return;
         };
+        let side = self.menu_of().map(str::to_owned);
+        let model = self.catalog().shown(&chosen).model;
+        let typed = model.and_then(|model| {
+            let words = self.words_in(side.as_deref());
+            effort_button::typed(model, &words)
+        });
+        // The words would go on setting the level that is chosen here.
+        match typed.filter(|(one, _)| one.id == id) {
+            Some((_, Typed::Body)) => return,
+            Some((_, Typed::Prefix(prefix))) => self.cut_before(side.as_deref(), prefix),
+            None => {}
+        }
         catalog::set(&mut chosen, id, value);
         if let Some(options) = many::complete(self.server_config().value(), &chosen) {
             chosen.options = options;
@@ -570,7 +647,17 @@ impl Main {
     }
 
     pub fn choose_access(&mut self, access: &'static str) {
-        if let Some(thread) = self.menu_target() {
+        // A press on what already counts chooses nothing (`handleRuntimeModeChange`): it would go
+        // along to a machine that has another. Before the settings are there it does.
+        let same = self.menu_row().is_some_and(|row| {
+            let chosen = self.field.chosen.get(&row.id).and_then(|one| one.access);
+            chosen.unwrap_or(mode(row.access)) == access && self.knows_access(&row.id)
+        });
+        let target = self.menu_target();
+        if let Some(thread) = &target {
+            self.waiting_send_has_access(thread, access);
+        }
+        if let Some(thread) = target.filter(|_| !same) {
             self.field.chosen.entry(thread).or_default().access = Some(access);
         }
         self.close_menu();

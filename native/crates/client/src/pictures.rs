@@ -40,6 +40,29 @@ const AUDIOS: [&str; 11] = [
     "weba",
 ];
 
+/// The type of a video or a sound by its ending in small letters, for a player that asks by address.
+#[must_use]
+pub fn played_type(ending: &str) -> Option<&'static str> {
+    Some(match ending {
+        "avi" => "video/x-msvideo",
+        "m2t" | "m2ts" => "video/mp2t",
+        "m4v" | "mp4" => "video/mp4",
+        "mkv" => "video/x-matroska",
+        "mov" => "video/quicktime",
+        "ogv" => "video/ogg",
+        "webm" => "video/webm",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" | "oga" | "opus" => "audio/ogg",
+        "flac" => "audio/flac",
+        "aac" => "audio/aac",
+        "m4a" => "audio/mp4",
+        "aiff" => "audio/aiff",
+        "webm-audio" | "weba" => "audio/webm",
+        _ => return None,
+    })
+}
+
 /// What a path or an address names, by its ending.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Media {
@@ -155,7 +178,8 @@ pub fn named(source: &str, cwd: Option<&str>) -> Named {
             }
         };
     }
-    if file.is_some() || file_link::has_scheme_word(&path) || path.starts_with("~/") {
+    let share = path.starts_with(r"\\");
+    if share || file.is_some() || file_link::has_scheme_word(&path) || path.starts_with("~/") {
         return Named::Blocked;
     }
     match cwd.filter(|cwd| !cwd.is_empty()) {
@@ -184,6 +208,12 @@ fn data(rest: &str) -> Option<Vec<u8>> {
 #[must_use]
 pub fn sources(text: &str) -> Vec<String> {
     markdown::picture_sources(&markdown::masked(text))
+}
+
+/// The same with the words that stand for each.
+#[must_use]
+pub fn named_sources(text: &str) -> Vec<(String, String)> {
+    markdown::named_pictures(&markdown::masked(text))
 }
 
 /// Asks where a file an answer names can be got.
@@ -334,6 +364,7 @@ mod tests {
             "mailto:a@b.c",
             "blob:x",
             "file:x.png",
+            r"\\host\share\x.png",
             "data:text/html,x",
         ] {
             assert_eq!(named(blocked, cwd), Named::Blocked, "{blocked}");

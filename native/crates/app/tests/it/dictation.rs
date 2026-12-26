@@ -936,6 +936,22 @@ fn another_server_closes_the_microphone_before_this_one_is_put_aside() {
     }
 }
 
+/// "Show words while dictating" turned off: only the final words come into the field.
+#[test]
+fn words_are_not_shown_while_they_come_when_that_is_off() {
+    let (mut runtime, _) = ready();
+    runtime.update(|app, _| app.choose_voice_device(|device| device.live_words = false));
+    runtime.click("message");
+    click(&mut runtime, "dictate");
+    let partial = Heard::Partial {
+        committed: "Use the".to_owned(),
+        tentative: String::new(),
+    };
+    heard(&mut runtime, partial);
+    assert!(main_of(&runtime).live_words().is_none());
+    assert!(drawn(&runtime, "dictation-preview").is_none());
+}
+
 #[test]
 fn words_for_a_message_never_answer_a_question_that_came_meanwhile() {
     for send in [false, true] {
@@ -954,18 +970,17 @@ fn words_for_a_message_never_answer_a_question_that_came_meanwhile() {
             click(&mut runtime, "dictate");
         }
         arrives(&mut runtime, "question", "limit");
-        // Nor are they drawn as if they were its answer.
-        assert!(main_of(&runtime).live_words().is_none());
-        assert!(drawn(&runtime, "dictation-preview").is_some());
         written(&mut runtime, "Use the old one.");
         woken(&mut runtime);
-        assert_eq!(draft(&runtime), "", "the answer field");
+        assert_eq!(main_of(&runtime).answer_field.text, "");
         assert_eq!(decided(&runtime), Vec::<String>::new());
-        assert!(sent(&runtime).is_empty());
         assert!(waits(&runtime, "limit"));
-        // The question goes: the message is there, with the words.
-        change_items(&mut runtime, |items| items.retain(|one| one.id != "limit"));
-        assert_eq!(draft(&runtime), "Use the old one.");
+        let (stays, goes) = match send {
+            true => ("", vec!["Use the old one."]),
+            false => ("Use the old one.", Vec::new()),
+        };
+        assert_eq!(draft(&runtime), stays);
+        assert_eq!(sent(&runtime), goes);
     }
 }
 
@@ -976,9 +991,10 @@ fn words_for_an_answer_whose_question_is_gone_join_the_message() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.draft.insert("Later:");
     arrives(&mut runtime, "question", "limit");
-    click(&mut runtime, "dictate");
-    runtime.key(KeyEvent::from(Key::Enter));
-    settle(&mut runtime);
+    crate::stands(&mut runtime);
+    click(&mut runtime, "dictate-answer");
+    assert!(main_of(&runtime).dictates_answer());
+    click(&mut runtime, "dictate-answer");
     change_items(&mut runtime, |items| items.retain(|one| one.id != "limit"));
     written(&mut runtime, "200 metres.");
     woken(&mut runtime);
@@ -1532,6 +1548,27 @@ fn a_first_key_is_typed_saved_and_enables_its_provider() {
     assert!(runtime.find("voice-key-save").is_none());
     let chosen = Chosen::Way(Way::Cloud(Provider::Openrouter));
     assert_eq!(main_of(&runtime).voice_choice(), chosen);
+}
+
+#[test]
+fn the_button_of_a_key_says_that_it_opens_until_the_server_has_answered() {
+    let (mut runtime, _mic) = ready();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Voice);
+    offered(main, false, vec![Provider::Openai, Provider::Xai]);
+    settle(&mut runtime);
+    let named = |runtime: &Runtime<App>| label(runtime, "voice-manage-key");
+    assert_eq!(named(&runtime).as_deref(), Some("Manage key"));
+    for _ in 0..2 {
+        click(&mut runtime, "voice-manage-key");
+        assert_eq!(named(&runtime).as_deref(), Some("Opening the key…"));
+        assert!(main_of(&runtime).key_form().is_none());
+    }
+    usage_scenes::session(runtime.state.main_mut().expect("the main screen"));
+    settle(&mut runtime);
+    woken(&mut runtime);
+    assert!(main_of(&runtime).key_form().is_some());
+    assert_eq!(named(&runtime).as_deref(), Some("Manage key"));
 }
 
 #[test]
@@ -2403,6 +2440,7 @@ fn every_look_for_microphones_says_what_came_of_it() {
         .find(|element| element.key.as_deref() == Some("microphone-refresh"))
         .expect("the button");
     assert!(button.disabled && button.help.is_some());
+    crate::dimmed_once(&runtime, "microphone-refresh");
 
     let found = Rc::new(RefCell::new(Vec::new()));
     let listed = found.clone();

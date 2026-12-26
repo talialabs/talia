@@ -89,6 +89,8 @@ const BY_HAND_HERE: &[&str] = &[
     // and cloud that discovery asks about.
     "talia-preview/src/render/proxy.rs",
     "talia-config/src/discovery/machine.rs",
+    // Whether cloudflared gets out to Cloudflare's port 7844, which it dials without a proxy.
+    "talia-connect/src/internet.rs",
 ];
 
 /// What makes a client's connections, which takes a configuration.

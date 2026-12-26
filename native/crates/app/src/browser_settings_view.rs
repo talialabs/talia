@@ -1,10 +1,11 @@
 //! The settings page Browser: what of it is not a row of the table.
 
-use rune::{Color, El, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Select, SelectOption, TextInput};
+use rune::{Color, El, TextEdit, Tx, col, el, row, text};
+use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::browser_extras::PRESETS;
 use talia_native_client::browser_settings::profiles::{self, COUNT_MAX, INCOGNITO_ID, Profile};
 use talia_native_client::browser_settings::{self, CUSTOM_URL, ENGINE};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::browser_settings::Field;
 use crate::app::browser_settings_profiles::Named;
@@ -114,16 +115,12 @@ fn size(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                     .key("browser-height"),
             )
             .child(
-                el().key("browser-size-turn")
-                    .size(26.0, 26.0)
-                    .radius(6.0)
-                    .center()
-                    .role("button")
-                    .focusable(true)
-                    .label(turn)
+                IconButton::new(&icons::ROTATE, turn)
+                    .size(Square::Xs)
+                    .icon_size(14.0)
                     .help(turn)
-                    .hover_fill(look.hover)
-                    .child(icon(&icons::ROTATE, 14.0).color(look.muted))
+                    .build(look.paint())
+                    .key("browser-size-turn")
                     .on_press(|app: &mut App| {
                         if let Some(main) = app.main_mut() {
                             main.turn_browser_size();
@@ -172,8 +169,8 @@ fn field(look: &Look, main: &Main, which: Field, label: &'static str, width: f32
         })
         .on_submit(move |app: &mut App, _: &mut Tx| commit(app, which))
         .build(&look.kit)
-        .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
-            if !focused {
+        .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {
+            if !within {
                 commit(app, which);
             }
         })
@@ -198,10 +195,11 @@ fn small(
     press: impl Fn(&mut App) + 'static,
 ) -> El {
     Button::new(label)
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
         .disabled(off)
+        .build(look.paint())
         .on_press(move |app: &mut App, _: &mut Tx| press(app))
-        .build(&look.kit)
         .key(key)
         .label(name)
 }
@@ -216,14 +214,15 @@ fn profiles(look: &Look, main: &Main) -> El {
         .as_array()
         .is_some_and(|made| made.len() >= COUNT_MAX);
     let add = Button::new("New profile")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(full)
+        .build(look.paint())
         .on_press(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.new_profile();
             }
         })
-        .build(&look.kit)
         .key("browser-profile-new");
     let head = setting_noted(
         look,
@@ -282,8 +281,8 @@ fn name_field(look: &Look, edit: &TextEdit, one: &Profile) -> El {
         })
         .build(&look.kit)
         .key(format!("browser-profile-name:{}", one.id))
-        .on_focus_change(move |app: &mut App, focused, _: &mut Tx| {
-            if !focused && let Some(main) = app.main_mut() {
+        .on_focus_within_change(move |app: &mut App, within, _: &mut Tx| {
+            if !within && let Some(main) = app.main_mut() {
                 main.commit_profile_name(&left);
             }
         })
@@ -389,7 +388,9 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
     let answer = |key: &str, label: &str, variant, off, press: fn(&mut App, f64)| {
         Button::new(label)
             .variant(variant)
+            .size(Size::Xs)
             .disabled(off)
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 let (clock, double) = (tx.clock(), tx.double_click_interval());
                 let takes = |main: &Main| main.takes_profile_answer(clock, double);
@@ -397,7 +398,6 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
                     press(app, clock);
                 }
             })
-            .build(&look.kit)
             .key(key.to_owned())
             .press_on_return()
     };
@@ -482,7 +482,7 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
                     answer(
                         "browser-profile-cancel",
                         "Cancel",
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                         removing,
                         |app, _| {
                             if let Some(main) = app.main_mut() {
@@ -495,7 +495,7 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
                 .child(answer(
                     "browser-profile-confirm",
                     yes,
-                    ButtonVariant::Danger,
+                    Variant::DestructiveOutline,
                     removing || !main.clears_profiles(),
                     App::clear_profile_confirmed,
                 )),

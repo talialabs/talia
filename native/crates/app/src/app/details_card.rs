@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use talia_native_client::attached::Source;
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::browser::{self, LocalServer};
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::details_card::forward::{self, Forward, Told, Why};
 use talia_native_client::details_card::load::{self, Gauge};
 use talia_native_client::details_card::tasks::Step;
@@ -15,6 +15,7 @@ use talia_native_client::details_card::{
     self, OPERATE, PREVIEW, TERMINAL, automations, forwarded_url, items,
 };
 use talia_native_client::places::actions::address;
+use talia_native_client::preferences::DETAILS_OPEN;
 use talia_native_client::pull_review;
 use talia_native_client::scheduled::{self, Task};
 use talia_native_client::time::Millis;
@@ -97,13 +98,13 @@ struct Load {
 }
 
 impl Main {
-    /// The pane whose conversation the card is about: that of the thread the keyboard is with, a
-    /// terminal or a diff of it included, or else the only conversation on the screen.
+    /// The pane whose conversation the card is about, also one that is yet to begin: that of the
+    /// thread the keyboard is with, a terminal or a diff of it included, or else the only
+    /// conversation on the screen.
     pub(crate) fn card_pane(&self) -> Option<PaneId> {
         let talks = |main: &Self| {
             main.held().is_none()
                 && main.page().is_none()
-                && main.new_draft().is_none()
                 && !main.on_new_tab()
                 && main.thread_row().is_some()
         };
@@ -120,12 +121,17 @@ impl Main {
         others.next().is_none().then_some(one)
     }
 
-    /// Side by side, the card's button lies over the end of this pane's row of tabs: that of the
-    /// upper pane of the last column of the window, whichever server has it.
-    pub(crate) fn under_card_button(&self) -> bool {
-        let columns = self.pane_columns();
+    /// The buttons of the window's corner lie over the end of this pane's row of tabs, which
+    /// leaves them so much room: that of the upper pane of the last column of the window,
+    /// whichever server has it.
+    pub(crate) fn under_corner(&self) -> f32 {
+        let columns = self.columns(|pane| Some(pane.id == self.place()));
         let corner = columns.last().and_then(|column| column.panes.first());
-        self.card_corner.get() && corner.is_some_and(|(pane, _)| *pane == self.pane())
+        if corner.is_none_or(|(own, _)| *own) {
+            self.corner_room.get()
+        } else {
+            0.0
+        }
     }
 
     /// The card is open over the window, for the thread that is worked for.
@@ -139,7 +145,23 @@ impl Main {
     /// Nobody sees the card, so nothing is asked for it.
     #[must_use]
     pub(crate) fn card_hidden(&self) -> bool {
-        self.details_hidden && !self.card_floats()
+        self.details_hidden() && !self.card_floats()
+    }
+
+    /// The card has no place beside the open thread: the person put it away there, or it starts
+    /// that way.
+    #[must_use]
+    pub fn details_hidden(&self) -> bool {
+        let chosen = self.details_put.get(self.thread_id().unwrap_or_default());
+        chosen
+            .copied()
+            .unwrap_or_else(|| !self.device().on(DETAILS_OPEN))
+    }
+
+    /// Puts the card of the open thread away, or brings it back.
+    pub fn hide_details(&mut self, hidden: bool) {
+        let thread = self.thread_id().unwrap_or_default().to_owned();
+        self.details_put.insert(thread, hidden);
     }
 
     /// The button and the key: beside the conversation the card is put away and brought back,
@@ -151,7 +173,7 @@ impl Main {
         };
         self.in_pane(pane, |main| {
             if main.card_inline.get() {
-                main.details_hidden = !main.details_hidden;
+                main.hide_details(!main.details_hidden());
             } else {
                 let open = main.card_floats();
                 main.card_floating = main.thread_id().filter(|_| !open).map(str::to_owned);
@@ -416,6 +438,9 @@ impl Main {
             self.forget_load();
             return None;
         }
+        if self.threads.closed {
+            return None;
+        }
         let load = &mut self.details_card.load;
         let first = load.due.is_none();
         match load.due {
@@ -500,7 +525,8 @@ impl Main {
     pub(super) fn sync_details_card(&mut self) {
         // Signed out there: the forwards were given by that session.
         if let Connection::Blocked {
-            pair_again: true, ..
+            way_out: WayOut::Pair | WayOut::SignIn,
+            ..
         } = self.view.connection
         {
             self.end_forwards();
@@ -957,7 +983,7 @@ mod tests {
         told(&mut main, number, json!({"listening": 3000}));
         main.view.connection = Connection::Blocked {
             reason: "Signed out".to_owned(),
-            pair_again: true,
+            way_out: WayOut::Pair,
         };
         main.sync_details_card();
         let ended = actions(&main)

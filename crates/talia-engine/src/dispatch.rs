@@ -57,6 +57,35 @@ impl Engine {
         let locks = Locks::default();
         Self(Arc::new(Inner { services, locks }))
     }
+
+    /// Gives a command that a client just sent its place among the messages and
+    /// Stops of its thread, before anything else is done for it.
+    pub async fn arrive(&self, command: &Command) -> Option<Arrival> {
+        if !policy::keeps_its_place(command) {
+            return None;
+        }
+        let clock = self.0.services.env.get().clock.as_ref();
+        self.0.locks.arrive(command, clock).await;
+        Some(Arrival {
+            inner: Arc::clone(&self.0),
+            thread_id: command.thread_id().clone(),
+            command_id: command.command_id().clone(),
+        })
+    }
+}
+
+/// Dropped when the call ends: a command that was never dispatched leaves its place.
+#[must_use]
+pub struct Arrival {
+    inner: Arc<Inner>,
+    thread_id: ThreadId,
+    command_id: CommandId,
+}
+
+impl Drop for Arrival {
+    fn drop(&mut self) {
+        drop(self.inner.locks.place(&self.thread_id, &self.command_id));
+    }
 }
 
 #[async_trait]
@@ -73,14 +102,16 @@ impl Dispatcher for Engine {
             return Err(DispatchError::failed(&command, cause(why)));
         }
         let inner = Arc::clone(&self.0);
+        let mut place = { &inner.locks }.place(command.thread_id(), command.command_id());
         inner.ensure_transcripts(&command).await?;
         // On the caller's task, so that a caller's commands keep their order.
         // Until the locks are there, dropping the call drops the command.
         let reads = inner.services.reads.get();
         if let Some(handler) = inner.services.commands.get().get(command.kind()) {
-            handler.before_locks(reads.as_ref(), &command).await?;
+            let ready = handler.before_locks(reads.as_ref(), &command, &mut place);
+            ready.await?;
         }
-        let held = inner.locks.acquire(&command, reads.as_ref()).await?;
+        let held = inner.locks.acquire(&command, reads.as_ref(), place).await?;
         // From here the command runs to its end, also when the client that sent
         // it is gone: a commit is always followed by its publishing and by what
         // the queue does next. A task also starts with an empty stack.

@@ -3,7 +3,7 @@
 #
 # Usage: record.sh
 #
-# Writes ../fixtures/*.json. It only reads the upstream checkout.
+# Writes ../fixtures/*.json, and that of talia-pages. It only reads the upstream checkout.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -12,8 +12,9 @@ root="$(cd "$here/../../../.." && pwd)"
 
 home="$(mktemp -d)"
 trap 'rm -rf "$home"' EXIT
-for script in "$here"/*.record.ts; do
+pages="$root/crates/talia-pages/tests/upstream/render.record.ts"
+for script in "$here"/*.record.ts "$pages"; do
   env HOME="$home" TALIA_UPSTREAM="$TALIA_UPSTREAM" \
     PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}" \
-    node "$script" "$here/../fixtures"
+    node "$script" "$(dirname "$script")/../fixtures"
 done

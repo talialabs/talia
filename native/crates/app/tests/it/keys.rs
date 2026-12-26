@@ -165,7 +165,7 @@ fn the_launcher_has_two_columns_and_the_arrows_go_through_them() {
         let row = { runtime.elements().into_iter() }.find(|one| one.path.ends_with(&key));
         row.expect("a row").rect
     };
-    let order: Vec<char> = "btfdplsma"
+    let order: Vec<char> = "btfdplmas"
         .chars()
         .filter(|letter| letters.contains(letter))
         .collect();
@@ -188,11 +188,10 @@ fn the_launcher_has_two_columns_and_the_arrows_go_through_them() {
     };
     let row = |nth: usize| format!("open:{}", order[nth]);
     // From the tab itself to its first row, and round to the last.
-    assert!(go(&mut runtime, Key::Down).starts_with("start:"));
-    assert_eq!(go(&mut runtime, Key::Up), "start-add");
-    assert!(go(&mut runtime, Key::Right).starts_with("start:"));
-    while !go(&mut runtime, Key::Down).starts_with("open:") {}
-    assert_eq!(focused(&runtime), row(0));
+    assert_eq!(go(&mut runtime, Key::Down), row(0));
+    // The pages stand under them.
+    assert!(go(&mut runtime, Key::Up).starts_with("start-page:"));
+    assert_eq!(go(&mut runtime, Key::Right), row(0));
     assert_eq!(go(&mut runtime, Key::Right), row(1));
     assert_eq!(go(&mut runtime, Key::Down), row(3));
     assert_eq!(go(&mut runtime, Key::Left), row(2));
@@ -226,7 +225,7 @@ fn p_in_the_launcher_opens_the_threads_pull_request() {
 fn a_letter_typed_elsewhere_opens_nothing() {
     let mut runtime = scene("tools");
     press(&mut runtime, command('d'));
-    beside::new_tab(&mut runtime);
+    beside::new_tab_in_panel(&mut runtime);
     runtime.click("message");
     press(&mut runtime, typed('t'));
     assert_eq!(main_of(&runtime).held_terminal(), None);
@@ -242,7 +241,10 @@ fn escape_puts_the_launcher_away() {
     assert!(runtime.find("open:d").is_some());
     press(&mut runtime, KeyEvent::from(Key::Escape));
     assert!(runtime.find("open:d").is_none());
-    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    // It was a tab of the conversation's, which is seen again; the panel stays.
+    assert_eq!(main_of(&runtime).surface(), None);
+    assert!(runtime.find("message").is_some());
+    assert_eq!(beside::shown(&runtime), ["diff"]);
 }
 
 fn pick(runtime: &mut Runtime<App>, title: &str) {
@@ -256,7 +258,10 @@ fn pick(runtime: &mut Runtime<App>, title: &str) {
 #[test]
 fn every_entry_of_the_menu_bar_does_something() {
     for item in menu::items(true, false, shortcuts::defaults()) {
-        assert!(item.key_equivalent_shortcut().is_some(), "{}", item.title());
+        // Backspace alone cannot be a menu's key: every field would lose it. ⌘W closes a tab.
+        let keyless = ["Delete", "Close Window"].contains(&item.title());
+        let keys = item.key_equivalent_shortcut();
+        assert_eq!(keys.is_none(), keyless, "{}", item.title());
     }
     let mut runtime = scene("tools");
 
@@ -286,6 +291,53 @@ fn every_entry_of_the_menu_bar_does_something() {
     crate::take_the_current(&mut runtime);
     assert!(main_of(&runtime).new_draft().is_some());
     assert_ne!(main_of(&runtime).thread_id().map(str::to_owned), open);
+}
+
+#[test]
+fn delete_in_the_menu_bar_takes_out_what_is_chosen_in_a_field_only() {
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    runtime.paste_content(rune::ClipboardContent::new("one two"));
+    settle(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.draft.set_selection(3, 7);
+    });
+    pick(&mut runtime, "Delete");
+    assert_eq!(main_of(&runtime).draft.text, "one");
+
+    runtime.update(|_, tx| tx.blur());
+    settle(&mut runtime);
+    pick(&mut runtime, "Delete");
+    assert_eq!(main_of(&runtime).draft.text, "one");
+}
+
+#[test]
+fn paste_as_text_in_the_menu_bar_leaves_the_links_out() {
+    let mut runtime = scene("tools");
+    let board = rune::clipboard::memory();
+    runtime.use_clipboard(&board);
+    let html = r#"<p>see <a href="https://example.com/manual">the manual</a></p>"#;
+    board.set_content(rune::ClipboardContent::new("see the manual").with_html(html));
+    runtime.click("message");
+    pick(&mut runtime, "Paste as Text");
+    assert_eq!(main_of(&runtime).draft.text, "see the manual");
+
+    // A field that has no such key of its own, and a side chat's.
+    runtime.click("search");
+    pick(&mut runtime, "Paste as Text");
+    assert_eq!(main_of(&runtime).search.text, "see the manual");
+
+    let mut runtime = scene("side-pictures");
+    runtime.use_clipboard(&board);
+    runtime.click("side-field-aside");
+    pick(&mut runtime, "Paste as Text");
+    let side = main_of(&runtime).side_chat("aside").expect("a side chat");
+    assert!(
+        side.field.text.ends_with("see the manual"),
+        "{}",
+        side.field.text
+    );
 }
 
 /// The keys an entry of the menu bar shows under these rules.
@@ -330,7 +382,15 @@ fn without_a_server_the_entries_of_the_menu_bar_are_off() {
     let hears = told.clone();
     runtime.state.menu_bar = Some(Box::new(move |paired, _| hears.borrow_mut().push(paired)));
     // Only what is the window's own works then.
-    let window = ["Actual Size", "Zoom In", "Zoom Out", "Toggle Full Screen"];
+    let window = [
+        "Actual Size",
+        "Zoom In",
+        "Zoom Out",
+        "Toggle Full Screen",
+        "Paste as Text",
+        "Delete",
+        "Close Window",
+    ];
     for item in menu::items(false, false, shortcuts::defaults()) {
         let title = item.title();
         assert_eq!(item.is_enabled(), window.contains(&title), "{title}");

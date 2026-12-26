@@ -3,12 +3,17 @@
 use std::sync::Arc;
 
 use rune::{Key, KeyEvent, Runtime};
+use talia_native::app::pages::Page;
+use talia_native::app::settings::Page as SettingsPage;
 use talia_native::app::viewer::Origin;
 use talia_native::app::{App, Main};
+use talia_native::menu;
+use talia_native::scenes::NOW;
 use talia_native::viewer_scenes::{serve, serve_at};
+use talia_native_client::report_box::WRITING;
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status, ToolKind};
-use talia_native_client::{Action, Event, Refusal};
+use talia_native_client::{Action, Event, Refusal, shortcuts};
 
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
@@ -76,12 +81,12 @@ fn a_threads_pictures_are_gone_through_and_the_viewer_closes_on_escape() {
         [
             "screenshot image 1",
             "screenshot image 2",
-            "curves.png",
-            "harbour.png"
+            "The two curves",
+            "The harbour"
         ]
     );
     assert_eq!(at(&runtime), 2);
-    assert!(says(&runtime, "curves.png (3/4)"));
+    assert!(says(&runtime, "The two curves (3/4)"));
     assert!(says(&runtime, "Next media"));
 
     runtime.key(KeyEvent::from(Key::Right));
@@ -213,6 +218,65 @@ fn a_picture_of_the_message_is_drawn_on_and_takes_its_place() {
     assert_ne!(after.bytes, before.bytes);
 }
 
+/// The same picture, not only an equal one, stands in two messages, as a copied chip has it.
+#[test]
+fn done_changes_only_the_message_the_picture_was_opened_in() {
+    let report = talia_native_client::report_box::WRITING;
+    for (first, second) in [("t1", "t3"), ("t3", "t1"), ("t1", report), (report, "t1")] {
+        let mut runtime = scene("answer-pictures");
+        let png = rune::image::encode_png_rgba8(200, 100, &vec![128; 80_000]).expect("a PNG");
+        let picture = Picture::new("own.png", png).expect("a picture");
+        let plain = Arc::clone(&picture.bytes);
+        main_mut(&mut runtime, |main| {
+            for message in [first, second] {
+                main.attach_to(message, picture.clone());
+                // What is attached has bytes of its own: here both are the same.
+                let own = Arc::clone(&main.pictures_for(message)[0].bytes);
+                assert!(main.replace_picture(message, &own, picture.clone()));
+            }
+            main.open_draft_picture(second, 0);
+            serve(main);
+            let theme = [0x25, 0x63, 0xeb];
+            main.start_drawing();
+            main.draw_pointer(rune::Phase::Down, [10.0, 10.0], 1.0, theme);
+            main.draw_pointer(rune::Phase::Move, [30.0, 20.0], 1.0, theme);
+            main.draw_pointer(rune::Phase::Up, [40.0, 40.0], 1.0, theme);
+            main.finish_drawing();
+        });
+        let main = main_of(&runtime);
+        assert!(main.drawing().is_none(), "{second}");
+        let [of_first] = main.pictures_for(first) else {
+            panic!("one picture in {first}");
+        };
+        let [of_second] = main.pictures_for(second) else {
+            panic!("one picture in {second}");
+        };
+        assert!(Arc::ptr_eq(&of_first.bytes, &plain), "{first} was changed");
+        assert_ne!(of_second.bytes, plain, "{second} has no drawing");
+    }
+}
+
+/// Neither is another message changed when the picture is gone from the one it was opened in.
+#[test]
+fn a_drawing_whose_picture_is_gone_changes_no_other_message() {
+    let mut runtime = scene("drawing");
+    let picture = main_of(&runtime).pictures()[0].clone();
+    main_mut(&mut runtime, |main| {
+        main.attach_to("t3", picture.clone());
+        let own = Arc::clone(&main.pictures_for("t3")[0].bytes);
+        assert!(main.replace_picture("t3", &own, picture.clone()));
+        main.detach("t1", 0);
+        main.finish_drawing();
+    });
+    let main = main_of(&runtime);
+    assert!(Arc::ptr_eq(
+        &main.pictures_for("t3")[0].bytes,
+        &picture.bytes
+    ));
+    assert!(main.pictures_for("t1").is_empty());
+    assert_eq!(main.drawing().expect("the drawing").marks.len(), 3);
+}
+
 #[test]
 fn escape_leaves_the_drawing_first_and_the_viewer_after_it() {
     let mut runtime = scene("drawing");
@@ -225,6 +289,121 @@ fn escape_leaves_the_drawing_first_and_the_viewer_after_it() {
     settle(&mut runtime);
     assert!(main_of(&runtime).viewer().is_none());
     assert_eq!(main_of(&runtime).pictures()[0].bytes, before.bytes);
+}
+
+/// "Settings…" in the menu bar, which has the key ⌘, too: the window itself knows no such key.
+pub(crate) fn settings_by_menu(runtime: &mut Runtime<App>) {
+    let items = menu::items(true, false, shortcuts::defaults());
+    let item = items.iter().find(|item| item.title() == "Settings…");
+    let item = item.expect("the entry");
+    runtime.update(|app, tx| assert!(item.invoke(app, tx)));
+    settle(runtime);
+    assert!(main_of(runtime).settings_page().is_some());
+}
+
+#[test]
+fn the_viewer_goes_when_something_else_comes_in_its_place() {
+    type Way = (&'static str, fn(&mut Runtime<App>));
+    let ways: [Way; 4] = [
+        ("the menu bar and its key", settings_by_menu),
+        ("the usage", |runtime| {
+            main_mut(runtime, |main| main.open_usage(NOW));
+        }),
+        ("a page", |runtime| {
+            main_mut(runtime, |main| main.open_page(Page::Issues));
+        }),
+        ("a notice of another thread", |runtime| {
+            let open = main_of(runtime).thread_id().map(str::to_owned);
+            let threads = main_of(runtime).view.shell.threads.iter();
+            let other = { threads.map(|one| one.id.clone()) }.find(|id| Some(id) != open.as_ref());
+            let other = other.expect("another thread");
+            main_mut(runtime, |main| main.open_thread(&other));
+        }),
+    ];
+    for (way, go) in ways {
+        let mut runtime = scene("viewer");
+        assert!(runtime.find("preview").is_some());
+        go(&mut runtime);
+        assert!(runtime.find("preview").is_none(), "{way}");
+        assert!(main_of(&runtime).viewer().is_none(), "{way}");
+    }
+}
+
+pub(crate) const DIAGRAM: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#0a0"/></svg>"##;
+
+/// The report box is open with a picture, over the thread or over what covers it.
+fn enlarge_of_report(runtime: &mut Runtime<App>) {
+    main_mut(runtime, |main| {
+        main.open_draft_picture(WRITING, 0);
+        serve(main);
+    });
+}
+
+#[test]
+fn a_picture_of_a_report_opens_over_the_settings_too() {
+    let mut runtime = scene("report-writing");
+    settings_by_menu(&mut runtime);
+    enlarge_of_report(&mut runtime);
+    assert!(runtime.find("preview").is_some());
+    main_mut(&mut runtime, Main::close_settings);
+    assert!(runtime.find("preview").is_none());
+}
+
+#[test]
+fn the_viewer_goes_when_another_pane_gets_the_keyboard() {
+    let mut runtime = scene("beside-streaming");
+    let front = main_of(&runtime).keyboard_pane();
+    main_mut(&mut runtime, |main| {
+        main.open_diagram("graph TD", DIAGRAM, (10, 10));
+    });
+    assert!(runtime.find("preview").is_some());
+    let other = { main_of(&runtime).panes().into_iter() }.find(|id| *id != front);
+    let other = other.expect("another pane");
+    let thread = main_of(&runtime).with_pane(other, |main| main.thread_id().map(str::to_owned));
+    let thread = thread.flatten().expect("its thread");
+    main_mut(&mut runtime, |main| main.open_thread(&thread));
+    assert_eq!(main_of(&runtime).keyboard_pane(), other);
+    assert!(runtime.find("preview").is_none());
+    assert!(main_of(&runtime).viewer().is_none());
+}
+
+#[test]
+fn no_dialog_of_a_thread_or_a_page_lies_over_the_settings() {
+    let dialogs = [
+        ("publish", "publish-dialog"),
+        ("issue-picker", "issue-link-picker"),
+        ("link-pull", "link-pull-dialog"),
+        ("start-checkout", "pull-dialog"),
+        ("plan-save", "plan-save-dialog"),
+        ("file-picker", "file-picker"),
+    ];
+    for (name, dialog) in dialogs {
+        let mut runtime = scene(name);
+        assert!(runtime.find(dialog).is_some(), "{name}");
+        if name == "file-picker" {
+            // It lies over the palette's place, so it holds "Settings…" back. "Check for Updates…"
+            // is not held back, and does this.
+            main_mut(&mut runtime, |main| main.open_settings(SettingsPage::About));
+        } else {
+            settings_by_menu(&mut runtime);
+        }
+        assert!(runtime.find(dialog).is_none(), "{name}");
+        main_mut(&mut runtime, Main::close_settings);
+        assert!(runtime.find(dialog).is_some(), "{name}");
+        main_mut(&mut runtime, |main| main.open_usage(NOW));
+        assert!(runtime.find(dialog).is_none(), "{name}");
+    }
+}
+
+/// Closing it would lose the drawing without a question.
+#[test]
+fn a_drawing_that_is_not_saved_stays_when_the_settings_open() {
+    let mut runtime = scene("drawing");
+    settings_by_menu(&mut runtime);
+    assert!(runtime.find("preview").is_some());
+    main_mut(&mut runtime, Main::close_settings);
+    let drawing = main_of(&runtime).drawing().expect("the drawing");
+    assert_eq!(drawing.marks.len(), 3);
 }
 
 /// The path or thread of everything whose address was asked for.
@@ -307,7 +486,10 @@ fn a_side_chats_pictures_are_its_own() {
     let names: Vec<&str> = { viewer.entries.iter() }
         .map(|one| one.name.as_str())
         .collect();
-    assert_eq!((names, viewer.at), (vec!["before.png", "curves.png"], 1));
+    assert_eq!(
+        (names, viewer.at),
+        (vec!["before.png", "The two curves"], 1)
+    );
 }
 
 #[test]
@@ -377,6 +559,35 @@ fn a_video_of_an_answer_is_a_player_and_no_broken_picture() {
     let runtime = scene("answer-pictures");
     assert!(runtime.find("media-2").is_some(), "its player");
     assert!(!says(&runtime, "run"), "no picture stands for it");
+}
+
+#[test]
+fn pictures_of_one_paragraph_stand_side_by_side_and_one_that_is_gone_is_a_box() {
+    let mut runtime = scene("gone-pictures");
+    // They are decoded on a thread of their own, which in a scene wakes nothing.
+    let start = std::time::Instant::now();
+    while !says(&runtime, "Preview The new curves") && start.elapsed().as_secs() < 5 {
+        std::thread::yield_now();
+        runtime.update(|_, _| ());
+        settle(&mut runtime);
+    }
+    let rect = |name: &str| {
+        let elements = runtime.elements().into_iter();
+        let mut found = elements.filter(|one| one.accessible_name.as_deref() == Some(name));
+        found.next().unwrap_or_else(|| panic!("no {name}")).rect
+    };
+    let [left, top, wide, _] = rect("Preview The old curves");
+    let [right, beside, ..] = rect("Preview The new curves");
+    assert!((top - beside).abs() < 1.0, "{top} and {beside}");
+    assert!(right >= left + wide, "one covers the other");
+    // One alone has the room a picture has; one among words, and one of several, a small box.
+    let [_, _, wide, high] = rect("Image unavailable · The harbour from the quay");
+    assert!((wide / high - 16.0 / 9.0).abs() < 0.1, "{wide} x {high}");
+    for name in ["Left", "a lamp", "The old page"] {
+        let [_, _, _, high] = rect(&format!("Image unavailable · {name}"));
+        assert!(high < 48.0, "{name}: {high}");
+    }
+    assert!(says(&runtime, "Image unavailable · the first"));
 }
 
 /// The rectangle of an element of the large view, not of one like it in the thread behind.
@@ -545,7 +756,11 @@ fn a_player_stands_where_the_answer_has_it_also_while_it_is_said() {
 fn a_press_on_the_picture_doubles_it_and_one_beside_it_closes_the_viewer() {
     let mut runtime = scene("viewer");
     opened(&mut runtime, (640, 360));
+    // A second press within the time of a double click drags, as a double click does not zoom.
     let press = |runtime: &mut Runtime<App>, x: f32, y: f32| {
+        for _ in 0..8 {
+            runtime.frame(0.1);
+        }
         runtime.pointer_down(x, y);
         runtime.pointer_up(x, y);
         settle(runtime);
@@ -560,4 +775,33 @@ fn a_press_on_the_picture_doubles_it_and_one_beside_it_closes_the_viewer() {
     assert_eq!(rect(&runtime, "picture"), [x, y, w, h]);
     press(&mut runtime, 4.0, y + h / 2.0);
     assert!(main_of(&runtime).viewer().is_none(), "beside the picture");
+}
+
+#[test]
+fn a_picture_of_a_thread_without_a_folder_does_not_load_for_good() {
+    let mut runtime = scene("gone-pictures");
+    let say = |main: &mut Main, folder: &str| {
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        for row in &mut shell.threads {
+            Arc::make_mut(row).cwd = folder.to_owned();
+        }
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let mut items = thread.items.to_vec();
+        let said = items.iter_mut().find(|item| item.id == "said");
+        if let Kind::Assistant { text, streaming } =
+            &mut Arc::make_mut(said.expect("the answer")).kind
+        {
+            *text = "![The north lamp](charts/north.png)".to_owned();
+            *streaming = true;
+        }
+        thread.items = items.into();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    };
+    main_mut(&mut runtime, |main| say(main, "/work/lighthouse"));
+    assert!(says(&runtime, "Loading image"));
+    main_mut(&mut runtime, |main| say(main, ""));
+    assert!(!says(&runtime, "Loading image"));
+    assert!(says(&runtime, "Image unavailable · The north lamp"));
 }

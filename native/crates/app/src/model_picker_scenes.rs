@@ -26,6 +26,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("model-search-dark", |app| search(app, true)),
     ("model-provider-missing", |app| missing(app, false)),
     ("model-provider-missing-dark", |app| missing(app, true)),
+    ("model-unavailable", |app| unavailable(app, false)),
+    ("model-unavailable-dark", |app| unavailable(app, true)),
+    ("effort-list", |app| effort(app, false)),
+    ("effort-list-dark", |app| effort(app, true)),
+    ("access-list", |app| access(app, false)),
+    ("access-list-dark", |app| access(app, true)),
 ];
 
 /// The thread's provider is not installed: it keeps its list of models and their options.
@@ -45,6 +51,52 @@ fn missing(app: &mut App, dark: bool) {
     });
     if let Some(main) = app.main_mut() {
         main.set_config(&config);
+    }
+}
+
+/// The thread's Codex account is there and has no models: the list of what was chosen is open.
+fn unavailable(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let mut config = config();
+    config["providers"][1]["status"] = "error".into();
+    config["providers"][1]["models"] = json!([]);
+    main.set_config(&config);
+    main.choose_model("codex", "gpt-6");
+    main.choose_option("reasoningEffort", "high".into());
+    main.choose_option("serviceTier", "fast".into());
+    main.open_menu(Menu::Options);
+}
+
+/// All that a model of Claude's can be set to.
+fn effort(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let level = |id: &str, label: &str| json!({"id": id, "label": label});
+    let mut levels = vec![
+        level("low", "Low"),
+        level("medium", "Medium"),
+        level("high", "High"),
+        level("xhigh", "Extra High"),
+        level("max", "Max"),
+    ];
+    levels[2]["isDefault"] = true.into();
+    let mut config = config();
+    config["providers"][0]["models"][0]["capabilities"] = json!({"optionDescriptors": [
+        {"id": "effort", "type": "select", "label": "Effort", "options": levels},
+        {"id": "ultracode", "type": "boolean", "label": "Ultracode"},
+        {"id": "fastMode", "type": "boolean", "label": "Fast Mode"},
+    ]});
+    if let Some(main) = app.main_mut() {
+        main.set_config(&config);
+        main.choose_option("effort", "medium".into());
+        main.open_menu(Menu::Options);
+    }
+}
+
+fn access(app: &mut App, dark: bool) {
+    tools(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_menu(Menu::Access);
     }
 }
 
@@ -77,10 +129,16 @@ pub(crate) fn config() -> Value {
                         backend("openrouter/kimi-k3", "Kimi K3", "OpenRouter"),
                         backend("zen/glm-6", "GLM-6", "Zen")]},
         ],
-        "settings": {"favorites": [
-            {"provider": "claudeAgent", "model": "claude-sonnet-5-5"},
-            {"provider": "codex", "model": "gpt-6"},
-        ]},
+        "settings": {
+            "providerInstances": {
+                "cursor": {"driver": "cursor", "enabled": true},
+                "opencode": {"driver": "opencode", "enabled": true},
+            },
+            "favorites": [
+                {"provider": "claudeAgent", "model": "claude-sonnet-5-5"},
+                {"provider": "codex", "model": "gpt-6"},
+            ],
+        },
     })
 }
 

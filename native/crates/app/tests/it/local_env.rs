@@ -80,6 +80,12 @@ fn this_app_is_above_the_saved_environments_and_not_with_sharing() {
         one.unwrap_or_else(|| panic!("no {key}")).rect[1]
     };
     assert!(top(&runtime, "local-environment-row") < top(&runtime, "environments-head"));
+    // Its heading stands there once: every element with these words is at one place.
+    let named = runtime.elements().into_iter();
+    let named = named.filter(|one| one.accessible_name.as_deref() == Some("This app"));
+    let mut places: Vec<f32> = named.map(|one| one.rect[1]).collect();
+    places.dedup();
+    assert_eq!(places.len(), 1, "{places:?}");
     runtime.update(|app, _| settings_scenes::page(app, false, Page::Access));
     settle(&mut runtime);
     assert!(runtime.find("this-machine").is_some());

@@ -1,0 +1,152 @@
+"""The site that `try-tabs` and `scripts/mac-run` go to. Usage: tabs-serve.py [address to listen on]"""
+import base64
+import hashlib
+import http.server
+import json
+import sys
+import time
+
+HOME = """<!doctype html><title>Home</title>
+<style>body{margin:0;font:16px sans-serif} a,button,input{position:absolute;left:10px;width:200px;height:30px}</style>
+<a style="top:10px" href="/two">two</a>
+<a style="top:50px" href="/two" target="_blank">new tab</a>
+<button style="top:90px" onclick="window.open('/child')">open</button>
+<button style="top:130px" onclick="document.title=prompt('Name?','lamp')">ask</button>
+<a style="top:170px" href="/file">file</a>
+<input style="top:210px" type=file accept=".txt" multiple onchange="read(this)">
+<button style="top:250px" onclick="location='file:///etc/passwd'">leave</button>
+<input style="top:290px" id=words>
+<p style="position:absolute;top:340px">needle and needle</p>
+<script>
+window.open('/unasked');
+document.querySelector('#words').oninput = e => document.title = 'typed ' + e.target.value;
+async function read(of) { let all = []; for (const one of of.files) all.push(one.name + ':' + await one.text()); document.title = all.join(','); }
+</script>"""
+
+# On `localhost` of a server on another computer: what the page is told, what its server hears, and whether it can get
+# past the way to there, by an address that nothing on the way can read.
+THERE = """<!doctype html><title>?</title><h1>From the server's computer</h1><script>
+(async () => {
+  document.cookie = 'page=yes';
+  const own = 'http://localhost:PORT' === location.origin;
+  const heard = await (await fetch('/heard', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({at: location.origin})})).text();
+  const said = await new Promise(done => { const s = new WebSocket('ws://' + location.host + '/socket');
+    s.onmessage = m => done(m.data); s.onerror = () => done('no') });
+  const past = await fetch('http://' + 'local' + 'host:' + location.port + '/two').then(() => 'past', () => 'kept');
+  const name = /^talia-[a-z2-7]{8}[.]local.ost$/.test(location.hostname);
+  const workers = navigator.serviceWorker ? 'workers' : 'alone';
+  document.title = ['there', own, name, heard, said, isSecureContext, past, workers].join(' ');
+})()</script>"""
+
+# A public page asks this machine by its address in the local network, which is behind the `?`.
+NEAR = """<!doctype html><title>?</title><script>
+(async () => {
+  const at = location.search.slice(1) + ':' + location.port;
+  const fetches = to => fetch(to, {mode: 'no-cors'}).then(() => 'got', () => 'nothing');
+  const all = [await fetches('http://' + at + '/near-asked'), await fetches('/leads-near?' + at),
+    await new Promise(done => { const s = new WebSocket('ws://' + at + '/near-socket');
+      s.onopen = () => done('got'); s.onerror = () => done('nothing') })];
+  document.title = 'near ' + all.join(' ');
+})()</script>"""
+
+PAGES = {
+    "/": HOME,
+    "/two": "<!doctype html><title>Two</title><h1>Two",
+    "/child": "<!doctype html><title>Child</title><button style='position:absolute;left:0;top:0;width:200px;height:200px' onclick=\"opener.document.title='from the child';window.close()\">x",
+    "/unasked": "<title>unasked",
+    "/flood": "<title>flood</title><script>let n=0;setInterval(()=>{for(let i=0;i<500;i++)document.title='flood '+(++n)},1);</script>",
+    "/dark": "<title>?</title><script>const q=matchMedia('(prefers-color-scheme: dark)');const t=()=>document.title='dark '+q.matches;q.onchange=t;t()</script>",
+    "/size": "<title>?</title><script>const t=()=>document.title=innerWidth+'x'+innerHeight+' '+document.visibilityState;onresize=document.onvisibilitychange=t;t()</script>",
+    "/ask": "<title>ask</title><script>document.title='confirmed '+confirm('Sure?')</script>",
+    "/many": "<title>many</title><style>*{margin:0}</style><button style='width:200px;height:200px' onclick=\"for(let i=0;i<30;i++)window.open('/two')\">x",
+}
+
+
+class Site(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def answer(self, code, body, **headers):
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(body)))
+        for name, value in {"Content_Type": "text/html; charset=utf-8", **headers}.items():
+            self.send_header(name.replace("_", "-"), value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/file":
+            name = 'attachment; filename="../../a b.txt"'
+            self.answer(200, b"words of the file", Content_Disposition=name, Content_Type="text/plain")
+        elif self.path == "/zip":
+            self.answer(200, b"PK", Content_Type="application/zip")
+        elif self.path == "/endless":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.end_headers()
+            try:
+                while True:
+                    self.wfile.write(b"P" * 1000)
+                    time.sleep(0.05)
+            except OSError:
+                self.close_connection = True
+        elif self.path == "/cookie":
+            had = self.headers.get("Cookie", "none")
+            body = f"<title>had {had}</title>".encode()
+            self.answer(200, body, Set_Cookie="kept=yes; Max-Age=9999")
+        elif self.path == "/secret":
+            given = self.headers.get("Authorization", "")
+            if given == "Basic " + base64.b64encode(b"me:pass word").decode():
+                self.answer(200, b"<title>let in</title>")
+            else:
+                self.answer(401, b"<title>not let in</title>", WWW_Authenticate='Basic realm="The door"')
+        elif self.headers.get("Upgrade"):
+            key = self.headers["Sec-WebSocket-Key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+            accept = base64.b64encode(hashlib.sha1(key.encode()).digest()).decode()
+            self.wfile.write(f"HTTP/1.1 101 x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                             f"Sec-WebSocket-Accept: {accept}\r\n\r\n".encode() + b"\x81\x05hello")
+            self.rfile.read(1)
+            self.close_connection = True
+        elif self.path == "/there":
+            self.answer(200, THERE.replace("PORT", str(self.server.server_port)).encode())
+        elif self.path.startswith("/near?"):
+            self.answer(200, NEAR.encode())
+        elif self.path.startswith("/leads-near?"):
+            self.answer(302, b"", Location=f"http://{self.path.split('?')[1]}/near-asked")
+        elif self.path == "/leads":
+            to = f"localhost:{self.server.server_port}/two"
+            at = "style='position:absolute;left:10px;top:"
+            self.answer(200, f"<title>leads</title><a {at}10px' href='http://{to}'>there</a><a {at}50px' href='https://{to}'>"
+                             f"with TLS</a><a {at}90px' download href='/led'>file</a>".encode())
+        elif self.path == "/led":
+            print("led", flush=True)
+            self.answer(302, b"", Location=f"http://localhost:{self.server.server_port}/own")
+        elif self.path == "/long":
+            # Its host is so far back that who reads only the beginning does not see it.
+            to = f"http://{'a' * 16400}@localhost:{self.server.server_port}/own-long"
+            self.answer(200, f"<title>long</title><a id=to download href='{to}'>file</a>"
+                             "<script>document.querySelector('#to').click()</script>".encode())
+        elif self.path in ("/own", "/own-long"):
+            # What comes through the app asks for nothing packed.
+            is_own = "Accept-Encoding" in self.headers
+            print("own port asked" if is_own else "tunnel asked", flush=True)
+            self.answer(200, f"<title>{'own' if is_own else 'tunnel'} {self.path}</title>".encode())
+        elif self.path in PAGES:
+            self.answer(200, PAGES[self.path].encode())
+        else:
+            self.answer(404, b"<title>none</title>")
+
+    def do_POST(self):
+        own = f"localhost:{self.server.server_port}"
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        heard = [self.headers["Host"] == own, self.headers["Origin"] == "http://" + own,
+                 body == {"at": "http://" + own}, self.headers.get("Cookie", "").find("page=yes") >= 0]
+        self.answer(200, " ".join(map(str, heard)).encode(), Content_Type="text/plain")
+
+    def log_message(self, *_):
+        pass
+
+
+server = http.server.ThreadingHTTPServer((sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1", 0), Site)
+print(f"at port {server.server_port} now", flush=True)
+server.serve_forever()

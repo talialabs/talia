@@ -3,12 +3,13 @@
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
-use talia_native::app::App;
+use talia_native::app::right::Surface;
+use talia_native::app::{App, Main};
 use talia_native_client::{Action, Event};
 
 use crate::starts::{ALL_RIGHTS, permits};
 use crate::threads::asked;
-use crate::window::actions;
+use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
 fn focused(runtime: &Runtime<App>) -> String {
@@ -217,6 +218,68 @@ fn the_effort_is_chosen_with_the_keys_and_stepped_also_for_a_provider_that_is_of
     assert_eq!(label(&runtime, "effort"), "Effort: Medium");
 }
 
+/// "ultrathink" in the message is Claude's level: the button says so, and what is chosen counts
+/// again once the word is gone.
+#[test]
+fn a_typed_ultrathink_is_the_effort() {
+    let mut runtime = scene("tools");
+    let effort = json!({"id": "effort", "label": "Effort", "type": "select",
+        "promptInjectedValues": ["ultrathink"], "options": [
+            {"id": "low", "label": "Low"},
+            {"id": "high", "label": "High", "isDefault": true},
+            {"id": "ultrathink", "label": "Ultrathink"}]});
+    let model = json!({"slug": "claude-opus-5-5", "name": "Claude Opus 5.5",
+        "capabilities": {"optionDescriptors": [effort]}});
+    let config = json!({"providers": [{"instanceId": "claudeAgent", "driver": "claudeAgent",
+        "enabled": true, "models": [model]}], "settings": {}});
+    let write = |runtime: &mut Runtime<App>, words: &str| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.draft.replace_text(words);
+        });
+        settle(runtime);
+    };
+    let words = |runtime: &Runtime<App>| main_of(runtime).draft_words();
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").set_config(&config);
+    });
+    write(&mut runtime, "Find it");
+    assert_eq!(label(&runtime, "effort"), "Effort: High");
+
+    // In the text nothing changes it, neither the list nor the keys.
+    write(&mut runtime, "Please ultrathink and find it");
+    assert_eq!(label(&runtime, "effort"), "Effort: Ultrathink");
+    click(&mut runtime, "effort");
+    click(&mut runtime, "option:effort:Low");
+    assert_eq!(label(&runtime, "effort"), "Effort: Ultrathink");
+    stroke(&mut runtime, Key::Escape);
+    let down = KeyEvent {
+        key: Key::Command(','),
+        mods: Mods {
+            ctrl: true,
+            shift: true,
+            ..Mods::default()
+        },
+    };
+    runtime.key(down.clone());
+    settle(&mut runtime);
+    assert_eq!(words(&runtime), "Please ultrathink and find it");
+    write(&mut runtime, "Find it");
+    assert_eq!(label(&runtime, "effort"), "Effort: High");
+
+    // Before the text it goes when another level is chosen.
+    write(&mut runtime, "Ultrathink: find it");
+    click(&mut runtime, "effort");
+    click(&mut runtime, "option:effort:Low");
+    assert_eq!(label(&runtime, "effort"), "Effort: Low");
+    assert_eq!(words(&runtime), "find it");
+    write(&mut runtime, "Ultrathink: find it");
+    runtime.key(down);
+    settle(&mut runtime);
+    assert_eq!(label(&runtime, "effort"), "Effort: High");
+    assert_eq!(words(&runtime), "find it");
+}
+
 #[test]
 fn access_is_chosen_with_the_keys() {
     let mut runtime = scene("new-thread");
@@ -226,6 +289,11 @@ fn access_is_chosen_with_the_keys() {
     stroke(&mut runtime, Key::Home);
     on(&runtime, "access:approval-required");
     stroke(&mut runtime, Key::Down);
+    on(&runtime, "access:auto-accept-edits");
+    // They lie side by side.
+    stroke(&mut runtime, Key::Right);
+    on(&runtime, "access:auto");
+    stroke(&mut runtime, Key::Left);
     on(&runtime, "access:auto-accept-edits");
     stroke(&mut runtime, Key::Enter);
     assert_eq!(label(&runtime, "access"), "Access: Auto-accept edits");
@@ -525,7 +593,7 @@ fn project(runtime: &Runtime<App>) -> String {
     draft.expect("a new thread").row.project_id.clone()
 }
 
-/// The rows of the list over a new thread's field, as they stand.
+/// The rows of the list that the heading of a new thread opens, as they stand.
 fn rows(runtime: &Runtime<App>) -> Vec<String> {
     let elements = runtime.elements();
     let keys = elements.iter().filter_map(|one| one.key.clone());
@@ -534,7 +602,7 @@ fn rows(runtime: &Runtime<App>) -> Vec<String> {
 }
 
 /// Eight more projects than the scene has.
-fn more_projects(runtime: &mut Runtime<App>) {
+pub(crate) fn more_projects(runtime: &mut Runtime<App>) {
     let main = runtime.state.main_mut().expect("main");
     let mut shell = (*main.view.shell).clone();
     for number in 0..8 {
@@ -549,91 +617,138 @@ fn more_projects(runtime: &mut Runtime<App>) {
 }
 
 #[test]
-fn a_new_threads_project_is_chosen_with_the_arrows() {
+fn a_new_threads_project_is_chosen_in_the_list_of_its_heading() {
     let mut runtime = scene("new-thread");
     more_projects(&mut runtime);
-    click(&mut runtime, "message");
-    let rows = rows(&runtime);
-    assert!(rows.len() > 3, "{rows:?}");
     let chosen = format!("project:{}", project(&runtime));
-    let at = rows.iter().position(|row| *row == chosen).expect("chosen");
-    let (last, count) = (rows.len() - 1, rows.len());
+    assert!(rows(&runtime).is_empty());
+    let field = runtime.find("message").expect("the field");
+    click(&mut runtime, "draft-project");
+    on(&runtime, "draft-project-search/value/input");
+    // It floats: nothing under it moves.
+    assert_eq!(runtime.find("message"), Some(field));
+    let all = rows(&runtime);
+    let last = all.last().expect("rows").clone();
+    assert!(all.len() > 9, "{all:?}");
+    // The project the thread is in stands first, and Return leaves it.
+    assert_eq!(all[0], chosen);
+    assert_eq!(last, "draft-add-project");
+    marked(&runtime, &all[0]);
 
-    // From the project the thread is in, and round the ends.
     stroke(&mut runtime, Key::Down);
-    on(&runtime, &rows[(at + 1) % count]);
-    stroke(&mut runtime, Key::Home);
-    on(&runtime, &rows[0]);
+    marked(&runtime, &all[1]);
     stroke(&mut runtime, Key::Up);
-    on(&runtime, &rows[last]);
+    stroke(&mut runtime, Key::Up);
+    marked(&runtime, &last);
     stroke(&mut runtime, Key::Down);
-    on(&runtime, &rows[0]);
-    stroke(&mut runtime, Key::End);
-    on(&runtime, &rows[last]);
-    assert_eq!(format!("project:{}", project(&runtime)), chosen);
-
-    // Escape leaves it as it was, and the field has the caret.
+    marked(&runtime, &all[0]);
     stroke(&mut runtime, Key::Escape);
+    assert!(rows(&runtime).is_empty());
     in_the_field(&runtime);
     assert_eq!(format!("project:{}", project(&runtime)), chosen);
 
-    stroke(&mut runtime, Key::Up);
-    let other = &rows[(at + count - 1) % count];
-    let other = if other == "draft-add-project" {
-        stroke(&mut runtime, Key::Up);
-        &rows[last - 1]
-    } else {
-        other
-    };
-    on(&runtime, other);
+    // What is typed there searches, and Return takes the first that is left.
+    click(&mut runtime, "draft-project");
+    for one in ["i", "s", "l", "a", "n", "d", " ", "5"] {
+        letter(&mut runtime, one);
+    }
+    assert_eq!(rows(&runtime), ["project:more-5"]);
     stroke(&mut runtime, Key::Enter);
-    assert_eq!(format!("project:{}", project(&runtime)), *other);
+    assert_eq!(project(&runtime), "more-5");
+    assert!(rows(&runtime).is_empty());
     in_the_field(&runtime);
 }
 
+/// The arrows in the message field are the field's own, whether it holds words or not.
 #[test]
-fn a_new_threads_field_that_holds_words_keeps_its_arrows() {
+fn a_new_threads_field_keeps_its_arrows() {
     let mut runtime = scene("new-thread");
     click(&mut runtime, "message");
     let chosen = project(&runtime);
+    for key in [Key::Up, Key::Down] {
+        stroke(&mut runtime, key);
+        in_the_field(&runtime);
+    }
     letter(&mut runtime, "a");
     for key in [Key::Up, Key::Down] {
         stroke(&mut runtime, key);
         in_the_field(&runtime);
     }
-    // Nor are they taken with Shift, which selects.
-    stroke(&mut runtime, Key::Backspace);
-    let mods = Mods {
-        shift: true,
-        ..Mods::default()
-    };
-    let key = Key::Down;
-    runtime.key(KeyEvent { key, mods });
-    settle(&mut runtime);
-    in_the_field(&runtime);
     assert_eq!(project(&runtime), chosen);
 }
 
 #[test]
-fn the_row_the_arrows_stand_on_is_in_sight() {
-    let mut runtime = crate::scene_in("new-thread", (900.0, 360.0), || talia_native::scenes::NOW);
+fn the_project_the_arrows_stand_on_is_in_sight() {
+    let mut runtime = crate::scene_in("new-thread", (900.0, 420.0), || talia_native::scenes::NOW);
     more_projects(&mut runtime);
-    click(&mut runtime, "message");
-    let elements = runtime.elements();
-    let list = elements
-        .iter()
-        .find(|one| one.key.as_deref() == Some("projects"));
-    let list = list.expect("the list").rect;
-    let mut inside = 0;
-    for _ in 0..rows(&runtime).len() {
-        stroke(&mut runtime, Key::Down);
+    click(&mut runtime, "draft-project");
+    let place = |runtime: &Runtime<App>, key: &str| {
         let elements = runtime.elements();
-        let row = elements.iter().find(|one| one.focused).expect("a row").rect;
+        let found = elements.iter().find(|one| one.key.as_deref() == Some(key));
+        found.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    let list = place(&runtime, "projects");
+    let all = rows(&runtime);
+    for key in all.iter().skip(1) {
+        stroke(&mut runtime, Key::Down);
+        let row = place(&runtime, key);
         let seen = row[1] >= list[1] - 1.0 && row[1] + row[3] <= list[1] + list[3] + 1.0;
-        assert!(seen, "{row:?} in {list:?}");
-        inside += 1;
+        assert!(seen, "{key}: {row:?} in {list:?}");
     }
-    assert!(inside > 3);
+}
+
+/// The lists of the line under the field float at their button (`ComposerControl`).
+#[test]
+fn work_in_and_branch_move_nothing() {
+    let mut runtime = scene("new-thread");
+    let stands = |runtime: &Runtime<App>| {
+        ["draft-heading", "message", "env-mode", "base-branch"].map(|key| runtime.find(key))
+    };
+    let before = stands(&runtime);
+    for (button, inside) in [
+        ("env-mode", "mode:New worktree"),
+        ("base-branch", "ref-search"),
+    ] {
+        click(&mut runtime, button);
+        assert!(runtime.find(inside).is_some(), "{button}");
+        assert_eq!(stands(&runtime), before, "{button}");
+        stroke(&mut runtime, Key::Escape);
+        assert!(runtime.find(inside).is_none(), "{button}");
+    }
+}
+
+/// `composer.workspace` works where there is a workspace to choose, and nowhere else.
+#[test]
+fn the_keys_for_the_workspace_need_a_new_thread() {
+    let mut runtime = scene("tools");
+    shortcut(&mut runtime, 'x');
+    assert!(runtime.find("draft-menu").is_none());
+    let mut runtime = scene("new-thread");
+    shortcut(&mut runtime, 'x');
+    assert!(runtime.find("mode:New worktree").is_some());
+}
+
+/// The keys of its files are for it as well: its list opens at its own button and has the keyboard,
+/// and the files are still the pane in front.
+#[test]
+fn the_list_of_a_new_thread_opens_from_its_files_too() {
+    let mut runtime = scene("new-thread");
+    let files = |main: &Main| matches!(main.surface(), Some(Surface::Files));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_files();
+        let mut panes = main.panes().into_iter();
+        let pane = panes.find(|pane| main.with_pane(*pane, files) == Some(true));
+        main.focus_pane(pane.expect("the files beside it"));
+    });
+    settle(&mut runtime);
+    let front = |runtime: &Runtime<App>| main_of(runtime).keyboard_surface().cloned();
+    assert_eq!(front(&runtime), Some(Surface::Files));
+    shortcut(&mut runtime, 'x');
+    assert!(runtime.find("mode:New worktree").is_some());
+    let at = focused(&runtime);
+    assert!(at.contains("mode:"), "the keyboard is at {at:?}");
+    assert_eq!(front(&runtime), Some(Surface::Files));
 }
 
 #[test]
@@ -684,7 +799,12 @@ fn the_filter_by_project_takes_the_arrows() {
 
 #[test]
 fn a_new_tabs_arrows_reach_every_row_as_they_stand() {
-    let mut runtime = scene("tabs");
+    // Of a side that has no thread yet: that of a thread offers its windows.
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.new_pane(talia_native_client::tabs::Direction::Right);
+    });
     crate::beside::new_tab(&mut runtime);
     on(&runtime, "new-tab-list");
     // An archived project has no row, and no stop; "No project" has both.

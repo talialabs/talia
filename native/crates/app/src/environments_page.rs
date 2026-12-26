@@ -1,40 +1,43 @@
 //! Settings, "Environments" (the web app's `/settings/connections`): this app's own, then every
 //! saved server with what can be done to it, and "Add environment".
 
-use rune::{El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
+use rune::{Color, El, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
+use talia_native_client::machines_map::node_id;
+use talia_native_parts::button::{Button, Size, Variant};
 
+use crate::app::connect::is_of_account;
 use crate::app::{App, Main, pins};
-use crate::environments::{self, address_of, connection_of};
+use crate::environments::{self, connection_of};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
+use crate::machines_map_view;
 use crate::pin_view::pin;
 use crate::preferences_view::around;
+use crate::routes_view;
 use crate::settings_page::{card, heading};
 
-pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
+/// `column`: how wide the page is.
+pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32) -> El {
     let this_app = crate::access_extras_view::this_app(look, app);
-    let head = this_app.is_some().then(|| heading(look, "This app"));
     col()
         .key("environments-page")
         .gap(12.0)
-        .children(head)
-        .children(this_app.map(|one| {
-            let one = card(look, vec![one]);
-            around(look, main, "local-environment", one)
-        }))
+        .children(this_app.map(|one| around(look, main, "local-environment", one)))
         .child(around(
             look,
             main,
             "remote-environments",
-            saved(look, app, main),
+            saved(look, app, main, column),
         ))
+        .children(crate::connect_view::of_environments(look, app))
 }
 
-/// "Environments": the pinned servers first and each part under its heading.
-fn saved(look: &Look, app: &App, main: &Main) -> El {
+/// "Environments": the map of the machines and their links, or their list.
+fn saved(look: &Look, app: &App, main: &Main, column: f32) -> El {
+    let room = column >= machines_map_view::ROOM && !app.machines.known.is_empty();
+    let as_map = room && !app.machines.map.as_list;
     let add = button(look, "add-another", "Add environment", |app, _| {
         app.add_environment(None);
     });
@@ -44,12 +47,70 @@ fn saved(look: &Look, app: &App, main: &Main) -> El {
         .items_center()
         .child(heading(look, "Environments"))
         .child(el().grow(1.0))
+        .children(room.then(|| ways_to_see(look, as_map)))
         .children(app.machines.unsaved().then(|| {
             button(look, "save-again-here", "Save again", |app, _| {
                 app.save_again();
             })
         }))
         .child(add);
+    let body = if as_map {
+        machines_map_view::map(look, app, main, column)
+    } else {
+        list(look, app, main)
+    };
+    col().gap(8.0).child(head).child(body)
+}
+
+/// "Map" and "List": the one that is shown is marked.
+fn ways_to_see(look: &Look, as_map: bool) -> El {
+    let one = |key: &str, words: &str, shown: bool, as_list: bool| {
+        el().key(key.to_owned())
+            .role("radio")
+            .label(words.to_owned())
+            .focusable(true)
+            .press_on_return()
+            .checked(shown)
+            .h(24.0)
+            .px(10.0)
+            .center()
+            .radius(6.0)
+            .fill(if shown {
+                look.hover
+            } else {
+                Color::TRANSPARENT
+            })
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App| app.machines.map.as_list = as_list)
+            .child(text(words.to_owned()).font(TINY).color(if shown {
+                look.text
+            } else {
+                look.muted
+            }))
+    };
+    row()
+        .key("environments-view")
+        .role("radiogroup")
+        .label("Show environments as")
+        .focus_group()
+        .padding(1.0)
+        .gap(2.0)
+        .radius(7.0)
+        .border(1.0, look.line)
+        .child(one("environments-as-map", "Map", as_map, false))
+        .child(one("environments-as-list", "List", !as_map, true))
+}
+
+/// What the list has of one machine, for its details on the map. `id` is that of the node.
+pub(crate) fn entry_of(look: &Look, app: &App, main: &Main, id: &str) -> Option<El> {
+    let mut known = app.machines.known.iter();
+    let machine = known.find(|one| node_id(&one.environment_id) == id)?;
+    let pinned = main.machine_pinned(&machine.environment_id);
+    Some(entry(look, app, main, machine, (pinned, true)))
+}
+
+/// The pinned servers first, and each part under its heading.
+fn list(look: &Look, app: &App, main: &Main) -> El {
     let mut known: Vec<&Machine> = app.machines.known.iter().collect();
     known.sort_by_key(|one| !main.machine_pinned(&one.environment_id));
     let pinned: Vec<bool> = { known.iter() }
@@ -80,26 +141,26 @@ fn saved(look: &Look, app: &App, main: &Main) -> El {
         } else if any && at == 0 {
             list = list.child(part("saved-pinned", "Pinned"));
         }
-        rows.push(entry(look, app, main, machine, pinned[at]));
+        rows.push(entry(look, app, main, machine, (pinned[at], false)));
     }
     if !rows.is_empty() {
         list = list.child(rows_of(rows, pinned.last() == Some(&true)));
     }
-    col().gap(8.0).child(head).child(list)
+    list
 }
 
 fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key(key.to_owned())
         .press_on_return()
 }
 
 /// A button of one server's row: its name says which.
-fn of_row(look: &Look, key: String, words: &str, named: String) -> El {
+pub(crate) fn of_row(look: &Look, key: String, words: &str, named: String) -> El {
     el().key(key)
         .role("button")
         .label(named)
@@ -114,19 +175,33 @@ fn of_row(look: &Look, key: String, words: &str, named: String) -> El {
         .child(text(words.to_owned()).font(SMALL_MEDIUM).color(look.text))
 }
 
-fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -> El {
+/// How a saved server is. `connecting`: it is being reached over SSH.
+pub(crate) fn state_words(connection: Option<&Connection>, connecting: bool) -> &'static str {
+    match connection {
+        _ if connecting => "Connecting…",
+        Some(Connection::Connected { .. }) => "Connected",
+        Some(Connection::Connecting { .. }) => "Connecting…",
+        Some(Connection::Waiting { .. } | Connection::Blocked { .. }) | None => "Not connected",
+    }
+}
+
+/// `details`: it is alone on the map, with all that there is to it.
+fn entry(
+    look: &Look,
+    app: &App,
+    main: &Main,
+    machine: &Machine,
+    (pinned, details): (bool, bool),
+) -> El {
     let id = machine.environment_id.as_str();
     // A screen hears of a new name before the list is read again.
     let screen = app.screen_of(id);
     let label = screen.map_or(machine.label.as_str(), |one| one.environment.as_str());
     let connection = connection_of(app, main, id);
-    let connecting = app.ssh.connecting(id);
-    let state = match connection {
-        _ if connecting => "Connecting…",
-        Some(Connection::Connected { .. }) => "Connected",
-        Some(Connection::Connecting { .. }) => "Connecting…",
-        Some(Connection::Waiting { .. } | Connection::Blocked { .. }) | None => "Not connected",
-    };
+    // It may be connected over the account while the connection by SSH is made.
+    let connected = matches!(connection, Some(Connection::Connected { .. }));
+    let connecting = !connected && app.ssh.connecting(id);
+    let state = state_words(connection, connecting);
     let why = match connection {
         Some(Connection::Waiting { reason, .. } | Connection::Blocked { reason, .. })
             if !connecting =>
@@ -137,19 +212,43 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
     };
     // Where nothing but a new pairing helps, or may.
     let pair = !connecting
+        && !is_of_account(machine)
         && matches!(
             connection,
             None | Some(
                 Connection::Waiting { .. }
                     | Connection::Blocked {
-                        pair_again: true,
+                        way_out: WayOut::Pair,
                         ..
                     }
             )
         );
-    let (again, renamed, asked, connected) =
-        (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned());
+    let (renamed, asked, connects) = (id.to_owned(), id.to_owned(), id.to_owned());
+    // One that turned the app away, say for its version, is not tried again by itself.
+    let refused = !connecting
+        && matches!(
+            connection,
+            Some(Connection::Blocked { way_out, .. }) if *way_out != WayOut::Pair
+        );
+    let retried = id.to_owned();
+    let sign_in = matches!(
+        connection,
+        Some(Connection::Blocked {
+            way_out: WayOut::SignIn,
+            ..
+        })
+    );
+    // One that was not opened, as the Keychain refused its token: it is asked for once more. Any
+    // other needs no switch: a press on a thread of it is all that it takes, and a page of the
+    // settings about one machine has the picker of it.
+    let there = (!app.has_screen(id)).then(|| id.to_owned());
     let ssh = app.ssh.trouble(id).map(str::to_owned);
+    let shut = app.own_way_words(machine, why.as_deref());
+    let begins = id.to_owned();
+    // The app looks after the server of this computer itself, as upstream after its own.
+    let has_routes = !app.is_this_computer(id);
+    let routes = (has_routes && (details || app.lists_ways(id)))
+        .then(|| routes_view::list(look, app, machine, label));
     let asks = (app.machines.removing.as_deref() == Some(id))
         .then(|| environments::confirm(app, look, machine));
     let name = col()
@@ -158,12 +257,27 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
         .gap(3.0)
         .child(text(label).font(SMALL_MEDIUM).color(look.text).truncate())
         .child(
-            text(format!("{state} · {}", address_of(app, machine)))
+            text(format!("{state} · {}", app.way_words(machine)))
                 .key(format!("machine-state:{id}"))
                 .font(TINY)
                 .color(look.muted)
                 .wrap_anywhere(),
-        );
+        )
+        .children((has_routes && !details).then(|| {
+            row()
+                .child(routes_view::toggle(look, app, machine))
+                .child(el().grow(1.0))
+        }));
+    let pair_again = || {
+        let id = id.to_owned();
+        of_row(
+            look,
+            format!("machine-pair:{id}"),
+            "Pair again",
+            format!("Pair {label} again"),
+        )
+        .on_press(move |app: &mut App, tx: &mut Tx| app.pair_machine_again(&id, tx))
+    };
     let actions = row()
         .gap(6.0)
         .items_center()
@@ -172,15 +286,34 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                 .focusable(true)
                 .checked(pinned),
         )
-        .children(pair.then(|| {
+        .children(there.map(|there| {
             of_row(
                 look,
-                format!("machine-pair:{id}"),
-                "Pair again",
-                format!("Pair {label} again"),
+                format!("machine-show:{there}"),
+                "Open",
+                format!("Open {label}"),
             )
-            .on_press(move |app: &mut App, tx: &mut Tx| app.pair_machine_again(&again, tx))
+            .on_press(move |app: &mut App, tx: &mut Tx| app.go_to_machine(&there, tx))
         }))
+        .children(sign_in.then(|| {
+            of_row(
+                look,
+                format!("machine-sign-in:{id}"),
+                "Sign in",
+                format!("Sign in to Talia Connect to connect to {label}"),
+            )
+            .on_press(|app: &mut App| app.sign_in_to_connect(|_, _, _| ()))
+        }))
+        .children(refused.then(|| {
+            of_row(
+                look,
+                format!("machine-reconnect:{id}"),
+                "Reconnect",
+                format!("Reconnect {label}"),
+            )
+            .on_press(move |app: &mut App| app.reconnect_machine(&retried))
+        }))
+        .children(pair.then(pair_again))
         .child(
             of_row(
                 look,
@@ -214,7 +347,31 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                 .child(name)
                 .child(actions),
         )
+        .children(routes)
         .children(why.map(|words| text(words).font(TINY).color(look.failed).wrap()))
+        .children(shut.map(|own| {
+            let try_again = || {
+                of_row(
+                    look,
+                    format!("machine-own-again:{id}"),
+                    "Try again",
+                    format!("Try the own route of {label} again"),
+                )
+                .on_press(move |app: &mut App| app.begin_own_ways(&begins))
+            };
+            // Once in a row is enough.
+            let helps = if own.pair {
+                (!pair).then(pair_again)
+            } else {
+                Some(try_again())
+            };
+            col()
+                .key(format!("machine-own:{id}"))
+                .gap(4.0)
+                .items_start()
+                .child(text(own.words).font(TINY).color(look.muted).wrap())
+                .children(helps)
+        }))
         .children(ssh.map(|words| {
             col()
                 .key(format!("machine-ssh:{id}"))
@@ -228,7 +385,7 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                         "Connect",
                         format!("Connect to {label}"),
                     )
-                    .on_press(move |app: &mut App| app.ssh_connect_asked(&connected)),
+                    .on_press(move |app: &mut App| app.ssh_connect_asked(&connects)),
                 )
         }))
         .children(asks)

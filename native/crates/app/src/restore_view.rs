@@ -1,8 +1,10 @@
 //! "Restore device defaults": the button, and the question before anything is put back
 //! (`RestoreDeviceDefaultsButton`, `ConfirmDialogHost`).
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant};
+use std::fmt::Write as _;
+
+use rune::{Color, El, Tx, col, el, row, text};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::{App, Main};
 use crate::icons;
@@ -14,39 +16,32 @@ use crate::look::{Look, SMALL, TITLE};
 pub(crate) fn button(look: &Look, app: &App, main: &Main, sign: bool) -> El {
     let none = app.restore_lines(main).is_empty();
     if sign {
-        let button = el()
-            .key("restore-defaults")
-            .size(28.0, 28.0)
-            .radius(7.0)
-            .center()
-            .role("button")
-            .focusable(true)
-            .label("Restore device defaults")
+        let button = IconButton::new(&icons::RESET, "Restore device defaults")
+            .size(Square::Sm)
+            .icon_size(14.0)
+            .disabled(none)
             .help(if none {
                 "Device settings already use their defaults."
             } else {
                 "Restore device defaults"
             })
-            .child(icon(&icons::RESET, 14.0).color(look.muted));
-        return if none {
-            button.disabled(true).opacity(0.4)
-        } else {
-            button
-                .hover_fill(look.hover)
-                .on_press(|app: &mut App| app.ask_to_restore())
-        };
+            .build(look.paint())
+            .key("restore-defaults");
+        return button.on_press(|app: &mut App| app.ask_to_restore());
     }
     Button::new("Restore device defaults")
-        .variant(ButtonVariant::Ghost)
-        .leading_with(|color| icon(&icons::RESET, 14.0).color(color))
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .icon(&icons::RESET)
+        .icon_size(14.0)
         .disabled(none)
         .help(if none {
             "Device settings already use their defaults."
         } else {
             "Restore device defaults"
         })
+        .build(look.paint())
         .on_press(|app: &mut App| app.ask_to_restore())
-        .build(&look.kit)
         .key("restore-defaults")
 }
 
@@ -55,7 +50,11 @@ pub(crate) fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) 
         return;
     };
     let look = &app.look(dark);
-    let said = format!("This will reset: {}.", asked.lines.join(", "));
+    let mut said = format!("This will reset: {}.", asked.lines.join(", "));
+    if !asked.on.is_empty() {
+        let on = crate::preferences_view::listed(&asked.on);
+        let _ = write!(said, " Settings of the environments are reset on {on}.");
+    }
     let card = col()
         .key("restore-question")
         .role("alertdialog")
@@ -94,7 +93,7 @@ pub(crate) fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) 
                         look,
                         "restore-cancel",
                         "Cancel",
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                         |app| {
                             if let Some(main) = app.main_mut() {
                                 main.keep_settings();
@@ -107,7 +106,7 @@ pub(crate) fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) 
                     look,
                     "restore-confirm",
                     "Confirm",
-                    ButtonVariant::Danger,
+                    Variant::DestructiveOutline,
                     App::restore_defaults,
                 )),
         );
@@ -129,11 +128,13 @@ fn answer(
     look: &Look,
     key: &'static str,
     label: &'static str,
-    variant: ButtonVariant,
+    variant: Variant,
     press: fn(&mut App),
 ) -> El {
     Button::new(label)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(keys::meant(move |app: &mut App, tx: &mut Tx| {
             let (clock, double) = (tx.clock(), tx.double_click_interval());
             let answers = |main: &Main| main.restore_takes_an_answer(clock, double);
@@ -141,7 +142,6 @@ fn answer(
                 press(app);
             }
         }))
-        .build(&look.kit)
         .key(key)
         .press_on_return()
 }

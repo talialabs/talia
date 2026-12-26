@@ -10,8 +10,9 @@ use talia_native::scenes;
 
 use crate::{FRAME, scene_in, settle};
 
-const SIZES: [(f32, f32); 4] = [
+const SIZES: [(f32, f32); 5] = [
     (1000.0, 700.0),
+    (1120.0, 800.0),
     (1280.0, 800.0),
     (1440.0, 900.0),
     (1920.0, 1080.0),
@@ -127,6 +128,7 @@ fn holding(runtime: &mut Runtime<App>, scene: &str, size: (f32, f32)) {
         view.thread = Some(thread);
         main.show_at_once(view);
     });
+    crate::asks_on_cards(runtime);
     rest(runtime);
 }
 
@@ -134,7 +136,8 @@ fn holding(runtime: &mut Runtime<App>, scene: &str, size: (f32, f32)) {
 fn scrolled_under(runtime: &mut Runtime<App>, card: &str, under: &str) -> Option<(f32, f32)> {
     let [x, y, _, high] = found(runtime, "float-chat")?.rect;
     let (x, y) = (x + 10.0, y + high / 2.0);
-    for _ in 0..3 {
+    // The end moves on, as each card is measured once it is seen.
+    for _ in 0..12 {
         runtime.wheel(x, y, -100_000.0);
         settle(runtime);
     }
@@ -162,7 +165,7 @@ fn above_next(runtime: &Runtime<App>, card: &str, under: &str) -> Option<f32> {
 /// Where the card and the buttons are, for a test that did not get one over the other.
 fn places(runtime: &Runtime<App>, card: &str, under: &str) -> String {
     let at: Vec<String> = (runtime.elements().into_iter())
-        .filter(|one| [Some(card), Some(under)].contains(&one.key.as_deref()))
+        .filter(|one| [card, under, "rows"].contains(&one.key.as_deref().unwrap_or("")))
         .map(|one| format!("{:?} {:?}", one.key, one.rect))
         .collect();
     at.join(", ")
@@ -222,6 +225,7 @@ fn asking(runtime: &mut Runtime<App>, size: (f32, f32)) {
         }
         main.show_at_once(view);
     });
+    crate::asks_on_cards(runtime);
     rest(runtime);
 }
 
@@ -332,8 +336,8 @@ fn a_sidebar_row_s_card_keeps_a_press_from_the_row_under_it() {
     }
     assert!(through == 0 && made > 0, "{lines}");
     let mut runtime = thread((1280.0, 800.0)).expect("the thread's card");
-    let at = blank_over(&runtime, "thread-card-card", None).expect("over something");
-    leaves(&mut runtime, "thread-card-card", at);
+    let at = scrolled_under(&mut runtime, "thread-card-card", "subagent");
+    leaves(&mut runtime, "thread-card-card", at.expect("over a row"));
 }
 
 #[test]
@@ -343,11 +347,24 @@ fn a_link_s_card_keeps_a_press_from_approve() {
     });
 }
 
+/// It hangs beside the conversation, whose buttons end before it: no press on it can reach one.
 #[test]
-fn an_issue_s_card_keeps_a_press_from_approve() {
-    over_approve("issue-card-card", |size| {
-        card_of("issue-hover", "issue-card-card", size)
-    });
+fn an_issue_s_card_hangs_clear_of_approve() {
+    let mut made = 0;
+    for size in SIZES {
+        let Some(runtime) = card_of("issue-hover", "issue-card-card", size) else {
+            continue;
+        };
+        let [left, ..] = found(&runtime, "issue-card-card").expect("the card").rect;
+        let buttons = runtime.elements().into_iter();
+        for one in buttons.filter(|one| one.key.as_deref() == Some("approve")) {
+            let [x, _, wide, _] = one.rect;
+            let at = places(&runtime, "issue-card-card", "approve");
+            assert!(x + wide <= left, "{size:?}: {at}");
+            made += 1;
+        }
+    }
+    assert!(made > 0, "no card beside an Approve");
 }
 
 /// This card lies over its own list, where a press asks for another pull request.
@@ -372,9 +389,11 @@ fn a_pull_request_s_size_keeps_a_press_from_what_is_under_it() {
 /// The thread with approvals under a floating preview that still connects. The scene's screen is
 /// made anew, so the chat is told its size here, which a window that stays does by itself.
 fn connecting(size: (f32, f32), device: bool) -> Runtime<App> {
-    let mut runtime = scene_in("thread-find-approvals", size, clock);
+    let mut runtime = scene_in("tools", size, clock);
     rest(&mut runtime);
-    runtime.update(|app, _| scenes::float_connecting(app, device));
+    runtime.update(|app, _| {
+        scenes::float_connecting(app, device);
+    });
     rest(&mut runtime);
     let chat = found(&runtime, "float-chat").expect("the chat").rect;
     let under = found(&runtime, "float-under")
@@ -386,6 +405,8 @@ fn connecting(size: (f32, f32), device: bool) -> Runtime<App> {
             main.float_under(under[3]);
         }
     });
+    rest(&mut runtime);
+    crate::asks_on_cards(&mut runtime);
     rest(&mut runtime);
     runtime
 }

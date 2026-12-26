@@ -568,7 +568,7 @@ const REPORT: Spec = Spec {
         ),
         leaf(
             "agents",
-            "Say whether agents have a tool to file reports with, or switch it. It is off until you switch it on.",
+            "Say whether agents have a tool to file reports with, or switch it. It is on until you switch it off.",
             &[],
             &[
                 BASE_DIR,
@@ -690,6 +690,33 @@ const SESSION_COMMANDS: &[Spec] = &[
     ),
 ];
 
+const VERIFICATION_CODE: Positional = Positional {
+    name: "code",
+    description: "The code the device shows, such as `K7QM-2XFD`.",
+    optional: false,
+};
+
+const CONNECT_DEVICE_COMMANDS: &[Spec] = &[
+    leaf(
+        "list",
+        "List Talia Connect devices waiting for approval and those already trusted.",
+        &[],
+        &[BASE_DIR, JSON],
+    ),
+    leaf(
+        "approve",
+        "Approve the waiting Talia Connect device that shows this code.",
+        &[VERIFICATION_CODE],
+        &[BASE_DIR],
+    ),
+    leaf(
+        "revoke",
+        "Stop trusting a Talia Connect device and end its sessions.",
+        &[VERIFICATION_CODE],
+        &[BASE_DIR],
+    ),
+];
+
 const AUTH_COMMANDS: &[Spec] = &[
     group(
         "pairing",
@@ -697,6 +724,11 @@ const AUTH_COMMANDS: &[Spec] = &[
         PAIRING_COMMANDS,
     ),
     group("session", "Manage bearer sessions.", SESSION_COMMANDS),
+    group(
+        "connect-device",
+        "Approve and revoke devices that reach this host through Talia Connect.",
+        CONNECT_DEVICE_COMMANDS,
+    ),
 ];
 
 const MCP_COMMANDS: &[Spec] = &[leaf(
@@ -848,6 +880,11 @@ const SCOPE: Flag = Flag {
 const PAIR_FLAGS: &[Flag] = &[
     BASE_DIR,
     SCOPE,
+    Flag {
+        name: "administrative",
+        kind: Kind::Switch,
+        description: "Grant every scope, also the one to set up Talia Connect, as the app on this computer has.",
+    },
     Flag {
         name: "ttl",
         kind: Kind::Text,

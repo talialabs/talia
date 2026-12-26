@@ -7,10 +7,11 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::conversation::{Loaded, Opened};
 use talia_native::scenes::NOW;
-use talia_native_client::thread::ThreadView;
+use talia_native_client::thread::{Kind, ThreadView};
 use talia_native_client::time::clock;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
+use crate::double_press;
 use crate::threads::wait_out_a_double_click;
 use crate::window::{actions, main_of};
 use crate::{scene, scene_in, settle};
@@ -122,9 +123,10 @@ fn retry_takes_no_second_press_of_a_double_one_that_began_as_it_came_up() {
     let mut runtime = scene("run-failed");
     let sent = actions(&runtime).len();
     runtime.frame(0.3);
+    let first = double_press::now(&mut runtime);
     click(&mut runtime, "retry");
     // It has been there long enough now, and the window still takes this for a double press.
-    runtime.frame(0.6);
+    double_press::wait_until(&mut runtime, first + 0.6);
     click(&mut runtime, "retry");
     assert_eq!(called(&runtime, sent), Vec::<Value>::new());
     wait_out_a_double_click(&mut runtime);
@@ -153,6 +155,7 @@ fn words_that_no_row_says_stay_over_the_field_and_putting_them_away_keeps_retry(
     assert_eq!(saying(&runtime, "The sandbox could not be started."), 1);
     // One Retry, on the row of the run's failure.
     assert_eq!(saying(&runtime, "Retry"), 1);
+    crate::stands(&mut runtime);
     click(&mut runtime, "dismiss");
     assert!(runtime.find("failed-run").is_none());
     let sent = actions(&runtime).len();
@@ -291,12 +294,12 @@ fn scroll_to_end_names_the_error_that_is_out_of_sight() {
     let mut runtime = scene("run-failed");
     retell(&mut runtime, |_, thread| {
         let mut items: Vec<_> = thread.items.to_vec();
-        let answer = items[1].clone();
-        for at in 0..40 {
-            let mut more = (*answer).clone();
-            more.id = format!("more-{at}");
-            items.insert(1, Arc::new(more));
-        }
+        // One long answer: of several the turn's line would hide all but the last.
+        let answer = Arc::make_mut(&mut items[1]);
+        let Kind::Assistant { text, .. } = &mut answer.kind else {
+            panic!("the answer");
+        };
+        *text = "I'll read the logs one after the other.\n\n".repeat(60);
         thread.items = items.into();
     });
     runtime.update(|app, tx| {

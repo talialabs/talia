@@ -6,11 +6,12 @@ use rune::{ClipboardContent, Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 use serde_json::json;
 use talia_native::app::notices::Notice;
 use talia_native::app::right::Surface;
+use talia_native::app::settings::Page;
 use talia_native::app::threads::Stage;
 use talia_native::app::{App, Screen, Server as Shown};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::send::Picture;
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Event, News, Refusal};
@@ -63,6 +64,50 @@ fn show_new(runtime: &mut Runtime<App>, thread: &str) {
     runtime.frame(FRAME);
 }
 
+/// "Environments" of the settings, over what is shown, with its list. The map of
+/// it has its own tests (`machines_map`).
+pub(crate) fn environments(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a server is shown");
+        main.open_settings(Page::Environments);
+        app.machines.map.as_list = true;
+    });
+    settle(runtime);
+}
+
+/// The pairing screen, for another server that is then shown. "Add environment" of the settings, which
+/// goes back to them, is tried in `environments_page`.
+pub(crate) fn pair_another(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| app.add_machine());
+    settle(runtime);
+}
+
+/// Another server's screen, as a press on something of it brings it.
+pub(crate) fn switch_to(runtime: &mut Runtime<App>, id: &str) {
+    let id = id.to_owned();
+    runtime.update(move |app, tx| app.switch_machine(&id, tx));
+    settle(runtime);
+}
+
+/// "Open" of the settings, for a server that has no screen.
+pub(crate) fn open_unopened(runtime: &mut Runtime<App>, id: &str) {
+    environments(runtime);
+    runtime.click(&format!("machine-show:{id}"));
+    settle(runtime);
+}
+
+/// "Remove…" of the settings, answered with yes, and out of them again.
+pub(crate) fn forget(runtime: &mut Runtime<App>, id: &str) {
+    environments(runtime);
+    runtime.click(&format!("machine-remove:{id}"));
+    settle(runtime);
+    runtime.click("remove-confirm");
+    if let Some(main) = runtime.state.main_mut() {
+        main.close_settings();
+    }
+    settle(runtime);
+}
+
 pub(crate) fn draft(runtime: &Runtime<App>) -> String {
     let main = runtime.state.main().expect("a server is shown");
     main.draft.text.to_string()
@@ -98,23 +143,20 @@ fn two_servers_are_switched_between_and_removed() {
     let id_a = store.load().expect("a session").environment_id;
     write(&mut runtime, "half written");
 
-    // Another one, from the list at the foot of the sidebar.
-    runtime.click("environments");
-    runtime.click("add-environment");
+    // Another one.
+    pair_another(&mut runtime);
     assert!(matches!(runtime.state.screen, Screen::Pairing(_)));
     runtime.click("cancel-pairing");
     assert_eq!(open(&runtime), Some("one"));
     assert_eq!(draft(&runtime), "half written");
     // Escape is that way back too, from the field as well.
-    runtime.click("environments");
-    runtime.click("add-environment");
+    pair_another(&mut runtime);
     runtime.click("link");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert_eq!(open(&runtime), Some("one"));
     assert_eq!(draft(&runtime), "half written");
-    runtime.click("environments");
-    runtime.click("add-environment");
+    pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link_b);
     until(&mut runtime, "the second server", |runtime| {
@@ -126,43 +168,42 @@ fn two_servers_are_switched_between_and_removed() {
     assert_eq!(draft(&runtime), "");
 
     // Back, to what was left there.
-    runtime.click("environments");
-    runtime.click(&format!("environment:{id_a}"));
-    assert_eq!(open(&runtime), Some("one"));
+    switch_to(&mut runtime, &id_a);
+    until(&mut runtime, "the first server again", |runtime| {
+        open(runtime) == Some("one")
+    });
     assert_eq!(draft(&runtime), "half written");
     assert!(runtime.state.machines.parked(&id_b).is_some());
     assert_eq!(store.load().expect("a session").environment_id, id_a);
 
-    // The one that is not shown goes away, and the list says so.
+    // The one that is not shown goes away.
     tokio.block_on(b.kill());
     until(&mut runtime, "the second server being gone", |runtime| {
         let kept = runtime.state.machines.parked(&id_b);
         kept.is_some_and(|main| matches!(main.view.connection, Connection::Waiting { .. }))
     });
-    runtime.click("environments");
-    runtime.click(&format!("environment:{id_b}"));
+    switch_to(&mut runtime, &id_b);
     // Shown again, it tries at once; then it says again that it cannot.
     until(&mut runtime, "what to do about it", |runtime| {
         runtime.find("retry").is_some() && runtime.find("pair-again").is_some()
     });
-    runtime.click("environments");
-    runtime.click(&format!("environment:{id_a}"));
-    assert_eq!(open(&runtime), Some("one"));
+    switch_to(&mut runtime, &id_a);
+    until(&mut runtime, "the first server again", |runtime| {
+        open(runtime) == Some("one")
+    });
 
     // It is forgotten only after the question.
-    runtime.click("environments");
-    runtime.click(&format!("remove-environment:{id_b}"));
+    environments(&mut runtime);
+    runtime.click(&format!("machine-remove:{id_b}"));
     runtime.click("remove-cancel");
     assert_eq!(store.machines().len(), 2);
-    runtime.click(&format!("remove-environment:{id_b}"));
-    runtime.click("remove-confirm");
+    forget(&mut runtime, &id_b);
     assert_eq!(store.machines().len(), 1);
     assert!(runtime.state.machines.parked(&id_b).is_none());
     assert_eq!(open(&runtime), Some("one"));
 
     // The last one too: the first screen again, with nowhere to go back to.
-    runtime.click(&format!("remove-environment:{id_a}"));
-    runtime.click("remove-confirm");
+    forget(&mut runtime, &id_a);
     assert!(matches!(runtime.state.screen, Screen::Pairing(_)));
     assert!(runtime.find("cancel-pairing").is_none());
     assert_eq!(store.load(), None);
@@ -170,21 +211,18 @@ fn two_servers_are_switched_between_and_removed() {
     tokio.block_on(a.kill());
 }
 
+/// The sidebar has no list of the servers, and no sign while all is well.
 #[test]
-fn the_list_offers_every_server_and_asks_before_it_forgets_one() {
+fn the_settings_have_the_servers_and_the_sidebar_names_none() {
     let mut runtime = scene("environments");
-    for key in [
-        "environments",
-        "environment:workshop",
-        "environment:laptop",
-        "remove-environment:laptop",
-        "add-environment",
-    ] {
-        assert!(runtime.find(key).is_some(), "{key}");
+    for key in ["environments", "environments-lost"] {
+        assert!(runtime.find(key).is_none(), "{key}");
     }
-    assert!(runtime.find("remove-confirm").is_none());
-    runtime.click("remove-environment:laptop");
-    assert!(runtime.find("remove-confirm").is_some());
+    environments(&mut runtime);
+    for id in ["workshop", "laptop"] {
+        assert!(runtime.find(&format!("machine:{id}")).is_some(), "{id}");
+    }
+    assert!(runtime.find("machine-show:workshop").is_none());
 }
 
 /// The web app's cases (`parseRemotePairingFields`).
@@ -270,8 +308,7 @@ fn a_pairing_whose_page_was_left_is_still_kept() {
     write(&mut runtime, "half written");
 
     b.freeze();
-    runtime.click("environments");
-    runtime.click("add-environment");
+    pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link_b);
     settle(&mut runtime);
@@ -324,15 +361,12 @@ fn a_late_answer_does_not_bring_a_removed_server_back() {
     });
     assert_eq!(runtime.state.machines.current.as_ref(), Some(&id_a));
     b.freeze();
-    runtime.click("environments");
-    runtime.click("add-environment");
+    pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link_b[1]);
     settle(&mut runtime);
     runtime.click("cancel-pairing");
-    runtime.click("environments");
-    runtime.click(&format!("remove-environment:{id_b}"));
-    runtime.click("remove-confirm");
+    forget(&mut runtime, &id_b);
     assert_eq!(store.machines().len(), 1);
     assert_eq!(runtime.state.machines.asking(), 1);
     b.go_on();
@@ -368,7 +402,8 @@ fn the_warning_of_a_filled_link_says_where_connect_goes() {
 #[test]
 fn the_question_about_forgetting_a_server_says_where_it_is() {
     let mut runtime = scene("environments");
-    runtime.click("remove-environment:laptop");
+    environments(&mut runtime);
+    runtime.click("machine-remove:laptop");
     settle(&mut runtime);
     let says_where = runtime.elements().iter().any(|one| {
         one.path.contains("remove-question") && { one.accessible_name.as_deref() }
@@ -396,21 +431,8 @@ pub(crate) fn hit(runtime: &mut Runtime<App>, key: Key) {
 }
 
 #[test]
-fn the_keyboard_reaches_and_presses_the_plain_buttons_of_the_sidebar() {
+fn the_keyboard_reaches_and_presses_the_buttons_of_the_banner() {
     for press in [Key::Enter, Key::Text(" ".to_owned())] {
-        let mut runtime = scene("environments");
-        runtime.click("remove-environment:laptop");
-        tab_to(&mut runtime, "remove-cancel");
-        hit(&mut runtime, press.clone());
-        assert!(runtime.find("remove-confirm").is_none(), "{press:?}");
-
-        tab_to(&mut runtime, "add-environment");
-        hit(&mut runtime, press.clone());
-        assert!(
-            matches!(runtime.state.screen, Screen::Pairing(_)),
-            "{press:?}"
-        );
-
         let mut runtime = scene("offline-banner");
         tab_to(&mut runtime, "retry");
         tab_to(&mut runtime, "pair-again");
@@ -523,8 +545,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
     crate::pasted::paste(&mut runtime, &crate::pasted::invented());
 
     // The same server again: what was written for it is still there.
-    runtime.click("environments");
-    runtime.click("add-environment");
+    pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &links[1]);
     until(&mut runtime, "the server again", |runtime| {
@@ -538,8 +559,7 @@ fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
 
     // Under another address it is given its place only after the question.
     let was = store.load().expect("a session").origin;
-    runtime.click("environments");
-    runtime.click("add-environment");
+    pair_another(&mut runtime);
     for (link, answer) in [
         (&links[2], "replace-cancel"),
         (&links[3], "replace-confirm"),
@@ -606,8 +626,7 @@ fn in_editor(runtime: &Runtime<App>, path: &str) -> Option<String> {
 }
 
 fn pair_again(runtime: &mut Runtime<App>, link: &str) {
-    runtime.click("environments");
-    runtime.click("add-environment");
+    pair_another(runtime);
     runtime.click("link");
     enter(runtime, link);
 }
@@ -725,6 +744,9 @@ fn a_new_thread_that_was_not_answered_is_not_sent_to_a_new_address() {
     // It comes back at another address and is given its place.
     let server = tokio.block_on(Server::start(&home, 0));
     assert_ne!(server.origin, was);
+    // It hears the pointer once it has stood there for a moment.
+    runtime.frame(FRAME);
+    runtime.frame(1.0);
     runtime.click("pair-again");
     runtime.click("link");
     enter(&mut runtime, &server.pairing_url);
@@ -840,8 +862,7 @@ fn what_was_under_way_comes_back_when_the_server_is_paired_again() {
         copy(&home.path().join(folder), &copied.path().join(folder));
     }
     let other = tokio.block_on(Server::start(&copied, 0));
-    runtime.click("environments");
-    runtime.click("add-environment");
+    pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &other.pairing_url);
     until(&mut runtime, "the question", |runtime| {
@@ -1121,8 +1142,7 @@ fn going_back_to_a_server_keeps_its_project_filter() {
     until(&mut runtime, "the first server", |runtime| {
         open(runtime).is_some()
     });
-    runtime.click("environments");
-    runtime.click("add-environment");
+    pair_another(&mut runtime);
     runtime.click("link");
     enter(&mut runtime, &link);
     // Left before its list has loaded.
@@ -1150,55 +1170,100 @@ fn going_back_to_a_server_keeps_its_project_filter() {
     tokio.block_on(two.kill());
 }
 
+/// A short break is not told, a second failed attempt is, and until it is connected nothing takes
+/// that away: each look at the window begins the attempts anew.
 #[test]
-fn the_rail_says_which_server_is_shown_and_that_it_is_not_reached() {
-    let mut runtime = scene("tools");
-    let shows = |runtime: &Runtime<App>, words: &str| {
-        let mut elements = runtime.elements().into_iter();
-        elements.any(|one| one.accessible_name.as_deref() == Some(words))
+fn a_server_out_of_sight_that_is_not_reached_has_a_sign_that_leads_to_the_settings() {
+    let mut runtime = scene("environments");
+    runtime.update(|app, _| {
+        app.put_aside_scripted("laptop");
+        let (_, fill) = { scenes::ALL.iter() }
+            .find(|(name, _)| *name == "environments")
+            .expect("the scene");
+        fill(app);
+        let main = app.scripted_aside("laptop").expect("put aside");
+        main.environment = "Laptop".to_owned();
+    });
+    let mut stands = |connection: Connection| {
+        runtime.update(move |app, _| {
+            let main = app.scripted_aside("laptop").expect("put aside");
+            let mut view = main.view.clone();
+            view.connection = connection;
+            main.show_at_once(view);
+        });
+        settle(&mut runtime);
+        let all = runtime.elements();
+        let sign = all
+            .iter()
+            .find(|one| one.key.as_deref() == Some("environments-lost"));
+        sign.and_then(|one| one.accessible_name.clone())
     };
-    runtime.update(|app, _| {
-        let main = app.main_mut().expect("main");
-        main.sidebar_hidden = true;
-        main.environment = "Workshop".to_owned();
-        main.view.connection = Connection::Connected { failures: 0 };
-    });
+    let waiting = |failures| Connection::Waiting {
+        failures,
+        reason: "gone".to_owned(),
+    };
+    assert_eq!(stands(Connection::Connected { failures: 0 }), None);
+    assert_eq!(stands(waiting(1)), None);
+    let words = Some("Not connected: Laptop".to_owned());
+    assert_eq!(stands(waiting(2)), words);
+    assert_eq!(stands(Connection::Connecting { failures: 0 }), words);
+    assert_eq!(stands(waiting(1)), words);
+    assert_eq!(stands(Connection::Connected { failures: 0 }), None);
+    let blocked = Connection::Blocked {
+        reason: "no".to_owned(),
+        way_out: WayOut::Pair,
+    };
+    assert_eq!(stands(blocked), words);
+    runtime.click("environments-lost");
     settle(&mut runtime);
-    assert!(shows(&runtime, "Workshop"));
+    assert_eq!(main_of(&runtime).settings_page(), Some(Page::Environments));
+    // The page begins with its map.
+    environments(&mut runtime);
+    // It has a screen, so there is nothing to open: it is paired again, or tried again.
+    assert!(runtime.find("machine-show:laptop").is_none());
+    assert!(runtime.find("machine-pair:laptop").is_some());
+    assert!(runtime.find("machine-reconnect:laptop").is_none());
     runtime.update(|app, _| {
-        let main = app.main_mut().expect("main");
-        main.view.connection = Connection::Waiting {
-            failures: 2,
-            reason: "gone".to_owned(),
+        let main = app.scripted_aside("laptop").expect("put aside");
+        let mut view = main.view.clone();
+        view.connection = Connection::Blocked {
+            reason: "another version".to_owned(),
+            way_out: WayOut::None,
         };
+        main.show_at_once(view);
     });
     settle(&mut runtime);
-    assert!(shows(&runtime, "Workshop · Not connected"));
-    runtime.click("rail-environment");
+    assert!(runtime.find("machine-pair:laptop").is_none());
+    runtime.click("machine-reconnect:laptop");
     settle(&mut runtime);
-    assert!(runtime.find("environment-list").is_some());
+    let main = runtime.state.machines.parked("laptop").expect("put aside");
+    let Shown::Scripted(asked) = &main.server else {
+        panic!("a scene has no server");
+    };
+    assert!(asked.iter().any(|one| matches!(one, Action::RetryNow)));
+
+    // What is about one machine is reached without going to it.
+    runtime.update(|app, _| app.open_settings_of("laptop", Page::Access));
+    settle(&mut runtime);
+    let main = main_of(&runtime);
+    assert_eq!(main.settings_page(), Some(Page::Access));
+    assert_eq!(main.settings_about(), Some("laptop"));
+    assert!(runtime.find("settings-for").is_some());
 }
 
+/// It has its banner there.
 #[test]
-fn a_pinned_server_is_listed_first_under_its_heading() {
-    let mut runtime = scene("environments");
-    let top = |runtime: &Runtime<App>, key: &str| runtime.find(key).expect("the row").1;
-    assert!(top(&runtime, "environment:workshop") < top(&runtime, "environment:laptop"));
-    assert!(runtime.find("environments-pinned").is_none());
-    runtime.click("environment-pin:laptop");
-    settle(&mut runtime);
-    assert!(top(&runtime, "environment:laptop") < top(&runtime, "environment:workshop"));
-    assert!(top(&runtime, "environments-pinned") < top(&runtime, "environment:laptop"));
-    assert!(top(&runtime, "environments-other") < top(&runtime, "environment:workshop"));
-    runtime.click("environment-pin:laptop");
-    settle(&mut runtime);
-    assert!(runtime.find("environments-other").is_none());
+fn a_server_on_the_window_that_is_not_reached_is_not_named_in_the_sidebar() {
+    let runtime = scene("two-servers-away");
+    assert!(runtime.find("retry").is_some(), "the banner of its pane");
+    assert!(runtime.find("environments-lost").is_none());
 }
 
 #[test]
 fn a_saved_server_s_row_is_pinned_by_the_pin_keys() {
     let mut runtime = scene("environments");
-    runtime.update(|_, tx| tx.focus("environment:laptop".to_owned(), true));
+    environments(&mut runtime);
+    runtime.update(|_, tx| tx.focus("machine-pin:laptop".to_owned(), true));
     settle(&mut runtime);
     let mut keys = rune::KeyEvent::from(rune::Key::Text("p".into()));
     keys.mods = rune::Mods {
@@ -1214,7 +1279,8 @@ fn a_saved_server_s_row_is_pinned_by_the_pin_keys() {
 #[test]
 fn a_saved_server_s_pin_is_reached_by_keyboard() {
     let mut runtime = scene("environments");
-    runtime.update(|_, tx| tx.focus("environment-pin:laptop".to_owned(), true));
+    environments(&mut runtime);
+    runtime.update(|_, tx| tx.focus("machine-pin:laptop".to_owned(), true));
     settle(&mut runtime);
     // Space presses a button here; Return goes to a window's default button.
     let space = rune::KeyEvent::from(rune::Key::Text(" ".into()));
@@ -1233,13 +1299,6 @@ fn named(runtime: &mut Runtime<App>, label: &str) {
         config["environment"]["label"] = label.into();
         main.set_config(&config);
     });
-    settle(runtime);
-}
-
-/// Opens the list of servers without reading the store again, which a scene has none of.
-fn list_again(runtime: &mut Runtime<App>) {
-    settle(runtime);
-    runtime.update(|app, _| app.machines.open = true);
     settle(runtime);
 }
 
@@ -1286,11 +1345,11 @@ fn an_environment_is_renamed_and_the_app_says_the_new_name() {
     assert!(runtime.find("rename-question").is_none());
     named(&mut runtime, "Workshop two");
     assert_eq!(main_of(&runtime).environment, "Workshop two");
-    list_again(&mut runtime);
+    environments(&mut runtime);
     let elements = runtime.elements();
-    let row = (elements.iter()).find(|one| one.path.ends_with("environment:workshop"));
+    let row = (elements.iter()).find(|one| one.path.ends_with("machine-rename:workshop"));
     let label = row.and_then(|one| one.label.clone());
-    assert_eq!(label.as_deref(), Some("Workshop two"));
+    assert_eq!(label.as_deref(), Some("Rename Workshop two…"));
 }
 
 #[test]
@@ -1335,13 +1394,14 @@ fn a_refused_name_stays_in_the_dialog_and_cancel_closes_it() {
 #[test]
 fn a_server_that_takes_no_name_and_one_not_connected_say_why() {
     let mut runtime = scene("environments");
-    runtime.click("rename-environment:workshop");
+    environments(&mut runtime);
+    runtime.click("machine-rename:workshop");
     settle(&mut runtime);
     assert!(runtime.find("rename-note").is_some());
     assert!(!can_save(&runtime));
     runtime.click("rename-cancel");
-    list_again(&mut runtime);
-    runtime.click("rename-environment:laptop");
+    settle(&mut runtime);
+    runtime.click("machine-rename:laptop");
     settle(&mut runtime);
     assert!(runtime.find("rename-note").is_some());
     assert!(!can_save(&runtime));

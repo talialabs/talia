@@ -1,0 +1,29 @@
+/* faces of light with shapes. --lid: how much of the eye is covered from above, --on: how much it glows, --core: the white in the light, --rim: the line around it */
+.lk{overflow:visible;--lid:50%;--tall:1;--on:0;--core:0;--rim:.8}
+.lk.working{--lid:0%;--on:.75;--core:.8;--rim:.95}
+.lk.needs{--lid:0%;--tall:1.12;--on:1;--core:1;--rim:1}
+.lk:is(.muted,.offline){--lid:80%;--rim:.35}.lk.offline{--rim:.7;--c:var(--f-off)!important}.lk.new{--lid:100%;--rim:.55}
+.lk .lid{clip-path:inset(var(--lid) -10% -10% -10%);transition:clip-path .2s cubic-bezier(.3,1,.4,1)}
+.lk .ge{transform-box:fill-box;transform-origin:center;transform:scaleY(var(--tall));transition:transform .2s cubic-bezier(.3,1.4,.4,1)}
+.lk.blink .ge{transform:scaleY(.12);transition-duration:.06s}
+.lk .gs{transform-origin:32px var(--y,32px);transform:translateX(0) skewX(-7deg);transition:transform .32s cubic-bezier(.3,1.1,.4,1)}
+.lk:is(.idle,.muted,.offline) .gs{transform:translateY(var(--up,-4px)) skewX(-7deg)}
+.lk.working .gs{transform:translateX(calc(var(--look,0)*var(--go,.4px))) skewX(-7deg)}
+.lk .gt{fill:var(--c)}.lk .gl{fill:var(--c);opacity:var(--on);transition:opacity .3s}.lk .gh{opacity:var(--core);transition:opacity .3s,clip-path .2s}
+.lk .w1{stop-color:var(--cw)}.lk .w0{stop-color:var(--cw);stop-opacity:0}
+.lk.muted .gt{opacity:.5}
+.lk .dk{fill:#09090e}.lk :is(.tl,.tt){fill:none;stroke:var(--c);stroke-linejoin:round;transition:opacity .3s,stroke-width .3s}
+.lk .tt{stroke-width:4.500;opacity:var(--rim)}.lk .tl{stroke-width:7;opacity:calc(var(--on)*.85)}.lk-line.needs .tt{stroke-width:6.500}
+/* band: the light is a strip, the eyes are dark in it */
+.lk-band{--b:18px}.lk-band.working{--b:23px;--lid:24%}.lk-band.needs{--b:27px;--lid:14%;--tall:1}.lk-band:is(.muted,.offline){--b:7px;--lid:100%}.lk-band.new{--b:3px}
+.lk-band .bn{height:var(--b);y:calc(32px - var(--b)/2);rx:3.500px;fill:var(--c);transition:height .3s cubic-bezier(.3,1.3,.4,1),y .3s cubic-bezier(.3,1.3,.4,1),opacity .3s}.lk-band .bl{opacity:var(--on)}
+.lk-band .tt{stroke-width:3.500;opacity:calc(var(--rim)*.8)}.lk-band .gd{fill:#09090e}.lk-band:is(.muted,.new) .bn:not(.bl){opacity:.5}
+/* eyes with shapes: at rest less is covered, so that the shape can still be told */
+:is(.lk-ball,.lk-eyes).idle{--lid:36%}:is(.lk-ball,.lk-eyes):is(.muted,.offline){--lid:66%}.lk-ball.needs .tt{stroke-width:6.500}
+.lk.idle .gs.sq{--lid:0%;--tall:.56}.lk:is(.muted,.offline) .gs.sq{--lid:0%;--tall:.24}
+/* only eyes: they are the whole bot */
+.lk-eyes .gt{fill:var(--t)}.lk-eyes.offline{--t:var(--f-off)!important}.lk-eyes.working{--core:calc(.8*var(--night,1))}.lk-eyes.needs{--core:var(--night,1)}
+.lk-eyes.new{--lid:0%}.lk-eyes.new .gt{fill:none;stroke:var(--t);stroke-width:1.500;opacity:.6}
+/* a badge with a number is wide: the eyes make room */
+.bot:has(.badge.n) .lk.needs .gs{transform:translate(-5px,4px) skewX(-7deg) scale(.84)}
+@media(prefers-reduced-motion:reduce){.lk,.lk *{animation:none!important;transition:none!important}}

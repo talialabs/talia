@@ -1,13 +1,15 @@
 //! What still runs beside the conversation: a line over the message field with its time, "Details"
-//! and "Stop", and under it on request each command, monitor and subagent (the web app's
+//! and "Stop", and in a window on request each command, monitor and subagent (the web app's
 //! `backgroundWorkNowItems` and `BackgroundWorkDetails`).
 
-use rune::{El, ScrollSpec, col, el, icon, row, text};
+use rune::{El, ScrollSpec, col, icon, row, text};
+use rune_kit::ButtonVariant;
 use talia_native_client::background::{Kind, Line, Shown, elapsed, elapsed_seconds};
 use talia_native_client::time::Millis;
 
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM};
+use crate::sign_in_view::{button as dialog_button, over_window, strong};
 use crate::{broadcast_view, icons, printed};
 
 /// The lines: first the one that needs the user.
@@ -27,7 +29,6 @@ fn line(look: &Look, main: &Main, now: Millis, line: &Line, stops: bool) -> El {
         false if line.all_commands() => ("background-line", &icons::TERMINAL),
         false => ("background-line", &icons::RUNNING),
     };
-    let open = main.background_open(for_user);
     let words = row()
         .grow(1.0)
         .min_w(0.0)
@@ -54,15 +55,12 @@ fn line(look: &Look, main: &Main, now: Millis, line: &Line, stops: bool) -> El {
             .color(look.muted)
             .font_features([(*b"tnum", 1)])
     });
-    let details = (open || line.has_details()).then(|| {
-        let name = if open { "Hide" } else { "Details" };
-        button(look, format!("{key}-details"), name)
-            .expanded(open)
-            .on_press(move |app: &mut App| {
-                if let Some(main) = app.main_mut() {
-                    main.toggle_background(for_user);
-                }
-            })
+    let details = line.has_details().then(|| {
+        button(look, format!("{key}-details"), "Details").on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_background_work(for_user);
+            }
+        })
     });
     let stop = stops.then(|| {
         let stopping = main.background_stopping(now);
@@ -81,7 +79,10 @@ fn line(look: &Look, main: &Main, now: Millis, line: &Line, stops: bool) -> El {
             }))
         }
     });
-    let head = row()
+    row()
+        .key(key)
+        .role("group")
+        .label(line.title.as_str())
         .h(32.0)
         .pl(13.0)
         .pr(8.0)
@@ -91,13 +92,7 @@ fn line(look: &Look, main: &Main, now: Millis, line: &Line, stops: bool) -> El {
         .child(words)
         .children(time)
         .children(details)
-        .children(stop);
-    col()
-        .key(key)
-        .role("group")
-        .label(line.title.as_str())
-        .child(head)
-        .children(open.then(|| panel(look, main, now, line)))
+        .children(stop)
 }
 
 fn button(look: &Look, key: String, words: &str) -> El {
@@ -114,6 +109,35 @@ fn button(look: &Look, key: String, words: &str) -> El {
         .child(text(words).font(TINY_MEDIUM).color(look.muted))
 }
 
+/// The window "Background work": each command, monitor and subagent of the line whose "Details" was
+/// pressed.
+pub fn dialog(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El> {
+    let line = main.background_details()?;
+    let look = app.look(dark);
+    let close = dialog_button(
+        look,
+        "background-work-close",
+        "Close",
+        ButtonVariant::Neutral,
+        false,
+        Main::close_background_work,
+    );
+    // What the window's edges, its title and its button leave.
+    let high = (window.1 - 180.0).max(96.0);
+    let content = col()
+        .gap(12.0)
+        .child(strong(look, "Background work"))
+        .child(panel(look, main, app.now, &line).max_h(high))
+        .child(row().justify_end().child(close.autofocus()));
+    Some(over_window(
+        look,
+        "Background work",
+        640.0_f32.min(window.0 - 32.0),
+        Main::close_background_work,
+        content,
+    ))
+}
+
 fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
     let (watches, work): (Vec<&Shown>, Vec<&Shown>) =
         line.tasks.iter().partition(|shown| shown.task.is_watch());
@@ -122,10 +146,19 @@ fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
         .partition(|shown| shown.task.kind() == Kind::Subagent);
     let headed = !agents.is_empty() && !(others.is_empty() && watches.is_empty());
     let heading = headed.then(|| text("Subagents").font(TINY).color(look.muted));
-    let agents = agents.into_iter().map(|shown| {
+    let asks =
+        |shown: &Shown| { shown.child.as_deref() }.and_then(|child| main.subagent_asks(child));
+    // Those that wait for an answer are the first.
+    let (asking, quiet): (Vec<&Shown>, Vec<&Shown>) =
+        agents.into_iter().partition(|shown| asks(shown).is_some());
+    let agents = asking.into_iter().chain(quiet).map(|shown| {
+        let asks = asks(shown);
         // One with a thread of its own opens it.
         let open = shown.child.clone().map(|thread| {
-            let label = format!("Open {}", shown.label);
+            let label = match asks {
+                Some(asks) => format!("{asks}: {}", shown.label),
+                None => format!("Open {}", shown.label),
+            };
             (thread, label)
         });
         let entry = row()
@@ -142,9 +175,17 @@ fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
                     .truncate(),
             )
             .child(
-                text(if shown.waiting { "Waiting" } else { "Running" })
-                    .font(TINY)
-                    .color(look.faint),
+                text(match asks {
+                    Some(asks) => asks,
+                    None if shown.waiting => "Waiting",
+                    None => "Running",
+                })
+                .font(TINY)
+                .color(if asks.is_some() {
+                    look.working
+                } else {
+                    look.faint
+                }),
             );
         let entry = match open {
             Some((thread, label)) => entry
@@ -172,48 +213,16 @@ fn panel(look: &Look, main: &Main, now: Millis, line: &Line) -> El {
             .wrap();
         (shown.task.id.clone(), words)
     });
-    let entries: Vec<(String, El)> = agents.chain(others).chain(watches).collect();
-    let count = entries.len();
-    let entries = (entries.into_iter().enumerate())
-        .map(|(at, (id, entry))| branch(look, &id, entry, at + 1 == count));
+    let entries = agents.chain(others).chain(watches);
+    let entries = entries.map(|(id, entry)| col().key(format!("entry:{id}")).child(entry));
     col()
-        .key(if line.for_user {
-            "user-action-work"
-        } else {
-            "background-work"
-        })
-        .role("region")
-        .label("Background work")
-        .max_h(384.0)
+        .key("background-work")
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
-        .pl(13.0)
-        .pr(8.0)
-        .pb(6.0)
+        .gap(8.0)
         .children(heading)
         .children(entries)
-}
-
-/// One entry under its line, set in on the stroke that joins it to the sign above. The stroke goes
-/// on past every entry but the last.
-fn branch(look: &Look, id: &str, child: El, last: bool) -> El {
-    let stroke = look.muted.alpha(0.45);
-    let on = (!last).then(|| el().w(1.0).grow(1.0).fill(stroke));
-    row()
-        .key(format!("entry:{id}"))
-        .gap(8.0)
-        .child(
-            col()
-                .w(10.0)
-                .child(
-                    el().w(10.0)
-                        .h(12.0)
-                        .border_sides([0.0, 0.0, 1.0, 1.0], stroke),
-                )
-                .children(on),
-        )
-        .child(col().grow(1.0).min_w(0.0).pb(4.0).child(child))
 }
 
 /// A task's command in the shell's colours. Reading it for them is kept from draw to draw.

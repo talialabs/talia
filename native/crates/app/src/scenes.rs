@@ -124,6 +124,7 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::updates_scenes::ALL,
     crate::starts_scenes::ALL,
     crate::spread_scenes::ALL,
+    crate::machines_map_scenes::ALL,
     crate::everywhere_scenes::ALL,
     crate::beside_scenes::ALL,
     crate::ssh_scenes::ALL,
@@ -131,8 +132,10 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::pdf_scenes::ALL,
     crate::file_tools_scenes::ALL,
     crate::viewer_scenes::ALL,
+    crate::player_scenes::ALL,
     crate::details_card_scenes::ALL,
     crate::task_line_scenes::ALL,
+    crate::pill_scenes::ALL,
     crate::preferences_scenes::ALL,
     crate::browser_settings_scenes::ALL,
     crate::providers_scenes::ALL,
@@ -142,9 +145,15 @@ const PARTS: &[&[(&str, Scene)]] = &[
     crate::project_setup_scenes::ALL,
     crate::forges_scenes::ALL,
     crate::access_scenes::ALL,
+    crate::connect_devices_scenes::ALL,
+    crate::connect_requests_scenes::ALL,
+    crate::connect_scenes::ALL,
+    crate::connect_setup_scenes::ALL,
+    crate::connect_switch_scenes::ALL,
     crate::tools_scenes::ALL,
     crate::secrets_page_scenes::ALL,
     crate::fault_reports_scenes::ALL,
+    crate::report_box_scenes::ALL,
     crate::device_settings_scenes::ALL,
     crate::upkeep_scenes::ALL,
     crate::pull_code_scenes::ALL,
@@ -369,6 +378,18 @@ const FIRST: &[(&str, Scene)] = &[
     ("settings-providers-dark", |app| {
         settings_scenes::page(app, true, Page::Providers)
     }),
+    ("settings-provider", |app| {
+        settings_scenes::providers(app, false, true)
+    }),
+    ("settings-provider-dark", |app| {
+        settings_scenes::providers(app, true, true)
+    }),
+    ("settings-providers-states", |app| {
+        settings_scenes::providers(app, false, false)
+    }),
+    ("settings-providers-states-dark", |app| {
+        settings_scenes::providers(app, true, false)
+    }),
     ("settings-threads", |app| {
         settings_scenes::page(app, false, Page::Threads)
     }),
@@ -403,6 +424,16 @@ const FIRST: &[(&str, Scene)] = &[
         usage_rest_scenes::prices(app, true)
     }),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
+    ("usage-limits-one", |app| usage_scenes::one(app, false)),
+    ("usage-limits-one-dark", |app| usage_scenes::one(app, true)),
+    ("usage-limits-three", |app| usage_scenes::three(app, false)),
+    ("usage-limits-three-dark", |app| {
+        usage_scenes::three(app, true)
+    }),
+    ("usage-limits-eight", |app| usage_scenes::eight(app, false)),
+    ("usage-limits-eight-dark", |app| {
+        usage_scenes::eight(app, true)
+    }),
     ("usage-limits-part", |app| usage_scenes::part(app, false)),
     ("usage-limits-part-dark", |app| {
         usage_scenes::part(app, true)
@@ -441,6 +472,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("links-dark", |app| links_scenes::answered(app, true)),
     ("links-icons", |app| links_scenes::icons(app, false)),
     ("links-icons-dark", |app| links_scenes::icons(app, true)),
+    ("links-brackets", |app| links_scenes::brackets(app, false)),
     ("links-pull", |app| links_scenes::pull(app, false)),
     ("links-comment", |app| links_scenes::comment(app, false)),
     ("links-commit", |app| links_scenes::commit(app, true)),
@@ -451,6 +483,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("links-math", |app| links_scenes::math(app, false)),
     ("links-paths", |app| links_scenes::paths(app, false)),
     ("links-paths-dark", |app| links_scenes::paths(app, true)),
+    ("links-aside", |app| links_scenes::aside(app, false)),
+    ("links-aside-picture", |app| {
+        links_scenes::aside_picture(app, false)
+    }),
     ("links-forges", |app| links_scenes::forges(app, false)),
     ("links-forges-dark", |app| links_scenes::forges(app, true)),
     ("links-menu", |app| {
@@ -488,6 +524,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("mcp-app-copier", mcp_frame_scenes::copier),
     ("mcp-app-dark", |app| mcp_frame_scenes::app(app, true)),
     ("mcp-app-asks", mcp_frame_scenes::asks),
+    ("mcp-app-may", |app| mcp_frame_scenes::may_send(app, false)),
+    ("mcp-app-may-dark", |app| {
+        mcp_frame_scenes::may_send(app, true)
+    }),
     ("mcp-app-full", mcp_frame_scenes::full),
     ("mcp-app-side", mcp_frame_scenes::side),
     ("pulls", |app| pulls_scenes::page(app, false)),
@@ -1007,6 +1047,10 @@ const FIRST: &[(&str, Scene)] = &[
             thread_of(items, &[("r1", RunStatus::Completed)]),
         );
         open(app, &["turn-fold:r1", "group:thought", "run-tests", "edit"]);
+        // A new thread is not sent before the server has told them.
+        if let Some(main) = app.main_mut() {
+            main.set_config(&serde_json::json!({"settings": {}}));
+        }
     }),
     ("ways-stash", |app| ways_scenes::stash(app, false)),
     ("ways-stash-dark", |app| ways_scenes::stash(app, true)),
@@ -1264,6 +1308,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
     main.open_thread(&thread.id);
     main.show_at_once(View {
         retry_in: std::time::Duration::ZERO,
+        way: None,
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(first)),
         thread: Some(Arc::new(thread)),
@@ -1463,11 +1508,16 @@ fn shell(first: ThreadState) -> ShellView {
         copied: false,
         removals: 0,
         approving: Default::default(),
+        questioning: Default::default(),
         sequence: Some(40),
     }
 }
 
 pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
+    let stopped: std::collections::HashSet<String> = { items.iter() }
+        .filter(|item| matches!(item.kind, Kind::Stopped(_)))
+        .filter_map(|item| item.run.clone())
+        .collect();
     ThreadView {
         workflows: Arc::default(),
         subagents: Arc::default(),
@@ -1485,7 +1535,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
                 status: *status,
                 started: Some(NOW - 83_000),
                 completed: (*status != RunStatus::Running).then_some(NOW - 2_000),
-                stop_asked: false,
+                stop_asked: stopped.contains(*id),
                 limited: false,
                 retry_preparation: false,
                 ended: false,
@@ -1495,6 +1545,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         loaded: true,
         behind: false,
         problem: None,
+        put_away: false,
         queued: Arc::default(),
         turns: Arc::default(),
         rewind: Default::default(),
@@ -1506,6 +1557,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         task_line: None,
         resume: Default::default(),
         stamps: Default::default(),
+        alone: None,
     }
 }
 
@@ -1848,6 +1900,15 @@ fn answer_pictures(main: &mut Main) {
         let decoded = decode(&bytes);
         let file = Ok(attached::File { bytes, decoded });
         main.heard(Event::Fetched { number, file });
+    }
+}
+
+/// A picture for the message, or the report, that is kept under this name.
+pub(crate) fn attach_picture_to(app: &mut App, thread: &str) {
+    let picture = Picture::new("lamp-room.png", gradient(0));
+    if let (Some(main), Some(picture)) = (app.main_mut(), picture) {
+        main.attach_to(thread, picture);
+        answer_pictures(main);
     }
 }
 
@@ -2325,6 +2386,7 @@ pub(crate) fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting)
         reason: String::new(),
         app: String::new(),
         options: None,
+        still_asks: None,
         files: Vec::new(),
         waiting,
     })
@@ -2460,6 +2522,7 @@ pub(crate) fn question(app: &mut App, dark: bool) {
         questions,
         message: false,
         given: Vec::new(),
+        files: Vec::new(),
         waiting: waiting(Reply::Live),
     });
     let before = Kind::Question(Asked {
@@ -2467,6 +2530,7 @@ pub(crate) fn question(app: &mut App, dark: bool) {
         questions: Vec::new(),
         message: false,
         given: vec![("Keep the old reading?".to_owned(), "No".to_owned())],
+        files: Vec::new(),
         waiting: Waiting::default(),
     });
     let items = vec![
@@ -2482,7 +2546,7 @@ pub(crate) fn question(app: &mut App, dark: bool) {
 }
 
 /// `turns` turns, each a question, some work and one of three answers.
-fn long(app: &mut App, turns: usize) {
+pub(crate) fn long(app: &mut App, turns: usize) {
     let answers = [
         FIXED,
         "Yes. The lamp turns once in ten seconds, and the lens has two panels, so a ship sees a flash every five.",

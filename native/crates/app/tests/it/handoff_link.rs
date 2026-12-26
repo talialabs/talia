@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::handoff_request::List;
 use talia_native::app::notices::Notice;
@@ -51,12 +51,17 @@ fn two_servers() -> Runtime<App> {
 fn a_move_from_another_server_is_asked_about_without_going_there() {
     let mut runtime = two_servers();
     let here = main_of(&runtime).environment.clone();
+    // The scene names no server for the window, and a press in the question of another one is
+    // lent that server's place: the window has to have its own.
+    runtime.state.name_scripted("env-near");
     let far = runtime.state.scripted_aside("env-far").expect("Far");
     let thread = far.view.shell.threads[0].id.clone();
     far.ask_move(&thread);
     settle(&mut runtime);
     assert!(runtime.find("handoff-dialog").is_some());
-    press(&mut runtime, "handoff-cancel");
+    // By its key: the button is named "Cancel", and `press` goes by the name.
+    runtime.click("handoff-cancel");
+    settle(&mut runtime);
     assert!(runtime.find("handoff-dialog").is_none());
     assert_eq!(main_of(&runtime).environment, here);
 }
@@ -97,7 +102,10 @@ fn make_code(runtime: &mut Runtime<App>, answer: Result<Reply, Refusal>) {
 }
 
 fn code() -> Result<Reply, Refusal> {
-    Ok(Reply::Code(Secret::new("SECRET-CODE")))
+    Ok(Reply::PeerCode {
+        id: "made-1".to_owned(),
+        code: Secret::new("SECRET-CODE"),
+    })
 }
 
 fn lost() -> Refusal {
@@ -152,6 +160,142 @@ fn a_machine_that_is_not_linked_is_linked_with_its_own_code_and_the_thread_moved
             "projectId": project})
     );
     assert_eq!(sent(&runtime, LINK).len(), 1);
+}
+
+/// Neither the thread's repository nor a copy of it on "Far" is known to the servers.
+fn wants_a_project() -> Value {
+    json!({"options": [{"environmentId": "env-far", "label": "Far", "projectId": null,
+        "reason": "Choose the destination project for this thread.",
+        "projectSelectionRequired": true}]})
+}
+
+#[test]
+fn the_question_offers_the_projects_there_when_the_servers_find_none() {
+    let mut runtime = two_servers();
+    runtime.update(|app, _| app.main_mut().expect("the screen").ask_move("t1"));
+    heard(&mut runtime, "threadHandoff.options", Ok(wants_a_project()));
+    let status = json!({"isRepo": true});
+    heard(&mut runtime, "vcs.refreshStatus", Ok(status));
+    let project = runtime.state.scripted_aside("env-far").expect("Far");
+    let project = &project.view.shell.projects[0];
+    let words = format!("{} · {}", project.title, project.workspace_root);
+    let project = project.id.clone();
+    let go = format!("handoff-move:t1:env-far:{project}");
+    assert!(on_screen(&runtime, "Move to Far"));
+    assert!(runtime.find("handoff-move").is_some(), "nothing chosen yet");
+
+    let line = format!("handoff-project-option-{project}");
+    runtime.click("handoff-project-trigger");
+    settle(&mut runtime);
+    assert!(runtime.find(&line).is_some(), "the projects there");
+    assert!(on_screen(&runtime, &words), "each with its folder");
+    // Nothing is chosen: the first Down comes to the first of the two, not past it.
+    runtime.key(KeyEvent::from(Key::Down));
+    settle(&mut runtime);
+    let all = runtime.elements();
+    let options = all.iter().filter(|one| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("handoff-project-option-")
+    });
+    let marked: Vec<bool> = options.map(|one| one.focused).collect();
+    assert_eq!(marked, [true, false]);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find(&line).is_none());
+    assert!(
+        runtime.find("handoff-dialog").is_some(),
+        "only the list closes"
+    );
+
+    runtime.click("handoff-project-trigger");
+    settle(&mut runtime);
+    runtime.click(&line);
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime, START).len(), 0, "not before the button");
+    runtime.click(&go);
+    settle(&mut runtime);
+    let calls = sent(&runtime, START);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].1,
+        json!({"threadId": "t1", "environmentId": "env-far", "projectId": project})
+    );
+}
+
+#[test]
+fn a_card_offers_the_projects_there_when_the_servers_find_none() {
+    let mut runtime = two_servers();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.toggle_handoff_list("waits", List::Machine);
+    });
+    heard(&mut runtime, "threadHandoff.options", Ok(wants_a_project()));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the screen");
+        main.choose_handoff("waits", List::Machine, "env-far");
+    });
+    settle(&mut runtime);
+    assert!(on_screen(&runtime, "Choose a project"));
+    press(&mut runtime, "Move");
+    assert_eq!(sent(&runtime, START).len(), 0, "nothing chosen yet");
+    let project = choose_far(&mut runtime);
+    press(&mut runtime, "Move");
+    let calls = sent(&runtime, START);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].1,
+        json!({"threadId": "t1", "turnItemId": "waits", "environmentId": "env-far",
+            "projectId": project})
+    );
+}
+
+/// Answers what "Far" asked its server last.
+fn far_heard(runtime: &mut Runtime<App>, method: &str, answer: Value) {
+    runtime.update(|app, _| {
+        let far = app.scripted_aside("env-far").expect("Far");
+        let Server::Scripted(actions) = &far.server else {
+            panic!("a scripted server");
+        };
+        let number = actions.iter().rev().find_map(|action| match action {
+            Action::Call { number, call } if call.method == method => Some(*number),
+            _ => None,
+        });
+        if let Some(number) = number {
+            let answer = Ok(answer);
+            far.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_thread_of_another_server_can_go_into_a_project_of_the_shown_one() {
+    let mut runtime = two_servers();
+    runtime.update(|app, _| app.name_scripted("env"));
+    let project = main_of(&runtime).view.shell.projects[0].id.clone();
+    let far = runtime.state.scripted_aside("env-far").expect("Far");
+    far.ask_move("t1");
+    let mut options = wants_a_project();
+    options["options"][0]["environmentId"] = json!("env");
+    far_heard(&mut runtime, "threadHandoff.options", options);
+    far_heard(&mut runtime, "vcs.refreshStatus", json!({"isRepo": true}));
+    runtime.click("handoff-project-trigger");
+    settle(&mut runtime);
+    runtime.click(&format!("handoff-project-option-{project}"));
+    settle(&mut runtime);
+    runtime.click(&format!("handoff-move:t1:env:{project}"));
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime, START).len(), 0, "not this server's thread");
+    let far = runtime.state.scripted_aside("env-far").expect("Far");
+    let Server::Scripted(actions) = &far.server else {
+        panic!("a scripted server");
+    };
+    let moved = actions.iter().find_map(|action| match action {
+        Action::Call { call, .. } if call.method == START => Some(call.payload.clone()),
+        _ => None,
+    });
+    let asked = json!({"threadId": "t1", "environmentId": "env", "projectId": project});
+    assert_eq!(moved, Some(asked));
 }
 
 #[test]
@@ -316,7 +460,7 @@ fn a_message_whose_buttons_stay_or_come_second_runs_them_on_its_own_server() {
     });
     settle(&mut runtime);
     // The newer message lies over the other one.
-    runtime.click("other");
+    runtime.click("actions/other");
     settle(&mut runtime);
     runtime.frame(1.0);
     runtime.click("action:Try");

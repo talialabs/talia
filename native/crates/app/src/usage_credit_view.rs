@@ -1,7 +1,7 @@
 //! The question before a banked reset credit is used (`ResetCreditDialog`), and what came of it.
 
 use rune::{Color, El, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::usage_credit::Told;
 use crate::app::{App, Main};
@@ -29,16 +29,17 @@ pub fn question(app: &App, look: &Look, main: &Main) -> Option<El> {
         look,
         "keep-credit",
         "Cancel",
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         false,
         Main::keep_credit,
     );
     // The same instance id is on several machines.
     let confirm = Button::new("Use credit")
-        .variant(ButtonVariant::Submit)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .disabled(why_not.is_some())
+        .build(look.paint())
         .on_press(confirm)
-        .build(&look.kit)
         .key(format!("confirm-credit:{}:{}", offer.machine, offer.input));
     let card = col()
         .key("reset-credit")

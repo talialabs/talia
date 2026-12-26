@@ -5,15 +5,17 @@ use std::sync::Arc;
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, PhysicalKeyCode, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
+use talia_native::app::right::Surface;
 use talia_native::{SIZE, host_with};
 use talia_native_client::attached::File;
+use talia_native_client::requests::Decision;
 use talia_native_client::timeline::Row;
 use talia_native_client::{Action, Event, NOT_REACHED, News, Refusal, Store};
 use talia_native_testing::{Home, Server, call};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
-use crate::{FRAME, beside, enter, scene, settle};
+use crate::{FRAME, beside, enter, scene, settle, stands};
 
 pub(crate) const ASIDE: &str = "thread-aside";
 
@@ -43,6 +45,19 @@ pub(crate) fn open_aside(runtime: &mut Runtime<App>) {
     settle(runtime);
 }
 
+fn snapshot_of(items: &[Value], requests: &Value) -> Value {
+    let rows: Vec<Value> = (items.iter())
+        .map(|item| {
+            json!({"position": 0, "visibility": "local", "sourceThreadId": ASIDE,
+                "sourceItemId": item["id"], "item": item})
+        })
+        .collect();
+    json!({"kind": "snapshot", "snapshotSequence": 100, "projection": {
+        "runs": [{"id": "run", "status": "running", "startedAt": "2026-12-21T10:00:00.000Z"}],
+        "turnItems": items, "visibleTurnItems": rows, "runtimeRequests": requests,
+    }})
+}
+
 /// The server says what is in the side chat.
 pub(crate) fn hear(runtime: &mut Runtime<App>, items: &[Value], requests: &Value) {
     let number = actions(runtime)
@@ -55,16 +70,7 @@ pub(crate) fn hear(runtime: &mut Runtime<App>, items: &[Value], requests: &Value
             _ => None,
         });
     let number = number.expect("the side chat is followed");
-    let rows: Vec<Value> = (items.iter())
-        .map(|item| {
-            json!({"position": 0, "visibility": "local", "sourceThreadId": ASIDE,
-                "sourceItemId": item["id"], "item": item})
-        })
-        .collect();
-    let snapshot = json!({"kind": "snapshot", "snapshotSequence": 100, "projection": {
-        "runs": [{"id": "run", "status": "running", "startedAt": "2026-12-21T10:00:00.000Z"}],
-        "turnItems": items, "visibleTurnItems": rows, "runtimeRequests": requests,
-    }});
+    let snapshot = snapshot_of(items, requests);
     heard(
         runtime,
         Event::Streamed {
@@ -245,7 +251,7 @@ fn a_digit_belongs_to_the_question_with_the_keyboard() {
     };
     assert!(main(&runtime).is_empty());
 
-    press(&mut runtime, "message");
+    press(&mut runtime, "pill-answer");
     assert_eq!(badge(&runtime, "choice:0").as_deref(), Some(first));
     assert_eq!(badge(&runtime, "side-choice:0"), None);
     alt(&mut runtime, "1");
@@ -349,6 +355,187 @@ fn a_side_chat_keeps_the_card_of_its_approval() {
     heard(&mut runtime, refused("The connection broke.", true));
     said_again(&mut runtime);
     assert!(says(&runtime, "The connection broke."));
+}
+
+/// The thread above the side chat is told that it asks, and what: its pill could ask the same.
+fn asks_below(runtime: &mut Runtime<App>, items: &[Value], requests: &Value) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let parent = main.view.shell.thread(ASIDE).expect("its row");
+        let parent = parent.kin.parent.clone().expect("a thread above");
+        let under = std::collections::HashMap::from([(parent, vec![ASIDE.to_owned()])]);
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        shell.approving = Arc::new(under.clone());
+        shell.questioning = Arc::new(under);
+        main.show_at_once(view);
+    });
+    settle(runtime);
+    // The newest stream is the pill's, the one before it the panel's.
+    hear(runtime, items, requests);
+    let all = actions(runtime).iter().filter_map(|action| match action {
+        Action::Follow { number, follow } if follow.payload["threadId"] == ASIDE => Some(*number),
+        _ => None,
+    });
+    let first = all.min().expect("the panel's");
+    let snapshot = snapshot_of(items, requests);
+    heard(
+        runtime,
+        Event::Streamed {
+            number: first,
+            news: News::Values(vec![snapshot]),
+        },
+    );
+}
+
+/// What the pills of the panes ask.
+fn in_pills(runtime: &mut Runtime<App>) -> Vec<String> {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let panes = main.panes().into_iter();
+    panes
+        .filter_map(|pane| main.in_pane(pane, |main| main.pill_ask()).flatten())
+        .map(|shown| shown.waits.request)
+        .collect()
+}
+
+#[test]
+fn what_a_side_chat_in_the_panel_asks_is_not_in_the_pill_too() {
+    let may = item(
+        "may",
+        "approval_request",
+        json!({"requestId": "may", "requestKind": "command", "prompt": "make"}),
+    );
+    let question = asked(&[("colour", ["Red", "Blue"])]);
+    let pending = json!([request("may", "command", "pending")]);
+    for (one, waiting, id) in [(may, pending, "may"), (question, waits(), "ask")] {
+        let mut runtime = side_scene("tools");
+        asks_below(&mut runtime, &[one], &waiting);
+        assert_eq!(in_pills(&mut runtime), Vec::<String>::new(), "{id}");
+        // Another tab lies over it: the pill asks.
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_surface(Surface::Diff);
+        });
+        settle(&mut runtime);
+        assert_eq!(in_pills(&mut runtime), [id]);
+    }
+}
+
+#[test]
+fn an_approval_is_decided_once_in_whichever_pane() {
+    let mut runtime = side_scene("tools");
+    let may = item(
+        "may",
+        "approval_request",
+        json!({"requestId": "may", "requestKind": "command", "prompt": "make"}),
+    );
+    let pending = json!([request("may", "command", "pending")]);
+    asks_below(&mut runtime, &[may], &pending);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let panes = main.panes();
+    assert!(panes.len() > 1);
+    for pane in panes {
+        main.in_pane(pane, |main| main.decide("may", Decision::Accept));
+    }
+    let decides = actions(&runtime).iter();
+    let decides = decides.filter(|action| matches!(action, Action::Decide { .. }));
+    assert_eq!(decides.count(), 1);
+}
+
+fn decides(runtime: &Runtime<App>) -> usize {
+    let decides = actions(runtime).iter();
+    let decides = decides.filter(|action| matches!(action, Action::Decide { .. }));
+    decides.count()
+}
+
+/// Another tab lies over the side chat: what it asks is in the pill.
+fn put_away(runtime: &mut Runtime<App>) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::Diff);
+    });
+    settle(runtime);
+}
+
+/// Approved in the panel, which closes before the server has said anything: the pill shows the
+/// same request, and takes no second decision until the first is said not to have arrived.
+#[test]
+fn an_approval_decided_in_a_panel_that_closed_is_not_decided_again_in_the_pill() {
+    let may = item(
+        "may",
+        "approval_request",
+        json!({"requestId": "may", "requestKind": "command", "prompt": "make"}),
+    );
+    let mut runtime = side_scene("tools");
+    asks_below(
+        &mut runtime,
+        &[may],
+        &json!([request("may", "command", "pending")]),
+    );
+    press(&mut runtime, "approve");
+    assert_eq!(decides(&runtime), 1);
+
+    put_away(&mut runtime);
+    assert_eq!(in_pills(&mut runtime), ["may"]);
+    let presses = |runtime: &mut Runtime<App>, key: &str| {
+        stands(runtime);
+        press(runtime, key);
+    };
+    for key in ["decline", "approve"] {
+        presses(&mut runtime, key);
+    }
+    assert_eq!(decides(&runtime), 1, "it was decided");
+
+    heard(
+        &mut runtime,
+        Event::NotAnswered {
+            thread: ASIDE.to_owned(),
+            request: "may".to_owned(),
+            feedback: None,
+            reason: "The server said no.".to_owned(),
+            maybe_arrived: false,
+        },
+    );
+    assert!(says(&runtime, "The server said no."));
+    presses(&mut runtime, "decline");
+    assert_eq!(decides(&runtime), 2, "the first did not arrive");
+}
+
+/// The question of a thread under this one stands in the pill with the name of who asks and the
+/// way there, and its answer goes to that thread.
+#[test]
+fn a_question_from_below_says_whose_it_is_and_is_answered_there() {
+    let mut runtime = side_scene("tools");
+    let question = asked(&[("colour", ["Red", "Blue"])]);
+    asks_below(&mut runtime, &[question], &waits());
+    put_away(&mut runtime);
+    assert_eq!(in_pills(&mut runtime), ["ask"]);
+    let labels: Vec<String> = { runtime.elements().into_iter() }
+        .filter_map(|one| one.label)
+        .collect();
+    for label in ["Question from An aside", "Open question: An aside"] {
+        assert!(labels.iter().any(|one| one == label), "{label}: {labels:?}");
+    }
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        // The panel is a pane of its own, with the keyboard.
+        let talk = main.talk_pane();
+        let answered = main.in_pane(talk, |main| {
+            main.pick("Blue", 0);
+            main.advance();
+        });
+        answered.expect("the conversation");
+    });
+    settle(&mut runtime);
+    let sent: Vec<_> = { actions(&runtime).iter() }
+        .filter_map(|action| match action {
+            Action::Answer {
+                thread, request, ..
+            } => Some((thread.as_str(), request.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent, [(ASIDE, "ask")]);
 }
 
 /// The deletes that were asked for.

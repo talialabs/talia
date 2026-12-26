@@ -11,15 +11,19 @@ mod change;
 mod drop;
 mod href;
 mod kept;
+mod one_row;
 mod picked;
 mod place;
 mod saved;
+mod sides;
 mod size;
 
 pub use drop::{Dragged, Drop, Edge, Frame, PaneFrame, under};
-pub use kept::{Closed, ClosedTabs, PutAway};
+pub use kept::{Closed, ClosedTabs, Group, Opened, PutAway, Side, server_of};
+pub use one_row::Joins;
 pub use picked::Picked;
 pub use place::{Destination, NewTabAt, Open, Placement, Position};
+pub use sides::Where;
 pub use size::{Companion, NoRoom, READABLE, Rect, Room, Slot, Slots, companion_share};
 
 /// The surface of a thread's terminal.
@@ -88,8 +92,11 @@ pub enum Content {
     Page {
         kind: PageKind,
         href: Option<String>,
+        /// The thread among whose tabs it is, and whose project it began with.
+        thread: Option<ThreadRef>,
     },
-    /// An empty tab that offers what can be opened, for the thread it was opened from.
+    /// An empty tab that offers what can be opened, for the thread it was opened from. One that
+    /// stands beside a conversation says so by its id ([`Content::is_panel_launcher`]).
     Launcher {
         id: String,
         context: Option<Target>,
@@ -107,7 +114,10 @@ impl Content {
     pub fn key(&self) -> String {
         match self {
             Self::Chat(target) => chat_key(target),
-            Self::Page { kind, .. } => kind.name().to_owned(),
+            Self::Page { kind, thread, .. } => match thread {
+                Some(thread) => format!("{}:{}", kind.name(), thread.key()),
+                None => kind.name().to_owned(),
+            },
             Self::Launcher { id, .. } => format!("launcher:{id}"),
             Self::Surface { thread, surface } => format!("surface:{}:{surface}", thread.key()),
         }
@@ -118,13 +128,55 @@ impl Content {
         matches!(self, Self::Launcher { .. })
     }
 
+    /// The server of the thread it is of. A new tab, and a page without a thread, are of none.
+    #[must_use]
+    pub fn environment(&self) -> Option<&str> {
+        match self {
+            Self::Chat(Target::Thread(thread))
+            | Self::Surface { thread, .. }
+            | Self::Page {
+                thread: Some(thread),
+                ..
+            } => Some(&thread.environment),
+            _ => None,
+        }
+    }
+
     pub fn launcher(context: Option<Target>, ids: Ids) -> Self {
         Self::Launcher {
             id: ids("launcher"),
             context,
         }
     }
+
+    /// The empty side pane of a thread, which offers what can be opened there.
+    pub fn panel_launcher(thread: &ThreadRef, ids: Ids) -> Self {
+        Self::Launcher {
+            id: ids(PANEL_LAUNCHER),
+            context: Some(Target::Thread(thread.clone())),
+        }
+    }
+
+    #[must_use]
+    pub fn is_panel_launcher(&self) -> bool {
+        self.empty_panel_of().is_some()
+    }
+
+    /// The thread whose empty side pane it is.
+    #[must_use]
+    pub fn empty_panel_of(&self) -> Option<&ThreadRef> {
+        match self {
+            Self::Launcher {
+                id,
+                context: Some(Target::Thread(thread)),
+            } if id.starts_with(PANEL_LAUNCHER) => Some(thread),
+            _ => None,
+        }
+    }
 }
+
+/// What the id of an empty side pane begins with.
+const PANEL_LAUNCHER: &str = "panel-launcher";
 
 fn chat_key(target: &Target) -> String {
     match target {
@@ -232,6 +284,8 @@ pub struct Workspace {
     pub focused: Option<String>,
     /// How wide the window was, in points, when the columns were last arranged.
     pub camera: Option<f64>,
+    /// The pane that is the side panel, alone in the last column (`tabs/sides.rs`).
+    pub panel: Option<String>,
 }
 
 impl Workspace {
@@ -242,11 +296,16 @@ impl Workspace {
             columns: Vec::new(),
             focused: None,
             camera: None,
+            panel: None,
         }
     }
 
     pub fn panes(&self) -> impl Iterator<Item = &Pane> {
         self.columns.iter().flat_map(|column| &column.panes)
+    }
+
+    fn panes_mut(&mut self) -> impl Iterator<Item = &mut Pane> {
+        self.columns.iter_mut().flat_map(|column| &mut column.panes)
     }
 
     pub fn tabs(&self) -> impl Iterator<Item = &Tab> {
@@ -294,7 +353,8 @@ pub struct At {
 }
 
 impl At {
-    fn is_same_pane(self, other: Self) -> bool {
+    #[must_use]
+    pub fn is_same_pane(self, other: Self) -> bool {
         self.is_same_column(other) && self.pane == other.pane
     }
 
@@ -352,6 +412,11 @@ impl Layout {
     /// What is on the screen: the shown tab of each pane.
     pub fn visible(&self) -> impl Iterator<Item = &Tab> {
         self.workspace().panes().filter_map(Pane::shown)
+    }
+
+    /// Those of the shown workspace, from the left.
+    pub fn panes_shown(&self) -> impl Iterator<Item = &Pane> {
+        self.workspace().panes()
     }
 
     fn panes(&self) -> impl Iterator<Item = &Pane> {
@@ -466,6 +531,12 @@ impl Layout {
         self.find(|tab| matches!(&tab.content, Content::Launcher { context: Some(context), .. } if context == target))
     }
 
+    /// The empty side pane of a thread.
+    #[must_use]
+    pub fn empty_panel(&self, thread: &ThreadRef) -> Option<At> {
+        self.find(|tab| tab.content.empty_panel_of() == Some(thread))
+    }
+
     /// The tabs with surfaces of a thread, in order.
     #[must_use]
     pub fn surfaces_of(&self, thread: &ThreadRef) -> Vec<At> {
@@ -475,15 +546,19 @@ impl Layout {
         found.map(|(at, _)| at).collect()
     }
 
-    /// The tab a plain open lands on or after: the one with the keyboard, or for a surface its
-    /// thread's own, if that is open.
+    /// The tab a plain open lands on or after: the one with the keyboard, or for a surface and an
+    /// empty side pane their thread's own, if that is open.
     #[must_use]
     pub fn anchor(&self) -> Option<At> {
         let focused = self.focused_at()?;
-        match &self.tab_at(focused).content {
-            Content::Surface { thread, .. } => self.chat_of(thread, None).or(Some(focused)),
-            _ => Some(focused),
-        }
+        let content = &self.tab_at(focused).content;
+        let thread = match content {
+            Content::Surface { thread, .. } => Some(thread),
+            _ => content.empty_panel_of(),
+        };
+        thread
+            .and_then(|thread| self.chat_of(thread, None))
+            .or(Some(focused))
     }
 
     /// Whether a ghost looks like one: not while it is the only tab.

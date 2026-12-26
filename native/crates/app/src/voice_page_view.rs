@@ -5,9 +5,11 @@
 //! keys is drawn from its screen, and what is pressed there is done there (`own_machine`).
 
 use rune::{El, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog, SelectOption};
+use rune_kit::{Dialog, SelectOption};
 use talia_native_client::dictation::browser::choose_setup;
 use talia_native_client::dictation::{Chosen, Model, ModelChange, Models, Provider, Way};
+use talia_native_client::preferences::LIVE_WORDS;
+use talia_native_parts::button::{Button, IconButton, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TINY};
@@ -83,6 +85,10 @@ pub fn page(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El {
     rows.push(around(look, main, "speech-dictionary", own));
     let cleanup = voice_words_view::cleanup(look, main);
     rows.push(around(look, main, "speech-post-processing", cleanup));
+    if main.has_microphone() {
+        let words = voice_words_view::live(look, main);
+        rows.push(around(look, main, LIVE_WORDS, words));
+    }
     rows.extend(
         raw_audio_view::row(look, main).map(|row| around(look, main, "voice-raw-audio", row)),
     );
@@ -266,7 +272,7 @@ fn destination(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El 
     .build(&look.kit, layers);
     let key = match way {
         Some(Way::Cloud(provider)) if place.is_some_and(|one| one.here) => {
-            Some(manage_key(look, provider, at))
+            Some(manage_key(look, app, provider, at))
         }
         _ => None,
     };
@@ -275,23 +281,29 @@ fn destination(look: &Look, app: &App, main: &Main, layers: &mut Vec<El>) -> El 
     setting(look, "Transcribe with", &about, None, vec![control])
 }
 
-pub(crate) fn key_button(look: &Look, key: &str, press: impl Fn(&mut App) + 'static) -> El {
-    row()
+/// The button of a provider's key. `opening`: it was pressed, and the server has not said yet
+/// whether the key may be changed from here. It says so until then, and is not pressed again.
+pub(crate) fn key_button(
+    look: &Look,
+    key: &str,
+    name: &str,
+    opening: bool,
+    press: impl Fn(&mut App) + 'static,
+) -> El {
+    let name = if opening { "Opening the key…" } else { name };
+    IconButton::new(&icons::KEY, name)
+        .icon_size(14.0)
+        .loading(opening)
+        .help(name.to_owned())
+        .build(look.paint())
         .key(key.to_owned())
-        .size(28.0, 28.0)
-        .radius(8.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label("Manage key")
-        .help("Manage key")
-        .hover_fill(look.hover)
-        .child(icon(&icons::KEY, 14.0).color(look.muted))
         .on_press(press)
 }
 
-fn manage_key(look: &Look, provider: Provider, at: String) -> El {
-    key_button(look, "voice-manage-key", move |app| {
+fn manage_key(look: &Look, app: &App, provider: Provider, at: String) -> El {
+    let opening = app.opens_voice_key(&at, provider, true);
+    let (key, name) = ("voice-manage-key", "Manage key");
+    key_button(look, key, name, opening, move |app| {
         app.manage_voice_key(&at, provider, true);
     })
 }
@@ -338,14 +350,16 @@ fn summary(look: &Look, main: &Main) -> Option<El> {
     let button = change.map(|(name, key, change)| {
         let id = model.id.clone();
         let button = Button::new(name)
-            .variant(ButtonVariant::Outline)
+            .variant(Variant::Outline)
+            .size(Size::Xs)
             .disabled(main.speech_controls_off())
+            .build(look.paint())
+            .key(key)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.change_speech_model(change, &id);
                 }
             });
-        let button = button.build(&look.kit).key(key);
         // Why it is grey.
         match main.voice_setting_off("speechModelId") {
             Some(why) => button.help(why),
@@ -486,7 +500,10 @@ fn consent(look: &Look, environment: &str, provider: Provider, layers: &mut Vec<
     let way = Way::Cloud(provider);
     let what = voice_keys_view::disclosure(provider, environment);
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Outline)
+        .variant(Variant::Outline)
+        .size(Size::Xs)
+        .build(look.paint())
+        .key("voice-cancel")
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.confirm_voice(None);
@@ -494,15 +511,14 @@ fn consent(look: &Look, environment: &str, provider: Provider, layers: &mut Vec<
         });
     // Done at the server that asks, which is the one the sound goes to.
     let consent = Button::new(format!("Use {name}"))
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
+        .build(look.paint())
+        .key("voice-use")
         .on_press(move |app: &mut App| {
             app.choose_voice(Chosen::Way(way));
         });
-    let footer = row()
-        .gap(8.0)
-        .justify_end()
-        .child(cancel.build(&look.kit).key("voice-cancel"))
-        .child(consent.build(&look.kit).key("voice-use"));
+    let footer = row().gap(8.0).justify_end().child(cancel).child(consent);
     Dialog::new("voice-consent", format!("Use {name} for dictation?"))
         .description(what)
         .open(true)

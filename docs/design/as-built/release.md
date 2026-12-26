@@ -10,7 +10,7 @@ for a try: a release holds all six. Afterwards `scripts/release-links <version>`
 the public page. Nothing is built on a developer's machine: a program built there holds its paths and
 user name.
 
-**Publishing goes by `--ref main`.** The publishing job runs in the environment `release`, which is
+**Publishing goes by `--ref main`.** The publishing job runs in the environment `publish`, which is
 for `main` only, and the run refuses at its start: a commit that is not in `main` (also for a run on
 `main` that does not publish: GitHub finds a fork's commit by its SHA, and the build would run it), or
 one whose `.github/workflows` are not `main`'s, which the run's token may not tag.
@@ -42,6 +42,10 @@ The Linux app's download holds `talia` beside `talia-desktop` (without `web/`, b
 download), and the licences of what that compiles in as `THIRD-PARTY-server.txt`. The two are updated together (native.md, "The app
 updates itself"): an archive without `talia` is refused by an app that has one, so `assemble linux-app` asks for the server.
 
+The servers are built by `servers.yml`, which `version.yml` calls too: every version of the Mac app has those for Linux (versions.md).
+
+The Linux app is built by `linux-app.yml`, which `linux.yml` calls too, for each version of the app (versions.md).
+
 A person first installs the Mac app from the `.dmg` (`scripts/release/mac-dmg`: talia.app beside a link to Applications,
 as upstream's, without its picture and layout). The `.zip` is what the app's own update fetches. Every image is opened
 again and refused when it holds anything but that app, the papers of the folder it was made from and the link, names with
@@ -56,7 +60,7 @@ published: no Mac could update an app that names another team or none.
 
 1. A dry run on `main` for the version and commit, and its run id.
 2. `native/scripts/sign-mac <run id> "Developer ID Application: …"`: it takes only a run of this
-   workflow that was started by hand on this repository's `main` (or an hourly cut under the conditions in cut.md), fetches the zip and its sum from it,
+   workflow that was started by hand on this repository's `main`, fetches the zip and its sum from it,
    compares them, signs (with the microphone as the only entitlement, `mac-app.entitlements`), makes the `.dmg` from the
    signed app and signs that too. All of it then stands in `signed/run-<run id>` and stays there. The `.dmg` is
    submitted to Apple, once: that makes a ticket for the app in it as well. With the tickets stapled to both, the
@@ -73,12 +77,12 @@ published: no Mac could update an app that names another team or none.
 
 ## One line for a new computer
 
-`scripts/get` (POSIX sh) is fetched from `main` and piped into `sh`; nothing is published yet, so it has
-never met GitHub. It takes the release by the rule of `talia update` (talia-service.md, "An update from
+`scripts/get` (POSIX sh) is fetched from `main` and piped into `sh`. It takes the release by the rule of `talia update` (talia-service.md, "An update from
 GitHub"), with `--version` for one by its name, and repeats that rule and those checks in sh and python:
 `curl` with https alone (`--proto` and `--proto-redir`), SHA256SUMS and GitHub's digest, an archive of
 files and folders below `talia-<platform>/` only, `release <version>` in VERSION. Then it runs the
-package's `scripts/install`. It works in `~/.talia-get.XXXXXX` (mode 0700), which goes when the script
+package's `scripts/install`, and `talia install` for the command: what is in that one's way is said and is
+no failure, and its words name `talia` only when that starts the new one. It works in `~/.talia-get.XXXXXX` (mode 0700), which goes when the script
 ends and on HUP, INT, QUIT, PIPE and TERM, not after `kill -9` or a loss of power. A terminal that closes
 while the installer copies can leave `talia-apps/.<commit>.installing`, which the next install removes.
 Before curl 8.4, `--max-filesize` does not count for an answer that does not say its length; the digests
@@ -88,7 +92,8 @@ and `talialabs/talia`.
 It reads no variable of its own, for tests either. `crates/talia-server/tests/it/get.rs` runs the script
 as it is, over real https: the `curl` on the test's `PATH` adds a certificate made for the test and
 sends GitHub's names to a server on this machine (`get_server.py`). Not tried: a Mac (the macos workflow
-would run these tests), GitHub itself, a real full disk.
+would run these tests), a real full disk. From GitHub it was tried once on Linux, with a pre-release and an
+empty home, before it made the command.
 
 Where it differs from `talia update`:
 
@@ -123,9 +128,9 @@ and one folder, one line for it in `SHA256SUMS`, and `release <version>` in `VER
 team in `TEAM` of `native/crates/client/src/store.rs`, which has to be the one of `APPLE_TEAM_ID`, and on
 `CFBundleShortVersionString`. A renamed file or folder cuts off every copy that is out there.
 
-Otherwise talia never replaces itself: `server.updateServer` refuses as a server started by hand does
-(talia-host), and the web app offers no button. talia-maintenance's updates are of the agents' CLIs.
-A person runs `talia update`. A copy of the native app that
+A server that runs as the service fetches a newer version ahead and installs it by a press in the app or the web app
+(talia-service.md, "An update by a press"). One that was started by hand refuses: a person runs `talia update`.
+talia-maintenance's updates are of the agents' CLIs. A copy of the native app that
 cannot replace itself says that there is a newer one and opens its page. `talia --version` prints the release from the VERSION file.
 
 ## What is missing
@@ -154,4 +159,6 @@ cannot replace itself says that there is a newer one and opens its page. `talia 
   name or a machine's can hit (`ElectronManagedAuthShell-*.js`). `check-private` leaves the words out
   for exactly that file, known by the SHA-256 of what it holds without the build's hashes in its
   imports.
-- The server built on ubuntu-22.04 needs only glibc 2.34, so it also runs on RHEL 9.
+- The server built on ubuntu-22.04 needs only glibc 2.34, so it also runs on RHEL 9. Two functions of 2.35 came in with the
+  drawing of pages (`hypot`, `hypotf`); `scripts/package.sh` links their first version instead
+  (`scripts/release/old-glibc.c`), which every glibc has.

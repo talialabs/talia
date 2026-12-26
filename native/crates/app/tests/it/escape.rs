@@ -13,6 +13,7 @@ use talia_native::{SIZE, issues_scenes, scenes};
 use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::{RunStatus, RunTimes};
 
+use crate::modal_keys::ROOMY;
 use crate::walk::{STACK, controls, name};
 use crate::window::stops_of;
 use crate::{scene_in, settle, still};
@@ -167,7 +168,7 @@ fn stopped_under_a_list(
     };
     let open = || {
         still::forget();
-        let mut runtime = scene_in(screen, SIZE, || scenes::NOW);
+        let mut runtime = scene_in(screen, ROOMY, || scenes::NOW);
         still::forget();
         run_a_turn(&mut runtime).then_some(runtime)
     };
@@ -436,22 +437,4 @@ fn escape_puts_a_docked_panel_away_where_the_web_app_has_a_sheet() {
     runtime.click("message");
     settle(&mut runtime);
     assert!(escape(&mut runtime, false), "the message has the keyboard");
-}
-
-/// The list of servers folds out in the sidebar and may stay open while one works.
-#[test]
-fn escape_closes_the_list_of_servers_while_the_keyboard_is_there() {
-    let mut runtime = scene_in("queue", SIZE, || scenes::NOW);
-    let open = |runtime: &Runtime<App>| runtime.find("environment-list").is_some();
-    runtime.click("environments");
-    settle(&mut runtime);
-    assert!(open(&runtime));
-    assert!(!escape(&mut runtime, false), "the turn goes on");
-    assert!(!open(&runtime), "the list is closed");
-    runtime.click("environments");
-    settle(&mut runtime);
-    runtime.click("message");
-    settle(&mut runtime);
-    assert!(escape(&mut runtime, false), "the message has the keyboard");
-    assert!(open(&runtime));
 }

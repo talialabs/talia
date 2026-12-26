@@ -762,10 +762,13 @@ fn near_the_bottom_of_the_window_the_whole_list_is_in_it_and_takes_the_press() {
         let edge = |runtime: &Runtime<App>, height: f32| {
             rect_of(runtime, "pull-tabbed").map_or(height, |[_, y, _, h]| y + h)
         };
-        let [_, y, _, tall] = rect_of(&runtime, &key).expect("the field");
-        let floor = edge(&runtime, height);
-        runtime.wheel(across, floor / 2.0, floor - 8.0 - (y + tall));
-        settle(&mut runtime);
+        // Again where the header got whole at the top of the page and moved it down.
+        for _ in 0..3 {
+            let [_, y, _, tall] = rect_of(&runtime, &key).expect("the field");
+            let floor = edge(&runtime, height);
+            runtime.wheel(across, floor / 2.0, floor - 8.0 - (y + tall));
+            settle(&mut runtime);
+        }
         // What lies under the panel differs from tab to tab, so a second turn may be needed.
         for _ in 0..2 {
             let [_, y, _, tall] = rect_of(&runtime, &key).expect("the field");
@@ -813,24 +816,31 @@ fn press_at(runtime: &mut Runtime<App>, x: f32, y: f32) {
     settle(runtime);
 }
 
+/// What the presses on a row at [`At::LastLine`] would reach if the list let them through: the way to
+/// the lines below, or the next file's row.
 #[test]
-fn the_last_line_of_a_file_has_the_next_files_row_under_its_field() {
+fn the_list_at_the_last_line_of_a_file_lies_over_a_button_of_the_diff() {
     for right in [false, true] {
         let (mut runtime, _, key) = at(At::LastLine, right);
         listed(&mut runtime, &key, "@", offered("@").0);
         let [_, y, _, tall] = rect_of(&runtime, &key).expect("the field");
-        let [_, top, _, long] = rect_of(&runtime, "comment-suggestions").expect("the list");
+        let [left, top, wide, long] = rect_of(&runtime, "comment-suggestions").expect("the list");
         let under = runtime.elements().into_iter().any(|one| {
-            let [_, at, _, _] = one.rect;
+            let [x, at, width, _] = one.rect;
             let named = one.accessible_name.as_deref();
-            named.is_some_and(|name| name.contains("src/lamp.test.ts"))
+            let below = |name: &str| {
+                name.contains("src/lamp.test.ts")
+                    || name.contains("more lines below")
+                    || name.contains("unchanged context")
+            };
+            one.role == "button"
+                && named.is_some_and(below)
                 && at > y + tall
                 && at < top + long
+                && x < left + wide
+                && x + width > left
         });
-        assert!(
-            under,
-            "right={right}: nothing of the next file under the list"
-        );
+        assert!(under, "right={right}: no button of the diff under the list");
     }
 }
 

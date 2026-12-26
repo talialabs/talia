@@ -204,8 +204,10 @@ enum Again {
 pub(super) enum ByHand {
     /// "Add environment", with the address to fill in.
     Add(Option<String>),
-    /// "Pair again" of a saved server.
-    Machine(String),
+    /// "Add route" of this saved server.
+    Route(String),
+    /// "Pair again" of a saved server, for the way at this address if one was meant.
+    Machine(String, Option<String>),
 }
 
 enum Then {
@@ -388,10 +390,15 @@ impl App {
         Ok(())
     }
 
-    /// The addresses of the paired servers and of the one shown.
+    /// The addresses of the paired servers, also where the account has them, and of the one shown.
     fn origins(&self) -> Vec<String> {
-        let machines = self.store.machines().into_iter();
-        let mut origins: Vec<String> = machines.map(|machine| machine.origin).collect();
+        let machines = self.store.machines();
+        let of_account = { machines.iter() }
+            .filter_map(|one| self.connect.origin_of(&one.environment_id))
+            .map(str::to_owned);
+        let of_account: Vec<_> = of_account.collect();
+        let mut origins: Vec<String> = machines.into_iter().map(|one| one.origin).collect();
+        origins.extend(of_account);
         let shown = self.main().map(|main| main.origin.clone());
         origins.extend(shown.filter(|origin| !origin.is_empty()));
         origins
@@ -605,7 +612,10 @@ fn open_waiting(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         Some(Again::Pair(link)) => drop(app.fill_pairing(&link)),
         Some(Again::Told(of)) => super::alerts::clicked(app, &of, tx),
         Some(Again::ByHand(ByHand::Add(host))) => app.add_environment(host.as_deref()),
-        Some(Again::ByHand(ByHand::Machine(id))) => app.pair_machine_again(&id, tx),
+        Some(Again::ByHand(ByHand::Route(id))) => app.add_route(&id),
+        Some(Again::ByHand(ByHand::Machine(id, way))) => {
+            app.pair_way_again(&id, way.as_deref(), tx);
+        }
         None => {}
     }
     // What the command no longer waits for is not opened later.
@@ -717,7 +727,7 @@ impl Main {
     /// Return does not send that.
     #[must_use]
     pub(crate) fn holds_linked(&self) -> bool {
-        if self.asking.is_some() || self.editing_queued().is_some() {
+        if self.editing_queued().is_some() {
             return false;
         }
         let words = self.thread_id().and_then(|id| self.outside.unread.get(id));
@@ -726,7 +736,7 @@ impl Main {
 
     /// The person pressed in the message field or wrote in it: what stands there is theirs.
     pub(crate) fn touched_field(&mut self) {
-        if self.asking.is_some() || self.editing_queued().is_some() {
+        if self.editing_queued().is_some() {
             return;
         }
         if let Some(thread) = self.thread_id().map(str::to_owned) {
@@ -843,7 +853,7 @@ impl Main {
         });
     }
 
-    pub(super) fn writing_in_settings(&self) -> bool {
+    pub(crate) fn writing_in_settings(&self) -> bool {
         self.settings_page().is_some()
             && (self.settings.about_written
                 || self.scheduled.written_there
@@ -889,6 +899,36 @@ impl Main {
         });
     }
 
+    /// Before the list of the threads is used while something in the settings is not saved.
+    pub(crate) fn ask_to_leave_settings(&mut self) {
+        self.ask_to_leave("to go to the threads", |main, _| main.close_settings());
+    }
+
+    /// The same before the usage takes their place.
+    pub(super) fn ask_to_see_usage(&mut self, now: Millis) {
+        self.ask_to_leave("to see the usage", move |main, _| {
+            main.close_settings();
+            main.open_usage(now);
+        });
+    }
+
+    /// The same before what the search of the settings finds takes the place of the page. The words
+    /// stay in the field meanwhile, and more may be typed.
+    pub(super) fn ask_to_search(&mut self) {
+        let asked = self.outside.question;
+        if asked.is_some_and(|id| self.notices.stack.get_mut(id).is_some()) {
+            return;
+        }
+        self.ask_to_leave("to search the settings", |main, _| {
+            let page = main.settings_page();
+            if let Some(page) = page.filter(|page| *page != super::settings::Page::Home)
+                && main.preferences.searching()
+            {
+                main.search_from(page);
+            }
+        });
+    }
+
     fn ask_to_leave(&mut self, to: &str, then: impl FnOnce(&mut Main, &mut Tx) + 'static) {
         let place = self.being_written_anywhere().unwrap_or("Settings");
         let title = format!("Leave {place} {to}?");
@@ -925,7 +965,8 @@ impl Main {
         if writing {
             let to = match &by {
                 ByHand::Add(_) => "to add an environment",
-                ByHand::Machine(_) => "to pair a server",
+                ByHand::Route(_) => "to add a route",
+                ByHand::Machine(..) => "to pair a server",
             };
             self.ask_to_go(to, Again::ByHand(by));
         }
@@ -1175,7 +1216,7 @@ impl Main {
 
     /// Whether nothing of the person's is in the message field.
     fn field_is_free(&self) -> bool {
-        self.message_words().trim().is_empty()
+        self.draft_words().trim().is_empty()
             && self.pictures().is_empty()
             && self.files().is_empty()
     }
@@ -1206,14 +1247,8 @@ impl Main {
         } else if self.field_is_free() {
             self.fill_field(&linked);
             let title = "Prompt added from a link";
-            let words = if self.asking.is_some() {
-                "It comes into the message field after the agent's question. Read it before \
-                 you send."
-            } else {
-                "Read it before you send."
-            };
-            self.notify(Notice::info(title).text(words));
-        } else if self.message_words() != linked.prompt.text {
+            self.notify(Notice::info(title).text("Read it before you send."));
+        } else if self.draft_words() != linked.prompt.text {
             // The question stays when another thread is opened, so it says which one it means.
             let title = (self.view.shell.thread(&thread).map(|one| &one.title))
                 .or_else(|| self.new_draft().map(|draft| &draft.row.title));
@@ -1268,7 +1303,7 @@ impl Main {
             return;
         }
         self.warn_hidden(linked.prompt.hidden);
-        let written = self.message_words();
+        let written = self.draft_words();
         let added = linked.prompt.text.trim();
         let lines = written
             .lines()
@@ -1284,14 +1319,14 @@ impl Main {
         } else {
             format!("{kept}\n\n{added}")
         };
-        self.set_message_words(words);
+        self.set_draft_words(&words);
         // What a link put there is not sent by a press that was on its way.
         self.outside.unread.insert(thread, added.to_owned());
     }
 
     fn fill_field(&mut self, linked: &Linked) {
-        self.set_message_words(linked.prompt.text.clone());
-        let words = self.message_words();
+        self.set_draft_words(&linked.prompt.text.clone());
+        let words = self.draft_words();
         if let Some(thread) = self.thread_id().map(str::to_owned)
             && !words.is_empty()
         {
@@ -1410,7 +1445,8 @@ impl Main {
     }
 
     fn open_awaited(&mut self) -> bool {
-        if !self.awaited_is_listed() {
+        // Of a server without the keyboard, the next tick opens it, and goes there.
+        if self.is_quiet() || !self.awaited_is_listed() {
             return false;
         }
         let Some(Awaited { project, then, .. }) = self.outside.awaited.take() else {
@@ -1505,8 +1541,7 @@ fn opened(app: &mut App, request: Request, tx: &mut Tx) {
     {
         main.notify(Notice::error("Could not open it").text(why));
     }
-    tx.unhide_app();
-    tx.focus_window("main");
+    app.come_forward(tx);
 }
 
 /// How this process goes on: as the app, unless one runs already and took what it was given.
@@ -1640,8 +1675,7 @@ fn listen_for_commands(host: &rune::App<App>) {
                     return;
                 }
                 app.open_workspace(request, answer, tx);
-                tx.unhide_app();
-                tx.focus_window("main");
+                app.come_forward(tx);
             });
         });
     });
@@ -1690,6 +1724,16 @@ impl Start {
         // read the arguments itself.
         #[cfg(target_os = "macos")]
         let host = host.on_open_url(opened_link).on_open_files(opened_files);
+        // There the app goes on when its window is closed. Rune answers the Dock icon by itself.
+        #[cfg(target_os = "macos")]
+        let host = {
+            let window = host.handle();
+            let outlives =
+                move |app: &mut App, _: &mut Tx| app.outlives_window(move || window.open());
+            host.handle().update(outlives);
+            // A window that cannot be opened is said by Rune, and the Dock icon tries again.
+            host.keep_running()
+        };
         let handle = host.handle();
         let request = self.request;
         // The first of an empty queue is never refused.

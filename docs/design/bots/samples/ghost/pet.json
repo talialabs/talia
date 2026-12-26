@@ -1,0 +1,6 @@
+{
+  "id": "ghost",
+  "displayName": "Ghost",
+  "description": "A small ghost with a scarf.",
+  "spritesheetPath": "spritesheet.png"
+}

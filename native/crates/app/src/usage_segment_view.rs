@@ -2,10 +2,11 @@
 //! what is left and when it comes back, and its banked reset credits.
 
 use rune::{El, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, HoverCard, Placement, Popover};
+use rune_kit::{HoverCard, Placement, Popover};
 use talia_native_client::limits;
 use talia_native_client::time::Millis;
 use talia_native_client::usage::pools::Segment;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::usage_segment::WAKE;
 use crate::app::{App, Main};
@@ -14,6 +15,8 @@ use crate::sign_in_view::redacted;
 use crate::usage_limits_view::mark;
 
 const WIDTH: f32 = 288.0;
+/// What the pop-up holds, which the keyboard goes into.
+pub(crate) const BODY: &str = "usage-segment-body";
 const LABEL: f32 = 72.0;
 
 /// Tells the screen where the pointer is and keeps the wake it asks for.
@@ -26,7 +29,7 @@ fn hover(app: &mut App, tx: &mut Tx, told: impl FnOnce(&mut Main, Millis) -> Opt
 
 /// `bar` as what opens the pop-up of `part`.
 pub(crate) fn trigger(bar: El, part: &str, open: bool) -> El {
-    let (over, pressed) = (part.to_owned(), part.to_owned());
+    let (over, pressed, focused) = (part.to_owned(), part.to_owned(), part.to_owned());
     bar.role("button")
         .focusable(true)
         .expanded(open)
@@ -39,9 +42,26 @@ pub(crate) fn trigger(bar: El, part: &str, open: bool) -> El {
                 }
             });
         })
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.press_segment(&pressed);
+        .on_focus_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+            let keyboard = tx.focus_visible();
+            hover(app, tx, |main, now| {
+                if !on {
+                    return main.leave_segment(&focused, now);
+                }
+                if keyboard {
+                    main.focus_segment(&focused);
+                }
+                None
+            });
+        })
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            main.press_segment(&pressed);
+            // A key's press goes on in the pop-up, where Tab reaches its buttons.
+            if tx.press_point().is_none() && main.usage_segment().is_some_and(|(_, on)| on) {
+                tx.focus(BODY, false);
             }
         })
 }
@@ -160,15 +180,16 @@ fn contents(app: &App, look: &Look, main: &Main, one: &Segment, window: &str, pa
             )
             .child(
                 Button::new(action)
-                    .variant(ButtonVariant::Outline)
+                    .variant(Variant::Outline)
+                    .size(Size::Xs)
                     .disabled(off)
+                    .build(look.paint())
                     .on_press(move |app: &mut App| {
                         if let Some(main) = app.main_mut() {
                             main.close_segment();
                         }
                         app.ask_credit(offer.clone(), &window);
                     })
-                    .build(&look.kit)
                     .key(format!("usage-segment-credit:{at}")),
             );
         col()
@@ -201,9 +222,10 @@ pub(crate) fn pop_up(
     let label = { one.name.as_deref() }.unwrap_or(limits::driver_name(&one.driver));
     let label = format!("Usage limits of {label}");
     if pressed {
+        let (back, bar) = (key.to_owned(), key.to_owned());
         Popover::new("usage-segment")
             .anchor_key(key)
-            .label(label)
+            .label(label.clone())
             .placement(Placement::Top)
             .width(WIDTH)
             .open(true)
@@ -215,11 +237,45 @@ pub(crate) fn pop_up(
                     main.close_segment();
                 }
             })
-            .child(body)
+            .child(
+                col()
+                    .key(BODY)
+                    .role("group")
+                    .label(label)
+                    .focusable(true)
+                    // One that opened by itself: a pointer's press leaves the keyboard on the bar.
+                    .on_mount(move |_: &mut App, tx: &mut Tx| {
+                        if !tx.focus_within(bar.as_str()) {
+                            tx.focus(BODY, false);
+                        }
+                    })
+                    .on_escape(move |app: &mut App, tx: &mut Tx| {
+                        let within = tx.focus_within(BODY);
+                        let Some(main) = app.main_mut() else {
+                            return;
+                        };
+                        if within {
+                            main.give_back_segment();
+                            tx.focus(back.as_str(), true);
+                        } else {
+                            main.close_segment();
+                        }
+                    })
+                    // The keyboard went on to something else.
+                    .on_focus_within_change(|app: &mut App, within: bool, tx: &mut Tx| {
+                        if !within
+                            && tx.focus_visible()
+                            && let Some(main) = app.main_mut()
+                        {
+                            main.left_segment();
+                        }
+                    })
+                    .child(body),
+            )
             .build_overlay(&look.kit, layer);
         return;
     }
-    let over = part.to_owned();
+    let (over, within) = (part.to_owned(), part.to_owned());
     HoverCard::new("usage-segment-card")
         .anchor_key(key)
         .open(true)
@@ -237,7 +293,19 @@ pub(crate) fn pop_up(
             });
         })
         .child(crate::glance_card_view::keeps_presses(
-            col().padding(8.0).child(body),
+            col()
+                .padding(8.0)
+                .on_focus_within_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+                    hover(app, tx, |main, now| {
+                        if on {
+                            main.stay_in_segment();
+                            None
+                        } else {
+                            main.leave_segment(&within, now)
+                        }
+                    });
+                })
+                .child(body),
         ))
         .build_overlay(&look.kit, layer);
 }

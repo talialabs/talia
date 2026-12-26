@@ -1,11 +1,12 @@
-//! `talia auth pairing …` and `talia auth session …` (upstream's `cli/auth.ts`,
-//! without its T3 Connect devices).
+//! `talia auth pairing …`, `talia auth session …` and `talia auth
+//! connect-device …` (upstream's `cli/auth.ts`).
 //!
 //! **What gives access**: `pairing create` and `session issue` print a
 //! credential to standard output, and nothing takes one as an argument. A
 //! pairing code also lies in clear in the database (`talia_auth`).
+//! `connect-device approve` lets in a device that waits, by the code it shows.
 //!
-//! **What takes it away**: the two `revoke`s. They go through the running
+//! **What takes it away**: the three `revoke`s. They go through the running
 //! server, which closes what the client has open; without one, the same HTTP
 //! API runs here over the data.
 
@@ -13,7 +14,7 @@ use std::path::Path;
 
 use axum::http::{Method, header};
 use serde_json::{Value, json};
-use talia_auth::CommandSessions;
+use talia_auth::{CommandSessions, ConnectDevices};
 use talia_contracts::AuthEnvironmentScope as Scope;
 use talia_prims::Duration;
 use talia_store::StateDir;
@@ -173,8 +174,7 @@ async fn issue_session(line: &Line, around: &Around, base_dir: &Path) -> Result<
     written(&said).map_err(|error| lost(&error, "session revoke", &session.session_id))
 }
 
-/// Takes back what `id` names, through the running server or over the data.
-/// Says whether there was anything to take.
+/// Takes back what `id` names. Says whether there was anything to take.
 async fn revoke(
     around: &Around,
     base_dir: &Path,
@@ -182,8 +182,21 @@ async fn revoke(
     field: &str,
     id: &str,
 ) -> Result<bool, Failure> {
+    done(around, base_dir, path, field, id, "revoked").await
+}
+
+/// Has one thing changed that `id` names, through the running server or over
+/// the data. `word` of its answer says whether there was such a thing.
+async fn done(
+    around: &Around,
+    base_dir: &Path,
+    path: &str,
+    field: &str,
+    id: &str,
+    word: &str,
+) -> Result<bool, Failure> {
     // Without a server, the change below makes a database where there is none: a
-    // mistyped folder would look like one with nothing to revoke.
+    // mistyped folder would look like one with nothing to change.
     if !StateDir::new(base_dir.join("userdata")).database().exists() {
         // This makes nothing, and says of such a folder what `list` says.
         data(around, base_dir).await?;
@@ -207,10 +220,10 @@ async fn revoke(
                 .await?;
             let said: Option<Value> = serde_json::from_slice(&answer.body).ok();
             said.filter(|_| answer.status.is_success())
-                .and_then(|said| said.get("revoked")?.as_bool())
+                .and_then(|said| said.get(word)?.as_bool())
                 .ok_or_else(|| {
                     Failure::new(format!(
-                        "The server did not revoke it: {} {}",
+                        "The server did not say that it is {word}: {} {}",
                         answer.status,
                         String::from_utf8_lossy(&answer.body)
                     ))
@@ -227,6 +240,75 @@ fn id(line: &Line) -> Result<&str, Failure> {
         return Err(Failure::new("The id is empty."));
     }
     Ok(id)
+}
+
+async fn connect_devices(around: &Around, base_dir: &Path) -> Result<ConnectDevices, Failure> {
+    let devices = data(around, base_dir).await?.connect_devices().await;
+    devices.map_err(|error| server::failed(&error))
+}
+
+/// A code as a person types it, or as a device shows it
+/// (`normalizeVerificationCode`).
+fn normal(code: &str) -> String {
+    let code = code.to_uppercase();
+    let counts = |c: &char| c.is_ascii_digit() || c.is_ascii_uppercase();
+    code.chars().filter(counts).collect()
+}
+
+/// The code of the argument, and whether another one is the same.
+fn shown(line: &Line) -> Result<(String, impl Fn(&str) -> bool), Failure> {
+    let code = id(line)?;
+    let wanted = normal(code);
+    Ok((access_text::plain(code), move |other: &str| {
+        normal(other) == wanted
+    }))
+}
+
+async fn approve_device(line: &Line, around: &Around, base_dir: &Path) -> Result<(), Failure> {
+    let (code, same) = shown(line)?;
+    let devices = connect_devices(around, base_dir).await?.waiting;
+    let mut waiting = devices
+        .into_iter()
+        .filter(|(_, device)| same(&device.verification_code));
+    // Two that show the same code cannot be told apart: neither gets in.
+    let approved = match (waiting.next(), waiting.next()) {
+        (Some((id, _)), None) => {
+            let path = "/api/auth/connect-devices/approve";
+            done(around, base_dir, path, "pairingLinkId", &id, "approved").await?
+        }
+        _ => false,
+    };
+    print(&if approved {
+        format!("Approved {code}. The device connects on its next try.\n")
+    } else {
+        format!("No device waiting for approval shows {code}.\n")
+    });
+    Ok(())
+}
+
+async fn revoke_device(line: &Line, around: &Around, base_dir: &Path) -> Result<(), Failure> {
+    let (code, same) = shown(line)?;
+    let devices = connect_devices(around, base_dir).await?.trusted;
+    let mut trusted = devices
+        .into_iter()
+        .filter(|device| same(&device.verification_code));
+    let Some(device) = trusted.next() else {
+        print(&format!("No trusted device shows {code}.\n"));
+        return Ok(());
+    };
+    if trusted.next().is_some() {
+        print(&format!(
+            "More than one trusted device shows {code}; revoke it from a client.\n"
+        ));
+        return Ok(());
+    }
+    let (path, field) = ("/api/auth/connect-devices/revoke", "proofKeyThumbprint");
+    // Whether or not it is still there: it is not trusted any more.
+    revoke(around, base_dir, path, field, &device.proof_key_thumbprint).await?;
+    print(&format!(
+        "Revoked {code}. If approval for new devices is off, it can connect again on its own.\n"
+    ));
+    Ok(())
 }
 
 pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
@@ -250,7 +332,9 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
                 print(&format!("Revoked pairing credential {id}.\n"));
             } else {
                 print(&format!("No active pairing credential found for {id}.\n"));
-                complain("If a device used it, end that device's session: talia auth session list");
+                let hint = "If a device used it, end that device's session: \
+                            `talia auth session list`";
+                complain(&around.named(line, hint));
             }
             Ok(())
         }
@@ -274,6 +358,13 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
             }
             Ok(())
         }
+        (Some("connect-device"), Some("list")) => {
+            let devices = connect_devices(around, &base_dir).await?;
+            print(&access_text::connect_devices(&devices, json));
+            Ok(())
+        }
+        (Some("connect-device"), Some("approve")) => approve_device(line, around, &base_dir).await,
+        (Some("connect-device"), Some("revoke")) => revoke_device(line, around, &base_dir).await,
         _ => Err(Failure::new("This command is not available yet.")),
     }
 }

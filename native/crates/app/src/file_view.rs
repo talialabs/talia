@@ -19,10 +19,10 @@ pub fn line_key(number: u32) -> String {
     format!("line:{number}")
 }
 
-pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool, stacked: bool) -> El {
-    let line = main.opened_line(path);
+/// The path of the file and what is done with it, over the file and the tree beside it.
+pub fn head(look: &Look, app: &App, main: &Main, path: &str, dark: bool, stacked: bool) -> El {
     let buttons = crate::browse_view::file_buttons(app, main, path, dark, stacked);
-    let head = row()
+    row()
         .key("file-head")
         .h(36.0)
         .px(12.0)
@@ -30,18 +30,17 @@ pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool, stacked
         .items_center()
         .child(crate::browse_view::steps(look, main, path, stacked))
         .children(file_tools_view::head(look, main, path))
-        .children(buttons);
+        .children(buttons)
+}
+
+pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool) -> El {
+    let line = main.opened_line(path);
     // A page has no lines to look through; the field waits for the source.
     let found = { main.shows_lines(path) }
         .then(|| crate::browse_view::find_bar(look, main, path))
         .flatten();
     if let Some(body) = file_tools_view::body(app, main, path, dark) {
-        return col()
-            .grow(1.0)
-            .min_h(0.0)
-            .child(head)
-            .children(found)
-            .child(body);
+        return col().grow(1.0).min_h(0.0).children(found).child(body);
     }
     let body = match main.opened_file(path) {
         Some(Opened::Ready {
@@ -70,12 +69,7 @@ pub fn view(look: &Look, app: &App, main: &Main, path: &str, dark: bool, stacked
         Some(Opened::Failed(reason)) => said(look, reason),
         _ => said(look, "Loading..."),
     };
-    col()
-        .grow(1.0)
-        .min_h(0.0)
-        .child(head)
-        .children(found)
-        .child(body)
+    col().grow(1.0).min_h(0.0).children(found).child(body)
 }
 
 fn said(look: &Look, words: &str) -> El {

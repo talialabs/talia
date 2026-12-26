@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 use serde_json::json;
 use talia_native::app::changes::Scope;
 use talia_native::app::{App, Main};
@@ -912,6 +912,34 @@ fn a_key_opens_a_new_thread_without_a_project() {
     assert_eq!(draft.row.project_id, project);
 }
 
+/// The keys leave the field of a name with no press beside it (finding H33).
+#[test]
+fn the_key_for_a_new_thread_keeps_the_name_that_is_being_typed() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&json!({"scratchWorkspaceRoot": "/home/keeper/scratch"}));
+        let thread = main.thread_id().expect("a thread").to_owned();
+        main.start_title_rename(&thread);
+        *main.title_rename_text().expect("the field") = TextEdit::new("Winter lamps".to_owned());
+    });
+    settle(&mut runtime);
+    let mac = cfg!(target_os = "macos");
+    runtime.key(KeyEvent {
+        key: Key::Text("n".into()),
+        mods: Mods {
+            cmd: true,
+            ctrl: !mac,
+            logo: mac,
+            alt: true,
+            ..Mods::default()
+        },
+    });
+    settle(&mut runtime);
+    let (_, sent) = asked(&runtime, "orchestration.dispatchCommand").expect("the new name");
+    assert_eq!(sent.payload["title"], "Winter lamps");
+}
+
 /// Writes the `t3.json` that has the project's own command make its new worktrees, and returns
 /// the command. Every run leaves a line of `mark` beside the project.
 fn commands_file(project: &Path, mark: &str) -> String {
@@ -1124,6 +1152,61 @@ fn view_is(runtime: &mut Runtime<App>, reached: bool, tracked: &[bool]) {
         main.show_at_once(view);
     });
     settle(runtime);
+}
+
+/// Of two new threads side by side, what is said of the folder of one leaves the open "Work in" of
+/// the other alone.
+#[test]
+fn an_answer_for_one_new_thread_leaves_the_open_list_of_another() {
+    const REFS: &str = "vcs.listRefs";
+    let mut runtime = scene("tools");
+    let ids: Vec<String> = {
+        let projects = &main_of(&runtime).view.shell.projects;
+        projects.iter().map(|one| one.id.clone()).collect()
+    };
+    let begin = |runtime: &mut Runtime<App>, project: &str| {
+        runtime.update(|app, _| app.main_mut().expect("main").new_thread_in(project));
+        settle(runtime);
+        sent(runtime, REFS).last().expect("asked").0
+    };
+    let answer = |runtime: &mut Runtime<App>, number: u64, is_repo: bool| {
+        let answer = Ok(json!({"isRepo": is_repo, "refs": []}));
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("main");
+            main.heard(Event::Answered { number, answer });
+        });
+        settle(runtime);
+    };
+    let left = begin(&mut runtime, &ids[0]);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_beside("t3", talia_native_client::tabs::Direction::Right);
+    });
+    settle(&mut runtime);
+    let right = begin(&mut runtime, &ids[1]);
+    assert_ne!(left, right);
+    assert_eq!(main_of(&runtime).panes().len(), 2);
+    answer(&mut runtime, right, true);
+    // Both panes have the button: the list is opened in the one with the keyboard.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_draft_menu(talia_native::app::threads::Menu::Mode);
+    });
+    settle(&mut runtime);
+    let open = |runtime: &Runtime<App>| element(runtime, "mode:New worktree").is_some();
+    assert!(open(&runtime));
+    // And only there: the other has no list, and its button does not say that it has one.
+    let count = |runtime: &Runtime<App>, is: &dyn Fn(&rune::ElementInfo) -> bool| {
+        let shown = runtime.elements();
+        shown.iter().filter(|one| !one.exiting && is(one)).count()
+    };
+    let is = |one: &rune::ElementInfo, key: &str| one.key.as_deref() == Some(key);
+    assert_eq!(count(&runtime, &|one| is(one, "env-mode")), 2);
+    assert_eq!(count(&runtime, &|one| is(one, "draft-menu")), 1);
+    let said = |one: &rune::ElementInfo| is(one, "env-mode") && one.expanded == Some(true);
+    assert_eq!(count(&runtime, &said), 1);
+    answer(&mut runtime, left, false);
+    assert!(open(&runtime));
 }
 
 #[test]
@@ -1547,7 +1630,13 @@ fn a_new_threads_diff_lists_the_changes_on_the_real_server() {
 #[test]
 fn the_new_tab_page_offers_a_thread_without_a_project() {
     let mut runtime = scene("tools");
-    crate::beside::new_tab(&mut runtime);
+    // A side with no thread in it yet: a new tab of a thread offers that thread's own.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.new_pane(talia_native_client::tabs::Direction::Right);
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("new-tab-list").is_some());
     assert!(runtime.find("start-none").is_none());
     runtime.update(|app, _| {
         if let Some(main) = app.main_mut() {

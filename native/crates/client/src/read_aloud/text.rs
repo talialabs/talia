@@ -189,6 +189,12 @@ pub fn formulas(markdown: &str, skip_code_blocks: bool) -> Vec<Formula> {
     found
 }
 
+/// Whether what stands between `\[` and `\]` in a line is a citation's number, as in `\[1, 2\]`.
+fn cites(inner: &str) -> bool {
+    let number = |c: char| c.is_ascii_digit() || matches!(c, ',' | ' ' | '\t' | '\\');
+    inner.chars().all(number)
+}
+
 /// `\(x\)` and `\[x\]` written with dollars, which the parser knows. Code stays as it is.
 fn dollars(markdown: &str) -> Cow<'_, str> {
     if !markdown.contains("\\(") && !markdown.contains("\\[") {
@@ -219,6 +225,7 @@ fn dollars(markdown: &str) -> Cow<'_, str> {
             (Some(length), Some(tex))
                 if !tex.is_empty()
                     && !tex.contains("\n\n")
+                    && !(mark == "$$" && cites(&markdown[open + 2..open + 2 + length]))
                     && !code.iter().any(|range| range.contains(&open)) =>
             {
                 out.push_str(&markdown[copied..open]);
@@ -273,8 +280,8 @@ fn file(href: &str) -> Option<Run> {
     Some(run)
 }
 
-/// [`file`] of a path inline code names. A bare `Makefile:3` is a file here, where a link of one
-/// word is not.
+/// [`file`] of a path inline code names. A bare `Makefile` is a file here, where a link of one
+/// word without a line is not.
 fn in_code(path: &str) -> Option<Run> {
     if path.contains('/') {
         file(path)
@@ -337,7 +344,10 @@ fn names_the_file(label: &str, href: &str) -> bool {
         _ => label,
     };
     let label = label.trim_end_matches('/');
-    !label.is_empty() && (target.path == label || target.path.ends_with(&format!("/{label}")))
+    // A path is said as a file also where the link has a `..` in it.
+    let written = file_link::written(href);
+    let is = |path: &str| path == label || path.ends_with(&format!("/{label}"));
+    !label.is_empty() && (is(&target.path) || written.is_some_and(|path| is(&path)))
 }
 
 fn percent_decoded(words: &str) -> String {

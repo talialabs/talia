@@ -36,7 +36,7 @@ async fn told(client: &mut Client, woke: &mut mpsc::UnboundedReceiver<()>, numbe
 }
 
 /// A program on the server's machine that says hello to whoever asks.
-async fn program() -> u16 {
+pub(crate) async fn program() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
     let port = listener.local_addr().expect("its port").port();
     tokio::spawn(async move {

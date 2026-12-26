@@ -3,8 +3,9 @@
 //! tree and [`dialog`] over the window.
 
 use rune::{Color, El, Icon, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::saved_views::view_name_error;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::saved_views::ViewsPage;
 use crate::app::{App, Main, Screen};
@@ -196,7 +197,7 @@ fn save<V: ViewsPage>(app: &mut App) {
 /// The dialog that names a view, over the window.
 pub fn dialog<V: ViewsPage>(look: &Look, main: &Main) -> Option<El> {
     let saved = V::saved(main);
-    let renaming = saved.editor()?.renaming.as_deref();
+    let renaming = main.view_editor::<V>()?.renaming.as_deref();
     let title = match renaming {
         Some(_) => V::WORDS.rename,
         None => V::WORDS.save,
@@ -214,17 +215,17 @@ pub fn dialog<V: ViewsPage>(look: &Look, main: &Main) -> Option<El> {
         .build(&look.kit)
         .key(VIEW_NAME);
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_view_dialog::<V>))
-        .build(&look.kit)
         .key("view-cancel");
     let keep = Button::new("Save")
-        .variant(ButtonVariant::Contrast)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Default)
+        .size(Size::Micro)
         .disabled(error.is_some())
+        .build(look.paint())
         .on_press(save::<V>)
-        .build(&look.kit)
         .key("view-keep");
     let panel = col()
         .key("view-dialog")

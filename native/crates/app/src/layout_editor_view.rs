@@ -2,11 +2,12 @@
 //! can be dragged, a menu on each pane, and kinds of pane to drag onto it.
 
 use rune::{Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Placement, Popover, SegmentedControl, Slider};
+use rune_kit::{Placement, Popover, SegmentedControl, Slider};
 use talia_native_client::layout_template::{
     Axis, Divider, Frame, PaneKind, PaneSlot, Path, Span, Template, slots,
 };
 use talia_native_client::tabs::Direction;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::layout_page::{CANVAS_HEIGHT, CANVAS_PADDING, Chip};
 use crate::app::{App, Main};
@@ -79,10 +80,10 @@ pub(crate) fn editor(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
 fn header(look: &Look, main: &Main) -> El {
     let button = |words: &str, key: &'static str, on: bool, act: fn(&mut Main)| {
         Button::new(words)
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Ghost)
+            .size(Size::Micro)
             .disabled(!on)
-            .build(&look.kit)
+            .build(look.paint())
             .key(key)
             .on_press(move |app: &mut App| with(app, act))
     };

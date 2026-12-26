@@ -15,7 +15,7 @@ use crate::window_frame::Confirm;
 use crate::{alerts, browser_settings, proactive, settings, snooze_options, themes};
 
 /// Choices of this device that are put back with whatever is listed, and are not named there.
-pub const UNNAMED: [&str; 9] = [
+pub const UNNAMED: [&str; 10] = [
     browser_settings::VIEWPORT,
     browser_settings::ZOOM,
     browser_settings::APPEARANCE,
@@ -25,6 +25,7 @@ pub const UNNAMED: [&str; 9] = [
     browser_settings::ENGINE,
     browser_settings::CUSTOM_URL,
     browser_settings::AUTO_SHOW,
+    browser_settings::ON_THIS_COMPUTER,
 ];
 
 /// What puts one line of the list back.
@@ -44,8 +45,8 @@ pub enum Put {
 /// What holds now.
 pub struct Now<'a> {
     pub device: &'a Device,
-    /// The server's settings, as the page's scope has them.
-    pub server: &'a Value,
+    /// The settings of every server that is put back.
+    pub servers: &'a [Value],
     pub follows_system: bool,
     pub word_wrap: bool,
     pub alerts: alerts::Preferences,
@@ -73,7 +74,8 @@ impl List<'_> {
 
     /// A setting of the server that starts as `default`.
     fn server(&mut self, label: &'static str, key: &'static str, default: Value) {
-        let changed = preferences::read(self.now.server, key).is_some_and(|held| *held != default);
+        let changed = |server| preferences::read(server, key).is_some_and(|held| *held != default);
+        let changed = self.now.servers.iter().any(changed);
         self.add(changed, label, Put::Server(key, default));
     }
 
@@ -154,6 +156,11 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         Put::Alerts,
     );
     list.add(
+        now.alerts.join_requests != start.join_requests,
+        "Talia Connect join requests",
+        Put::Alerts,
+    );
+    list.add(
         now.alerts.in_app != start.in_app,
         "In-app notifications",
         Put::Alerts,
@@ -171,8 +178,9 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
     list.table("Resume after usage limits", "autoResumeLimitedThreads");
     list.table("Snooze until limits reset", "snoozeLimitedThreads");
     let offered = snooze_options::defaults();
+    let servers = now.servers;
     list.add(
-        !snooze_options::same(&snooze_options::read(now.server), &offered),
+        { servers.iter() }.any(|one| !snooze_options::same(&snooze_options::read(one), &offered)),
         "Snooze options",
         Put::Server(snooze_options::KEY, snooze_options::written(&offered)),
     );
@@ -207,6 +215,7 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         "Thread details",
         Put::Forget(vec![items::SHOWN, items::ORDER]),
     );
+    list.device("Open thread details by default", preferences::DETAILS_OPEN);
     list.device("Default diff file state", "diffFilesCollapsed");
     list.device("Diff whitespace changes", "diffIgnoreWhitespace");
     list.device("Diff layout", "diffLayout");
@@ -240,7 +249,7 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
     );
     let balanced = background::choose(background::Profile::Balanced);
     list.add(
-        background::changed(now.server),
+        servers.iter().any(background::changed),
         "Background activity",
         Put::Server(
             "backgroundActivity",
@@ -253,7 +262,9 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         json!(true),
     );
     list.add(
-        preferences::read(now.server, "defaultThreadEnvMode").is_some_and(|mode| !mode.is_null()),
+        servers.iter().any(|one| {
+            preferences::read(one, "defaultThreadEnvMode").is_some_and(|mode| !mode.is_null())
+        }),
         "New thread mode",
         Put::Server("defaultThreadEnvMode", Value::Null),
     );
@@ -296,7 +307,7 @@ mod tests {
     fn now<'a>(device: &'a Device, server: &'a Value) -> Now<'a> {
         Now {
             device,
-            server,
+            servers: std::slice::from_ref(server),
             follows_system: true,
             word_wrap: true,
             alerts: alerts::Preferences::default(),
@@ -340,6 +351,7 @@ mod tests {
         let mut held = now(&device, &server);
         held.follows_system = false;
         held.alerts.in_app = true;
+        held.alerts.join_requests = false;
         assert_eq!(
             names(&held),
             [
@@ -347,6 +359,7 @@ mod tests {
                 "Theme mix",
                 "Black chrome",
                 "Contrast",
+                "Talia Connect join requests",
                 "In-app notifications",
                 "Code font",
                 "Font smoothing",

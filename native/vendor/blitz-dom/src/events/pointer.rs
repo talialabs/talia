@@ -71,6 +71,8 @@ pub(crate) enum DragMode {
     Panning(PanState),
     /// We are currently dragging a scrollbar thumb
     ScrollbarDrag(ScrollbarDragState),
+    /// A slider is held, which had this value before.
+    Range { node: NodeId, before: f64 },
 }
 
 impl DragMode {
@@ -301,19 +303,15 @@ pub(crate) fn handle_pointermove(
         return has_changed;
     }
 
+    if let DragMode::Range { node, .. } = doc.drag_mode {
+        return doc.drag_range(node, x, timestamp) || changed;
+    }
+
     let Some(hit) = doc.hit(x, y) else {
         // Past the page's edge a selection still follows.
         let extends = buttons != MouseEventButtons::None && doc.drag_mode == DragMode::Selecting;
         return (extends && doc.extend_text_selection_to_point(x, y)) || changed;
     };
-
-    if changed {
-        doc.queue_ua_event(
-            hit.node_id,
-            DomEventData::MouseEnter(event.clone()),
-            timestamp,
-        );
-    }
 
     // `target` is the event's canonicalized target (never a layout-generated
     // node), while the hit may be an anonymous block (e.g. bare text wrapped
@@ -473,6 +471,7 @@ pub(crate) fn handle_pointerdown(
             /// Scroll offset of the input along each axis, in CSS pixels.
             scroll: taffy::Point<f32>,
         },
+        Range,
         Disabled,
         SelectableText,
     }
@@ -481,6 +480,7 @@ pub(crate) fn handle_pointerdown(
         let node = &doc.nodes[actual_target];
         match node.data.downcast_element() {
             Some(el) if el.has_attr(local_name!("disabled")) => ClickTarget::Disabled,
+            Some(el) if el.is_range_input() => ClickTarget::Range,
             Some(el) => {
                 if let SpecialElementData::TextInput(ref text_input_data) = el.special_data {
                     let content_box_offset = taffy::Point {
@@ -515,6 +515,19 @@ pub(crate) fn handle_pointerdown(
 
     match click_target {
         ClickTarget::Disabled => (),
+        ClickTarget::Range => {
+            doc.clear_text_selection();
+            if moves_focus {
+                doc.set_focus_to_at(actual_target, timestamp);
+            }
+            if button == MouseEventButton::Main
+                && let Some(before) = doc.press_range(actual_target, x, timestamp)
+            {
+                let node = actual_target;
+                doc.drag_mode = DragMode::Range { node, before };
+                doc.shell_provider.request_redraw();
+            }
+        }
         ClickTarget::SelectableText => {
             // Handle text selection for non-input elements
             if let Some((inline_root_id, byte_offset)) = doc.find_text_position(x, y) {
@@ -599,7 +612,13 @@ pub(crate) fn handle_pointerup(
     // Don't dispatch click if we were doing a text selection drag or panning
     // the document with a touch. Nor for a prevented touch or pen: that may be a
     // prevented `touchend`, which does suppress the click.
-    let do_click = drag_mode == DragMode::None && (!default_prevented || event.is_mouse());
+    let is_on_range = matches!(drag_mode, DragMode::Range { node, .. } if node == target);
+    let do_click = (drag_mode == DragMode::None || is_on_range)
+        && (!default_prevented || event.is_mouse());
+
+    if let DragMode::Range { node, before } = drag_mode {
+        doc.release_range(node, before, timestamp);
+    }
 
     // Repaint so a dragged scrollbar thumb drops its active styling, and
     // restart its fade-out delay now that the drag no longer holds it shown
@@ -668,7 +687,7 @@ pub(crate) fn handle_click(
                 break 'matched;
             }
 
-            if let SpecialElementData::TextInput(_) = el.special_data {
+            if matches!(el.special_data, SpecialElementData::TextInput(_)) || el.is_range_input() {
                 break 'matched;
             }
 

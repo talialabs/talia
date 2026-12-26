@@ -22,6 +22,7 @@ use rune::{
 use talia_native_client::shell::inbox::Kind;
 use talia_native_client::thread_groups::Part;
 use talia_native_client::tidy as tidy_rules;
+use talia_native_parts::list::{self, Moves, Rows};
 
 use crate::app::one_list::RowHints;
 use crate::app::short_drag::Place;
@@ -31,7 +32,7 @@ use crate::look::{BODY, Look};
 use crate::sidebar::ThreadDrag;
 use crate::sight;
 use crate::{broadcast_view, thread_groups_view};
-pub(crate) use row::lifted;
+pub(crate) use row::{lifted, verb_badge};
 use values::{HEADING, LIST_INSET, MORE, MORE_ICON, SLOT_TINT, SLOT_TINT_THERE};
 
 /// Of the heights in [`values`], those a drag goes by.
@@ -41,30 +42,57 @@ pub(crate) const SLIM: f32 = values::SLIM;
 pub(crate) const SLOT: f32 = values::SLOT;
 
 /// The scroller with the whole list, for the room between the search field and the foot.
-pub(crate) fn view(app: &App, main: &Main, hints: &RowHints, dark: bool) -> El {
+///
+/// `may`: a change from the list that was drawn before may be seen moving. While something of it is
+/// dragged, that is what gives way to it.
+pub(crate) fn view(app: &App, main: &Main, hints: &RowHints, may: bool, dark: bool) -> El {
     let short = Arc::new(app.short_drawn(main));
     let low = short.low;
     let end = short.lines.len();
-    col()
-        .key("thread-list")
-        .grow(1.0)
+    let line = |at| {
+        let line = list::Line::new(line_key(&short, at), room(&short, at));
+        let lifted = short.lifted.as_ref();
+        line.block(u8::from(at >= low))
+            .carried(lifted.is_some_and(|it| it.lines.contains(&at)))
+    };
+    let how = match (may, app.drags_in_short()) {
+        (false, _) => Moves::Lands,
+        (true, true) => Moves::GivesWay,
+        (true, false) => Moves::Far,
+    };
+    let moves = app.rows.place((0..end).map(line), how);
+    let list = app.rows.viewport(col().key("thread-list"), [LIST_INSET; 2]);
+    let list = if moves {
+        list.animated_changes()
+    } else {
+        list.instant_changes()
+    };
+    let rows = [app.rows.clone(), app.rows.from(low)];
+    list.grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
         .scroll_fade(ScrollFade::feather(values::FADE))
-        .scroll_drag_auto_scroll(DragAutoScroll::new(EDGE, EDGE_SPEED).max_zone_fraction(EDGE_PART))
+        .scroll_drag_auto_scroll(edges())
         .child(
             takes_rows(col(), |y| Place::List(y - LIST_INSET))
                 .key("short-list")
                 .min_h_frac(1.0)
                 .padding(LIST_INSET)
                 .child(el().key(crate::sidebar::LIST_TOP).h(0.0))
-                .child(lines("short-threads", &short, 0..low, hints, dark))
+                .child(lines(
+                    "short-threads",
+                    &short,
+                    0..low,
+                    &rows[0],
+                    hints,
+                    dark,
+                ))
                 // Only spare room pushes what rests down.
-                .child(el().grow(1.0))
+                .child(app.rows.room())
                 .child(takes_rows(
-                    lines("short-shelves", &short, low..end, hints, dark),
+                    lines("short-shelves", &short, low..end, &rows[1], hints, dark),
                     Place::Shelves,
                 )),
         )
@@ -76,13 +104,20 @@ const EDGE_PART: f32 = 0.05;
 const EDGE: f32 = 10_000.0;
 const EDGE_SPEED: f32 = 600.0;
 
+/// The same in the cards.
+pub(crate) fn edges() -> DragAutoScroll {
+    DragAutoScroll::new(EDGE, EDGE_SPEED).max_zone_fraction(EDGE_PART)
+}
+
 /// A part of the list that a dragged row or heading can be let go in.
 fn takes_rows(part: El, place: impl Fn(f32) -> Place + Copy + 'static) -> El {
     part.on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
-        app.aim_in_short(hover.point().map(|point| place(point.y)), tx);
+        let point = hover.point();
+        app.carry_over(point.is_some(), tx);
+        app.aim_in_short(point.map(|point| place(point.y)));
     })
-    .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, tx: &mut Tx| {
-        app.drop_in_short(place(point.y), tx);
+    .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, _: &mut Tx| {
+        app.drop_in_short(place(point.y));
     })
 }
 
@@ -90,11 +125,13 @@ fn lines(
     key: &'static str,
     short: &Arc<Short>,
     range: std::ops::Range<usize>,
+    placed: &Rows,
     hints: &RowHints,
     dark: bool,
 ) -> El {
-    let start = range.start;
-    let (keyed, measured, drawn) = (Arc::clone(short), Arc::clone(short), Arc::clone(short));
+    let (start, len) = (range.start, range.len());
+    let (measured, drawn) = (Arc::clone(short), Arc::clone(short));
+    let (keyed, rows) = (placed.clone(), placed.clone());
     let hints = hints.clone();
     let list = col()
         .key(key)
@@ -102,9 +139,9 @@ fn lines(
         .growth(GrowthSpec::default())
         .scroll_anchor_off_top()
         .virtual_rows(
-            range.len(),
+            len,
             ROW + BETWEEN,
-            move |_: &App, at| line_key(&keyed, start + at).into(),
+            move |_: &App, at| keyed.key(at).into(),
             broadcast_view::rows(move |app: &App, at| {
                 let Some(line) = drawn.lines.get(start + at) else {
                     return el();
@@ -114,20 +151,28 @@ fn lines(
                 };
                 let look = app.look(dark);
                 let body = sight::row(app, key, at, || one(app, look, main, &drawn, line, &hints));
-                let room = col().h(room(&drawn, start + at));
-                room.child(match &drawn.lifted {
+                let key = line_key(&drawn, start + at);
+                let room = col().key(key).h(room(&drawn, start + at));
+                let line = room.child(match &drawn.lifted {
                     Some(lifted) if lifted.lines.contains(&(start + at)) => {
                         body.opacity(if lifted.away { 0.5 } else { 0.0 })
                     }
                     _ => body,
-                })
+                });
+                // Nor do they light up under what is dragged past them.
+                let line = if app.drags_in_short() {
+                    line.inert()
+                } else {
+                    line
+                };
+                crate::sidebar::passed(app, &rows.of(at), rows.row(at, line))
             }),
         )
         .virtual_row_estimates(move |_: &App, at| {
             let known = start + at < measured.lines.len();
             known.then(|| room(&measured, start + at))
         });
-    sight::watched(key, list)
+    sight::watched(key, placed.within(len, list))
 }
 
 /// The height the line at a place has now, which is another while it is dragged elsewhere.
@@ -156,7 +201,7 @@ pub(crate) fn height(short: &Short, line: &Line) -> f32 {
     }
 }
 
-fn line_key(short: &Short, at: usize) -> String {
+pub(crate) fn line_key(short: &Short, at: usize) -> String {
     match short.lines.get(at) {
         Some(Line::Section { kind, .. }) => heading::key(*kind),
         Some(Line::Group { head, .. }) => thread_groups_view::key(head.part, &head.group.id),

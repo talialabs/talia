@@ -5,8 +5,9 @@ use rune::{
     Color, El, Key, KeyEvent, Phase, ScrollPos, SurfaceFit, TextEdit, Tx, col, el, hex, icon, row,
     text,
 };
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::pdf;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::pdf::{Find, Open, Spot, Status, WAKE};
 use crate::app::{App, Main, PaneId};
@@ -77,13 +78,14 @@ fn said(look: &Look, words: &str) -> El {
 fn failed(look: &Look, why: &str, again: bool) -> El {
     let button = again.then(|| {
         Button::new("Try again")
-            .variant(ButtonVariant::Neutral)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.pdf_retry();
                 }
             })
-            .build(&look.kit)
             .key("pdf-retry")
     });
     said(look, why).gap(10.0).items_center().children(button)
@@ -111,7 +113,9 @@ fn locked(look: &Look, pane: PaneId, wrong: bool, input: &TextEdit, sent: bool) 
         .build(&look.kit)
         .key(PASSWORD);
     let button = Button::new("Unlock")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             unlock(app);
             // As in the web app, where the field has it again after a wrong password.
@@ -119,7 +123,6 @@ fn locked(look: &Look, pane: PaneId, wrong: bool, input: &TextEdit, sent: bool) 
                 pane_view::focus(main, tx, PASSWORD);
             }
         })
-        .build(&look.kit)
         .key("pdf-unlock");
     col()
         .key("pdf")

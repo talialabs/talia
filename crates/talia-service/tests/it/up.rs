@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 
-use talia_service::{Answer, Command, Install, Up};
+use talia_service::{Answer, Command, Connect, Install, Up};
 use talia_store::{OwnerLock, StateDir};
 
 use crate::machine::{Machine, told};
@@ -210,6 +210,71 @@ async fn a_server_by_hand_is_named_with_who_can_reach_it() {
     let said = machine.run(up(&machine, Some(false), true)).await.unwrap();
     assert!(said.contains("Only this machine can connect"), "{said}");
     assert_eq!(machine.unit(), None);
+}
+
+/// `connect` of `t3 status --json`, and its row.
+#[tokio::test]
+async fn it_says_whether_the_account_reaches_this_machine() {
+    let mut machine = Machine::new();
+    let said = machine.run(status(&machine, false)).await.unwrap();
+    assert!(!said.contains("Talia Connect"), "{said}");
+    machine.around.connect = |_| {
+        Some(Connect {
+            enabled: true,
+            revoked: false,
+        })
+    };
+    let said = machine.run(status(&machine, false)).await.unwrap();
+    assert!(
+        said.contains("  Talia Connect  on · your account\n"),
+        "{said}"
+    );
+    let said = machine.run(status(&machine, true)).await.unwrap();
+    let json = "\"connect\": {\n    \"enabled\": true,\n    \"revoked\": false\n  }";
+    assert!(said.contains(json), "{said}");
+    machine.around.connect = |_| {
+        Some(Connect {
+            enabled: false,
+            revoked: true,
+        })
+    };
+    let said = machine.run(status(&machine, false)).await.unwrap();
+    let row = said.lines().find(|line| line.contains("Talia Connect"));
+    let row = row.unwrap();
+    assert!(row.starts_with("  Talia Connect  off · link revoked. Run `"));
+    assert!(row.ends_with("talia connect`."), "{row}");
+}
+
+/// A hint for data that is not in the usual folder is for that data.
+#[tokio::test]
+async fn hints_keep_the_data_folder_that_was_named() {
+    let mut machine = Machine::new();
+    machine.around.connect = |_| {
+        Some(Connect {
+            enabled: false,
+            revoked: true,
+        })
+    };
+    let base_dir = machine.home().join("data");
+    let said = machine.run(Command::Overview {
+        base_dir: base_dir.clone(),
+        json: false,
+    });
+    let said = said.await.unwrap();
+    assert!(said.contains("talia connect --base-dir ~/data`."), "{said}");
+    let said = machine.run(Command::Up(Up {
+        fresh: Install {
+            base_dir,
+            ..options(&machine)
+        },
+        lan: Some(false),
+        yes: false,
+    }));
+    let said = said.await.unwrap();
+    assert!(
+        said.ends_with("talia service install --base-dir ~/data`.\n"),
+        "{said}"
+    );
 }
 
 /// As after a change that systemd took and the server did not.

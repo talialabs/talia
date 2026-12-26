@@ -5,7 +5,6 @@ use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::usage::Metric;
 use talia_native::app::usage_segment::part_of;
 use talia_native::app::{App, Main, Server};
 use talia_native::{scenes, usage_scenes};
@@ -15,6 +14,7 @@ use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 use tempfile::TempDir;
 
 use crate::double_press::{self, middle, places, wait};
+use crate::held_keys::has_the_keyboard;
 use crate::window::{actions, main_of};
 use crate::{SIZE, scene_with, settle};
 
@@ -339,9 +339,12 @@ fn a_question_is_not_answered_for_another_login() {
 }
 
 #[test]
-fn leaving_the_tab_forgets_the_question() {
+fn leaving_the_page_forgets_the_question() {
     let mut runtime = scene("usage-credit");
-    main_of_mut(&mut runtime).show_usage_metric(Metric::Tokens, 0);
+    let main = main_of_mut(&mut runtime);
+    main.close_page();
+    main.open_usage(scenes::NOW);
+    settle(&mut runtime);
     assert!(main_of(&runtime).credit_asked().is_none());
 }
 
@@ -371,6 +374,24 @@ fn a_managed_policy_leaves_the_credits() {
     assert!(main_of(&runtime).credit_asked().is_none());
 }
 
+#[test]
+fn the_pop_up_that_says_why_a_credit_cannot_be_used_has_the_keyboard() {
+    let mut runtime = scene("usage-limits");
+    let main = main_of_mut(&mut runtime);
+    let mut config = main.server_config().value().clone();
+    config["managedPolicy"] =
+        json!({"organization": "Example Corp", "lockedSettings": ["providerInstances"]});
+    main.set_config(&config);
+    settle(&mut runtime);
+    let offer = runtime.state.credit_offers().swap_remove(0);
+    runtime.state.wish_credit(offer.input);
+    settle(&mut runtime);
+    let open = main_of(&runtime).usage_segment();
+    assert!(open.is_some_and(|(_, pressed)| pressed));
+    let within = has_the_keyboard(&runtime, "usage-segment-body");
+    assert!(within, "the pop-up has the keyboard");
+}
+
 /// "Desk", shown, and "Tower", both with the same instances. Each of `told` is when the machine's
 /// limits were read and whose its Codex is.
 fn two_machines(told: [(&str, &str); 2]) -> Runtime<App> {
@@ -378,7 +399,6 @@ fn two_machines(told: [(&str, &str); 2]) -> Runtime<App> {
 }
 
 fn set_up(mut runtime: Runtime<App>, told: [(&str, &str); 2]) -> Runtime<App> {
-    main_of_mut(&mut runtime).show_usage_metric(Metric::Limits, scenes::NOW);
     for (machine, (at, email)) in told.into_iter().enumerate() {
         let mut providers = usage_scenes::providers();
         for provider in providers.as_array_mut().expect("providers") {
@@ -706,11 +726,15 @@ fn the_credit_of_the_list_over_the_field_is_asked_about_once_the_session_is_know
     // What the session may do, and whether that leads to the question.
     for (may, asks) in [(true, true), (false, false)] {
         let mut runtime = scene("limits-panel");
+        crate::stands(&mut runtime);
         let elements = runtime.elements();
         let mut keys = elements.iter().filter_map(|one| one.key.clone());
         let button = keys.find(|key| key.contains(":credit:"));
         press(&mut runtime, &button.expect("the credit's button"));
-        assert_eq!(main_of(&runtime).usage.metric, Metric::Limits);
+        assert_eq!(
+            main_of(&runtime).page(),
+            Some(talia_native::app::pages::Page::Usage)
+        );
         assert!(main_of(&runtime).credit_asked().is_none());
         main_of_mut(&mut runtime).may_manage(Some(may));
         settle(&mut runtime);

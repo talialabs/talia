@@ -821,6 +821,14 @@ fn pages_and_addresses() {
     for pair in pairs("pages") {
         let page = return_url(pair[0].as_str().unwrap());
         assert_eq!(json!(page), pair[1], "{}", pair[0]);
+        // The page of Talia Connect is one as upstream's hosted app is.
+        let ours = |page: &Value| {
+            page.to_string()
+                .replace("app.t3.codes", "app.talialabs.dev")
+        };
+        let ours = |page: &Value| serde_json::from_str::<Value>(&ours(page)).unwrap();
+        let page = return_url(ours(&pair[0]).as_str().unwrap());
+        assert_eq!(json!(page), ours(&pair[1]), "{}", ours(&pair[0]));
     }
     let redirect = "http://127.0.0.1:51234/auth/callback";
     for pair in pairs("addresses") {

@@ -8,6 +8,7 @@ use rune::{
     text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem};
+use talia_native_client::shell::short_drag::Verb;
 use talia_native_client::thread_groups::Group;
 use talia_native_client::tidy::{self, Pick, Several};
 use talia_native_parts::list;
@@ -324,8 +325,29 @@ pub fn show_more(look: &Look, hidden: usize) -> Option<El> {
     Some(more)
 }
 
-/// The pin of a line of the filter's list, for the projects of it whose server keeps pins. It
-/// shows under the pointer, and stays on a pinned one.
+/// Those of these projects whose server keeps pins.
+fn pinnable(app: &App, members: &[(Arc<str>, String)]) -> Vec<(Arc<str>, String)> {
+    let pins = |server: &str| {
+        app.server_screen(server).is_some_and(|screen| {
+            let capabilities = &screen.server_config().value()["environment"]["capabilities"];
+            capabilities["projectOrganization"].as_bool() == Some(true)
+        })
+    };
+    let kept = members.iter().filter(|(server, _)| pins(server));
+    kept.cloned().collect()
+}
+
+/// What a press of that line's pin does.
+pub(crate) fn toggle_pins(app: &mut App, members: &[(Arc<str>, String)]) {
+    let kept = pinnable(app, members);
+    let pinned = pinned(app, &kept);
+    if !kept.is_empty() {
+        app.pin_projects(members, !pinned);
+    }
+}
+
+/// The pin of a line of the filter's list, where a server of its projects keeps pins; a press says
+/// which does not. It shows under the pointer, and stays on a pinned one.
 #[must_use]
 pub fn project_pin(
     app: &App,
@@ -333,14 +355,7 @@ pub fn project_pin(
     name: &str,
     members: &[(Arc<str>, String)],
 ) -> Option<El> {
-    let pins = |server: &str| {
-        app.server_screen(server).is_some_and(|screen| {
-            let capabilities = &screen.server_config().value()["environment"]["capabilities"];
-            capabilities["projectOrganization"].as_bool() == Some(true)
-        })
-    };
-    let mut kept = members.to_vec();
-    kept.retain(|(server, _)| pins(server));
+    let kept = pinnable(app, members);
     if kept.is_empty() {
         return None;
     }
@@ -350,6 +365,7 @@ pub fn project_pin(
     } else {
         format!("Pin {name}")
     };
+    let members = members.to_vec();
     let button = el()
         .key(format!("pin:{}", kept[0].1))
         .size(22.0, 22.0)
@@ -362,13 +378,7 @@ pub fn project_pin(
         .label(words)
         .hover_fill(look.hover)
         .child(icon(&icons::PIN, 14.0).color(look.muted))
-        .on_press(move |app: &mut App| {
-            for (server, project) in &kept {
-                if let Some(main) = app.server_mut(server) {
-                    main.pin_project(project, !pinned);
-                }
-            }
-        });
+        .on_press(move |app: &mut App| app.pin_projects(&members, !pinned));
     Some(if pinned { button } else { list::over(button) })
 }
 
@@ -384,14 +394,23 @@ pub fn pinned(app: &App, members: &[(Arc<str>, String)]) -> bool {
 }
 
 /// What a thread's row has of this area: it looks and says that it is selected, and takes files.
-/// `main` is the screen of the row's server.
+/// `main` is the screen of the row's server. One that a button is pulled over (`swept`) looks as if
+/// it were selected.
 #[must_use]
-pub fn marked(look: &Look, row: El, main: &Main, server: &Arc<str>, thread: &str) -> El {
-    let row = if main.is_picked(server, thread) {
-        row.fill(look.card).hover_fill(look.card).checked(true)
+pub fn marked(
+    look: &Look,
+    row: El,
+    main: &Main,
+    (server, thread): (&Arc<str>, &str),
+    swept: Option<Verb>,
+) -> El {
+    let picked = main.is_picked(server, thread);
+    let row = if picked || swept.is_some() {
+        row.fill(look.card).hover_fill(look.card)
     } else {
         row
     };
+    let row = if picked { row.checked(true) } else { row };
     let (of, id) = (Arc::clone(server), thread.to_owned());
     let (on, over) = (Arc::clone(server), thread.to_owned());
     let row = row
@@ -420,7 +439,7 @@ pub fn key(app: &mut App, event: &KeyEvent) -> bool {
     event.key == Key::Escape
         && app
             .main_mut()
-            .is_some_and(|main| main.settings_page().is_none() && main.clear_picks())
+            .is_some_and(|main| !main.panes_covered() && main.clear_picks())
 }
 
 /// The groups that the selected threads can join, and a new one (`buildGroupMenuItems`).

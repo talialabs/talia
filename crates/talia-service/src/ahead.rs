@@ -11,7 +11,7 @@ use serde_json::Value;
 use talia_prims::timeout;
 
 use crate::command::{self, APPS};
-use crate::fetch::{self, Fetch};
+use crate::fetch::{self, Fetch, Unfit};
 use crate::github::GitHub;
 use crate::manager::Manager;
 use crate::progress::Progress;
@@ -37,6 +37,39 @@ pub(crate) fn own_release(around: &Around) -> Option<&str> {
     let apps = around.home.join(APPS).canonicalize().ok()?;
     let is_version = folder.canonicalize().ok()?.parent() == Some(&*apps);
     (is_version && !around.has_folder() && Channel::of(own) != Channel::Preview).then_some(own)
+}
+
+/// Why the talia that runs here cannot update itself, for the person who would
+/// press for it. `serves`: it runs as the service.
+pub(crate) fn why_not(around: &Around, serves: bool) -> Option<&'static str> {
+    let folder = around.program_file.as_ref().and_then(|file| file.parent());
+    // Beside the app, in what its releases are on a Mac and on Linux.
+    if folder.is_some_and(|it| it.ends_with("Contents/MacOS") || it.join("talia-desktop").exists())
+    {
+        return Some("It is part of the talia app on that machine and is updated with it.");
+    }
+    let (os, arch) = around.machine;
+    if release::platform(os, arch).is_none() {
+        return Some("There are no releases of talia for this kind of machine.");
+    }
+    let Some(own) = release::of_package(&around.own) else {
+        return Some(
+            "This talia was built from source. `talia update --allow-downgrade` on that machine \
+             installs a release in its place.",
+        );
+    };
+    if Channel::of(own) == Channel::Preview {
+        return Some("A preview does not update itself. Run `talia update` on that machine.");
+    }
+    if !serves {
+        return Some(
+            "talia was started by hand there, not as its background service. Stop it, run `talia \
+             update` on that machine, and start it again.",
+        );
+    }
+    own_release(around)
+        .is_none()
+        .then_some("This talia is not the installed one. Run `talia update` on that machine.")
 }
 
 /// Why the organisation that manages this machine allows no update to
@@ -146,13 +179,13 @@ pub(crate) async fn look(
     around: &Around,
     speaks: &str,
     refused: &mut Option<String>,
-) -> Result<Option<waiting::Release>, Refused> {
+) -> Result<Option<waiting::Release>, Unfit> {
     let Some(own) = own_release(around) else {
         return Ok(None);
     };
     let channel = Channel::of(own);
     if let Some(why) = forbidden(around, channel) {
-        return Err(Refused(why));
+        return Err(Refused(why).into());
     }
     let (_, options) = service(around).await?;
     let (os, arch) = around.machine;
@@ -163,7 +196,7 @@ pub(crate) async fn look(
     let found = match fetch::newest(&ask, around, &github, channel).await {
         Ok(found) => Some(found),
         Err(missing) if missing.is_none => None,
-        Err(missing) => return Err(missing.why),
+        Err(missing) => return Err(missing.why.into()),
     };
     let mut there = newer(around);
     if let Some(waits) = &there {
@@ -210,7 +243,7 @@ pub(crate) async fn look(
             if unfit.for_good {
                 *refused = Some(mark);
             }
-            return Err(unfit.why);
+            return Err(unfit);
         }
     };
     let checked = around.check_database(&options.base_dir, &package).await;
@@ -218,12 +251,12 @@ pub(crate) async fn look(
         if unfit.for_good {
             *refused = Some(mark);
         }
-        return Err(unfit.why);
+        return Err(unfit);
     }
     let speaks = says(around, &package).await.unwrap_or(speaks.to_owned());
     let kept = waiting::keep(around, &package, (version, speaks), &staging.lock).await;
     kept.map(Some)
-        .map_err(|error| Refused(format!("Could not keep talia {version}: {error}")))
+        .map_err(|error| Refused(format!("Could not keep talia {version}: {error}")).into())
 }
 
 /// What the server of the package will say it is, which a client waits for.

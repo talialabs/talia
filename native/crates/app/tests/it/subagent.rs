@@ -16,7 +16,6 @@ use talia_native_client::timeline::Row;
 use talia_native_client::workflows::tool;
 use talia_native_testing::{Home, Server};
 
-use crate::beside;
 use crate::server::{now, until};
 use crate::{FRAME, enter, scene};
 
@@ -291,7 +290,8 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
     let child = child.expect("the thread of the subagent");
 
     // From the panel "Subagents" it opens beside the thread, and leads back there.
-    beside::new_tab(&mut runtime);
+    runtime.click("panel-toggle");
+    runtime.frame(FRAME);
     runtime.click("open:a");
     runtime.frame(FRAME);
     let line = format!("subagent-open:thread:{child}");
@@ -309,8 +309,9 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
     });
     assert_eq!(open_thread(&runtime), Some("one"));
 
-    // The panel is a tab before the conversation, which has the row too.
+    // The panel is a tab before the conversation, whose pill has it while it works.
     press(&mut runtime, "First thread");
+    runtime.click("pill-line");
     press(&mut runtime, &open);
     until(&mut runtime, "it beside its parent", |runtime| {
         let chat = runtime.state.main().and_then(|main| main.side_chat(&child));
@@ -336,7 +337,7 @@ fn a_subagent_has_its_row_and_opens_beside_its_parent_from_it() {
         open_thread(runtime) == Some(child.as_str()) && runtime.find("message").is_some()
     });
 
-    press(&mut runtime, "Back");
+    press(&mut runtime, "Subagent of First thread");
     // The parent answers the stopped task: with that the conversation is longer than its pane,
     // and what is pressed next stands above the window.
     until(
@@ -429,9 +430,10 @@ fn a_subagent_that_waits_marks_its_parent_and_its_row_leads_to_the_answer() {
     until(&mut runtime, "its approval", |runtime| {
         runtime.find("approve").is_some()
     });
+    crate::stands(&mut runtime);
     runtime.click("approve");
     runtime.frame(FRAME);
-    press(&mut runtime, "Back");
+    press(&mut runtime, "Subagent of First thread");
     until(&mut runtime, "the parent, no longer marked", |runtime| {
         let marked = labelled(runtime, "First thread, pending approval").is_some();
         open_thread(runtime) == Some("one") && !marked
@@ -472,6 +474,7 @@ fn a_subagents_approval_is_answered_from_the_thread_above_it() {
         labelled(runtime, "Approval from ").is_some() && runtime.find("approve").is_some()
     });
     assert!(labelled(&runtime, "Open subagent").is_some());
+    crate::stands(&mut runtime);
     runtime.click("approve");
     runtime.frame(FRAME);
     until(&mut runtime, "the card gone, and the mark", |runtime| {
@@ -481,6 +484,19 @@ fn a_subagents_approval_is_answered_from_the_thread_above_it() {
     assert_eq!(open_thread(&runtime), Some("one"));
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_subagents_row_says_that_it_is_the_one_shown_beside_the_conversation() {
+    let selected = |name: &str| {
+        let nodes = scene(name).accessibility_tree().nodes;
+        let mut rows = nodes.iter().map(|(_, node)| node);
+        let row = rows.find(|node| node.label() == Some("Open Measure the oil"));
+        row.expect("its row").is_selected()
+    };
+    assert_eq!(selected("subagent-beside"), Some(true));
+    // The same thread without the tab.
+    assert_ne!(selected("subagent-approvals"), Some(true));
 }
 
 fn words(runtime: &Runtime<App>, key: &str) -> String {
@@ -727,6 +743,11 @@ fn a_subagent_at_rest_is_still_there_after_the_app_starts_again() {
     });
     let subagent = agent(&runtime).expect("the subagent");
     let child = subagent.thread.expect("its thread");
+    // While it works its row is in the pill, not in the conversation.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.turn_pill(talia_native::app::pill::About::Work);
+    });
     press(&mut runtime, &format!("Open {}", subagent.title));
     until(&mut runtime, "it beside its parent", |runtime| {
         labelled(runtime, "Stop subagent").is_some()

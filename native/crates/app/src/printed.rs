@@ -3,7 +3,6 @@
 
 use rune::{Color, El, ScrollSpec, Span, TextStyle, Tx, col, el, hex, row, text};
 use rune_kit::syntax::{Highlighter, lang_for_path};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::approval_text;
 use talia_native_client::background::command_language;
 use talia_native_client::file_read::Excerpt;
@@ -13,6 +12,7 @@ use talia_native_client::sign_in;
 use talia_native_client::thread::cut_short;
 use talia_native_client::thread::{Item, Status, Tool, ToolKind};
 use talia_native_client::work;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Aside};
 use crate::look::{Look, TINY, TINY_MEDIUM};
@@ -32,18 +32,30 @@ pub fn opens(tool: &Tool) -> bool {
             ToolKind::Command => !tool.subject.is_empty(),
             ToolKind::Edit => true,
             ToolKind::Other => tool.omitted || !tool.output.is_empty() || !tool.args.is_empty(),
-            ToolKind::Search | ToolKind::Web => {
-                tool.subject.contains('\n') || !tool.output.is_empty() || !tool.found.is_empty()
+            // The row of a search does not always say what was searched for.
+            ToolKind::Web => !tool.subject.is_empty() || !tool.found.is_empty(),
+            ToolKind::Search => {
+                tool.subject.contains('\n')
+                    || !tool.output.is_empty()
+                    || !(tool.description.is_empty() || tool.description.contains(&tool.subject))
             }
         }
 }
 
-pub fn body(look: &Look, item: &Item, tool: &Tool, root: Option<&str>, aside: &Aside) -> El {
+/// `label` is what the row itself says.
+pub fn body(
+    look: &Look,
+    item: &Item,
+    tool: &Tool,
+    label: &str,
+    root: Option<&str>,
+    aside: &Aside,
+) -> El {
     let id = &item.id;
     let detail = aside.details.first().and_then(Option::as_deref);
     match tool.kind {
         ToolKind::Command => command(look, id, tool, aside.whole, detail),
-        ToolKind::Edit => changed(look, item, tool, root, aside.call.as_deref()),
+        ToolKind::Edit => changed(look, item, tool, label, root, aside.call.as_deref()),
         ToolKind::Other => match detail.and_then(|detail| detail.read.as_ref()) {
             Some(read) if work::action(tool) == work::Action::Read => file(look, read, root),
             _ => match not_found(item, tool, detail, root) {
@@ -437,7 +449,14 @@ fn call(look: &Look, tool: &Tool, detail: Option<&Detail>) -> El {
 
 /// What a file change did (the web app's file change in `V2ItemInspector`): the files, how many
 /// lines, the way to its diff in the Diff tab, and for one that failed what it would have changed.
-fn changed(look: &Look, item: &Item, tool: &Tool, root: Option<&str>, thread: Option<&str>) -> El {
+fn changed(
+    look: &Look,
+    item: &Item,
+    tool: &Tool,
+    label: &str,
+    root: Option<&str>,
+    thread: Option<&str>,
+) -> El {
     let (path, lines) = work::changed(tool, root);
     let named = |words: &str| {
         text(words)
@@ -446,11 +465,10 @@ fn changed(look: &Look, item: &Item, tool: &Tool, root: Option<&str>, thread: Op
             .wrap_anywhere()
             .selectable(true)
     };
-    let label = work::line(item, root);
     // Not said twice where the row's own words name the file: the button stands below it.
     let path = path.filter(|path| {
         !path.is_empty()
-            && !(work::names_file(&label, path) && (tool.lines.is_some() || thread.is_some()))
+            && !(work::names_file(label, path) && (tool.lines.is_some() || thread.is_some()))
     });
     let counts = tool.lines.map(|(added, removed)| {
         row()
@@ -464,14 +482,14 @@ fn changed(look: &Look, item: &Item, tool: &Tool, root: Option<&str>, thread: Op
     let open = thread.map(|thread| {
         let (thread, id) = (thread.to_owned(), item.id.clone());
         Button::new("Open diff")
-            .variant(ButtonVariant::Neutral)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Secondary)
+            .size(Size::Micro)
+            .build(look.paint())
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.open_call_diff(&thread, &id);
                 }
             })
-            .build(&look.kit)
             .key("open-diff")
     });
     let refused = (item.status == Status::Failed && !tool.output.trim().is_empty()).then(|| {

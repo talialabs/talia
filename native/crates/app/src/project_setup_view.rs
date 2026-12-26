@@ -9,25 +9,28 @@ pub(crate) mod icon;
 mod lucide;
 mod picker;
 mod places;
+mod same_actions;
 
 use rune::{El, Tx, col, icon, row, text};
-use rune_kit::{ButtonVariant, SelectOption, TextInput};
+use rune_kit::{SelectOption, TextInput};
 use serde_json::{Value, json};
 use talia_native_client::catalog::{self, Catalog, MODES, chosen};
 use talia_native_client::project_setup::icon::{self as icons_of, Chosen};
 use talia_native_client::project_setup::{self as rules, Defaults};
 use talia_native_client::settings;
 use talia_native_client::wire::{self, ModelSelection};
+use talia_native_parts::button::{Button, Size, Variant};
 
+use crate::app::project_copies::{Copied, is_outside};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::choose::access_sign;
 use crate::first_run_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::preferences_view::{around, differs, listed};
+use crate::preferences_view::{around, differs, listed, switch_of, with_machines};
 use crate::settings_page::{
-    Pick, card, heading, model_id, model_sign, models, of_account, pick, picked, reset, setting,
+    Pick, card, heading, model_id, model_sign, models, of_account, pick, picked, reset,
     setting_noted, switch,
 };
 use crate::sign_in_view::button;
@@ -69,7 +72,7 @@ fn intro(look: &Look, title: &str, about: &str, controls: Vec<El>) -> El {
         .child(row().key("intro-buttons").gap(8.0).children(controls))
 }
 
-/// The projects of every paired server, the shown one's first.
+/// The projects of every paired server, by name, each with its machine and its folder.
 fn chooser(look: &Look, app: &App, main: &Main) -> El {
     let several = app.several_servers();
     let mut listed = Vec::new();
@@ -80,6 +83,8 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
         let found = rules::listed(projects.map(|one| &**one)).into_iter();
         listed.extend(found.map(|one| (server, screen, here, label.clone(), one)));
     }
+    // Of one name the shown machine's is first.
+    listed.sort_by_cached_key(|(.., one)| (one.title.to_lowercase(), one.title.clone()));
     let add = |variant| {
         button(
             look,
@@ -94,13 +99,13 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
         )
     };
     if listed.is_empty() {
-        let mut controls = vec![add(ButtonVariant::Neutral)];
+        let mut controls = vec![add(Variant::Secondary)];
         if main.scratch_root().is_some() {
             controls.push(button(
                 look,
                 "projects-scratch",
                 "Chat without a project",
-                ButtonVariant::Ghost,
+                Variant::Ghost,
                 false,
                 Main::chat_without_project,
             ));
@@ -129,27 +134,33 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
                 ),
             };
             let server = server.to_owned();
+            let archived = one.archived.then(|| "Archived".to_owned());
+            let place = [archived, label, Some(one.path)].into_iter().flatten();
+            let place = place.collect::<Vec<_>>().join(" · ");
             row()
                 .key(key)
                 .role("button")
                 .focusable(true)
                 .label(spoken)
-                .help(one.path.clone())
+                .help(place.clone())
                 .h(36.0)
                 .px(12.0)
                 .gap(9.0)
                 .items_center()
                 .hover_fill(look.hover)
                 .child(icon::of(look, screen, &one.project, 16.0))
-                .child(text(one.title).font(SMALL_MEDIUM).color(look.text))
+                .child(
+                    text(one.title)
+                        .font(SMALL_MEDIUM)
+                        .color(look.text)
+                        .truncate(),
+                )
                 .child(
                     col()
                         .grow(1.0)
-                        .min_w(0.0)
-                        .child(text(one.path).font(TINY).color(look.faint).truncate()),
+                        .min_w(64.0)
+                        .child(text(place).font(TINY).color(look.muted).truncate()),
                 )
-                .children(label.map(|label| text(label).font(TINY).color(look.muted)))
-                .children((one.archived).then(|| text("Archived").font(TINY).color(look.muted)))
                 .child(icon(&icons::CHEVRON, 12.0).color(look.faint))
                 .on_press(move |app: &mut App| app.open_project_page_on(&server, &project))
         });
@@ -160,7 +171,7 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
             look,
             "Choose a project",
             "Choose a project to manage its name and what new threads in it start with.",
-            vec![add(ButtonVariant::Neutral)],
+            vec![add(Variant::Secondary)],
         ))
         .child(heading(look, "Your projects"))
         .child(card(look, rows.collect()))
@@ -176,19 +187,13 @@ fn detail(
 ) -> El {
     let id = project.id.clone();
     let back = row().key("projects-back-row").child(
-        row()
+        Button::new("All projects")
+            .variant(Variant::GhostMuted)
+            .size(Size::Compact)
+            .icon(&icons::CHEVRON_LEFT)
+            .icon_size(12.0)
+            .build(look.paint())
             .key("projects-back")
-            .role("button")
-            .focusable(true)
-            .label("All projects")
-            .h(28.0)
-            .px(8.0)
-            .gap(6.0)
-            .radius(7.0)
-            .items_center()
-            .hover_fill(look.hover)
-            .child(icon(&icons::CHEVRON_LEFT, 12.0).color(look.muted))
-            .child(text("All projects").font(SMALL).color(look.muted))
             .on_press(App::leave_project_page_on),
     );
     // The folder without a project has no folders or commands of its own.
@@ -211,11 +216,11 @@ fn detail(
     below.extend(part("project-checkouts", checkouts));
     below.extend(part("project-danger", places::danger(look, main, project)));
     let mut first = vec![
-        name_row(look, main, open, project),
-        icon_row(look, main, project),
+        name_row(look, app, main, open, project),
+        icon_row(look, app, main, project),
     ];
     if main.organizes_projects() {
-        first.extend(organize_rows(look, main, project));
+        first.extend(organize_rows(look, app, main, project));
     }
     col()
         .key(format!("project-{id}"))
@@ -231,9 +236,19 @@ fn detail(
 
 /// The project is on other servers too, whose defaults change with these.
 fn also_changed(look: &Look, main: &Main) -> Option<El> {
-    let others = main.settings_go_to();
-    (!others.is_empty()).then(|| {
-        text(format!("Also changed on {}.", listed(others)))
+    let (others, away) = (main.settings_go_to(), main.settings_miss());
+    (!others.is_empty() || !away.is_empty()).then(|| {
+        let mut said = Vec::new();
+        if !others.is_empty() {
+            said.push(format!("Also changed on {}.", listed(others)));
+            if main.access_leaves_out() {
+                said.push("Permissions go only where their row says.".to_owned());
+            }
+        }
+        if !away.is_empty() {
+            said.push(format!("Not connected, so left out: {}.", listed(away)));
+        }
+        text(said.join(" "))
             .key("also-changed")
             .font(SMALL)
             .color(look.muted)
@@ -245,8 +260,104 @@ fn title_lens(app: &mut App) -> &mut rune::TextEdit {
     app.field(Main::project_title_mut)
 }
 
+/// The machines of these copies, each once and without the shown one.
+fn others(app: &App, copies: &[Copied]) -> Vec<String> {
+    let shown = app.shown_server();
+    let mut names: Vec<String> = Vec::new();
+    for one in copies.iter().filter(|one| one.server != shown) {
+        if !names.contains(&one.machine) {
+            names.push(one.machine.clone());
+        }
+    }
+    names
+}
+
+/// The machines of these copies that are not connected, each once.
+fn away_of(copies: &[Copied]) -> Vec<String> {
+    let mut away: Vec<String> = Vec::new();
+    for one in copies.iter().filter(|one| one.away) {
+        if !away.contains(&one.machine) {
+            away.push(one.machine.clone());
+        }
+    }
+    away
+}
+
+/// `about`, and where else a change of the row goes, or which machines keep it from being made.
+fn also_on(about: &str, app: &App, copies: &[Copied]) -> String {
+    let there = others(app, copies);
+    if there.is_empty() {
+        return about.to_owned();
+    }
+    let away = away_of(copies);
+    let there = listed(&there);
+    match &away[..] {
+        [] => format!("{about} Also changed on {there}."),
+        [one] => format!(
+            "{about} Also changed on {there}. {one} is not connected; until it is, this cannot be \
+             changed."
+        ),
+        _ => format!(
+            "{about} Also changed on {there}. {} are not connected; until they are, this cannot be \
+             changed.",
+            listed(&away)
+        ),
+    }
+}
+
+/// A line under a row's words.
+fn line(look: &Look, key: &'static str, words: String) -> El {
+    let words = text(words).font(TINY).color(look.muted).wrap_anywhere();
+    col().key(key).child(words)
+}
+
+/// That the written name was not taken, and what the project is called on other machines, with the
+/// button that gives them this one's name.
+fn name_note(look: &Look, app: &App, main: &Main, copies: &[Copied], title: &str) -> Option<El> {
+    let unsaved = main.unsaved_title();
+    let unsaved = unsaved.map(|name| {
+        let said = format!("“{name}” is not saved. The name is still “{title}”.");
+        line(look, "name-unsaved", said)
+    });
+    let shown = app.shown_server();
+    let named: Vec<String> = { copies.iter() }
+        .filter(|one| one.server != shown && one.title != title)
+        .map(|one| format!("“{}” on {}", one.title, one.machine))
+        .collect();
+    // Between the answers of two machines they differ for a moment.
+    let screens = copies
+        .iter()
+        .filter_map(|one| app.server_screen(&one.server));
+    let saving = main.naming_project() || { screens }.any(Main::naming_project);
+    let differs = (!named.is_empty() && !saving).then(|| {
+        let said = format!("Called {}.", listed(&named));
+        row()
+            .key("name-differs")
+            .gap(6.0)
+            .items_center()
+            .flex_wrap()
+            .child(line(look, "name-elsewhere", said))
+            .child(button(
+                look,
+                "name-everywhere",
+                "Use this name everywhere",
+                Variant::Ghost,
+                false,
+                Main::use_title_everywhere,
+            ))
+    });
+    (unsaved.is_some() || differs.is_some()).then(|| {
+        col()
+            .key("name-note")
+            .gap(3.0)
+            .children(unsaved)
+            .children(differs)
+    })
+}
+
 fn name_row(
     look: &Look,
+    app: &App,
     main: &Main,
     open: &crate::app::project_setup::Open,
     project: &wire::Project,
@@ -278,13 +389,47 @@ fn name_row(
             Main::reset_scratch_title,
         )
     });
-    setting(
+    let copies = app.named_with(main, &project.id);
+    let about = "Shared name for this project in the sidebar and thread lists.";
+    setting_noted(
         look,
         "Name",
-        "Shared name for this project in the sidebar and thread lists.",
+        &also_on(about, app, &copies),
+        name_note(look, app, main, &copies, &project.title),
         back,
         vec![field],
     )
+}
+
+/// Which machines have another icon, with the button that gives them this one, if it can be used
+/// there.
+fn icon_note(look: &Look, project: &wire::Project, copies: &[Copied], busy: bool) -> Option<El> {
+    let same =
+        |one: &Copied| one.picture == project.favicon_path && one.icon == project.project_icon;
+    let other = copies.iter().filter(|one| !same(one));
+    let other: Vec<String> = other.map(|one| one.machine.clone()).collect();
+    // Between the answers of two machines they differ for a moment.
+    (!other.is_empty() && !busy).then(|| {
+        let here_only = project.favicon_path.as_deref().is_some_and(is_outside);
+        let everywhere = (!here_only).then(|| {
+            button(
+                look,
+                "icon-everywhere",
+                "Use this icon everywhere",
+                Variant::Ghost,
+                false,
+                Main::use_icon_everywhere,
+            )
+        });
+        let said = format!("Another icon on {}.", listed(&other));
+        row()
+            .key("icon-differs")
+            .gap(6.0)
+            .items_center()
+            .flex_wrap()
+            .child(line(look, "icon-elsewhere", said))
+            .children(everywhere)
+    })
 }
 
 /// What was chosen, in words; the chosen file, or `Automatic`.
@@ -297,11 +442,15 @@ fn icon_words(project: &wire::Project) -> String {
     }
 }
 
-fn icon_row(look: &Look, main: &Main, project: &wire::Project) -> El {
+fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El {
     let chosen = project.project_icon.as_ref().and_then(Chosen::read);
     let unchosen = icons_of::unchosen(main.is_scratch(project));
-    let changed = project.favicon_path.is_some() || chosen != unchosen;
-    let busy = main.giving_icon();
+    let copies = app.named_with(main, &project.id);
+    let own = project.favicon_path.is_some() || chosen != unchosen;
+    let there = |one: &Copied| one.picture.is_some() || one.icon.is_some();
+    let changed = own || copies.iter().skip(1).any(there);
+    let mut screens = { copies.iter() }.filter_map(|one| app.server_screen(&one.server));
+    let busy = main.giving_icon() || screens.any(Main::giving_icon);
     let back = (changed && !busy).then(|| {
         reset(
             look,
@@ -311,12 +460,42 @@ fn icon_row(look: &Look, main: &Main, project: &wire::Project) -> El {
         )
     });
     let press = |key: &str, words: &str, label: &str, then: fn(&mut Main)| {
-        button(look, key, words, ButtonVariant::Neutral, busy, then).label(label.to_owned())
+        button(look, key, words, Variant::Secondary, busy, then).label(label.to_owned())
     };
-    setting(
+    let words = icon_words(project);
+    let about = if others(app, &copies).is_empty() {
+        words
+    } else {
+        let about = also_on(&format!("{words}."), app, &copies);
+        match project.favicon_path.as_deref().map(is_outside) {
+            Some(true) => {
+                let own = &copies[0].machine;
+                let there = listed(&others(app, &copies));
+                let about = format!(
+                    "{}. This picture is used on {own} only. An icon chosen instead also goes to \
+                     {there}.",
+                    icon_words(project)
+                );
+                match &away_of(&copies)[..] {
+                    [] => about,
+                    away => format!(
+                        "{about} Not connected: {}. Meanwhile only a picture from outside the \
+                         project can be chosen.",
+                        listed(away)
+                    ),
+                }
+            }
+            Some(false) => {
+                format!("{about} Each shows the file of its own folder, if it is there.")
+            }
+            None => about,
+        }
+    };
+    setting_noted(
         look,
         "Project icon",
-        &icon_words(project),
+        &about,
+        icon_note(look, project, &copies, busy),
         back,
         vec![
             col()
@@ -339,9 +518,14 @@ fn icon_row(look: &Look, main: &Main, project: &wire::Project) -> El {
 }
 
 /// The Pin switch and the Archive button (`organize`).
-fn organize_rows(look: &Look, main: &Main, project: &wire::Project) -> [El; 2] {
-    let busy = main.organizing_project();
-    let (id, pinned) = (project.id.clone(), project.pinned);
+fn organize_rows(look: &Look, app: &App, main: &Main, project: &wire::Project) -> [El; 2] {
+    let copies = app.pinned_with(main, &project.id);
+    let there = |one: &Copied| app.server_screen(&one.server);
+    let busy = main.organizing_project() || { copies.iter() }
+        .any(|one| there(one).is_some_and(Main::organizing_project));
+    // Pinned on one machine it stands first in the lists, as if it were on all.
+    let id = project.id.clone();
+    let pinned = project.pinned || copies.iter().any(|one| one.pinned);
     let pin = switch(look, pinned)
         .key("pin-project")
         .label("Pin project")
@@ -351,45 +535,121 @@ fn organize_rows(look: &Look, main: &Main, project: &wire::Project) -> [El; 2] {
     } else {
         pin.on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
-                main.organize_project(&id, "pinned", !pinned);
+                main.pin_project(&id, !pinned);
             }
         })
     };
-    let (id, archived) = (project.id.clone(), project.archived);
-    let (words, about) = if archived {
-        (
-            "Unarchive",
-            "Hidden from project pickers. Threads and files are kept.",
-        )
-    } else {
-        (
-            "Archive",
-            "Hides the project from project pickers. Threads and files are kept.",
-        )
-    };
-    let archive = rune_kit::Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .disabled(busy)
-        .on_press(move |app: &mut App, _: &mut Tx| {
-            if let Some(main) = app.main_mut() {
-                main.organize_project(&id, "archived", !archived);
-            }
-        })
-        .build(&look.kit)
-        .key("archive-project");
     let pin_about = "Pinned projects come first in project pickers.";
+    // Not while they are being told.
+    let holds = |server: &str| { copies.iter() }.any(|one| one.server == server && one.pinned);
+    let mixed = pinned && !busy && !copies.iter().all(|one| holds(&one.server));
+    let note = mixed.then(|| {
+        let mut on: Vec<String> = Vec::new();
+        for one in copies.iter().filter(|one| one.pinned) {
+            if !on.contains(&one.machine) {
+                on.push(one.machine.clone());
+            }
+        }
+        line(
+            look,
+            "pin-differs",
+            format!("Pinned on {} only.", listed(&on)),
+        )
+    });
     [
-        setting(look, "Pin", pin_about, None, vec![pin]),
-        setting(look, "Archive", about, None, vec![archive]),
+        setting_noted(
+            look,
+            "Pin",
+            &also_on(pin_about, app, &copies),
+            note,
+            None,
+            vec![pin],
+        ),
+        archive_row(look, app, main, project, &copies, busy),
     ]
 }
 
+/// Archived is what is archived everywhere: while one copy is not, the lists show the project.
+fn archive_row(
+    look: &Look,
+    app: &App,
+    main: &Main,
+    project: &wire::Project,
+    copies: &[Copied],
+    busy: bool,
+) -> El {
+    let archived = project.archived && copies.iter().all(|one| one.archived);
+    let some = project.archived || copies.iter().any(|one| one.archived);
+    let told = copies
+        .iter()
+        .map(|one| (one.server.clone(), one.project.clone()));
+    let told: Vec<(String, String)> = told.collect();
+    let press = |key: &'static str, on: bool| {
+        let (id, told) = (project.id.clone(), told.clone());
+        Button::new(if on { "Archive" } else { "Unarchive" })
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .disabled(busy)
+            .build(look.paint())
+            .on_press(move |app: &mut App, _: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.archive_project(&id, on, told.clone());
+                }
+            })
+            .key(key)
+    };
+    // Where they do not agree either can be wanted.
+    let back = (some && !archived).then(|| press("unarchive-project", false));
+    let about = if archived {
+        "Hidden from project pickers. Threads and files are kept."
+    } else {
+        "Hides the project from project pickers. Threads and files are kept."
+    };
+    let mut about = also_on(about, app, copies);
+    // The lists show these as one project with it, which is hidden as one.
+    let named = app.named_with(main, &project.id);
+    let is_named = |one: &Copied| {
+        let mut named = named.iter();
+        named.any(|other| other.server == one.server && other.project == one.project)
+    };
+    // Two clones often have the same name.
+    let whole = |one: &Copied| format!("“{}” ({}) on {}", one.title, one.folder, one.machine);
+    let along: Vec<String> = { copies.iter() }
+        .filter(|one| !is_named(one))
+        .map(whole)
+        .collect();
+    if !along.is_empty() {
+        about = format!("{about} Goes along: {}.", listed(&along));
+    }
+    let note = (some && !archived && !busy).then(|| {
+        let put_away = || copies.iter().filter(|one| one.archived);
+        let alone = |one: &Copied| {
+            let same = copies.iter().filter(|other| other.server == one.server);
+            same.count() == 1
+        };
+        let said = if put_away().all(alone) {
+            let on: Vec<String> = put_away().map(|one| one.machine.clone()).collect();
+            format!("Archived on {} only.", listed(&on))
+        } else {
+            let these: Vec<String> = put_away().map(whole).collect();
+            format!("Archived: {}. The rest is not.", listed(&these))
+        };
+        line(look, "archive-differs", said)
+    });
+    let buttons = back
+        .into_iter()
+        .chain([press("archive-project", !archived)]);
+    setting_noted(look, "Archive", &about, note, None, buttons.collect())
+}
+
 /// The dialogs over the settings page.
-pub(crate) fn dialogs(look: &Look, main: &Main, server: &str, window: (f32, f32)) -> Vec<El> {
+pub(crate) fn dialogs(look: &Look, app: &App, main: &Main, window: (f32, f32)) -> Vec<El> {
     let picker = picker::dialog(look, main, window);
-    let files = files::dialog(look, main, server, window);
+    let files = files::dialog(look, app, main, window);
     let folder = places::dialog(look, main, window);
-    picker.into_iter().chain(files).chain(folder).collect()
+    let actions = same_actions::dialog(look, app, main, window);
+    let dialogs = picker.into_iter().chain(files).chain(folder);
+    dialogs.chain(actions).collect()
 }
 
 /// The arrow of a row whose setting the project set itself.
@@ -448,12 +708,14 @@ fn choose(
 /// A switch of the project's.
 fn toggle(
     look: &Look,
+    main: &Main,
     project: &str,
     (key, name, label): (&'static str, &'static str, &'static str),
     on: bool,
 ) -> El {
     let project = project.to_owned();
-    switch(look, on)
+    let (switch, on) = switch_of(look, main, key, on);
+    switch
         .key(key)
         .label(label)
         .help(name)
@@ -671,7 +933,7 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
             look,
             "Permissions",
             "Permissions for new threads in this project.",
-            differs(look, main, rules::ACCESS),
+            with_machines(look, main, differs(look, main, rules::ACCESS)),
             row_of(rules::ACCESS, "default permissions"),
             vec![permissions],
         ),
@@ -691,6 +953,7 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
                 row_of(rules::AUTO_PULL, "automatic pull"),
                 vec![toggle(
                     look,
+                    main,
                     project,
                     (
                         rules::AUTO_PULL,
@@ -709,6 +972,7 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
             row_of(rules::BROWSER, "browser access"),
             vec![toggle(
                 look,
+                main,
                 project,
                 (
                     rules::BROWSER,
@@ -738,5 +1002,7 @@ fn defaults(look: &Look, main: &Main, layer: &mut Vec<El>, project: &str) -> El 
         )
         .key("default-submodules"),
     ]);
-    card(look, rows)
+    // Keyed: the line "Also changed on ..." comes and goes before the card, and the card's
+    // controls must not move in the tree with it.
+    card(look, rows).key("project-defaults")
 }

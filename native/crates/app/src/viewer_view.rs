@@ -27,7 +27,7 @@ const GONE: &str = "Image unavailable. The file may have been moved or deleted."
 
 /// The viewer, whose presses act in the pane it was opened from.
 pub fn view(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
-    let pane = main.viewer()?.pane;
+    let pane = main.viewer_shown()?.pane;
     let drawn = main.with_pane(pane, |main| dialog(look, main, window))??;
     Some(pane_view::own(pane, drawn))
 }
@@ -79,6 +79,9 @@ fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             .child(
                 col()
                     .key("viewer")
+                    // Not a button (a press gives a plain group that role): its press only keeps
+                    // the one beside everything from closing.
+                    .role("region")
                     .gap(8.0)
                     .items_center()
                     .on_press(|_: &mut App| {})

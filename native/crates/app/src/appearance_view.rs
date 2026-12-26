@@ -12,6 +12,7 @@ use talia_native_client::appearance::{
 };
 use talia_native_client::layout_prefs::SHARED_WIDTH;
 use talia_native_client::preferences::{Device, HIDE_WINDOW_CONTROLS};
+use talia_native_parts::button::{Button, IconButton, Square, Variant};
 
 use crate::app::appearance::Open;
 use crate::app::{App, Main};
@@ -128,16 +129,12 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32, layer: &mut
 
 /// The arrow that takes a choice back.
 pub(crate) fn back(look: &Look, key: &str, name: &str, press: impl Fn(&mut App) + 'static) -> El {
-    el().key(format!("reset-{key}"))
-        .size(20.0, 20.0)
-        .radius(5.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(name)
+    IconButton::new(&icons::RESET, name)
+        .size(Square::Micro)
+        .icon_size(12.0)
         .help(name)
-        .hover_fill(look.hover)
-        .child(icon(&icons::RESET, 12.0).color(look.muted))
+        .build(look.paint())
+        .key(format!("reset-{key}"))
         .on_press(press)
 }
 
@@ -197,23 +194,12 @@ fn thread_details(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
             },
         )
     });
-    let button = row()
-        .h(28.0)
-        .px(10.0)
-        .gap(8.0)
-        .radius(7.0)
-        .border(1.0, look.line)
-        .items_center()
-        .role("button")
-        .focusable(true)
-        .label(format!("Thread details: {on} of {total} on"))
-        .hover_fill(look.hover)
-        .child(
-            text(format!("{on} of {total} on"))
-                .font(TINY)
-                .color(look.text),
-        )
-        .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
+    let button = Button::new(format!("{on} of {total} on"))
+        .variant(Variant::Outline)
+        .trailing(&icons::CHEVRON_DOWN)
+        .icon_size(12.0)
+        .build(look.paint())
+        .label(format!("Thread details: {on} of {total} on"));
     let menu = Menu::new("thread-details-menu")
         .label("Thread details")
         .trigger(button)

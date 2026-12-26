@@ -5,8 +5,10 @@ mod asked;
 mod broadcast;
 mod comment_help;
 mod composer_tokens;
+mod connect;
 mod device_settings;
 mod dictation;
+mod door;
 mod first_run;
 mod folders;
 mod forward;
@@ -43,7 +45,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use talia_native_client::Script;
-use talia_native_client::connection::State;
+use talia_native_client::connection::{State, WayOut};
 use talia_native_client::send::Outgoing;
 use talia_native_client::shell::across::merged;
 use talia_native_client::shell::order::move_to;
@@ -398,7 +400,7 @@ async fn a_session_the_server_does_not_know_asks_to_pair_again() {
         matches!(
             view.connection,
             State::Blocked {
-                pair_again: true,
+                way_out: WayOut::Pair,
                 ..
             }
         )
@@ -574,12 +576,9 @@ async fn any_request_is_answered_and_a_stream_starts_again_after_a_restart() {
     );
 }
 
-/// The agent shows a page with the server's own tool: it is a row of the thread, and its picture
-/// comes from the route the app asks, with the session's token.
+/// The agent shows a page with the server's own tool: it is a row of the thread.
 #[tokio::test]
-async fn a_shown_page_is_a_row_whose_picture_comes_from_the_server() {
-    use talia_native_client::attached::{Decoded, Source};
-
+async fn a_shown_page_is_a_row_of_the_thread() {
     let _turn = ONE_AT_A_TIME.lock().await;
     let home = Home::new();
     if !home.browser() {
@@ -614,35 +613,6 @@ async fn a_shown_page_is_a_row_whose_picture_comes_from_the_server() {
     let view = until(&mut client, "the page", |view| shown(view).is_some()).await;
     let page = shown(&view).expect("just seen");
     assert_eq!((&*page.title, &*page.thread), ("Lamp hours", THREAD));
-
-    fn size(png: &[u8]) -> Option<Decoded> {
-        let number = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
-        let size = (number(16)?, number(20)?);
-        Some(Decoded {
-            natural: size,
-            size,
-            rgba: Vec::new(),
-        })
-    }
-    client.act(Action::Fetch {
-        number: 7,
-        source: Source::Own(talia_native_client::html::picture_path(
-            &page, 500, 2, true, 0x15_1515, 0,
-        )),
-        decode: size,
-    });
-    let fetched = tokio::time::timeout(PATIENCE, async {
-        loop {
-            if let Some(Event::Fetched { number: 7, file }) = client.event() {
-                return file;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("in time")
-    .expect("a picture");
-    assert_eq!(fetched.decoded.expect("a PNG").size.0, 1000);
 }
 
 #[tokio::test]

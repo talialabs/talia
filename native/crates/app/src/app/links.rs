@@ -63,9 +63,24 @@ struct Pointed {
 /// A thread as the server says of it: its title and project. `None` when it has no such thread.
 type Metadata = Option<(String, Option<String>)>;
 
+/// Where a link stands: in the message `item` of the open thread, or of the side chat or subagent
+/// `beside` it. Neither for one that is in no message.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Said<'a> {
+    pub item: Option<&'a str>,
+    pub beside: Option<&'a str>,
+}
+
 #[derive(Default)]
 pub struct State {
     pub(super) menu: Option<super::link_menu::Open>,
+    /// The entries that wait for the search of their menu.
+    pub(super) taken: Vec<super::link_menu::Taken>,
+    /// What such an entry copies, until the window has it.
+    pub(super) copied: Option<String>,
+    /// Counts the searches for files, and says which is the last one a press began.
+    pub(super) seeks: u64,
+    pub(super) sought: u64,
     pointed: Option<Pointed>,
     pulls: HashMap<String, Read<Preview>>,
     /// The comment or commit of each link that names one.
@@ -354,6 +369,11 @@ impl Main {
 
     /// A press on a link of a message. `browser` is the key that asks for the browser.
     pub fn follow_link(&mut self, url: &str, browser: bool) -> Followed {
+        self.follow_link_of(Said::default(), url, browser)
+    }
+
+    /// [`Main::follow_link`] for one in a message, whose agent may have worked elsewhere.
+    pub fn follow_link_of(&mut self, said: Said<'_>, url: &str, browser: bool) -> Followed {
         if let Some(link) = self.thread_link(url) {
             if let Some((id, ..)) = self.linked_thread(&link) {
                 self.close_link_card();
@@ -375,7 +395,7 @@ impl Main {
             return Followed::Done;
         }
         if !web(url) {
-            return if self.open_link(url) {
+            return if self.seek_link(said, url) {
                 Followed::Done
             } else {
                 Followed::Nothing

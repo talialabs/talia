@@ -2,8 +2,8 @@
 //! and the issue, pull request or thread in the app's own view of it.
 
 use rune::{El, Tx, col, el, row};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::workflows::Reference;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::icons;
@@ -80,8 +80,9 @@ pub(super) fn view(
 
 fn back_button(look: &Look, words: &str) -> El {
     Button::new(words.to_owned())
-        .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Ghost)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.close_workflow_beside();
@@ -89,7 +90,6 @@ fn back_button(look: &Look, words: &str) -> El {
                 tx.blur();
             }
         })
-        .build(&look.kit)
         .key("workflow-linked-back")
 }
 
@@ -100,7 +100,9 @@ fn item(app: &App, main: &Main, dark: bool, look: &Look, reference: &Reference) 
         return held.child(issues_view::issue(app, main, dark, &id, true));
     }
     if reference.pull().is_some() {
+        let tab = crate::app::pull_code::Tab::Summary;
         return held
+            .children(crate::pull_head_view::head(app, look, main, tab))
             .children(crate::git_actions::pull::pushed(look, main))
             .child(crate::git_actions::pull::view(app, look, main));
     }

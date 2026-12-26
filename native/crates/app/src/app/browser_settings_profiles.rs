@@ -87,6 +87,12 @@ pub struct State {
     pub listed: bool,
 }
 
+impl State {
+    pub(super) fn typed(&self) -> bool {
+        self.names.values().any(|(_, dirty)| *dirty)
+    }
+}
+
 /// What is asked before a profile's data is deleted.
 #[derive(Clone, Debug)]
 pub struct Asking {
@@ -288,6 +294,9 @@ impl App {
     /// The question was answered with yes: every server that is reached deletes the data.
     pub fn clear_profile_confirmed(&mut self, clock: f64) {
         let others = self.other_servers();
+        let known: Vec<String> = { self.machines.known.iter() }
+            .map(|one| one.environment_id.clone())
+            .collect();
         let Some(main) = self.main_mut() else {
             return;
         };
@@ -319,6 +328,8 @@ impl App {
         } else {
             main.leave_profile_question();
         }
+        // This computer keeps some of it too, for every server's browser of its own.
+        main.clear_profile_here(&known, &asking.id);
         let said = Said::default();
         let mut asked = 0;
         let current = self.machines.current.clone().unwrap_or_default();

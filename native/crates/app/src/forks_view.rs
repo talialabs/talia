@@ -7,6 +7,7 @@ mod subagents;
 pub(crate) use lineage::actions_menu as lineage_menu;
 pub(crate) use lineage::hover_card as agent_card;
 pub use lineage::section as lineage;
+pub(crate) use side::SIDE_FIELD;
 pub use side::beside as beside_pane;
 pub use side::{actions as side_actions, composer_key, pane as side_pane, section as side_chats};
 pub use subagents::panel as subagents;

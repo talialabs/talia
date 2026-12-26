@@ -1,6 +1,6 @@
-//! The short list's first row (`SidebarThreadHeader`): the ways beside the window's buttons, then
-//! search, the project filter and a new thread. The search is a button until it is used, and then
-//! a field over the rest of the row.
+//! The short list's first row (`SidebarThreadHeader`): "Hide sidebar" beside the window's
+//! buttons, then search, the project filter and a new thread. The search is a button until it is
+//! used, and then a field over the rest of the row.
 
 use rune::{El, TextStyle, Tx, el, icon, row};
 use rune_kit::{Menu, MenuItem, Placement, TextInput};
@@ -8,18 +8,19 @@ use rune_kit::{Menu, MenuItem, Placement, TextInput};
 use super::values::{AFTER_WAYS, FIELD, FIELD_GAP, FIELD_ICON, FIELD_SIGN, TOOL};
 use super::{CORNER, icons};
 use crate::app::{App, Main, Screen};
+use crate::logo;
 use crate::look::Look;
-use crate::sidebar::{WINDOW_BUTTONS, brand, new_thread, tool, ways};
+use crate::sidebar::{WINDOW_BUTTONS, brand, hide, new_thread, tool};
 use crate::{find_view, keyboard_view};
 
 /// From the last button to the edge.
 const END: f32 = 8.0;
-/// The narrowest list with all six buttons in one row. A narrower one has the cards' two rows.
-pub(crate) const LEAST: f32 = WINDOW_BUTTONS + 6.0 * TOOL + END;
-/// The mark beside the ways, with the room around it, and how much more the logo takes in its place.
+/// What the four buttons take of the row, which every list has.
+const BUTTONS: f32 = WINDOW_BUTTONS + 4.0 * TOOL + END;
+/// The mark beside "Hide sidebar", with the room around it, and how much more the logo takes in its place.
 const MARK: f32 = 30.0;
 const NAME: f32 = 66.0;
-/// Where the ways leave the field less than this, it takes their place too. The fork's page leaves
+/// Where "Hide sidebar" leaves the field less than this, it takes its place too. The fork's page leaves
 /// it as narrow as it comes.
 const FIELD_LEAST: f32 = 140.0;
 /// A button in the field.
@@ -37,25 +38,24 @@ pub(crate) fn line(app: &App, look: &Look, main: &Main, wide: f32, working: bool
         .items_center()
         .window_drag();
     if app.search_in_line() || !main.thread_query().is_empty() {
-        let after_ways = WINDOW_BUTTONS + 3.0 * TOOL + AFTER_WAYS;
-        let beside = wide - after_ways - END >= FIELD_LEAST;
-        let ways = beside.then(|| ways(look, main)).into_iter().flatten();
+        let after_hide = WINDOW_BUTTONS + TOOL + AFTER_WAYS;
+        let beside = wide - after_hide - END >= FIELD_LEAST;
         return first
-            .children(ways)
+            .children(beside.then(|| hide(look, main)))
             .children(beside.then(|| el().w(AFTER_WAYS)))
             .child(field(app, look, main));
     }
-    let room = wide - LEAST;
+    let room = wide - BUTTONS;
     let mark = (room >= MARK).then(|| {
-        let named = if room >= MARK + NAME {
-            crate::sidebar::NAMED
+        let drawing = if room >= MARK + NAME {
+            logo::name(look, 32.0)
         } else {
-            0.0
+            logo::mark(look, 17.0, working)
         };
-        brand(look, named, working).ml(AFTER_WAYS)
+        brand(drawing).ml(AFTER_WAYS)
     });
     first
-        .children(ways(look, main))
+        .child(hide(look, main))
         .child(row().grow(1.0).children(mark))
         .child(tool(
             look,

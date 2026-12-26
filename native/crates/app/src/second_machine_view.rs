@@ -1,8 +1,9 @@
 //! The question "Add to another machine" (`AddProjectToMachineDialog`).
 
 use rune::{Color, El, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::second_machine::{FILE_MAX_BYTES, FILES_MAX_COUNT, Ignored, Protocol};
+use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::second_machine::Form;
@@ -27,14 +28,15 @@ fn size(bytes: u64) -> String {
 /// One of a few, side by side.
 fn pick(look: &Look, key: String, words: &str, on: bool, press: impl Fn(&mut App) + 'static) -> El {
     let variant = if on {
-        ButtonVariant::Contrast
+        Variant::Default
     } else {
-        ButtonVariant::Neutral
+        Variant::Secondary
     };
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| press(app))
-        .build(&look.kit)
         .key(key)
         .checked(on)
 }
@@ -158,9 +160,10 @@ fn files(look: &Look, form: &Form) -> El {
     let small = { listing.files.iter() }.filter(|one| one.byte_length <= FILE_MAX_BYTES);
     let all = small.clone().all(|one| form.selected.contains(&one.path));
     let toggle = Button::new(if all { "None" } else { "All" })
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::toggle_all_copied))
-        .build(&look.kit)
         .key("add-files-all");
     let list = col()
         .key("add-file-list")
@@ -204,17 +207,19 @@ pub fn dialog(app: &App, form: &Form, dark: bool) -> El {
         words = format!("Clone to {} and move", form.label());
     }
     let button = Button::new(&words)
-        .variant(ButtonVariant::Submit)
-        .disabled(form.files.is_none());
+        .variant(Variant::Default)
+        .size(Size::Xs)
+        .disabled(form.files.is_none())
+        .build(look.paint());
     let target = form.target.clone();
     let go = button
         .on_press(move |app: &mut App| app.start_adding(&target, count))
-        .build(&look.kit)
         .key(format!("add-go:{}:{count}", form.target));
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_add_question))
-        .build(&look.kit)
         .key("add-cancel");
     let what = match count {
         0 => format!("git clone {}", form.repository),

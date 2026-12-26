@@ -7,20 +7,19 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use rune::Tx;
 use talia_native_client::shell::Section as Shelf;
 use talia_native_client::shell::across::Placed;
 use talia_native_client::shell::inbox::Kind;
 use talia_native_client::shell::short_drag::{
     At, Dropped, Item, Marker, Section, Target, Verb, World, verb,
 };
+use talia_native_client::thread_groups::Part;
 use talia_native_client::thread_groups::drag::{Pending, row_name};
-use talia_native_client::thread_groups::{self, Part};
 
 use super::App;
 use super::Main;
 use super::short_list::{Line, Short, is_slim, on};
-use crate::short_list::{BETWEEN, ROW, SLIM, SLOT, height};
+use crate::short_list::{BETWEEN, ROW, SLIM, SLOT, height, line_key};
 use crate::sidebar::ThreadDrag;
 
 /// What is dragged, and over which entry.
@@ -496,7 +495,7 @@ impl App {
             writable: |server: &str| self.server_screen(server).is_some_and(Main::can_arrange),
             grouping: |server: &str| {
                 self.server_screen(server)
-                    .is_some_and(|one| thread_groups::enabled(one.server_config().value()))
+                    .is_some_and(|one| one.draws_groups())
             },
         };
         if let Some((part, group)) = &moving.heading {
@@ -533,22 +532,22 @@ impl App {
     }
 
     /// The dragged row or heading is somewhere in the list, or nowhere in it.
-    pub(crate) fn aim_in_short(&mut self, place: Option<Place>, tx: &Tx) {
+    pub(crate) fn aim_in_short(&mut self, place: Option<Place>) {
         let Some(mut moving) = self.short.moving.take() else {
             return;
         };
-        moving.over = place.and_then(|place| self.short_over(&mut moving, place, tx));
+        moving.over = place.and_then(|place| self.short_over(&mut moving, place));
         self.short.moving = Some(moving);
     }
 
-    fn short_over(&self, moving: &mut Moving, place: Place, tx: &Tx) -> Option<At> {
+    fn short_over(&self, moving: &mut Moving, place: Place) -> Option<At> {
         let main = self.main()?;
         let short = self.short_for_drag(main);
         let all = entries(&short);
         let items: Vec<Item> = all.iter().map(|it| it.item.clone()).collect();
         let name = moving.name();
         let from = all.iter().position(|it| name_of(it) == Some(&name))?;
-        let grab = { tx.active_app_drag() }.map_or(0.0, |drag| drag.grab_offset()[1]);
+        let grab = self.grabbed();
         let list: f32 = { short.lines[..short.low].iter() }
             .map(|line| height(&short, line))
             .sum();
@@ -575,8 +574,8 @@ impl App {
     }
 
     /// What is dragged was let go in the list.
-    pub(crate) fn drop_in_short(&mut self, place: Place, tx: &Tx) {
-        self.aim_in_short(Some(place), tx);
+    pub(crate) fn drop_in_short(&mut self, place: Place) {
+        self.aim_in_short(Some(place));
         let Some(moving) = self.short.moving.take() else {
             return;
         };
@@ -603,6 +602,29 @@ impl App {
             Some((None, Some((pending, steps)))) => self.hold_drop(pending, steps),
             _ => {}
         }
+    }
+
+    /// The keys of the lines that belong to what is dragged, its own first. A heading may be let
+    /// go among the pinned groups or out of them.
+    pub(super) fn keys_in_short(&self, main: &Main, what: &ThreadDrag) -> Vec<String> {
+        let short = self.short_list(main);
+        let in_part = |heading: Option<(Part, String)>| {
+            let of = Moving {
+                server: Arc::clone(&what.server),
+                thread: what.thread.clone(),
+                heading,
+                ..Moving::default()
+            };
+            of.lines(&short)
+        };
+        let lines = match &what.heading {
+            None => in_part(None),
+            Some((part, group)) => { [*part, Part::Pinned, Part::Active].into_iter() }
+                .find_map(|part| in_part(Some((part, group.clone())))),
+        };
+        { lines.unwrap_or_default() }
+            .map(|at| line_key(&short, at))
+            .collect()
     }
 
     fn short_target(&self, short: &Short, moving: &Moving) -> Option<Target> {

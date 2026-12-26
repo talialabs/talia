@@ -1,0 +1,69 @@
+# Adds the app for a Linux desktop to the newest version, when it has none yet. version.yml starts it when a version is out, and does not
+# wait for it: the build takes an hour, and the Mac's version is there without it. Nothing is signed here, and no key is near.
+#
+# By hand: gh workflow run linux.yml -R talialabs/talia --ref main. It asks the same question.
+name: Linux app of the version
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Nothing here asks the machine's own systemd for a scope.
+  TALIA_AGENT_SCOPES: ""
+
+# One at a time. Of those that wait only the newest stays, and it takes the newest version.
+concurrency:
+  group: linux-app-of-version
+  cancel-in-progress: false
+
+jobs:
+  which:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.which.outputs.version }}
+      commit: ${{ steps.which.outputs.commit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: native/scripts/cut
+      - id: which
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: native/scripts/cut/linux which
+
+  build:
+    needs: which
+    if: needs.which.outputs.version != ''
+    uses: ./.github/workflows/linux-app.yml
+    with:
+      version: ${{ needs.which.outputs.version }}
+      commit: ${{ needs.which.outputs.commit }}
+
+  add:
+    needs: [which, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: publish # for `main` only
+    concurrency:
+      group: files-of-a-version
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: native/scripts/cut
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: talia-desktop-linux-x64
+          path: linux
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.which.outputs.version }}
+          SUM: ${{ needs.build.outputs.sum }}
+        run: native/scripts/cut/linux add "$VERSION" linux/talia-desktop-linux-x64.tar.gz "$SUM"

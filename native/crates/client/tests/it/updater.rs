@@ -218,6 +218,25 @@ fn the_download_has_to_be_the_one_line_of_the_sums() {
     assert_eq!(releases.fetch(), Err(Failure::Status(404)));
 }
 
+/// While the files of the servers are added to a release, GitHub has no `SHA256SUMS` for a moment.
+#[test]
+fn sums_that_are_being_replaced_are_asked_for_again() {
+    let releases = Releases::new();
+    let path = format!("/v{VERSION}/SHA256SUMS");
+    let good = { releases.answers.lock().expect("answers") }.remove(&path);
+    let (answers, asked) = (Arc::clone(&releases.answers), Arc::clone(&releases.asked));
+    let publisher = std::thread::spawn(move || {
+        while asked.lock().expect("a list").is_empty() {
+            std::thread::yield_now();
+        }
+        let good = good.expect("the sums");
+        answers.lock().expect("answers").insert(path, good);
+    });
+    assert!(releases.fetch().is_ok());
+    publisher.join().expect("published");
+    assert!(releases.asked().len() > 2);
+}
+
 #[test]
 fn a_cut_a_too_large_and_an_endless_download_are_deleted() {
     let releases = Releases::new();

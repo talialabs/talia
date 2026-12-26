@@ -2,6 +2,7 @@
 //! (`upstream/dictation.mjs`), the road to the real server, and the answers of a stand-in that
 //! writes speech down.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
@@ -14,7 +15,7 @@ use talia_native_client::dictation::{
     ApiKey, Ask, Capabilities, Capture, Chosen, Destination, Draft, Engine, Failure, Heard,
     ModelChange, Offer, Options, Provider, Spoken, Way, commit, request_body,
 };
-use talia_native_client::{Action, Client, Event, Session, Store};
+use talia_native_client::{Action, Client, Event, Route, Session, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
@@ -354,11 +355,15 @@ struct Seen {
     /// The frames of the live socket.
     frames: Vec<Vec<u8>>,
     text: Vec<Value>,
+    /// How many of the client's own sockets were opened.
+    sockets: usize,
 }
 
 /// A server that writes speech down: what talia would answer with an engine or a provider.
 struct StandIn {
     origin: String,
+    /// While not, it hangs up on whoever comes.
+    open: Arc<AtomicBool>,
     seen: Arc<Mutex<Seen>>,
     /// Answers to uploads, the next first.
     uploads: Arc<Mutex<Vec<(u16, Value)>>>,
@@ -384,28 +389,37 @@ impl StandIn {
         let held = Held::default();
         let (kept, queued) = (Arc::clone(&seen), Arc::clone(&uploads));
         let holds = Arc::clone(&held);
+        let open = Arc::new(AtomicBool::new(true));
+        let is_open = Arc::clone(&open);
         tokio::spawn(async move {
             while let Ok((socket, _)) = listener.accept().await {
+                if !is_open.load(Ordering::SeqCst) {
+                    continue;
+                }
                 let (kept, queued) = (Arc::clone(&kept), Arc::clone(&queued));
                 tokio::spawn(serve(socket, kept, queued, Arc::clone(&holds)));
             }
         });
         Self {
             origin,
+            open,
             seen,
             uploads,
             held,
         }
     }
 
-    fn client(&self) -> Client {
-        let session = Session {
+    fn session(&self) -> Session {
+        Session {
             origin: self.origin.clone(),
             environment_id: "stand-in".to_owned(),
             label: "stand-in".to_owned(),
             token: "stand-in-token".into(),
-        };
-        Client::start(session, || {}).expect("a thread")
+        }
+    }
+
+    fn client(&self) -> Client {
+        Client::start(self.session(), || {}).expect("a thread")
     }
 }
 
@@ -437,6 +451,7 @@ async fn serve(
             if head_line.starts_with("GET /ws/voice") {
                 live(socket, seen).await;
             } else {
+                seen.lock().expect("a lock").sockets += 1;
                 socket.for_each(|_| async {}).await;
             }
             return;
@@ -633,6 +648,49 @@ async fn a_server_with_an_engine_writes_while_the_recording_runs() {
         .find(|request| request.0.contains("ticket"))
         .expect("a ticket was asked for");
     assert_eq!(ticket.1, "Bearer stand-in-token");
+}
+
+#[tokio::test]
+async fn a_better_way_waits_until_what_is_said_is_written_down() {
+    let (near, far) = (StandIn::start().await, StandIn::start().await);
+    near.open.store(false, Ordering::SeqCst);
+    let way = |server: &StandIn| Route::paired(&server.origin, server.session());
+    let client = Client::start_over(way(&near), vec![way(&far)], None, || {});
+    let mut client = client.expect("a thread");
+    connected(&mut client).await;
+    start(&client, 1, Way::Server);
+    sound(&client, 1, 1_600);
+    assert!(matches!(heard(&mut client).await.1, Heard::Partial { .. }));
+
+    near.open.store(true, Ordering::SeqCst);
+    client.act(Action::RetryNow);
+    let ready = async {
+        while near.seen.lock().expect("a lock").sockets == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(PATIENCE, ready)
+        .await
+        .expect("the better way");
+    for _ in 0..20 {
+        sound(&client, 1, 1_600);
+        assert!(matches!(heard(&mut client).await.1, Heard::Partial { .. }));
+    }
+    voice(&client, Ask::Finish { number: 1 });
+    let written = Heard::Transcript("hello world".to_owned());
+    assert_eq!(heard(&mut client).await, (1, written));
+    let samples = |server: &StandIn| -> usize {
+        let seen = server.seen.lock().expect("a lock");
+        seen.frames.iter().map(Vec::len).sum()
+    };
+    assert_eq!((samples(&near), samples(&far)), (0, 21 * 3_200));
+
+    let over = client.until(|view| {
+        let way = view.way.as_ref();
+        way.is_some_and(|way| way.saved == near.origin)
+    });
+    let over = tokio::time::timeout(PATIENCE, over).await;
+    over.expect("in time").expect("the better way");
 }
 
 #[tokio::test]

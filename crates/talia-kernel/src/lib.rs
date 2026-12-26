@@ -44,7 +44,7 @@ pub use env::Env;
 pub use error::{Cause, DispatchError, cause};
 pub use handoffs::*;
 pub use launches::*;
-pub use lock::{KeyedLocks, ThreadGuard};
+pub use lock::{KeyedLocks, Place, ThreadGuard};
 pub use moves::{PendingUploads, ThreadImport, ThreadMoves};
 pub use outbox::{ClaimedEffect, Outbox};
 pub use ports::*;

@@ -30,13 +30,15 @@ session, "who am I", ticket, socket, coming back with the cookie.
 - An open socket has a task that waits for its session to be revoked or to
   expire and reads the row again before it decides. `LinkSessions::ended` waits the
   same way for the streams of `/mcp`.
+  A device of Talia Connect has sessions of an hour. Its socket goes on with the
+  newest session of its key and ends when any it went by is revoked.
 
 ## Proof
 
 - `tests/upstream/record.sh` runs upstream's real auth layers with a fixed key,
   clock and random source, and sends the requests of `cases.mjs`. A second run
   gives the same files.
-- `tests/it/replay.rs` sends all 24 cases to talia and compares status, body,
+- `tests/it/replay.rs` sends all 26 cases to talia and compares status, body,
   the headers that matter, every event and the rows at the end. The only thing
   replaced is the cookie name of a loopback server, which hashes the state
   directory (the hash itself is compared through `functions.json`), and trace
@@ -86,17 +88,29 @@ are as before: thirty days, no renewal. A browser that opens the server's own
   The server's side of the hour and of the thirty days is in the recordings, on a
   set clock. No phone or desktop app was tried.
 
+## Devices of Talia Connect (`connect.rs`)
+
+`ConnectCodes::connect_code` makes the code that the account service hands to
+one device: bound to its key, standard scopes, two minutes, a session of an hour
+that does not renew. Whoever calls it must have checked the service's signature;
+`talia-connect` does.
+
+- A key that got in is remembered in `auth_connect_devices`, also while nobody
+  has to approve anything: when approval is turned on later, the devices in use
+  stay in.
+- With `ask`, a key that is not remembered gets a code that lasts ten minutes
+  and answers 403 `connect_approval_pending` until somebody approves the device.
+  What the device says of itself is noted in a write of its own, since the
+  refused exchange writes nothing. A refused device keeps its dead code until
+  that expires, so asking again asks nobody.
+- The label of the code becomes the session's in the list of clients, so the
+  caller gives it: upstream's is its product's name.
+
 ## Left out
 
 Each of these is refused, never half accepted:
 
-- A socket follows its own session's row. Upstream also keeps it open while a
-  later session of the same key and subject lasts (a device that pairs again);
-  here it closes with its own row and the client comes back with the later one.
-- `/api/auth/connect-devices/approve` always fails with
-  `connect_device_approve_failed`: no device can wait without cloud accounts.
-  Known devices are listed and can be revoked.
-- Cloud accounts, development token, managed policy.
+- Development token, managed policy.
 
 For `--mode desktop` and `--dev-url` (given by `talia-server` as the services
 `Desktop` and `DevWeb`): the policy, the cookie's name, the pages whose cookie
@@ -127,6 +141,9 @@ it is less than upstream allows; no client of upstream's comes near these limits
   with their count and the address of the last. Upstream logs each bad
   credential. `CF-Connecting-IP` is in the line when the peer is this machine, as
   behind a Cloudflare tunnel; nothing is decided by it.
+- Whoever approves a device is checked again in the write that trusts it. Upstream
+  checks only when the request comes, so a client revoked before its body arrives
+  can still approve.
 
 The same as upstream's, though one may expect otherwise:
 

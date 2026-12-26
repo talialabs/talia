@@ -1,11 +1,11 @@
 //! At the end of the conversation while the thread's folder is gone (`MissingWorkspaceWarning`).
 
 use rune::{El, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::missing_folder::MISSING;
 use crate::app::{App, Main};
-use crate::look::{COLUMN_PAD, Look, TINY, TINY_MEDIUM};
+use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::{add_project, icons};
 
 pub fn view(look: &Look, main: &Main) -> Option<El> {
@@ -17,15 +17,15 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
         "Check again"
     };
     let check = Button::new(words)
-        .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Ghost)
+        .size(Size::Micro)
         .disabled(missing.checking)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_with_mut(pane) {
                 main.in_pane(pane, Main::check_folder);
             }
         })
-        .build(&look.kit)
         .key("check-folder");
     let movable = main.thread_row().filter(|row| main.may_change_folder(row));
     let moves = movable.map(|row| {
@@ -42,27 +42,27 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
                 let thread = row.id.clone();
                 Button::new(words)
                     .variant(variant)
-                    .control_size(ControlSize::Small)
+                    .size(Size::Micro)
+                    .build(look.paint())
                     .on_press(move |app: &mut App, tx: &mut Tx| {
                         if let Some(main) = app.main_with_mut(pane) {
                             run(main, &thread, project);
                         }
                         add_project::focus(app, tx);
                     })
-                    .build(&look.kit)
                     .key(key)
             };
         let choose = act(
             "choose-folder",
             choose,
-            ButtonVariant::Contrast,
+            Variant::Default,
             |main, thread, project| main.open_workspace_folder(thread, project),
         );
         let leave = main.may_leave_project(row).then(|| {
             act(
                 "leave-project",
                 "Continue without project",
-                ButtonVariant::Outline,
+                Variant::Outline,
                 |main, thread, _| main.open_leave_project(thread),
             )
         });
@@ -104,8 +104,8 @@ pub fn view(look: &Look, main: &Main) -> Option<El> {
     Some(
         row()
             .w_full()
-            .max_w(look.column + 2.0 * COLUMN_PAD)
-            .px(COLUMN_PAD)
+            .max_w(look.column + 2.0 * main.lane_pad())
+            .px(main.lane_pad())
             .py(12.0)
             .child(card),
     )

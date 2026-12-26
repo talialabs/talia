@@ -1,46 +1,68 @@
-//! An HTML file as the page it is, which the server's browser draws.
+//! An HTML file as the page it is, which this computer draws.
 
-use rune::{El, col, row, text};
-use rune_kit::{Button, ButtonVariant};
-use talia_native_client::browser::Tab;
+use rune::{El, ScrollSpec, col, el, row, text};
+use talia_native_client::html::Page;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::file_tools::At;
+use crate::app::html::{Place, Spot};
 use crate::app::{App, Main};
-use crate::browser_view;
-use crate::look::{Look, SMALL, TINY, TITLE};
+use crate::look::{Look, SMALL, TITLE};
+use crate::{html_view, own_page_view};
 
-/// What stands in the head where the server has no browser.
-pub(super) fn unsupported(look: &Look) -> El {
-    text("Source only: the server has no browser")
-        .key("file-page-unsupported")
-        .font(TINY)
-        .color(look.muted)
-}
+/// How tall a page stands before it is laid out.
+const ROOM: f32 = 400.0;
 
-pub(super) fn view(look: &Look, main: &Main, path: &str, can_save: bool) -> El {
+pub(super) fn view(look: &Look, main: &Main, path: &str, dark: bool) -> El {
     match main.file_page(path) {
-        Some(At::Tab(tab)) => match main.browser_tab(tab) {
-            // The browser's own words are about a development server.
-            Some(Tab {
-                failure: Some(failure),
-                ..
-            }) => said(
-                look,
-                "This file is unavailable.",
-                Some(&failure.description),
-                Some("Try again"),
-            ),
-            // A page that went to an empty one has nothing to go back with.
-            Some(tab) if !tab.url.is_empty() => {
-                let live = main.page.live.as_ref().filter(|live| live.tab == tab.id);
-                col()
-                    .key("file-page")
-                    .grow(1.0)
-                    .min_h(0.0)
-                    .child(browser_view::page(look, main, tab, live, can_save))
+        Some(At::Page(name)) if main.html.own.failed(name).is_some() => said(
+            look,
+            "This file could not be drawn.",
+            None,
+            Some("Try again"),
+        ),
+        Some(At::Page(name)) => {
+            let spot = Spot {
+                pane: main.pane(),
+                place: Place::File,
+            };
+            let page = Page {
+                attachment: name.clone(),
+                title: path.rsplit('/').next().unwrap_or(path).to_owned(),
+                height: 0,
+                heights: Vec::new(),
+                thread: String::new(),
+            };
+            let drawn = own_page_view::frame(look, &page, spot, &main.html, dark, ROOM, None);
+            let room = col()
+                .key("file-page-room")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec::default())
+                .child(drawn);
+            let lacks = html_view::lacks(look, &page, &main.html);
+            col()
+                .key("file-page")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(room)
+                .children(lacks.map(|lacks| lacks.px(12.0).pb(8.0)))
+        }
+        Some(At::Web) => {
+            let place = el()
+                .key(crate::web_engine::KEY)
+                .role("document")
+                .label("Preview")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0);
+            match main.file_web() {
+                Some(web) => web.draw(place),
+                None => place,
             }
-            _ => said(look, "The preview was closed.", None, Some("Open it again")),
-        },
+        }
         Some(At::Failed(why)) => said(
             look,
             "This file is unavailable.",
@@ -66,13 +88,14 @@ fn said(look: &Look, words: &'static str, why: Option<&str>, again: Option<&'sta
     let why = why.map(|why| text(why.to_owned()).font(SMALL).color(look.muted).wrap());
     let again = again.map(|words| {
         let button = Button::new(words)
-            .variant(ButtonVariant::Neutral)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.draw_file_page_again();
                 }
             })
-            .build(&look.kit)
             .key("file-page-again");
         row().child(button)
     });

@@ -153,7 +153,8 @@ impl Main {
     #[must_use]
     pub fn thread_of_tab(&self, tab: &str) -> Option<&str> {
         let tabs = &self.tab_pane()?.tabs;
-        let thread = match &tabs.iter().find(|one| one.id == tab)?.content {
+        let tab = { tabs.iter() }.find(|one| one.id == tab && self.is_mine(one))?;
+        let thread = match &tab.content {
             Content::Chat(Target::Thread(thread)) => thread.thread.as_str(),
             Content::Chat(Target::Draft(draft)) => draft.as_str(),
             _ => return None,
@@ -266,6 +267,10 @@ impl Main {
             self.notify(Notice::error("Could not create thread"));
             return;
         }
+        if !self.writing_in_settings() && self.settings_page().is_some() {
+            self.close_settings();
+        }
+        self.leave_usage();
         if self.pane_of(thread).is_some() {
             self.go_to(thread);
         }
@@ -583,9 +588,7 @@ impl Main {
     pub fn start_title_rename(&mut self, thread: &str) {
         self.close_title_menu();
         // The field stands in the tab that is shown.
-        if self.pane_of(thread).is_none() {
-            self.open_thread(thread);
-        }
+        self.go_to(thread);
         if let Some(row) = self.listed(thread) {
             self.thread_menu.rename = Some(Rename {
                 thread: thread.to_owned(),

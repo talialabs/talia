@@ -182,8 +182,21 @@ fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+/// The clipboard with its words, when they lie on it as formatted text only, as some Mac apps put
+/// them there (RTF, which Rune gives as HTML). None when it has plain words, or a picture or files,
+/// which go before.
+pub(crate) fn words_of(content: &ClipboardContent) -> Option<ClipboardContent> {
+    let bare = content.text().is_empty() && content.image().is_none() && content.files().is_empty();
+    let html = content.html().filter(|_| bare)?;
+    let words = TextEdit::from_html(html).text.replace('\u{a0}', " ");
+    let words = words.trim_end_matches('\n');
+    (!words.is_empty()).then(|| ClipboardContent::new(words).with_html(html))
+}
+
 /// A paste into the field. True when it was taken here.
 pub fn pasted(app: &mut App, content: &ClipboardContent, _: &mut Tx) -> bool {
+    let formatted = words_of(content);
+    let content = formatted.as_ref().unwrap_or(content);
     // Also one picked from the menu, which no key stands for: `mod+z` is the field's again.
     app.release_undo_keys();
     let now = app.time();
@@ -197,21 +210,20 @@ pub fn pasted(app: &mut App, content: &ClipboardContent, _: &mut Tx) -> bool {
         return true;
     }
     // A quote's hidden comment from another program is shown, not folded into a chip.
-    if main.question().is_none()
-        && let Some(words) = crate::app::quotes::foreign(content.text())
-    {
+    if let Some(words) = crate::app::quotes::foreign(content.text()) {
         main.paste_linked(&words);
         main.typed(now);
         return true;
     }
-    // An answer to a question is only text.
-    let linked = match main.question() {
-        Some(_) => None,
-        None => with_links(content, &main.draft),
-    };
+    let linked = with_links(content, &main.draft);
     let taken = match linked {
         Some(text) => {
             main.paste_linked(&text);
+            true
+        }
+        // The field would find no words on the clipboard.
+        None if formatted.is_some() => {
+            main.paste_linked(content.text());
             true
         }
         None => main.paste_text(content.text(), true),
@@ -261,6 +273,34 @@ pub(crate) fn with_links(content: &ClipboardContent, field: &TextEdit) -> Option
     (!in_code(&field.text, field.range().0)).then_some(linked)
 }
 
+fn pastes_plain(event: &KeyEvent) -> bool {
+    event.mods.cmd && event.mods.shift && keys::letter(event) == Some('v')
+}
+
+/// Ctrl or ⌘ with Shift and V in the field of a side chat.
+pub(crate) fn side_key(app: &mut App, thread: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(pane) = { app.main() }
+        .filter(|_| pastes_plain(event))
+        .map(Main::pane)
+    else {
+        return false;
+    };
+    let thread = thread.to_owned();
+    tx.read_clipboard(move |app: &mut App, content, _| {
+        pane_view::act_in(app, pane, |app| {
+            let Some(main) = app.main_mut() else {
+                return;
+            };
+            let formatted = words_of(content);
+            main.paste_side_plain(&thread, formatted.as_ref().unwrap_or(content).text());
+            // A chip that was chosen is gone, and what it stood for goes with it.
+            main.follow_chips(&thread);
+            composer::follow_lists(app, Some(&thread));
+        });
+    });
+    true
+}
+
 /// The keys of the message field that are about its text: Escape closes the list of languages, and
 /// Ctrl or ⌘ with Shift and V pastes as plain text, where a long text stays in the message.
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -270,7 +310,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         main.close_languages();
         return true;
     }
-    if !(event.mods.cmd && event.mods.shift && keys::letter(event) == Some('v')) {
+    if !pastes_plain(event) {
         return false;
     }
     let Some(main) = app.main() else {
@@ -285,7 +325,8 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         main.in_pane(pane, |main| {
             // The clipboard was asked for in this thread.
             if main.thread_id() == thread.as_deref() {
-                main.paste_plain(content.text());
+                let formatted = words_of(content);
+                main.paste_plain(formatted.as_ref().unwrap_or(content).text());
                 if let Some(thread) = &thread {
                     main.follow_chips(thread);
                 }
