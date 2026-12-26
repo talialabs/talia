@@ -895,7 +895,7 @@ impl Main {
 
     /// Lets a device in that waits, or turns it away: the one the pressed row was drawn for, while
     /// the list still has it with the code that stood there.
-    pub(crate) fn answer_waiting_device(&mut self, id: &str, code: &str, yes: bool) {
+    pub fn answer_waiting_device(&mut self, id: &str, code: &str, yes: bool) {
         let mut waits = self.waiting_devices().into_iter();
         let there = self.access.fresh && waits.any(|one| one.id == id && one.code == code);
         self.answer_request(id, there, yes);

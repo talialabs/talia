@@ -230,30 +230,31 @@ fn a_device_that_comes_while_the_person_presses_moves_no_row_and_takes_no_press(
 fn a_code_that_changed_is_not_approved_by_the_press_on_the_old_one() {
     let mut runtime = page();
     let other = upserted(&request("first", "OTHR-CODE", &phone()));
-    runtime.update(|_, tx| tx.scroll_into_view("approve-first-K7QF-3M2X"));
-    settle(&mut runtime);
-    // Long after anything moved, and before the new code is drawn: only the code tells them apart.
-    wait(&mut runtime, 1.1);
-    on(&mut runtime, DESK, |main| main.access_event(&other));
-    runtime.click("approve-first-K7QF-3M2X");
+    listed(&mut runtime, &other);
+    assert!(runtime.find("approve-first-K7QF-3M2X").is_none());
+    // Without the pause after a change, which would hold back any press: the code alone decides.
+    on(&mut runtime, DESK, |main| {
+        main.answer_waiting_device("first", "K7QF-3M2X", true);
+    });
     settle(&mut runtime);
     assert_eq!(asked(&mut runtime, DESK), []);
     assert_eq!(titles(&mut runtime, DESK), ["Request no longer waiting"]);
-    assert!(runtime.find("approve-first-K7QF-3M2X").is_none());
     // One on the new code counts.
     press(&mut runtime, "approve-first-OTHR-CODE");
     let ask = Ask::ApproveDevice {
         link: "first".into(),
     };
-    assert_eq!(asked(&mut runtime, DESK), [ask]);
+    assert_eq!(asked(&mut runtime, DESK), [ask.clone()]);
 
-    // The same on the message.
+    // The same for the message.
     let mut runtime = machines(true, snapshot(&[first()], &[]), snapshot(&[], &[]));
-    wait(&mut runtime, 1.1);
-    on(&mut runtime, DESK, |main| heard(main, other));
-    on_message(&mut runtime, "action");
-    settle(&mut runtime);
-    assert_eq!(asked(&mut runtime, DESK), []);
+    said(&mut runtime, DESK, other);
+    for (code, sent) in [("K7QF-3M2X", vec![]), ("OTHR-CODE", vec![ask])] {
+        on(&mut runtime, DESK, |main| {
+            main.answer_asked_device("first", code, true);
+        });
+        assert_eq!(asked(&mut runtime, DESK), sent, "{code}");
+    }
 }
 
 #[test]

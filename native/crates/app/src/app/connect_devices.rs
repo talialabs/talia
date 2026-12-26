@@ -372,6 +372,12 @@ impl Main {
         asked.any(|one| one.id == id && one.code == code)
     }
 
+    /// The answer of a message, for the request it was drawn for with the code that stood there.
+    pub fn answer_asked_device(&mut self, id: &str, code: &str, yes: bool) {
+        let there = self.asks_for(id, code);
+        self.answer_request(id, there, yes);
+    }
+
     /// Keeps the messages as the list is. `own` is this server.
     fn tend_requests(&mut self, own: &str) -> bool {
         let wanted = self.asked_about();
@@ -422,10 +428,7 @@ impl Main {
     fn request_notice(&self, own: &str, request: &Request, line: &str) -> Notice {
         let answer = |yes: bool| {
             let (id, code) = (request.id.clone(), request.code.clone());
-            move |main: &mut Self| {
-                let there = main.asks_for(&id, &code);
-                main.answer_request(&id, there, yes);
-            }
+            move |main: &mut Self| main.answer_asked_device(&id, &code, yes)
         };
         let own = own.to_owned();
         let title = format!("A device wants to connect to {}", self.environment);
