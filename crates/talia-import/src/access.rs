@@ -13,6 +13,7 @@ use sha2::{Digest as _, Sha256};
 use talia_store::rusqlite::{self, Connection};
 use talia_store::{Error, Store};
 
+use crate::not_here;
 use crate::settings::name_of;
 
 /// Another machine that the source was linked with.
@@ -141,9 +142,14 @@ pub(crate) fn devices(conn: &Connection, now: &str) -> rusqlite::Result<Vec<Stri
 /// What the settings and the names of the secrets say.
 pub(crate) fn of_files(state: &Path, settings: &Value) -> Access {
     let secrets = Secrets::of(state);
+    // Nobody can sign in to an agent that talia does not run.
+    let cursor_accounts = match not_here::runs(CURSOR) {
+        true => cursor_accounts(settings, &secrets),
+        false => Vec::new(),
+    };
     Access {
         mcp_servers: mcp_servers(settings, &secrets),
-        cursor_accounts: cursor_accounts(settings, &secrets),
+        cursor_accounts,
         is_connected: secrets.has("cloud-relay-environment-credential.bin"),
         ..Access::default()
     }

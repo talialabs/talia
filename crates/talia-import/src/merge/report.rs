@@ -255,12 +255,12 @@ impl fmt::Display for Merged {
             &self.schedules,
         )?;
         for (agent, titles) in by_agent(&self.unrunnable) {
-            writeln!(f, "\n{}", of_agent(agent))?;
+            writeln!(f, "\n{}", of_agent(agent, titles.len()))?;
             list(f, &titles, most, "  ")?;
         }
         names(
             f,
-            "Accounts that came, and that talia cannot run:",
+            "Accounts that came, and that talia cannot use:",
             &self.accounts_not_run,
         )?;
         names(f, "Settings that came:", &self.settings)?;

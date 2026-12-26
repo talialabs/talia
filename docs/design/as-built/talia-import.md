@@ -121,8 +121,9 @@ a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: 
   refuses the import. A broken record that neither
   recovery nor the list reads is not looked for: it is copied as it is.
 - **What talia does not have** (`not_here.rs`): the settings are read with talia's own schema, key by key, and what is
-  not in the result is named by its place. An agent that no crate here runs (GitHub Copilot, Cursor) is named with
-  its threads, which can be read; its account does not stand among the settings that came. A column of a newer
+  not in the result is named by its place. An agent that no crate here runs (an account of GitHub Copilot, and Grok
+  Build, whose driver is still called `cursor`) is named with its threads, which can be read; its account does not stand
+  among the settings that came. Copilot itself runs here, from the ACP Registry. A column of a newer
   database is said in words where a person can have seen what it holds, and left out of the report where nobody can.
 - **"No project"** is the project whose folder is `<home>/scratch`. In the copy it gets the target's folder, so that
   the server knows it and makes no second one. Its threads keep the folders they have below the source's `scratch`;

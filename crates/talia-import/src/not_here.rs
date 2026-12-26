@@ -4,8 +4,11 @@
 use std::collections::BTreeMap;
 
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
+use talia_schema::Schema;
 use talia_store::rusqlite::Connection;
+
+use crate::settings::name_of;
 
 /// The drivers of the agents that talia runs. A test holds it against the
 /// crates that bring one.
@@ -24,6 +27,9 @@ const RUNS: &[&str] = &[
 /// Settings of older files, which a server reads in another way.
 const OLDER_SETTINGS: &[&str] = &["providers", "bitbucket", "github"];
 
+const PROJECTS: &str = "projectSettingsOverrides";
+pub(crate) const ACCOUNTS: &str = "providerInstances.";
+
 pub(crate) const UNKNOWN_SETTING: &str = "talia does not have this setting";
 
 /// A thread that came and that nobody can go on in with its agent.
@@ -35,44 +41,74 @@ pub struct Unrunnable {
     pub agent: String,
 }
 
-/// How a person knows the agent of a driver.
-pub(crate) fn agent(driver: &str) -> &str {
+/// An account of the settings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Account {
+    /// What a person called it.
+    pub name: String,
+    /// Its agent, where talia cannot run that.
+    pub missing: Option<String>,
+}
+
+/// Its account is one of the other app's own. talia runs the same agent from the
+/// ACP Registry.
+pub(crate) const COPILOT: &str = "GitHub Copilot";
+
+pub(crate) fn runs(driver: &str) -> bool {
+    RUNS.contains(&driver)
+}
+
+/// How a person knows the agent of a driver (`PROVIDER_DISPLAY_NAMES`).
+fn agent(driver: &str) -> &str {
     match driver {
-        "githubCopilot" => "GitHub Copilot",
-        "cursor" => "Cursor",
+        "githubCopilot" => COPILOT,
+        "cursor" => "Grok Build",
         "grok" => "Grok Build (legacy ACP)",
         driver => driver,
     }
 }
 
-/// The accounts of the settings, by id, with the agent of each that talia cannot
-/// run.
-pub(crate) fn accounts(settings: &Value) -> BTreeMap<String, Option<String>> {
+/// The accounts of the settings, by id.
+pub(crate) fn accounts(settings: &Value) -> BTreeMap<String, Account> {
     let instances = settings.get("providerInstances").and_then(Value::as_object);
     { instances.into_iter().flatten() }
         .map(|(id, instance)| {
             let driver = instance.get("driver").and_then(Value::as_str);
-            (id.clone(), missing(driver.unwrap_or(id)))
+            let driver = driver.unwrap_or(id);
+            let agent = agent(driver);
+            let account = Account {
+                name: name_of(id, instance, driver, agent),
+                missing: (!runs(driver)).then(|| agent.to_owned()),
+            };
+            (id.clone(), account)
         })
         .collect()
 }
 
-fn missing(driver: &str) -> Option<String> {
-    (!RUNS.contains(&driver)).then(|| agent(driver).to_owned())
-}
-
-/// The threads of the list and the account of each. A database of the first
-/// generation has none yet: its agents are all known.
+/// The threads of the list (`isListedThreadLineage`) and the account of each,
+/// also of those of the first generation that are not converted yet.
 pub(crate) fn threads(conn: &Connection) -> Result<Vec<[String; 3]>, talia_store::Error> {
     let mut statement = conn.prepare(
-        "SELECT thread_id, title, account FROM (
-           SELECT thread_id, title,
-             CASE WHEN json_valid(payload_json)
-               THEN payload_json ->> '$.modelSelection.instanceId' END AS account,
-             CASE WHEN json_valid(payload_json)
-               THEN payload_json ->> '$.lineage.parentThreadId' END AS parent
-           FROM orchestration_v2_projection_threads WHERE deleted_at IS NULL)
-         WHERE account IS NOT NULL AND parent IS NULL ORDER BY title, thread_id",
+        "WITH
+           listed AS (
+             SELECT thread_id, title,
+               CASE WHEN json_valid(payload_json) THEN payload_json END AS said
+             FROM orchestration_v2_projection_threads WHERE deleted_at IS NULL),
+           older AS (
+             SELECT thread_id, title,
+               CASE WHEN json_valid(model_selection_json) THEN model_selection_json END AS said
+             FROM projection_threads WHERE deleted_at IS NULL AND thread_id NOT IN (
+               SELECT thread_id FROM orchestration_v2_projection_threads))
+         SELECT thread_id, title, CAST(account AS TEXT) FROM (
+           SELECT thread_id, title, said ->> '$.modelSelection.instanceId' AS account
+           FROM listed
+           WHERE coalesce(said ->> '$.lineage.relationshipToParent', '') <> 'subagent'
+             AND NOT coalesce(said ->> '$.lineage.sideChat', 0)
+             AND NOT coalesce(said ->> '$.lineage.workflowStep', 0)
+           UNION ALL
+           SELECT thread_id, title, coalesce(said ->> '$.instanceId', said ->> '$.provider')
+           FROM older)
+         WHERE account IS NOT NULL ORDER BY title, thread_id",
     )?;
     // Only a report reads them: a damaged name does not stop the import.
     let threads = statement.query_map([], |row| {
@@ -89,12 +125,12 @@ pub(crate) fn threads(conn: &Connection) -> Result<Vec<[String; 3]>, talia_store
 /// has its driver's name, also where the settings do not have it.
 pub(crate) fn unrunnable(
     threads: Vec<[String; 3]>,
-    accounts: &BTreeMap<String, Option<String>>,
+    accounts: &BTreeMap<String, Account>,
 ) -> Vec<Unrunnable> {
     { threads.into_iter() }
         .filter_map(|[id, title, account]| {
             let agent = match accounts.get(&account) {
-                Some(agent) => agent.clone(),
+                Some(account) => account.missing.clone(),
                 None => NOT_RUN
                     .contains(&&*account)
                     .then(|| agent(&account).to_owned()),
@@ -115,17 +151,66 @@ pub(crate) fn settings(settings: &Value) -> Vec<String> {
     let Some(schema) = talia_schema::schema("ServerSettings") else {
         return found;
     };
-    // One by one: what does not read in one says nothing of the others.
     for (key, value) in settings.as_object().into_iter().flatten() {
         if OLDER_SETTINGS.contains(&key.as_str()) {
             continue;
         }
-        let Ok(read) = schema.decode(&json!({ key: value })) else {
+        if key != PROJECTS {
+            look(&schema, &[key.as_str()], value, &mut found);
             continue;
-        };
-        compare(key, value, read.get(key), &mut found);
+        }
+        for (project, own) in value.as_object().into_iter().flatten() {
+            for (setting, value) in own.as_object().into_iter().flatten() {
+                let place = [key.as_str(), project, setting];
+                if !is_kept_unread(&schema, &place) {
+                    look(&schema, &place, value, &mut found);
+                } else if !value.is_null() {
+                    found.push(place.join("."));
+                }
+            }
+        }
     }
     found
+}
+
+/// `value` alone at its place in the settings, as talia reads it: `None` where
+/// that is no setting that it has. `Err` when it cannot be read.
+fn read(schema: &Schema, place: &[&str], value: &Value) -> Result<Option<Value>, ()> {
+    let settings = place.iter().rev().fold(value.clone(), |value, key| {
+        Value::Object(Map::from_iter([((*key).to_owned(), value)]))
+    });
+    let read = schema.decode(&settings).map_err(|_| ())?;
+    let at = place.iter().try_fold(&read, |at, key| at.get(key));
+    Ok(at.cloned())
+}
+
+/// Whether a project keeps this setting of its own whatever is in it, as it does
+/// with those that it does not know (`keepUnknownOverrideKeys`).
+fn is_kept_unread(schema: &Schema, place: &[&str]) -> bool {
+    // No setting is like this.
+    let nothing = json!([{ "?": 0 }]);
+    read(schema, place, &nothing) == Ok(Some(nothing))
+}
+
+fn look(schema: &Schema, place: &[&str], value: &Value, found: &mut Vec<String>) {
+    if let Ok(ours) = read(schema, place, value) {
+        compare(&place.join("."), value, ours.as_ref(), found);
+        return;
+    }
+    // One that cannot be read says nothing of those beside it.
+    for (key, value) in value.as_object().into_iter().flatten() {
+        look(schema, &[place, &[key.as_str()]].concat(), value, found);
+    }
+}
+
+/// Whether a server reads `key` of `place` in another way than by its name: an
+/// older name of `instanceId`, and a path that it moves into `config`.
+fn is_older(place: &str, key: &str, ours: &Map<String, Value>) -> bool {
+    match key {
+        "provider" => ours.contains_key("instanceId"),
+        "binaryPath" => { place.strip_prefix(ACCOUNTS) }.is_some_and(|id| !id.contains('.')),
+        _ => false,
+    }
 }
 
 fn compare(place: &str, theirs: &Value, ours: Option<&Value>, found: &mut Vec<String>) {
@@ -138,7 +223,9 @@ fn compare(place: &str, theirs: &Value, ours: Option<&Value>, found: &mut Vec<St
     match (theirs, ours) {
         (Value::Object(theirs), Value::Object(ours)) => {
             for (key, value) in theirs {
-                compare(&format!("{place}.{key}"), value, ours.get(key), found);
+                if !is_older(place, key, ours) {
+                    compare(&format!("{place}.{key}"), value, ours.get(key), found);
+                }
             }
         }
         (Value::Array(theirs), Value::Array(ours)) if theirs.len() == ours.len() => {
@@ -178,12 +265,21 @@ mod tests {
             "sidebarAutoSettleAfterDays": 3,
             "notSaid": null,
             "providers": {"codex": {"binaryPath": "/bin/codex"}},
-            "providerInstances": {"work": {
-                "driver": "githubCopilot", "config": {"only": "there"},
-            }},
-            "projectSettingsOverrides": {"p": {
-                "mcpServers": {"tracker": tracker}, "defaultThreadEnvMode": "worktree",
-            }},
+            "providerInstances": {
+                "work": {"driver": "githubCopilot", "config": {"only": "there"}},
+                // Read in another way.
+                "codex": {"driver": "codex", "binaryPath": "/bin/codex"},
+            },
+            "textGenerationModelSelection": {"provider": "codex", "model": "one"},
+            "projectSettingsOverrides": {
+                "p": {
+                    // One that talia cannot read hides nothing of the others.
+                    "mcpServers": {"broken": {"enabled": true}, "tracker": tracker},
+                    "defaultThreadEnvMode": "worktree",
+                    "deleteOldToolCalls": true,
+                },
+                "q": {"defaultRuntimeMode": "careless", "later": 1, "notSaid": null},
+            },
         });
         assert_eq!(
             settings(&theirs),
@@ -191,6 +287,8 @@ mod tests {
                 "deleteOldToolCalls",
                 "eagerMcpServers",
                 "projectSettingsOverrides.p.mcpServers.tracker.eager",
+                "projectSettingsOverrides.p.deleteOldToolCalls",
+                "projectSettingsOverrides.q.later",
             ]
         );
         assert_eq!(settings(&json!({})), [""; 0]);
@@ -206,6 +304,69 @@ mod tests {
             None
         );
         assert_eq!(in_words("later_releases"), Some("later_releases"));
+    }
+
+    #[test]
+    fn the_threads_of_the_list_are_named_with_their_account() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE orchestration_v2_projection_threads
+               (thread_id TEXT NOT NULL, title TEXT, deleted_at TEXT, payload_json TEXT);
+             CREATE TABLE projection_threads
+               (thread_id TEXT NOT NULL, title TEXT, deleted_at TEXT, model_selection_json TEXT);
+             INSERT INTO projection_threads VALUES
+               ('one', 'converted', NULL, '{\"instanceId\": \"older\"}'),
+               ('old', 'old', NULL, '{\"instanceId\": \"work\"}'),
+               ('oldest', 'oldest', NULL, '{\"provider\": \"cursor\"}'),
+               ('old gone', 'old gone', 'now', '{\"provider\": \"cursor\"}'),
+               ('old broken', 'old broken', NULL, 'no');",
+        )
+        .unwrap();
+        let of = |lineage: Value| {
+            json!({"modelSelection": {"instanceId": "work"}, "lineage": lineage}).to_string()
+        };
+        for (id, payload) in [
+            (
+                "one",
+                of(json!({"parentThreadId": null, "relationshipToParent": null})),
+            ),
+            (
+                "fork",
+                of(json!({"parentThreadId": "one", "relationshipToParent": "fork"})),
+            ),
+            (
+                "under",
+                of(json!({"parentThreadId": "one", "relationshipToParent": "subagent"})),
+            ),
+            (
+                "side",
+                of(json!({"parentThreadId": "one", "sideChat": true})),
+            ),
+            ("step", of(json!({"workflowStep": true}))),
+            (
+                "number",
+                json!({"modelSelection": {"instanceId": 5}}).to_string(),
+            ),
+            ("nobody", "{}".to_owned()),
+            ("broken", "no".to_owned()),
+        ] {
+            let sql = "INSERT INTO orchestration_v2_projection_threads VALUES (?1, ?1, NULL, ?2)";
+            conn.execute(sql, [id, &payload]).unwrap();
+        }
+        let named: Vec<(String, String)> = { threads(&conn).unwrap().into_iter() }
+            .map(|[id, _, account]| (id, account))
+            .collect();
+        let expected = [
+            ("fork", "work"),
+            ("number", "5"),
+            ("old", "work"),
+            ("oldest", "cursor"),
+            ("one", "work"),
+        ];
+        assert_eq!(
+            named,
+            expected.map(|(id, account)| (id.to_owned(), account.to_owned()))
+        );
     }
 
     /// Every crate that brings an agent, and no other.

@@ -1066,6 +1066,53 @@ async fn every_setting_that_was_there_is_noted() {
     assert_eq!(*heard, [BTreeSet::new(), BTreeSet::from(noted)]);
 }
 
+/// Also a thread that was not converted yet, and one whose agent has no entry in
+/// the settings.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_thread_with_an_agent_that_talia_does_not_have_is_named() {
+    let home = unpacked("0.0.45");
+    home.first_database()
+        .execute_batch(
+            "UPDATE projection_threads
+             SET model_selection_json = json_set(model_selection_json, '$.instanceId', 'cursor')
+             WHERE thread_id = 'made-settled'",
+        )
+        .unwrap();
+    let said = "This thread came and can be read, but talia cannot run Grok Build. To go on in it, \
+                pick another agent:\n  Done with\n";
+    let talia = Talia::with(home.path("used"), Want::absent()).await;
+    talia.sql(OWN).await;
+    let text = talia.merge(&home).await.to_string();
+    assert!(text.contains(said), "{text}");
+    let text = home.import().await.unwrap().to_string();
+    assert!(text.contains(said), "{text}");
+}
+
+/// What only a newer database has is said in words, and not at all where nobody
+/// ever saw it.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_only_a_newer_database_has_is_said_in_words() {
+    let home = unpacked("0.1.19-nightly.20261226.6833");
+    home.database()
+        .execute_batch(
+            "UPDATE scheduled_tasks SET created_from_json = '{\"threadId\": \"made-long\"}';
+             UPDATE orchestration_v2_effect_outbox SET deleted_thread_cleanup = 1;",
+        )
+        .unwrap();
+    let talia = Talia::with(home.path("used"), Want::absent()).await;
+    talia.sql(OWN).await;
+    let merged = talia.merge(&home).await.to_string();
+    let imported = home.import().await.unwrap().to_string();
+    for text in [merged, imported] {
+        assert!(
+            text.contains("in which chat each scheduled task was made"),
+            "{text}"
+        );
+        assert!(!text.contains("created_from_json"), "{text}");
+        assert!(!text.contains("deleted_thread_cleanup"), "{text}");
+    }
+}
+
 /// A setting and an agent that only the other app has are said in words, whether
 /// this talia is in use or empty.
 #[tokio::test(flavor = "multi_thread")]
@@ -1075,17 +1122,27 @@ async fn what_talia_does_not_have_is_named() {
     let text = std::fs::read_to_string(&path).unwrap();
     let mut theirs: Value = serde_json::from_str(&text).unwrap();
     theirs["deleteOldToolCalls"] = json!(true);
-    theirs["providerInstances"]["pilot"] = json!({"driver": "githubCopilot"});
+    let pilot = json!({"driver": "githubCopilot", "displayName": "Pilot at work"});
+    theirs["providerInstances"]["pilot"] = pilot;
     std::fs::write(&path, theirs.to_string()).unwrap();
     home.database()
         .execute_batch(
             "UPDATE orchestration_v2_projection_threads
              SET payload_json = json_set(payload_json, '$.modelSelection.instanceId', 'pilot')
-             WHERE thread_id = 'made-settled'",
+             WHERE thread_id IN ('made-settled', 'made-pinned', 'made-snoozed');
+             UPDATE orchestration_v2_projection_threads
+             SET payload_json = json_set(payload_json, '$.lineage.parentThreadId', 'made-long',
+                                         '$.lineage.relationshipToParent', 'fork')
+             WHERE thread_id IN ('made-pinned', 'made-snoozed');
+             UPDATE orchestration_v2_projection_threads
+             SET payload_json = json_set(payload_json, '$.lineage.sideChat', json('true'))
+             WHERE thread_id = 'made-snoozed';",
         )
         .unwrap();
-    let said = "talia cannot run GitHub Copilot. These threads came and can be read. To go on in \
-                one, pick another agent in it:\n  Done with\n";
+    // A fork is in the list like any other, a side chat is not.
+    let said = "These threads came and can be read, but talia cannot use their GitHub Copilot \
+                account. To go on in one, pick another agent (GitHub Copilot can be added from the \
+                ACP Registry, in Settings > Providers):\n  Done with\n  Pinned\n";
 
     let came = vec!["providerInstances.pilot", "threadGroupsEnabled"];
     let settings = Arc::new(Hearing(Mutex::default(), came));
@@ -1093,11 +1150,12 @@ async fn what_talia_does_not_have_is_named() {
     talia.sql(OWN).await;
     let merged = talia.merge(&home).await;
     assert_eq!(merged.settings, ["threadGroupsEnabled"]);
-    assert_eq!(merged.accounts_not_run, ["pilot (GitHub Copilot)"]);
+    let account = "Pilot at work (GitHub Copilot)";
+    assert_eq!(merged.accounts_not_run, [account]);
     let titles: Vec<&str> = { merged.unrunnable.iter() }
         .map(|thread| thread.title.as_str())
         .collect();
-    assert_eq!(titles, ["Done with"]);
+    assert_eq!(titles, ["Done with", "Pinned"]);
     let text = merged.to_string();
     let unknown = "talia does not have this setting (1):\n    deleteOldToolCalls\n";
     for said in [said, unknown] {

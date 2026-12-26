@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::access::{self, Access};
 use crate::antigravity::{self, Antigravity};
 use crate::error::{Result, file};
-use crate::not_here;
+use crate::not_here::{self, Account};
 use crate::settings::{self, Changes};
 
 /// What stays behind, in words for the report. `secrets` and what the settings
@@ -78,8 +78,8 @@ pub(crate) struct Copied {
     pub codex_accounts: Vec<String>,
     /// Settings that this talia does not have, by their place.
     pub unknown_settings: Vec<String>,
-    /// The accounts by id, with the agent of each that talia cannot run.
-    pub accounts: BTreeMap<String, Option<String>>,
+    /// The accounts of the settings, by id.
+    pub accounts: BTreeMap<String, Account>,
 }
 
 pub(crate) const GONE: &str = "deleted while the import ran";

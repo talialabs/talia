@@ -26,6 +26,7 @@ use talia_kernel::{
 use talia_model::*;
 use talia_provider::{
     AdapterCatalog, AdapterError, OpenSession, ProviderAdapter, RollbackTarget, RollbackThread,
+    adapter_missing,
 };
 use talia_rules::latest_provider_turn_for_attempt;
 use tokio_util::sync::CancellationToken;
@@ -66,19 +67,19 @@ pub struct RollbackServices {
 
 /// `ProviderAdapterRegistryLookupError`.
 #[derive(Debug, thiserror::Error)]
-#[error("No orchestration provider adapter is registered for {0}.")]
-pub(crate) struct AdapterMissing(ProviderInstanceId);
+#[error("{0}")]
+pub(crate) struct AdapterMissing(String);
 
 impl RollbackServices {
     pub(crate) async fn adapter(
         &self,
         instance: &ProviderInstanceId,
     ) -> Result<Arc<dyn ProviderAdapter>, AdapterMissing> {
-        let found = match self.adapters.get() {
-            Some(adapters) => adapters.get(instance).await,
-            None => None,
+        let Some(adapters) = self.adapters.get() else {
+            return Err(AdapterMissing(adapter_missing(instance, instance.as_str())));
         };
-        found.ok_or_else(|| AdapterMissing(instance.clone()))
+        let found = adapters.get(instance).await;
+        found.ok_or_else(|| AdapterMissing(adapters.missing(instance)))
     }
 }
 

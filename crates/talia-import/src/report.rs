@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use crate::access::Access;
 use crate::antigravity::Antigravity;
 use crate::newer::Newer;
-use crate::not_here::{UNKNOWN_SETTING, Unrunnable, in_words};
+use crate::not_here::{Account, COPILOT, UNKNOWN_SETTING, Unrunnable, in_words};
 use crate::park::{MovedThread, Stopped, SwitchedOff};
 use crate::sign_ins::SignIn;
 use crate::unreadable::Unreadable;
@@ -59,8 +59,8 @@ pub struct Report {
     pub reset_settings: Vec<(String, &'static str)>,
     /// Settings that this talia does not have, by their place.
     pub unknown_settings: Vec<String>,
-    /// The accounts of the settings, with the agent of each that talia cannot run.
-    pub(crate) accounts: BTreeMap<String, Option<String>>,
+    /// The accounts of the settings, by id.
+    pub(crate) accounts: BTreeMap<String, Account>,
     /// Threads that came, and whose agent talia cannot run.
     pub unrunnable: Vec<Unrunnable>,
     /// `settings.json` could not be read and was not copied.
@@ -84,11 +84,22 @@ pub(crate) fn by_agent(threads: &[Unrunnable]) -> BTreeMap<&str, Vec<&str>> {
     agents
 }
 
-/// What stands before the threads of an agent that talia cannot run.
-pub(crate) fn of_agent(agent: &str) -> String {
+/// What stands before the `count` threads of an agent that talia cannot run.
+pub(crate) fn of_agent(agent: &str, count: usize) -> String {
+    let (these, their, one) = match count {
+        1 => ("This thread", "its", "it"),
+        _ => ("These threads", "their", "one"),
+    };
+    let (cannot, instead) = if agent == COPILOT {
+        let instead =
+            " (GitHub Copilot can be added from the ACP Registry, in Settings > Providers)";
+        (format!("use {their} GitHub Copilot account"), instead)
+    } else {
+        (format!("run {agent}"), "")
+    };
     format!(
-        "talia cannot run {agent}. These threads came and can be read. To go on in one, pick \
-         another agent in it:"
+        "{these} came and can be read, but talia cannot {cannot}. To go on in {one}, pick another \
+         agent{instead}:"
     )
 }
 
@@ -412,7 +423,7 @@ impl fmt::Display for Report {
             }
         }
         for (agent, threads) in by_agent(&self.unrunnable) {
-            writeln!(f, "\n{}", of_agent(agent))?;
+            writeln!(f, "\n{}", of_agent(agent, threads.len()))?;
             for title in threads {
                 writeln!(f, "  {}", plain(title))?;
             }

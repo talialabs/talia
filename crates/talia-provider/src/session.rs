@@ -359,15 +359,19 @@ pub trait AdapterCatalog: Send + Sync {
     }
 }
 
-/// `ProviderAdapterRegistryLookupError`, for an instance of `driver`. GitHub
-/// Copilot is an agent of newer T3 Codes, whose threads an import brings.
+/// `ProviderAdapterRegistryLookupError`, for an instance of `driver`. An import
+/// brings threads of agents that only a T3 Code runs, and their accounts.
 #[must_use]
 pub fn adapter_missing(instance: &ProviderInstanceId, driver: &str) -> String {
     if instance.as_str() == "grok" {
         "The legacy Grok Build ACP integration was retired. Choose another provider to continue."
             .to_owned()
     } else if driver == "githubCopilot" {
-        "talia cannot run GitHub Copilot. Pick another agent to go on in this thread.".to_owned()
+        "talia cannot use this GitHub Copilot account. Pick another agent to go on in this thread. \
+         GitHub Copilot can be added from the ACP Registry, in Settings > Providers."
+            .to_owned()
+    } else if driver == "cursor" {
+        "talia cannot run Grok Build yet. Pick another agent to go on in this thread.".to_owned()
     } else {
         format!("No orchestration provider adapter is registered for {instance}.")
     }
@@ -392,7 +396,11 @@ mod tests {
             adapter_missing(&ProviderInstanceId::new(id.to_owned()).unwrap(), driver)
         };
         for id in ["githubCopilot", "work"] {
-            assert!(told(id, "githubCopilot").starts_with("talia cannot run GitHub Copilot."));
+            let told = told(id, "githubCopilot");
+            assert!(told.starts_with("talia cannot use this GitHub Copilot account."));
+        }
+        for id in ["cursor", "work"] {
+            assert!(told(id, "cursor").starts_with("talia cannot run Grok Build yet."));
         }
         // As upstream says it.
         assert_eq!(

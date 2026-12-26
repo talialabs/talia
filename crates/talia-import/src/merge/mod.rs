@@ -38,7 +38,7 @@ pub use report::{LeftOut, Merged};
 pub(crate) use rows::{Keys, no_keys, removable};
 
 use crate::error::{Error, Result, file, merge as failed};
-use crate::not_here::{UNKNOWN_SETTING, in_words};
+use crate::not_here::{ACCOUNTS, UNKNOWN_SETTING, in_words};
 use crate::park::MovedThread;
 use crate::shared::{Came, Imported, Known, Shared};
 use crate::source::Source;
@@ -850,9 +850,13 @@ fn told(
         settings_not_taken.push(left_out("settings.json", "it is not valid JSON"));
     }
     let not_run = |path: &str| {
-        let id = path.strip_prefix("providerInstances.")?.split('.').next()?;
-        let agent = report.accounts.get(id)?.as_ref()?;
-        Some(format!("{id} ({agent})"))
+        let id = path.strip_prefix(ACCOUNTS)?.split('.').next()?;
+        let account = report.accounts.get(id)?;
+        let agent = account.missing.as_ref()?;
+        Some(match &account.name {
+            name if name == agent => name.clone(),
+            name => format!("{name} ({agent})"),
+        })
     };
     let accounts: BTreeSet<String> = { settings.taken.iter() }
         .filter_map(|path| not_run(path))
