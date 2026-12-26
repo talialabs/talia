@@ -73,6 +73,13 @@ const FIELDS: &[(&str, &str, &str)] = &[
     ("ExecutionEnvironmentCapabilities", "agentSessionList", FLAG),
     // and imports from the other app (`talia-import`)
     ("ExecutionEnvironmentCapabilities", "appImport", FLAG),
+    // and keeps the picture that is a project's icon (`talia-projects`)
+    (
+        "ExecutionEnvironmentCapabilities",
+        "projectIconUploads",
+        FLAG,
+    ),
+    ("ProjectMutationProjectUpdate", "faviconUpload", TEXT),
     // §8 Relay client installation
     (
         "RelayClientInstallProgressEventSchemaProgress",

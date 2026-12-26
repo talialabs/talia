@@ -59,12 +59,13 @@ pub const ADDED_METHODS: &[RpcMethod] = &[
     },
 ];
 
-/// The capabilities that go with [`ADDED_METHODS`]. The contract's type of them
+/// The capabilities that go with [`ADDED_METHODS`] and with fields that talia adds. The contract's type of them
 /// drops what it does not know, so whoever tells them adds these after.
 pub const ADDED_CAPABILITIES: &[&str] = &[
     "agentSessionImportProgress",
     "agentSessionList",
     "appImport",
+    "projectIconUploads",
 ];
 
 #[cfg(test)]

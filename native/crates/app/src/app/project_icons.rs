@@ -21,7 +21,7 @@ use talia_native_client::shell::groups::{Member, Rules, groups, same_folder};
 use talia_native_client::wire;
 
 use super::kept_list::same_projects;
-use super::project_copies::is_outside;
+use super::project_copies::{is_kept, is_outside, picture_name};
 use super::project_setup::Found;
 use super::{App, Main};
 
@@ -75,8 +75,9 @@ enum Choice<'a> {
     Picture(&'a str, Option<&'a str>),
 }
 
-fn plain(path: &str) -> &str {
-    path.strip_prefix("./").unwrap_or(path)
+/// Whether the path is a picture of one machine only.
+fn is_of_one(path: &str) -> bool {
+    is_outside(path) && !is_kept(path)
 }
 
 impl<'a> Twin<'a> {
@@ -97,7 +98,7 @@ impl<'a> Twin<'a> {
     /// that file has its automatic icon. `None` while its server has not said.
     fn holds(&self) -> Option<bool> {
         let source = self.found?.version.source.as_deref()?;
-        Some(plain(source) == plain(self.picture()?))
+        Some(picture_name(source) == picture_name(self.picture()?))
     }
 
     /// What was chosen, if it is there.
@@ -106,8 +107,8 @@ impl<'a> Twin<'a> {
             return Some(Choice::Icon(icon));
         }
         let path = self.picture()?;
-        let of = is_outside(path).then_some(self.member.server);
-        (self.holds() == Some(true)).then_some(Choice::Picture(plain(path), of))
+        let of = is_of_one(path).then_some(self.member.server);
+        (self.holds() == Some(true)).then_some(Choice::Picture(picture_name(path), of))
     }
 
     /// The picture nobody chose.
@@ -155,8 +156,8 @@ fn lend<'a>(to: &Twin<'a>, from: &[Twin<'a>]) -> Option<Lent> {
         return None;
     }
     if let Some(path) = to.picture() {
-        let of = is_outside(path).then_some(to.member.server);
-        if let Some((one, found)) = holders(&Choice::Picture(plain(path), of)) {
+        let of = is_of_one(path).then_some(to.member.server);
+        if let Some((one, found)) = holders(&Choice::Picture(picture_name(path), of)) {
             let own = to.holds() == Some(true) && found.version.changed_at.is_none();
             return (!own).then(|| one.lent(Some(found), to));
         }
