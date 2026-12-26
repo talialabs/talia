@@ -3,6 +3,7 @@
 
 use rustix::process::Signal;
 use serde_json::{Value, json};
+use talia_store::rusqlite::Connection;
 
 use crate::client::Client;
 use crate::server::{Home, PATIENCE, Server, command, mode};
@@ -60,6 +61,27 @@ async fn answers_as_upstream_does() {
         problems,
         ["refused  orchestration.getThreadTitles: Missing key"]
     );
+    server.stop().await;
+}
+
+/// A version that brings an index answers first and makes it afterwards: on a
+/// large history that takes long.
+#[tokio::test]
+async fn an_index_that_the_database_lacks_is_made_once_it_answers() {
+    let home = Home::new();
+    Server::start(&home).await.stop().await;
+    let database = home.state_dir().join("statev2.sqlite");
+    let conn = Connection::open(&database).unwrap();
+    conn.execute_batch("DROP INDEX orchestration_v2_projection_messages_resuming_idx")
+        .unwrap();
+    drop(conn);
+
+    let mut server = Server::start(&home).await;
+    let made = server
+        .log
+        .wait(|line| line.contains("made an index").then_some(()));
+    let made = tokio::time::timeout(PATIENCE, made).await;
+    assert_eq!(made, Ok(Some(())), "{}", server.log.text());
     server.stop().await;
 }
 

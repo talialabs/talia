@@ -61,7 +61,7 @@ async fn made_in(store: &Store) -> Vec<Option<String>> {
         .unwrap()
 }
 
-/// Opens as a server does; which steps it told of and what it said of a copy.
+/// Opens as a server does; which migrations it told of and what it said of a copy.
 async fn open_as_a_server(directory: &TempDir) -> (Store, Vec<u32>, Vec<String>) {
     let (step, steps) = mpsc::channel();
     let (tell, told) = mpsc::channel();
@@ -72,40 +72,70 @@ async fn open_as_a_server(directory: &TempDir) -> (Store, Vec<u32>, Vec<String>)
     (store, steps.try_iter().collect(), told.try_iter().collect())
 }
 
+const WITH_A_COMMAND: &str = "SELECT COUNT(*) FROM orchestration_events
+    INDEXED BY idx_orch_events_command_id WHERE command_id = 'c1'";
+
 #[tokio::test]
-async fn a_database_at_head_gets_them_without_a_copy_or_a_migration() {
+async fn a_database_at_head_gets_them_after_the_start_without_a_copy_or_a_migration() {
     let directory = TempDir::new().unwrap();
     let store = open(&directory).await;
     script(&store, AS_BEFORE).await;
+    // More rows than are read at once, and numbers that are not there.
+    let more = "INSERT INTO orchestration_events (sequence, event_id, aggregate_kind, stream_id,
+          stream_version, event_type, occurred_at, command_id, actor_kind, payload_json,
+          metadata_json, application_event_version)
+        VALUES (25000, 'e3', 'thread', 't', 2, 'x', 'x', 'c1', 'server', '{}', '{}', 2);";
+    script(&store, more).await;
     store.close().await;
 
     let (store, steps, told) = open_as_a_server(&directory).await;
-    assert_eq!(steps, [185, 186]);
-    assert_eq!(told, [""; 0]);
+    assert_eq!((steps, told), (vec![], vec![]));
+    let before = made_in(&store).await;
+    assert!(!before[0].as_ref().unwrap().contains("IS NOT NULL"));
+    assert_eq!(before[1], None);
+    assert_eq!(number(&store, WITH_A_COMMAND).await, 2);
+
+    assert!(store.make_missing_indexes().await.unwrap());
     assert_eq!(store.applied_migrations(), []);
     // A talia from before, put back, continues this history.
     let latest = "SELECT MAX(migration_id) FROM effect_sql_migrations";
     assert_eq!(number(&store, latest).await, i64::from(HEAD));
     assert_eq!(made_in(&store).await, made(&empty_at_head().unwrap()));
-    let found = "SELECT COUNT(*) FROM orchestration_events
-        INDEXED BY idx_orch_events_command_id WHERE command_id = 'c1'";
-    assert_eq!(number(&store, found).await, 1);
-    store.close().await;
-
-    let (store, steps, _) = open_as_a_server(&directory).await;
-    assert_eq!(steps, [0; 0]);
+    assert_eq!(number(&store, WITH_A_COMMAND).await, 2);
     store.close().await;
 }
 
-/// Each saves time only, so a database that cannot have one is opened.
 #[tokio::test]
-async fn one_that_cannot_be_made_does_not_stop_the_start() {
+async fn they_wait_for_the_agents() {
+    let directory = TempDir::new().unwrap();
+    let store = open(&directory).await;
+    let run = "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, provider,
+        status, requested_at, payload_json) VALUES ('r', 't', 1, 'codex', 'running', 'now', '{}');";
+    script(&store, run).await;
+    // Nothing is left to do in a new database.
+    assert!(store.make_missing_indexes().await.unwrap());
+    script(&store, AS_BEFORE).await;
+    let before = made_in(&store).await;
+    assert!(!store.make_missing_indexes().await.unwrap());
+    assert_eq!(made_in(&store).await, before);
+    script(
+        &store,
+        "UPDATE orchestration_v2_projection_runs SET status = 'completed'",
+    )
+    .await;
+    assert!(store.make_missing_indexes().await.unwrap());
+    assert_eq!(made_in(&store).await, made(&empty_at_head().unwrap()));
+    store.close().await;
+}
+
+/// Each saves time only, so the others are made and nobody asks again.
+#[tokio::test]
+async fn one_that_cannot_be_made_is_left_out() {
     let directory = TempDir::new().unwrap();
     let store = open(&directory).await;
     let taken = "CREATE TABLE orchestration_v2_projection_messages_resuming_idx (a);";
     script(&store, format!("{AS_BEFORE}{taken}")).await;
-    store.close().await;
-    let store = open(&directory).await;
+    assert!(store.make_missing_indexes().await.unwrap());
     let made = made_in(&store).await;
     assert!(made[0].as_ref().unwrap().contains("IS NOT NULL"));
     assert_eq!(made[1], None);

@@ -5,19 +5,30 @@
 //! talia that does not know it can work with: the ledger ends at `HEAD`, so a
 //! version from before, put back after an update that failed, opens the
 //! database as ever, and needs no copy to go back to.
+//!
+//! A large history takes long to read, so only a new database has them from the
+//! start: any other gets them from [`Store::make_missing_indexes`] once the
+//! server answers, and until then its queries do without.
 
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 
-use super::MigrationProgress;
-use crate::error::Result;
+use crate::error::{Error, Result};
+use crate::reclaim::agents_work;
+use crate::store::Store;
+
+/// Rows that are read ahead at once.
+const ROWS: i64 = 10_000;
 
 struct Index {
     /// The migration of upstream that makes it.
     id: u32,
-    migration: &'static str,
     name: &'static str,
     /// Upstream's statement, byte for byte: the schema keeps it.
     sql: &'static str,
+    /// The last row of its table.
+    last: &'static str,
+    /// Reads what `sql` does of the rows after the first number, up to the second.
+    read: &'static str,
 }
 
 /// Of upstream's 18a057ef4 and 46297a77e. Migration 185 also drops
@@ -26,16 +37,17 @@ struct Index {
 const INDEXES: [Index; 2] = [
     Index {
         id: 185,
-        migration: "FewerEventIndexWrites",
         name: "idx_orch_events_command_id",
         sql: "CREATE INDEX idx_orch_events_command_id
     ON orchestration_events(command_id)
     WHERE command_id IS NOT NULL
   ",
+        last: "SELECT IFNULL(MAX(sequence), 0) FROM orchestration_events",
+        read: "SELECT COUNT(command_id) FROM orchestration_events NOT INDEXED
+    WHERE sequence > ?1 AND sequence <= ?2",
     },
     Index {
         id: 186,
-        migration: "ResumingMessageIndex",
         name: "orchestration_v2_projection_messages_resuming_idx",
         sql: "CREATE INDEX orchestration_v2_projection_messages_resuming_idx
     ON orchestration_v2_projection_messages(thread_id, updated_at DESC, message_id DESC)
@@ -45,65 +57,87 @@ const INDEXES: [Index; 2] = [
       AND json_extract(payload_json, '$.creationSource') = 'mcp')
   END
   ",
+        last: "SELECT IFNULL(MAX(rowid), 0) FROM orchestration_v2_projection_messages",
+        read: "SELECT COUNT(json_valid(payload_json))
+    FROM orchestration_v2_projection_messages NOT INDEXED
+    WHERE rowid > ?1 AND rowid <= ?2 AND role = 'user'",
     },
 ];
 
 // At a pin that has these migrations they run by themselves: take them out here.
 const _: () = assert!(INDEXES[0].id > super::HEAD);
 
-fn is_there(conn: &Connection, index: &Index) -> rusqlite::Result<bool> {
-    let sql: Option<String> = conn
-        .prepare_cached("SELECT sql FROM sqlite_schema WHERE type = 'index' AND name = ?1")?
-        .query_row([index.name], |row| row.get(0))
-        .optional()?;
-    Ok(sql.is_some_and(|sql| sql == index.sql))
+impl Index {
+    fn is_there(&self, conn: &Connection) -> rusqlite::Result<bool> {
+        let sql: Option<String> = conn
+            .prepare_cached("SELECT sql FROM sqlite_schema WHERE type = 'index' AND name = ?1")?
+            .query_row([self.name], |row| row.get(0))
+            .optional()?;
+        Ok(sql.is_some_and(|sql| sql == self.sql))
+    }
+
+    fn make(&self, conn: &Connection) -> rusqlite::Result<()> {
+        let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+        tx.execute_batch(&format!("DROP INDEX IF EXISTS {}", self.name))?;
+        tx.execute_batch(self.sql)?;
+        tx.commit()
+    }
 }
 
-/// Whether a database at `HEAD` lacks one of them.
-pub(crate) fn is_pending(conn: &Connection) -> rusqlite::Result<bool> {
+/// For a database without rows.
+pub(crate) fn make_all(conn: &Connection) -> rusqlite::Result<()> {
+    INDEXES.iter().try_for_each(|index| index.make(conn))
+}
+
+fn missing(conn: &Connection) -> rusqlite::Result<Vec<&'static Index>> {
+    let mut missing = Vec::new();
     for index in &INDEXES {
-        if !is_there(conn, index)? {
-            return Ok(true);
+        if !index.is_there(conn)? {
+            missing.push(index);
         }
     }
-    Ok(false)
+    Ok(missing)
 }
 
-fn make(conn: &mut Connection, index: &Index) -> rusqlite::Result<()> {
-    let tx: Transaction<'_> = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    tx.execute_batch(&format!("DROP INDEX IF EXISTS {}", index.name))?;
-    tx.execute_batch(index.sql)?;
-    tx.commit()
-}
-
-/// Makes those that a database at `HEAD` lacks. Each only saves time: where one
-/// cannot be made, on a full disk for one, the database stays as it was and the
-/// next start tries again.
-pub(crate) fn run(
-    conn: &mut Connection,
-    progress: &mut dyn FnMut(MigrationProgress),
-) -> Result<()> {
-    let mut pending = Vec::new();
-    for index in &INDEXES {
-        if !is_there(conn, index)? {
-            pending.push(index);
+impl Store {
+    /// Makes the indexes that this version has and the database lacks. Says no,
+    /// and does nothing, while an agent works: ask again later then.
+    ///
+    /// SQLite makes an index in one step that other writes wait for. What it
+    /// has to read is read before, beside the writer and in short pieces, so
+    /// that they do not wait for the disk too.
+    ///
+    /// Each index only saves time. Where one cannot be made, on a full disk for
+    /// one, the database stays as it was and the next start tries again.
+    pub async fn make_missing_indexes(&self) -> Result<bool> {
+        let (missing, busy) = self
+            .read(|conn| Ok::<_, Error>((missing(conn)?, agents_work(conn)?)))
+            .await?;
+        if busy && !missing.is_empty() {
+            return Ok(false);
         }
-    }
-    let total = pending.len();
-    for (done, index) in pending.into_iter().enumerate() {
-        progress(MigrationProgress {
-            current: done + 1,
-            total,
-            long: true,
-            id: index.id,
-            name: index.migration,
-        });
-        match make(conn, index) {
-            Ok(()) => tracing::info!(index = index.name, "made an index of the database"),
-            Err(error) => {
-                tracing::warn!(%error, index = index.name, "could not make an index of the database");
+        for index in missing {
+            let last: i64 = self
+                .read(move |conn| Ok::<_, Error>(conn.query_row(index.last, [], |row| row.get(0))?))
+                .await?;
+            for from in (0..last).step_by(ROWS as usize) {
+                let rows = [from, from.saturating_add(ROWS)];
+                self.read(move |conn| {
+                    let mut read = conn.prepare_cached(index.read)?;
+                    Ok::<_, Error>(read.query_row(rows, |_| Ok(()))?)
+                })
+                .await?;
+            }
+            match self
+                .exclusive(move |conn| Ok::<_, Error>(index.make(conn)?))
+                .await
+            {
+                Ok(()) => tracing::info!(index = index.name, "made an index of the database"),
+                Err(error) => {
+                    tracing::warn!(%error, index = index.name, "could not make an index of the database");
+                }
             }
         }
+        Ok(true)
     }
-    Ok(())
 }

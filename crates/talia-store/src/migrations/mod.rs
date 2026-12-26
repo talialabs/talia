@@ -212,7 +212,7 @@ fn check_through(conn: &Connection, through: u32) -> Result<History> {
 pub fn empty_at_head() -> Result<Connection> {
     let mut conn = Connection::open_in_memory()?;
     run(&mut conn, HEAD, &mut |_| {})?;
-    ahead::run(&mut conn, &mut |_| {})?;
+    ahead::make_all(&conn)?;
     Ok(conn)
 }
 

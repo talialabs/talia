@@ -157,9 +157,8 @@ fn set_up(
         conn.execute_batch("PRAGMA temp_store = FILE")?;
         applied = migrations::run(&mut conn, migrate_through, progress)?;
     }
-    if migrate_through == migrations::HEAD && ahead::is_pending(&conn)? {
-        conn.execute_batch("PRAGMA temp_store = FILE")?;
-        ahead::run(&mut conn, progress)?;
+    if tables == 0 && migrate_through == migrations::HEAD {
+        ahead::make_all(&conn)?;
     }
     // Also when nothing was left to do: the one before may have ended here.
     if copies && let Err(error) = backup::finish(path) {
