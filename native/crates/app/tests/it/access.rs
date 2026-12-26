@@ -9,7 +9,7 @@ use talia_native::app::{App, Main, poll};
 use talia_native::connect_switch_scenes::{self, ANYWHERE};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::access::{Ask, NewLink, Reply, Secret};
-use talia_native_client::client::Client;
+use talia_native_client::client::{Client, InUse};
 use talia_native_client::connection::{State, WayOut};
 use talia_native_client::pairing::Pairing;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store, http};
@@ -435,7 +435,7 @@ fn the_talia_connect_address_is_in_a_link_only_when_chosen_and_open() {
     assert_eq!((scanned(&runtime), warned(&runtime)), (near.clone(), false));
 
     press(&mut runtime, "address-1");
-    assert_eq!((scanned(&runtime), warned(&runtime)), (far.clone(), true));
+    assert_eq!((scanned(&runtime), warned(&runtime)), (far, true));
     press(&mut runtime, "address-0");
     assert_eq!((scanned(&runtime), warned(&runtime)), (near.clone(), false));
     press(&mut runtime, "address-1");
