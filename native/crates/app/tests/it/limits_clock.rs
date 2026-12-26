@@ -171,7 +171,11 @@ fn a_reset_is_asked_after_again_when_the_server_was_not_reached() {
     settle(&mut runtime);
     assert_eq!(asked(main_of(&runtime)), 2);
     // What the server itself refuses is not asked each minute.
-    answer(&mut runtime, REFRESH, refused("Refused"));
+    answer(
+        &mut runtime,
+        REFRESH,
+        refused("EnvironmentAuthorizationError"),
+    );
     PASSED.store(98 * MINUTE, SeqCst);
     settle(&mut runtime);
     assert_eq!(asked(main_of(&runtime)), 2);
