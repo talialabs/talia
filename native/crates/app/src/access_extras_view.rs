@@ -193,6 +193,22 @@ fn hold_row(look: &Look, main: &Main) -> Option<El> {
     Some(row.key("hold-webhooks-row"))
 }
 
+/// What is said of "Require approval for new devices": on only where the server has said so.
+pub(crate) fn approval_words(main: &Main) -> &'static str {
+    match (main.approval_saving(), main.approval_unsure()) {
+        (Some(true), _) => "Turning on. Until the server answers, new devices may still get in.",
+        (Some(false), _) => "Turning off.",
+        (None, _) if main.tunnel_stale() => {
+            "No connection to the server: what it has now is not known, new devices may get in."
+        }
+        (None, true) => "The last change was not confirmed: new devices may get in.",
+        (None, false) => {
+            "Devices that sign in to your Talia Connect account wait until someone already \
+             connected here approves them."
+        }
+    }
+}
+
 /// "Require approval for new devices". None for a server that does not know the setting.
 fn approval_row(look: &Look, main: &Main) -> Option<El> {
     const TITLE: &str = "Require approval for new devices";
@@ -202,18 +218,7 @@ fn approval_row(look: &Look, main: &Main) -> Option<El> {
     let away = main.tunnel_stale();
     // On only where the server has said so: the next press then turns it on again.
     let on = saving.unwrap_or(said && !main.approval_unsure());
-    let words = match (saving, main.approval_unsure()) {
-        (Some(true), _) => "Turning on. Until the server answers, new devices may still get in.",
-        (Some(false), _) => "Turning off.",
-        (None, _) if away => {
-            "No connection to the server: what it has now is not known, new devices may get in."
-        }
-        (None, true) => "The last change was not confirmed: new devices may get in.",
-        (None, false) => {
-            "Devices that sign in to your Talia Connect account wait until someone already \
-             connected here approves them."
-        }
-    };
+    let words = approval_words(main);
     let may = main.may(talia_native_client::access::WRITE);
     let mut control = switch(look, on)
         .key("connect-device-approval")

@@ -31,6 +31,8 @@ mod ways;
 
 pub(crate) struct Stage {
     pub(crate) there: Arc<StandIn>,
+    /// The dialog after a sign-in may open. Else it would lie over what a test looks at.
+    pub(crate) sets_up: Cell<bool>,
     folder: TempDir,
     /// Where the tokens are, when not in the file.
     vault: Option<Arc<dyn Vault>>,
@@ -59,6 +61,7 @@ impl Stage {
         });
         Self {
             there,
+            sets_up: Cell::new(false),
             folder: tempfile::tempdir().expect("a folder"),
             vault: None,
             ssh: None,
@@ -90,6 +93,11 @@ impl Stage {
         let place = Place::read(|name| self.there.variable(name)).expect("a place");
         let account = Account::open_at(self.store(), place, 0).expect("a thread");
         runtime.state.use_connect(account);
+        if !self.sets_up.get() {
+            for user in ["user_1", "user_2"] {
+                runtime.state.never_set_up(user);
+            }
+        }
         runtime.frame(FRAME);
     }
 
