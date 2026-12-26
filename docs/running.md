@@ -659,7 +659,8 @@ holds the Node installs of the development tools.)
   model yet.
 - **Webhooks** of scheduled tasks and workflows have the address you opened talia on, so a
   sender elsewhere has to be able to reach it. With Talia Connect a scheduled task shows a lasting
-  address at the account service instead, which any sender can reach.
+  address at the account service instead, which any sender can reach. It can keep requests for up
+  to a day while the machine is off (Settings, with Talia Connect).
 - **Devices:** the panel lists, starts and shows phones and simulators, and agents have tools to
   open one and take screenshots.
 - **Agents** can open, review and merge GitHub pull requests, watch one (the thread is woken by

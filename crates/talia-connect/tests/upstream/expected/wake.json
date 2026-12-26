@@ -1,0 +1,399 @@
+{
+ "environmentId": "7a11a000-0000-4000-8000-000000000001",
+ "scenarios": [
+  {
+   "name": "four connections",
+   "hold": true,
+   "events": [
+    {
+     "at": 0,
+     "connects": true
+    },
+    {
+     "at": 200,
+     "connects": true
+    },
+    {
+     "at": 400,
+     "connects": true
+    },
+    {
+     "at": 1200,
+     "connects": true
+    }
+   ],
+   "answers": [
+    {
+     "status": 200,
+     "body": {
+      "pending": true
+     }
+    }
+   ],
+   "asked": [
+    {
+     "at": 4200,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    }
+   ]
+  },
+  {
+   "name": "nothing is held",
+   "hold": true,
+   "events": [
+    {
+     "at": 0,
+     "connects": true
+    }
+   ],
+   "answers": [
+    {
+     "status": 200,
+     "body": {
+      "pending": false
+     }
+    }
+   ],
+   "asked": [
+    {
+     "at": 3000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    }
+   ]
+  },
+  {
+   "name": "holding is off",
+   "hold": false,
+   "events": [
+    {
+     "at": 0,
+     "connects": true
+    }
+   ],
+   "answers": [
+    {
+     "status": 200,
+     "body": {
+      "pending": true
+     }
+    }
+   ],
+   "asked": []
+  },
+  {
+   "name": "one that connects again",
+   "hold": true,
+   "events": [
+    {
+     "at": 0,
+     "connects": true
+    },
+    {
+     "at": 10000,
+     "connects": true
+    }
+   ],
+   "answers": [
+    {
+     "status": 200,
+     "body": {
+      "pending": false
+     }
+    },
+    {
+     "status": 200,
+     "body": {
+      "pending": true
+     }
+    }
+   ],
+   "asked": [
+    {
+     "at": 3000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    },
+    {
+     "at": 13000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    }
+   ]
+  },
+  {
+   "name": "the service is broken",
+   "hold": true,
+   "events": [
+    {
+     "at": 0,
+     "connects": true
+    }
+   ],
+   "answers": [
+    {
+     "status": 500,
+     "body": {}
+    }
+   ],
+   "asked": [
+    {
+     "at": 3000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    },
+    {
+     "at": 5000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    },
+    {
+     "at": 9000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    },
+    {
+     "at": 17000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    }
+   ]
+  },
+  {
+   "name": "the service was broken",
+   "hold": true,
+   "events": [
+    {
+     "at": 0,
+     "connects": true
+    }
+   ],
+   "answers": [
+    {
+     "status": 500,
+     "body": {}
+    },
+    {
+     "status": 500,
+     "body": {}
+    },
+    {
+     "status": 200,
+     "body": {
+      "pending": true
+     }
+    }
+   ],
+   "asked": [
+    {
+     "at": 3000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    },
+    {
+     "at": 5000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    },
+    {
+     "at": 9000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    }
+   ]
+  },
+  {
+   "name": "the service did not know the link",
+   "hold": true,
+   "events": [
+    {
+     "at": 0,
+     "connects": true
+    }
+   ],
+   "answers": [
+    {
+     "status": 401,
+     "body": {
+      "_tag": "RelayAuthInvalidError",
+      "code": "auth_invalid",
+      "reason": "invalid_bearer",
+      "traceId": "t"
+     }
+    },
+    {
+     "status": 200,
+     "body": {
+      "pending": true
+     }
+    }
+   ],
+   "asked": [
+    {
+     "at": 3000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    },
+    {
+     "at": 5000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    }
+   ]
+  },
+  {
+   "name": "switched off between two tries",
+   "hold": true,
+   "events": [
+    {
+     "at": 0,
+     "connects": true
+    },
+    {
+     "at": 6000,
+     "hold": false
+    }
+   ],
+   "answers": [
+    {
+     "status": 500,
+     "body": {}
+    }
+   ],
+   "asked": [
+    {
+     "at": 3000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    },
+    {
+     "at": 5000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    }
+   ]
+  },
+  {
+   "name": "switched on after it connected",
+   "hold": false,
+   "events": [
+    {
+     "at": 0,
+     "connects": true
+    },
+    {
+     "at": 2000,
+     "hold": true
+    }
+   ],
+   "answers": [
+    {
+     "status": 200,
+     "body": {
+      "pending": true
+     }
+    }
+   ],
+   "asked": [
+    {
+     "at": 3000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    }
+   ]
+  },
+  {
+   "name": "one more connection between two tries",
+   "hold": true,
+   "events": [
+    {
+     "at": 0,
+     "connects": true
+    },
+    {
+     "at": 6000,
+     "connects": true
+    }
+   ],
+   "answers": [
+    {
+     "status": 500,
+     "body": {}
+    },
+    {
+     "status": 500,
+     "body": {}
+    },
+    {
+     "status": 200,
+     "body": {
+      "pending": true
+     }
+    }
+   ],
+   "asked": [
+    {
+     "at": 3000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    },
+    {
+     "at": 5000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    },
+    {
+     "at": 9000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    },
+    {
+     "at": 9000,
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/hooks/wake",
+     "authorization": "Bearer the-credential",
+     "body": ""
+    }
+   ]
+  }
+ ]
+}

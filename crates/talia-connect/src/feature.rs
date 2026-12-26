@@ -18,6 +18,7 @@ use crate::keeper::Keeper;
 use crate::link::Linker;
 use crate::reach::{Internet, Outside, Reach};
 use crate::sign_in::SignIn;
+use crate::waker::Waker;
 use crate::web::{NoAnswer, Web};
 
 /// Links this server as `talia connect` or an app says, and answers the account
@@ -209,11 +210,15 @@ impl Feature for ConnectFeature {
                 let Some(clients) = clients else {
                     return Ok(());
                 };
+                let waker = Waker {
+                    linker: Arc::clone(&clients.linker),
+                    lent: Arc::clone(&lent),
+                };
                 let keeper = keeper(&clients, &options, lent);
                 let run = tokio::spawn(async move {
-                    let watched = token.clone();
-                    let watched = watched.run_until_cancelled(clients.reach.watch());
-                    tokio::join!(keeper.keep(token.clone()), watched);
+                    let watched = async { tokio::join!(clients.reach.watch(), waker.watch()) };
+                    let stop = token.clone();
+                    tokio::join!(keeper.keep(token), stop.run_until_cancelled(watched));
                 });
                 *task.lock().unwrap_or_else(PoisonError::into_inner) = Some(run);
                 Ok(())
