@@ -40,7 +40,7 @@ use tokio_tungstenite::tungstenite::protocol::Role;
 use url::Url;
 
 use crate::client::NOT_CONNECTED;
-use crate::connect::{Kind, Machine, Pass, Refusal};
+use crate::connect::{Kind, Machine, Pass, Refusal, Yes};
 use crate::connection::WayOut;
 use crate::http::{HttpError, PROTOCOL};
 use crate::routes::{self, CHECK, Check, Class, Dial, Found, Plan, Tried};
@@ -86,10 +86,10 @@ impl Route {
     }
 
     /// At an address that the machine told itself, opened by the account as [`Route::over_connect`].
-    pub(crate) fn found(found: &Found, machine: &Machine) -> Self {
+    pub(crate) fn found(found: &Found, machine: &Machine, yes: &Yes) -> Self {
         Self {
             saved: found.origin.clone(),
-            way: Way::Connect(machine.at(found)),
+            way: Way::Connect(machine.at(found, yes)),
             kind: found.kind(),
         }
     }
@@ -543,16 +543,41 @@ impl Way {
     /// What is believed of a connection over it.
     fn trust(&self, trust: &Trust) -> Trust {
         match self {
-            Self::Connect(machine) if machine.needs_tailscale() => trust.over_tailscale(),
+            Self::Connect(machine) => machine.trust(trust),
             _ => trust.clone(),
         }
     }
 
-    /// Waits until the person has signed out of the account. Never, for a server that was paired.
+    /// Waits until the person has signed out of the account, or takes back that this address is used.
+    /// Never, for a server that was paired.
     async fn over(&self) {
         match self {
             Self::Paired(_) | Self::Shut(..) => std::future::pending().await,
             Self::Connect(machine) => machine.over().await,
+        }
+    }
+
+    /// Waits for the first of the two alone, with which all ways over the account end.
+    async fn signed_out(&self) {
+        match self {
+            Self::Paired(_) | Self::Shut(..) => std::future::pending().await,
+            Self::Connect(machine) => machine.signed_out().await,
+        }
+    }
+
+    /// And for the second.
+    async fn taken_back(&self) {
+        match self {
+            Self::Paired(_) | Self::Shut(..) => std::future::pending().await,
+            Self::Connect(machine) => machine.taken_back().await,
+        }
+    }
+
+    /// Whether what opens the server may be sent over it now.
+    fn may_be_sent(&self) -> Result<(), String> {
+        match self {
+            Self::Paired(_) | Self::Shut(..) => Ok(()),
+            Self::Connect(machine) => machine.may_be_sent().map_err(|why| why.to_string()),
         }
     }
 }
@@ -753,8 +778,15 @@ impl Keys {
                 hyper::client::conn::http1::handshake(TokioIo::new(socket))
                     .await
                     .map_err(|error| failed(&error))?;
-            // Ends when the sender and the last answer are dropped.
-            tokio::spawn(connection.with_upgrades());
+            // Ends when the sender and the last answer are dropped, and in the middle of one when the
+            // person takes back that this address is used.
+            let way = self.way();
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = connection.with_upgrades() => {}
+                    () = way.taken_back() => {}
+                }
+            });
             let request = Request::builder()
                 .uri("/.well-known/t3/environment")
                 .header(header::HOST, url.authority())
@@ -809,10 +841,11 @@ impl Keys {
             if sender.ready().await.is_err() {
                 continue;
             }
-            // It may have been lost while the address was asked.
+            // It may have been lost while the address was asked, or the way is not to be used now.
             if while_up {
                 self.up().map_err(Unsent::Words)?;
             }
+            self.way().may_be_sent().map_err(Unsent::Words)?;
             match sender.try_send_request(request).await {
                 Ok(answer) => return Ok((answer, environment)),
                 Err(mut error) => match error.take_message() {
@@ -1068,7 +1101,8 @@ impl Keys {
                 (now.route.way.clone(), now.only)
             };
             tokio::select! {
-                () = way.over(), if only => return,
+                // The way over the account itself is left when only an address is not used any more.
+                () = way.signed_out(), if only => return,
                 changed = active.changed() => if changed.is_err() {
                     return way.over().await;
                 },

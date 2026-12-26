@@ -80,13 +80,13 @@ pub(crate) struct Listed {
     pub(crate) unencrypted: Option<NotEncrypted>,
 }
 
-/// What is said and asked at an address that the server told and that nothing encrypts.
+/// What is said and asked at an address at home that the server told and that nothing encrypts.
 pub(crate) struct NotEncrypted {
     /// The person said yes for this server.
     pub(crate) allowed: bool,
-    /// It is the first one of the server's: the question stands there, once for all of them.
+    /// The question stands here, once for all of the server's: at the first one that is known to
+    /// lie at home.
     pub(crate) asks: bool,
-    pub(crate) at_home: bool,
 }
 
 impl App {
@@ -125,12 +125,17 @@ impl App {
             .collect();
         let found = { self.screen_of(id) }.map(|main| main.view.found.among(ways));
         let allowed = self.allows_unencrypted(machine);
-        let mut asks = true;
+        let answers = { self.screen_of(id) }.and_then(|main| main.view.unencrypted.answers.clone());
+        let mut asked = false;
         for (at, found) in found.unwrap_or_default() {
-            let unencrypted = found.asks().then(|| NotEncrypted {
-                allowed,
-                asks: std::mem::take(&mut asks),
-                at_home: found.kind() == Kind::Lan,
+            let unencrypted = found.asks().then(|| {
+                // A name may lead anywhere. Without a yes nothing goes there, so there is nothing to
+                // ask until it led home. A yes can always be taken back.
+                let at_home =
+                    allowed || !found.is_name() || answers.as_deref() == Some(&*found.origin);
+                let asks = at_home && !asked;
+                asked |= asks;
+                NotEncrypted { allowed, asks }
             });
             let one = Listed {
                 saved: found.origin.clone(),

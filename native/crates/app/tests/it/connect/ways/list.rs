@@ -205,7 +205,7 @@ fn an_address_the_machine_tells_waits_for_a_yes_that_can_be_taken_back() {
     until(&mut runtime, "the way over the account", is_over_account);
     until_looked(&mut runtime, "the answer of the address", |runtime| {
         let main = runtime.state.main();
-        main.is_some_and(|main| main.view.unencrypted.answers)
+        main.is_some_and(|main| main.view.unencrypted.answers.is_some())
     });
     some_frames(&mut runtime);
     assert_eq!(told_of_it(&runtime), 0);

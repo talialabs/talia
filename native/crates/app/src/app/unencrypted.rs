@@ -22,8 +22,8 @@ impl App {
                 continue;
             };
             wanted = main.shows_routes.take().or(wanted);
-            let said = main.view.unencrypted;
-            if said.answers && !said.allowed {
+            let said = &main.view.unencrypted;
+            if said.answers.is_some() && !said.allowed {
                 answers.push(id);
             }
         }
@@ -43,10 +43,9 @@ impl App {
         self.keep(
             None,
             move |store| store.tells_of_unencrypted(&of),
-            move |app, first, _| {
+            move |app, tells, _| {
                 let allowed = { app.screen_of(&id) }.is_none_or(|main| main.view.unencrypted.allowed);
-                // Where it cannot be kept that they were told, it would be said at every start.
-                if !matches!(first, Ok(true)) || allowed {
+                if !tells || allowed {
                     return;
                 }
                 let Some((label, main)) = app.name_of(&id).zip(app.main_mut()) else {
@@ -55,8 +54,12 @@ impl App {
                 let title = format!("{label} can be reached directly");
                 let words = "Its address in this network is not encrypted, so it is not used unless \
                              you say so.";
-                let notice = Notice::info(title).text(words).naming_servers();
-                main.notify(notice.action("Show", move |main| main.shows_routes = Some(id)));
+                // It is said once ever, so it waits until it is seen.
+                let notice = Notice::info(title).text(words).naming_servers().stays();
+                let (of, shown) = (id.clone(), id);
+                main.notify(notice.action("Show", move |main| main.shows_routes = Some(shown)));
+                // Where that cannot be kept it is said again at the next start.
+                app.keep(None, move |store| store.told_of_unencrypted(&of), |_, _, _| {});
             },
         );
     }

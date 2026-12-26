@@ -71,23 +71,27 @@ impl Store {
         Ok(true)
     }
 
-    /// Whether the person is to be told now that this server has such an address: once, over all
-    /// starts and all running apps.
+    /// Whether the person is still to be told that this server has such an address: once, over all
+    /// starts. Not where the saved servers cannot be read.
+    #[must_use]
+    pub fn tells_of_unencrypted(&self, environment_id: &str) -> bool {
+        let is_saved = { self.read() }.is_ok_and(|saved| saved.of(environment_id).is_some());
+        let told = self.said_of_unencrypted().told;
+        is_saved && !told.iter().any(|one| one == environment_id)
+    }
+
+    /// They see it now.
     ///
     /// # Errors
-    /// When the files cannot be read or written. Then they are not to be told, as they would be at
-    /// every start.
-    pub fn tells_of_unencrypted(&self, environment_id: &str) -> io::Result<bool> {
+    /// When the files cannot be read or written.
+    pub fn told_of_unencrypted(&self, environment_id: &str) -> io::Result<()> {
         let _lock = self.lock()?;
-        let mut said = self.said_of_unencrypted();
-        if self.read()?.of(environment_id).is_none()
-            || said.told.iter().any(|one| one == environment_id)
-        {
-            return Ok(false);
+        if self.read()?.of(environment_id).is_none() {
+            return Ok(());
         }
+        let mut said = self.said_of_unencrypted();
         put(&mut said.told, environment_id, true);
-        self.write_unencrypted(&said)?;
-        Ok(true)
+        self.write_unencrypted(&said)
     }
 
     /// The server goes. Called with the lock held.
@@ -125,8 +129,9 @@ mod tests {
             store.save(&session(id)).expect("saved");
         }
         assert!(!store.allows_unencrypted("a"));
-        assert!(store.tells_of_unencrypted("a").expect("written"));
-        assert!(!store.tells_of_unencrypted("a").expect("read"), "once");
+        assert!(store.tells_of_unencrypted("a") && store.tells_of_unencrypted("a"));
+        store.told_of_unencrypted("a").expect("written");
+        assert!(!store.tells_of_unencrypted("a") && store.tells_of_unencrypted("b"));
         assert!(!store.allows_unencrypted("a"), "to be told is no yes");
 
         assert!(store.allow_unencrypted("a", true).expect("written"));
@@ -137,18 +142,19 @@ mod tests {
         assert!(store.allows_unencrypted("a"));
         assert!(store.allow_unencrypted("a", false).expect("written"));
         assert!(!store.allows_unencrypted("a"));
-        assert!(!store.tells_of_unencrypted("a").expect("read"));
+        assert!(!store.tells_of_unencrypted("a"));
 
         assert!(store.allow_unencrypted("b", true).expect("written"));
-        assert!(!store.tells_of_unencrypted("b").expect("read"));
+        assert!(!store.tells_of_unencrypted("b"));
         store.remove("b").expect("removed");
         store.remove("a").expect("removed");
         assert!(!store.unencrypted_file().exists());
         assert!(!store.allow_unencrypted("b", true).expect("read"));
-        assert!(!store.tells_of_unencrypted("b").expect("read"));
+        store.told_of_unencrypted("b").expect("read");
+        assert!(!store.tells_of_unencrypted("b") && !store.unencrypted_file().exists());
         store.save(&session("b")).expect("saved");
         assert!(!store.allows_unencrypted("b"));
-        assert!(store.tells_of_unencrypted("b").expect("written"));
+        assert!(store.tells_of_unencrypted("b"));
     }
 
     #[test]

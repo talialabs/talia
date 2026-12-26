@@ -3,6 +3,7 @@
 //! upstream's `connection/registry.ts`). See [`FoundWays`].
 
 use super::*;
+use crate::connect::Yes;
 use crate::routes::Found;
 use crate::ssh::over_ssh;
 
@@ -31,7 +32,7 @@ impl Worker {
         };
         for (at, found) in told.among(&saved) {
             let waits = found.asks() && !self.ways.unencrypted.allowed;
-            all.insert(at, (Route::found(found, &machine), waits));
+            all.insert(at, (Route::found(found, &machine, &self.ways.yes), waits));
         }
         all
     }
@@ -58,14 +59,34 @@ impl Worker {
             .collect()
     }
 
+    /// The network may be another one, where a name leads elsewhere: whether the person is asked about
+    /// it is found out anew.
+    pub(super) fn doubt_name(&mut self) {
+        let named = |origin: &str| {
+            { self.ways.told.found.iter() }.any(|one| one.origin == origin && one.is_name())
+        };
+        if self
+            .ways
+            .unencrypted
+            .answers
+            .take_if(|one| named(one))
+            .is_some()
+        {
+            self.publish_told();
+        }
+    }
+
     /// The person's yes, or its end. Whether that changes what an attempt does.
     pub(super) fn allow_unencrypted(&mut self, yes: bool) -> bool {
         if self.ways.unencrypted.allowed == yes {
             return false;
         }
+        // What still goes by the last one ends, wherever it is held.
+        self.ways.yes.take_back();
+        self.ways.yes = Yes::new(yes);
         self.ways.unencrypted = Unencrypted {
             allowed: yes,
-            answers: false,
+            answers: None,
         };
         self.publish_told();
         self.change_ways(self.own_ways())
@@ -96,6 +117,7 @@ impl Worker {
         };
         let (told, allowed) = kept.read_found().await;
         self.ways.unencrypted.allowed = allowed;
+        self.ways.yes = Yes::new(allowed);
         if let Some(told) = told {
             self.ways.told = Arc::new(told);
             self.gate.change(self.with_found(self.own_ways()));
@@ -135,15 +157,15 @@ impl Worker {
         if let Some(kept) = &self.kept {
             kept.keep_found(&told);
         }
-        if !told.found.iter().any(Found::asks) {
-            self.ways.unencrypted.answers = false;
-        }
+        let asks =
+            |origin: &str| { told.found.iter() }.any(|one| one.origin == origin && one.asks());
+        self.ways.unencrypted.answers.take_if(|one| !asks(one));
         self.ways.told = Arc::new(told);
         self.publish_told();
     }
 
     pub(super) fn publish_told(&self) {
-        let (found, unencrypted) = (Arc::clone(&self.ways.told), self.ways.unencrypted);
+        let (found, unencrypted) = (Arc::clone(&self.ways.told), self.ways.unencrypted.clone());
         self.publish(|view| {
             view.found = found;
             view.unencrypted = unencrypted;

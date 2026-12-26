@@ -7,13 +7,15 @@
 //! the one it was given for; here no token goes to another address. None of this is in the saved
 //! servers: what is lost is told again.
 
+use std::net::IpAddr;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::{Host, Url};
 
 use super::{Kind, same_address};
 use crate::connect::over_connect;
-use crate::transport::is_tailscales;
+use crate::transport::{Over, is_at_home, is_tailscales};
 
 /// So many different addresses of one machine are taken at most: each is one to try.
 pub(crate) const MOST: usize = 16;
@@ -42,26 +44,50 @@ impl Found {
         !self.origin.starts_with("https:")
     }
 
-    /// Whether the person is asked before it is used. Over plain HTTP whoever is in between reads
-    /// all of it, and can change it. Tailscale encrypts what goes to its own numbers and names; the
-    /// number of an IPv4 address alone does not say that it is one.
-    #[must_use]
-    pub fn asks(&self) -> bool {
-        let by_tailscale = || {
-            let url = Url::parse(&self.origin).ok()?;
-            Some(match url.host()? {
-                Host::Domain(name) => name.trim_end_matches('.').ends_with(".ts.net"),
-                Host::Ipv4(ip) => self.tailscale && is_tailscales(ip.into()),
-                Host::Ipv6(ip) => is_tailscales(ip.into()),
-            })
+    /// Where it lies as far as the address says. Tailscale has names and numbers of its own; the
+    /// number of an IPv4 address alone does not say that it is one. Any other name may be one at
+    /// home, which its numbers say at each connection. None: a number anywhere else.
+    fn lies(&self) -> Option<Over> {
+        let url = Url::parse(&self.origin).ok()?;
+        let ip: IpAddr = match url.host()? {
+            Host::Domain(name) if name.trim_end_matches('.').ends_with(".ts.net") => {
+                return Some(Over::Tailscale);
+            }
+            Host::Domain(_) => return Some(Over::Home),
+            Host::Ipv4(ip) => ip.into(),
+            Host::Ipv6(ip) => ip.into(),
         };
-        self.is_plain() && !by_tailscale().unwrap_or(false)
+        let ip = ip.to_canonical();
+        if is_tailscales(ip) && (ip.is_ipv6() || self.tailscale) {
+            return Some(Over::Tailscale);
+        }
+        is_at_home(ip).then_some(Over::Home)
     }
 
-    /// Whether Tailscale is all that encrypts it. Then it is used only while the connection really
-    /// goes over that: another network may answer for the name or have the number.
-    pub(crate) fn needs_tailscale(&self) -> bool {
-        self.is_plain() && !self.asks()
+    /// Whether the person is asked before it is used. Over plain HTTP whoever is in between reads
+    /// all of it, and can change it.
+    #[must_use]
+    pub fn asks(&self) -> bool {
+        self.is_plain() && self.lies() == Some(Over::Home)
+    }
+
+    /// Whether it is a name: only its numbers say whether it lies at home.
+    #[must_use]
+    pub fn is_name(&self) -> bool {
+        let url = Url::parse(&self.origin).ok();
+        url.is_some_and(|url| matches!(url.host(), Some(Host::Domain(_))))
+    }
+
+    /// Whether it is ever used by itself. What nothing encrypts is not, outside of the home network
+    /// and Tailscale, and the person is not asked either. They can pair it by hand.
+    pub(crate) fn is_used(&self) -> bool {
+        !self.is_plain() || self.lies().is_some()
+    }
+
+    /// Over what alone the connection may really go: another network may answer for the name or have
+    /// the number. None: over anything, as it is encrypted.
+    pub(crate) fn over(&self) -> Option<Over> {
+        self.is_plain().then(|| self.lies().unwrap_or(Over::Home))
     }
 }
 
@@ -127,7 +153,7 @@ impl FoundWays {
     }
 }
 
-/// The addresses in `directEndpoints` that another device can use, each once, and [`MOST`] of them.
+/// The addresses in `directEndpoints` that this device ever uses, each once, and [`MOST`] of them.
 fn read(endpoints: &Value) -> Vec<Found> {
     let mut told: Vec<Found> = Vec::new();
     for one in endpoints.as_array().into_iter().flatten() {
@@ -144,12 +170,26 @@ fn read(endpoints: &Value) -> Vec<Found> {
             continue;
         }
         let tailscale = one["kind"] == "tailnet";
+        let is_full = told.len() >= MOST;
         match told.iter_mut().find(|known| known.origin == origin) {
             Some(known) => known.tailscale |= tailscale,
-            None if told.len() < MOST => told.push(Found { origin, tailscale }),
-            None => {}
+            None if is_full => {}
+            None => {
+                // The machine may say later on that it is Tailscale's.
+                let at_best = Found {
+                    origin,
+                    tailscale: true,
+                };
+                if at_best.is_used() {
+                    told.push(Found {
+                        tailscale,
+                        ..at_best
+                    });
+                }
+            }
         }
     }
+    told.retain(Found::is_used);
     told
 }
 

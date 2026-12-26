@@ -203,20 +203,14 @@ fn one(look: &Look, id: &str, way: Listed, count: usize, asks: bool) -> El {
         .children(asks.then(|| question(look, id, &saved, &label, address.as_deref())))
 }
 
-/// The question whether the addresses of a server are used that nothing encrypts, or how the yes is
-/// taken back.
+/// The question whether the addresses of a server at home are used that nothing encrypts, or how the
+/// yes is taken back.
 fn use_or_not(look: &Look, id: &str, saved: &str, label: &str, one: &NotEncrypted) -> El {
-    let who = if one.at_home {
-        "Others in this network"
-    } else {
-        "Others on the way"
-    };
-    let risk = format!("{who} could read along and give commands.");
+    let risk = "Others in this network could read along and give commands.";
     let yes = !one.allowed;
-    let words = match (yes, one.at_home) {
-        (true, true) => format!("Found at home, not encrypted. {risk}"),
-        (true, false) => format!("Found, not encrypted. {risk}"),
-        (false, _) => risk,
+    let words = match yes {
+        true => format!("Found at home, not encrypted. {risk}"),
+        false => risk.to_owned(),
     };
     let (press, name) = if yes {
         ("Use it", format!("Use {label} without encryption"))

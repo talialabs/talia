@@ -5237,15 +5237,26 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   - **Different from upstream on purpose: the person is asked before an address that nothing encrypts is used**, once
     for each machine (`Found::asks`, `client/found.rs`, `store/unencrypted.rs`; `app/unencrypted.rs`). Until the yes it
     is shown and not used: whoever is there is asked who it is, and no code, proof or session is sent. Asked are plain
-    HTTP addresses at home, and every other one of plain HTTP that is not Tailscale's. HTTPS and Tailscale go unasked,
-    and so does an address that the person paired by hand, which is no yes for a found one.
-    - What counts is where the connection really goes (`Trust::over_tailscale` in `transport.rs`), not what a name
-      says: a plain address of Tailscale (`100.64.0.0/10` that the machine tells as Tailscale's, its own IPv6 numbers,
-      `*.ts.net`) is called only at a number of Tailscale's, and used only when this computer's end of the connection
-      has one too. While Tailscale is off somebody in the network may have the number, and a name can be answered by
-      anybody. Such an address is not used then, and there is no question: also where a router alone has Tailscale.
+    HTTP addresses at home. HTTPS and Tailscale go unasked, and so does an address that the person paired by hand,
+    which is no yes for a found one.
+    - At home are the private numbers (RFC 1918, `fc00::/7`) and the link-local ones (`169.254.0.0/16`, `fe80::/10`).
+      Any other number over plain HTTP is never used by itself, never asked about and not in the list, `100.64.0.0/10`
+      included where the machine does not tell it as Tailscale's. A person can pair it by hand.
+    - What counts is where the connection really goes (`Trust::over` in `transport.rs`), not what a name says. A name is
+      resolved for each connection, and called only when all its numbers are at home, at just these numbers. One that
+      was at home and leads outside now is used no longer, whatever the yes says. The question stands at a name only
+      once the machine answered there at home.
+    - A plain address of Tailscale (`100.64.0.0/10` that the machine tells as Tailscale's, its own IPv6 numbers,
+      `*.ts.net`) is called only at a number of Tailscale's, and used only when the connection leaves by Tailscale's
+      own interface, which is looked at before anything is sent (`is_from_tailscale`). A number of these ranges at this
+      computer's end is no proof: any network can give one out, and WARP and providers do. The interface that has it
+      must lead to one other end alone, and be named `tailscale…` or have a number of `fd7a:115c:a1e0::/48` beside (on
+      a Mac it is some `utun`), and no other interface may have the same number. In doubt such an address is not used,
+      and there is no question: also where a router alone has Tailscale, or it runs without an interface.
     - The yes is of the machine's id and this device, in `unencrypted.json`, for all such addresses that it tells later.
-      "Stop using it" takes it back: the connection there ends at once. "Remove…" forgets it, as does the end of the
+      "Stop using it" takes it back: everything that goes there ends at once, also forwarded ports and pages, which
+      hold on to the address they began at, and nothing that waits is sent there any more (`Yes` in
+      `connect/machine.rs`, which each such address has). "Remove…" forgets it, as does the end of the
       sign-in for a machine that goes with it. Another running copy of the app hears of an answer at its next start.
     - One message for each machine leads to the question, ever, and only when the machine answers there and the address
       would come before the way in use.

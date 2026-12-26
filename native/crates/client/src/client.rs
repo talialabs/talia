@@ -415,16 +415,16 @@ pub struct View {
     pub branches: Arc<(String, Vec<Ref>)>,
 }
 
-/// How it is with the addresses that the server told itself and that nothing encrypts
+/// How it is with the addresses at home that the server told itself and that nothing encrypts
 /// ([`crate::routes::Found::asks`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Unencrypted {
     /// The person said yes: they are ways as the others. Else nothing goes there but the question
     /// who it is.
     pub allowed: bool,
-    /// The server answers at one of them, and it would come before the way in use: a yes would
-    /// change something here.
-    pub answers: bool,
+    /// The one where the server answers, and which would come before the way in use: a yes would
+    /// change something here. A name led home then.
+    pub answers: Option<Arc<str>>,
 }
 
 pub struct Client {

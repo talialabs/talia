@@ -239,7 +239,7 @@ fn routes_ask(app: &mut App, dark: bool) {
         && let Some(way) = &main.view.way
     {
         main.view.found = Arc::new(two_found(&way.saved));
-        main.view.unencrypted.answers = true;
+        main.view.unencrypted.answers = Some(LAN.into());
     }
     app.toggle_ways("workshop");
 }
@@ -265,7 +265,7 @@ fn routes_found(app: &mut App, dark: bool) {
         main.view.found = Arc::new(two_found(&account));
         main.view.unencrypted = Unencrypted {
             allowed: true,
-            answers: false,
+            answers: None,
         };
         LAN.clone_into(&mut way.origin);
     }

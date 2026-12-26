@@ -15,6 +15,7 @@ use futures_util::future::join_all;
 use tokio::task::JoinHandle;
 
 use super::*;
+use crate::connect::Yes;
 use crate::keys::Landed;
 use crate::routes::{Plan, Tried};
 
@@ -72,6 +73,8 @@ pub(super) struct Ways {
     pub(super) told: Arc<FoundWays>,
     /// See [`Unencrypted`].
     pub(super) unencrypted: Unencrypted,
+    /// The same as the addresses have it.
+    pub(super) yes: Yes,
 }
 
 /// Given up when dropped.
@@ -284,6 +287,7 @@ impl Worker {
 
     /// Looks whether a better way works, now that something says that it may.
     pub(super) fn look_anew(&mut self) {
+        self.doubt_name();
         self.ways.forget_silence();
         self.look(false);
     }
@@ -339,8 +343,10 @@ impl Worker {
         for (saved, there) in there {
             if !there {
                 self.note_silent(saved);
-            } else if waiting.iter().any(|route| route.saved() == saved) {
-                self.ways.unencrypted.answers = true;
+            } else if self.ways.unencrypted.answers.is_none()
+                && waiting.iter().any(|route| route.saved() == saved)
+            {
+                self.ways.unencrypted.answers = Some(saved.into());
                 self.publish_told();
             }
         }

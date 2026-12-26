@@ -5,6 +5,10 @@ use tokio::io::AsyncReadExt as _;
 
 use super::*;
 use crate::client::Unencrypted;
+use crate::connect::Yes;
+use crate::details_card::forward::{self, Forward, Told};
+use crate::keys::Unanswered;
+use crate::routes::Found;
 
 const NAME: &str = "desk.tail1234.ts.net";
 
@@ -24,7 +28,7 @@ impl Both {
 }
 
 fn answers(view: &View) -> bool {
-    view.unencrypted.answers
+    view.unencrypted.answers.is_some()
 }
 
 /// Where these lead, and whether Tailscale is on.
@@ -137,6 +141,55 @@ async fn what_only_looks_like_tailscale_is_not_called() {
     assert!(other.heard.lock().expect("heard").is_empty());
 }
 
+/// What a name leads to counts, at each connection. The yes is for home alone.
+#[tokio::test]
+async fn a_name_is_asked_about_and_used_only_while_it_leads_home_alone() {
+    const HOST: &str = "desk.lan";
+    for leads_home in [false, true] {
+        let mut stage = Stage::new().await;
+        let door = Door::to(&stage.there.machine, true).await;
+        stage.trust = leading(&[HOST], &door, false);
+        let outside = door.origin.strip_prefix("http://").expect("plain");
+        let outside: std::net::SocketAddr = outside.parse().expect("an address");
+        let home = std::net::SocketAddr::new([0, 0, 0, 0].into(), outside.port());
+        let first = if leads_home {
+            &[home][..]
+        } else {
+            &[home, outside]
+        };
+        stage.trust.lead(HOST, first);
+        let near = format!("http://{HOST}:{}", port(&door));
+        let second = Door::to(&stage.there.machine, true).await;
+        let other = told_as(&second.origin);
+        // Both are looked at together, and the name comes first.
+        tells(&stage.there, &[&near, &other]);
+        let mut both = Both::begins(None, door, stage, false).await;
+        both.over(ACCOUNT).await;
+        both.hears(1);
+        let view = both.until("it answers", answers).await;
+        assert_eq!(found(&view), [&*near, &*other]);
+        let expected = if leads_home { &near } else { &other };
+        assert_eq!(view.unencrypted.answers.as_deref(), Some(&**expected));
+        both.says(true, false);
+        both.over(expected).await;
+        if !leads_home {
+            assert_eq!(both.signed_at(&near), 0);
+            continue;
+        }
+
+        // It was at home, and leads outside as well now.
+        both.stage.trust.lead(HOST, &[home, outside]);
+        both.door.open.send_replace(false);
+        both.over(&other).await;
+        let sent = both.signed_at(&near);
+        assert!(sent > 0);
+        both.door.open.send_replace(true);
+        second.open.send_replace(false);
+        both.over(ACCOUNT).await;
+        assert_eq!(both.signed_at(&near), sent);
+    }
+}
+
 #[tokio::test]
 async fn an_encrypted_address_at_home_is_tried_without_a_question() {
     let stage = Stage::new().await;
@@ -173,4 +226,106 @@ async fn taken_back_it_also_ends_where_the_machine_tells_the_address_no_longer()
         .await;
     both.says(false, false);
     both.over(ACCOUNT).await;
+}
+
+const SESSION: &str = "machine/oauth/token";
+const TUNNEL: &str = "machine/api/preview/tunnel";
+
+async fn heard(stage: &Stage, what: &str, times: usize) {
+    let waiting = async {
+        while stage.times(what) < times {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let heard = tokio::time::timeout(PATIENCE, waiting).await;
+    heard.unwrap_or_else(|_| panic!("{what} was not asked"));
+}
+
+/// The machine at an address at home that the person said yes to, with the way over the account
+/// behind it.
+async fn at_home(stage: &Stage, door: &Door) -> (Gate, Yes, String) {
+    let account = stage.signed_in().await;
+    let machine = stage.machine(&account).await;
+    let near = told_as(&door.origin);
+    let found = Found {
+        origin: near.clone(),
+        tailscale: false,
+    };
+    let yes = Yes::new(true);
+    let first = Route::found(&found, &machine, &yes);
+    let mut gate = Gate::by(
+        first.clone(),
+        vec![Route::over_connect(ACCOUNT, machine)],
+        stage.trust.clone(),
+    );
+    gate.open(first);
+    (gate, yes, near)
+}
+
+/// What a forwarded port carries holds on to the address it began at. The port itself stays, for the
+/// way over the account.
+#[tokio::test]
+async fn taken_back_what_is_forwarded_there_ends_and_nothing_more_is_sent() {
+    let stage = Stage::new().await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let (mut gate, yes, near) = at_home(&stage, &door).await;
+    let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
+    let tell = Arc::new(move |seen| drop(tell.send(seen)));
+    let (_inbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+    let run = tokio::spawn(forward::run(gate.keys(), Forward::Unprobed(0), inbox, tell));
+    let Some(crate::browser::stream::Seen::Said(said)) = told.recv().await else {
+        panic!("it said nothing");
+    };
+    let Some(Told::Listening(port)) = Told::read(&said) else {
+        panic!("{said}");
+    };
+    let call = || tokio::net::TcpStream::connect(("127.0.0.1", port));
+    let mut open = call().await.expect("a listener");
+    heard(&stage, TUNNEL, 1).await;
+    let pinned = gate.keys().pinned();
+
+    yes.take_back();
+    let read = tokio::time::timeout(PATIENCE, open.read(&mut [0])).await;
+    assert!(matches!(read.expect("in time"), Ok(0) | Err(_)));
+    assert!(!run.is_finished());
+    // The session is good for long, and the client is still connected.
+    let host = near.strip_prefix("http://").expect("plain");
+    let signed = || {
+        let signed = stage.there.signed.lock().expect("signed").clone();
+        signed.iter().filter(|(at, _)| at == host).count()
+    };
+    let (before, sessions) = (signed(), stage.times(SESSION));
+    assert!(before > 0 && sessions == 1);
+    let request = Request::builder().uri("/api/anything");
+    let refused = pinned.request(request, Bytes::new(), true).await;
+    assert!(matches!(refused, Err(Unanswered::NotSent(_))));
+    assert_eq!((signed(), stage.times(SESSION)), (before, sessions));
+
+    // Over the account it goes on.
+    gate.open(gate.routes()[1].clone());
+    let _open = call().await.expect("the same listener");
+    heard(&stage, TUNNEL, 2).await;
+    assert_eq!(signed(), before);
+}
+
+/// The yes ends while the account is asked for the code that opens the machine there.
+#[tokio::test]
+async fn taken_back_a_request_that_waits_for_a_session_sends_no_code() {
+    let stage = Stage::new().await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let (gate, yes, _) = at_home(&stage, &door).await;
+    let held = Arc::new(tokio::sync::Semaphore::new(0));
+    { stage.there.held.lock().expect("what waits") }.insert(asked_for(), Arc::clone(&held));
+    let pinned = gate.keys().pinned();
+    let waits = tokio::spawn(async move {
+        let request = Request::builder().uri("/api/anything");
+        pinned.request(request, Bytes::new(), true).await
+    });
+    heard(&stage, &asked_for(), 1).await;
+    yes.take_back();
+    let refused = tokio::time::timeout(PATIENCE, waits).await;
+    let refused = refused.expect("at once").expect("no panic");
+    assert!(matches!(refused, Err(Unanswered::NotSent(_))));
+    held.add_permits(1);
+    assert_eq!(stage.times(SESSION), 0);
 }

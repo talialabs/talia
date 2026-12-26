@@ -46,8 +46,13 @@ fn what_a_machine_tells_goes_among_the_ways_as_upstreams() {
                 told.hear(&step["told"], CONNECT, true);
             }
             let now = listed(&own, &told);
-            assert_eq!(step["news"], before != now, "{step}");
-            let expected: Vec<_> = { step["routes"].as_array().unwrap().iter() }
+            let routes = step["routes"].as_array().unwrap();
+            // Upstream uses the number of a network that may be any, over plain HTTP. Here it is not
+            // taken unless it is Tailscale's.
+            let taken = |one: &&Value| one["kind"] != "vpn";
+            let differs = !routes.iter().all(|one| taken(&one));
+            assert!(differs || step["news"] == (before != now), "{step}");
+            let expected: Vec<_> = { routes.iter().filter(taken) }
                 .map(|one| {
                     let label = one["label"].as_str().unwrap().replace("T3", "Talia");
                     let found = one["found"].as_bool().unwrap();
@@ -117,27 +122,51 @@ fn it_is_asked_before_an_address_that_nothing_encrypts() {
         one("http://desk.local:3773", true),
         one("http://desk:3773", true),
         one("http://desk.example.com", true),
+        one("http://10.0.0.7", false),
+        one("http://172.16.0.1:3773", false),
+        one("http://172.31.255.254:3773", false),
+        one("http://169.254.1.2:3773", false),
         one("http://ts.net.example.com", true),
+        one("http://[fd00::1]:3773", true),
+        one("http://[fe80::1]:3773", false),
+    ] {
+        assert!(asks.asks() && asks.is_used(), "{asks:?}");
+        assert_eq!(asks.over(), Some(Over::Home), "{asks:?}");
+    }
+    for never in [
+        one("http://172.15.255.254:3773", false),
+        one("http://172.32.0.1:3773", false),
+        one("http://203.0.113.7:3773", true),
         // Other networks give out these numbers too.
         one("http://100.80.1.2:3773", false),
+        one("http://[::ffff:100.80.1.2]:3773", false),
         one("http://100.128.1.2:3773", true),
-        one("http://[fd00::1]:3773", true),
+        one("http://[2001:db8::1]:3773", true),
         one("no address", true),
     ] {
-        assert!(asks.asks() && !asks.needs_tailscale(), "{asks:?}");
+        assert!(!never.asks() && !never.is_used(), "{never:?}");
+        assert_eq!(never.over(), Some(Over::Home), "{never:?}");
+        let told = serde_json::json!([{
+            "httpBaseUrl": never.origin,
+            "kind": if never.tailscale { "tailnet" } else { "lan" },
+        }]);
+        assert!(!FoundWays::default().hear(&told, "", true), "{never:?}");
     }
     for encrypted in [
         one("https://192.168.1.10:3773", false),
         one("https://desk.local", false),
         one("https://desk.tail1234.ts.net", true),
+        one("https://203.0.113.7", false),
     ] {
-        assert!(!encrypted.asks() && !encrypted.needs_tailscale());
+        assert!(!encrypted.asks() && encrypted.is_used());
+        assert_eq!(encrypted.over(), None);
     }
     for by_tailscale in [
         one("http://100.80.1.2:3773", true),
         one("http://[fd7a:115c:a1e0::1]:3773", false),
         one("http://desk.tail1234.ts.net:3773", false),
     ] {
-        assert!(!by_tailscale.asks() && by_tailscale.needs_tailscale());
+        assert!(!by_tailscale.asks() && by_tailscale.is_used());
+        assert_eq!(by_tailscale.over(), Some(Over::Tailscale));
     }
 }
