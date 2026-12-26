@@ -2,7 +2,8 @@
 // prompt. It speaks the stream-JSON protocol as parity/fake-claude does. `{ wait: seconds }` moves
 // the server's clock forward, so that a turn takes as long as it says.
 import { randomUUID } from "node:crypto";
-import { closeSync, openSync, readFileSync, readSync, writeSync } from "node:fs";
+import { closeSync, openSync, readFileSync, readSync, writeFileSync, writeSync } from "node:fs";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -125,6 +126,9 @@ function finish(result, error) {
 
 async function turn(prompt) {
   const script = [BOARD, MEDIA, ...THREADS].find((thread) => thread.prompt === prompt);
+  // How the agent of this thread reaches the server's tools, for agent.mjs.
+  if (process.env.LOOKS_AGENT && flag("--mcp-config"))
+    writeFileSync(join(process.env.LOOKS_AGENT, `${script?.id ?? "none"}.json`), flag("--mcp-config"), { mode: 0o600 });
   board ||= script === BOARD;
   await beat();
   system("session_state_changed", { state: "running" });

@@ -10,7 +10,7 @@ const [server, web, file] = process.argv.slice(2);
 if (!file) throw new Error("serve.mjs <program> <built web app> <file for the session>");
 const world = await makeWorld({ server, web });
 writeFileSync(file, JSON.stringify(await world.session()), { mode: 0o600 });
-console.log(JSON.stringify({ origin: world.origin, thread: THREADS[0].id }));
+console.log(JSON.stringify({ origin: world.origin, thread: THREADS[0].id, base: world.sandbox.base }));
 process.stdin.resume();
 await new Promise((resolve) => {
   for (const end of ["SIGINT", "SIGTERM"]) process.once(end, resolve);

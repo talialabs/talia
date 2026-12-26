@@ -84,7 +84,8 @@ note "$(find "$out/scenes" -name '*.png' | wc -l | tr -d ' ') scenes drawn"
 mkdir -p "$dir/web"
 echo '<!doctype html><title>talia</title>' > "$dir/web/index.html"
 mkfifo "$dir/hold"
-LOOKS_MEDIA=1 node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
+mkdir -p "$dir/agents"
+LOOKS_MEDIA=1 LOOKS_AGENT=$dir/agents node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
 world=$!
 exec 9> "$dir/hold"
 for _ in $(seq 300); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/null || break; sleep 1; done
@@ -573,13 +574,55 @@ SWIFT
   kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null
 }
 
+# An agent in such a tab, by the server's own tools (looks/agent.mjs): first where nobody sees it, then beside the
+# conversation while a person writes a message.
+agent_tab() {
+  local home=$dir/agent log=$out/agent.log port base written
+  mkdir -p "$home/Library/Application Support/talia desktop"
+  cp "$dir/session.json" "$home/Library/Application Support/talia desktop/session.json"
+  echo '{"browserOnThisComputer":true}' > "$home/Library/Application Support/talia desktop/preferences.json"
+  # So the server is the one of this computer for the app, which finds it by what it wrote down there.
+  base=$(sed -n 's/.*"base":"\([^"]*\)".*/\1/p' "$dir/world")
+  ln -s "$base" "$home/.talia"
+  port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$dir/site")
+  [ -s "$dir/agents/buoys.json" ] || { error "agent: no agent says how it reaches its tools"; return; }
+  : > "$log"
+  within 60 open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=thread --stdout "$dir/agent.out" --stderr "$log" || { error "agent: the app could not be opened"; return; }
+  pid=
+  for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+  if [ -z "$pid" ] || ! said "$log" "talia: a thread is open"; then error "agent: the app shows no thread"; return; fi
+  sleep 5
+  in_front
+  for round in unseen shown; do
+    ( [ "$round" = shown ] && SHOW=1; export SHOW=${SHOW:-0}
+      within 150 node "$here/looks/agent.mjs" "$dir/agents/buoys.json" "http://127.0.0.1:$port" "$out" ) > "$out/agent-$round.txt" 2>&1 &
+    written=$!
+    sleep 6
+    # What a person types meanwhile is theirs, and the agent's keys are not in it.
+    keys 'keystroke "The lamp is lit"'
+    picture "agent-$round"
+    wait "$written"
+    while read -r line; do
+      case $line in FAILED*) error "agent, $round: ${line#FAILED *}" ;; ok*) note "$line, $round" ;; esac
+    done < "$out/agent-$round.txt"
+    grep -qx done "$out/agent-$round.txt" || error "agent, $round: it did not come to its end: $(tail -3 "$out/agent-$round.txt")"
+    for picture in "$out"/agent-{first,phone,dark}.png; do [ -e "$picture" ] && mv "$picture" "${picture%.png}-$round-page.png"; done
+  done
+  if grep -rqsF '"The lamp is litThe lamp is lit"' "$home/Library/Application Support" --include='*.json'; then note "ok      agent: what was typed meanwhile is in the message, whole and alone"
+  else error "agent: what was typed meanwhile is not in the message, or not alone: $(grep -rhoE '"[^"]*lamp is l[^"]*"' "$home/Library/Application Support" --include='*.json' | head -3 | tr '\n' ' ')"; fi
+  picture agent-end
+  kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null
+}
+
 if [ "$only" = tab ]; then
   browser_tab
+  agent_tab
 else
   paste_from_finder
 fi
 if [ -z "$only" ]; then
   browser_tab
+  agent_tab
   look thread-light Light thread
   look thread-dark Dark thread
   look new-thread-light Light new-thread

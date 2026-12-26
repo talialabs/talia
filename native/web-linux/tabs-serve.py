@@ -50,7 +50,34 @@ NEAR = """<!doctype html><title>?</title><script>
   document.title = 'near ' + all.join(' ');
 })()</script>"""
 
+# What an agent works in: every thing here says in the list what came to it, and whether the engine made it.
+AGENT = """<!doctype html><title>Harbour desk</title><meta name=color-scheme content="light dark">
+<style>body{margin:16px;font:16px sans-serif;max-width:560px} label,button,select{display:inline-block;margin:6px 0} iframe{border:1px solid #999}
+#box{height:60px;overflow:auto;border:1px solid #999} #tip{visibility:hidden} #hover:hover + #tip{visibility:visible}</style>
+<h1>Harbour desk</h1>
+<label>Ship <input id=ship></label> <label>Password <input type=password id=secret value="lamp oil"></label><br>
+<select id=berth aria-label=Berth><option>North<option>South<option>East</select>
+<button id=log>Log it</button> <button id=ask>Ask</button> <button id=stuck>Never end</button><br>
+<button id=hover>Tide</button> <span id=tip>High water at noon</span>
+<div id=box><div style="height:400px">Notes</div></div>
+<iframe src="/agent-frame" width=300 height=60 title="Signals"></iframe>
+<ul id=said></ul><p style="margin-top:900px"><button id=deep>Below</button></p>
+<script>
+const say = (words) => { const li = document.createElement('li'); li.textContent = words; said.append(li); };
+for (const one of document.querySelectorAll('button')) one.onclick = (e) => say(one.textContent + ' ' + e.isTrusted);
+ship.onkeydown = (e) => { if (e.key === 'Enter') say('ship ' + ship.value + ' ' + e.isTrusted); };
+document.addEventListener('keydown', (e) => { if (e.target !== ship) say('key ' + (e.metaKey ? 'Meta+' : '') + e.key); });
+berth.onchange = () => say('berth ' + berth.value);
+box.onscroll = () => { box.onscroll = null; say('scrolled'); };
+ask.onclick = () => say('answered ' + confirm('Light the lamp?'));
+stuck.onclick = () => setTimeout(() => { for (;;); });
+addEventListener('message', (e) => say('frame ' + e.data));
+console.log('the desk is open');
+</script>"""
+
 PAGES = {
+    "/agent": AGENT,
+    "/agent-frame": "<!doctype html><title>Signals</title><button onclick=\"parent.postMessage('signal ' + event.isTrusted, '*')\">Signal</button>",
     "/": HOME,
     "/two": "<!doctype html><title>Two</title><h1>Two",
     "/child": "<!doctype html><title>Child</title><button style='position:absolute;left:0;top:0;width:200px;height:200px' onclick=\"opener.document.title='from the child';window.close()\">x",
