@@ -159,9 +159,9 @@ impl Worker {
                 self.look_anew();
                 Ok(())
             }
-            Action::NewOrder => {
-                self.forget_way();
-                Ok(())
+            Action::NewOrder(order) => {
+                let changed = self.put_in_order(order);
+                self.go_by_new_ways(changed)
             }
             Action::Ways(ways) => {
                 let changed = self.change_ways(ways);
