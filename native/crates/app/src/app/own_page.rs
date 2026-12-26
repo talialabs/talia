@@ -468,7 +468,9 @@ impl State {
 
     /// The reader came to a page that may be laid out ahead just now: it goes on as any other.
     fn come_to(&mut self, key: &Key, now: Millis) {
-        if self.is_ahead(key) {
+        // One that was let go is not painted yet: only its height is still wanted.
+        let is_let_go = |one: &Shown| one.is_let_go;
+        if self.is_ahead(key) && !self.pages.get(key).is_some_and(is_let_go) {
             self.rooms.ahead = None;
             if let Some(one) = self.pages.get_mut(key) {
                 one.wanted = Some(now);
