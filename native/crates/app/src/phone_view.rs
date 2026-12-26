@@ -161,7 +161,7 @@ fn reach(look: &Look, app: &App, subject: &Main, name: &str) -> El {
             app.open_settings_of(&id, Page::Access);
         })
     };
-    let (words, ends) = match way {
+    let (words, ends) = match &way {
         PhoneWay::Asking => (
             format!("Checking whether your phone can reach {name}…"),
             None,
@@ -183,11 +183,17 @@ fn reach(look: &Look, app: &App, subject: &Main, name: &str) -> El {
             Some(settings("Check Talia Connect")),
         ),
         PhoneWay::Off if is_in => (
-            format!("Your phone cannot reach {name} yet. Share it, so that it can."),
+            format!(
+                "Your phone cannot reach {name} yet. Switch on Talia Connect for it, \
+                 then it can."
+            ),
             Some(settings("Set up Talia Connect")),
         ),
         PhoneWay::Off => (
-            format!("Your phone cannot reach {name} yet. Sign in here first, then share it."),
+            format!(
+                "Your phone cannot reach {name} yet. Sign in here first, then switch on \
+                 Talia Connect for it."
+            ),
             None,
         ),
         PhoneWay::Unknown => (
@@ -195,13 +201,16 @@ fn reach(look: &Look, app: &App, subject: &Main, name: &str) -> El {
             Some(settings("Check Talia Connect")),
         ),
     };
-    let why = match subject.phone_way() {
-        PhoneWay::Shut { why } => why,
+    let why = match &way {
+        PhoneWay::Shut { why } => why.clone(),
         _ => None,
     };
-    let sign = match is_there {
-        true => icon(&icons::CIRCLE_CHECK, 16.0).color(look.done),
-        false => icon(&icons::PHONE, 16.0).color(look.muted),
+    // Only what was looked at and found to work.
+    let sign = match way {
+        PhoneWay::Reached => icon(&icons::CIRCLE_CHECK, 16.0)
+            .key("phone-tick")
+            .color(look.done),
+        _ => icon(&icons::PHONE, 16.0).color(look.muted),
     };
     // Nothing leads on without it, except where the machine is reached already.
     let signs_in = (!is_in && !is_there).then(|| {

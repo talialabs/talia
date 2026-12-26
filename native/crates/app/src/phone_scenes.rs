@@ -18,8 +18,18 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("phone-signed-out", |app| signed_out(app, false)),
     ("phone-signed-out-dark", |app| signed_out(app, true)),
+    ("phone-unchecked", |app| shows(app, false, &unchecked())),
     ("phone-asking", |app| phone(app, false, signed_in(), None)),
 ];
+
+/// Its tunnel is open, and nobody has looked yet where it leads.
+fn unchecked() -> Value {
+    let mut state = linked();
+    if let Some(state) = state.as_object_mut() {
+        state.remove("reachability");
+    }
+    state
+}
 
 fn shows(app: &mut App, dark: bool, state: &Value) {
     phone(app, dark, signed_in(), Some(state));

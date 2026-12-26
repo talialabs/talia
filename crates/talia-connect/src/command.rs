@@ -478,7 +478,7 @@ const NOT_BEGUN: &str = "talia has not begun; it may be a version without Talia 
 fn scan(page: &str, draws: Option<Draws>) -> String {
     let drawn = draws.and_then(|draw| draw(page));
     drawn.map_or_else(String::new, |drawn| {
-        format!("With a phone, scan this:\n\n{drawn}\n")
+        format!("Or scan this with your phone. It opens that page, where you sign in:\n\n{drawn}\n")
     })
 }
 
@@ -845,6 +845,10 @@ mod tests {
         assert_eq!(scan(page, None), "");
         assert_eq!(scan(page, Some(|_| None)), "");
         let said = scan(page, Some(|address| Some(format!("<{address}>"))));
-        assert_eq!(said, "With a phone, scan this:\n\n<https://page.example>\n");
+        assert_eq!(
+            said,
+            "Or scan this with your phone. It opens that page, where you sign in:\n\n\
+             <https://page.example>\n"
+        );
     }
 }
