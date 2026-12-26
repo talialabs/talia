@@ -398,8 +398,8 @@ async fn without_the_wish_the_link_goes_after_the_tunnel() {
     })
     .await;
     assert_eq!(server.loan(), None);
-    assert!(!server.path("secrets/connect-tunnel-token.bin").exists());
     soon("nothing is told", || server.status() == Value::Null).await;
+    assert!(!server.path("secrets/connect-tunnel-token.bin").exists());
     // The sign-in is the command's to end.
     assert!(server.path("secrets/connect-sign-in.bin").exists());
     assert_eq!(server.service.count(), 0);

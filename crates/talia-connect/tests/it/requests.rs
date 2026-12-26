@@ -230,12 +230,22 @@ async fn a_yes_counts_whenever_it_comes_and_whoever_has_said_it_gets_the_machine
     assert_eq!(server.service.count(), 0);
     later(&server, LOOK).await;
     server.service.hears(1).await;
-    later(&server, 30 * MINUTE).await;
-    server.service.hears(1).await;
-    later(&server, MINUTE - 3 * LOOK).await;
+    for _ in 0..5 {
+        server.has_ids();
+    }
+    server.clock.advance(30 * MINUTE).await;
+    // What was due is asked now, and from then on it is the longer pause.
+    a_moment().await;
+    server.service.got();
+    while server.service.count() == 0 {
+        later(&server, Duration::ZERO).await;
+        a_moment().await;
+    }
+    server.service.got();
+    server.clock.advance(MINUTE - 2 * LOOK).await;
     a_moment().await;
     assert_eq!(server.service.count(), 0);
-    later(&server, 3 * LOOK).await;
+    later(&server, LOOK).await;
     server.service.hears(1).await;
 
     // Another server, days later, and the account of whoever said yes.
