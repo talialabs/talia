@@ -21,7 +21,7 @@ const INSIDE: f32 = 32.0;
 /// "2 routes", which shows and hides them.
 pub(crate) fn toggle(look: &Look, app: &App, machine: &Machine) -> El {
     let id = machine.environment_id.clone();
-    let count = app.ways_of(machine).len();
+    let count = app.count_ways(machine);
     let words = if count > 1 {
         format!("{count} routes")
     } else {
@@ -58,11 +58,11 @@ fn sign(look: &Look, drawn: &'static Icon, name: String, on: bool) -> El {
 /// All ways to a server, the preferred one first.
 pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El {
     let ways = app.listed_ways(machine);
-    let count = ways.len();
+    let count = ways.iter().filter(|way| way.own.is_some()).count();
     let asked = app.asks_to_remove_way(&machine.environment_id);
-    let rows = ways.into_iter().enumerate().map(|(at, way)| {
+    let rows = ways.into_iter().map(|way| {
         let asks = asked == Some(&*way.saved) && count > 1;
-        one(look, &machine.environment_id, way, (at, count), asks)
+        one(look, &machine.environment_id, way, count, asks)
     });
     let list = col()
         .key(format!("routes:{}", machine.environment_id))
@@ -95,7 +95,8 @@ fn badge(words: &str, ink: rune::Color) -> El {
     text(words.to_owned()).font(TINY_MEDIUM).color(ink)
 }
 
-fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), asks: bool) -> El {
+/// `count`: how many are the person's own.
+fn one(look: &Look, id: &str, way: Listed, count: usize, asks: bool) -> El {
     let Listed {
         saved,
         label,
@@ -103,8 +104,18 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), asks: bo
         in_use,
         refused,
         unused,
+        own,
     } = way;
     let several = count > 1;
+    // What the server tells itself is told again: it has nothing to be pressed.
+    let moved = own.filter(|_| several);
+    let at = own.unwrap_or(0);
+    let shown = match own {
+        Some(_) => address.clone(),
+        None => address
+            .as_ref()
+            .map(|address| format!("{address} · found automatically")),
+    };
     let said = match unused {
         Some(unused) => Some((unused.words, unused.pair)),
         None if refused && address.is_some() => {
@@ -130,12 +141,7 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), asks: bo
                 .children(in_use.then(|| badge("In use", look.done)))
                 .children(refused.then(|| badge("Sign-in refused", look.failed))),
         )
-        .children({ address.as_ref() }.map(|address| {
-            text(address.clone())
-                .font(TINY)
-                .color(look.muted)
-                .truncate()
-        }));
+        .children(shown.map(|shown| text(shown).font(TINY).color(look.muted).truncate()));
     let button = |key: &str, words: String, drawn, on: bool| {
         sign(look, drawn, words.clone(), on)
             .key(format!("route-{key}:{saved}"))
@@ -170,11 +176,15 @@ fn one(look: &Look, id: &str, way: Listed, (at, count): (usize, usize), asks: bo
         .min_h(ROW)
         .gap(8.0)
         .items_center()
-        .children(several.then(|| grip(look, id, &saved, at)))
+        // Without a grip its words begin where those of the others do.
+        .children(several.then(|| match own {
+            Some(at) => grip(look, id, &saved, at),
+            None => el().size(24.0, 24.0),
+        }))
         .child(name)
-        .children(several.then(|| moves(false)))
-        .children(several.then(|| moves(true)))
-        .children(several.then(removes));
+        .children(moved.map(|_| moves(false)))
+        .children(moved.map(|_| moves(true)))
+        .children(moved.map(|_| removes()));
     col()
         .key(format!("route:{saved}"))
         .role("listitem")

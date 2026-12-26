@@ -8,6 +8,7 @@ mod act;
 mod calls;
 mod details;
 mod early;
+mod found;
 mod kept;
 mod opened;
 mod outbox;
@@ -59,7 +60,7 @@ use crate::offline::Keeper;
 use crate::output::Detail;
 use crate::read_aloud;
 use crate::requests::Decision;
-use crate::routes::Tried;
+use crate::routes::{FoundWays, Tried};
 use crate::rpc::{Conversation, Message, Received, Refusal, RequestId};
 use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
@@ -385,6 +386,8 @@ pub struct View {
     pub retry_in: Duration,
     /// None before the first connection.
     pub way: Option<InUse>,
+    /// The addresses that the server told itself, which are ways to it as well.
+    pub found: Arc<FoundWays>,
     pub shell: Arc<ShellView>,
     /// The open thread.
     pub thread: Option<Arc<ThreadView>>,
@@ -491,6 +494,7 @@ impl Client {
             connection: State::START,
             retry_in: Duration::ZERO,
             way: None,
+            found: Arc::default(),
             shell: Arc::default(),
             thread: None,
             beside: Arc::default(),

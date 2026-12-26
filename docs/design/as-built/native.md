@@ -5175,7 +5175,27 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   order this is so in upstream too, and here: where Talia Connect comes first and was away for a moment at the end of
   the last run, the app begins with the address behind it and stays there until that one breaks, the order is changed
   or a way is added.
-- Not built: learned routes. `checkHttpOrigin` is no
+- **Addresses a machine tells itself** ("found automatically", `routes/found.rs`, `client/found.rs`; upstream's
+  `mergeLearnedRoutes`). The configuration of a connected server names its home network and Tailscale. While it is
+  reached over the account these become ways, each behind the others of its kind and before what is farther. One that
+  is told no longer goes, also over a paired way; over SSH nothing is heard. They are no saved ways: the client alone
+  puts them between those the app tells of, the app only shows them, and they are in no question of who is trusted
+  with pull requests (upstream leaves them out there too).
+  - Each has a session of its own, bound to this device's key (`Machine::at`): first the address must say that it is
+    that machine, then the account is asked for a code, and the code is changed for a session at that address.
+    Upstream has one session for all addresses. So a renewal asks the account once more, and "Authorized clients" has
+    a row for each address that was used.
+  - An address with a paired token of its own goes before a found one. A paired token is sent to no address but its
+    own, so a machine without the way over the account learns nothing. Upstream sends it to learned addresses, over
+    plain HTTP only where it was paired so.
+  - They are in `found.json` beside `way.json`, with the saved address of the account's way. Without that way among the
+    ways they are not used, and they stay in the file: the app may tell of the account late, and an address that was
+    dropped for that would come back only after the next connection over the account.
+  - Plain HTTP on a home network is used, as upstream does. Whoever answers there and can reach the machine can pass
+    the requests on and read them while that lasts. The session is of no use to them afterwards, as each request is
+    signed with the key.
+  - Not built: their place cannot be changed. They stand before Talia Connect also where that was put first.
+- `checkHttpOrigin` is no
   check of a pairing link: upstream asks by it whether the HTTP address still answers after an upload or a picture failed.
 
 ### Linking a machine (`connect/link.rs`)

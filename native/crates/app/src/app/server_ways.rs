@@ -11,7 +11,7 @@ use std::slice;
 
 use talia_native_client::connect::{Account, over_connect};
 use talia_native_client::connection::{State as Connection, WayOut};
-use talia_native_client::routes::Kind;
+use talia_native_client::routes::{Found, Kind};
 use talia_native_client::ssh::over_ssh;
 use talia_native_client::{
     Action, Left, Locked, Machine, Route, Session, Shut, Store, Unopened, machines_map, routes,
@@ -141,11 +141,32 @@ impl App {
         Some({ main.view.way.as_ref() }.map_or(first, |way| &way.saved))
     }
 
+    /// The addresses that the server told itself and that are no ways of the list of the person's, with
+    /// the place of each among all.
+    pub(super) fn found_ways(&self, machine: &Machine) -> Vec<(usize, Found)> {
+        let Some(main) = self.screen_of(&machine.environment_id) else {
+            return Vec::new();
+        };
+        let found = main.view.found.among(self.ways_of(machine));
+        { found.into_iter() }
+            .map(|(at, one)| (at, one.clone()))
+            .collect()
+    }
+
+    fn found_way(&self, machine: &Machine, address: &str) -> Option<Found> {
+        let mut found = self.found_ways(machine).into_iter();
+        { found.find(|(_, one)| one.origin == address) }.map(|(_, one)| one)
+    }
+
+    pub(crate) fn count_ways(&self, machine: &Machine) -> usize {
+        self.ways_of(machine).len() + self.found_ways(machine).len()
+    }
+
     /// `environmentTransportLabel`: with one way it is where the server is, and with several the
     /// one in use, or the one that is tried first.
     pub(crate) fn way_words(&self, machine: &Machine) -> String {
-        let ways = self.ways_of(machine);
-        let used = self.way_in_use(machine).filter(|_| ways.len() > 1);
+        let several = self.count_ways(machine) > 1;
+        let used = self.way_in_use(machine).filter(|_| several);
         match used {
             Some(used) => format!("via {}", self.way_label(machine, used)),
             None => crate::environments::address_of(self, machine),
@@ -153,6 +174,9 @@ impl App {
     }
 
     pub(super) fn way_label(&self, machine: &Machine, saved: &str) -> String {
+        if let Some(found) = self.found_way(machine, saved) {
+            return routes::label_as(saved, found.kind());
+        }
         let over_ssh = Kind::of(saved) == Kind::Ssh;
         let named = self.ssh.name(&machine.environment_id);
         { named.filter(|_| over_ssh) }.unwrap_or_else(|| routes::label(saved))
@@ -165,13 +189,21 @@ impl App {
             let name = match Kind::of(saved) {
                 Kind::Connect => "Talia Connect",
                 Kind::Ssh => "SSH",
+                _ if let Some(found) = self.found_way(machine, saved) => match found.kind() {
+                    Kind::Tailnet => "Tailscale",
+                    _ => machines_map::way(saved),
+                },
                 _ if own_name.is_some() => "SSH",
                 _ => machines_map::way(saved),
             };
             name.to_owned()
         };
-        let all = { self.ways_of(machine).iter() }.map(|saved| name(saved));
-        (all.collect(), self.way_in_use(machine).map(name))
+        let own = self.ways_of(machine);
+        let mut all: Vec<String> = own.iter().map(|saved| name(saved)).collect();
+        for (at, found) in self.found_ways(machine) {
+            all.insert(at, name(&found.origin));
+        }
+        (all, self.way_in_use(machine).map(name))
     }
 
     /// Whether a server can get the way over the account: it is saved with its own ways alone.

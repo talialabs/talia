@@ -41,7 +41,7 @@ use crate::client::NOT_CONNECTED;
 use crate::connect::{Kind, Machine, Pass, Refusal};
 use crate::connection::WayOut;
 use crate::http::{HttpError, PROTOCOL};
-use crate::routes::{self, CHECK, Check, Class, Dial, Plan, Tried};
+use crate::routes::{self, CHECK, Check, Class, Dial, Found, Plan, Tried};
 use crate::rpc::socket_url;
 use crate::store::Session;
 use crate::transport::{self, Trust};
@@ -58,6 +58,7 @@ const NOT_TAKEN: &str = "The machine does not accept this device's Talia Connect
 pub struct Route {
     saved: String,
     way: Way,
+    kind: routes::Kind,
 }
 
 impl Route {
@@ -68,6 +69,7 @@ impl Route {
         Self {
             saved: saved.to_owned(),
             way: Way::Paired(Arc::new(session)),
+            kind: routes::Kind::of(saved),
         }
     }
 
@@ -77,7 +79,29 @@ impl Route {
         Self {
             saved: saved.to_owned(),
             way: Way::Connect(machine),
+            kind: routes::Kind::of(saved),
         }
+    }
+
+    /// At an address that the machine told itself, opened by the account as [`Route::over_connect`].
+    pub(crate) fn found(found: &Found, machine: &Machine) -> Self {
+        Self {
+            saved: found.origin.clone(),
+            way: Way::Connect(machine.at(&found.origin)),
+            kind: found.kind(),
+        }
+    }
+
+    /// The machine, for a way over the account itself.
+    pub(crate) fn account(&self) -> Option<&Machine> {
+        match &self.way {
+            Way::Connect(machine) if !machine.is_found() => Some(machine),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn is_found(&self) -> bool {
+        matches!(&self.way, Way::Connect(machine) if machine.is_found())
     }
 
     /// The server's own way, where it cannot be begun on this computer now. It has its place among
@@ -87,6 +111,7 @@ impl Route {
         Self {
             saved: saved.to_owned(),
             way: Way::Shut(environment_id.into(), why),
+            kind: routes::Kind::of(saved),
         }
     }
 
@@ -213,6 +238,15 @@ impl Gate {
         self.place_of(&active.route)
     }
 
+    /// The way in use, or that was in use last, also when it was taken away.
+    pub(crate) fn active(&self) -> Route {
+        self.active.borrow().route.clone()
+    }
+
+    pub(crate) fn has(&self, route: &Route) -> bool {
+        self.place_of(route).is_some()
+    }
+
     fn place_of(&self, route: &Route) -> Option<usize> {
         self.routes.iter().position(|one| one.is_same(route))
     }
@@ -229,14 +263,14 @@ impl Gate {
             routes.insert(at + 1, active);
         }
         let same = routes.len() == self.routes.len() && { routes.iter().zip(&self.routes) }
-            .all(|(new, old)| new.is_same(old));
+            .all(|(new, old)| new.is_same(old) && new.kind == old.kind);
         if routes.is_empty() || same {
             return false;
         }
         for route in &mut routes {
             // That one has the session of the account in it, which is asked for again otherwise.
             if let Some(known) = self.routes.iter().find(|known| known.is_same(route)) {
-                route.clone_from(known);
+                route.way.clone_from(&known.way);
             }
         }
         self.routes = routes;
@@ -290,9 +324,7 @@ impl Gate {
     ) -> impl Future<Output = (Result<Landed, Unopened>, Tried)> + use<> {
         let dialing = self.dialing();
         async move {
-            let kinds: Vec<_> = { dialing.0.iter() }
-                .map(|(route, _)| routes::Kind::of(&route.saved))
-                .collect();
+            let kinds: Vec<_> = { dialing.0.iter() }.map(|(route, _)| route.kind).collect();
             let (landed, tried) = routes::connect(&dialing, &kinds, &plan).await;
             let silent = || Unopened::Failed("The server did not answer.".to_owned());
             let landed = landed.map(|(_, landed)| landed);
@@ -346,7 +378,7 @@ impl Dial for Dialing {
     /// Who answers there is public: nothing of the session or the person is sent.
     fn check(&self, at: usize) -> impl Future<Output = Check> + Send + 'static {
         let own = { self.0.get(at) }
-            .filter(|(route, _)| matches!(route.way, Way::Paired(_)))
+            .filter(|(route, _)| matches!(route.way, Way::Paired(_)) || route.is_found())
             .map(|(_, keys)| keys.clone());
         async move {
             let Some(keys) = own else {

@@ -32,6 +32,7 @@ pub(in crate::client) fn worker() -> (
         connection: State::START,
         retry_in: Default::default(),
         way: None,
+        found: Arc::default(),
         shell: Arc::default(),
         thread: None,
         beside: Arc::default(),

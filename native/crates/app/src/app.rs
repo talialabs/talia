@@ -2044,6 +2044,7 @@ impl Main {
             view: View {
                 retry_in: std::time::Duration::ZERO,
                 way: None,
+                found: Arc::default(),
                 connection: Connection::START,
                 shell: Arc::default(),
                 thread: None,

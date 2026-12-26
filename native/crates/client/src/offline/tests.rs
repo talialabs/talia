@@ -773,3 +773,20 @@ async fn the_way_that_worked_last_is_kept_and_forgotten() {
     written(&mut next);
     assert_eq!(Keeper::new(store, &session).read_way().await, None);
 }
+
+#[tokio::test]
+async fn the_addresses_the_machine_told_are_kept_beside_the_saved_servers() {
+    let (_folder, store, session) = saved();
+    let file = |store: &Store| std::fs::read(store.folder().join("sessions.json")).unwrap();
+    let before = file(&store);
+    let mut told = FoundWays::default();
+    let endpoints = json!([{"httpBaseUrl": "http://100.80.1.2:3773", "kind": "tailnet"}]);
+    assert!(told.hear(&endpoints, "account", true));
+    let mut keeper = Keeper::new(store.clone(), &session);
+    assert_eq!(keeper.read_found().await, None);
+    keeper.keep_found(&told);
+    written(&mut keeper);
+    let kept = Keeper::new(store.clone(), &session).read_found().await;
+    assert_eq!(kept, Some(told));
+    assert_eq!(file(&store), before);
+}

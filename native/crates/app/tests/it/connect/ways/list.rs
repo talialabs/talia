@@ -143,6 +143,47 @@ fn the_ways_are_put_in_another_order_and_taken_away_one_by_one() {
     assert_eq!(ways(&stage), [&*door.origin]);
 }
 
+/// The machine tells an address itself: it is used and shown, and is nothing that is saved.
+#[test]
+fn an_address_the_machine_tells_is_used_and_said_to_be_found() {
+    let (stage, _own) = stage();
+    let near = Door::to(&stage.there.machine);
+    near.opens();
+    // The number that every computer has beside 127.0.0.1, as one of the machine alone.
+    let found = near.origin.replace("127.0.0.1", "0.0.0.0");
+    let told = json!([{"httpBaseUrl": found, "kind": "lan"}]);
+    *stage.there.endpoints.lock().expect("the addresses") = Some(told);
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "its screen", |runtime| {
+        runtime.state.main().is_some()
+    });
+    page(&mut runtime, Page::Environments);
+    let add = format!("connect-add:{MACHINE}");
+    until(&mut runtime, "the button", |runtime| {
+        runtime.find(&add).is_some()
+    });
+    runtime.click(&add);
+    let is_near = |runtime: &Runtime<App>| over(runtime).as_ref() == Some(&found);
+    until(&mut runtime, "the address it told", is_near);
+    assert_eq!(ways(&stage).len(), 2);
+    lists(&mut runtime);
+    assert!(says(&runtime, "3 routes") && says(&runtime, "In use"));
+    assert!(says(&runtime, &format!("{found} · found automatically")));
+    for button in ["remove", "up", "down", "grip"] {
+        let of = |way: &str| runtime.find(&format!("route-{button}:{way}")).is_some();
+        assert!(!of(&found) && of(&account(&stage)), "{button}");
+    }
+
+    // The next start goes there too.
+    drop(runtime);
+    let mut runtime = stage.app();
+    until(&mut runtime, "the address it told", is_near);
+    signs_out(&mut runtime);
+    until(&mut runtime, "the end of it", |runtime| {
+        over(runtime).is_none()
+    });
+}
+
 /// Without a way of its own it is a machine of the account, which goes with the sign-in.
 #[test]
 fn a_machine_that_loses_its_own_ways_is_one_of_the_account() {

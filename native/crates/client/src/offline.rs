@@ -13,6 +13,7 @@ mod config;
 mod diagnosis;
 mod disk;
 pub(crate) use disk::digest;
+mod found;
 mod list;
 mod record;
 
@@ -26,6 +27,7 @@ use tokio::time::Instant;
 pub use diagnosis::{SIGN_IN, countdown, headline};
 pub use disk::{sweep, sweep_later};
 
+use crate::routes::FoundWays;
 use crate::shell::ShellFold;
 use crate::store::{Session, Store};
 use crate::thread::ThreadFold;
@@ -139,6 +141,18 @@ impl Keeper {
         tokio::task::spawn_blocking(move || config::read(&place))
             .await
             .ok()?
+    }
+
+    /// The addresses the machine told itself, as they were kept.
+    pub(crate) async fn read_found(&self) -> Option<FoundWays> {
+        let place = self.place.clone();
+        tokio::task::spawn_blocking(move || found::read(&place))
+            .await
+            .ok()?
+    }
+
+    pub(crate) fn keep_found(&self, told: &FoundWays) {
+        self.writer.send(found::job(told));
     }
 
     /// An item of the stream of the server's configuration.

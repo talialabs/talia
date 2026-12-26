@@ -65,6 +65,8 @@ pub(super) struct Ways {
     hint: Option<String>,
     /// The one that is kept for the next start.
     remembered: Option<String>,
+    /// What the machine told of its addresses.
+    pub(super) told: Arc<FoundWays>,
 }
 
 /// Given up when dropped.
@@ -104,6 +106,14 @@ impl Ways {
         self.silent.clear();
         self.looking = None;
         self.ready = None;
+    }
+
+    /// Nothing is held against a way that is not there any more, should it come back.
+    pub(super) fn forget_gone(&mut self, gate: &Gate) {
+        let there = |saved: &str| place_of(gate, saved).is_some();
+        self.cooled.retain(|saved, _| there(saved));
+        self.silent.retain(|saved, _| there(saved));
+        self.refused.retain(|saved| there(saved));
     }
 
     pub(super) fn when(&self) -> Option<Instant> {
@@ -156,7 +166,7 @@ impl Worker {
     /// The ways are these now. Whether that changes what an attempt does.
     pub(super) fn change_ways(&mut self, routes: Vec<Route>) -> bool {
         let before = self.gate.routes().to_vec();
-        if !self.gate.change(routes) {
+        if !self.gate.change(self.with_found(routes)) {
             return false;
         }
         if let Some(kept) = &mut self.kept {
@@ -224,8 +234,14 @@ impl Worker {
         }
     }
 
+    /// How many ways are better than the one in use. All, where that is one that the machine does
+    /// not tell any more.
+    fn places_before(&self) -> usize {
+        self.gate.at().unwrap_or(self.gate.routes().len())
+    }
+
     fn look_later(&mut self) {
-        let better = self.gate.at().is_some_and(|at| at > 0);
+        let better = self.places_before() > 0;
         self.ways.look_at = better.then(|| Instant::now() + LOOK_AFTER);
     }
 
@@ -258,11 +274,12 @@ impl Worker {
 
     /// Tries the ways before the one in use, beside the connection. Those that cannot be checked
     /// before they are tried are left out but for `all`.
-    fn look(&mut self, all: bool) {
+    pub(super) fn look(&mut self, all: bool) {
         self.look_later();
-        let Some(at) = self.gate.at().filter(|_| self.ways.looking.is_none()) else {
+        if self.ways.looking.is_some() {
             return;
-        };
+        }
+        let at = self.places_before();
         let now = Instant::now();
         let ways = &self.ways;
         let tries: Vec<_> = { self.gate.routes()[..at].iter().enumerate() }
@@ -315,7 +332,10 @@ impl Worker {
     /// ways again.
     pub(super) fn switch_or_look(&mut self, link: &Link) -> Result<(), Ended> {
         let now = Instant::now();
-        let Some((landed, since)) = self.ways.ready.take() else {
+        let ready = self.ways.ready.take();
+        // A way that was found may be gone since.
+        let ready = ready.filter(|(landed, _)| self.gate.has(&landed.route));
+        let Some((landed, since)) = ready else {
             self.look(false);
             return Ok(());
         };

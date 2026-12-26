@@ -1,8 +1,8 @@
 //! The files of the copy, all that writes or removes one. Folders only their owner can look into,
 //! files only their owner can read, each written beside and renamed over the old one.
 //!
-//! `<the app's folder>/servers/<server>/copy-<sign-in>/list.json`, `…/config.json`, `…/way.json` and
-//! `…/threads/<thread>.json`.
+//! `<the app's folder>/servers/<server>/copy-<sign-in>/list.json`, `…/config.json`, `…/way.json`,
+//! `…/found.json` and `…/threads/<thread>.json`.
 //! Other parts of the app keep their own folders beside `copy-…`; only that is removed here, and
 //! the server's folder once nothing is left in it.
 
@@ -112,6 +112,10 @@ impl Place {
 
     pub(super) fn way(&self) -> PathBuf {
         self.copy.join("way.json")
+    }
+
+    pub(super) fn found(&self) -> PathBuf {
+        self.copy.join("found.json")
     }
 
     fn threads(&self) -> PathBuf {
@@ -288,6 +292,8 @@ pub(super) enum Job {
     Config(Value),
     /// The address of the way that worked last. None: it is forgotten.
     Way(Option<String>),
+    /// The file with the addresses that the machine told itself.
+    Found(Value),
     Thread {
         id: String,
         /// The listed threads that it belongs to, when it is not listed itself.
@@ -365,6 +371,7 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
         },
+        Job::Found(file) => replace(&place.found(), &serde_json::to_vec(&file)?),
         Job::Thread { id, of, items } => {
             let file = place.new_thread(&id, &of);
             // Under its other name, if the thread had one.
@@ -438,9 +445,10 @@ impl Writer {
             .name("talia-offline".to_owned())
             .spawn(move || {
                 let mut made = place.prepare();
-                // The configuration is said once, and may come before the session is saved, for
-                // which the system may ask first. The list is written again by itself.
-                let mut waits = None;
+                // The configuration is said once, with the machine's addresses, and the way that
+                // works is known once. They may come before the session is saved, for which the system may ask first. The list is written
+                // again by itself.
+                let mut waits = Vec::new();
                 for job in inbox {
                     if let Job::GoesBy(to) = job {
                         place.move_to(&to);
@@ -449,12 +457,14 @@ impl Writer {
                         continue;
                     }
                     made = made || place.prepare_late();
-                    if !made && matches!(job, Job::Config(_)) {
-                        waits = Some(job);
+                    if !made && matches!(job, Job::Config(_) | Job::Found(_) | Job::Way(_)) {
+                        waits.push(job);
                         continue;
                     }
-                    if made && let Some(config) = waits.take() {
-                        let _ = perform(&place, config);
+                    if made {
+                        for said in waits.drain(..) {
+                            let _ = perform(&place, said);
+                        }
                     }
                     // A copy that cannot be written is one start older.
                     let _ = perform(&place, job);

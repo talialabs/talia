@@ -1,0 +1,21 @@
+//! The addresses that the machine told itself, so that the next start tries them. They are nothing
+//! that the person saved, so they are here and not with the saved servers.
+
+use serde_json::{Value, json};
+
+use super::disk::{Job, Place, VERSION};
+use crate::routes::FoundWays;
+
+pub(super) fn job(told: &FoundWays) -> Job {
+    Job::Found(json!({"version": VERSION, "told": told}))
+}
+
+/// None when there is none that can be read.
+pub(super) fn read(place: &Place) -> Option<FoundWays> {
+    let text = std::fs::read(place.found()).ok()?;
+    let mut file: Value = serde_json::from_slice(&text).ok()?;
+    if file["version"] != VERSION {
+        return None;
+    }
+    serde_json::from_value(file["told"].take()).ok()
+}

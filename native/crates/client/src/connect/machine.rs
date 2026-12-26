@@ -42,6 +42,8 @@ struct Of {
     /// The sign-in it is used under. Once that is over, so is this.
     turn: u64,
     environment_id: String,
+    /// The one address it is asked at, which it told itself. None: where the account says that it is.
+    at: Option<String>,
     /// Where it was last. Empty before that is known.
     origin: Mutex<String>,
     pass: Mutex<Option<Pass>>,
@@ -102,6 +104,7 @@ impl Account {
                 account: self.clone(),
                 turn,
                 environment_id: environment_id.to_owned(),
+                at: None,
                 origin: Mutex::new(listed.map_or_else(String::new, |one| one.origin.clone())),
                 pass: Mutex::default(),
                 asking: tokio::sync::Mutex::default(),
@@ -116,9 +119,30 @@ impl Machine {
         &self.0.environment_id
     }
 
-    /// Whether it is used under the same sign-in.
+    /// The same machine at an address that it told itself. The account opens it there with a session
+    /// of its own: what is good at one address is sent to no other.
+    pub(crate) fn at(&self, origin: &str) -> Self {
+        Self(Arc::new(Of {
+            account: self.0.account.clone(),
+            turn: self.0.turn,
+            environment_id: self.0.environment_id.clone(),
+            at: Some(origin.to_owned()),
+            origin: Mutex::new(origin.to_owned()),
+            pass: Mutex::default(),
+            asking: tokio::sync::Mutex::default(),
+        }))
+    }
+
+    /// Whether it is asked at an address that it told itself.
+    pub(crate) fn is_found(&self) -> bool {
+        self.0.at.is_some()
+    }
+
+    /// Whether it is used under the same sign-in, at the same address.
     pub(crate) fn is_same(&self, other: &Self) -> bool {
-        self.0.turn == other.0.turn && self.0.environment_id == other.0.environment_id
+        self.0.turn == other.0.turn
+            && self.0.environment_id == other.0.environment_id
+            && self.0.at == other.0.at
     }
 
     /// Its address, which is no secret.
@@ -198,8 +222,14 @@ impl Machine {
         if inner.is_unread() {
             inner.look(self.0.turn).await?;
         }
-        let way = inner.way(self.0.turn, id).await?;
-        let origin = way.origin;
+        let (origin, way) = match &self.0.at {
+            // The account is asked for nothing before it is known that the machine is there.
+            Some(origin) => (origin.clone(), None),
+            None => {
+                let way = inner.way(self.0.turn, id).await?;
+                (way.origin, Some(way.credential))
+            }
+        };
         let address = format!("{origin}/.well-known/t3/environment");
         let answer = ask(trust, Method::GET, &address, By::Nobody, Sent::Nothing);
         let answer = answer.await.map_err(NoAnswer::of_machine)?;
@@ -215,6 +245,10 @@ impl Machine {
         if there.environment_id != *id {
             return Err(Refusal::new(Kind::Blocked, OTHER_SERVER));
         }
+        let credential = match way {
+            Some(credential) => credential,
+            None => inner.way(self.0.turn, id).await?.credential,
+        };
         let key = inner.key().await?;
         let address = format!("{origin}/oauth/token");
         let proof = key.prove("POST", &address, None, &world.once());
@@ -224,7 +258,7 @@ impl Machine {
                 "grant_type",
                 "urn:ietf:params:oauth:grant-type:token-exchange",
             ),
-            ("subject_token", way.credential.as_str()),
+            ("subject_token", credential.as_str()),
             (
                 "subject_token_type",
                 "urn:t3:params:oauth:token-type:environment-bootstrap",

@@ -59,6 +59,9 @@ pub(crate) struct Listed {
     /// The server does not take this device's sign-in there.
     pub(crate) refused: bool,
     pub(crate) unused: Option<Unused>,
+    /// Its place among the person's own, which alone are put in order and taken away. None: the
+    /// server told of this address itself.
+    pub(crate) own: Option<usize>,
 }
 
 impl App {
@@ -82,8 +85,8 @@ impl App {
         let used = self.way_in_use(machine);
         let refused = { self.screen_of(id) }.and_then(|main| main.view.way.as_ref());
         let refused = refused.map_or(&[][..], |way| &way.refused);
-        { ways.iter() }
-            .map(|saved| Listed {
+        let mut listed: Vec<Listed> = { ways.iter().enumerate() }
+            .map(|(at, saved)| Listed {
                 saved: saved.clone(),
                 label: self.way_label(machine, saved),
                 address: (!matches!(Kind::of(saved), Kind::Ssh | Kind::Connect))
@@ -91,8 +94,23 @@ impl App {
                 in_use: used == Some(saved),
                 refused: refused.contains(saved),
                 unused: self.unused(machine, saved),
+                own: Some(at),
             })
-            .collect()
+            .collect();
+        let found = { self.screen_of(id) }.map(|main| main.view.found.among(ways));
+        for (at, found) in found.unwrap_or_default() {
+            let one = Listed {
+                saved: found.origin.clone(),
+                label: self.way_label(machine, &found.origin),
+                address: Some(found.origin.clone()),
+                in_use: used == Some(&*found.origin),
+                refused: false,
+                unused: None,
+                own: None,
+            };
+            listed.insert(at, one);
+        }
+        listed
     }
 
     /// The question before a way is taken away, or its Cancel.
