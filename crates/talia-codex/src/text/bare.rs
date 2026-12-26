@@ -57,7 +57,7 @@ pub(super) const FLAGS: [&str; 16] = [
 /// The models as this Codex knows them, none with a tool of its own.
 fn without_tools(models: &str) -> Option<Value> {
     let mut models: Value = serde_json::from_str(models).ok()?;
-    for model in models["models"].as_array_mut()? {
+    for model in models.get_mut("models")?.as_array_mut()? {
         let model = model.as_object_mut()?;
         for (key, value) in [
             ("shell_type", json!("disabled")),

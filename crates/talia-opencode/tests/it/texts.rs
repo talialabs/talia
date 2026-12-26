@@ -166,6 +166,10 @@ async fn arrival(arrived: &mut mpsc::UnboundedReceiver<String>, suffix: &str) {
 }
 
 async fn ask(case: &Value) -> Asked {
+    ask_with(case, true).await
+}
+
+async fn ask_with(case: &Value, as_usual: bool) -> Asked {
     let (arrived, mut arrivals) = mpsc::unbounded_channel();
     let fake = Fake {
         case: Arc::new(case.clone()),
@@ -207,7 +211,12 @@ async fn ask(case: &Value) -> Asked {
         schema: schema(case["operation"].as_str().unwrap()),
         for_title: false,
     };
-    let asking = tokio::spawn(async move { factory.ask(&question).await });
+    let asking = tokio::spawn(async move {
+        match as_usual {
+            true => factory.ask(&question).await,
+            false => factory.ask_without_tools(&question).await,
+        }
+    });
 
     let outcome = match case["control"].as_str() {
         None => Some(asking.await.unwrap()),
@@ -280,4 +289,24 @@ async fn asks_and_answers_as_upstream() {
             }
         }
     }
+}
+
+/// Without tools nothing may even be asked for: a tool that is denied for
+/// everything is not offered.
+#[tokio::test]
+async fn a_question_without_tools_denies_them_all() {
+    let text = include_str!("../fixtures/texts2.json");
+    let fixture: Value = serde_json::from_str(text).unwrap();
+    let cases = fixture["cases"].as_array().unwrap();
+    let case = cases.iter().find(|case| case["outcome"]["ok"].is_object());
+    let asked = ask_with(case.unwrap(), false).await;
+    assert!(asked.outcome.unwrap().is_ok());
+    let created = asked
+        .requests
+        .iter()
+        .find(|it| !it["body"]["permissions"].is_null());
+    assert_eq!(
+        created.unwrap()["body"]["permissions"],
+        json!([{ "action": "*", "resource": "*", "effect": "deny" }])
+    );
 }
