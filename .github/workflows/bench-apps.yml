@@ -1,0 +1,70 @@
+# Measures the released talia and the released T3 Code on one Mac, as a person uses them (bench/apps/README.md).
+# By hand: gh workflow run bench-apps.yml -R talialabs/talia [-f talia=v0.1.0-rehearsal.38] [-f t3=v0.1.19-nightly.…] [-f rounds=5] [-f only=open,scroll]
+# Without versions it takes the newest of each. A push to ci-cmd/bench-apps tries it with one round.
+name: Bench apps
+
+on:
+  workflow_dispatch:
+    inputs:
+      talia: { description: "Tag of talia, or nothing for the newest", default: "" }
+      t3: { description: "Tag of T3 Code, or nothing for the newest nightly", default: "" }
+      rounds: { description: "Rounds", default: "5" }
+      only: { description: "Groups of tests, or nothing for all", default: "" }
+  push:
+    branches: ["ci-cmd/bench-apps"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Both apps, as they are released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TALIA: ${{ inputs.talia }}
+          T3: ${{ inputs.t3 }}
+        run: |
+          set -euo pipefail
+          newest() { gh api "repos/$1/releases?per_page=40" --jq "[.[] | select(.draft | not) | select(any(.assets[]; .name | test(\"$2\")))][0].tag_name"; }
+          TALIA=${TALIA:-$(newest talialabs/talia '^talia-mac-app-arm64.zip$')}
+          T3=${T3:-$(newest pingdotgg/t3code '^T3-Code-.*-arm64.zip$')}
+          echo "talia $TALIA, T3 Code $T3"
+          gh release download "$TALIA" -R talialabs/talia -p talia-mac-app-arm64.zip -D dl/talia & a=$!
+          gh release download "$T3" -R pingdotgg/t3code -p 'T3-Code-*-arm64.zip' -D dl/t3 & b=$!
+          wait $a; wait $b
+          mkdir -p apps/t3 apps/talia
+          ditto -x -k dl/t3/*.zip apps/t3
+          ditto -x -k dl/talia/*.zip apps/talia
+      - name: Measure
+        env:
+          ROUNDS: ${{ inputs.rounds || '1' }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          set -euo pipefail
+          talia=$(find apps/talia -maxdepth 2 -name talia.app | head -1)
+          t3=$(find apps/t3 -maxdepth 2 -name '*.app' | head -1)
+          node --no-warnings bench/apps/run.mjs --app "T3 Code=$t3,$(ls dl/t3/*.zip)" --app "talia=$talia,$(ls dl/talia/*.zip)" --rounds "$ROUNDS" --out results ${ONLY:+--only "$ONLY"}
+          cat results/results.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: bench-apps
+          path: results
+          retention-days: 30

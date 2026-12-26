@@ -117,7 +117,9 @@ export function makeHome(folder) {
   const db = new DatabaseSync(join(userdata, "statev2.sqlite"));
   db.exec("PRAGMA foreign_keys=OFF; PRAGMA synchronous=OFF; BEGIN");
   const [home] = db.prepare("select * from projection_projects").all();
-  // The two threads of the seed are the oldest of all.
+  // The two threads by which a server made the seed are not part of it.
+  for (const { name } of db.prepare("select name from sqlite_schema where type='table' and name like 'orchestration_v2%'").all())
+    if (db.prepare("select 1 from pragma_table_info(?) where name='thread_id'").get(name)) db.exec(`delete from ${name} where thread_id like 'parity-%'`);
   const now = Date.now();
   const has = new Map();
   const insert = (table, columns) => {

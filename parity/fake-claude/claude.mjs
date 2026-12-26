@@ -34,6 +34,8 @@
 //                  which goes on after the turn until it is told to stop; with
 //                  `PARITY HOLD` the turn too goes on until then
 //   PARITY SAY <text>  answer with that text
+//   PARITY STREAM <words>  answer with that many words, about a hundred a
+//                  second, in paragraphs, lists and code (bench/apps)
 //   PARITY SUGGEST <text>  after the turn, predict that <text> is said next,
 //                  if it was started to predict
 //   /compact       compact the conversation, as Claude Code's own command does
@@ -317,7 +319,7 @@ const toolResult = (toolUseId, content, isError, result) => {
 };
 
 /** One assistant message with one block, streamed and then whole. */
-async function say(block, deltas, stopReason, apart = false) {
+async function say(block, deltas, stopReason, apart = false, pace = 0) {
   // With `apart`, a server reads each line on its own, so what it stores twice
   // for one item never reaches a client as one.
   const gap = () => (apart ? delay(500) : undefined);
@@ -329,7 +331,10 @@ async function say(block, deltas, stopReason, apart = false) {
   });
   stream({ type: "content_block_start", index: 0, content_block: empty });
   await gap();
-  for (const delta of deltas) stream({ type: "content_block_delta", index: 0, delta });
+  for (const delta of deltas) {
+    stream({ type: "content_block_delta", index: 0, delta });
+    if (pace) await delay(pace);
+  }
   await gap();
   assistant(id, [block]);
   await gap();
@@ -340,6 +345,21 @@ async function say(block, deltas, stopReason, apart = false) {
 }
 const text = (...parts) =>
   say({ type: "text", text: parts.join("") }, parts.map((part) => ({ type: "text_delta", text: part })), "end_turn");
+
+/** A long answer at the speed of a fast model: three words every 30 ms. */
+async function streams(count) {
+  const words = "the gate opens while a small lamp turns and the water in the canal stays quiet under every bridge".split(" ");
+  const parts = [];
+  for (let n = 0; n < count; n += 3) {
+    const kind = Math.floor(n / 60) % 4;
+    const start = n % 60 === 0 ? ["\n\n", "\n\n## Part\n\n", "\n\n- ", "\n\n```ts\n"][kind] : n % 15 === 0 && kind > 1 ? ["\n- ", "\n"][kind - 2] : "";
+    const end = kind === 3 && n % 60 === 57 ? "\n```" : " ";
+    parts.push(start + [0, 1, 2].map((i) => words[(n + i) % words.length]).join(" ") + end);
+  }
+  parts.push("\n\nThe stream ends here.");
+  await say({ type: "text", text: parts.join("") }, parts.map((part) => ({ type: "text_delta", text: part })), "end_turn", false, 30);
+  await finish("The stream ends here.");
+}
 
 function request(body) {
   const request_id = randomUUID();
@@ -538,7 +558,7 @@ async function turn(prompt) {
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(said);
   const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(said);
   const words = /PARITY SAY ([\s\S]*)/.exec(said)?.[1];
-  const word = /PARITY (ASK|SERVE|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT|APP)\b/.exec(said)?.[1];
+  const word = /PARITY (ASK|SERVE|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT|APP|STREAM)\b/.exec(said)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -565,6 +585,8 @@ async function turn(prompt) {
     const reply = !failed ? "The task is with another thread." : "The task was not taken.";
     await text(reply);
     await finish(reply);
+  } else if (word === "STREAM") {
+    await streams(Number(/PARITY STREAM (\d+)/.exec(said)?.[1] ?? 600));
   } else if (word === "AGENT") {
     await runAgent(/PARITY HOLD\b/.test(said));
   } else if (word === "BACKGROUND") {
