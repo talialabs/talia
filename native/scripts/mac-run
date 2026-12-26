@@ -535,6 +535,17 @@ SWIFT
   keys 'keystroke "http://localhost:1/" & return'
   shows "a port that no browser goes to says so" "http://localhost:1/ .*failure=Some\\(-1002\\)"
   picture tab-blocked
+  # The same page once by a public name and once by the machine's own address. Only a runner is given a name.
+  if [ -n "${CI:-}" ]; then
+    local number=${at#http://}; number=${number%:*}
+    echo "$number site.example" | sudo tee -a /etc/hosts > /dev/null
+    keys 'keystroke "l" using command down'; sleep 1
+    keys "keystroke \"http://site.example:$port/near?$number\" & return"
+    shows "a public page gets nothing from the local network" 'site.example:.*"near nothing nothing nothing" loading=false'
+    keys 'keystroke "l" using command down'; sleep 1
+    keys "keystroke \"$at/near?$number\" & return"
+    shows "and a page of there does" '"near got got got" loading=false'
+  fi
   appearance Dark
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"$at/dark\" & return"
