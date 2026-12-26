@@ -91,7 +91,8 @@ pub(crate) async fn serve(services: &Services, came: Came, request: Request) -> 
     // Given back if the upgrade comes to nothing.
     let Some((line, messages)) = services.desktop.connect() else {
         let said = "Another app draws this server's tabs.";
-        tracing::info!(
+        // It comes again every ten seconds, and says the reason itself.
+        tracing::debug!(
             "an app on this computer was refused as the one for browser tabs: another has them"
         );
         return refusal(StatusCode::CONFLICT, said);

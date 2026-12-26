@@ -171,6 +171,8 @@ struct Load {
     to: String,
     /// The last one that was begun when the page's process was ended: it does not come any more.
     ended: u32,
+    /// The same, where another load takes its place: what the engine still says of it is no news.
+    replaced: u32,
     /// The last one whose page is there.
     came: u32,
     /// The last one whose page has said that it goes.
@@ -901,6 +903,9 @@ impl Driver {
         let was_stuck = std::mem::take(&mut state.kills);
         state.asks = false;
         state.load.ended = state.load.begun;
+        if was_stuck {
+            state.load.replaced = state.load.begun;
+        }
         state.load.left = 0;
         state.forget(|_| true);
         state.end_scripts("Target crashed");
@@ -1037,10 +1042,16 @@ impl Driver {
             if !is_ended && !is_lost {
                 return begun;
             }
+            if !matches!(order, Order::Back | Order::Forward) {
+                continue;
+            }
             // It got there before it ended: another step would be one too many.
-            let is_there = state.load.came > before || state.load.url != from;
-            if is_there && matches!(order, Order::Back | Order::Forward) {
+            if state.load.came > before {
                 order = Order::Reload { is_hard: false };
+            } else if state.load.url != from {
+                // A step within the page, or only the address of where it was to go, which the
+                // engine has at once. It is the right one in both cases.
+                order = Order::Go(state.load.url.clone());
             }
         }
         None
@@ -1363,7 +1374,13 @@ impl Driver {
     fn lost(&self, load: u32, why: &str) {
         {
             let mut state = self.lock();
-            if load <= state.load.lost || load <= state.load.came {
+            if load
+                <= state
+                    .load
+                    .lost
+                    .max(state.load.came)
+                    .max(state.load.replaced)
+            {
                 return;
             }
             state.load.lost = load;
@@ -1389,12 +1406,13 @@ impl Driver {
         let (came, moved) = {
             let mut state = self.lock();
             let load = &mut state.load;
-            if begun != load.begun {
+            if begun != load.begun || begun > 0 && begun <= load.replaced {
                 return;
             }
             (load.back, load.forward) = (back, forward);
             let is_there = load.came == begun && begun > 0;
-            let moved = is_there && load.url != url;
+            // None is what an engine says whose process has just ended.
+            let moved = is_there && load.url != url && !url.is_empty();
             if moved {
                 load.url.clone_from(&url);
             }

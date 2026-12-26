@@ -1007,8 +1007,11 @@ impl Keys {
                 Err(tokio_tungstenite::tungstenite::Error::Http(refused)) => {
                     let words = refused.body().as_deref().map(String::from_utf8_lossy);
                     let words = words.unwrap_or_default();
+                    // JSON is not for people, and has another number in it each time.
+                    let words = if words.starts_with('{') { "" } else { &*words };
                     let words: String = words.chars().take(300).collect();
-                    Err(Unopened::Failed(format!("{} {words}", refused.status())))
+                    let why = format!("{} {words}", refused.status());
+                    Err(Unopened::Failed(why.trim_end().to_owned()))
                 }
                 Err(error) => Err(failed(&error)),
             }

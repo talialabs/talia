@@ -625,10 +625,10 @@ async fn a_page_that_hangs_as_it_goes_is_ended() {
     Stage::rest().await;
     // Where it was on its way to, not where it was.
     assert_eq!(stage.driver.orders(), [Order::Go(next.into())]);
-    // One that has gone and whose next page is there is not stuck.
+    // What the page before still says once the next is there is nothing of the next.
     stage.loads(3, next, "next");
     stage.said(json!({"of": "top", "goes": true}));
-    assert!(stage.driver.lock().may_hang());
+    assert!(stage.driver.lock().main().is_some());
 }
 
 /// The way there had begun before the page before was found to hang.
@@ -650,6 +650,18 @@ async fn what_was_on_its_way_before_goes_on() {
     tokio::time::sleep(STUCK * 2).await;
     assert!(stage.driver.orders().contains(&Order::Kill));
     stage.driver.hears(Heard::Crashed);
+    // A Mac says this right after.
+    stage.driver.hears(Heard::At {
+        begun: 2,
+        url: String::new(),
+        loading: false,
+        back: false,
+        forward: false,
+    });
+    stage.driver.hears(Heard::Failed {
+        begun: 2,
+        description: "ERR_ABORTED".into(),
+    });
     Stage::rest().await;
     assert_eq!(stage.driver.orders(), [Order::Go(next.into())]);
     stage.loads(3, next, "next");
@@ -688,6 +700,40 @@ async fn a_step_back_is_taken_once() {
         Stage::rest().await;
         let again = match came {
             true => Order::Reload { is_hard: false },
+            false => Order::Back,
+        };
+        assert_eq!(stage.driver.orders(), [again]);
+    }
+}
+
+/// The page hangs before it lets go: the engine has the address already, and nothing has begun.
+#[tokio::test(start_paused = true)]
+async fn a_step_back_that_was_only_said_is_still_taken() {
+    let first = "https://a.example/first";
+    let at = |url: &str, loading| Heard::At {
+        begun: 2,
+        url: url.into(),
+        loading,
+        back: true,
+        forward: false,
+    };
+    for is_said in [true, false] {
+        let mut stage = Stage::on_a_page();
+        stage.loads(2, "https://a.example/second", "second");
+        let _ = stage.driver.orders();
+        stage.asks(1, "Page.navigateToHistoryEntry", json!({"entryId": 1}));
+        Stage::rest().await;
+        if is_said {
+            stage.driver.hears(at(first, true));
+        }
+        tokio::time::sleep(STUCK * 2).await;
+        let orders = stage.driver.orders();
+        assert!(orders.contains(&Order::Back) && orders.contains(&Order::Kill));
+        stage.driver.hears(Heard::Crashed);
+        stage.driver.hears(at("", false));
+        Stage::rest().await;
+        let again = match is_said {
+            true => Order::Go(first.into()),
             false => Order::Back,
         };
         assert_eq!(stage.driver.orders(), [again]);
