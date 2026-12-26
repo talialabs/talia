@@ -12,6 +12,7 @@ use talia_native_client::thread::{Item, ThreadView};
 use talia_native_client::{Action, Beside, View};
 
 use crate::drag_motion::card;
+use crate::split::inside;
 use crate::window::{actions, main_of};
 use crate::{FRAME, scene, settle};
 
@@ -375,6 +376,19 @@ fn a_thread_loads_the_pages_again_that_it_was_left_in() {
     );
 }
 
+/// Not by `click`: that settles the window first, which takes every conversation to its end.
+/// `before` looks once more when the pointer is there.
+fn press_card(runtime: &mut Runtime<App>, id: &str, before: impl FnOnce(&Runtime<App>)) {
+    let [x, y, width, height] = card(runtime, id).0;
+    let (x, y) = (x + width / 2.0, y + height / 2.0);
+    runtime.pointer_move(x, y);
+    runtime.frame(FRAME);
+    before(runtime);
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    runtime.frame(FRAME);
+}
+
 /// One that is loaded ahead is there as its row is pressed, and the conversation stands where the
 /// reader left the one before.
 #[test]
@@ -414,15 +428,9 @@ fn a_thread_that_was_there_before_it_was_opened_shows_its_end_in_its_first_pictu
         sent(&mut runtime, first);
         to_the_top(&mut runtime);
         assert!(top(&runtime, "ask-0") > 0.0, "not scrolled up");
-        // Not by `click`: that settles the window first, which takes a conversation to its end.
-        let [x, y, width, height] = card(&runtime, &other).0;
-        let (x, y) = (x + width / 2.0, y + height / 2.0);
-        runtime.pointer_move(x, y);
-        runtime.frame(FRAME);
-        assert!(top(&runtime, "ask-0") > 0.0, "it moved before the press");
-        runtime.pointer_down(x, y);
-        runtime.pointer_up(x, y);
-        runtime.frame(FRAME);
+        press_card(&mut runtime, &other, |runtime| {
+            assert!(top(runtime, "ask-0") > 0.0, "it moved before the press");
+        });
         assert_eq!(main_of(&runtime).thread_id(), Some(&*other));
         assert_eq!(main_of(&runtime).scroll_key(), pane, "in another pane");
         if !loaded {
@@ -433,5 +441,76 @@ fn a_thread_that_was_there_before_it_was_opened_shows_its_end_in_its_first_pictu
         drawn(&mut runtime);
         let after = room_under(&runtime);
         assert!((0.0..80.0).contains(&after), "loaded {loaded}: {after}");
+    }
+}
+
+/// Two conversations beside each other: a thread that opens in one of them is at its end at once,
+/// and the reader of the other one stays where they are.
+#[test]
+fn a_thread_that_opens_leaves_the_conversation_beside_it_where_it_is() {
+    for ahead in [false, true] {
+        let mut runtime = scene("turns");
+        let mut view = main_of(&runtime).view.clone();
+        let long = view.thread.clone().expect("a thread");
+        let of = |id: &str| {
+            let mut thread = (*long).clone();
+            id.clone_into(&mut thread.id);
+            Arc::new(thread)
+        };
+        let beside = |ids: &[&str]| {
+            let one = |id: &&str| {
+                let one = Beside {
+                    thread: of(id),
+                    changes: None,
+                    no_repository: false,
+                    details: Arc::default(),
+                };
+                ((*id).to_owned(), one)
+            };
+            Arc::new(ids.iter().map(one).collect())
+        };
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.open_row("t1");
+            let left = main.pane();
+            main.open_beside("t4", Direction::Right);
+            main.focus_pane(left);
+        });
+        view.beside = beside(if ahead { &["t4", "t3"] } else { &["t4"] });
+        sent(&mut runtime, view.clone());
+
+        let panes = main_of(&runtime).panes();
+        let [left, right] = panes[..] else {
+            panic!("{panes:?}");
+        };
+        let place = |runtime: &Runtime<App>, pane, row: &str| {
+            let path = inside(runtime, pane, row);
+            let all = runtime.elements();
+            { all.iter() }
+                .find(|one| *one.path == *path)
+                .expect("it")
+                .rect
+        };
+        let [x, y, width, height] = place(&runtime, right, "timeline");
+        runtime.wheel(x + width / 2.0, y + height / 2.0, 100_000.0);
+        drawn(&mut runtime);
+        let reads = place(&runtime, right, "ask-0")[1];
+        press_card(&mut runtime, "t3", |runtime| {
+            assert_eq!(place(runtime, right, "ask-0")[1], reads, "before the press");
+        });
+        if !ahead {
+            view.thread = Some(of("t3"));
+            sent(&mut runtime, view);
+        }
+        for _ in 0..2 {
+            let main = main_of(&runtime);
+            assert_eq!(main.thread_id(), Some("t3"), "ahead {ahead}");
+            assert_eq!(main.pane(), left, "ahead {ahead}");
+            let now = place(&runtime, right, "ask-0")[1];
+            assert!((now - reads).abs() < 1.0, "ahead {ahead}: {reads}, {now}");
+            // The other one is at its end.
+            place(&runtime, left, "answer-39");
+            drawn(&mut runtime);
+        }
     }
 }

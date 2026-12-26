@@ -2357,7 +2357,8 @@ impl Main {
         let found = self.take_found();
         if !was_there && self.thread().is_some() {
             // A thread that opens is there at once, at its end, or at what was asked for in it.
-            tx.settle();
+            // What is read in the pane beside it stays where it is.
+            tx.settle_keep_scroll();
             if found.is_none() && !self.goes_somewhere() {
                 tx.scroll_to_bottom_instant(self.scroll_key());
             }
