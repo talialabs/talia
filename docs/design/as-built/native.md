@@ -4996,7 +4996,8 @@ check on every connection that it is that one.
 `talia connect --for <address>` on a machine asks at the service; the account's app says yes or no.
 Anybody who knows the address can ask under any name, so what counts is the code.
 
-- The code is worked out here from the machine's key, and never taken from the service. A key that
+- The code is worked out here from the request's id and the machine's key, as the machine does; the
+  service's word for it is not taken. A key that
   does not have the thumbprint the request names gives no code, and such a request can only be
   rejected. The yes names the thumbprint, and the service compares it again.
 - What a machine says of itself loses control characters and those that turn or hide text.
