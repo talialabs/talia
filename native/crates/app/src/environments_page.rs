@@ -14,6 +14,7 @@ use crate::app::connect::is_of_account;
 use crate::app::{App, Main, pins};
 use crate::connection_details_view::{At, panel, toggle};
 use crate::environments::{self, connection_of};
+use crate::glance_view::machine_sign;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::machines_map_view;
@@ -21,6 +22,7 @@ use crate::pin_view::pin;
 use crate::preferences_view::around;
 use crate::routes_view;
 use crate::settings_page::{card, heading, switch};
+use crate::updates_view::{self, InRow};
 
 /// `column`: how wide the page is.
 pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32) -> El {
@@ -238,20 +240,24 @@ fn entry(
     // Also while it is asked once more, every few seconds.
     let awaits = !connecting && screen.is_some_and(Main::awaits_approval);
     let is_off = app.is_switched_off(id);
+    let restarts = !connecting && screen.is_some_and(Main::restarts_to_update);
     let state = if is_off {
         "Off"
+    } else if restarts {
+        "Restarting"
     } else if awaits {
         "Waiting for approval"
     } else {
         state_words(connection, connecting)
     };
     // Why the last attempt failed stays while the next one is under way.
-    let why = { screen.filter(|_| !connecting) }
+    let why = { screen.filter(|_| !connecting && !restarts) }
         .and_then(|screen| Some((screen, screen.why_unconnected()?)));
     // Where nothing but a new pairing helps, or may.
     let pair = !connecting
         && !awaits
         && !is_off
+        && !restarts
         && !is_of_account(machine)
         && matches!(
             connection,
@@ -293,6 +299,27 @@ fn entry(
         .then(|| environments::confirm(app, look, machine))
         .or_else(|| environments::confirm_off(app, look, machine));
     let dim = if is_off { 0.7 } else { 1.0 };
+    let sign = screen.map_or(&icons::SERVER, |one| {
+        machine_sign(one.drawn_config().machine())
+    });
+    let offer = app.server_offer_of(id);
+    let update = screen.map_or_else(InRow::default, |screen| {
+        updates_view::in_row(look, id, screen, offer.as_ref())
+    });
+    // Its version says something where it is behind.
+    let mut about = format!("{state} · {}", app.way_words(machine));
+    if let Some(offer) = &offer {
+        about = format!("{about} · {}", offer.from);
+    }
+    let about = text(about)
+        .key(format!("machine-state:{id}"))
+        .font(TINY)
+        .color(look.muted)
+        .wrap_anywhere();
+    let about = match &offer {
+        Some(offer) => about.help(format!("Update available: {} → {}", offer.from, offer.to)),
+        None => about,
+    };
     let toggle = app.has_switch(id).then(|| {
         let (switched, does) = (
             id.to_owned(),
@@ -315,13 +342,7 @@ fn entry(
                 .truncate()
                 .opacity(dim),
         )
-        .child(
-            text(format!("{state} · {}", app.way_words(machine)))
-                .key(format!("machine-state:{id}"))
-                .font(TINY)
-                .color(look.muted)
-                .wrap_anywhere(),
-        )
+        .child(about)
         .children((has_routes && !details).then(|| {
             row()
                 .child(routes_view::toggle(look, app, machine))
@@ -346,6 +367,7 @@ fn entry(
                 .checked(pinned),
         )
         .children(toggle)
+        .children(update.press)
         .children(there.map(|there| {
             of_row(
                 look,
@@ -403,10 +425,11 @@ fn entry(
                 .gap(12.0)
                 .items_center()
                 .flex_wrap()
-                .child(icon(&icons::SERVER, 16.0).color(look.muted).opacity(dim))
+                .child(icon(sign, 16.0).color(look.muted).opacity(dim))
                 .child(name)
                 .child(actions),
         )
+        .children(update.below)
         .children(routes)
         .children(why.map(|(screen, why)| said_why(look, screen, id, why, refused)))
         .children(shut.map(|own| {

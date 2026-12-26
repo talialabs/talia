@@ -204,6 +204,13 @@ impl Main {
         update::offer_to(config, update::APP_VERSION, goal.as_deref(), *ours)
     }
 
+    /// Its server is away because an update restarts it: nothing has failed.
+    pub(crate) fn restarts_to_update(&self) -> bool {
+        let run = { self.updates.run() }.filter(|run| run.failed.is_none());
+        !matches!(self.view.connection, Connection::Connected { .. })
+            && run.is_some_and(|run| run.stage == Stage::Resuming)
+    }
+
     /// Another release is the one to go to, or this app has started the server over SSH (`ours`)
     /// or not any more. True when that is new.
     pub(super) fn go_for(&mut self, goal: Option<&str>, ours: bool) -> bool {
@@ -1105,6 +1112,15 @@ impl Main {
             None => self.updates.passing = None,
         }
         (changed, due)
+    }
+}
+
+impl App {
+    /// What the server of this machine can go to by itself: one that is replaced with this app has
+    /// nothing of its own to update.
+    pub(crate) fn server_offer_of(&self, id: &str) -> Option<Offer> {
+        let screen = self.screen_of(id)?;
+        { screen.server_offer() }.filter(|_| !self.here.ends_with_the_app(id))
     }
 }
 
