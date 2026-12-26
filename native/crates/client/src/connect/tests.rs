@@ -16,6 +16,7 @@ use super::{Account, Kind, Linked, Machine, Place, Refusal, SignIn, Step, World,
 use crate::Client;
 use crate::connection::{State, WayOut};
 use crate::keys::{Gate, Unopened};
+use crate::store::connect::Kept;
 use crate::store::{Store, Vault};
 use crate::transport::Trust;
 
@@ -66,10 +67,20 @@ impl Stage {
     }
 
     async fn app_with(&self, store: Store, ports: &[u16]) -> Account {
-        let place = Place::read(|name| self.there.variable(name)).expect("a place");
         let there = Arc::clone(&self.there);
+        let now = move || there.now.load(Ordering::SeqCst);
+        self.app_in(store, ports, now).await
+    }
+
+    async fn app_in(
+        &self,
+        store: Store,
+        ports: &[u16],
+        now: impl Fn() -> i64 + Send + Sync + 'static,
+    ) -> Account {
+        let place = Place::read(|name| self.there.variable(name)).expect("a place");
         let world = World {
-            now: Arc::new(move || there.now.load(Ordering::SeqCst)),
+            now: Arc::new(now),
             ..World::real()
         };
         let asker = Asker {
@@ -512,6 +523,55 @@ async fn a_renewal_changes_nothing_of_somebody_else() {
     }
 }
 
+/// The other app signs somebody in after this one has looked who is, and before it has the files to
+/// itself: in between it asks for the time.
+#[tokio::test]
+async fn a_renewal_that_waited_for_another_app_leaves_its_sign_in_alone() {
+    for ended in [false, true] {
+        let stage = Stage::new().await;
+        let place = Place::read(|name| stage.there.variable(name)).expect("a place");
+        let (store, name) = (stage.store(), place.name());
+        let (there, comes) = (Arc::clone(&stage.there), Arc::new(AtomicBool::new(false)));
+        let now = {
+            let comes = Arc::clone(&comes);
+            move || {
+                if comes.swap(false, Ordering::SeqCst) {
+                    let other = Kept {
+                        id: "another sign-in".to_owned(),
+                        user: Some("user_2".to_owned()),
+                        identity: None,
+                    };
+                    let held = store.hold_connect(PATIENCE).expect("nobody has it");
+                    held.keep(&name, &other, "theirs").expect("kept");
+                }
+                there.now.load(Ordering::SeqCst)
+            }
+        };
+        let account = stage.app_in(stage.store(), &[0], now).await;
+        stage.sign_in(&account).await;
+        let blocked = stage.folder.path().join("app/connect.json.new");
+        std::fs::create_dir(&blocked).expect("a folder");
+        stage.there.later(56 * 60);
+        account.machines().await.expect("the machines");
+        std::fs::remove_dir(&blocked).expect("gone");
+
+        stage.there.later(56 * 60);
+        if ended {
+            let said = Some((400, json!({"error": "invalid_grant"})));
+            *stage.there.renewal.lock().expect("the renewal") = said;
+        }
+        comes.store(true, Ordering::SeqCst);
+        let turn = account.inner().turn();
+        let refusal = account.inner().token(turn, None).await;
+        assert_eq!(refusal.expect_err("not theirs").kind(), Kind::SignedOut);
+        assert!(!comes.load(Ordering::SeqCst));
+        let file = stage.file();
+        assert!(file.contains("another sign-in") && file.contains("theirs"));
+        let now = account.sign_in_state();
+        assert!(matches!(now, SignIn::In { user: Some(user), .. } if user == "user_2"));
+    }
+}
+
 /// Two copies of the app in one folder, one of which may not use the Keychain.
 #[tokio::test]
 async fn an_app_that_may_not_use_the_keychain_ends_no_sign_in_that_is_there() {
@@ -574,9 +634,12 @@ impl Vault for Ring {
 async fn a_keychain_that_keeps_the_sign_in_keeps_nothing_of_worth() {
     let stage = Stage::new().await;
     let ring = Arc::new(Ring::default());
-    let store = { stage.store() }.kept_in(Arc::clone(&ring) as Arc<dyn Vault>);
-    let account = stage.app_with(store, &[0]).await;
+    let store = || { stage.store() }.kept_in(Arc::clone(&ring) as Arc<dyn Vault>);
+    let account = stage.app_with(store(), &[0]).await;
     stage.sign_in(&account).await;
+    drop(account);
+    // After another start they are in the Keychain and nowhere else.
+    let account = stage.app_with(store(), &[0]).await;
     ring.1.store(true, Ordering::SeqCst);
     account.sign_out();
     finish(&account, PATIENCE).await;
