@@ -574,7 +574,7 @@ impl Ready {
     /// It is that version or newer. A talia from before `release` is not: what it says instead
     /// ("0.1.17") is no release of talia.
     fn is_at(&self, joined: &Joined) -> bool {
-        let version = Some(self.version.as_str()).filter(|_| !joined.talia);
+        let version = (!joined.talia).then_some(self.version.as_str());
         let runs = self.release.as_deref().or(version);
         runs.is_some_and(|runs| compare(runs, &joined.to).is_ge())
     }
