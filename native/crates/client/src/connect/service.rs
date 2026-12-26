@@ -25,6 +25,9 @@ const FOR_CONNECT: &str = "environment:connect";
 /// A token this close to its end is not sent any more.
 const SPENT: Millis = 5 * 1000;
 
+/// How many tunnels an account has (`DEFAULT_MANAGED_TUNNEL_LIMIT`).
+pub const TUNNELS: usize = 3;
+
 /// What the service gave for this device's key.
 pub(super) struct Bound {
     token: String,
@@ -39,6 +42,8 @@ pub struct Linked {
     /// Where it is reached.
     pub origin: String,
     pub linked_at: Option<Millis>,
+    /// It is reached through a tunnel of the account, of which there are [`TUNNELS`].
+    pub tunnel: bool,
 }
 
 /// How a machine is.
@@ -49,7 +54,7 @@ pub struct Status {
     pub why: Option<String>,
     /// What it calls itself now.
     pub label: Option<String>,
-    /// Which version of the protocol it speaks.
+    /// Which version of the protocol it speaks, when it said something of itself.
     pub protocol: Option<i64>,
 }
 
@@ -72,6 +77,8 @@ struct Exchanged {
 #[serde(rename_all = "camelCase")]
 struct Endpoint {
     http_base_url: String,
+    #[serde(default)]
+    provider_kind: String,
 }
 
 #[derive(Deserialize)]
@@ -167,8 +174,9 @@ impl Account {
             .filter_map(|record| {
                 Some(Linked {
                     origin: place.machine(&record.endpoint.http_base_url)?,
+                    tunnel: record.endpoint.provider_kind == "cloudflare_tunnel",
                     environment_id: record.environment_id,
-                    label: record.label,
+                    label: crate::one_line(&record.label),
                     linked_at: millis(&record.linked_at),
                 })
             })
@@ -202,8 +210,11 @@ impl Account {
         Ok(Status {
             online,
             why: why.filter(|_| !online),
-            label: described.map(|it| it.label.clone()),
-            protocol: described.and_then(|it| it.orchestration_protocol_version),
+            label: described.map(|it| crate::one_line(&it.label)),
+            protocol: described.map(|it| {
+                // One from before there were versions.
+                it.orchestration_protocol_version.unwrap_or(1)
+            }),
         })
     }
 

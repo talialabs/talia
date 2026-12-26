@@ -211,6 +211,11 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .children(question)
                 .children(connect)
                 .children(ssh)
+                .children(
+                    (!more)
+                        .then(|| crate::connect_view::beside_pairing(look, app))
+                        .flatten(),
+                )
                 .children((cancel && connect_shown).then(|| {
                     Button::new("Cancel")
                         .variant(ButtonVariant::Ghost)

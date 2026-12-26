@@ -397,15 +397,17 @@ impl Client {
     }
 
     /// [`Client::start`] with a machine of the person's Talia Connect account. It ends with their
-    /// sign-in. Nothing of it is kept on this computer.
+    /// sign-in. With `kept`, what is saved of it, there is a copy as with [`Client::start_keeping`].
     ///
     /// # Errors
     /// As [`Client::start`].
     pub fn start_over_connect(
         machine: Machine,
+        kept: Option<(&Session, Store)>,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
-        Self::launch_by(Gate::over_connect(machine, Trust::default()), None, wake)
+        let kept = kept.map(|(session, store)| Keeper::new(store, session));
+        Self::launch_by(Gate::over_connect(machine, Trust::default()), kept, wake)
     }
 
     /// [`Client::start`], keeping a copy of the list and the opened threads beside the sessions of

@@ -4847,13 +4847,14 @@ and what a folder says are recorded from the web app's own code
 - Cancelling a dictation still forgets the recording, also while it is being
   written down. Keeping it needs a place and a button for it: not built.
 
-## Talia Connect: the client library (`client/src/connect/`)
+## Talia Connect in the app (`client/src/connect/`, `app/src/app/connect.rs`)
 
 Signing in to the account in this app, and machines that are reached through it.
 
 In the window `app/src/app/connect.rs` is the one place that knows of it. `App::connect_who` says
 whether somebody is signed in, and as whom; `App::sign_in_to_connect(then)` opens the sign-in in the
-browser and calls `then` once, with whether somebody is signed in when it is over. Only the real app
+browser and calls `then` once, with whether somebody is signed in when it is over. The account's page
+with its machines is `Main::open_settings(Page::Connect)`. Only the real app
 has an account; a picture or a test has none, or gives its own (`App::use_connect`).
 
 - `Account` lives as long as the app, on a thread of its own: a renewing token is good once, so no
@@ -4891,7 +4892,27 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - Compared with upstream's code by `tests/upstream/connect.mjs`: proofs, device codes, refusals.
   `connect/tests/stand_in.rs` is the service of the tests; `tests/it/connect.rs` puts a real server behind
   it.
-- Not built: the copy for a start without the server (`offline`), and the list of machines on disk.
+- `connect/roster.rs` is the list of the account's machines and how each is; `Account::refresh` asks
+  for it at a new sign-in, when Environments or the account's page opens, and by their button. It is
+  of one sign-in and empty after it.
+
+### What is seen of it
+
+- A machine of the account is a saved server like any other (`connect/saved.rs`): an entry of
+  `sessions.json` with an address that leads nowhere (`https://<of this sign-in>.connect.invalid`) and
+  no secret, as a server over SSH has one. So the list, pins, drafts, the copy for a start without
+  the server, renaming and removing know nothing of Connect. The real address comes from the service.
+- Machines come by themselves, and connect. Not this computer's own server, not one of a version this
+  app cannot speak with, and not one that was removed on this device: `removed-servers.json` keeps
+  those until they are added again or somebody signs in anew.
+- The app has no routes: one server, one way. A machine that was paired, or is reached over SSH, stays
+  as it is, and Connect does nothing for it, as upstream until "Add route" is pressed there.
+- When the sign-in is over (here, by another copy of the app, or ended by the service) its machines
+  leave this device, but what was written for them and not sent is kept. A sign-in that could not be
+  read (a locked Keychain) is not over: nothing leaves.
+- Deregister takes a machine out of the account; the saved server stays, as upstream's does.
+- Not built: upstream's question about T3 Connect at the first start with its "Skip for now", and its
+  dialog after the first sign-in. The first screen offers the sign-in beside pairing.
 
 ## An app of an MCP server in the answer
 

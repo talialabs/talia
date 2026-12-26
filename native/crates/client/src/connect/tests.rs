@@ -12,7 +12,10 @@ use tempfile::TempDir;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 use super::sign_in::Asker;
-use super::{Account, Kind, Linked, Machine, Place, Refusal, SignIn, Step, World, service};
+use super::{
+    Account, Kind, Linked, Machine, Place, Reach, Refusal, Roster, SignIn, Step, World, is_of,
+    over_connect, saved, service,
+};
 use crate::Client;
 use crate::connection::{State, WayOut};
 use crate::keys::{Gate, Unopened};
@@ -120,7 +123,7 @@ impl Stage {
 
     async fn machine(&self, account: &Account) -> Machine {
         let machines = account.machines().await.expect("the machines");
-        account.machine(&machines[0]).expect("signed in")
+        { account.machine(&machines[0].environment_id) }.expect("signed in")
     }
 
     fn times(&self, what: &str) -> usize {
@@ -222,11 +225,12 @@ async fn a_person_signs_in_by_the_browser_and_stays_signed_in() {
     let answer = answer.to_ascii_lowercase();
     assert!(answer.contains("cache-control: no-store"));
     assert!(answer.contains("referrer-policy: no-referrer"));
-    let signed_in = SignIn::In {
-        user: Some("user_1".to_owned()),
-        identity: Some("user_1@example.org".to_owned()),
+    let signed_in = settled(&account).await;
+    let SignIn::In { user, identity, .. } = &signed_in else {
+        panic!("{signed_in:?}");
     };
-    assert_eq!(settled(&account).await, signed_in);
+    assert_eq!(user.as_deref(), Some("user_1"));
+    assert_eq!(identity.as_deref(), Some("user_1@example.org"));
     assert!(finish(&account, PATIENCE).await);
 
     let again = stage.app().await;
@@ -723,6 +727,8 @@ async fn a_forwarded_port_ends_with_the_sign_in() {
     let stage = Stage::new().await;
     let account = stage.signed_in().await;
     let machine = stage.machine(&account).await;
+    // A connection has had a session, and with it the machine's address.
+    machine.pass().await.expect("a session");
     let gate = gate(&machine);
     gate.set(true);
     let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
@@ -835,6 +841,7 @@ async fn the_service_is_asked_as_upstream_asks_it() {
         label: "A machine".to_owned(),
         origin: stage.there.machine.clone(),
         linked_at: crate::time::millis("2026-12-26T10:00:00Z"),
+        tunnel: true,
     };
     assert_eq!(machines, std::slice::from_ref(&machine));
     let status = account.status(&machine).await.expect("its state");
@@ -842,7 +849,7 @@ async fn the_service_is_asked_as_upstream_asks_it() {
         online: true,
         why: None,
         label: Some("Renamed".to_owned()),
-        protocol: None,
+        protocol: Some(2),
     };
     assert_eq!(status, expected);
     account.status(&machine).await.expect("its state");
@@ -1026,7 +1033,7 @@ async fn a_client_is_connected_until_the_person_signs_out() {
         shown.contains(MACHINE) && !shown.contains("made-up"),
         "{shown}"
     );
-    let mut client = Client::start_over_connect(machine, || {}).expect("a thread");
+    let mut client = Client::start_over_connect(machine, None, || {}).expect("a thread");
     let connected = client.until(|view| matches!(view.connection, State::Connected { .. }));
     let connected = tokio::time::timeout(PATIENCE, connected).await;
     connected.expect("in time").expect("a connection");
@@ -1039,6 +1046,150 @@ async fn a_client_is_connected_until_the_person_signs_out() {
     };
     assert_eq!(way_out, WayOut::SignIn);
     assert!(reason.contains("Sign in again"), "{reason}");
+}
+
+/// Waits until nothing is asked any more.
+async fn asked(account: &Account) -> Arc<Roster> {
+    let waiting = async {
+        loop {
+            let roster = account.roster();
+            if !roster.asking {
+                return roster;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let ended = tokio::time::timeout(PATIENCE, waiting).await;
+    ended.expect("an end")
+}
+
+#[tokio::test]
+async fn the_list_of_the_machines_says_how_each_is_and_is_of_one_sign_in() {
+    let stage = Stage::new().await;
+    let account = stage.app().await;
+    account.refresh();
+    assert_eq!(*account.roster(), Roster::default(), "nobody is signed in");
+    stage.sign_in(&account).await;
+    let SignIn::In { id, .. } = account.sign_in_state() else {
+        panic!("nobody");
+    };
+
+    account.refresh();
+    let roster = asked(&account).await;
+    assert_eq!(roster.sign_in.as_ref(), Some(&id));
+    let [one] = &roster.machines[..] else {
+        panic!("{roster:?}");
+    };
+    assert_eq!(
+        (one.label(), &one.reach, one.other_version),
+        ("Renamed", &Reach::Online, false)
+    );
+
+    // A look a moment later asks nothing. One after half a minute does.
+    let list = "/v1/environments";
+    account.look_again();
+    asked(&account).await;
+    assert_eq!(stage.times(list), 1);
+    stage.there.later(31);
+    let path = format!("/v1/environments/{MACHINE}/status");
+    let said = |status: u16, body: Value| {
+        let mut instead = stage.there.instead.lock().expect("instead");
+        instead.insert(path.clone(), (status, body));
+    };
+    said(500, json!({}));
+    account.look_again();
+    let roster = asked(&account).await;
+    assert_eq!(stage.times(list), 2);
+    // What it called itself is still known, and how it is is not.
+    assert_eq!(roster.machines[0].label(), "Renamed");
+    assert!(matches!(roster.machines[0].reach, Reach::Unknown { .. }));
+
+    // After a failure a look asks at once.
+    let endpoint = json!({"httpBaseUrl": stage.there.machine});
+    let old = json!({"environmentId": MACHINE, "label": "Old"});
+    said(
+        200,
+        json!({
+            "environmentId": MACHINE, "endpoint": endpoint, "status": "offline",
+            "checkedAt": "2026-12-26T10:00:00.000Z", "descriptor": old,
+        }),
+    );
+    account.look_again();
+    let roster = asked(&account).await;
+    assert!(matches!(roster.machines[0].reach, Reach::Offline { .. }));
+    assert!(roster.machines[0].other_version, "one from before versions");
+
+    // A list that is not given leaves the one there is.
+    { stage.there.instead.lock().expect("instead") }.insert(list.to_owned(), (503, json!({})));
+    account.refresh();
+    let failed = asked(&account).await;
+    assert!(failed.problem.is_some());
+    assert_eq!(failed.machines, roster.machines);
+    stage.there.instead.lock().expect("instead").clear();
+
+    // Taken out of the account.
+    let (told, hears) = tokio::sync::oneshot::channel();
+    account.deregister_then(MACHINE.to_owned(), move |done| {
+        let _ = told.send(done);
+    });
+    let done = tokio::time::timeout(PATIENCE, hears)
+        .await
+        .expect("in time");
+    done.expect("an answer").expect("it is out");
+    assert!(account.roster().machines.is_empty());
+
+    account.refresh();
+    account.sign_out();
+    assert_eq!(*account.roster(), Roster::default());
+    assert!(finish(&account, PATIENCE).await);
+    assert_eq!(*account.roster(), Roster::default(), "also what comes late");
+}
+
+/// A saved machine of the account is connected to at the start, before the files were read.
+#[tokio::test]
+async fn a_saved_machine_waits_for_the_sign_in_to_be_read_and_needs_no_keychain() {
+    let stage = Stage::new().await;
+    let ring = Arc::new(Ring::default());
+    let store = || { stage.store() }.kept_in(Arc::clone(&ring) as Arc<dyn Vault>);
+    let account = stage.app_with(store(), &[0]).await;
+    stage.sign_in(&account).await;
+    let SignIn::In { id, .. } = account.sign_in_state() else {
+        panic!("nobody");
+    };
+    let linked = &account.machines().await.expect("the machines")[0];
+    let session = saved(&id, linked);
+    assert!(over_connect(&session.origin) && is_of(&session.origin, &id));
+    assert!(!is_of(&session.origin, "another sign-in"));
+    let entries = || ring.0.lock().expect("the entries").clone();
+    let before = entries();
+    store().save(&session).expect("saved");
+    assert!(!store().settle().expect("settled"));
+    assert_eq!(store().open(MACHINE), Some(Ok(session.clone())));
+    assert_eq!(entries(), before);
+    drop(account);
+
+    // Not `app_with`, which waits.
+    let place = Place::read(|name| stage.there.variable(name)).expect("a place");
+    let there = Arc::clone(&stage.there);
+    let asker = Asker {
+        place,
+        trust: Trust::default(),
+        world: World {
+            now: Arc::new(move || there.now.load(Ordering::SeqCst)),
+            ..World::real()
+        },
+        ports: vec![0],
+    };
+    let account = Account::start(store(), asker, || {}).expect("a thread");
+    let machine = account.machine(MACHINE).expect("one that waits");
+    let pass = machine.pass().await.expect("a session");
+    assert_eq!(pass.origin, stage.there.machine);
+
+    ring.1.store(true, Ordering::SeqCst);
+    store()
+        .remove(MACHINE)
+        .expect("a locked Keychain is not asked");
+    assert!(store().machines().is_empty());
 }
 
 /// Whatever goes wrong, nobody reads a secret of it.

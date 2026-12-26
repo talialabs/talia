@@ -1,0 +1,138 @@
+//! Talia Connect: made-up accounts and machines for the pictures.
+
+use std::sync::Arc;
+
+use talia_native_client::Machine;
+use talia_native_client::connect::{Linked, Listed, Reach, Roster, SignIn, Step, saved};
+
+use crate::app::App;
+use crate::app::settings::Page;
+use crate::environments;
+use crate::scenes::Scene;
+
+pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("connect-settings", |app| settings(app, false)),
+    ("connect-settings-dark", |app| settings(app, true)),
+    ("connect-settings-in", |app| {
+        signed_in(app, false, Page::Home)
+    }),
+    ("connect-settings-in-dark", |app| {
+        signed_in(app, true, Page::Home)
+    }),
+    ("connect-signed-out", |app| signed_out(app, false)),
+    ("connect-signed-out-dark", |app| signed_out(app, true)),
+    ("connect-browser", |app| browser(app, false)),
+    ("connect-browser-dark", |app| browser(app, true)),
+    ("connect-environments", |app| listed(app, false)),
+    ("connect-environments-dark", |app| listed(app, true)),
+    ("connect-remove", |app| remove(app, false)),
+    ("connect-remove-dark", |app| remove(app, true)),
+    ("connect-account", |app| account(app, false)),
+    ("connect-account-dark", |app| account(app, true)),
+    ("connect-deregister", |app| deregister(app, false)),
+    ("connect-deregister-dark", |app| deregister(app, true)),
+    ("connect-first", |app| first(app, false)),
+    ("connect-first-dark", |app| first(app, true)),
+];
+
+const SIGN_IN: &str = "a-sign-in";
+
+fn machine(id: &str, label: &str, linked_at: &str, reach: Reach) -> Listed {
+    Listed {
+        linked: Linked {
+            environment_id: id.to_owned(),
+            label: label.to_owned(),
+            origin: format!("https://{id}.example.org"),
+            linked_at: talia_native_client::time::millis(linked_at),
+            tunnel: true,
+        },
+        reach,
+        named: None,
+        other_version: false,
+    }
+}
+
+fn open(app: &mut App, dark: bool, page: Page) {
+    environments::scene(app, dark);
+    app.machines.map.as_list = true;
+    if let Some(main) = app.main_mut() {
+        main.open_settings(page);
+    }
+}
+
+fn settings(app: &mut App, dark: bool) {
+    open(app, dark, Page::Home);
+    app.connect.shows(SignIn::Out { why: None });
+}
+
+fn signed_out(app: &mut App, dark: bool) {
+    open(app, dark, Page::Environments);
+    app.connect.shows(SignIn::Out { why: None });
+}
+
+fn browser(app: &mut App, dark: bool) {
+    open(app, dark, Page::Environments);
+    app.connect.shows(SignIn::Under(Step::Browser {
+        address: "https://app.example.org/connect#state=made-up".to_owned(),
+        opened: true,
+    }));
+}
+
+/// "Studio" is of the account and saved, "Attic" was removed here, and "Barn" is off.
+fn signed_in(app: &mut App, dark: bool, page: Page) {
+    open(app, dark, page);
+    let studio = machine("studio", "Studio", "2026-12-20T09:00:00Z", Reach::Online);
+    let session = saved(SIGN_IN, &studio.linked);
+    app.machines.known.push(Machine {
+        environment_id: session.environment_id,
+        label: session.label,
+        origin: session.origin,
+        current: false,
+    });
+    app.connect.shows(SignIn::In {
+        id: SIGN_IN.to_owned(),
+        user: Some("user_1".to_owned()),
+        identity: Some("robin@example.org".to_owned()),
+    });
+    app.connect.roster = Arc::new(Roster {
+        sign_in: Some(SIGN_IN.to_owned()),
+        machines: vec![
+            studio,
+            machine("attic", "Attic", "2026-12-21T09:00:00Z", Reach::Online),
+            machine(
+                "barn",
+                "Barn",
+                "2026-12-21T10:00:00Z",
+                Reach::Offline { why: None },
+            ),
+        ],
+        asking: false,
+        problem: None,
+    });
+}
+
+fn listed(app: &mut App, dark: bool) {
+    signed_in(app, dark, Page::Environments);
+}
+
+fn remove(app: &mut App, dark: bool) {
+    signed_in(app, dark, Page::Environments);
+    app.ask_to_remove(Some("studio"));
+}
+
+fn account(app: &mut App, dark: bool) {
+    signed_in(app, dark, Page::Connect);
+    let roster = Arc::make_mut(&mut app.connect.roster);
+    roster.machines.truncate(2);
+}
+
+fn deregister(app: &mut App, dark: bool) {
+    signed_in(app, dark, Page::Connect);
+    app.ask_to_deregister(Some("attic"));
+}
+
+/// The first screen of an app that has no server yet.
+fn first(app: &mut App, dark: bool) {
+    app.dark = Some(dark);
+    app.connect.shows(SignIn::Out { why: None });
+}

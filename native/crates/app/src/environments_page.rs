@@ -7,6 +7,7 @@ use talia_native_client::Machine;
 use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::machines_map::node_id;
 
+use crate::app::connect::is_of_account;
 use crate::app::{App, Main, pins};
 use crate::environments::{self, address_of, connection_of};
 use crate::icons;
@@ -29,6 +30,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32) -> El {
             "remote-environments",
             saved(look, app, main, column),
         ))
+        .children(crate::connect_view::of_environments(look, app))
 }
 
 /// "Environments": the map of the machines and their links, or their list.
@@ -195,6 +197,7 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
     };
     // Where nothing but a new pairing helps, or may.
     let pair = !connecting
+        && !is_of_account(machine)
         && matches!(
             connection,
             None | Some(
@@ -214,6 +217,13 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
             Some(Connection::Blocked { way_out, .. }) if *way_out != WayOut::Pair
         );
     let retried = id.to_owned();
+    let sign_in = matches!(
+        connection,
+        Some(Connection::Blocked {
+            way_out: WayOut::SignIn,
+            ..
+        })
+    );
     // One that was not opened, as the Keychain refused its token: it is asked for once more. Any
     // other needs no switch: a press on a thread of it is all that it takes, and a page of the
     // settings about one machine has the picker of it.
@@ -249,6 +259,15 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                 format!("Open {label}"),
             )
             .on_press(move |app: &mut App, tx: &mut Tx| app.go_to_machine(&there, tx))
+        }))
+        .children(sign_in.then(|| {
+            of_row(
+                look,
+                format!("machine-sign-in:{id}"),
+                "Sign in",
+                format!("Sign in to Talia Connect to connect to {label}"),
+            )
+            .on_press(|app: &mut App| app.sign_in_to_connect(|_, _, _| ()))
         }))
         .children(refused.then(|| {
             of_row(

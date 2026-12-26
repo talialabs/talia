@@ -1204,13 +1204,23 @@ impl App {
         } else {
             self.ssh_unlink(&session.environment_id);
         }
-        let origin = session.origin.clone();
         let environment_id = session.environment_id.clone();
-        let client = Client::start_keeping(session, self.store.clone(), move || {
+        let wake = move || {
             if let Some(waker) = &waker {
                 waker();
             }
-        })?;
+        };
+        let (origin, client) = if talia_native_client::connect::over_connect(&saved.origin) {
+            let machine = self.machine_of_account(&environment_id)?;
+            let kept = Some((&saved, self.store.clone()));
+            // Empty until the account has said where it is: then nothing makes a link to it.
+            let origin = machine.origin();
+            (origin, Client::start_over_connect(machine, kept, wake)?)
+        } else {
+            let origin = session.origin.clone();
+            let client = Client::start_keeping(session, self.store.clone(), wake)?;
+            (origin, client)
+        };
         let mut main = Main::new(Server::Live(client));
         main.sharing.on = self.sharing_on();
         main.sharing.saved = Some(saved.origin.clone());

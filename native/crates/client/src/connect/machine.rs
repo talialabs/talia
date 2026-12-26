@@ -15,7 +15,6 @@ use super::World;
 use super::account::{Account, SignIn, lock};
 use super::proof::{BadKey, Key, device_code};
 use super::refusal::{Kind, Refusal};
-use super::service::Linked;
 use super::web::{By, NoAnswer, Sent, ask};
 use crate::keys::OTHER_SERVER;
 use crate::store::Token;
@@ -43,7 +42,7 @@ struct Of {
     /// The sign-in it is used under. Once that is over, so is this.
     turn: u64,
     environment_id: String,
-    /// Where it was last.
+    /// Where it was last. Empty before that is known.
     origin: Mutex<String>,
     pass: Mutex<Option<Pass>>,
     /// Held while a session is asked for: once at a time.
@@ -88,16 +87,20 @@ impl std::fmt::Debug for Machine {
 
 impl Account {
     /// A machine of the account, to connect to with [`crate::Client::start_over_connect`]. None when
-    /// nobody is signed in.
+    /// nobody is signed in. While the files are read at the start there is one, which waits for that.
     #[must_use]
-    pub fn machine(&self, linked: &Linked) -> Option<Machine> {
+    pub fn machine(&self, environment_id: &str) -> Option<Machine> {
         let turn = self.inner().turn();
-        matches!(self.sign_in_state(), SignIn::In { .. }).then(|| {
+        let state = self.sign_in_state();
+        let roster = self.roster();
+        let mut listed = roster.machines.iter().map(|one| &one.linked);
+        let listed = listed.find(|one| one.environment_id == environment_id);
+        matches!(state, SignIn::In { .. } | SignIn::Loading).then(|| {
             Machine(Arc::new(Of {
                 account: self.clone(),
                 turn,
-                environment_id: linked.environment_id.clone(),
-                origin: Mutex::new(linked.origin.clone()),
+                environment_id: environment_id.to_owned(),
+                origin: Mutex::new(listed.map_or_else(String::new, |one| one.origin.clone())),
                 pass: Mutex::default(),
                 asking: tokio::sync::Mutex::default(),
             }))
@@ -112,7 +115,8 @@ impl Machine {
     }
 
     /// Its address, which is no secret.
-    pub(crate) fn origin(&self) -> String {
+    #[must_use]
+    pub fn origin(&self) -> String {
         lock(&self.0.origin).clone()
     }
 

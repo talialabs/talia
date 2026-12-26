@@ -52,6 +52,8 @@ pub struct StandIn {
     pub deaf: AtomicBool,
     /// What the sign-in service says to a renewal instead of granting it.
     pub renewal: Mutex<Option<(u16, Value)>>,
+    /// The machine was taken out of the account.
+    pub unlinked: AtomicBool,
     /// The machine asks its owner first.
     pub unapproved: AtomicBool,
     /// What the machine says that it is, when not [`MACHINE`].
@@ -442,14 +444,21 @@ impl StandIn {
                 let record = |id: &str, at: &str| {
                     json!({
                         "environmentId": id, "label": "A machine", "linkedAt": "2026-12-26T10:00:00.000Z",
-                        "endpoint": {"httpBaseUrl": at, "wsBaseUrl": at, "providerKind": "x"},
+                        "endpoint": {"httpBaseUrl": at, "wsBaseUrl": at, "providerKind": "cloudflare_tunnel"},
                     })
                 };
                 let machine = record(&id, &format!("{}/", self.at()));
                 let odd = record("environment-2", "http://machine.example.org/");
-                (200, json!({ "environments": [machine, odd] }))
+                let mut all = vec![machine, odd];
+                if self.unlinked.load(Ordering::SeqCst) {
+                    all.remove(0);
+                }
+                (200, json!({ "environments": all }))
             }
-            ("DELETE", path) if account() && path.ends_with(&id) => (200, json!({"ok": true})),
+            ("DELETE", path) if account() && path.ends_with(&id) => {
+                self.unlinked.store(true, Ordering::SeqCst);
+                (200, json!({"ok": true}))
+            }
             ("DELETE", _) if account() => (404, json!({})),
             ("GET" | "DELETE", _) => auth("invalid_bearer"),
             ("POST", path) => {
@@ -467,7 +476,7 @@ impl StandIn {
                 let endpoint =
                     json!({"httpBaseUrl": self.at(), "wsBaseUrl": self.at(), "providerKind": "x"});
                 if path == format!("/v1/environments/{id}/status") {
-                    let descriptor = json!({"environmentId": id, "label": "Renamed"});
+                    let descriptor = json!({"environmentId": id, "label": "Renamed", "orchestrationProtocolVersion": 2});
                     let body = json!({
                         "environmentId": id, "endpoint": endpoint, "status": "online",
                         "checkedAt": "2026-12-26T10:00:00.000Z", "descriptor": descriptor,

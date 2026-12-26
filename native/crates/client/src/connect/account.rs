@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -24,7 +24,7 @@ use super::proof::Key;
 use super::refusal::{Kind, Refusal};
 use super::service::Bound;
 use super::sign_in::{Asker, Browse, CALLBACK_PORTS, Failure, Step, Tokens, Who};
-use super::{Place, World};
+use super::{Place, World, roster};
 use crate::store::Store;
 use crate::store::connect::{Kept, Trouble};
 use crate::transport::Trust;
@@ -51,6 +51,8 @@ pub enum SignIn {
     /// The person is signing in.
     Under(Step),
     In {
+        /// Another one for each sign-in, and no secret.
+        id: String,
         user: Option<String>,
         /// For people to read.
         identity: Option<String>,
@@ -67,7 +69,10 @@ pub(super) struct Inner {
     /// None once the last clone is gone.
     runtime: Option<Runtime>,
     view: watch::Sender<SignIn>,
-    wake: Box<dyn Fn() + Send + Sync>,
+    pub(super) wake: Box<dyn Fn() + Send + Sync>,
+    pub(super) roster: Mutex<roster::Kept>,
+    /// The files could not be read, so nobody knows whether somebody is signed in.
+    unread: AtomicBool,
     turn: watch::Sender<u64>,
     /// Held while the token is read or renewed: once at a time.
     live: tokio::sync::Mutex<Option<Live>>,
@@ -148,6 +153,12 @@ async fn blocking<T: Send + 'static>(
     done.unwrap_or_else(|error| Err(io::Error::other(error).into()))
 }
 
+/// Waits until the files were read at the start.
+async fn account_read(inner: &Inner) {
+    let mut view = inner.view.subscribe();
+    let _ = view.wait_for(|now| *now != SignIn::Loading).await;
+}
+
 fn written(tokens: &Tokens) -> io::Result<String> {
     Ok(talia_json::stringify(&serde_json::to_value(tokens)?))
 }
@@ -204,6 +215,8 @@ impl Account {
             runtime: Some(runtime),
             view: watch::Sender::new(SignIn::Loading),
             wake: Box::new(wake),
+            roster: Mutex::default(),
+            unread: AtomicBool::new(false),
             turn: watch::Sender::new(0),
             live: tokio::sync::Mutex::default(),
             key: OnceCell::new(),
@@ -226,6 +239,12 @@ impl Account {
     #[must_use]
     pub fn sign_in_state(&self) -> SignIn {
         self.0.view.borrow().clone()
+    }
+
+    /// Whether it is known that nobody is signed in, and not only that the files cannot be read.
+    #[must_use]
+    pub fn is_out(&self) -> bool {
+        matches!(self.sign_in_state(), SignIn::Out { .. }) && !self.0.unread.load(Ordering::SeqCst)
     }
 
     /// Waits for one that `wanted` says yes to.
@@ -251,6 +270,13 @@ impl Account {
             drop(job);
         });
         Some(task.abort_handle())
+    }
+
+    /// Runs on the account's own thread. An app that closes does not wait for it.
+    pub(super) fn beside(&self, work: impl Future<Output = ()> + Send + 'static) {
+        if let Some(runtime) = &self.0.runtime {
+            runtime.spawn(work);
+        }
     }
 
     /// Waits until nothing is being read, renewed or forgotten any more, for an app that closes.
@@ -355,11 +381,7 @@ impl Inner {
 
     /// [`Inner::show`], unless somebody has signed in or out since `turn`.
     fn show_under(&self, turn: u64, state: SignIn) {
-        let news = {
-            let now = self.turn.borrow();
-            *now == turn && self.put(state)
-        };
-        if news {
+        if self.during(turn, || self.put(state)) {
             (self.wake)();
         }
     }
@@ -375,6 +397,9 @@ impl Inner {
             }
             *turn += 1;
             next = Some(*turn);
+            // Before anybody sees the new state, and may ask for the new list.
+            self.unread.store(false, Ordering::SeqCst);
+            *lock(&self.roster) = roster::Kept::default();
             self.put(state);
             true
         });
@@ -382,6 +407,13 @@ impl Inner {
             (self.wake)();
         }
         next
+    }
+
+    /// Does something while `turn` is the number, which cannot change meanwhile. `work` must not ask
+    /// for the number.
+    pub(super) fn during(&self, turn: u64, work: impl FnOnce() -> bool) -> bool {
+        let now = self.turn.borrow();
+        *now == turn && work()
     }
 
     /// The number of the sign-in that is good now.
@@ -404,6 +436,7 @@ impl Inner {
 
     fn shown(kept: &Kept) -> SignIn {
         SignIn::In {
+            id: kept.id.clone(),
             user: kept.user.clone(),
             identity: kept.identity.clone(),
         }
@@ -430,9 +463,12 @@ impl Inner {
                 state
             }
             Ok(None) => SignIn::Out { why: None },
-            Err(error) => SignIn::Out {
-                why: Some(format!("The sign-in could not be read: {error}")),
-            },
+            Err(error) => {
+                self.unread.store(true, Ordering::SeqCst);
+                SignIn::Out {
+                    why: Some(format!("The sign-in could not be read: {error}")),
+                }
+            }
         };
         // The person may have signed out already, which forgets it next.
         self.show_under(turn, state);
@@ -602,6 +638,7 @@ impl Inner {
         let refused = refused.map(str::to_owned);
         let (tell, told) = tokio::sync::oneshot::channel();
         account.job(|inner| async move {
+            account_read(&inner).await;
             let _ = tell.send(inner.fresh(turn, refused.as_deref()).await);
         });
         told.await.unwrap_or_else(|_| Err(Refusal::silent()))
@@ -613,6 +650,7 @@ impl Inner {
         let account = Account(Arc::clone(self));
         let (tell, told) = tokio::sync::oneshot::channel::<()>();
         account.job(|inner| async move {
+            account_read(&inner).await;
             let looked = {
                 let mut guard = inner.live.lock().await;
                 inner.known(turn, &mut guard).await

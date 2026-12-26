@@ -50,6 +50,8 @@ pub struct Banner {
     pub blocked: bool,
     /// "Pair again" is a way out.
     pub pair: bool,
+    /// Signing in to Talia Connect is a way out.
+    pub sign_in: bool,
     /// Nothing has failed yet, so there is nothing to hurry.
     pub first: bool,
     pub trouble: Option<Trouble>,
@@ -183,7 +185,7 @@ impl Main {
             Connection::Connected { .. } => return None,
             Connection::Connecting { .. } | Connection::Waiting { .. } if quick => return None,
             Connection::Connecting { failures } => (false, false, *failures == 0),
-            Connection::Waiting { .. } => (false, true, false),
+            Connection::Waiting { .. } => (false, !self.over_connect(), false),
             Connection::Blocked { way_out, .. } => (true, *way_out == WayOut::Pair, false),
         };
         let host = self.environment.as_str();
@@ -204,6 +206,13 @@ impl Main {
             reason,
             blocked,
             pair,
+            sign_in: matches!(
+                state,
+                Connection::Blocked {
+                    way_out: WayOut::SignIn,
+                    ..
+                }
+            ),
             // There is something to do about a server that was given up.
             first: first && offline.trouble.is_none(),
             trouble: offline.trouble.clone(),

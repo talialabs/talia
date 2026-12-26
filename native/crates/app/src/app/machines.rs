@@ -900,9 +900,15 @@ impl App {
         let label = known
             .find(|one| one.environment_id == id)
             .map_or_else(|| "it".to_owned(), |one| format!("“{}”", one.label));
+        let sign_in = self.removed_by_person(&id);
         self.keep(
             Some(tx),
-            move |store| store.remove(&removed),
+            move |store| {
+                store.remove(&removed)?;
+                // At worst a machine of the account comes back, and is removed again.
+                let _ = store.note_removed(&removed, sign_in.as_deref());
+                Ok::<_, std::io::Error>(())
+            },
             move |app, result, tx| {
                 // Paired again meanwhile: the removal was of what there was before.
                 if app.machines.times_paired(&id) != made {
@@ -914,19 +920,30 @@ impl App {
                     app.read_machines();
                     return;
                 }
-                app.forget(&id, tx);
+                app.forget(&id, "Its server was removed.", true, tx);
             },
         );
     }
 
-    /// Lets go of a server that was removed.
-    fn forget(&mut self, environment_id: &str, tx: Option<&mut Tx>) {
+    /// Lets go of a machine whose Talia Connect sign-in is over. What was written for it is still
+    /// there when it comes back.
+    pub(super) fn forget_signed_out(&mut self, environment_id: &str, tx: Option<&mut Tx>) {
+        self.forget(
+            environment_id,
+            "The Talia Connect sign-in is over.",
+            false,
+            tx,
+        );
+    }
+
+    /// Lets go of a server that is not saved any more, for this reason; `drafts` with what was
+    /// written for it.
+    fn forget(&mut self, environment_id: &str, why: &str, drafts: bool, tx: Option<&mut Tx>) {
         if { self.machines.unkept.as_ref() }
             .is_some_and(|held| held.session.environment_id == environment_id)
         {
             self.let_go_unkept();
         }
-        let why = "Its server was removed.";
         let parked = self.machines.take(environment_id);
         let mut lost = Vec::new();
         if let Some(mut main) = parked {
@@ -942,7 +959,7 @@ impl App {
         // Who went on to another page while the Keychain asked does not land on the next
         // server's page of that name.
         let page = self.main().filter(|_| shown).and_then(Main::settings_page);
-        let page = page.filter(|page| *page == Page::Environments);
+        let page = page.filter(|page| matches!(page, Page::Environments | Page::Connect));
         if shown {
             self.end_recordings();
         }
@@ -964,12 +981,16 @@ impl App {
             self.screen = Screen::Pairing(Box::default());
         }
         // What kept its drafts has ended with its screen, so nothing is written behind this.
-        let forgotten = self.store.forget_unsent(environment_id);
-        let forgotten = forgotten.and(self.store.forget_pull_drafts(environment_id));
-        let forgotten = forgotten.and(
-            self.store
-                .keep_stacks_sent(environment_id, &Default::default()),
-        );
+        let forgotten = if drafts {
+            let forgotten = self.store.forget_unsent(environment_id);
+            let forgotten = forgotten.and(self.store.forget_pull_drafts(environment_id));
+            forgotten.and(
+                self.store
+                    .keep_stacks_sent(environment_id, &Default::default()),
+            )
+        } else {
+            Ok(())
+        };
         if let_go {
             self.tell_menu_bar();
             match (neighbour.filter(|_| shown), tx) {

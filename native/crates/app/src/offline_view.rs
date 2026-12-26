@@ -62,6 +62,10 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
         let press = press(App::pair_again);
         sidebar::button(look, "pair-again", "Pair again", press).h(24.0)
     });
+    let sign_in = said.sign_in.then(|| {
+        let press = press(|app, _| app.sign_in_to_connect(|_, _, _| ()));
+        sidebar::button(look, "connect-sign-in", "Sign in", press).h(24.0)
+    });
     let trouble = said.trouble.map(|trouble| {
         col()
             .key("trouble")
@@ -83,7 +87,7 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
         more,
         body: (!lines.is_empty()).then(|| col().gap(4.0).children(lines)),
         // Retry is the last, so that nothing that comes slides it away from under the pointer.
-        ends: pair.into_iter().chain([retry]).collect(),
+        ends: pair.into_iter().chain(sign_in).chain([retry]).collect(),
         alert: said.blocked,
     })
 }

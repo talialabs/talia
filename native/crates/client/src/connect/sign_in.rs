@@ -142,7 +142,7 @@ fn who(id_token: &str) -> Option<Who> {
     let text = |name| claims.get(name)?.as_str().filter(|value| !value.is_empty());
     let mut names = ["email", "preferred_username", "sub"].into_iter();
     Some(Who {
-        identity: names.find_map(text).map(str::to_owned),
+        identity: names.find_map(text).map(crate::one_line),
         user: text("sub").map(str::to_owned),
     })
 }

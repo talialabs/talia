@@ -1023,6 +1023,8 @@ impl App {
         // A server elsewhere with the same id: a data folder was copied. Asked, as by hand.
         if let Some(was) = self.store.elsewhere(&session)
             && !first_run::loopback(&was)
+            // It is reached without the account from here on.
+            && !talia_native_client::connect::over_connect(&was)
         {
             self.ask_to_replace(was, session);
             return;
