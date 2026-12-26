@@ -74,6 +74,7 @@ The rules about such runs are in `talia-rules::restart`. `work.rs` still has its
 - A thread with a record that cannot be read is logged and stays as it is; the others are ended and the server
   starts (upstream 3be75cfbc, after the pin). A failing database still stops the start. An import has to
   settle every thread, so it calls `recover_all`, which fails at such a thread and names it.
+  An effect that cannot be read still stops the start, as upstream's.
 - A second pass writes nothing. The exception is upstream's: a prompt that waits to be sent again gets a
   new effect in place of the old one.
 
