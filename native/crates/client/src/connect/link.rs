@@ -21,6 +21,7 @@ use hyper::header;
 use hyper::{Method, Request, StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
 use super::account::{Account, Inner, SignIn, lock};
 use super::refusal::Refusal;
@@ -39,8 +40,12 @@ const TUNNEL: &str = "cloudflare_tunnel";
 const TAKES: u32 = 2;
 /// How long a connection to the machine that was lost on the way is waited for.
 const RETURNS: Duration = Duration::from_secs(30);
+/// How long a server may hold a link before it begins with it and writes it down: `WAITS` in
+/// `crates/talia-connect/src/client.rs`, and a little more. Until then "not linked" is not its last
+/// word.
+const HOLDS: Duration = Duration::from_secs(25);
 /// The pause before a machine that did not say how it stands is asked again.
-const AGAIN: Duration = Duration::from_secs(1);
+const AGAIN: Duration = Duration::from_millis(500);
 /// How long a machine is asked whether its tunnel is closed. The way there may have been the tunnel.
 const LAST_LOOK: Duration = Duration::from_secs(10);
 
@@ -93,6 +98,17 @@ pub struct Failure {
     pub full: Option<u32>,
     /// What the service calls the request.
     pub trace: Option<String>,
+    /// The account may go on listing the machine, which is so whatever the machine says since.
+    pub listed: bool,
+}
+
+/// `words` with an end, for another sentence to follow.
+fn ended(words: &str) -> String {
+    if words.ends_with(['.', '!', '?']) {
+        words.to_owned()
+    } else {
+        format!("{words}.")
+    }
 }
 
 impl Failure {
@@ -103,13 +119,14 @@ impl Failure {
             words,
             full: None,
             trace: None,
+            listed: false,
         }
     }
 
     /// More that the person has to know.
     fn and(mut self, more: &str) -> Self {
-        self.words = format!("{} {more}", self.words);
-        self.short = format!("{} {more}", self.short);
+        self.words = format!("{} {more}", ended(&self.words));
+        self.short = format!("{} {more}", ended(&self.short));
         self
     }
 }
@@ -283,19 +300,25 @@ async fn is_closed(keys: &Keys) -> Option<bool> {
 }
 
 /// Whether the machine has `link`. It is asked until it answers, or [`RETURNS`] is over: whatever
-/// took its last answer away may have taken the connection too.
-async fn has(keys: &Keys, link: &Link) -> bool {
+/// took its last answer away may have taken the connection too. That it has none counts from `until`
+/// on.
+async fn has(keys: &Keys, link: &Link, until: Instant) -> bool {
     let asking = async {
         // An error says that nobody can ask any more: the client is gone.
         while keys.connected().await.is_ok() {
             match state(keys).await {
                 Known::Read(state) => {
-                    let whose = state.cloud_user_id.as_deref();
-                    return !state.needs_link() && whose == Some(link.cloud_user_id.as_str());
+                    if !state.needs_link() && state.is_of(Some(&link.cloud_user_id)) {
+                        return true;
+                    }
+                    if Instant::now() >= until {
+                        return false;
+                    }
                 }
-                Known::Failed(_) => tokio::time::sleep(AGAIN).await,
+                Known::Failed(_) => {}
                 Known::Old | Known::Unread => return false,
             }
+            tokio::time::sleep(AGAIN).await;
         }
         false
     };
@@ -328,6 +351,12 @@ struct Challenge {
 #[serde(rename_all = "camelCase")]
 struct Endpoint {
     provider_kind: String,
+}
+
+/// `RelayOkResponse`, of taking a link back.
+#[derive(Deserialize)]
+struct Taken {
+    ok: bool,
 }
 
 /// `RelayEnvironmentLinkResponse`. No `Debug`: it opens the tunnel.
@@ -596,7 +625,7 @@ impl Inner {
         if self.take_out(&token, &named).await.is_ok() {
             Err(failure)
         } else {
-            Err(failure.and(&self.may_list()))
+            Err(self.may_list(failure))
         }
     }
 
@@ -605,9 +634,13 @@ impl Inner {
         format!("on your account's page ({})", self.asker.place.page)
     }
 
-    fn may_list(&self) -> String {
+    fn may_list(&self, failure: Failure) -> Failure {
         let page = self.on_page();
-        format!("Talia Connect may still list this machine. Take it out {page}.")
+        let words = format!("Talia Connect may still list this machine. Take it out {page}.");
+        Failure {
+            listed: true,
+            ..failure.and(&words)
+        }
     }
 
     /// Has the service make the link. When it does not say what became of it, there may be one: the
@@ -650,11 +683,18 @@ impl Inner {
     ) -> Result<(), (Failure, bool)> {
         tell(Told::Step(Step::Opening));
         let config = config_request(&self.asker.place.service, link);
+        let sent = Instant::now();
         let Err(not) = machine(keys, "/api/connect/relay-config", Some(&config)).await else {
             return Ok(());
         };
-        // The answer was lost on its way, or the machine goes on by itself.
-        let has_it = not.may_be_done() && has(keys, link).await;
+        // The answer was lost on its way, or the machine goes on by itself. One that has answered has
+        // the link by then or never.
+        let until = if matches!(not, Not::Heard(_)) {
+            sent + HOLDS
+        } else {
+            sent
+        };
+        let has_it = not.may_be_done() && has(keys, link, until).await;
         if has_it && matches!(not, Not::Heard(_)) {
             return Ok(());
         }
@@ -662,8 +702,8 @@ impl Inner {
         Err((failure, has_it))
     }
 
-    /// Takes the machine out of the account that `token` is of.
-    async fn take_out(&self, token: &str, id: &str) -> Result<(), Refusal> {
+    /// Takes the machine out of the account that `token` is of. False when it was not in it.
+    async fn take_out(&self, token: &str, id: &str) -> Result<bool, Refusal> {
         let links = "/v1/client/environment-links";
         let address = format!("{}{links}/{}", self.asker.place.service, path_part(id));
         let mut last = Refusal::silent();
@@ -671,8 +711,10 @@ impl Inner {
             let by = By::Account(token);
             let trust = &self.asker.trust;
             match ask(trust, Method::DELETE, &address, by, Sent::Nothing).await {
-                // It says `ok: false` when there was none.
-                Ok(answer) if answer.is_yes() => return Ok(()),
+                Ok(answer) if answer.is_yes() => match answer.json::<Taken>() {
+                    Some(taken) => return Ok(taken.ok),
+                    None => last = Refusal::unreadable(),
+                },
                 Ok(answer) => last = Refusal::of_service(answer.status, &answer.body),
                 Err(no) => last = no.of_service(),
             }
@@ -691,12 +733,13 @@ impl Inner {
         tell(Told::Step(Step::Closing));
         // Whose link it is decides only who is told. The machine closes the tunnel of anybody's,
         // but a link with another service is not this switch's.
-        let anothers = match state(keys).await {
+        let (ours, anothers) = match state(keys).await {
             Known::Read(state) if state.is_elsewhere(&self.asker.place.service) => {
                 return Err(Failure::new(ELSEWHERE));
             }
-            Known::Read(state) => state.is_anothers(user),
-            _ => false,
+            Known::Read(state) => (state.is_of(user), state.is_anothers(user)),
+            // It may be anybody's.
+            _ => (false, false),
         };
         let doubt = match machine(keys, "/api/connect/unlink", None).await {
             Ok(_) => None,
@@ -724,11 +767,11 @@ impl Inner {
             let closed = is_closed(keys).await;
             if closed != Some(true) {
                 let is_open = closed == Some(false) || matches!(not, Not::Said(..));
-                return self.in_doubt(&not, is_open, told);
+                return self.in_doubt(&not, is_open, ours, told);
             }
         }
         match told {
-            Some(Ok(())) => Ok(None),
+            Some(Ok(_)) => Ok(None),
             Some(Err(refusal)) => {
                 let page = self.on_page();
                 Err(Failure {
@@ -738,10 +781,11 @@ impl Inner {
                     words: format!(
                         "Disconnected locally, but Talia Connect did not confirm it removed this \
                          environment: {} Take it out {page}.",
-                        Failure::from(refusal.clone()).words
+                        ended(&Failure::from(refusal.clone()).words)
                     ),
                     full: None,
                     trace: refusal.trace().map(str::to_owned),
+                    listed: true,
                 })
             }
             None if turn.is_none() => Ok(Some(format!(
@@ -753,22 +797,26 @@ impl Inner {
     }
 
     /// The end of an unlink of which the machine has not said that its tunnel is closed. `is_open`:
-    /// it has said that it is not. `told` is what the service said, where it was told.
+    /// it has said that it is not. `ours`: it has said before that it is this account's; if not, it
+    /// may be in another one, which goes on leading people to it. `told` is what the service said,
+    /// where it was told.
     fn in_doubt(
         &self,
         not: &Not,
         is_open: bool,
-        told: Option<Result<(), Refusal>>,
+        ours: bool,
+        told: Option<Result<bool, Refusal>>,
     ) -> Result<Option<String>, Failure> {
         let failure = not.failure(NO_UNLINK);
         match told {
-            Some(Ok(())) if is_open => Err(failure.and(NOBODY_LED)),
+            Some(Ok(_)) if is_open && ours => Err(failure.and(NOBODY_LED)),
+            Some(Ok(_)) if is_open => Err(failure),
             // As it is when the machine was reached through the tunnel that it has closed.
-            Some(Ok(())) => Ok(Some(format!("{NOT_CLOSED} {NOBODY_LED}"))),
-            Some(Err(refusal)) => {
-                let failure = Failure::from(refusal);
-                Err(failure.and(NOT_CLOSED).and(&self.may_list()))
-            }
+            Some(Ok(_)) if ours => Ok(Some(format!("{NOT_CLOSED} {NOBODY_LED}"))),
+            // It was in this account, and is not any more.
+            Some(Ok(true)) => Ok(Some(NOT_CLOSED.to_owned())),
+            Some(Ok(false)) => Err(failure.and(NOT_CLOSED)),
+            Some(Err(refusal)) => Err(self.may_list(Failure::from(refusal).and(NOT_CLOSED))),
             None if is_open => Err(failure),
             None => Err(failure.and(NOT_CLOSED)),
         }

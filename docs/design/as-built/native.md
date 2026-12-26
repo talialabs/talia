@@ -4960,7 +4960,13 @@ check on every connection that it is that one.
   that was the way there, the answer is lost, or Cloudflare gives a 502 or 530 instead. And its own 500
   says that the tunnel does not close, where the service can cut it off. So after everything but a 4xx
   the service is told. Then the machine is asked once more, and only if it says so is the tunnel said
-  to be closed; if it cannot be asked, the machine counts as unlinked, with that said.
+  to be closed; if it cannot be asked, the machine counts as unlinked, with that said. That nobody is
+  led to it any more is only said of one that was read to be this account's; of one that was not read,
+  the service's `ok` says whether this account had it, and if not, it may be in another.
+- A machine that did not answer may still hold the link for 20 seconds (`WAITS` in the server's
+  `client.rs`), so "not linked" counts only after 25 (`HOLDS`).
+- What failed leaves the row when the machine stands otherwise. That the account may still list it
+  (`Failure::listed`) stays until the next press, or until the machine is linked again.
 - A machine that is linked with another service (`relayUrl`; a server of T3 Code with T3's own) has no
   switch, and the row says so: either way of it would end that link.
 - "Publish agent activity" ends with the link. Upstream makes a link without a tunnel instead when that

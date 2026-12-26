@@ -103,6 +103,7 @@ pub fn no_place() -> Failure {
         short: words.to_owned(),
         full: Some(3),
         trace: None,
+        listed: false,
     }
 }
 

@@ -292,13 +292,19 @@ async fn a_machine_that_closes_the_way_it_was_reached_by_is_unlinked() {
         let stage = Stage::new().await;
         let account = stage.signed_in().await;
         stage.linked_to("user_1");
-        for what in [UNLINK, STATE] {
-            stage.instead(what, status, json!("error code: 1033"));
-        }
-        let (steps, end) = stage.press(&account, false).end().await;
+        let gone = json!("error code: 1033");
+        stage.instead(UNLINK, status, gone.clone());
+        let held = stage.hold(UNLINK);
+        let press = stage.press(&account, false);
+        heard(&stage, UNLINK).await;
+        // Its way is gone from now on.
+        stage.instead(STATE, status, gone);
+        held.add_permits(9);
+        let (steps, end) = press.end().await;
         // It is out of the account. That its tunnel is closed nobody has said.
         let note = end.expect("it is unlinked").expect("a word");
         assert!(note.contains("did not confirm"), "{note}");
+        assert!(note.contains("no longer leads"), "{note}");
         assert_eq!(steps, [LinkStep::Closing, LinkStep::Closing]);
         assert_eq!((stage.times(LISTED), stage.listed()), (1, false));
 
@@ -309,7 +315,66 @@ async fn a_machine_that_closes_the_way_it_was_reached_by_is_unlinked() {
         let failure = failure.expect_err("nobody has said anything");
         assert!(failure.words.contains("did not confirm"), "{failure:?}");
         assert!(failure.words.contains("may still list"), "{failure:?}");
+        assert!(failure.listed);
     }
+}
+
+#[tokio::test]
+async fn whose_a_machine_is_is_not_guessed() {
+    // It could not say whose it is, nor that it is closed.
+    let silent = async || {
+        let stage = Stage::new().await;
+        let account = stage.signed_in().await;
+        stage.instead(STATE, 530, json!("error code: 1033"));
+        stage.cut(UNLINK);
+        (stage, account)
+    };
+    // The account did not have it, so it may be in another one.
+    let (stage, account) = silent().await;
+    stage.instead(LISTED, 200, json!({"ok": false}));
+    let failure = stage.press(&account, false).end().await.1;
+    let failure = failure.expect_err("nothing is known to be done");
+    assert!(failure.words.contains("did not confirm"), "{failure:?}");
+    assert!(!failure.words.contains("no longer leads"), "{failure:?}");
+    // The system's words for a lost line are no sentence, and another one follows.
+    assert!(failure.words.contains(". The machine did"), "{failure:?}");
+
+    // The account had it.
+    let (stage, account) = silent().await;
+    let note = stage.press(&account, false).end().await.1;
+    let note = note.expect("it is out of the account").expect("a word");
+    assert!(note.contains("did not confirm"), "{note}");
+    assert!(!note.contains("no longer leads"), "{note}");
+
+    // A yes that is none of the service's.
+    let (stage, account) = silent().await;
+    stage.instead(LISTED, 200, json!("a page"));
+    let failure = stage.press(&account, false).end().await.1;
+    assert!(failure.expect_err("not told").listed);
+}
+
+#[tokio::test]
+async fn a_link_that_the_machine_still_holds_is_not_taken_back() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let held = stage.hold(CONFIG);
+    stage.cut(CONFIG);
+    let press = stage.press(&account, true);
+    heard(&stage, CONFIG).await;
+    // It has not begun with it when it is asked first.
+    stage.instead(STATE, 200, unlinked());
+    let before = stage.times(STATE);
+    held.add_permits(1);
+    let asked = async {
+        while stage.times(STATE) == before {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let asked = tokio::time::timeout(PATIENCE, asked).await;
+    asked.expect("it is asked");
+    stage.there.instead.lock().expect("instead").remove(STATE);
+    assert_eq!(press.end().await.1, Ok(None));
+    assert_eq!((stage.times(LISTED), stage.listed()), (0, true));
 }
 
 #[tokio::test]
@@ -530,7 +595,9 @@ async fn no_secret_is_in_what_a_person_sees() {
     let mut seen = String::new();
     for what in [PROOF, CONFIG, LINKS, CHALLENGES, LISTED] {
         stage.there.instead.lock().expect("instead").clear();
-        stage.instead(what, 500, json!("nothing that can be read"));
+        // After a 500 the machine would be asked for a while whether it goes on.
+        let status = if what == CONFIG { 400 } else { 500 };
+        stage.instead(what, status, json!("nothing that can be read"));
         let end = stage.press(&account, true).end().await;
         seen.push_str(&format!("{end:?}"));
     }

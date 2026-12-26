@@ -168,8 +168,10 @@ impl Main {
                 if ended {
                     state.switching = None;
                 } else if is_on(&state.known) != is_on(&known) {
-                    // Why it failed is of a time when the machine stood otherwise.
-                    state.failure = None;
+                    // Why it failed is of a time when the machine stood otherwise. That the account
+                    // may still list the machine holds until it is linked again.
+                    let on = is_on(&known) == Some(true);
+                    state.failure = state.failure.take().filter(|why| why.listed && !on);
                 }
                 state.known = known;
             }

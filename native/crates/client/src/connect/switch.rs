@@ -81,6 +81,11 @@ impl LinkState {
         self.linked && !self.link_revoked && whose.is_some() && user.is_some() && whose != user
     }
 
+    /// Whether it says that it is in the account of `user`.
+    pub(super) fn is_of(&self, user: Option<&str>) -> bool {
+        self.linked && user.is_some() && self.cloud_user_id.as_deref() == user
+    }
+
     /// Whether it is linked with another account service than `service`: a server of T3 Code is, when
     /// its owner uses T3's own. Its tunnel may be closed then, as it may be linked for other things.
     #[must_use]

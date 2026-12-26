@@ -9,7 +9,7 @@ use talia_native::app::settings::Page;
 use talia_native::connect_switch_scenes::{
     asked, linked, may_everything, no_place, says, told, unlinked,
 };
-use talia_native_client::connect::{Control, LinkStep, Told};
+use talia_native_client::connect::{Control, Failure, LinkStep, Told};
 use talia_native_client::connection::State;
 
 use crate::connect::Stage;
@@ -182,6 +182,30 @@ fn why_it_failed_stands_in_the_row() {
     assert!(runtime.find("talia-connect-note").is_some());
     state_is(&mut runtime, &ours(&stage));
     assert!(!shows(&runtime, "its 3 machines, which"));
+}
+
+#[test]
+fn that_the_account_may_list_it_still_stays_in_the_row() {
+    let stage = Stage::new();
+    let mut runtime = page(&stage, &unlinked());
+    state_is(&mut runtime, &ours(&stage));
+    press(&mut runtime, SWITCH);
+    let words = "Talia Connect may still list this machine.";
+    let failure = Failure {
+        words: words.to_owned(),
+        listed: true,
+        full: None,
+        ..no_place()
+    };
+    // The machine is not heard of for a while, and then it is off. The account is as it was.
+    end(&mut runtime, Told::Done(Err(failure)), &ours(&stage));
+    state_is(&mut runtime, &unlinked());
+    state_is(&mut runtime, &unlinked());
+    assert_eq!(switch(&runtime), OFF);
+    assert!(shows(&runtime, words));
+    press(&mut runtime, SWITCH);
+    end(&mut runtime, Told::Done(Ok(None)), &ours(&stage));
+    assert!(!shows(&runtime, words));
 }
 
 #[test]
