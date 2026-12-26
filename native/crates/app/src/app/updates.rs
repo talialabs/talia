@@ -80,7 +80,21 @@ pub struct Run {
     notice: Option<u64>,
 }
 
+/// Where an update stands that a machine does over SSH.
+pub(super) enum OverSsh {
+    /// The machine has not taken it on.
+    Begins,
+    /// It has, under this id.
+    Goes(String),
+    /// It says that it is done.
+    Done,
+}
+
 impl Run {
+    pub(super) fn number(&self) -> u64 {
+        self.number
+    }
+
     fn handed(&self, accepted: &Accepted, until: Millis) -> Handed {
         Handed {
             target: accepted.target.clone(),
@@ -88,6 +102,7 @@ impl Run {
             to: self.to.clone(),
             talia: self.talia,
             until,
+            ssh: self.method == Method::Ssh,
         }
     }
 
@@ -117,6 +132,8 @@ struct Session {
 pub struct State {
     /// The release of talia that this app is, or goes to: its servers go there too.
     goal: Option<String>,
+    /// This app has started the server over SSH and is connected to its machine.
+    ours: bool,
     /// What this session may do, once read.
     session: Option<Session>,
     reading: bool,
@@ -182,15 +199,18 @@ impl Main {
     /// What the server's version calls for.
     #[must_use]
     pub fn server_offer(&self) -> Option<Offer> {
-        let goal = self.updates.goal.as_deref();
-        update::offer(self.server_config().value(), update::APP_VERSION, goal)
+        let State { goal, ours, .. } = &self.updates;
+        let config = self.server_config().value();
+        update::offer_to(config, update::APP_VERSION, goal.as_deref(), *ours)
     }
 
-    /// Another release is the one to go to. True when that is new.
-    pub(super) fn go_for(&mut self, goal: Option<&str>) -> bool {
-        if self.updates.goal.as_deref() == goal {
+    /// Another release is the one to go to, or this app has started the server over SSH (`ours`)
+    /// or not any more. True when that is new.
+    pub(super) fn go_for(&mut self, goal: Option<&str>, ours: bool) -> bool {
+        if self.updates.goal.as_deref() == goal && self.updates.ours == ours {
             return false;
         }
+        self.updates.ours = ours;
         self.updates.goal = goal.map(str::to_owned);
         self.sync_updates();
         true
@@ -434,6 +454,10 @@ impl Main {
             return;
         }
         let number = self.begin_run(offer.to.clone(), offer.talia, method, progress);
+        if method == Method::Ssh {
+            // Its machine is told, not the server ([`super::App::replace_servers`]).
+            return;
+        }
         let payload = update::server_payload(&offer.to);
         if progress {
             let follow = Follow::once(update::UPDATE_SERVER_PROGRESS, payload);
@@ -503,7 +527,8 @@ impl Main {
     /// the next start can follow it.
     pub(super) fn begun_there(&self) -> Option<Handed> {
         let run = { self.updates.run.as_ref() }.filter(|run| run.failed.is_none())?;
-        if run.method == Method::Desktop || run.accepted.is_some() || run.progress.is_none() {
+        let is_asked = !matches!(run.method, Method::Desktop | Method::Ssh);
+        if !is_asked || run.accepted.is_some() || run.progress.is_none() {
             return None;
         }
         let begun = run.unheard();
@@ -541,7 +566,11 @@ impl Main {
             to: handed.to.clone(),
             talia: true,
         });
-        let number = self.begin_run(handed.to, handed.talia, Method::BootService, true);
+        let method = match handed.ssh {
+            true => Method::Ssh,
+            false => Method::BootService,
+        };
+        let number = self.begin_run(handed.to, handed.talia, method, true);
         let accepted = Accepted {
             target: handed.target,
             desktop: false,
@@ -605,7 +634,8 @@ impl Main {
         run.lifecycle = None;
         run.nudge = None;
         let number = run.number;
-        let unheard = run.failed.is_none() && run.accepted.is_none();
+        // A machine that is asked over SSH is asked again by itself.
+        let unheard = run.failed.is_none() && run.accepted.is_none() && run.method != Method::Ssh;
         // What the old connection was asked to say is lost with it.
         let taken = run.method != Method::Desktop && (run.progress.is_some() || !run.reports);
         let running = run.failed.is_none();
@@ -696,7 +726,10 @@ impl Main {
         let Some(run) = self.run_of(number) else {
             return;
         };
-        run.stage = Stage::Resuming;
+        // Its machine fetches the new version now, while the server runs on.
+        if run.method != Method::Ssh {
+            run.stage = Stage::Resuming;
+        }
         if accepted.joined.is_none() {
             run.note = None;
         }
@@ -816,6 +849,50 @@ impl Main {
         if let Some(lifecycle) = self.updates.run.take().and_then(|run| run.lifecycle) {
             self.unfollow(lifecycle);
         }
+    }
+
+    /// The update that this app has a machine do over SSH: the release it goes to, and where it
+    /// stands.
+    pub(super) fn replaced_over_ssh(&self) -> Option<(String, OverSsh)> {
+        let run = { self.updates.run.as_ref() }
+            .filter(|run| run.failed.is_none() && run.method == Method::Ssh)?;
+        let stands = match &run.accepted {
+            None => OverSsh::Begins,
+            Some(accepted) => match &accepted.update_id {
+                Some(id) => OverSsh::Goes(id.clone()),
+                None => OverSsh::Done,
+            },
+        };
+        Some((run.to.clone(), stands))
+    }
+
+    /// Its machine has taken the update on, so it goes on without this app. The new server says
+    /// how it ended, or its machine does.
+    pub(super) fn taken_over_ssh(&mut self, number: u64, id: String) {
+        let accepted = Accepted {
+            target: String::new(),
+            desktop: false,
+            update_id: Some(id),
+            token: None,
+            unheard: true,
+            joined: None,
+        };
+        self.accept(number, accepted);
+    }
+
+    /// Its machine says that it is done. Where nothing had to be restarted for it, no server says
+    /// so, and what the server is has to do.
+    pub(super) fn done_over_ssh(&mut self, number: u64) {
+        let Some(run) = self.run_of(number) else {
+            return;
+        };
+        run.stage = Stage::Resuming;
+        let accepted = Accepted::joined(&run.to, run.talia);
+        self.accept(number, accepted);
+    }
+
+    pub(super) fn failed_over_ssh(&mut self, number: u64, why: String) {
+        self.server_failed(number, why);
     }
 
     // ---- The agents' programs ----
@@ -955,7 +1032,11 @@ impl Main {
                     at(due);
                 }
             }
-            if run.stage == Stage::Resuming {
+            if lost && run.method == Method::Ssh && run.accepted.is_some() {
+                changed |= run.stage != Stage::Resuming;
+                run.stage = Stage::Resuming;
+            }
+            if run.accepted.is_some() || run.stage == Stage::Resuming {
                 let deadline = *run.deadline.get_or_insert(now + RESUME);
                 if let Some(reason) = hopeless {
                     failed = Some((run.number, reason));

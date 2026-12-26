@@ -6,6 +6,8 @@
 //! A machine's door keeps its address for as long as the app runs: its screen connects to it, and
 //! a connection that is made again leads it there.
 
+mod replace;
+
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -191,6 +193,8 @@ pub struct State {
     targets: HashMap<String, Target>,
     /// Added, while the screen asks whether it takes a saved server's place.
     pending: Option<(String, Target, Box<Up>)>,
+    /// The machines whose server is being replaced.
+    replaced: HashMap<String, replace::Replaced>,
 }
 
 impl State {
@@ -353,6 +357,7 @@ impl State {
         self.attempts.clear();
         self.pending = None;
         self.due.clear();
+        self.replaced.clear();
         self.held.clear();
     }
 }
@@ -401,7 +406,15 @@ fn connect(
             },
         }
     };
-    let (port, environment) = link.reach(launcher)?;
+    let (port, environment) = loop {
+        match link.reach(launcher) {
+            // Its new server comes by itself, and this sign-in is good until then.
+            Err(SshError::Updating(_)) if link.alive() && !given_up() => {
+                std::thread::sleep(Duration::from_secs(1));
+            }
+            reached => break reached?,
+        }
+    };
     let other = |id: &str| id != environment.environment_id;
     match purpose {
         Purpose::Again(id) if other(id) => {

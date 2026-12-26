@@ -209,6 +209,8 @@ pub enum Method {
     Respawn,
     /// The desktop app that runs it updates itself, and takes the server along.
     Desktop,
+    /// It cannot, but this app has started it over SSH and has its machine do it.
+    Ssh,
 }
 
 /// What can be done about an old server.
@@ -274,10 +276,16 @@ const OLDER: &str = "An older talia runs there. As the background service it fet
                      version by itself, within about an hour, and then it can be updated here. \
                      `talia update` on that machine does it at once.";
 
+/// What a talia up to 0.1.0-rehearsal.36 says when it was not started as the service, before the
+/// rest of its sentence. Never changed: those servers go on saying it.
+const BY_HAND: &str = "talia was started by hand there, not as its background service.";
+
 /// A server of talia that is older than `goal`, the release this app is of or goes to: its
 /// `serverVersion` is the same through many releases of talia. None: it is as new, or what waits
 /// there says more ([`waits`]).
-fn behind_talia(environment: &Value, goal: &str) -> Option<(String, Way)> {
+///
+/// `ours`: this app has started it over SSH and is connected to its machine.
+fn behind_talia(environment: &Value, goal: &str, ours: bool) -> Option<(String, Way)> {
     let installation = &environment["capabilities"]["serverInstallation"];
     if installation["kind"] != "talia" {
         return None;
@@ -288,7 +296,14 @@ fn behind_talia(environment: &Value, goal: &str) -> Option<(String, Way)> {
     if !waiting.is_none_or(is_older) || !release.is_none_or(is_older) {
         return None;
     }
-    let way = if let Some(why) = installation["cannotUpdate"].as_str() {
+    let why = installation["cannotUpdate"].as_str();
+    // One from before that sentence says nothing at all.
+    let by_hand = match why {
+        Some(why) => why.starts_with(BY_HAND),
+        None => installation["updatesTo"].is_null() && waiting.is_none(),
+    };
+    let ours = ours && by_hand;
+    let way = if let Some(why) = why.filter(|_| !ours) {
         Way::Note(why.to_owned())
     } else if release.is_some_and(|release| channel(release) != channel(goal)) {
         Way::Note(format!(
@@ -296,6 +311,12 @@ fn behind_talia(environment: &Value, goal: &str) -> Option<(String, Way)> {
              this app's.",
             channel(goal)
         ))
+    } else if ours {
+        // Of one that does not say its release, its machine looks at the channel.
+        Way::Run {
+            method: Method::Ssh,
+            progress: false,
+        }
     } else if installation["updatesTo"] == "newest" {
         Way::Run {
             method: Method::BootService,
@@ -313,10 +334,16 @@ fn behind_talia(environment: &Value, goal: &str) -> Option<(String, Way)> {
 /// release of talia that this app is, or goes to by the same press. A build from source has none.
 #[must_use]
 pub fn offer(config: &Value, app: &str, goal: Option<&str>) -> Option<Offer> {
+    offer_to(config, app, goal, false)
+}
+
+/// [`offer`]. `ours`: this app has started the server over SSH and is connected to its machine.
+#[must_use]
+pub fn offer_to(config: &Value, app: &str, goal: Option<&str>, ours: bool) -> Option<Offer> {
     let environment = &config["environment"];
     let capabilities = &environment["capabilities"];
     if let Some(goal) = goal
-        && let Some((from, way)) = behind_talia(environment, goal)
+        && let Some((from, way)) = behind_talia(environment, goal, ours)
     {
         let runs = matches!(way, Way::Run { .. });
         return Some(Offer {
@@ -506,6 +533,9 @@ pub struct Handed {
     pub talia: bool,
     /// Until when it is waited for.
     pub until: Millis,
+    /// This app had its machine do it over SSH, which can be asked how it is ([`Method::Ssh`]).
+    #[serde(default)]
+    pub ssh: bool,
 }
 
 /// A `ready` of the lifecycle stream.
