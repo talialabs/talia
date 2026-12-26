@@ -12,7 +12,7 @@ use talia_native_client::Action;
 use talia_native_client::updates::{APP_VERSION, UPDATE_SERVER_PROGRESS};
 
 use crate::updates::{label, press, says};
-use crate::{scene, scene_timed, settle};
+use crate::{scene, scene_in, scene_timed, settle};
 
 thread_local! {
     /// How long the question has been there, in milliseconds.
@@ -65,11 +65,28 @@ fn a_row_names_the_version_of_a_machine_that_is_behind_and_what_can_be_done() {
         label(&runtime, "machine-update:harbour").as_deref(),
         Some(format!("Update Harbour to {NEW}").as_str())
     );
+    let help = element(&runtime, "machine-update:harbour").and_then(|one| one.help);
+    let help = help.unwrap_or_default();
+    assert!(
+        help.contains("running threads will be interrupted"),
+        "{help}"
+    );
     // One that was started by hand says what to do there, and one without a connection nothing.
     assert!(runtime.find("machine-update:workshop").is_none());
     assert!(runtime.find("machine-update-says:workshop").is_some());
     assert!(!state_of(&runtime, "cellar").contains("talia "));
     assert!(runtime.find("machine-update:cellar").is_none());
+}
+
+/// The row with the most buttons has two lines of them.
+#[test]
+fn no_button_of_a_row_is_cut_off_in_a_narrow_window() {
+    let runtime = scene_in("machines-behind", (400.0, 860.0), || scenes::NOW);
+    for key in ["machine-pair:cellar", "machine-remove:cellar"] {
+        let one = element(&runtime, key).expect("a button");
+        let [x, _, w, _] = one.rect;
+        assert!(x + w <= 384.0, "{key} ends at {}", x + w);
+    }
 }
 
 #[test]
