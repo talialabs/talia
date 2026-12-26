@@ -10,6 +10,7 @@ use talia_contracts_rpc::{
     ScheduledTaskListWebhookDeliveriesInput, ScheduledTaskRotateWebhookTokenInput,
     ScheduledTaskRunNowInput, ScheduledTaskSetEnabledInput, ScheduledTaskUpsertInput,
 };
+use tokio::sync::watch;
 
 use crate::error::TaskError;
 use crate::service::Schedules;
@@ -104,12 +105,25 @@ fn answer(result: Result<Value, TaskError>) -> Result<Value, RpcError> {
 /// The list, then the list again after each change.
 struct Subscribe(Schedules);
 
+/// Waits until the machine is linked or unlinked, which changes the addresses.
+async fn linked(link: Option<&mut watch::Receiver<()>>) {
+    let changed = match link {
+        Some(link) => link.changed().await.is_ok(),
+        None => false,
+    };
+    if !changed {
+        std::future::pending::<()>().await;
+    }
+}
+
 #[async_trait]
 impl Streaming for Subscribe {
     async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
         let sees_urls = request.session.has_scope(OPERATE);
         // Before the first read, so that no change is missed.
         let mut changes = self.0.changes();
+        let relay = self.0.ports().relay.get();
+        let mut link = relay.and_then(|relay| relay.changes());
         loop {
             let list = self
                 .0
@@ -127,6 +141,8 @@ impl Streaming for Subscribe {
                 changed = changes.changed() => if changed.is_err() {
                     return Ok(());
                 },
+                // Upstream tells a new address at the next change of a task.
+                () = linked(link.as_mut()) => {}
             }
         }
     }

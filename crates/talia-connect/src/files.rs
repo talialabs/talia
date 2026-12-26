@@ -13,6 +13,7 @@ use std::fs::File;
 use std::io::{self, ErrorKind, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, FileExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use serde::de::DeserializeOwned;
@@ -20,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use talia_prims::{Clock, DateTimeUtc, Random};
 use tempfile::NamedTempFile;
+use tokio::sync::watch;
 
 use crate::jwt::SigningKey;
 use crate::place::Place;
@@ -217,6 +219,9 @@ pub struct Standing {
 #[derive(Clone, Debug)]
 pub struct Files {
     state_dir: PathBuf,
+    /// Marked when this one or a clone of it writes or removes the link, and
+    /// when the keeper sees the user's own tunnel come or go.
+    links: Arc<watch::Sender<()>>,
 }
 
 impl Files {
@@ -224,7 +229,24 @@ impl Files {
     pub fn of(state_dir: &Path) -> Self {
         Self {
             state_dir: state_dir.to_owned(),
+            links: Arc::default(),
         }
+    }
+
+    /// Changes when the tunnel of the link may be another one, or closed.
+    pub(crate) fn link_changes(&self) -> watch::Receiver<()> {
+        self.links.subscribe()
+    }
+
+    pub(crate) fn link_changed(&self) {
+        self.links.send_replace(());
+    }
+
+    /// Whether there is a tunnel of the user's own: it goes first, and the one of
+    /// the link is closed. A setting that cannot be read is none.
+    pub(crate) fn has_own_tunnel(&self) -> bool {
+        let own = talia_tunnel::Files::of(&self.state_dir).chosen();
+        own.ok().flatten().is_some()
     }
 
     fn secret(&self, name: &str) -> PathBuf {
@@ -264,7 +286,9 @@ impl Files {
     /// # Errors
     /// When it cannot be written; the link there was is still there then.
     pub fn set_link(&self, link: &Link) -> Result<(), FileError> {
-        write_json(&self.secret(LINK), link)
+        write_json(&self.secret(LINK), link)?;
+        self.link_changed();
+        Ok(())
     }
 
     /// The token first: a link without it is given a new one.
@@ -288,6 +312,7 @@ impl Files {
     /// For a link that takes the place of this one: what a person chose stays.
     pub(crate) fn make_room(&self) -> Result<(), FileError> {
         forget_for_good(&self.secret(LINK))?;
+        self.link_changed();
         forget_for_good(&self.tunnel_token())
     }
 

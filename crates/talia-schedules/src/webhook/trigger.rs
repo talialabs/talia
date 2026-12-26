@@ -6,11 +6,11 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use talia_contracts_rpc::{ScheduledTask, ScheduledTaskSchedule};
 use talia_kernel::HookRequest;
-use talia_prims::js;
-use talia_prims::meter;
+use talia_prims::{DateTimeUtc, js, meter};
 use talia_store::rusqlite::Connection;
 use talia_store::{FromRow, Query as _};
 
@@ -36,6 +36,8 @@ pub(crate) enum Outcome {
     RejectedSignature,
     Disabled,
     RateLimited(&'static str),
+    /// It waited at the account service for longer than the task allows.
+    Expired,
 }
 
 /// Why an admission was rolled back.
@@ -45,6 +47,8 @@ enum Stop {
         tell: bool,
     },
     Full,
+    /// The same delivery came to something meanwhile.
+    Known,
     Failed(Failure),
 }
 
@@ -147,6 +151,7 @@ impl Schedules {
             query,
             headers,
             body,
+            relayed,
         } = hook;
         let Some(row) = self.opened(&hook_id, &token).await? else {
             return Ok(Outcome::NotFound);
@@ -169,12 +174,28 @@ impl Schedules {
             headers,
             body_text: String::new(),
         };
+        let delivery_id = match &relayed {
+            Some(relayed) => dedupe::relayed_id(&relayed.id),
+            None => format!("delivery:{}", self.ports().env.get().uuids.v4()),
+        };
+        // Never later than now, which would keep it past the age limit.
+        let held = relayed.is_some();
+        let received_at = relayed
+            .and_then(|relayed| DateTimeUtc::parse(&relayed.received_at))
+            .map_or(now, |at| at.min(now));
+        let waited = Duration::from_millis(millis.abs_diff(received_at.millis()));
+        if held {
+            meter::time(&meter::WEBHOOK_HELD_DELAY, &[], waited);
+        }
         let arrival = Arc::new(Arrival {
             received: Received::new(request, &body),
             task_id: task_id.clone(),
-            delivery_id: format!("delivery:{}", self.ports().env.get().uuids.v4()),
-            stamp: now.format_iso(),
+            delivery_id,
+            stamp: received_at.format_iso(),
         });
+        if self.is_known(&arrival).await? {
+            return Ok(arrival.accepted("duplicate"));
+        }
 
         // Floods are turned away before any signature work or log row; a valid
         // request gives its place back.
@@ -188,7 +209,7 @@ impl Schedules {
             Slot::Full => return Ok(Outcome::RateLimited("rate_limited")),
         };
         if !task.enabled {
-            self.log(&arrival, "disabled", false).await?;
+            self.refuse_for_good(&arrival, "disabled", false).await?;
             return Ok(Outcome::Disabled);
         }
         let signature = schedule.signature.as_ref();
@@ -201,13 +222,18 @@ impl Schedules {
                     .header(&signature.header.as_str().to_lowercase()),
             );
             if !secret.is_some_and(|secret| verify::signed(signature, secret, header, &body)) {
-                self.log(&arrival, "rejected_signature", false).await?;
+                self.refuse_for_good(&arrival, "rejected_signature", false)
+                    .await?;
                 return Ok(Outcome::RejectedSignature);
             }
         }
         let verified = signature.is_some();
-        // The age limit is for requests a relay held; one that arrives here is
-        // as old as now.
+        // One that came here itself is as old as now.
+        let longest = schedule.max_delivery_age_minutes.flatten();
+        if longest.is_some_and(|minutes| waited > Duration::from_mins(minutes)) {
+            self.refuse_for_good(&arrival, "expired", verified).await?;
+            return Ok(Outcome::Expired);
+        }
 
         let filters = schedule.filters.as_ref().and_then(Option::as_deref);
         let failed = filter::failed(filters.unwrap_or_default(), &arrival.received.request);
@@ -289,6 +315,9 @@ impl Schedules {
                 .store
                 .get()
                 .write(move |tx| {
+                    if dedupe::is_known(tx, &held.delivery_id)? {
+                        return Err(Stop::Known);
+                    }
                     let request = &held.received.request;
                     let fresh =
                         dedupe::at_once(tx, &task, request, &held.delivery_id, millis, || {
@@ -298,6 +327,7 @@ impl Schedules {
                             Ok::<_, Stop>(())
                         })?;
                     if fresh {
+                        dedupe::remember(tx, &held.task_id, &held.delivery_id, now)?;
                         held.record(
                             tx,
                             &Row {
@@ -379,6 +409,7 @@ impl Schedules {
                 Ok(Outcome::RateLimited("rate_limited"))
             }
             Stop::Full => Ok(Outcome::RateLimited("queue_full")),
+            Stop::Known => Ok(arrival.accepted("duplicate")),
             Stop::Failed(error) => Err(error.told(
                 Some(&arrival.task_id),
                 "Could not persist webhook dedupe state.",
@@ -395,12 +426,16 @@ impl Schedules {
         ticket: u64,
     ) -> Result<Option<Outcome>, TaskError> {
         let (this, held, task) = (self.clone(), Arc::clone(arrival), task.clone());
-        let millis = self.now().millis();
+        let now = self.now();
+        let millis = now.millis();
         let window = self
             .ports()
             .store
             .get()
             .write(move |tx| {
+                if dedupe::is_known(tx, &held.delivery_id)? {
+                    return Err(Stop::Known);
+                }
                 let place = (held.task_id.clone(), task.created_at.clone());
                 let request = &held.received.request;
                 let window = dedupe::hold(tx, &task, request, &held.delivery_id, millis, || {
@@ -415,6 +450,9 @@ impl Schedules {
                         "coalesced"
                     }
                 };
+                if !matches!(window, Window::Duplicate) {
+                    dedupe::remember(tx, &held.task_id, &held.delivery_id, now)?;
+                }
                 let told = matches!(window, Window::Opened)
                     || this.limits().dedupe_log_slot(&held.task_id, millis);
                 if told {
@@ -445,6 +483,42 @@ impl Schedules {
         };
         self.limits().give_back_check(&arrival.task_id, ticket);
         Ok(Some(arrival.accepted(outcome)))
+    }
+
+    /// Whether the account service sent this delivery before, and it came to
+    /// something then. One that was put off, or that nothing came of, did not.
+    async fn is_known(&self, arrival: &Arc<Arrival>) -> Result<bool, TaskError> {
+        let held = Arc::clone(arrival);
+        self.ports()
+            .store
+            .get()
+            .read(move |conn| Ok::<_, Failure>(dedupe::is_known(conn, &held.delivery_id)?))
+            .await
+            .map_err(|error| {
+                error.told(Some(&arrival.task_id), "Could not record webhook delivery.")
+            })
+    }
+
+    /// Logs a refusal that another try would not change.
+    async fn refuse_for_good(
+        &self,
+        arrival: &Arc<Arrival>,
+        outcome: &'static str,
+        verified: bool,
+    ) -> Result<(), TaskError> {
+        let (held, now) = (Arc::clone(arrival), self.now());
+        self.save(&arrival.task_id, move |tx| {
+            dedupe::remember(tx, &held.task_id, &held.delivery_id, now)?;
+            held.record(
+                tx,
+                &Row {
+                    outcome,
+                    verified,
+                    ..Row::default()
+                },
+            )
+        })
+        .await
     }
 
     async fn log(

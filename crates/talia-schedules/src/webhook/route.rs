@@ -23,6 +23,10 @@ impl TaskHooks for Schedules {
     async fn deliver(&self, request: HookRequest) -> HookAnswer {
         let this = self.clone();
         let hook_id = request.hook_id.clone();
+        let source = match request.relayed {
+            Some(_) => "relay",
+            None => "direct",
+        };
         // A sender that hangs up must not leave a delivery half taken in.
         let taken = self.spawn(async move {
             meter::timed(&meter::WEBHOOK_DELIVERY_DURATION, this.trigger(request)).await
@@ -46,6 +50,9 @@ impl TaskHooks for Schedules {
             Ok(Some(Ok(Outcome::RateLimited(outcome)))) => {
                 answer(429, json!({ "error": outcome }), outcome)
             }
+            Ok(Some(Ok(Outcome::Expired))) => {
+                answer(410, json!({ "error": "delivery_too_old" }), "expired")
+            }
             failed => {
                 if let Ok(Some(Err(error))) = failed {
                     tracing::warn!(hook = hook_id, %error, "a webhook delivery failed");
@@ -53,10 +60,9 @@ impl TaskHooks for Schedules {
                 answer(500, json!({ "error": "internal_error" }), "error")
             }
         };
-        // There is no relay, so every request came here itself.
         meter::count(
             &meter::WEBHOOK_DELIVERIES,
-            &[("outcome", told.outcome), ("source", "direct")],
+            &[("outcome", told.outcome), ("source", source)],
         );
         told
     }

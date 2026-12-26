@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_contracts_rpc::ScheduledTaskUpsertInput;
-use talia_kernel::{HookAnswer, HookRequest, TaskHooks as _};
+use talia_kernel::{HookAnswer, HookRequest, RelayedDelivery, TaskHooks as _};
 
 use crate::support::{Bench, millis, payload};
 
@@ -37,12 +37,28 @@ async fn hooked(schedule: Value) -> (Bench, String) {
 }
 
 async fn send(bench: &Bench, token: &str, delivery: usize) -> HookAnswer {
+    let request = request(token, delivery);
+    bench.schedules.deliver(request).await
+}
+
+/// The request as the account service passes it on, always the same one.
+async fn pass_on(bench: &Bench, token: &str) -> HookAnswer {
+    let mut request = request(token, 1);
+    let relayed = RelayedDelivery {
+        id: "one".to_owned(),
+        received_at: "2026-10-04T09:00:00.000Z".to_owned(),
+    };
+    request.relayed = Some(relayed);
+    bench.schedules.deliver(request).await
+}
+
+fn request(token: &str, delivery: usize) -> HookRequest {
     let delivery = delivery.to_string();
     let headers = [
         ("content-type", "application/json"),
         ("delivery-id", delivery.as_str()),
     ];
-    let request = HookRequest {
+    HookRequest {
         hook_id: TASK.to_owned(),
         token: token.to_owned(),
         method: "POST".to_owned(),
@@ -52,8 +68,8 @@ async fn send(bench: &Bench, token: &str, delivery: usize) -> HookAnswer {
             .map(|(name, value)| (name.to_owned(), value.into()))
             .collect(),
         body: br#"{"pull_request":{"url":"https://github.com/org/repo/pull/45"}}"#.to_vec(),
-    };
-    bench.schedules.deliver(request).await
+        relayed: None,
+    }
 }
 
 async fn count(bench: &Bench, table: &'static str) -> i64 {
@@ -140,6 +156,39 @@ async fn a_held_delivery_is_sent_after_a_restart_once() {
     send_due(&bench).await;
     assert_eq!(*bench.stage.launched.borrow(), 1);
     assert_eq!(count(&bench, "scheduled_task_webhook_pending").await, 0);
+}
+
+#[tokio::test]
+async fn one_that_the_account_service_sends_again_runs_once() {
+    let (bench, token) = hooked(json!({ "type": "webhook" })).await;
+    bench.stage.holding.send_replace(true);
+    let (first, second) = tokio::join!(pass_on(&bench, &token), pass_on(&bench, &token));
+    let mut outcomes = [first.outcome, second.outcome];
+    outcomes.sort_unstable();
+    assert_eq!(outcomes, ["accepted", "duplicate"]);
+    bench.stage.holding.send_replace(false);
+    launched(&bench, 1).await;
+    let bench = bench.restarted();
+    assert_eq!(pass_on(&bench, &token).await.outcome, "duplicate");
+    assert_eq!(*bench.stage.launched.borrow(), 1);
+}
+
+#[tokio::test]
+async fn one_that_is_put_off_may_come_again() {
+    let signature = json!({
+        "header": "signature", "encoding": "hex", "prefix": "", "secret": "secret",
+    });
+    let (bench, token) = hooked(json!({ "type": "webhook", "signature": signature })).await;
+    for delivery in 0..60 {
+        let answer = send(&bench, &token, delivery).await;
+        assert_eq!(answer.outcome, "rejected_signature");
+    }
+    for _ in 0..2 {
+        assert_eq!(pass_on(&bench, &token).await.outcome, "rate_limited");
+    }
+    bench.clock.advance(Duration::from_mins(1)).await;
+    assert_eq!(pass_on(&bench, &token).await.outcome, "rejected_signature");
+    assert_eq!(pass_on(&bench, &token).await.outcome, "duplicate");
 }
 
 #[tokio::test]

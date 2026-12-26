@@ -230,6 +230,9 @@ const pr = (n, action = "opened") => ({ action, pull_request: { url: `https://ex
 const list = (any) => ({ op: "list", acceptAnyOutcome: any });
 const get = (n, any = true) => ({ op: "get", n, acceptAnyOutcome: any });
 const dispatch = (when) => ({ op: "dispatch", at: when });
+// What the account service vouches for (RelayDeliveryProof), and where it takes hooks.
+const relayed = (id, receivedAt) => ({ relay: { id, receivedAt } });
+const service16 = "https://connect.example/v1/hooks/0123456789abcdef";
 const signed = { header: "X-Hub-Signature-256", encoding: "hex", prefix: "sha256=" };
 const sign = (body) => `sha256=${NodeCrypto.createHmac("sha256", "hush").update(JSON.stringify(body)).digest("hex")}`;
 
@@ -319,6 +322,73 @@ const scenarios = [
       list(true),
     ],
   },
+  {
+    name: "passed on by the account service",
+    start: at("12:00:00"),
+    relay: true,
+    steps: [
+      save({ schedule: { type: "webhook", maxDeliveryAgeMinutes: 60 } }),
+      { op: "link", base: service16 },
+      save({ schedule: { type: "webhook", maxDeliveryAgeMinutes: 60 } }),
+      hook(pr(1), at("12:01:00"), relayed("a", at("11:30:00"))),
+      hook(pr(1), at("12:01:05"), relayed("a", at("11:30:00"))),
+      hook(pr(2), at("12:02:00"), relayed("b", at("11:01:59"))),
+      hook(pr(2), at("12:02:01"), relayed("b", at("11:01:59"))),
+      hook(pr(3), at("12:03:00"), relayed("c", at("11:03:00"))),
+      // Never later than now, and now when it is no time.
+      hook(pr(4), at("12:04:00"), relayed("d", at("13:00:00"))),
+      hook(pr(5), at("12:05:00"), relayed("e", "yesterday")),
+      hook(pr(6), at("12:06:00")),
+      { op: "setEnabled", enabled: false },
+      hook(pr(7), at("12:07:00"), relayed("f", at("12:06:30"))),
+      { op: "link", base: null },
+      { op: "setEnabled", enabled: true },
+      hook(pr(7), at("12:07:30"), relayed("f", at("12:06:30"))),
+      { op: "link", base: service16 },
+      { op: "setEnabled", enabled: true },
+      { op: "rotate" },
+      // It did not start, so the service may send it again.
+      hook(pr(8), at("12:08:00"), { ...relayed("g", at("12:07:50")), launch: { error: "No provider is signed in." } }),
+      hook(pr(8), at("12:08:30"), relayed("g", at("12:07:50"))),
+      hook("x".repeat(120001), at("12:09:00"), { ...relayed("h", at("12:08:50")), headers: {} }),
+      hook("x".repeat(120001), at("12:09:10"), { ...relayed("h", at("12:08:50")), headers: {} }),
+      list(true),
+      // Remembered for two days, which is longer than the service holds one.
+      save({}, "2026-05-03T12:10:00.000Z"),
+      hook(pr(1), "2026-05-03T12:11:00.000Z", relayed("a", at("11:30:00"))),
+      hook(pr(9), "2026-05-03T12:12:00.000Z", relayed("i", at("11:30:00"))),
+      hook(pr(1), "2026-05-03T12:13:00.000Z", relayed("a", at("11:30:00"))),
+      { op: "delete" },
+      hook(pr(1), "2026-05-03T12:14:00.000Z", relayed("j", at("11:30:00"))),
+    ],
+  },
+  {
+    name: "passed on, checked and gathered",
+    start: at("13:00:00"),
+    relay: true,
+    steps: [
+      save({ schedule: { type: "webhook", maxDeliveryAgeMinutes: 60, signature: { ...signed, secret: "hush" }, filters: [{ path: "body.action", op: "notEquals", value: "closed" }], dedupe: { replayKey: "{{headers.x-delivery}}", coalesceKey: "{{body.pull_request.url}}", coalesceWindowSeconds: 30 } } }),
+      hook(pr(1), at("13:01:00"), { ...relayed("a", at("13:00:59")), headers: { "x-hub-signature-256": "sha256=00" } }),
+      hook(pr(1), at("13:01:01"), { ...relayed("a", at("13:00:59")), headers: { "x-hub-signature-256": sign(pr(1)) } }),
+      hook(pr(1), at("13:01:02"), { ...relayed("b", at("11:00:00")), headers: { "x-hub-signature-256": "sha256=00" } }),
+      hook(pr(1), at("13:01:03"), { ...relayed("c", at("11:00:00")), headers: { "x-hub-signature-256": sign(pr(1)) } }),
+      hook(pr(1, "closed"), at("13:02:00"), { ...relayed("d", at("13:01:59")), headers: { "x-hub-signature-256": sign(pr(1, "closed")) } }),
+      hook(pr(1, "closed"), at("13:02:01"), { ...relayed("d", at("13:01:59")), headers: { "x-hub-signature-256": sign(pr(1, "closed")) } }),
+      hook(pr(1), at("13:03:00"), { ...relayed("e", at("13:02:59")), headers: { "x-hub-signature-256": sign(pr(1)), "x-delivery": "1" } }),
+      hook(pr(1, "edited"), at("13:03:10"), { ...relayed("f", at("13:03:09")), headers: { "x-hub-signature-256": sign(pr(1, "edited")), "x-delivery": "2" } }),
+      hook(pr(1), at("13:03:11"), { ...relayed("e", at("13:02:59")), headers: { "x-hub-signature-256": sign(pr(1)), "x-delivery": "1" } }),
+      hook(pr(1, "edited"), at("13:03:12"), { ...relayed("f", at("13:03:09")), headers: { "x-hub-signature-256": sign(pr(1, "edited")), "x-delivery": "2" } }),
+      // The sender's own id came another way before.
+      hook(pr(1), at("13:03:13"), { ...relayed("g", at("13:03:12")), headers: { "x-hub-signature-256": sign(pr(1)), "x-delivery": "1" } }),
+      hook(pr(1), at("13:03:14"), { headers: { "x-hub-signature-256": sign(pr(1)), "x-delivery": "1" } }),
+      // None of those gathered in a run that did not start counts as had.
+      { ...dispatch(at("13:03:31")), launch: { error: "No provider is signed in." } },
+      hook(pr(1, "edited"), at("13:04:00"), { ...relayed("f", at("13:03:09")), headers: { "x-hub-signature-256": sign(pr(1, "edited")), "x-delivery": "2" } }),
+      dispatch(at("13:04:31")),
+      hook(pr(1, "edited"), at("13:05:00"), { ...relayed("f", at("13:03:09")), headers: { "x-hub-signature-256": sign(pr(1, "edited")), "x-delivery": "2" } }),
+      list(true),
+    ],
+  },
 ];
 
 const encodeDecoded = Schema.decodeUnknownEffect(ScheduledTaskUpsertInput);
@@ -336,6 +406,7 @@ const cut = (value) =>
 
 const run = (scenario) => {
   let pending;
+  let hookBase = null;
   let reply = {};
   let calls = [];
   const layer = makeScheduledTaskServiceLayer({
@@ -395,6 +466,7 @@ const run = (scenario) => {
     let firstToken;
     let token;
     let deliveries = [];
+    const listed = service.list();
     const steps = [];
     for (const step of scenario.steps) {
       if (step.at) yield* TestClock.setTime(Date.parse(step.at));
@@ -426,7 +498,10 @@ const run = (scenario) => {
           headers: step.headers ?? { "content-type": "application/json" },
           body: new TextEncoder().encode(bodyText),
           bodyText,
+          ...(step.relay ? { relayDeliveryId: step.relay.id, receivedAt: step.relay.receivedAt } : {}),
         });
+      } else if (step.op === "link") {
+        work = Effect.sync(() => void (hookBase = step.base));
       } else if (step.op === "rotate") {
         work = service.rotateWebhookToken({ id }).pipe(
           Effect.tap(({ task }) => Effect.sync(() => (token = task.webhook.path.split("/").at(-1)))),
@@ -461,17 +536,32 @@ const run = (scenario) => {
       const rows = yield* sql`SELECT delivery_id, received_at, method, query, headers_json, body_bytes, body_truncated, outcome, signature_verified, missing_fields_json, error, length(body) AS body_length, length(rendered_prompt) AS prompt_length FROM scheduled_task_webhook_deliveries ORDER BY received_at, rowid`;
       const windows = yield* sql`SELECT delivery_id, state, due_at, request_json, delivery_ids_json FROM scheduled_task_webhook_pending ORDER BY due_at, rowid`;
       const keys = yield* sql`SELECT replay_key, delivery_id, expires_at FROM scheduled_task_webhook_replay_keys ORDER BY expires_at, rowid`;
+      // Only where the account service has a part.
+      const part = {};
+      if (scenario.relay) {
+        part.claims = yield* sql`SELECT relay_delivery_id, task_id, seen_at FROM scheduled_task_webhook_relay_deliveries ORDER BY relay_delivery_id`;
+        part.url = (answer.ok?.task ?? answer.ok)?.webhook?.url ?? null;
+        part.listed = (yield* listed).tasks.map((task) => task.webhook?.url ?? null);
+      }
       for (const task of tasks) note(tokens, task.webhook_token);
       for (const row of rows) note(ids, row.delivery_id);
       note(ids, answer.ok?.deliveryId);
       // A long text is cut after the names are in, so both sides cut alike.
       steps.push({
         step: cut(step),
-        ...cut(named({ answer, calls, tasks, deliveries: rows, pending: windows, keys })),
+        ...cut(named({ answer, calls, tasks, deliveries: rows, pending: windows, keys, ...part })),
       });
     }
     return { name: scenario.name, start: scenario.start, steps };
-  }).pipe(Effect.provide(layer), provideDeterministicTestRuntime, Effect.scoped);
+  }).pipe(
+    Effect.provide(layer),
+    Effect.provideService(
+      ScheduledTaskService.ScheduledTaskWebhookOrigin,
+      Effect.sync(() => ({ relayHookBaseUrl: hookBase })),
+    ),
+    provideDeterministicTestRuntime,
+    Effect.scoped,
+  );
 };
 
 const platform = Layer.mergeAll(NodeServices.layer, PlatformNodeCrypto.layer);

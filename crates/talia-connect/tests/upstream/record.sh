@@ -7,7 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 node=$(command -v node)
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
-for script in record link routes; do
+for script in record link routes hooks; do
   env -i PATH="$PATH" HOME="$root" TMPDIR="$root" TALIA_UPSTREAM="$TALIA_UPSTREAM" \
     ${RECORD_LOGS:+RECORD_LOGS=1} "$node" "$here/$script.mjs"
 done

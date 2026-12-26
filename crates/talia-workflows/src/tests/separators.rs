@@ -141,7 +141,7 @@ export default workflow(
     let id = hooks::hooks(&world.engine.registered())[0].id.clone();
     let tokens = world.store.read(store::hook_tokens).await.unwrap();
     let request = json!({ "method": "POST", "headers": {}, "query": "", "body": SEPARATED });
-    let run = hooks::deliver(&world.engine, &id, &tokens[&id], request)
+    let run = hooks::deliver(&world.engine, &id, &tokens[&id], request, None)
         .await
         .ok()
         .flatten()

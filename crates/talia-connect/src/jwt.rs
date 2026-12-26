@@ -12,6 +12,7 @@ use talia_prims::DateTimeUtc;
 
 pub(crate) const MINT_REQUEST: &str = "t3-cloud-mint+jwt";
 pub(crate) const HEALTH_REQUEST: &str = "t3-cloud-health+jwt";
+pub(crate) const HOOK_DELIVERY: &str = "t3-relay-hook-delivery+jwt";
 pub(crate) const MINT_ANSWER: &str = "t3-env-mint+jwt";
 pub(crate) const HEALTH_ANSWER: &str = "t3-env-health+jwt";
 pub(crate) const LINK: &str = "t3-env-link+jwt";
@@ -21,7 +22,7 @@ pub(crate) const HOST_REQUEST: &str = "t3-env-host-request+jwt";
 /// How far the two clocks may be apart, in seconds.
 const TOLERANCE: f64 = 60.0;
 /// A note is no good after this long, whatever it says itself, in seconds.
-const MAX_AGE: f64 = 300.0;
+pub(crate) const MAX_AGE: f64 = 300.0;
 /// The largest whole number JavaScript counts to.
 const SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 /// What DER puts before the 32 bytes of an Ed25519 key (RFC 8410).
@@ -98,6 +99,8 @@ pub(crate) struct Expected<'a> {
     pub audience: &'a str,
     /// Seconds since 1970.
     pub now: i64,
+    /// How old it may be, in seconds: [`MAX_AGE`] for most.
+    pub max_age: f64,
 }
 
 /// The claims of a note that is signed, for this server, and of now.
@@ -169,11 +172,25 @@ fn header_fits(header: &Map<String, Value>, typ: &str) -> bool {
 }
 
 /// The claims of `token`, if the expected one signed it, it is for this server
-/// and it is not older than five minutes.
+/// and it is not too old.
 ///
 /// Which of these failed is not told: nobody but the service sends notes here.
-#[allow(clippy::cast_precision_loss)]
 pub(crate) fn verify(token: &str, expected: &Expected<'_>) -> Option<Claims> {
+    check(token, expected).ok()
+}
+
+/// As [`verify`], and why not, in words for the log.
+pub(crate) fn check(token: &str, expected: &Expected<'_>) -> Result<Claims, &'static str> {
+    let claims = signed(token, expected).ok_or("the service did not sign it, or not for this")?;
+    let is = |name: &str, wanted: &str| claims.get(name).is_some_and(|found| found == wanted);
+    if !is("iss", expected.issuer) || !is("aud", expected.audience) {
+        return Err("it is from another service or for another machine");
+    }
+    of_now(Claims(claims), expected).ok_or("it is too old, or its times do not fit")
+}
+
+/// The claims, if the expected one signed them in a note of the expected kind.
+fn signed(token: &str, expected: &Expected<'_>) -> Option<Map<String, Value>> {
     let mut parts = token.split('.');
     let (head, payload, signature) = (parts.next()?, parts.next()?, parts.next()?);
     if parts.next().is_some() || !header_fits(&object(head)?, expected.typ) {
@@ -184,17 +201,15 @@ pub(crate) fn verify(token: &str, expected: &Expected<'_>) -> Option<Claims> {
     UnparsedPublicKey::new(&ED25519, expected.key.0)
         .verify(signed.as_bytes(), &signature)
         .ok()?;
+    object(payload)
+}
 
-    let claims = object(payload)?;
-    let is = |name: &str, wanted: &str| claims.get(name).is_some_and(|found| found == wanted);
-    if !is("iss", expected.issuer) || !is("aud", expected.audience) {
-        return None;
-    }
-    let not_before = match claims.get("nbf") {
+#[allow(clippy::cast_precision_loss)]
+fn of_now(claims: Claims, expected: &Expected<'_>) -> Option<Claims> {
+    let not_before = match claims.0.get("nbf") {
         None => f64::MIN,
         Some(time) => time.as_f64()?,
     };
-    let claims = Claims(claims);
     let (issued, expires) = (claims.whole("iat")?, claims.whole("exp")?);
     claims.text("sub")?;
     claims.text("jti")?;
@@ -202,7 +217,7 @@ pub(crate) fn verify(token: &str, expected: &Expected<'_>) -> Option<Claims> {
     let good = expires > now - TOLERANCE
         && not_before <= now + TOLERANCE
         && issued <= now + TOLERANCE
-        && now - issued - TOLERANCE <= MAX_AGE;
+        && now - issued - TOLERANCE <= expected.max_age;
     good.then_some(claims)
 }
 

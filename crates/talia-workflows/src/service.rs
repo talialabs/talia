@@ -13,8 +13,8 @@ use talia_contracts_rpc::{
 };
 use talia_kernel::LinkedEnvironments;
 use talia_kernel::{
-    Dispatcher, Env, IssueActions, ProviderSnapshots, PullRequestActions, Reads, ServerLaunches,
-    SettingsReader, WorktreeRestore,
+    Dispatcher, Env, IssueActions, ProviderSnapshots, PullRequestActions, Reads, RelayedDelivery,
+    ServerLaunches, SettingsReader, WorktreeRestore,
 };
 use talia_milestones::Hub;
 use talia_prims::Zone;
@@ -383,9 +383,10 @@ impl Service {
         hook_id: &str,
         token: &str,
         request: Value,
+        relayed: Option<RelayedDelivery>,
     ) -> Result<Option<String>, Refused> {
         match self.live().await {
-            Some(live) => hooks::deliver(&live.engine, hook_id, token, request).await,
+            Some(live) => hooks::deliver(&live.engine, hook_id, token, request, relayed).await,
             None => Ok(None),
         }
     }

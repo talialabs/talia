@@ -23,15 +23,15 @@ const KEY: &str = "-----BEGIN PUBLIC KEY-----\n\
 
 /// The account service, as far as a request goes.
 #[derive(Clone)]
-struct Service {
-    address: String,
+pub struct Service {
+    pub address: String,
     /// How the request stands, and what was asked.
-    status: Arc<Mutex<&'static str>>,
+    pub status: Arc<Mutex<&'static str>>,
     asked: Arc<Mutex<Vec<String>>>,
 }
 
 impl Service {
-    async fn open(environment_id: &Path) -> Self {
+    pub async fn open(environment_id: &Path) -> Self {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let service = Self {
             address: format!("http://{}", listener.local_addr().unwrap()),
@@ -52,28 +52,33 @@ impl Service {
         let last = path.rsplit('/').next().unwrap();
         self.asked.lock().unwrap().push(last.to_owned());
         let mut status = self.status.lock().unwrap();
+        let tunnel = json!({
+            "endpoint": {
+                "httpBaseUrl": format!("https://{HOST}"),
+                "wsBaseUrl": format!("wss://{HOST}"),
+                "providerKind": "cloudflare_tunnel",
+            },
+            "endpointRuntime": {
+                "providerKind": "cloudflare_tunnel", "connectorToken": token(),
+                "tunnelId": "tunnel-1", "tunnelName": "the-tunnel",
+            },
+        });
         match last {
             "link" => {
                 assert_eq!(*status, "approved");
                 *status = "linked";
-                return json!({
-                    "ok": true,
-                    "cloudUserId": "user_who_said_yes",
-                    "environmentId": std::fs::read_to_string(environment_id).unwrap().trim(),
-                    "endpoint": {
-                        "httpBaseUrl": format!("https://{HOST}"),
-                        "wsBaseUrl": format!("wss://{HOST}"),
-                        "providerKind": "cloudflare_tunnel",
-                    },
-                    "endpointRuntime": {
-                        "providerKind": "cloudflare_tunnel", "connectorToken": token(),
-                        "tunnelId": "tunnel-1", "tunnelName": "the-tunnel",
-                    },
-                    "relayIssuer": self.address,
-                    "environmentCredential": "the-credential",
-                    "cloudMintPublicKey": KEY,
-                });
+                let mut link = tunnel;
+                link["ok"] = true.into();
+                link["cloudUserId"] = "user_who_said_yes".into();
+                let id = std::fs::read_to_string(environment_id).unwrap();
+                link["environmentId"] = id.trim().into();
+                link["relayIssuer"] = self.address.as_str().into();
+                link["environmentCredential"] = "the-credential".into();
+                link["cloudMintPublicKey"] = KEY.into();
+                return link;
             }
+            // After a restart talia has another port, and the tunnel follows.
+            "tunnel" => return tunnel,
             "cancel" => *status = "cancelled",
             "host-requests" => *status = "pending",
             "poll" => {}
@@ -87,7 +92,19 @@ impl Service {
         })
     }
 
-    async fn hears(&self, what: &str) {
+    /// Has the commands go to this one.
+    pub fn variables(&self) -> [(&'static str, String); 4] {
+        let host = self.address.strip_prefix("http://").unwrap();
+        let key = format!("pk_test_{}", STANDARD.encode(format!("{host}$")));
+        [
+            ("TALIA_CONNECT_URL", self.address.clone()),
+            ("TALIA_CONNECT_PAGE_URL", "https://page.example".to_owned()),
+            ("TALIA_CONNECT_CLERK_KEY", key),
+            ("TALIA_CONNECT_CLI_CLIENT_ID", "the-client".to_owned()),
+        ]
+    }
+
+    pub async fn hears(&self, what: &str) {
         let heard = async {
             while !self.asked.lock().unwrap().iter().any(|asked| asked == what) {
                 tokio::time::sleep(Duration::from_millis(20)).await;
@@ -103,14 +120,10 @@ async fn a_machine_that_asked_is_linked_after_the_yes_also_when_talia_was_killed
     let bench = Bench::new().await;
     let state = bench.home.state_dir();
     let service = Service::open(&state.join("environment-id")).await;
-    let host = service.address.strip_prefix("http://").unwrap();
-    let key = format!("pk_test_{}", STANDARD.encode(format!("{host}$")));
-    let variables = [
-        ("TALIA_CONNECT_URL", service.address.as_str()),
-        ("TALIA_CONNECT_PAGE_URL", "https://page.example"),
-        ("TALIA_CONNECT_CLERK_KEY", &key),
-        ("TALIA_CONNECT_CLI_CLIENT_ID", "the-client"),
-    ];
+    let variables = service.variables();
+    let variables = variables
+        .each_ref()
+        .map(|(name, value)| (*name, value.as_str()));
     let mut all_said = Vec::new();
     let mut ask = async |arguments: &[&str]| {
         let (well, said) = bench.talia(arguments, &variables).await;
