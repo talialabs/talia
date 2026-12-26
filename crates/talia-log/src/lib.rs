@@ -21,7 +21,7 @@ mod subscribe;
 
 use std::sync::Arc;
 
-use talia_app::{Feature, Need, Phase, Registry, Want};
+use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, Want};
 use talia_kernel::{
     DeletedContent, Env, EventSink, OrchestrationRegistry as _, Outbox, SettingsReader,
 };
@@ -135,6 +135,9 @@ impl Feature for LogFeature {
         let env = app.needs::<Env>();
         let settings = app.wants::<dyn SettingsReader>();
         let log = Log::from_needs(store, env, Arc::new(Tables), settings);
+        // The setting that `steps.rs` honours.
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["deleteOldToolCalls"]);
         app.provides::<dyn EventSink>(Arc::new(log.clone()));
         app.provides::<dyn Outbox>(Arc::new(log.clone()));
         app.provides::<dyn DeletedContent>(Arc::new(log.clone()));

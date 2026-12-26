@@ -172,7 +172,6 @@ pub(crate) async fn settle(
                 exit_code: Some(Some(0)),
                 description: None,
                 output_omitted: None,
-                output_expired: None,
                 output_indicates_failure: None,
                 monitor: None,
                 completion_wake: None,
