@@ -278,6 +278,7 @@ impl Machine {
                 variables: Vec::new(),
                 proxy_by_option: false,
                 version_of,
+                connect: |_| None,
                 address: |host, port, _| match host {
                     "0.0.0.0" => format!("http://this-machine:{port}"),
                     host => format!("http://{host}:{port}"),

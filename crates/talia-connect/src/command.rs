@@ -268,7 +268,7 @@ async fn link(around: &mut Around<'_>, browser: Browser) -> Result<String, Refus
     let signed_in = sign_in(around, &place, browser, false).await?;
     let wish = Wish {
         since: around.env.now().to_string(),
-        place,
+        place: Some(place.clone()),
     };
     let files = around.files();
     files.set_wish(&wish)?;
@@ -296,7 +296,7 @@ async fn link(around: &mut Around<'_>, browser: Browser) -> Result<String, Refus
             state: Word::Open,
             host: Some(host),
             ..
-        }) => reached(around, &host, &wish.place).await,
+        }) => reached(around, &host, &place).await,
         Some(told) => Err(Refused::Failed(told.why.unwrap_or_default())),
         None => {
             let told = files.told();
@@ -353,6 +353,7 @@ impl Word {
             Self::Linking => "it is being linked",
             Self::Opening => "it is linked, and its tunnel is being opened",
             Self::Open => "it can be reached from anywhere",
+            Self::Linked => "it is linked without a tunnel, so nobody can reach it that way",
             Self::Retrying => "it did not work, and talia tries again",
             Self::Failed => "it cannot be reached",
         }
@@ -362,8 +363,10 @@ impl Word {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Status<'a> {
-    /// `talia connect` was run here, and `unlink` was not.
+    /// `talia connect` was run here or an app linked it, and `unlink` was not.
     desired: bool,
+    /// An app did, so this machine need not be signed in.
+    by_app: bool,
     signed_in: bool,
     identity: Option<&'a str>,
     linked: bool,
@@ -384,7 +387,8 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
     let (wish, link, signed_in) = (files.wish()?, files.link()?, files.sign_in()?);
     let running = around.running()?;
     let told = running.as_ref().and_then(|running| running.told(&files));
-    let host = link.as_ref().map(|link| link.host.as_str());
+    let host = link.as_ref().and_then(|link| link.host.as_deref());
+    let by_app = wish.as_ref().is_some_and(|wish| wish.place.is_none());
     let identity = signed_in.as_ref().and_then(|it| it.identity.as_deref());
     let why = told.as_ref().and_then(|told| told.why.as_deref());
     let other_account = link
@@ -392,16 +396,20 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
         .zip(signed_in.as_ref())
         .is_some_and(|(link, signed_in)| is_open_to_another(link, signed_in));
     if json {
-        let place = wish.as_ref().map(|wish| &wish.place);
+        let place = place_of(around, wish.as_ref(), link.as_ref(), signed_in.as_ref());
+        let place = place.filter(|_| wish.is_some());
+        let service = place.as_ref().map(|place| place.service.as_str());
+        let its = link.as_ref().filter(|_| by_app);
         let status = Status {
             desired: wish.is_some(),
+            by_app,
             signed_in: signed_in.is_some(),
             identity,
             linked: link.is_some(),
             revoked: link.as_ref().is_some_and(|link| link.revoked),
             other_account,
-            service: place.map(|place| place.service.as_str()),
-            page: place.map(|place| place.page.as_str()),
+            service: its.map(|link| link.service.as_str()).or(service),
+            page: place.as_ref().map(|place| place.page.as_str()),
             address: host.map(|host| format!("https://{host}")),
             server_runs: running.is_some(),
             state: told.as_ref().map(|told| told.state),
@@ -411,6 +419,9 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
         return Ok(talia_json::to_string(&status)? + "\n");
     }
     let account = match (&signed_in, identity) {
+        (None, _) if by_app => {
+            "not signed in here, which a machine that an app linked need not be".to_owned()
+        }
         (None, _) => "not signed in".to_owned(),
         (Some(_), None) => "signed in".to_owned(),
         (Some(_), Some(who)) => format!("signed in as {who}"),
@@ -443,6 +454,26 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
     ))
 }
 
+/// Where the account of the link is. A link that an app brought names its service
+/// but no page: that of the sign-in is known, and that of this talia.
+fn place_of(
+    around: &Around<'_>,
+    wish: Option<&Wish>,
+    link: Option<&Link>,
+    signed_in: Option<&SignedIn>,
+) -> Option<Place> {
+    if let Some(place) = wish.and_then(|wish| wish.place.as_ref()) {
+        return Some(place.clone());
+    }
+    let is_its = |place: &Place| link.is_some_and(|link| link.service == place.service);
+    let signed_in = signed_in.map(|signed_in| &signed_in.place);
+    // Without a link the service is asked all the same, should the last `unlink`
+    // not have reached it.
+    let there = signed_in.filter(|place| link.is_none() || is_its(place));
+    let own = || Place::read(around.variable).ok().filter(is_its);
+    there.cloned().or_else(own)
+}
+
 const NOT_LINKED: &str = "This machine is not linked.\n";
 const NOT_SIGNED_IN: &str = "this machine is not signed in.";
 
@@ -452,20 +483,19 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
     // What cannot be read is let go all the same.
     let wish = files.wish();
     let link = files.link();
-    let place = match (&wish, files.sign_in()) {
-        (Ok(Some(wish)), _) => Some(wish.place.clone()),
-        (_, Ok(Some(signed_in))) => Some(signed_in.place),
-        // The link names its service but no page, and it may be another's.
-        _ => Place::read(around.variable)
-            .ok()
-            .filter(|place| matches!(&link, Ok(Some(link)) if link.service == place.service)),
-    };
+    let place = place_of(
+        around,
+        wish.as_ref().ok().and_then(Option::as_ref),
+        link.as_ref().ok().and_then(Option::as_ref),
+        files.sign_in().ok().flatten().as_ref(),
+    );
     let linked = !matches!((&wish, &link), (Ok(None), Ok(None)));
     let signed_in = !matches!(files.sign_in(), Ok(None));
     if !linked && !signed_in {
         return Ok(NOT_LINKED.to_owned());
     }
     files.forget_wish()?;
+    files.forget_preferences()?;
     let mut said = String::new();
     let mut open = false;
     match around.running()? {
@@ -485,6 +515,7 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
         Some(place) => take_out(around, place).await,
         None => Err(NOT_SIGNED_IN.to_owned()),
     };
+    let has_sign_in = matches!(files.sign_in(), Ok(Some(_)));
     // The link that ends may be with another service, whose page is not known.
     let is_its = |place: &Place| !matches!(&link, Ok(Some(link)) if link.service != place.service);
     let page = place.filter(is_its);
@@ -515,6 +546,8 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
             };
             let again = if sign_out {
                 ""
+            } else if !has_sign_in {
+                ", or run `talia connect login` and then `talia connect unlink`"
             } else {
                 ", or run `talia connect unlink` again"
             };

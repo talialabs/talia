@@ -51,7 +51,7 @@ use crate::systemd::Systemd;
 pub use crate::systemd::is_inside;
 use crate::unit::EVERYWHERE;
 pub use crate::unit::{ENVIRONMENT_FILE, LABEL, UNIT, output_file};
-pub use crate::up::Up;
+pub use crate::up::{Connect, Up};
 pub use crate::update::PATIENCE as NEW_VERSION_PATIENCE;
 
 /// Where `scripts/install` puts the version in use, below the home. It is a
@@ -191,6 +191,8 @@ pub struct Around {
     pub proxy_by_option: bool,
     /// What the package of a program says it is.
     pub version_of: fn(&Path) -> String,
+    /// How Talia Connect is for a data folder; None in a talia without it.
+    pub connect: fn(&Path) -> Option<Connect>,
     /// The address other devices reach a server at, by its host, its port and
     /// whether it serves the private network (`--lan`).
     pub address: fn(&str, u16, bool) -> String,

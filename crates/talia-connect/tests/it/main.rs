@@ -2,9 +2,11 @@
 //! against a stand-in for the account service.
 #![allow(clippy::unwrap_used)]
 
+mod apps;
 mod commands;
 mod endings;
 mod linking;
 mod questions;
+mod routes;
 mod service;
 mod support;

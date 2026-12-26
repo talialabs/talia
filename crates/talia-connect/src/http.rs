@@ -1,11 +1,12 @@
 //! The two routes the account service calls, in upstream's words
-//! (`apps/server/src/cloud/http.ts`).
+//! (`apps/server/src/cloud/http.ts`). Those of the apps are in `client.rs`.
 
 use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::header::{CACHE_CONTROL, CONNECTION, CONTENT_LENGTH, CONTENT_TYPE, PRAGMA};
+use axum::http::request::Parts;
 use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::Response;
 use axum::routing::post;
@@ -16,11 +17,15 @@ use talia_app::Registry;
 use crate::asked::{Asked, Question, Refused};
 use crate::feature::Shared;
 
-const JSON: &str = "application/json";
+pub(crate) const JSON: &str = "application/json";
 /// A note is a kilobyte. Anybody can send one, so not much more is read.
 const MOST: usize = 64 * 1024;
 
-fn respond(status: StatusCode, body: impl Into<Body>, kind: Option<&'static str>) -> Response {
+pub(crate) fn respond(
+    status: StatusCode,
+    body: impl Into<Body>,
+    kind: Option<&'static str>,
+) -> Response {
     let mut response = Response::new(body.into());
     *response.status_mut() = status;
     if let Some(kind) = kind {
@@ -30,7 +35,7 @@ fn respond(status: StatusCode, body: impl Into<Body>, kind: Option<&'static str>
     response
 }
 
-fn json(status: StatusCode, body: &impl Serialize) -> Response {
+pub(crate) fn json(status: StatusCode, body: &impl Serialize) -> Response {
     match talia_json::to_vec(body) {
         Ok(body) => respond(status, body, Some(JSON)),
         Err(error) => {
@@ -41,10 +46,10 @@ fn json(status: StatusCode, body: &impl Serialize) -> Response {
 }
 
 #[derive(Serialize)]
-struct Told {
+pub(crate) struct Told {
     #[serde(rename = "_tag")]
-    tag: &'static str,
-    message: String,
+    pub tag: &'static str,
+    pub message: String,
 }
 
 fn refusal(refused: &Refused) -> Response {
@@ -68,9 +73,8 @@ fn refusal(refused: &Refused) -> Response {
     )
 }
 
-/// What the service asks. Anybody can ask: what is in the note decides.
-async fn question(request: Request) -> Result<Question, Response> {
-    let (parts, body) = request.into_parts();
+/// The JSON object in a request.
+pub(crate) async fn object(parts: &Parts, body: Body) -> Result<Map<String, Value>, Response> {
     let header = |name| parts.headers.get(name).and_then(|it| it.to_str().ok());
     let kind = header(CONTENT_TYPE).map_or_else(
         || JSON.to_owned(),
@@ -96,10 +100,19 @@ async fn question(request: Request) -> Result<Question, Response> {
     }
     let body = axum::body::to_bytes(body, MOST).await;
     let body = body.map_err(|_| too_large())?;
-    let malformed = || respond(StatusCode::BAD_REQUEST, Body::empty(), None);
     // Into an object first: serde would take an array for a struct too.
-    let object: Map<String, Value> =
-        talia_json::from_str(&String::from_utf8_lossy(&body)).map_err(|_| malformed())?;
+    talia_json::from_str(&String::from_utf8_lossy(&body)).map_err(|_| malformed())
+}
+
+/// It is not a request of the kind that belongs here.
+pub(crate) fn malformed() -> Response {
+    respond(StatusCode::BAD_REQUEST, Body::empty(), None)
+}
+
+/// What the service asks. Anybody can ask: what is in the note decides.
+async fn question(request: Request) -> Result<Question, Response> {
+    let (parts, body) = request.into_parts();
+    let object = object(&parts, body).await?;
     let question: Question =
         serde_json::from_value(Value::Object(object)).map_err(|_| malformed())?;
     if talia_prims::js::trim(&question.proof).is_empty() {
@@ -108,17 +121,18 @@ async fn question(request: Request) -> Result<Question, Response> {
     Ok(question)
 }
 
-/// An answer that nothing between here and the service may keep.
+/// An answer that nothing on its way may keep.
+pub(crate) fn unkept(mut response: Response) -> Response {
+    let headers = response.headers_mut();
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(PRAGMA, HeaderValue::from_static("no-cache"));
+    response
+}
+
 fn answer(result: Result<impl Serialize, Refused>) -> Response {
     match result {
         Err(refused) => refusal(&refused),
-        Ok(found) => {
-            let mut response = json(StatusCode::OK, &found);
-            let headers = response.headers_mut();
-            headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            headers.insert(PRAGMA, HeaderValue::from_static("no-cache"));
-            response
-        }
+        Ok(found) => unkept(json(StatusCode::OK, &found)),
     }
 }
 
@@ -138,9 +152,9 @@ async fn mint(asked: Arc<Asked>, request: Request) -> Response {
 
 pub(crate) fn register(app: &mut Registry, shared: &Shared) {
     let asked = shared.clone();
-    let handler = post(move |request: Request| health(asked.get(), request));
+    let handler = post(move |request: Request| health(asked.asked(), request));
     app.http(Method::POST, "/api/t3-connect/health", handler);
     let asked = shared.clone();
-    let handler = post(move |request: Request| mint(asked.get(), request));
+    let handler = post(move |request: Request| mint(asked.asked(), request));
     app.http(Method::POST, "/api/t3-connect/mint-credential", handler);
 }

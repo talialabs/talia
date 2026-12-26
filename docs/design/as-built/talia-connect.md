@@ -19,11 +19,12 @@ if it runs, or else when it starts.
 
 | File in the state folder | What | Written by |
 | --- | --- | --- |
-| `connect/wanted.json` | that a link is wanted, since when, with which service | command |
+| `connect/wanted.json` | that a link is wanted, since when, with which service; without a service when an app brought the link | command, server |
 | `secrets/connect-sign-in.bin` | the tokens of the sign-in | command, and whoever renews them, under `connect/sign-in.lock` |
 | `secrets/connect-link.bin` | the link, its tunnel, and what the service knows the machine by | server |
 | `secrets/connect-tunnel-token.bin` | the tunnel's run token | server |
 | `secrets/connect-key.bin` | the key this machine signs with | server |
+| `connect/preferences.json` | whether the agents' work is published and webhooks are held; goes with the link | server |
 | `connect/status.json` | how it is, for `status` | server |
 
 **The sign-in** (`sign_in.rs`) is OAuth with PKCE at Clerk: a browser on this
@@ -69,6 +70,38 @@ What it takes care of, each once an error:
   once more with a note that has the service's own time: a second 401 is about
   the link. While the clock is wrong, `status` says so.
 
+**A link from an app** (`client.rs`, `desk.rs`, `keeper/brought.rs`). An app that
+is signed in to this server switches Talia Connect on and off with the seven
+routes under `/api/connect/`: it asks the service for a challenge with its own
+sign-in, this server signs that it may be linked, the service makes the link, and
+the app brings it here. So nobody is signed in on this machine.
+
+- The routes change nothing themselves. They lay the link on the keeper's desk
+  and wait; the keeper takes one at a time, between its own work. A client that
+  hangs up changes nothing, and two at once take turns.
+- `wanted.json` stays the one place that says whether this machine is to be
+  linked, whoever linked it. The last explicit act wins: an app's link takes the
+  place of the command's wish and the other way round. After an app's link the
+  server can repair it, but not make another; that needs an app or `talia connect`.
+- Another account than the linked one is refused (409), unless that link was
+  taken back by the service.
+- An unlink wins over a link that is being made: it counts up on the desk, under
+  the same lock under which a link is written, and the link ends with 409. The
+  answer of an unlink comes when nothing holds the tunnel open.
+- A link is written in the order wish away, link and token away, link, wish. What
+  breaks off in between is a link that nobody wants, and goes at the next start.
+- The service's address may only be `https://` without a path, as upstream. The
+  exception for a service on 127.0.0.1 is `ConnectFeature::on_this_machine`,
+  which only tests call.
+- `talia connect unlink` has no sign-in to tell the service with. It ends the
+  link here, says that the account still lists the machine, and names the page,
+  or `talia connect login` and `unlink` again.
+
+**Reachability** (`reach.rs`) asks for `/.well-known/t3/environment` the way a
+phone goes, and tells why when that does not end here. When an app asks, some
+seconds after the tunnel changed, and every five minutes. What was found is told
+with the link's state as long as it is about the program that runs now.
+
 **What the service may ask** (`asked.rs`): `/api/t3-connect/health`, and
 `/api/t3-connect/mint-credential` for a code for one device's key. Both take
 only questions signed with the key that the service gave when the link was made,
@@ -92,18 +125,33 @@ is `talia-auth`'s matter.
 - A tunnel without an id is refused. Upstream takes one and has it repaired at
   each start; its service has always named one.
 
+- An app does not say what name its tunnel has, and `talia-tunnel` has to know it
+  before the tunnel opens: a request that comes through it must not pass for one
+  of this machine. So after a link from an app the service is asked for the tunnel
+  (one request more than upstream), and the run token that the app brings is not
+  kept. A tunnel without an id is no problem on this way.
+- What the app shows of a check says "Talia Connect" and names commands of
+  `talia`. The cause, which the app goes by, is upstream's, and so are all other
+  messages of the routes, also where they say "T3 Connect". What the account
+  service says no with is told in talia's words.
+- Not in a check: whether a Tailscale exit node is the reason. And it does not
+  start the connector again: `talia-tunnel` watches that itself.
+- A preference is not kept when the link was ended meanwhile.
+
 ## How it is proven
 
 `tests/upstream/record.sh` runs upstream's own code: 186 steps of its handling
 of the service's questions, and the requests, proofs and meaning of 18 refusals
-of `CloudLink`. The tests hold ours against the answers. The rest runs against a
+of `CloudLink`, 125 requests of an app with what the service hears of each, and
+what 86 findings of a check mean. The tests hold ours against the answers. The rest runs against a
 stand-in for the service on 127.0.0.1.
 
 ## Missing
 
-- Publishing what the agents do (upstream's notifications and Live Activities),
-  webhooks that are held while the machine is off, and the app's own
-  `/api/connect/*` routes: the native app links nothing yet.
+- Publishing what the agents do (upstream's notifications and Live Activities).
+  The switches for it are kept and told, and the service hears of them.
+- Linking a machine by the owner's yes on another device (`connect --for`).
+- The native app links nothing yet; upstream's web app does.
 - The code for another device needs the device grant of Clerk's OAuth client,
   which talia's own has. At a service without it, a machine without a browser is
   signed in with `talia connect --browser` and `ssh -L 34338:127.0.0.1:34338`.

@@ -37,12 +37,12 @@ fn link(recorded: &Value) -> Link {
         user: text(&recorded["link"]["user"]).to_owned(),
         credential: "unused".to_owned(),
         service_key: text(&recorded["link"]["serviceKey"]).to_owned(),
-        host: "prod-0123456789.connect.example".to_owned(),
-        tunnel: Tunnel {
+        host: Some("prod-0123456789.connect.example".to_owned()),
+        tunnel: Some(Tunnel {
             id: "tunnel-1".to_owned(),
             port: PORT,
             since: "then".to_owned(),
-        },
+        }),
         wish: "then".to_owned(),
         revoked: false,
     }

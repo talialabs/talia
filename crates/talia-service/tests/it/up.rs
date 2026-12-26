@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 
-use talia_service::{Answer, Command, Install, Up};
+use talia_service::{Answer, Command, Connect, Install, Up};
 use talia_store::{OwnerLock, StateDir};
 
 use crate::machine::{Machine, told};
@@ -210,6 +210,39 @@ async fn a_server_by_hand_is_named_with_who_can_reach_it() {
     let said = machine.run(up(&machine, Some(false), true)).await.unwrap();
     assert!(said.contains("Only this machine can connect"), "{said}");
     assert_eq!(machine.unit(), None);
+}
+
+/// `connect` of `t3 status --json`, and its row.
+#[tokio::test]
+async fn it_says_whether_the_account_reaches_this_machine() {
+    let mut machine = Machine::new();
+    let said = machine.run(status(&machine, false)).await.unwrap();
+    assert!(!said.contains("Talia Connect"), "{said}");
+    machine.around.connect = |_| {
+        Some(Connect {
+            enabled: true,
+            revoked: false,
+        })
+    };
+    let said = machine.run(status(&machine, false)).await.unwrap();
+    assert!(
+        said.contains("  Talia Connect  on · your account\n"),
+        "{said}"
+    );
+    let said = machine.run(status(&machine, true)).await.unwrap();
+    let json = "\"connect\": {\n    \"enabled\": true,\n    \"revoked\": false\n  }";
+    assert!(said.contains(json), "{said}");
+    machine.around.connect = |_| {
+        Some(Connect {
+            enabled: false,
+            revoked: true,
+        })
+    };
+    let said = machine.run(status(&machine, false)).await.unwrap();
+    let row = said.lines().find(|line| line.contains("Talia Connect"));
+    let row = row.unwrap();
+    assert!(row.starts_with("  Talia Connect  off · link revoked. Run `"));
+    assert!(row.ends_with("talia connect`."), "{row}");
 }
 
 /// As after a change that systemd took and the server did not.

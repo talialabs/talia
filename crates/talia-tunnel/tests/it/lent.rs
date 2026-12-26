@@ -121,6 +121,10 @@ async fn a_lent_tunnel_is_held_open_and_makes_way_for_the_users_own() {
     until("the lent tunnel", || server.held() == open("one")).await;
     assert_eq!(server.public.serving().as_deref(), Some(LENT));
     assert!(runs_with(&bench, "/secrets/one"));
+    let program = server.lent.held().borrow().clone().unwrap().program;
+    let program = program.unwrap();
+    assert!(program.connected && program.connections > 0, "{program:?}");
+    assert_eq!(program.protocol, Some("quic"));
     // `talia tunnel status` is about the user's own.
     assert_eq!(bench.read("status.json"), "");
 

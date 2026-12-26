@@ -7,12 +7,15 @@
 //! that device can use.
 //!
 //! `talia connect` ([`command`]) signs in and writes down what is wanted; the
-//! server ([`ConnectFeature`]) follows that.
+//! server ([`ConnectFeature`]) follows that. An app that is signed in to the
+//! server can bring a link too.
 //!
 //! Upstream: T3 Connect, `apps/server/src/cloud/`.
 
 mod asked;
+mod client;
 pub mod command;
+mod desk;
 mod feature;
 mod files;
 mod http;
@@ -20,13 +23,15 @@ mod jwt;
 mod keeper;
 mod link;
 mod place;
+mod reach;
 mod service;
 mod sign_in;
 mod web;
 
 pub use feature::ConnectFeature;
-pub use files::{FileError, Files, Link, Tunnel, Wish};
+pub use files::{FileError, Files, Link, Preferences, Standing, Tunnel, Wish};
 pub use place::{NoPlace, Place};
+pub use reach::{Endpoint, Outside};
 pub use service::{Kind, ServiceError};
 pub use sign_in::{CALLBACK_PORT, Screen, SignInError};
 pub use web::NoAnswer;

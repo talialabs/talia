@@ -9,13 +9,20 @@ use async_trait::async_trait;
 use axum::Router;
 use axum::body::Body;
 use axum::handler::Handler;
-use axum::http::{HeaderMap, Request};
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, Request, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::routing::any_service;
 use serde_json::{Value, json};
-use talia_app::{Environment, Feature, HookError, Phase, Registry, ServerOptions, assemble};
-use talia_auth::{ConnectCode, ConnectCodes, ConnectDevice, NoConnectCode};
-use talia_connect::{ConnectFeature, Files};
-use talia_contracts::ServerSettings;
+use talia_app::{
+    App, ClientSession, Environment, Feature, HookError, Phase, Registry, RpcError, ServerOptions,
+    assemble,
+};
+use talia_auth::{
+    ConnectCode, ConnectCodes, ConnectDevice, Connection, NoConnectCode, SessionCheck, TicketUse,
+};
+use talia_connect::{ConnectFeature, Endpoint, Files, Outside};
+use talia_contracts::{AuthEnvironmentScope, ServerSettings};
 use talia_kernel::{Env, SettingsReader};
 use talia_prims::{Clock, DateTimeUtc, ManualClock, SystemRandom, UuidSource};
 use talia_tunnel::Lent;
@@ -33,6 +40,10 @@ pub struct Script {
     /// approved.
     pub devices: Mutex<Vec<(String, bool)>>,
     pub settings: Mutex<Arc<ServerSettings>>,
+    /// How this server answers from the internet.
+    pub endpoint: Mutex<Endpoint>,
+    /// Whether its name is known there, each time that is asked. Then it is.
+    pub names: Mutex<VecDeque<bool>>,
     descriptor: Value,
 }
 
@@ -43,6 +54,8 @@ impl Script {
             codes: Mutex::default(),
             devices: Mutex::default(),
             settings: Mutex::new(settings(false)),
+            endpoint: Mutex::new(Endpoint::Failed),
+            names: Mutex::default(),
             descriptor,
         }
     }
@@ -82,6 +95,56 @@ impl ConnectCodes for Script {
 impl Environment for Script {
     async fn descriptor(&self) -> Result<Value, HookError> {
         Ok(self.descriptor.clone())
+    }
+}
+
+#[async_trait]
+impl Outside for Script {
+    async fn endpoint(&self, _host: &str) -> Endpoint {
+        *self.endpoint.lock().unwrap()
+    }
+    async fn edge(&self) -> bool {
+        true
+    }
+    async fn has_name(&self, _host: &str) -> Option<bool> {
+        Some(self.names.lock().unwrap().pop_front().unwrap_or(true))
+    }
+}
+
+/// The header that says what a client may do, in place of its session.
+pub const SCOPES: &str = "x-scopes";
+
+/// Without that header it is nobody.
+#[async_trait]
+impl SessionCheck for Script {
+    async fn authenticate(&self, parts: &Parts) -> Result<ClientSession, Response> {
+        let scopes = parts.headers.get(SCOPES);
+        let scopes = scopes.ok_or_else(|| StatusCode::UNAUTHORIZED.into_response())?;
+        let scopes = scopes.to_str().unwrap().split(',');
+        Ok(ClientSession {
+            scopes: scopes.map(str::to_owned).collect(),
+            ..ClientSession::default()
+        })
+    }
+    async fn authenticate_for(
+        &self,
+        _: &Parts,
+        _: AuthEnvironmentScope,
+    ) -> Result<ClientSession, Response> {
+        unreachable!("the body is read between the session and its scope")
+    }
+    async fn authenticate_upgrade(
+        &self,
+        _: &Parts,
+        _: TicketUse,
+    ) -> Result<ClientSession, Response> {
+        unreachable!("talia-connect has no socket")
+    }
+    fn authorize(&self, _: &ClientSession, _: &str, _: &Value) -> Result<(), RpcError> {
+        unreachable!("talia-connect has no methods")
+    }
+    async fn connected(&self, _: &ClientSession) -> Connection {
+        unreachable!("talia-connect has no socket")
     }
 }
 
@@ -126,6 +189,7 @@ impl Feature for Surroundings {
         app.provides::<dyn ConnectCodes>(self.script.clone());
         app.provides::<dyn Environment>(self.script.clone());
         app.provides::<dyn SettingsReader>(self.script.clone());
+        app.provides::<dyn SessionCheck>(self.script.clone());
     }
 }
 
@@ -137,10 +201,29 @@ pub struct Server {
     dir: TempDir,
 }
 
+#[derive(Debug)]
 pub struct Answer {
     pub status: u16,
     pub headers: HeaderMap,
     pub body: String,
+}
+
+pub fn router(app: &App) -> Router {
+    app.http.iter().fold(Router::new(), |router, route| {
+        router.route(&route.path, route.handler.clone())
+    })
+}
+
+pub async fn send(router: Router, request: Request<Body>) -> Answer {
+    let handler = any_service(router);
+    let response = Handler::<(), ()>::call(handler, request, ()).await;
+    let (parts, body) = response.into_parts();
+    let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+    Answer {
+        status: parts.status.as_u16(),
+        headers: parts.headers,
+        body: String::from_utf8(body.to_vec()).unwrap(),
+    }
 }
 
 impl Server {
@@ -173,15 +256,11 @@ impl Server {
         for (_, _, hook) in app.start.iter().filter(|it| it.0 == Phase::Configure) {
             hook(CancellationToken::new()).await.unwrap();
         }
-        let mut router = Router::new();
-        for route in &app.http {
-            router = router.route(&route.path, route.handler.clone());
-        }
         Self {
             script,
             clock,
             files: Files::of(&state),
-            router,
+            router: router(&app),
             dir,
         }
     }
@@ -191,14 +270,6 @@ impl Server {
     }
 
     pub async fn send(&self, request: Request<Body>) -> Answer {
-        let handler = any_service(self.router.clone());
-        let response = Handler::<(), ()>::call(handler, request, ()).await;
-        let (parts, body) = response.into_parts();
-        let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
-        Answer {
-            status: parts.status.as_u16(),
-            headers: parts.headers,
-            body: String::from_utf8(body.to_vec()).unwrap(),
-        }
+        send(self.router.clone(), request).await
     }
 }

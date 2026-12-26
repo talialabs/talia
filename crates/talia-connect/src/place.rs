@@ -76,6 +76,19 @@ impl Place {
     }
 }
 
+/// `normalizeSecureRelayUrl`: `text` as an origin, from somebody else than the
+/// person at this machine. So plain HTTP does not even go to this machine, but
+/// for the tests that say so with `here`.
+pub(crate) fn secure(text: &str, here: bool) -> Option<String> {
+    let mut url = Url::parse(talia_prims::js::trim(text)).ok()?;
+    if url.path().bytes().all(|byte| byte == b'/') {
+        url.set_path("/");
+    }
+    let given = text.contains(['?', '#']);
+    let is_secure = url.scheme() == "https" || here;
+    origin(url.as_str()).filter(|_| is_secure && !given)
+}
+
 /// `text` as an origin. Plain HTTP only goes to this machine, for tests.
 pub(crate) fn origin(text: &str) -> Option<String> {
     let url = Url::parse(text).ok()?;

@@ -814,3 +814,55 @@ async fn with_a_server_the_command_waits_for_the_tunnel_and_for_its_end() {
     assert_eq!(server.loan(), None);
     server.stop().await;
 }
+
+/// Nobody has signed in on it: the app has, on its own device.
+#[tokio::test]
+async fn a_machine_that_an_app_linked_says_so_and_is_let_go() {
+    let machine = Machine::new().await;
+    let app_links = || {
+        machine.linked(false);
+        std::fs::remove_file(machine.path("secrets/connect-sign-in.bin")).unwrap();
+        let wish = json!({ "since": "then" });
+        std::fs::write(machine.path("connect/wanted.json"), wish.to_string()).unwrap();
+    };
+    app_links();
+    let files = talia_connect::Files::of(&machine.path(""));
+    assert!(files.standing().enabled);
+    let said = machine.says().await;
+    assert!(said.contains("which a machine that an app linked need not be"));
+    assert!(said.contains("https://a.connect.example"), "{said}");
+    let status = machine.run(Command::Status { json: true }).await.unwrap();
+    let status: Value = serde_json::from_str(&status).unwrap();
+    for (name, value) in [
+        ("desired", json!(true)),
+        ("byApp", json!(true)),
+        ("signedIn", json!(false)),
+        ("linked", json!(true)),
+        ("service", json!(machine.service.address)),
+        ("page", json!("https://page.example")),
+    ] {
+        assert_eq!(status[name], value, "{name}");
+    }
+
+    let told = |said: &str| {
+        assert!(said.contains("can no longer be reached"), "{said}");
+        assert!(said.contains("still lists this machine"), "{said}");
+        assert!(said.contains("page, https://page.example"), "{said}");
+    };
+    let said = machine.run(Command::Unlink).await.unwrap();
+    told(&said);
+    assert!(said.contains("`talia connect login` and then"), "{said}");
+    assert!(!machine.path("secrets/connect-link.bin").exists());
+    assert!(!files.standing().enabled);
+    // And that is what helps.
+    machine.signed_in(Duration::from_secs(3600));
+    machine.service.answers([json!({ "body": { "ok": true } })]);
+    let said = machine.run(Command::Unlink).await.unwrap();
+    assert!(said.contains("taken out of the account"), "{said}");
+
+    app_links();
+    let said = machine.run(Command::Logout).await.unwrap();
+    told(&said);
+    assert!(!machine.path("connect/wanted.json").exists());
+    assert_eq!(machine.service.got().len(), 1);
+}

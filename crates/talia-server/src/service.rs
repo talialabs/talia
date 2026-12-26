@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use talia_prims::SystemClock;
-use talia_service::{Answer, Around, Command, Interrupted, SelfUpdateFeature, Terminal};
+use talia_service::{Answer, Around, Command, Connect, Interrupted, SelfUpdateFeature, Terminal};
 use tokio::signal::unix::{SignalKind, signal};
 
 use crate::{access, version};
@@ -68,6 +68,15 @@ fn interrupted() -> Interrupted {
     }))
 }
 
+fn connect(base_dir: &Path) -> Connect {
+    let files = talia_connect::Files::of(&base_dir.join("userdata"));
+    let link = files.standing();
+    Connect {
+        enabled: link.enabled,
+        revoked: link.revoked,
+    }
+}
+
 /// What this process sees of the machine. `program` is its file, links resolved.
 fn around(home: PathBuf, program: Option<PathBuf>) -> Around {
     let folder = |name: &str| {
@@ -101,6 +110,7 @@ fn around(home: PathBuf, program: Option<PathBuf>) -> Around {
         proxy_by_option: std::env::var("NODE_OPTIONS")
             .is_ok_and(|options| talia_net::asked_by_option(&options)),
         version_of: |program: &Path| version::of(Some(program)),
+        connect: |base_dir| Some(connect(base_dir)),
         address: |host, port, lan| access::address(Some(host), port, lan),
         exposure: access::exposure,
         progress: |what| eprintln!("{what}"),

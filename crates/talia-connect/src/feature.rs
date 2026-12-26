@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use talia_app::{Environment, Feature, Phase, Registry, ServerOptions};
-use talia_auth::ConnectCodes;
+use talia_app::{Environment, Feature, Need, Phase, Registry, ServerOptions};
+use talia_auth::{ConnectCodes, SessionCheck};
 use talia_kernel::{Env, SettingsReader};
 use talia_prims::{Random, SystemRandom};
 use talia_tunnel::Lent;
@@ -10,17 +10,21 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::asked::Asked;
+use crate::client::{self, Clients};
 use crate::files::Files;
 use crate::http;
 use crate::keeper::Keeper;
 use crate::link::Linker;
+use crate::reach::{Internet, Outside, Reach};
 use crate::sign_in::SignIn;
 use crate::web::{NoAnswer, Web};
 
-/// Links this server as `talia connect` says, and answers the account service
-/// it is linked with.
+/// Links this server as `talia connect` or an app says, and answers the account
+/// service it is linked with.
 pub struct ConnectFeature {
     random: Arc<dyn Random>,
+    /// In place of the internet.
+    outside: Option<Arc<dyn Outside>>,
 }
 
 impl Default for ConnectFeature {
@@ -33,49 +37,102 @@ impl ConnectFeature {
     /// `random` makes this server's key: it has to be one nobody can guess.
     #[must_use]
     pub fn new(random: Arc<dyn Random>) -> Self {
-        Self { random }
+        Self {
+            random,
+            outside: None,
+        }
     }
+
+    /// For tests: checks of the tunnel ask `outside` and never the internet, and
+    /// an app may bring a link with an account service on this machine.
+    #[must_use]
+    pub fn on_this_machine(mut self, outside: Arc<dyn Outside>) -> Self {
+        self.outside = Some(outside);
+        self
+    }
+}
+
+struct Parts {
+    asked: Arc<Asked>,
+    /// None when this machine cannot ask anybody anything.
+    clients: Option<Arc<Clients>>,
 }
 
 /// What the routes work with, once the server has started.
 #[derive(Clone, Default)]
-pub(crate) struct Shared(Arc<OnceLock<Arc<Asked>>>);
+pub(crate) struct Shared(Arc<OnceLock<Parts>>);
 
 impl Shared {
     /// # Panics
     ///
     /// Before the start hook ran; no request is answered then.
     #[allow(clippy::expect_used)]
-    pub(crate) fn get(&self) -> Arc<Asked> {
-        Arc::clone(self.0.get().expect("requests come after the start"))
+    fn parts(&self) -> &Parts {
+        self.0.get().expect("requests come after the start")
+    }
+
+    pub(crate) fn asked(&self) -> Arc<Asked> {
+        Arc::clone(&self.parts().asked)
+    }
+
+    pub(crate) fn clients(&self) -> Option<Arc<Clients>> {
+        self.parts().clients.clone()
     }
 }
 
-fn keeper(
+fn clients(
     asked: &Arc<Asked>,
-    options: &ServerOptions,
+    auth: Need<dyn SessionCheck>,
+    port: u16,
     lent: Arc<Lent>,
-) -> Result<Keeper, NoAnswer> {
+    outside: Option<Arc<dyn Outside>>,
+) -> Result<Clients, NoAnswer> {
+    let web = Web::new(Arc::clone(&asked.env.clock))?;
+    let here = outside.is_some();
+    let outside = outside.unwrap_or_else(|| {
+        Arc::new(Internet {
+            web: web.clone(),
+            clock: Arc::clone(&asked.env.clock),
+        })
+    });
+    Ok(Clients {
+        asked: Arc::clone(asked),
+        auth,
+        linker: Arc::new(Linker {
+            web,
+            server: Arc::clone(asked),
+            port,
+        }),
+        desk: Arc::default(),
+        reach: Arc::new(Reach::new(
+            asked.files.clone(),
+            lent,
+            asked.env.clone(),
+            outside,
+        )),
+        preferring: tokio::sync::Mutex::default(),
+        here,
+    })
+}
+
+fn keeper(clients: &Clients, options: &ServerOptions, lent: Arc<Lent>) -> Keeper {
+    let asked = &clients.asked;
     let (env, random) = (asked.env.clone(), Arc::clone(&asked.random));
-    let web = Web::new(Arc::clone(&env.clock))?;
-    Ok(Keeper {
+    Keeper {
         files: asked.files.clone(),
         own: talia_tunnel::Files::of(&options.state_dir),
         sign_in: SignIn {
-            web: web.clone(),
+            web: clients.linker.web.clone(),
             files: asked.files.clone(),
             env: env.clone(),
             random: Arc::clone(&random),
         },
-        linker: Linker {
-            web,
-            server: Arc::clone(asked),
-            port: options.port,
-        },
+        linker: Arc::clone(&clients.linker),
+        desk: Arc::clone(&clients.desk),
         lent,
         env,
         random,
-    })
+    }
 }
 
 impl Feature for ConnectFeature {
@@ -90,13 +147,17 @@ impl Feature for ConnectFeature {
         let environment = app.needs::<dyn Environment>();
         let settings = app.needs::<dyn SettingsReader>();
         let lent = app.needs::<Lent>();
-        let random = Arc::clone(&self.random);
+        let auth = app.needs::<dyn SessionCheck>();
+        let (random, outside) = (Arc::clone(&self.random), self.outside.clone());
         let shared = Shared::default();
         http::register(app, &shared);
-        let asked = shared.clone();
-        let started = options.clone();
+        client::register(app, &shared);
+        let made = shared.clone();
+        let (started, to_lend) = (options.clone(), lent.clone());
         app.on_start(Phase::Configure, move |_| {
-            let state_dir = started.get().state_dir.clone();
+            let (state_dir, port) = (started.get().state_dir.clone(), started.get().port);
+            let (auth, lent) = (auth.clone(), Arc::clone(to_lend.get()));
+            let outside = outside.clone();
             let env = Env::clone(env.get());
             let (random, shared) = (Arc::clone(&random), shared.clone());
             let needs = (codes.clone(), environment.clone(), settings.clone());
@@ -106,7 +167,7 @@ impl Feature for ConnectFeature {
                     talia_auth::environment_id(&folder, uuids.as_ref())
                 });
                 let (codes, environment, settings) = needs;
-                let _ = shared.0.set(Arc::new(Asked {
+                let asked = Arc::new(Asked {
                     files: Files::of(&state_dir),
                     environment_id: environment_id.await??,
                     env,
@@ -116,7 +177,17 @@ impl Feature for ConnectFeature {
                     settings,
                     key: OnceCell::new(),
                     pruned: Default::default(),
-                }));
+                });
+                // Without it the server is as good as ever, but not linked.
+                let clients = clients(&asked, auth, port, lent, outside);
+                let clients = clients.map(Arc::new);
+                let clients = clients.inspect_err(|error| {
+                    tracing::error!(%error, "Talia Connect does not work");
+                });
+                let _ = shared.0.set(Parts {
+                    asked,
+                    clients: clients.ok(),
+                });
                 Ok(())
             }
         });
@@ -125,17 +196,19 @@ impl Feature for ConnectFeature {
         let stop = CancellationToken::new();
         let (task, token) = (Arc::clone(&running), stop.clone());
         app.on_start(Phase::Background, move |_| {
-            let (asked, options) = (asked.get(), Arc::clone(options.get()));
+            let (clients, options) = (made.clients(), Arc::clone(options.get()));
             let (lent, task, token) = (Arc::clone(lent.get()), Arc::clone(&task), token.clone());
             async move {
-                // Without it the server is as good as ever, but not linked.
-                match keeper(&asked, &options, lent) {
-                    Ok(keeper) => {
-                        let run = tokio::spawn(keeper.keep(token));
-                        *task.lock().unwrap_or_else(PoisonError::into_inner) = Some(run);
-                    }
-                    Err(error) => tracing::error!(%error, "Talia Connect does not work"),
-                }
+                let Some(clients) = clients else {
+                    return Ok(());
+                };
+                let keeper = keeper(&clients, &options, lent);
+                let run = tokio::spawn(async move {
+                    let watched = token.clone();
+                    let watched = watched.run_until_cancelled(clients.reach.watch());
+                    tokio::join!(keeper.keep(token.clone()), watched);
+                });
+                *task.lock().unwrap_or_else(PoisonError::into_inner) = Some(run);
                 Ok(())
             }
         });

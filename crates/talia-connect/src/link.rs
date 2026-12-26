@@ -4,14 +4,14 @@
 
 use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use talia_prims::DateTimeUtc;
 use talia_tunnel::{HostName, check_token};
 use url::Url;
 
 use crate::asked::Asked;
-use crate::files::{Link, Tunnel, Wish};
+use crate::files::{Link, Tunnel};
 use crate::jwt::{self, PublicKey, SigningKey};
 use crate::service::{Given, Kind, Machine, Origin, Registered, Service, ServiceError};
 use crate::web::Web;
@@ -56,17 +56,29 @@ struct LinkClaims<'a> {
     descriptor: &'a Value,
     environment_id: &'a str,
     environment_public_key: String,
-    endpoint: Local,
+    endpoint: &'a Endpoint,
     origin: Origin,
-    scopes: [&'static str; 2],
+    scopes: &'static [&'static str],
 }
 
+/// What leads to this server: a tunnel, or nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Provider {
+    Manual,
+    CloudflareTunnel,
+    /// T3's own kind, which no server of theirs takes either.
+    T3Relay,
+}
+
+/// `RelayManagedEndpoint`: what the service is asked to lead to, in the words
+/// of whoever asks. It gives the addresses to nobody.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Local {
-    http_base_url: String,
-    ws_base_url: String,
-    provider_kind: &'static str,
+pub(crate) struct Endpoint {
+    pub http_base_url: String,
+    pub ws_base_url: String,
+    pub provider_kind: Provider,
 }
 
 /// `RelayManagedEndpointRecoveryProofPayload`.
@@ -136,6 +148,11 @@ fn checked(given: &Given) -> Result<(HostName, String, String), LinkError> {
     Ok((host, id, token.to_owned()))
 }
 
+/// `normalizeRelayIssuer`.
+pub(crate) fn issuer(text: &str) -> &str {
+    talia_prims::js::trim(text).trim_end_matches('/')
+}
+
 fn signed(key: &SigningKey, kind: &str, claims: &impl Serialize) -> Result<String, LinkError> {
     let signed = key.sign(kind, claims);
     signed.map_err(|error| LinkError::Note(error.to_string()))
@@ -160,7 +177,7 @@ impl Linker {
             .map_err(|error| LinkError::Note(error.to_string()))
     }
 
-    fn tunnel(&self, id: String) -> Tunnel {
+    pub(crate) fn tunnel(&self, id: String) -> Tunnel {
         Tunnel {
             id,
             port: self.port,
@@ -168,8 +185,20 @@ impl Linker {
         }
     }
 
-    /// Signs that this server may be linked, for `challenge`.
-    async fn link_proof(&self, service: &str, challenge: &str) -> Result<String, LinkError> {
+    /// Signs that this server may be linked, for `challenge`. Where a tunnel ends
+    /// is this server, whatever `endpoint` says. `None` for an endpoint of a kind
+    /// that cannot be linked.
+    pub(crate) async fn link_proof(
+        &self,
+        audience: &str,
+        challenge: &str,
+        endpoint: &Endpoint,
+    ) -> Result<Option<String>, LinkError> {
+        let scopes: &[&str] = match endpoint.provider_kind {
+            Provider::Manual => &["agent_activity_notifications"],
+            Provider::CloudflareTunnel => &["agent_activity_notifications", "managed_tunnels"],
+            Provider::T3Relay => return Ok(None),
+        };
         let (id, key) = (&self.server.environment_id, self.key().await?);
         let descriptor = self.server.environment.get().descriptor().await;
         let descriptor = descriptor.map_err(|error| LinkError::Environment(error.to_string()))?;
@@ -177,7 +206,7 @@ impl Linker {
         let now = jwt::said_time(challenge).unwrap_or_else(|| jwt::seconds(self.now()));
         let claims = LinkClaims {
             iss: &format!("t3-env:{id}"),
-            aud: service,
+            aud: issuer(audience),
             sub: id,
             jti: self.server.env.uuids.v4(),
             iat: now,
@@ -186,15 +215,11 @@ impl Linker {
             descriptor: &descriptor,
             environment_id: id,
             environment_public_key: key.public_pem(),
-            endpoint: Local {
-                http_base_url: format!("http://{HERE}:{}", self.port),
-                ws_base_url: format!("ws://{HERE}:{}", self.port),
-                provider_kind: "cloudflare_tunnel",
-            },
+            endpoint,
             origin: self.origin(),
-            scopes: ["agent_activity_notifications", "managed_tunnels"],
+            scopes,
         };
-        signed(key, jwt::LINK, &claims)
+        signed(key, jwt::LINK, &claims).map(Some)
     }
 
     async fn tunnel_proof(
@@ -225,19 +250,26 @@ impl Linker {
         signed(key, jwt::RECOVERY, &claims)
     }
 
-    /// A link with the account that `bearer` is of, and the token of its tunnel.
+    /// A link with the account that `bearer` is of, for `wish`, and the token of
+    /// its tunnel.
     pub(crate) async fn link(
         &self,
-        wish: &Wish,
+        address: &str,
+        wish: &str,
         bearer: &str,
     ) -> Result<(Link, String), LinkError> {
-        let address = &wish.place.service;
         let service = Service {
             web: &self.web,
             address,
         };
         let challenge = service.challenge(bearer).await?;
-        let proof = self.link_proof(address, &challenge).await?;
+        let endpoint = Endpoint {
+            http_base_url: format!("http://{HERE}:{}", self.port),
+            ws_base_url: format!("ws://{HERE}:{}", self.port),
+            provider_kind: Provider::CloudflareTunnel,
+        };
+        let proof = self.link_proof(address, &challenge, &endpoint).await?;
+        let proof = proof.unwrap_or_default();
         let linked = service.link(bearer, &proof).await?;
         if linked.environment_id != self.server.environment_id {
             return Err(LinkError::Unusable("the link of another machine"));
@@ -247,20 +279,20 @@ impl Linker {
         }
         let (host, tunnel, token) = checked(&linked.given)?;
         let link = Link {
-            service: address.clone(),
-            issuer: linked.relay_issuer.trim_end_matches('/').to_owned(),
+            service: address.to_owned(),
+            issuer: issuer(&linked.relay_issuer).to_owned(),
             user: linked.cloud_user_id,
             credential: linked.environment_credential,
             service_key: linked.cloud_mint_public_key,
-            host: host.to_string(),
-            tunnel: self.tunnel(tunnel),
-            wish: wish.since.clone(),
+            host: Some(host.to_string()),
+            tunnel: Some(self.tunnel(tunnel)),
+            wish: wish.to_owned(),
             revoked: false,
         };
         Ok((link, token))
     }
 
-    fn machine<'a>(&'a self, link: &'a Link) -> Machine<'a> {
+    pub(crate) fn machine<'a>(&'a self, link: &'a Link) -> Machine<'a> {
         Machine {
             environment_id: &self.server.environment_id,
             user: &link.user,
@@ -274,7 +306,8 @@ impl Linker {
         &self,
         link: &Link,
     ) -> Result<(Registered, Option<String>), LinkError> {
-        let tunnel = link.tunnel.id.as_str();
+        let tunnel = link.tunnel.as_ref();
+        let tunnel = tunnel.ok_or(LinkError::Unusable("no tunnel"))?.id.as_str();
         let service = Service {
             web: &self.web,
             address: &link.service,
@@ -301,9 +334,12 @@ impl Linker {
         link: &Link,
         drifted: bool,
     ) -> Result<(Link, Option<String>), LinkError> {
-        if drifted && self.register(link).await?.0 == Registered::Ready {
+        let known = link.tunnel.as_ref().filter(|_| drifted);
+        if let Some(known) = known
+            && self.register(link).await?.0 == Registered::Ready
+        {
             let link = Link {
-                tunnel: self.tunnel(link.tunnel.id.clone()),
+                tunnel: Some(self.tunnel(known.id.clone())),
                 revoked: false,
                 ..link.clone()
             };
@@ -313,7 +349,9 @@ impl Linker {
         Ok((link, Some(token)))
     }
 
-    async fn recover(&self, link: &Link) -> Result<(Link, String), LinkError> {
+    /// The tunnel that the service has for `link`, with its name and token; a new
+    /// one when the one it had is no good.
+    pub(crate) async fn recover(&self, link: &Link) -> Result<(Link, String), LinkError> {
         let service = Service {
             web: &self.web,
             address: &link.service,
@@ -330,8 +368,8 @@ impl Linker {
         };
         let (host, tunnel, token) = checked(&given)?;
         let link = Link {
-            host: host.to_string(),
-            tunnel: self.tunnel(tunnel),
+            host: Some(host.to_string()),
+            tunnel: Some(self.tunnel(tunnel)),
             revoked: false,
             ..link.clone()
         };
@@ -339,10 +377,10 @@ impl Linker {
     }
 
     /// Takes this server out of the account that `bearer` is of.
-    pub(crate) async fn unlink(&self, wish: &Wish, bearer: &str) -> Result<bool, LinkError> {
+    pub(crate) async fn unlink(&self, address: &str, bearer: &str) -> Result<bool, LinkError> {
         let service = Service {
             web: &self.web,
-            address: &wish.place.service,
+            address,
         };
         let asked = service.unlink(bearer, &self.server.environment_id);
         Ok(asked.await?)

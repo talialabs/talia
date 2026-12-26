@@ -5,7 +5,9 @@
 //! half a link; here the link is one file, so it is there or it is not.
 //!
 //! `talia connect` writes the wish and the sign-in. The server makes the link of
-//! it and says how that goes. While it runs, nobody else changes the link.
+//! it and says how that goes. While it runs, nobody else changes the link. A
+//! link that an app brings gets a wish too, so that one file says whether this
+//! machine is to be linked, whoever linked it.
 
 use std::fs::File;
 use std::io::{self, ErrorKind, Write as _};
@@ -66,9 +68,13 @@ pub struct Link {
     pub credential: String,
     /// The key the service signs with, as PEM.
     pub service_key: String,
-    /// The name of this server on the internet.
-    pub host: String,
-    pub tunnel: Tunnel,
+    /// The name of this server on the internet. An app does not say it, so
+    /// after a link from there the service is asked first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    /// None when the link is only there to tell the account what agents do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tunnel: Option<Tunnel>,
     /// Of the [`Wish`] it was made for.
     pub wish: String,
     /// The service no longer knows it: the machine was taken out of the
@@ -90,6 +96,7 @@ impl Link {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Tunnel {
+    /// Empty until the service has named it.
     pub id: String,
     /// The port of this server that it leads to.
     pub port: u16,
@@ -97,13 +104,27 @@ pub struct Tunnel {
     pub since: String,
 }
 
-/// That this server is to be linked: what `talia connect` says to it.
+/// That this server is to be linked: what `talia connect` says to it, or what
+/// remains of it when an app brought the link.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Wish {
     /// When it was said. Saying it again is another wish.
     pub since: String,
-    pub place: Place,
+    /// None when an app brought the link. Then this machine need not be signed
+    /// in, and makes no other link by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
+}
+
+/// What a person chose about the link. Goes with it when it is ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Preferences {
+    /// The account is told what the agents do.
+    pub publish_agent_activity: bool,
+    /// The service keeps webhooks for this machine while it is off.
+    pub hold_webhooks_while_offline: bool,
 }
 
 /// The sign-in of this machine. No `Debug`: it holds secrets.
@@ -130,6 +151,8 @@ pub enum Word {
     /// There is a link, and its tunnel is being opened.
     Opening,
     Open,
+    /// There is a link without a tunnel.
+    Linked,
     /// It did not work, and the server tries again.
     Retrying,
     /// It did not work, and only a person can change that.
@@ -170,6 +193,14 @@ impl Note {
     }
 }
 
+/// Whether the account can reach this machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Standing {
+    /// It is to be reached, and nobody took it out of the account.
+    pub enabled: bool,
+    pub revoked: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct Files {
     state_dir: PathBuf,
@@ -199,6 +230,22 @@ impl Files {
         read(&self.secret(LINK))
     }
 
+    /// How the link is, for `talia status` (`connectEnabled` in `cli/up.ts`). A
+    /// file that cannot be read says nothing: `talia connect status` names it.
+    #[must_use]
+    pub fn standing(&self) -> Standing {
+        let link = self.link().ok().flatten();
+        let revoked = link.as_ref().is_some_and(|link| link.revoked);
+        let has_tunnel = link.is_some_and(|link| link.tunnel.is_some());
+        let wish = self.wish().ok().flatten();
+        // A link that `talia connect` makes always has a tunnel.
+        let wanted = wish.is_some_and(|wish| wish.place.is_some() || has_tunnel);
+        Standing {
+            enabled: wanted && !revoked,
+            revoked,
+        }
+    }
+
     /// Takes the place of the link there was.
     ///
     /// # Errors
@@ -215,8 +262,26 @@ impl Files {
 
     /// The link first, so that nothing starts with a token that is going.
     pub(crate) fn forget_link(&self) -> Result<(), FileError> {
+        self.make_room()?;
+        self.forget_preferences()
+    }
+
+    /// For a link that takes the place of this one: what a person chose stays.
+    pub(crate) fn make_room(&self) -> Result<(), FileError> {
         forget(&self.secret(LINK))?;
         forget(&self.tunnel_token())
+    }
+
+    pub(crate) fn preferences(&self) -> Result<Preferences, FileError> {
+        Ok(read(&self.open("preferences.json"))?.unwrap_or_default())
+    }
+
+    pub(crate) fn set_preferences(&self, preferences: Preferences) -> Result<(), FileError> {
+        write_json(&self.open("preferences.json"), &preferences)
+    }
+
+    pub(crate) fn forget_preferences(&self) -> Result<(), FileError> {
+        forget(&self.open("preferences.json"))
     }
 
     /// What is in the link makes no sense.
