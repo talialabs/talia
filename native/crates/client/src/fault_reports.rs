@@ -116,6 +116,14 @@ pub fn sent(answer: &Value) -> Result<Option<String>, (String, Option<String>)> 
     Err((why, page))
 }
 
+const PAIR_THERE: &str = "Run “talia pair” there.";
+
+/// Whether [`refused`] said to pair again: with another sign-in that is over.
+#[must_use]
+pub fn asks_to_pair(why: &str) -> bool {
+    why.contains(PAIR_THERE)
+}
+
 /// Why a request about reports was refused, and what helps. The server's own words for a sign-in
 /// that is not the desktop app's, such as one made with `talia auth session issue`, say only whom
 /// it takes reports from. Such a machine is connected, so its row has no "Pair again"; and the link
@@ -131,7 +139,7 @@ pub fn refused(refusal: &Refusal, machine: &str) -> String {
     };
     format!(
         "The sign-in that this app has on {machine} is not one of the desktop app, and reports are \
-         taken only from that. Run “talia pair” there. Then press “Add environment” in the \
+         taken only from that. {PAIR_THERE} Then press “Add environment” in the \
          settings, under Environments, and enter the address that this app uses for {machine} and \
          the token that was printed."
     )

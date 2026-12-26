@@ -259,6 +259,11 @@ fn a_sign_in_that_may_not_report_is_told_what_to_do_and_loses_no_words() {
     assert!(words.contains("Run “talia pair” there."), "{words}");
     assert_eq!(main_of(&runtime).report_words().text, WORDS);
     assert_eq!(main_of(&runtime).pictures_for(WRITING).len(), 1);
+    // Paired again, with the box still open.
+    runtime.update(|app, _| app.replace_scripted());
+    settle(&mut runtime);
+    assert!(!said(&runtime).contains("talia pair"));
+    assert_eq!(main_of(&runtime).report_words().text, WORDS);
 }
 
 #[test]
@@ -280,6 +285,10 @@ fn a_text_that_may_not_be_filed_from_here_stays_and_says_once_what_to_do() {
         "{words}"
     );
     let report = main_of(&runtime).report_shown().expect("a report");
+    assert_eq!(report.public(), before);
+    runtime.update(|app, _| app.replace_scripted());
+    let report = main_of(&runtime).report_shown().expect("a report");
+    assert!(report.failure().is_none());
     assert_eq!(report.public(), before);
 }
 

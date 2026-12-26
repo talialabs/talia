@@ -13,7 +13,7 @@ use rune::{TextEdit, Tx, WakeKey};
 use serde_json::{Value, json};
 use talia_native_client::commits::refusal_words;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::fault_reports::{Public, refused, sent};
+use talia_native_client::fault_reports::{Public, asks_to_pair, refused, sent};
 use talia_native_client::report_box::{
     self as rules, Answer, Around, Checked, THREAD, TITLE, WRITING,
 };
@@ -1007,7 +1007,10 @@ impl Main {
             (one.checking, one.stale, one.filing) = (false, false, false);
             // The new connection is asked about it.
             one.looked_at = None;
+            one.failure.take_if(|failure| asks_to_pair(&failure.why));
         }
+        // It may be the pairing that was asked for.
+        self.report_box.error.take_if(|why| asks_to_pair(why));
         for message in std::mem::take(&mut self.report_box.starting) {
             let why = "The connection was replaced before the server answered.";
             self.report_failed(&message, why.to_owned());
