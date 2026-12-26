@@ -50,10 +50,11 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                 main.environment
             ),
         )),
-        Gate::NoUrl => cloud_way(look, main),
+        // In a holder as in the first step, so that the switch is the same one in all of them.
+        Gate::NoUrl => col().child(cloud_way(look, main)),
         // The tunnel closed since the app was chosen.
         Gate::Open { .. } if wizard.step != Step::App && main.mcp_out_of_reach() => {
-            cloud_way(look, main)
+            col().child(cloud_way(look, main))
         }
         Gate::Open { url, public } => match wizard.step {
             Step::App => app_step(look, main, wizard, *public),
