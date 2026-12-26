@@ -169,9 +169,9 @@ pub enum Action {
     Close,
     /// Connects now instead of later.
     RetryNow,
-    /// The ways to the server are others now, in this order. The connection stays, unless its way
-    /// is not among them.
-    Routes(Vec<Route>),
+    /// The way over the person's account is this one now, or there is none any more. The connection
+    /// stays, unless it was over the one that went. A server that has no other way keeps it.
+    Account(Option<Route>),
     /// The connection may be dead, or a server that was not there may be.
     Wake(Wake),
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
@@ -810,7 +810,7 @@ impl Worker {
             tokio::select! {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::RetryNow => return Ok(connection::Event::RetryNow),
-                    Action::Routes(routes) => if self.change_ways(routes) {
+                    Action::Account(way) => if self.change_account(way) {
                         return Ok(connection::Event::RetryNow);
                     },
                     Action::Wake(wake) => {
@@ -951,7 +951,7 @@ impl Worker {
                     | Action::LoadOlderOf(_) => {}
                     // The attempt may have begun before there was anything to reach.
                     Action::RetryNow => woken = true,
-                    Action::Routes(routes) => if self.change_ways(routes) {
+                    Action::Account(way) => if self.change_account(way) {
                         opened.set(self.dial());
                     },
                     Action::Wake(wake) => match self.wakes.take(wake) {

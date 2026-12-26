@@ -147,8 +147,7 @@ async fn a_machine_keeps_its_own_way_when_the_person_signs_out() {
     assert_eq!(both.stage.times("machine/oauth/token"), 0);
     let sockets = both.stage.times("machine/ws");
     both.account.sign_out();
-    both.client
-        .act(Action::Routes(vec![both.door.paired(PAIRED)]));
+    both.client.act(Action::Account(None));
     let (done, kept) = std::sync::mpsc::channel();
     both.client.act(Action::Keep(done));
     let kept = tokio::task::spawn_blocking(move || kept.recv());
@@ -165,8 +164,7 @@ async fn signed_out_while_over_the_account_it_goes_on_trying_its_own_way() {
     let away = |view: &View| matches!(view.connection, State::Waiting { .. });
     both.until("the wait for its own way", away).await;
     // The app takes the way away a moment later.
-    both.client
-        .act(Action::Routes(vec![both.door.paired(PAIRED)]));
+    both.client.act(Action::Account(None));
     both.door.open.send_replace(true);
     both.client.act(Action::RetryNow);
     let own = both.door.origin.clone();
@@ -186,17 +184,13 @@ async fn taken_out_of_the_account_a_machine_is_still_reached_by_its_own_way() {
     let instead = &both.stage.there.instead;
     { instead.lock().expect("instead") }.insert(path, (403, refused));
     both.stage.there.end_sessions();
-    both.client
-        .act(Action::Routes(vec![both.door.paired(PAIRED)]));
+    both.client.act(Action::Account(None));
     let away = |view: &View| matches!(view.connection, State::Waiting { .. });
     both.until("the wait for its own way", away).await;
     // With the way over the account, which is refused for good, it is still only a wait.
     let machine = both.stage.machine(&both.account).await;
-    let ways = vec![
-        both.door.paired(PAIRED),
-        Route::over_connect(ACCOUNT, machine),
-    ];
-    both.client.act(Action::Routes(ways));
+    let way = Route::over_connect(ACCOUNT, machine);
+    both.client.act(Action::Account(Some(way)));
     let asked = both
         .stage
         .times(&format!("/v1/environments/{MACHINE}/connect"));
@@ -256,12 +250,34 @@ async fn a_machine_that_refuses_the_pairing_is_reached_over_the_account() {
 /// A way that is given up while it is in use: the next one is taken, and nothing else changes.
 #[tokio::test]
 async fn a_way_that_is_taken_away_is_used_no_longer() {
-    let mut both = Both::new(true).await;
+    let mut both = Both::new(false).await;
+    both.over(ACCOUNT).await;
+    both.door.open.send_replace(true);
+    both.client.act(Action::Account(None));
     let own = both.door.origin.clone();
     both.over(&own).await;
-    let machine = both.stage.machine(&both.account).await;
-    let account = vec![Route::over_connect(ACCOUNT, machine)];
-    both.client.act(Action::Routes(account));
+    both.nothing_was_mixed();
+}
+
+/// "Add route" while the machine is not reached at its own address.
+#[tokio::test]
+async fn a_way_that_is_added_is_tried_at_once() {
+    let stage = Stage::new().await;
+    let door = Door::to(&stage.there.machine, false).await;
+    *stage.there.paired.lock().expect("the token") = Some(PAIRED.to_owned());
+    let account = stage.signed_in().await;
+    let machine = stage.machine(&account).await;
+    let client = Client::start_over(door.paired(PAIRED), Vec::new(), None, || {});
+    let mut both = Both {
+        stage,
+        account,
+        door,
+        client: client.expect("a thread"),
+    };
+    let away = |view: &View| matches!(view.connection, State::Waiting { .. });
+    both.until("the wait for its own way", away).await;
+    let way = Route::over_connect(ACCOUNT, machine);
+    both.client.act(Action::Account(Some(way)));
     both.over(ACCOUNT).await;
     both.nothing_was_mixed();
 }

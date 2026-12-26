@@ -116,8 +116,21 @@ impl Worker {
         self.gate.connect(self.ways.plan(&self.gate, failures))
     }
 
-    /// There are other ways now. Whether that changes what an attempt does.
-    pub(super) fn change_ways(&mut self, routes: Vec<Route>) -> bool {
+    /// The way over the account is this one now. Whether that changes what an attempt does.
+    pub(super) fn change_account(&mut self, way: Option<Route>) -> bool {
+        let own = |route: &&Route| !crate::connect::over_connect(route.saved());
+        let mut routes: Vec<Route> = { self.gate.routes().iter() }
+            .filter(own)
+            .cloned()
+            .collect();
+        if let Some(way) = way {
+            let at = crate::routes::place(routes.iter().map(Route::saved), way.saved());
+            routes.insert(at, way);
+        }
+        self.change_ways(routes)
+    }
+
+    fn change_ways(&mut self, routes: Vec<Route>) -> bool {
         if !self.gate.change(routes) {
             return false;
         }

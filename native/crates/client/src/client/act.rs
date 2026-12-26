@@ -159,8 +159,8 @@ impl Worker {
                 self.look_anew();
                 Ok(())
             }
-            Action::Routes(routes) => {
-                if self.change_ways(routes) {
+            Action::Account(way) => {
+                if self.change_account(way) {
                     if self.gate.at().is_none() {
                         return Err(Ended::Stale);
                     }
