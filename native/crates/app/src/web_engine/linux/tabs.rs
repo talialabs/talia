@@ -183,8 +183,9 @@ impl Words {
 #[derive(Debug, Default)]
 struct Told {
     tabs: HashMap<u32, Said>,
-    /// Downloads that nobody will hear of, whose tab was closed meanwhile.
-    unwanted: Vec<u32>,
+    /// What the program is told of downloads and new tabs that nobody will hear of, since the tab
+    /// they are of was closed meanwhile.
+    unwanted: Vec<String>,
     copied: Option<String>,
     was_seen: bool,
     is_gone: bool,
@@ -255,8 +256,8 @@ impl Browser {
 
     fn say<'a>(&self, word: &str, tab: u32, fields: impl IntoIterator<Item = &'a str>) {
         let unwanted = std::mem::take(&mut lock(&self.told).unwanted);
-        for number in unwanted {
-            let _ = self.lines.send(format!("drop 0 {number}"));
+        for line in unwanted {
+            let _ = self.lines.send(line);
         }
         let mut line = format!("{word} {tab}");
         for field in fields {
@@ -369,15 +370,22 @@ impl Told {
             let Ok(new) = field().parse::<u32>() else {
                 return;
             };
-            if new >= FIRST_OF_PAGES && self.tabs.contains_key(&tab) {
+            if new < FIRST_OF_PAGES {
+                return;
+            }
+            if self.tabs.contains_key(&tab) {
                 self.tabs.insert(new, Said::default());
                 self.say(tab, Line::Popup(new));
+            } else {
+                self.unwanted.push(format!("close {new}"));
             }
             return;
         }
         let Some(said) = self.tabs.get_mut(&tab) else {
-            if word == "downloaded" {
-                self.unwanted.extend(field().parse::<u32>());
+            if word == "downloaded"
+                && let Ok(number) = field().parse::<u32>()
+            {
+                self.unwanted.push(format!("drop 0 {number}"));
             }
             return;
         };
@@ -575,11 +583,13 @@ impl Drop for Inner {
             let said = told.tabs.remove(&self.number);
             for line in said.into_iter().flat_map(|said| said.news) {
                 match line {
-                    Line::News(Words::Downloaded(number, ..)) => told.unwanted.push(number),
+                    Line::News(Words::Downloaded(number, ..)) => {
+                        told.unwanted.push(format!("drop 0 {number}"));
+                    }
                     // One that nobody heard of has no tab to close it.
                     Line::Popup(number) => {
                         told.tabs.remove(&number);
-                        let _ = self.browser.lines.send(format!("close {number}"));
+                        told.unwanted.push(format!("close {number}"));
                     }
                     Line::News(_) => {}
                 }
@@ -785,7 +795,8 @@ mod tests {
         ));
         // A tab that was closed meanwhile wants its file no more.
         told.hear("downloaded 9 8 a.txt 3");
-        assert_eq!(told.unwanted, [8]);
+        told.hear("popup 9 1073741825");
+        assert_eq!(told.unwanted, ["drop 0 8", "close 1073741825"]);
     }
 
     #[test]

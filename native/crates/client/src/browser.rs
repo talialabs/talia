@@ -145,6 +145,11 @@ impl Tabs {
         Some(self.lost.remove(at))
     }
 
+    /// One that was taken out could not be opened again yet.
+    pub fn stays_lost(&mut self, tab: Tab) {
+        self.lost.push(tab);
+    }
+
     /// The tabs from here on are those of the run `epoch` of the server. Each run counts the tabs
     /// of this computer from one again: those that are lost get names that no other has, which are
     /// given back behind the names they had.

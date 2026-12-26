@@ -11,7 +11,7 @@ use talia_native::web_engine::tab::{
     Clear, Does, Downloaded, Failed, News, Place, Profile, Question,
 };
 use talia_native::web_engine::{Lost, scripted::Browsed, scripted::Scripted};
-use talia_native_client::{Action, Event, News as Said, Store};
+use talia_native_client::{Action, Event, NOT_REACHED, News as Said, Refusal, Store};
 use tempfile::TempDir;
 
 use crate::{enter, goes_on, later, scene_timed, settle};
@@ -363,10 +363,29 @@ fn tabs_that_a_restart_of_the_server_took_go_on_under_their_new_names() {
 fn a_lost_tab_that_gets_the_same_name_again_keeps_its_page() {
     let mut trial = on();
     trial.opens(Some("https://a.example/"), "tab_1");
+    // What the page made itself is no address for the server.
+    trial.says(0, vec![place(2, "blob:https://a.example/1", "Made here")]);
+    let mine = |trial: &Trial| {
+        let all = calls(&trial.runtime, "preview.open").into_iter().rev();
+        let mut of = all.filter(|one| one.1["runtime"] == "desktop");
+        of.next().expect("opened again")
+    };
     trial.starts_again("two");
-    let all = calls(&trial.runtime, "preview.open");
-    let mine = { all.into_iter().rev() }.find(|one| one.1["url"] == "https://a.example/");
-    trial.names_one(mine.expect("opened again"), "tab_1");
+    let (number, asked) = mine(&trial);
+    assert_eq!(asked["url"], Value::Null);
+    // The connection is lost before the answer: the next one asks again, and the page runs on.
+    trial.runtime.update(move |app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let answer = Err(Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: String::new(),
+        });
+        main.heard(Event::Answered { number, answer });
+    });
+    trial.starts_again("two");
+    let again = mine(&trial);
+    assert!(again.0 > number);
+    trial.names_one(again, "tab_1");
     assert_eq!(trial.engine.1.borrow().len(), 1);
     assert_eq!(Rc::strong_count(&trial.page(0)), 3);
     assert!(calls(&trial.runtime, "preview.close").is_empty());

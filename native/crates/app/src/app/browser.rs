@@ -5,6 +5,7 @@
 //! new picture draws the image again and nothing else.
 
 use crate::app::notices::Notice;
+use crate::web_engine::is_web;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -532,6 +533,8 @@ impl Main {
             return;
         }
         let (url, profile) = at_its_page(&old);
+        // The server refuses what a page made itself, and hears of it once the page has its tab.
+        let url = url.filter(|url| !here || is_web(url));
         let mut call = browser::open(thread, url.as_deref());
         browser_settings::open_with(&mut call, self.device());
         if here {
@@ -561,6 +564,12 @@ impl Main {
                         if now.map(|tabs| tabs.epoch().to_owned()) == asked_in {
                             main.closed_browser(&thread, &old.id);
                         }
+                    }
+                }
+                // Its page runs on: the next connection asks again.
+                Err(refusal) if here && !is_there && refusal.tag == NOT_REACHED => {
+                    if let Some(tabs) = main.browser.threads.get_mut(&thread) {
+                        tabs.stays_lost(old);
                     }
                 }
                 Err(refusal) => {

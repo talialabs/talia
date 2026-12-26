@@ -380,6 +380,7 @@ impl Main {
             code: STOPPED,
             description: why,
         });
+        page.before = None;
         page.question = Value::Null;
         page.sign_in = Value::Null;
         self.asks_here(key);
@@ -484,8 +485,14 @@ impl Main {
         }
         let surfaces = self.surfaces_of(thread);
         for (old, new) in names {
-            self.browser.closing.remove(&old);
-            self.browser.seen.remove(&old);
+            // The names count for all threads: another's new tab can have this one already.
+            let is_anothers = { self.browser.threads.iter() }.any(|(of, tabs)| {
+                of != thread && tabs.epoch() == epoch && tabs.get(&old).is_some()
+            });
+            if !is_anothers {
+                self.browser.closing.remove(&old);
+                self.browser.seen.remove(&old);
+            }
             let was = Surface::Browser(old.clone());
             if !surfaces.contains(&was) {
                 continue;
