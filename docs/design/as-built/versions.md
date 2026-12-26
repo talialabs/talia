@@ -37,6 +37,21 @@ the highest there was, given out or built. (`plan-test`.)
   time. Only what the last build used is packed: cargo deletes nothing, and the app's folder grew from 5.1 to 7.6 GB within a day. (`warm-test`.)
 - **`cut/fetch`** takes an artifact in eight pieces at once and compares it with GitHub's sum: 7.6 GB in 65 s. In one piece it took between
   55 s and five minutes.
+- **The server's release build has no `lto`** (December 26). With `lto = "thin"` every version went through all 630 crates again at the end, and
+  `CARGO_INCREMENTAL` is not possible. Three commits one after the other in one folder on GitHub's arm64 Linux, seconds: from nothing, after a
+  change in crates that many others use, after a change in one.
+
+  | lto, codegen-units, incremental | nothing | wide | one | program, MB | memory at rest, MB |
+  |---|---|---|---|---|---|
+  | thin, 1, no (until then) | 1532 | 1226 | 583 | 281 | 148 |
+  | none, 1, no | 1343 | 960 | 133 | 274 | 144 |
+  | none, 16, yes | 1544 | 316 | 195 | 397 | 170 |
+  | **none, 1, yes, no line tables** | 875 | 193 | 79 | 274 | not measured |
+
+  Speed with a home of 930 MB (`tests/web/large`, eight rounds each): start, thread list, long thread and search are the same within the
+  noise for all of them. A large page is drawn in 188 to 190 ms of processor time instead of 185 to 188. Line tables were never in what is given out.
+- **A folder that cannot be kept or unpacked costs time and nothing else.** On December 26 the app's had filled the Mac's disk, and a finished
+  version was red for it.
 - VERSION beside the app and Info.plist, which is under the signature, say the whole commit of the app and of its server (`talia`, `server`;
   `TaliaCommit`, `TaliaServerCommit`). NEW is one line for the person.
 - The commit a run started by hand says it is of (`head_sha`) is the head of the branch, not one that it was told to check out. So a version is
