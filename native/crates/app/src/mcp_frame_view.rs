@@ -5,6 +5,7 @@ use serde_json::Value;
 use talia_native_client::approval_text;
 use talia_native_client::html;
 use talia_native_client::mcp_frame::{self, Shown};
+use talia_native_parts::button::{Button, Variant};
 
 use crate::app::html::{Size, Spot};
 use crate::app::live_html::State as Live;
@@ -35,17 +36,9 @@ fn variables(look: &Look) -> Value {
     })
 }
 
-fn button(key: &str, label: &str, look: &Look) -> El {
-    el().key(key.to_owned())
-        .px(10.0)
-        .py(4.0)
-        .radius(6.0)
-        .border(1.0, look.line)
-        .role("button")
-        .focusable(true)
-        .hover_fill(look.hover)
-        .label(label.to_owned())
-        .child(text(label.to_owned()).font(SMALL).color(look.text))
+fn button(key: &str, label: &str, variant: Variant, look: &Look) -> El {
+    let button = Button::new(label).variant(variant);
+    button.build(look.paint()).key(key.to_owned())
 }
 
 fn question(look: &Look, number: u64, left: u32, asked: &Question) -> El {
@@ -100,12 +93,14 @@ fn question(look: &Look, number: u64, left: u32, asked: &Question) -> El {
         card = card.child(detail);
     }
     if cut {
-        let all = button("show-all", "Show all", look).on_press(move |app: &mut App| {
-            let now = app.time();
-            if let Some(main) = app.main_mut() {
-                main.app_question_all(number, token, now);
-            }
-        });
+        let all = button("show-all", "Show all", Variant::Secondary, look).on_press(
+            move |app: &mut App| {
+                let now = app.time();
+                if let Some(main) = app.main_mut() {
+                    main.app_question_all(number, token, now);
+                }
+            },
+        );
         let more = "More follows. Look at all of it before you allow it.";
         card = card.child(
             col()
@@ -117,11 +112,15 @@ fn question(look: &Look, number: u64, left: u32, asked: &Question) -> El {
     }
     let mut buttons = row().key("answers").gap(8.0);
     if !cut {
-        buttons =
-            buttons.child(button("allow", "Allow", look).on_press(keys::answers(answer(true))));
+        buttons = buttons.child(
+            button("allow", "Allow", Variant::Default, look).on_press(keys::answers(answer(true))),
+        );
     }
     card.child(
-        buttons.child(button("decline", "Decline", look).on_press(keys::answers(answer(false)))),
+        buttons.child(
+            button("decline", "Decline", Variant::Secondary, look)
+                .on_press(keys::answers(answer(false))),
+        ),
     )
 }
 

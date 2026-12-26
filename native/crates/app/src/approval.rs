@@ -17,7 +17,7 @@ use talia_native_client::output::Fetch;
 use talia_native_client::requests::{Approval, Choose, Decision, File, Reply, verdict};
 use talia_native_client::thread::Kind;
 use talia_native_client::timeline::Row;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Variant};
 
 use crate::app::{App, Aside, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE, WORK};
@@ -574,14 +574,6 @@ pub fn diff(look: &Look, words: &str) -> El {
         .selectable(true)
 }
 
-/// The words of a button, cut off where the card has no room for them.
-fn cut(words: String) -> impl FnOnce(TextStyle, Color) -> El + 'static {
-    move |font, ink| {
-        let words = text(words).font(font).color(ink);
-        words.truncate().shrink().min_w(0.0)
-    }
-}
-
 /// Whether a button's words may be cut off: more than the buttons say of their own.
 fn long(label: &str) -> bool {
     label.chars().count() > "Always allow in this project".len()
@@ -604,44 +596,32 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
             (None, true) => Some(label.clone()),
             (None, false) => None,
         };
-        let sign = { warning.as_ref() }.map(|_| icon(&icons::WARNING, 13.0).color(look.waiting));
         let act = keys_or_pointer(move |app, by_key| decide(app, &request, decision, by_key));
-        let button = if drawn.in_pill {
-            let button = ask::equal(look, &label, off, 0.07).key(key).role("button");
-            let button = match &help {
-                Some(help) => button.help(help.as_str()),
-                None => button,
-            };
-            let button = button
-                .gap(6.0)
-                .children(sign)
-                .child(cut(label.clone())(TINY_MEDIUM, look.text));
-            match off {
-                true => button,
-                false => ask::reached(button)
-                    .hover_fill(look.text.alpha(0.19))
-                    .on_press(pill_view::once_still(act)),
-            }
-        } else {
-            let button = Button::new(label.as_str())
-                .variant(variant)
-                .size(Size::Default)
-                .disabled(off);
-            let button = match warning {
-                Some(_) => button
-                    .icon(&icons::WARNING)
-                    .icon_size(13.0)
-                    .icon_color(look.waiting),
-                None => button,
-            };
-            let button = match help {
-                Some(help) => button.help(help),
-                None => button,
-            };
-            let button = button.build(look.paint()).on_press(act);
-            let button = button.key(key).press_on_return();
-            button.shrink().min_w(0.0)
+        let button = Button::new(label.as_str())
+            .variant(variant)
+            .size(Size::Default)
+            .disabled(off);
+        let button = match warning {
+            Some(_) => button
+                .icon(&icons::WARNING)
+                .icon_size(13.0)
+                .icon_color(look.waiting),
+            None => button,
         };
+        let button = match help {
+            Some(help) => button.help(help),
+            None => button,
+        };
+        let button = button.build(look.paint()).key(key);
+        // Those of the pill are equally wide.
+        let button = match (drawn.in_pill, off) {
+            (true, true) => button.grow(1.0).flex_basis(0.0),
+            (true, false) => {
+                ask::reached(button.grow(1.0).flex_basis(0.0)).on_press(pill_view::once_still(act))
+            }
+            (false, _) => button.on_press(act).press_on_return().shrink(),
+        };
+        let button = button.min_w(0.0);
         keys::comes(
             button,
             format!("{request}:{key}", request = approval.request),
@@ -678,24 +658,20 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
     // Names this card's menu alone: another approval can wait above it.
     let trigger = others_of(main, request);
     let others = (!buttons.more.is_empty()).then(|| {
-        let button = row()
+        let words = "More approval options";
+        let button = IconButton::new(&icons::DOTS, words)
+            .variant(Variant::GhostMuted)
+            .help(words)
+            .disabled(off)
+            .build(look.paint())
             .key("more")
-            .role("button")
-            .label("More approval options")
-            .help("More approval options")
-            .aria_disabled(off)
-            .size(27.0, 27.0)
-            .shrink_by(0.0)
-            .center()
-            .radius(if drawn.in_pill { 10.0 } else { 8.0 })
-            .opacity(if off { 0.5 } else { 1.0 })
-            .child(icon(&icons::DOTS, 15.0).color(look.muted));
+            .shrink_by(0.0);
         if off {
             return button;
         }
         let request = request.clone();
         Menu::new(trigger.clone())
-            .trigger(ask::reached(button).hover_fill(look.hover))
+            .trigger(ask::reached(button))
             .open(card.more)
             .on_toggle(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
