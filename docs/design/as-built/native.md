@@ -3976,7 +3976,10 @@ Missing or not tried:
   on one machine too (upstream: all): what it brings is not to be seen here. As on one machine, a new action that runs
   by itself takes that from the one that did. An app that is quit before the page's own server has answered tells no
   other machine; the lists then differ. An action of `t3.json` is offered by the shown list alone, as upstream, so a
-  machine that had it already gets it twice.
+  machine that had it already gets it twice. Lists that differ can be made the same from the row that says so
+  (`app/action_copies/same.rs`; not in upstream): always after a question, since the replaced list is gone. It shows the
+  commands the other machines get and what each loses, and only a machine it names gets the list, while its own is still
+  the one shown. The other way round is the same row on the other machine's page.
 - **The default permissions** (`app/access_copies.rs`) are what agents may do without asking, so unlike the other
   settings, and unlike upstream, their row says which machines get what is picked, and names one that is away. The
   machines are settled as the page opens (`Opened`, also while another server stands in): one that comes later, or was

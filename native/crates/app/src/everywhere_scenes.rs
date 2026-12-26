@@ -105,6 +105,36 @@ fn project(app: &mut App) {
     }
 }
 
+/// Both have actions of their own, and the page asks whether "Tower" is to have those of "Desk".
+fn actions(app: &mut App) {
+    project(app);
+    let give = |main: &mut Main, list: serde_json::Value| {
+        let mut config = main.server_config().value().clone();
+        config["settings"]["projectSettingsFolded"] = json!(true);
+        config["settings"]["defaultProjectScripts"] = list;
+        main.set_config(&config);
+    };
+    let action = |id: &str, name: &str, command: &str, setup: bool| {
+        json!({"id": id, "name": name, "command": command, "icon": "play",
+            "runOnWorktreeCreate": setup})
+    };
+    let lint = action("lint", "Lint", "make lint", false);
+    if let Some(main) = app.main_mut() {
+        let test = action("test", "Test", "make test", false);
+        let setup = action("setup", "Set up", "make tools", true);
+        give(main, json!([test, lint, setup]));
+    }
+    if let Some(tower) = app.scripted_aside("env-tower") {
+        let test = action("test", "Test", "make test SLOW=1", false);
+        let lamp = action("lamp", "Light the lamp", "./lamp --on", false);
+        give(tower, json!([test, lint, lamp]));
+    }
+    app.tend_action_copies();
+    if let Some(main) = app.main_mut() {
+        main.ask_same_actions();
+    }
+}
+
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-everywhere-threads", threads),
     ("settings-everywhere-threads-dark", threads_dark),
@@ -113,4 +143,5 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-everywhere-devices", devices),
     ("settings-everywhere-maintenance", maintenance),
     ("settings-everywhere-project", project),
+    ("settings-everywhere-actions", actions),
 ];

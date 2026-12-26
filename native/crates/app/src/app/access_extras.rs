@@ -30,6 +30,7 @@ impl Main {
         self.access_extras.unsure
     }
 
+    /// The connection was away, and the server has not said its settings since.
     pub(crate) fn tunnel_stale(&self) -> bool {
         self.access_extras.stale
     }

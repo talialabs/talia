@@ -88,6 +88,7 @@ impl Main {
         self.project_setup.files = None;
         self.project_setup.adding = None;
         self.project_setup.importing = false;
+        self.leave_same_question();
         if self.action_form.as_ref().is_some_and(|form| form.on_page) {
             self.action_form = None;
         }
