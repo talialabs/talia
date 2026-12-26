@@ -173,6 +173,8 @@ struct Load {
     ended: u32,
     /// The last one whose page is there.
     came: u32,
+    /// The last one whose page has said that it goes.
+    left: u32,
     /// The last one that ended without a page, and why.
     lost: u32,
     why: String,
@@ -188,6 +190,11 @@ impl Load {
     fn has_failed(&self) -> bool {
         self.lost == self.begun && self.lost > self.came && self.why != "ERR_ABORTED"
     }
+
+    /// It is begun, and nothing has come of it yet.
+    fn is_on_its_way(&self) -> bool {
+        self.begun > self.came.max(self.lost)
+    }
 }
 
 #[derive(Default)]
@@ -200,8 +207,8 @@ struct State {
     /// What the engine was asked, with whether it runs a script.
     engine: HashMap<u64, (bool, oneshot::Sender<Answer>)>,
     load: Load,
-    /// The page's process is being ended because it was stuck: what was begun when that was ordered.
-    kills: Option<u32>,
+    /// Whether the page's process is being ended because it was stuck.
+    kills: bool,
     /// Whether it is being looked at if the page is stuck: who goes elsewhere waits for that.
     ends: bool,
     /// How many wait so.
@@ -287,6 +294,12 @@ impl State {
     fn main(&self) -> Option<&Doc> {
         let is = |doc: &&Doc| doc.is_main() && doc.load == self.load.came;
         self.docs.iter().find(is)
+    }
+
+    /// Whether scripts of a page may hold on to its process: it is there, or it says goodbye, which
+    /// is also a script of its own. One that is still to come is only slow.
+    fn may_hang(&self) -> bool {
+        self.main().is_some() || self.load.left > 0 && self.load.left == self.load.came
     }
 
     /// The document is gone, and what it was asked is not answered any more.
@@ -858,8 +871,7 @@ impl Driver {
     async fn end_if_stuck(&self) -> bool {
         {
             let mut state = self.lock();
-            // Without a document there is nothing that could be stuck: it is still to come.
-            if state.main().is_none() || std::mem::replace(&mut state.ends, true) {
+            if !state.may_hang() || std::mem::replace(&mut state.ends, true) {
                 return false;
             }
         }
@@ -870,32 +882,30 @@ impl Driver {
         {
             let mut state = self.lock();
             // It may have gone by itself meanwhile.
-            if state.asks || state.main().is_none() {
+            if state.asks || !state.may_hang() {
                 return false;
             }
-            state.kills = Some(state.load.begun);
+            state.kills = true;
         }
         let mut changed = self.0.changed.subscribe();
         self.order(Order::Kill);
-        let ended = changed.wait_for(|()| self.lock().kills.is_none());
-        if tokio::time::timeout(COMES, ended).await.is_err() {
-            self.lock().kills = None;
-            return false;
-        }
-        true
+        let ended = changed.wait_for(|()| !self.lock().kills);
+        // When it ends later, what is to come then comes all the same.
+        tokio::time::timeout(COMES, ended).await.is_ok()
     }
 
     /// The page's process has ended. One that was stuck is the page the person looks at, so it comes
-    /// back, or where it began to go meanwhile, unless somebody sends it elsewhere.
+    /// back, or where it was on its way to, unless somebody sends it elsewhere.
     fn ended(&self) {
         let mut state = self.lock();
-        let was = state.kills.take();
+        let was_stuck = std::mem::take(&mut state.kills);
         state.asks = false;
         state.load.ended = state.load.begun;
+        state.load.left = 0;
         state.forget(|_| true);
         state.end_scripts("Target crashed");
-        if let Some(before) = was.filter(|_| state.leaves == 0) {
-            let again = match state.load.begun > before {
+        if was_stuck && state.leaves == 0 {
+            let again = match state.load.is_on_its_way() {
                 true => Order::Go(state.load.to.clone()),
                 false => Order::Reload { is_hard: false },
             };
@@ -992,10 +1002,19 @@ impl Driver {
 
     /// Sends the page somewhere, and waits until it is on its way. One that is stuck goes nowhere:
     /// it is ended first.
-    async fn goes(&self, order: Order) -> Option<u32> {
+    async fn goes(&self, mut order: Order) -> Option<u32> {
         let _leaves = Leaves::new(self);
+        let mut changed = self.0.changed.subscribe();
         for _ in 0..3 {
-            let sent = self.sends(order.clone());
+            // What a page that is being ended was told to load would end with it.
+            if self.lock().ends {
+                let _ = changed.wait_for(|()| !self.lock().ends).await;
+            }
+            let (before, from) = {
+                let state = self.lock();
+                (state.load.begun, state.load.url.clone())
+            };
+            let sent = self.sends(order.clone(), before, &from);
             let stuck = self.end_if_stuck();
             tokio::pin!(sent, stuck);
             let (begun, is_ended) = tokio::select! {
@@ -1003,7 +1022,7 @@ impl Driver {
                 begun = &mut sent => {
                     let lives = begun.is_some_and(|begun| {
                         let state = self.lock();
-                        state.kills.is_none() && begun > state.load.ended
+                        !state.kills && begun > state.load.ended
                     });
                     // A page that is being ended takes with it what it has begun.
                     (begun, !lives && stuck.await)
@@ -1013,27 +1032,25 @@ impl Driver {
                     false => (sent.await, false),
                 },
             };
-            let is_lost = begun.is_some_and(|begun| begun <= self.lock().load.ended);
+            let state = self.lock();
+            let is_lost = begun.is_some_and(|begun| begun <= state.load.ended);
             if !is_ended && !is_lost {
                 return begun;
+            }
+            // It got there before it ended: another step would be one too many.
+            let is_there = state.load.came > before || state.load.url != from;
+            if is_there && matches!(order, Order::Back | Order::Forward) {
+                order = Order::Reload { is_hard: false };
             }
         }
         None
     }
 
-    async fn sends(&self, order: Order) -> Option<u32> {
+    async fn sends(&self, order: Order, before: u32, from: &str) -> Option<u32> {
         let mut changed = self.0.changed.subscribe();
-        // What a page that is being ended was told to load would end with it.
-        if self.lock().ends {
-            let _ = changed.wait_for(|()| !self.lock().ends).await;
-        }
-        let (before, from) = {
-            let state = self.lock();
-            (state.load.begun, state.load.url.clone())
-        };
         // Within a page the engine says nothing when it is there already.
         let is_within = match &order {
-            Order::Go(to) => is_within(&from, to),
+            Order::Go(to) => is_within(from, to),
             _ => true,
         };
         self.order(order);
@@ -1065,16 +1082,21 @@ impl Driver {
         }
         let mut changed = self.0.changed.subscribe();
         let within = is_within(&self.url(), url);
-        let Some(load) = self.goes(Order::Go(url.to_owned())).await else {
+        let Some(mut load) = self.goes(Order::Go(url.to_owned())).await else {
             return match within {
                 true => Ok(json!({ "frameId": MAIN })),
                 false => refused("The page did not begin to load"),
             };
         };
-        let mut answer = json!({ "frameId": MAIN, "loaderId": loader(load) });
+        let to = self.lock().load.to.clone();
         loop {
             {
                 let state = self.lock();
+                // It ended with the page's process, and was sent there again.
+                if load <= state.load.ended && state.load.begun > load && state.load.to == to {
+                    load = state.load.begun;
+                }
+                let mut answer = json!({ "frameId": MAIN, "loaderId": loader(load) });
                 if state.load.came >= load {
                     return Ok(answer);
                 }
@@ -1212,7 +1234,13 @@ impl Driver {
         } else if let Some(stage) = said["stage"].as_u64().filter(|_| is_main) {
             self.gets_to(load, stage);
         } else if said["goes"] == true {
-            self.lock().forget(|doc| doc.of == of);
+            {
+                let mut state = self.lock();
+                state.forget(|doc| doc.of == of);
+                if is_main {
+                    state.load.left = load;
+                }
+            }
             if !is_main {
                 let gone = json!({ "frameId": of, "reason": "remove" });
                 self.says("Page.frameDetached", &gone);

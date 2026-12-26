@@ -606,6 +606,94 @@ async fn what_a_page_begins_while_it_is_ended_is_sent_again() {
     assert_eq!(stage.driver.orders(), [Order::Go(next.into())]);
 }
 
+/// Its own farewell never ends: its document has said that it goes, and nothing else comes.
+#[tokio::test(start_paused = true)]
+async fn a_page_that_hangs_as_it_goes_is_ended() {
+    let mut stage = Stage::on_a_page();
+    let next = "https://a.example/next";
+    stage.driver.hears(Heard::Begun {
+        begun: 2,
+        url: next.into(),
+    });
+    stage.said(json!({"of": "top", "goes": true}));
+    let _ = stage.driver.orders();
+    stage.asks(1, "Runtime.terminateExecution", json!({}));
+    Stage::rest().await;
+    tokio::time::sleep(STUCK * 2).await;
+    assert_eq!(stage.driver.orders(), [Order::Kill]);
+    stage.driver.hears(Heard::Crashed);
+    Stage::rest().await;
+    // Where it was on its way to, not where it was.
+    assert_eq!(stage.driver.orders(), [Order::Go(next.into())]);
+    // One that has gone and whose next page is there is not stuck.
+    stage.loads(3, next, "next");
+    stage.said(json!({"of": "top", "goes": true}));
+    assert!(stage.driver.lock().may_hang());
+}
+
+/// The way there had begun before the page before was found to hang.
+#[tokio::test(start_paused = true)]
+async fn what_was_on_its_way_before_goes_on() {
+    let next = "https://slow.example/";
+    let mut stage = Stage::on_a_page();
+    let _ = stage.driver.orders();
+    stage.asks(1, "Page.navigate", json!({"url": next}));
+    Stage::rest().await;
+    stage.driver.hears(Heard::Begun {
+        begun: 2,
+        url: next.into(),
+    });
+    Stage::rest().await;
+    let _ = stage.driver.orders();
+    stage.asks(2, "Runtime.terminateExecution", json!({}));
+    Stage::rest().await;
+    tokio::time::sleep(STUCK * 2).await;
+    assert!(stage.driver.orders().contains(&Order::Kill));
+    stage.driver.hears(Heard::Crashed);
+    Stage::rest().await;
+    assert_eq!(stage.driver.orders(), [Order::Go(next.into())]);
+    stage.loads(3, next, "next");
+    let answer = stage.answer(1, |_, _| Value::Null).await;
+    assert_eq!(answer["result"]["loaderId"], "load-3");
+    assert!(answer["result"].get("errorText").is_none());
+}
+
+/// A step in the history that was taken is not taken again; one that was not, is.
+#[tokio::test(start_paused = true)]
+async fn a_step_back_is_taken_once() {
+    let first = "https://a.example/first";
+    for came in [true, false] {
+        let mut stage = Stage::on_a_page();
+        stage.loads(2, "https://a.example/second", "second");
+        let _ = stage.driver.orders();
+        stage.asks(1, "Page.navigateToHistoryEntry", json!({"entryId": 1}));
+        Stage::rest().await;
+        tokio::time::sleep(STUCK * 2).await;
+        let orders = stage.driver.orders();
+        assert!(orders.contains(&Order::Back) && orders.contains(&Order::Kill));
+        stage.driver.hears(Heard::Begun {
+            begun: 3,
+            url: first.into(),
+        });
+        if came {
+            stage.driver.hears(Heard::Came {
+                begun: 3,
+                url: first.into(),
+                status: Some(200),
+                back: false,
+                forward: true,
+            });
+        }
+        stage.driver.hears(Heard::Crashed);
+        Stage::rest().await;
+        let again = match came {
+            true => Order::Reload { is_hard: false },
+            false => Order::Back,
+        };
+        assert_eq!(stage.driver.orders(), [again]);
+    }
+}
+
 /// After it was ended it loads again, and its site takes its time.
 #[tokio::test(start_paused = true)]
 async fn a_page_that_is_still_to_come_is_not_stuck() {
