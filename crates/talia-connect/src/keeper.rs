@@ -256,13 +256,15 @@ impl Keeper {
     }
 
     async fn follow(&self, course: &mut Course) -> Result<(), FileError> {
-        let wish = self.desk.notice(&self.files)?;
+        let wish = self.desk.notice(&self.files);
         // Also when a link is wanted again since: the one that was ended goes, and
-        // its way in is closed, before anything is done for another.
-        if (wish.is_none() || self.desk.is_behind()) && !self.end(course).await? {
+        // its way in is closed, before anything is done for another. Nor does a
+        // wish that cannot be read keep it open.
+        let ended = matches!(wish, Ok(None)) || self.desk.is_behind();
+        if ended && !self.end(course).await? {
             return Ok(());
         }
-        let Some(wish) = wish else {
+        let Some(wish) = wish? else {
             return Ok(());
         };
         let link = match self.files.link() {
@@ -346,7 +348,7 @@ impl Keeper {
     async fn close(&self) -> Result<bool, FileError> {
         let closed = self.shut(CLOSES).await;
         if self.files.has_remains() {
-            self.files.forget_link()?;
+            self.files.aside(Files::forget_link).await?;
             tracing::info!("The link with Talia Connect is ended");
         }
         Ok(closed)

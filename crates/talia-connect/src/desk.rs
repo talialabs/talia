@@ -126,7 +126,8 @@ impl Now {
 /// Every change of the wish is made under [`Files::lock_wish`], so that an end is
 /// never lost between a look at it and what is written then.
 pub(crate) struct Desk {
-    /// Never held while a disk is waited for.
+    /// Held while the files are read and written that it speaks of, so that both
+    /// say the same.
     now: Mutex<Now>,
     unlinks: watch::Sender<u64>,
     /// How many of these the keeper has followed.
@@ -223,8 +224,11 @@ impl Desk {
     /// from here on. For the keeper, and for others under [`Files::lock_wish`].
     pub(crate) fn notice(&self, files: &Files) -> Result<Option<Wish>, FileError> {
         let mut now = self.now();
-        let ends = files.ends()?;
-        let was_ended = now.ends.replace(ends).is_some_and(|before| before != ends);
+        // One that cannot be read, as when root made it, says nothing. That the
+        // wish is gone still does.
+        let ends = files.ends().ok().or(now.ends);
+        let was_ended = now.ends.is_some() && ends != now.ends;
+        now.ends = ends;
         let wish = files.wish();
         let since = match &wish {
             Ok(wish) => wish.as_ref().map(|wish| wish.since.clone()),

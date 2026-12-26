@@ -119,8 +119,11 @@ struct Running {
 impl Running {
     /// How the link is, if this server said it and not one that was killed.
     fn told(&self, files: &Files) -> Option<Told> {
-        let told = files.told()?;
-        self.pid.is_none_or(|pid| pid == told.pid).then_some(told)
+        files.told().filter(|told| self.said(told))
+    }
+
+    fn said(&self, told: &Told) -> bool {
+        self.pid.is_none_or(|pid| pid == told.pid)
     }
 }
 
@@ -499,8 +502,7 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
     // Whatever is found here is from before this end, and nothing from before it
     // is linked any more: also not what an app has brought and waits.
     let one = files.lock_to_end(around.env.clock.as_ref()).await;
-    let running = around.running()?;
-    let told = running.as_ref().and_then(|running| running.told(&files));
+    let told = files.told();
     // What cannot be read is let go all the same.
     let wish = files.wish();
     let link = files.link();
@@ -510,8 +512,6 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
         link.as_ref().ok().and_then(Option::as_ref),
         files.sign_in().ok().flatten().as_ref(),
     );
-    // The server says how it is until all of a link has ended.
-    let linked = !matches!((&wish, &link), (Ok(None), Ok(None))) || told.is_some();
     let signed_in = !matches!(files.sign_in(), Ok(None));
     files.forget_wish()?;
     let counted = files.count_end();
@@ -521,6 +521,12 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
     }
     files.forget_preferences()?;
     drop(one);
+    // Asked only now: a server that has started before the wish was gone may have
+    // lent the tunnel already, and one that starts later finds no wish.
+    let running = around.running()?;
+    // The server says how it is until all of a link has ended.
+    let told = told.filter(|told| running.as_ref().is_some_and(|it| it.said(told)));
+    let linked = !matches!((&wish, &link), (Ok(None), Ok(None))) || told.is_some();
     if !linked && !signed_in {
         return Ok(NOT_LINKED.to_owned());
     }

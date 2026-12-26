@@ -103,7 +103,9 @@ the app brings it here. So nobody is signed in on this machine.
   route that brings something) and finds another number, or no wish where there
   was one (an older `talia` only removes it), counts that as an end. What is
   brought after that is wanted again. A wish of `talia connect` overtakes what
-  waits in the same way.
+  waits in the same way. What an older `talia` cannot do: beside a newer server
+  its `unlink` leaves no trace when there is no wish, so a link that only waits
+  is made all the same.
 - The wish is changed under a lock on `connect/ends`, by commands and server, so
   no end falls between a look and what is written then. An end waits for it 5
   seconds and then goes on without; a link looks at the number again when it is

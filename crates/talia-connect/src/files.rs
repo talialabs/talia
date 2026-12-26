@@ -280,8 +280,8 @@ impl Files {
 
     /// For a link that takes the place of this one: what a person chose stays.
     pub(crate) fn make_room(&self) -> Result<(), FileError> {
-        forget(&self.secret(LINK))?;
-        forget(&self.tunnel_token())
+        forget_for_good(&self.secret(LINK))?;
+        forget_for_good(&self.tunnel_token())
     }
 
     pub(crate) fn preferences(&self) -> Result<Preferences, FileError> {
@@ -323,7 +323,7 @@ impl Files {
     }
 
     pub(crate) fn forget_wish(&self) -> Result<(), FileError> {
-        forget(&self.open("wanted.json"))
+        forget_for_good(&self.open("wanted.json"))
     }
 
     pub(crate) fn told(&self) -> Option<Told> {
@@ -562,6 +562,16 @@ fn lock_file(path: &Path) -> io::Result<File> {
 
 fn forget(path: &Path) -> Result<(), FileError> {
     gone(path).map_err(failed(path))
+}
+
+/// As [`forget`], and it does not come back when the machine loses its power.
+fn forget_for_good(path: &Path) -> Result<(), FileError> {
+    forget(path)?;
+    let folder = path.parent().unwrap_or(Path::new("."));
+    match File::open(folder).and_then(|folder| folder.sync_all()) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(failed(path)(error)),
+        _ => Ok(()),
+    }
 }
 
 /// As [`write`], but a file that is there stays as it is.

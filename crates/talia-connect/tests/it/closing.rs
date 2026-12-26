@@ -378,7 +378,8 @@ async fn a_link_that_cannot_be_written_opens_nothing() {
     // Nor can the wish.
     mode(&server, "connect", 0o500);
     assert_eq!(server.brings("user_1").await.status, 500);
-    assert_eq!((server.user(), server.loan()), (None, None));
+    assert_eq!(server.loan(), None);
+    soon("the link goes again", || server.user().is_none()).await;
     mode(&server, "connect", 0o700);
     assert_eq!(server.service.count(), 0);
     server.stop().await;
@@ -575,6 +576,32 @@ async fn an_account_that_was_just_unlinked_is_in_nobodys_way() {
     assert_eq!(answer.status, 200, "{answer:?}");
     assert_eq!(server.user().as_deref(), Some("user_2"));
     server.stop().await;
+}
+
+/// `sudo talia connect unlink` was the first that ended a link here.
+#[tokio::test]
+async fn an_end_is_followed_also_when_its_number_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    for by_command in [true, false] {
+        let mut server = server().await;
+        server.app_links().await;
+        let ends = server.path("connect/ends");
+        std::fs::set_permissions(&ends, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(&ends).is_ok() {
+            // This is root, whom nothing keeps out.
+            return server.stop().await;
+        }
+        if by_command {
+            commands_unlink(&server);
+            server.clock.advance(LOOK).await;
+        } else {
+            assert_eq!(server.asks("unlink", &Value::Null).await.status, 200);
+        }
+        soon("it is ended", || server.status() == Value::Null).await;
+        stays_closed(&server).await;
+        server.stop().await;
+    }
 }
 
 /// A command that hangs while it has the lock.
