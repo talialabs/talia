@@ -425,6 +425,94 @@ fn a_pinned_card_is_unpinned_a_little_below_the_last_pinned_one() {
     assert!(unpin(&runtime, "t30") && !unpin(&runtime, "t29"));
 }
 
+/// The cards of these threads alone.
+fn few(ids: &[&str]) -> Runtime<App> {
+    let mut runtime = cards();
+    told(&mut runtime, |shell| {
+        shell.threads.retain(|row| ids.contains(&row.id.as_str()));
+    });
+    settle(&mut runtime);
+    runtime
+}
+
+#[test]
+fn the_only_pinned_card_goes_to_where_nothing_is_active() {
+    let mut runtime = few(&["t30", "t1"]);
+    told(&mut runtime, |shell| {
+        pin(shell, "t30");
+        put(shell, "t1", Section::Settled);
+    });
+    settle(&mut runtime);
+    let first = card(&runtime, "t30").0;
+    let at = take(&mut runtime, first, 30.0, [0.0, 10.0]);
+    settle(&mut runtime);
+    assert_eq!(runtime.state.drop_verb(), None);
+    assert!(runtime.find("Drop here").is_some(), "no place for it");
+    runtime.pointer_move(at[0], at[1] + first[3]);
+    settle(&mut runtime);
+    assert_eq!(runtime.state.drop_verb(), Some(Verb::Unpin));
+    assert!(runtime.find("Drop here").is_none(), "it is there itself");
+}
+
+#[test]
+fn the_last_thread_of_a_shelf_can_be_taken_back_there() {
+    for (section, shelf, verb) in [
+        (Section::Settled, "Settled", Verb::Unsettle),
+        (Section::Snoozed, "Snoozed", Verb::Wake),
+    ] {
+        let mut runtime = few(&["t30", "t29", "t28", "t1"]);
+        told(&mut runtime, |shell| {
+            put(shell, "t1", section);
+            // Below the snoozed ones stand the settled.
+            if section == Section::Snoozed {
+                let mut row = shell.threads[2].as_ref().clone();
+                "t2".clone_into(&mut row.id);
+                row.section = Section::Settled;
+                shell.threads.push(Arc::new(row));
+            }
+        });
+        settle(&mut runtime);
+        runtime.click(shelf);
+        settle(&mut runtime);
+        let (home, onto) = (card(&runtime, "t1").0, card(&runtime, "t29").0);
+        let at = take(&mut runtime, home, 14.0, [0.0, onto[1] - home[1]]);
+        settle(&mut runtime);
+        assert_eq!(runtime.state.drop_verb(), Some(verb));
+        let headed = |runtime: &Runtime<App>| {
+            let mut all = runtime.elements().into_iter();
+            all.any(|one| one.path.contains(&format!("/{shelf}-line")) && !one.exiting)
+        };
+        assert!(headed(&runtime), "{shelf} is gone");
+        runtime.pointer_move(at[0], home[1] + 14.0);
+        settle(&mut runtime);
+        assert!(!runtime.state.makes_room(), "{shelf}: not at home");
+        near(card(&runtime, "t1").0[1], home[1]);
+    }
+}
+
+/// What is told is what was shown, also when another thread came meanwhile.
+#[test]
+fn a_thread_that_comes_under_a_drag_does_not_change_where_the_card_goes() {
+    let mut runtime = few(&["t30", "t29", "t28", "t27"]);
+    let (first, last) = (card(&runtime, "t30").0, card(&runtime, "t27").0);
+    let at = take(&mut runtime, first, 30.0, [0.0, last[1] - first[1]]);
+    settle(&mut runtime);
+    told(&mut runtime, |shell| {
+        let mut row = shell.threads[0].as_ref().clone();
+        "t31".clone_into(&mut row.id);
+        shell.threads.insert(0, Arc::new(row));
+    });
+    settle(&mut runtime);
+    let tops = |runtime: &Runtime<App>| {
+        ["t31", "t29", "t28", "t27", "t30"].map(|id| card(runtime, id).0[1])
+    };
+    let shown = tops(&runtime);
+    assert!(shown.is_sorted(), "{shown:?}");
+    runtime.pointer_up(at[0], at[1]);
+    settle(&mut runtime);
+    assert_eq!(tops(&runtime), shown);
+}
+
 /// While it is held a thread is drawn in the group it would join, which its heading counts.
 #[test]
 fn a_card_over_a_group_is_shown_in_it_before_it_is_let_go() {

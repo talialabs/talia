@@ -19,7 +19,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::across::Placed;
 use talia_native_client::shell::order::{Held, Spot, Step, Told, drop_at};
 use talia_native_client::shell::short_drag::Verb;
-use talia_native_client::shell::{self, Section, ThreadRow};
+use talia_native_client::shell::{self, Section, ShellView, ThreadRow};
 use talia_native_client::thread_groups::drag::{Item, Marker};
 use talia_native_client::thread_groups::{self, Part, drag as groups};
 use talia_native_parts::list::LetGo;
@@ -170,9 +170,12 @@ pub(super) struct Moving {
     pub thread: String,
     /// A group's heading is dragged instead of a row.
     pub heading: Option<(Part, String)>,
-    /// Where it would go, and whether that is, or was last, among the pinned.
-    goal: Option<Goal>,
+    /// Where it would go, and where else if it cannot go there; and whether that is, or was last,
+    /// among the pinned.
+    goals: Vec<Goal>,
     pub pinned: bool,
+    /// What the servers said when that was worked out.
+    of: Vec<Arc<ShellView>>,
     /// The list as letting go would leave it, and what else that does. None where it changes nothing.
     ahead: Option<(u64, Ahead)>,
     verb: Option<Verb>,
@@ -358,6 +361,19 @@ impl App {
         if over { 0.0 } else { 0.5 }
     }
 
+    /// The row that is dragged is taken from this shelf.
+    pub(crate) fn is_from(&self, main: &Main, shelf: Section) -> bool {
+        let moving = { self.dragging.moving.as_ref() }.filter(|it| it.heading.is_none());
+        moving.is_some_and(|moving| {
+            let mut rows = self.resting(main).into_iter();
+            rows.any(|it| {
+                *it.server == *moving.server
+                    && it.row.id == moving.thread
+                    && it.row.section == shelf
+            })
+        })
+    }
+
     /// The lines of the list that are on the pointer.
     pub(crate) fn dragged_lines(&self) -> Vec<String> {
         let moving = self.dragging.moving.as_ref();
@@ -373,12 +389,12 @@ impl App {
 
     /// Whether what is dragged goes to a place with no thread of its own.
     pub(crate) fn goes_to(&self, marker: Marker) -> bool {
-        let goal = { self.dragging.moving.as_ref() }.and_then(|it| it.goal.as_ref());
-        goal == Some(&Goal::Marker(marker))
+        let moving = { self.dragging.moving.as_ref() }.filter(|it| it.ahead.is_some());
+        moving.is_some_and(|it| it.goals.first() == Some(&Goal::Marker(marker)))
     }
 
     /// The places the list adds while a row is dragged: where it is pinned when none is, where it
-    /// joins the active ones when there are none, and the settled ones when there are none.
+    /// joins the active ones when there are none, and the settled ones when there are no others.
     pub(crate) fn drop_places(&self, main: &Main) -> Vec<Marker> {
         let moving = { self.dragging.moving.as_ref() }.filter(|it| it.heading.is_none());
         let Some(moving) = moving else {
@@ -396,7 +412,8 @@ impl App {
         if none(&|it| it.row.section == Section::Active && !it.pinned) {
             places.push(Marker::ActivePlaceholder);
         }
-        if none(&|it| it.row.section == Section::Settled) && others().count() < all.len() {
+        let settled = others().any(|it| it.row.section == Section::Settled);
+        if !settled && others().count() < all.len() {
             places.push(Marker::SettledHeader);
         }
         places
@@ -443,8 +460,9 @@ impl App {
                 server: Arc::clone(&row.server),
                 thread: row.thread.clone(),
                 heading: row.heading.clone(),
-                goal: None,
+                goals: Vec::new(),
                 pinned,
+                of: Vec::new(),
                 ahead: None,
                 verb: None,
             });
@@ -558,10 +576,19 @@ impl App {
         let Some(moving) = &self.dragging.moving else {
             return;
         };
-        if moving.goal.as_ref() == goals.first() {
+        if moving.goals.first() == goals.first() {
             return;
         }
-        let aim = self.aim(moving, goals);
+        self.aim_anew(goals.to_vec());
+    }
+
+    /// The same, whether or not it was there before.
+    fn aim_anew(&mut self, goals: Vec<Goal>) {
+        let Some(moving) = &self.dragging.moving else {
+            return;
+        };
+        let of = self.said();
+        let aim = self.aim(moving, &goals);
         self.dragging.drops += 1;
         let drop = self.dragging.drops;
         let Some(moving) = &mut self.dragging.moving else {
@@ -573,9 +600,44 @@ impl App {
             Some(Goal::Marker(_)) => false,
             None => moving.pinned,
         };
-        moving.goal = goals.first().cloned();
+        moving.goals = goals;
+        moving.of = of;
         moving.verb = aim.as_ref().and_then(|aim| aim.verb);
         moving.ahead = aim.map(|aim| (drop, aim.held));
+    }
+
+    /// What every server says now.
+    fn said(&self) -> Vec<Arc<ShellView>> {
+        let Some(main) = self.main() else {
+            return Vec::new();
+        };
+        { self.every_screen(main) }
+            .map(|(_, screen)| Arc::clone(&screen.view.shell))
+            .collect()
+    }
+
+    /// The list is drawn as letting go would leave it, also after a server said something new.
+    fn follow_news(&mut self) -> bool {
+        let Some(moving) = { self.dragging.moving.as_ref() }.filter(|it| !it.goals.is_empty())
+        else {
+            return false;
+        };
+        let now = self.said();
+        let same = now.len() == moving.of.len() && { now.iter().zip(&moving.of) }
+            .all(|(now, was)| Arc::ptr_eq(now, was));
+        if same {
+            return false;
+        }
+        self.aim_anew(moving.goals.clone());
+        true
+    }
+
+    /// The goals the list is shown by, where the pointer is still there.
+    pub(super) fn shown_goals(&self, at: [f32; 2]) -> Option<Vec<Goal>> {
+        let lifted = self.dragging.lifted.as_ref()?;
+        let seen = lifted.seen?;
+        let still = |axis: usize| (seen[axis] + lifted.grab[axis] - at[axis]).abs() < 0.5;
+        (still(0) && still(1)).then(|| self.dragging.moving.as_ref().map(|it| it.goals.clone()))?
     }
 
     /// It was let go at the first of these goals.
@@ -671,10 +733,16 @@ impl App {
         let main = self.main()?;
         let rows = self.resting(main);
         goals.iter().find_map(|goal| match goal {
-            Goal::Between { above, pinned, .. }
-                if moving.heading.is_none() && rows.iter().all(|it| it.group.is_none()) =>
-            {
-                self.aim_among_rows(main, &rows, moving, (above.as_ref(), *pinned))
+            // It is there already: the heading may have come to where the row was. The web app's
+            // rule would put it above that, among the active.
+            Goal::Marker(Marker::SettledHeader) if self.is_from(main, Section::Settled) => None,
+            Goal::Between {
+                above,
+                below,
+                pinned,
+            } if moving.heading.is_none() && rows.iter().all(|it| it.group.is_none()) => {
+                let edge = (above.as_ref(), below.as_ref());
+                self.aim_among_rows(main, &rows, moving, edge, *pinned)
                     .unwrap_or_else(|| self.aim_among_headings(main, &rows, moving, goal))
             }
             _ => self.aim_among_headings(main, &rows, moving, goal),
@@ -687,7 +755,8 @@ impl App {
         main: &Main,
         rows: &[Listed],
         moving: &Moving,
-        (above, pinned): (Option<&At>, bool),
+        (above, below): (Option<&At>, Option<&At>),
+        pinned: bool,
     ) -> Option<Option<Aim>> {
         let rows: Vec<&Listed> = { rows.iter() }
             .filter(|it| it.row.section == Section::Active)
@@ -695,13 +764,17 @@ impl App {
         let is =
             |it: &Listed, server: &str, thread: &str| *it.server == *server && it.row.id == thread;
         let at = { rows.iter() }.position(|it| is(it, &moving.server, &moving.thread))?;
-        let to = match above {
-            Some(At::Row(server, thread)) => { rows.iter().enumerate() }
-                .filter(|(from, it)| *from != at && it.row.pinned == pinned)
-                .position(|(_, it)| is(it, server, thread))
-                .map_or(0, |above| above + 1),
-            _ => 0,
+        let others = { rows.iter().enumerate() }
+            .filter(|(from, it)| *from != at && it.row.pinned == pinned)
+            .map(|(_, it)| it);
+        let place = |of: Option<&At>| match of {
+            Some(At::Row(server, thread)) => others.clone().position(|it| is(it, server, thread)),
+            _ => None,
         };
+        // Either may have left the list meanwhile.
+        let to = { place(above).map(|above| above + 1) }
+            .or_else(|| place(below))
+            .unwrap_or(0);
         let spot = if pinned {
             Spot::Pinned(to)
         } else {
@@ -831,7 +904,7 @@ impl App {
     /// Goes on with a drop as its answers come, and lets go of it once the servers' lists have
     /// caught up. True when the list is to be drawn anew.
     pub(super) fn follow_drops(&mut self) -> bool {
-        let mut changed = false;
+        let mut changed = self.follow_news();
         while let Ok((drop, taken)) = self.dragging.answers.1.try_recv() {
             let Some(telling) = self.dragging.telling.take_if(|it| it.drop == drop) else {
                 continue;

@@ -36,8 +36,10 @@ impl App {
 
     /// It was let go over the list.
     pub(crate) fn drop_in_cards(&mut self, at: [f32; 2]) {
+        // Where the pointer has not moved it is what was shown, whatever came meanwhile.
+        let shown = self.shown_goals(at);
         self.let_go_at(at);
-        let goals = self.goals();
+        let goals = shown.unwrap_or_else(|| self.goals());
         self.drop_at(&goals);
     }
 
@@ -133,7 +135,7 @@ fn among(moving: &Moving, rest: &[Listed], laid: &[Laid], held: &[String], top: 
     // The edges: that above each of them, and that below the last.
     let edge = |at: usize| {
         others.get(at).map_or_else(
-            || others.last().map_or(top, |last| last.top + last.height),
+            || { others.last() }.map_or(from.unwrap_or(top), |last| last.top + last.height),
             |it| it.top,
         )
     };

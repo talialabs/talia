@@ -274,16 +274,20 @@ impl Kept {
     }
 
     fn names(&self, source: Source) -> Arc<Names> {
-        let entry = match self.take(&source) {
-            Some(entry) if source.names_as(&entry.source) => entry,
-            _ => Entry {
-                names: Arc::new(source.names()),
-                source,
-                list: None,
-            },
+        let kept = |entries: &[Entry]| {
+            let one = entries.iter().find(|one| source.names_as(&one.source))?;
+            Some(Arc::clone(&one.names))
         };
-        let names = Arc::clone(&entry.names);
-        self.put(entry);
+        if let Some(names) = kept(&self.entries.borrow()) {
+            return names;
+        }
+        let names = Arc::new(source.names());
+        self.take(&source);
+        self.put(Entry {
+            source,
+            names: Arc::clone(&names),
+            list: None,
+        });
         names
     }
 

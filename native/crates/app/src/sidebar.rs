@@ -183,9 +183,12 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
             continue;
         }
         let threads = these(&|row| row.section == section);
-        let settled =
-            (section == Section::Settled).then(|| places.contains(&Marker::SettledHeader));
-        foot.extend(shelf(app, main, section, threads, settled, &hints, dark));
+        // The shelf stays while its last thread is on the pointer, which may bring it back.
+        let kept = match section {
+            Section::Settled => places.contains(&Marker::SettledHeader),
+            _ => threads.is_empty() && app.is_from(main, section),
+        };
+        foot.extend(shelf(app, main, section, threads, kept, &hints, dark));
     }
     let above = match &top {
         Top::Rows(part) => std::slice::from_ref(part),
@@ -1053,12 +1056,12 @@ fn shelf(
     main: &Main,
     section: Section,
     threads: Threads,
-    // Where a row is dragged to settle it: whether the shelf shows with none.
-    settled: Option<bool>,
+    // Whether the shelf shows with none.
+    kept: bool,
     hints: &RowHints,
     dark: bool,
 ) -> Vec<Stretch> {
-    if threads.is_empty() && settled != Some(true) {
+    if threads.is_empty() && !kept {
         return Vec::new();
     }
     // What starts or finishes fades (`crossesWorking`).
@@ -1081,7 +1084,8 @@ fn shelf(
         heading: true,
         draw: Box::new(move |app, _| {
             let heading = shelf_heading(app.look(dark), section, name, count, open);
-            if settled.is_none() {
+            // Where a row is dragged to settle it.
+            if section != Section::Settled {
                 return heading;
             }
             let heading = if app.goes_to(Marker::SettledHeader) {
