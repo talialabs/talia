@@ -1,8 +1,8 @@
 // A stand-in for Clerk, for tests on this machine only. It signs people in without asking anything.
 //
 // Two sides, as with Clerk itself:
-//   `frontend`  what a machine and the page call: OAuth (code with PKCE, device code, refresh),
-//               userinfo, the public keys, and session tokens made from a JWT template.
+//   `frontend`  what a machine, the app and the page call: OAuth (code with PKCE, device code, refresh,
+//               revoke), userinfo, the public keys, and session tokens made from a JWT template.
 //   `backend`   what the account service calls at https://api.clerk.com through Clerk's own library.
 // The shapes are the ones that Clerk's library (@clerk/backend) and T3's CliTokenManager.ts read.
 import * as Crypto from "node:crypto";
@@ -20,17 +20,25 @@ export interface ClerkUser {
   readonly email: string;
   readonly name: string;
 }
+/** One OAuth application. All are public clients: PKCE, and no secret. */
+export interface ClerkClient {
+  readonly id: string;
+  readonly redirectUris: ReadonlyArray<string>;
+  /** "Device authorization grant" at Clerk: the code that is typed on another device. */
+  readonly deviceGrant: boolean;
+}
 export interface ClerkOptions {
   readonly frontendUrl: () => string;
   readonly secretKey: string;
-  readonly clientId: string;
-  readonly redirectUris: ReadonlyArray<string>;
+  readonly cli: ClerkClient;
+  readonly app: ClerkClient;
   readonly jwtTemplate: string;
   readonly jwtAudience: string;
   readonly accessTokenSeconds: number;
   readonly deviceIntervalSeconds: number;
 }
 interface Grant {
+  readonly clientId: string;
   readonly user: ClerkUser;
   readonly scopes: ReadonlyArray<string>;
 }
@@ -41,10 +49,12 @@ interface Code extends Grant {
 }
 interface AccessToken extends Grant {
   readonly id: string;
-  readonly clientId: string;
   readonly expiresAt: number;
+  /** Clerk still answers for a token that it ended, and says so. */
+  readonly ended?: "revoked" | "expired" | undefined;
 }
 interface Device {
+  readonly clientId: string;
   readonly userCode: string;
   readonly scopes: ReadonlyArray<string>;
   readonly expiresAt: number;
@@ -78,6 +88,7 @@ export const makeClerk = (options: ClerkOptions) => {
     alg: "RS256",
   };
 
+  const clients = new Map([options.cli, options.app].map((client) => [client.id, client]));
   const users = new Map<string, ClerkUser>();
   const codes = new Map<string, Code>();
   const accessTokens = new Map<string, AccessToken>();
@@ -144,21 +155,43 @@ export const makeClerk = (options: ClerkOptions) => {
       { cat: JWT_TEMPLATE_CATEGORY },
     );
 
-  const oauthToken = ({ user, scopes }: Grant, clientId = options.clientId) => {
-    const accessToken = `oat_${random()}`;
-    accessTokens.set(accessToken, {
-      id: `oat_id_${random(8)}`,
-      clientId,
-      user,
-      scopes,
-      expiresAt: Date.now() + options.accessTokenSeconds * 1_000,
-    });
+  /**
+   * An access token as Clerk makes them: signed, so that nobody has to ask Clerk about it. `opaque`
+   * is the other kind, which an instance can be switched to, and which can be `ended`. With `issuer`
+   * or `type` (of the header) it is one that Clerk never makes.
+   */
+  const oauthToken = (
+    { clientId, user, scopes }: Grant,
+    other: {
+      readonly opaque?: boolean;
+      readonly ended?: AccessToken["ended"];
+      readonly issuer?: string | undefined;
+      readonly type?: string | undefined;
+    } = {},
+  ) => {
+    const id = `oat_id_${random(8)}`;
+    const accessToken = other.opaque
+      ? `oat_${random()}`
+      : signJwt(
+          {
+            // Clerk's own address, always with https, as the service reads it from the publishable key.
+            iss: other.issuer ?? `https://${new URL(options.frontendUrl()).host}`,
+            jti: id,
+            sub: user.id,
+            client_id: clientId,
+            scope: scopes.join(" "),
+          },
+          options.accessTokenSeconds,
+          { typ: other.type ?? "at+jwt" },
+        );
+    const expiresAt = Date.now() + options.accessTokenSeconds * 1_000;
+    accessTokens.set(accessToken, { id, clientId, user, scopes, expiresAt, ended: other.ended });
     return accessToken;
   };
-  const issueTokens = ({ user, scopes }: Grant) => {
-    const accessToken = oauthToken({ user, scopes });
+  const issueTokens = ({ clientId, user, scopes }: Grant) => {
+    const accessToken = oauthToken({ clientId, user, scopes });
     const refreshToken = scopes.includes("offline_access") ? `ort_${random()}` : undefined;
-    if (refreshToken) refreshTokens.set(refreshToken, { user, scopes });
+    if (refreshToken) refreshTokens.set(refreshToken, { clientId, user, scopes });
     return json({
       access_token: accessToken,
       token_type: "Bearer",
@@ -168,14 +201,14 @@ export const makeClerk = (options: ClerkOptions) => {
       ...(scopes.includes("openid")
         ? {
             id_token: signJwt(
-              { sub: user.id, aud: options.clientId, ...claimsFor({ user, scopes }) },
+              { sub: user.id, aud: clientId, ...claimsFor({ user, scopes }) },
               options.accessTokenSeconds,
             ),
           }
         : {}),
     });
   };
-  const claimsFor = ({ user, scopes }: Grant) => ({
+  const claimsFor = ({ user, scopes }: Omit<Grant, "clientId">) => ({
     ...(scopes.includes("email") ? { email: user.email, email_verified: true } : {}),
     ...(scopes.includes("profile") ? { name: user.name, preferred_username: user.id } : {}),
   });
@@ -187,9 +220,9 @@ export const makeClerk = (options: ClerkOptions) => {
   const authorize = (query: URLSearchParams) => {
     const redirectUri = query.get("redirect_uri") ?? "";
     // Never send anybody to an address that was not registered: say it on the page instead.
-    if (query.get("client_id") !== options.clientId)
-      return oauthError("invalid_client", "Unknown client_id.", 401);
-    if (!options.redirectUris.includes(redirectUri)) {
+    const client = clients.get(query.get("client_id") ?? "");
+    if (!client) return oauthError("invalid_client", "Unknown client_id.", 401);
+    if (!client.redirectUris.includes(redirectUri)) {
       return oauthError("invalid_request", "This redirect_uri is not registered.");
     }
     const back = (params: Record<string, string>) => {
@@ -212,13 +245,16 @@ export const makeClerk = (options: ClerkOptions) => {
     const user = person(query.get("as"));
     if (!user || query.has("deny")) return fail("access_denied", "The person said no.");
     const code = random();
-    codes.set(code, { user, scopes, redirectUri, challenge, expiresAt: Date.now() + minutes(10) });
+    codes.set(code, {
+      ...{ clientId: client.id, user, scopes, redirectUri, challenge },
+      expiresAt: Date.now() + minutes(10),
+    });
     return back({ code });
   };
 
   const token = (form: URLSearchParams) => {
-    if (form.get("client_id") !== options.clientId)
-      return oauthError("invalid_client", "Unknown client_id.", 401);
+    const client = clients.get(form.get("client_id") ?? "");
+    if (!client) return oauthError("invalid_client", "Unknown client_id.", 401);
     switch (form.get("grant_type")) {
       case "authorization_code": {
         const key = form.get("code") ?? "";
@@ -227,6 +263,7 @@ export const makeClerk = (options: ClerkOptions) => {
         const verifier = form.get("code_verifier") ?? "";
         if (
           !code ||
+          code.clientId !== client.id ||
           code.expiresAt < Date.now() ||
           code.redirectUri !== form.get("redirect_uri") ||
           Crypto.createHash("sha256").update(verifier).digest("base64url") !== code.challenge
@@ -238,14 +275,18 @@ export const makeClerk = (options: ClerkOptions) => {
       case "refresh_token": {
         const key = form.get("refresh_token") ?? "";
         const grant = refreshTokens.get(key);
-        if (!grant) return oauthError("invalid_grant", "The refresh token is unknown or used.");
+        if (grant?.clientId !== client.id)
+          return oauthError("invalid_grant", "The refresh token is unknown, used or not yours.");
         refreshTokens.delete(key);
         return issueTokens(grant);
       }
       case DEVICE_GRANT: {
+        if (!client.deviceGrant)
+          return oauthError("unauthorized_client", "This application has no device grant.");
         const key = form.get("device_code") ?? "";
         const device = devices.get(key);
-        if (!device) return oauthError("invalid_grant", "Unknown device_code.");
+        if (device?.clientId !== client.id)
+          return oauthError("invalid_grant", "Unknown device_code.");
         const now = Date.now();
         if (device.expiresAt < now)
           return oauthError("expired_token", "The device code is too old.");
@@ -258,7 +299,7 @@ export const makeClerk = (options: ClerkOptions) => {
         }
         devices.delete(key);
         return device.decision.approved
-          ? issueTokens({ user: device.decision.user, scopes: device.scopes })
+          ? issueTokens({ ...device, user: device.decision.user })
           : oauthError("access_denied", "The person said no.");
       }
       default:
@@ -267,8 +308,10 @@ export const makeClerk = (options: ClerkOptions) => {
   };
 
   const deviceAuthorization = (form: URLSearchParams) => {
-    if (form.get("client_id") !== options.clientId)
-      return oauthError("invalid_client", "Unknown client_id.", 401);
+    const client = clients.get(form.get("client_id") ?? "");
+    if (!client) return oauthError("invalid_client", "Unknown client_id.", 401);
+    if (!client.deviceGrant)
+      return oauthError("unauthorized_client", "This application has no device grant.");
     const scopes = requestedScopes(form.get("scope"));
     if (!scopes) return oauthError("invalid_scope", "Unknown scope.");
     const letters = Array.from(
@@ -279,6 +322,7 @@ export const makeClerk = (options: ClerkOptions) => {
     const deviceCode = random();
     const intervalMs = options.deviceIntervalSeconds * 1_000;
     devices.set(deviceCode, {
+      clientId: client.id,
       userCode,
       scopes,
       expiresAt: Date.now() + minutes(15),
@@ -311,6 +355,19 @@ export const makeClerk = (options: ClerkOptions) => {
     return true;
   };
 
+  /**
+   * What signing out in the app asks for (RFC 7009): the token is good no more, and an unknown one is
+   * no error. A signed access token stays good at the account service, which does not ask Clerk.
+   */
+  const revoke = (form: URLSearchParams) => {
+    const clientId = form.get("client_id") ?? "";
+    if (!clients.has(clientId)) return oauthError("invalid_client", "Unknown client_id.", 401);
+    const key = form.get("token") ?? "";
+    for (const tokens of [refreshTokens, accessTokens])
+      if (tokens.get(key)?.clientId === clientId) tokens.delete(key);
+    return new Response(null, { status: 200 });
+  };
+
   const bearer = (request: Request) =>
     /^Bearer +(.+)$/iu.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
   const metadata = () => {
@@ -319,6 +376,7 @@ export const makeClerk = (options: ClerkOptions) => {
       issuer,
       authorization_endpoint: `${issuer}/oauth/authorize`,
       token_endpoint: `${issuer}/oauth/token`,
+      revocation_endpoint: `${issuer}/oauth/token/revoke`,
       device_authorization_endpoint: `${issuer}/oauth/device_authorization`,
       userinfo_endpoint: `${issuer}/oauth/userinfo`,
       jwks_uri: `${issuer}/.well-known/jwks.json`,
@@ -355,6 +413,8 @@ export const makeClerk = (options: ClerkOptions) => {
         return authorize(url.searchParams);
       case "POST /oauth/token":
         return token(await form());
+      case "POST /oauth/token/revoke":
+        return revoke(await form());
       case "POST /oauth/device_authorization":
         return deviceAuthorization(await form());
       case "GET /oauth/device":
@@ -378,12 +438,13 @@ export const makeClerk = (options: ClerkOptions) => {
       case "GET /oauth/userinfo":
       case "POST /oauth/userinfo": {
         const found = accessTokens.get(bearer(request));
-        return found && found.expiresAt > Date.now()
+        return found && !found.ended && found.expiresAt > Date.now()
           ? json({ sub: found.user.id, ...claimsFor(found) })
           : oauthError("invalid_token", "The access token is unknown or too old.", 401);
       }
-      // What the hosted page does at /connect: it reads the machine's request behind the # and goes on
-      // to the authorize address. With it, T3CODE_HOSTED_APP_URL can point to this stand-in.
+      // What the hosted page does at /connect: it reads the request of the machine or of the app
+      // (client=app) behind the # and goes on to the authorize address. With it, T3CODE_HOSTED_APP_URL
+      // can point to this stand-in.
       case "GET /connect":
         return page(
           "Connect",
@@ -391,7 +452,8 @@ export const makeClerk = (options: ClerkOptions) => {
           const asked = new URLSearchParams(location.hash.slice(1));
           const target = new URL("/oauth/authorize", location.href);
           target.search = new URLSearchParams({
-            client_id: ${JSON.stringify(options.clientId)}, response_type: "code", scope: ${JSON.stringify(SCOPES.join(" "))},
+            client_id: asked.get("client") === "app" ? ${JSON.stringify(options.app.id)} : ${JSON.stringify(options.cli.id)},
+            response_type: "code", scope: ${JSON.stringify(SCOPES.join(" "))},
             redirect_uri: "http://127.0.0.1:" + asked.get("port") + "/callback",
             state: asked.get("state"), code_challenge: asked.get("challenge"), code_challenge_method: "S256",
           });
@@ -429,9 +491,9 @@ export const makeClerk = (options: ClerkOptions) => {
         type: "oauth_token",
         subject: found.user.id,
         scopes: found.scopes,
-        revoked: false,
+        revoked: found.ended === "revoked",
         revocation_reason: null,
-        expired: false,
+        expired: found.ended === "expired",
         expiration: found.expiresAt,
         created_at: Date.now(),
         updated_at: Date.now(),

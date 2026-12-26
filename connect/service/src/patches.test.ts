@@ -7,7 +7,10 @@ import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
 
 import * as ManagedEndpointProvider from "../src/environments/ManagedEndpointProvider.ts";
-import { relayManagedEndpointAllocations } from "../src/persistence/schema.ts";
+import {
+  relayAccountDeletions,
+  relayManagedEndpointAllocations,
+} from "../src/persistence/schema.ts";
 import * as RelayRuntime from "../src/runtime.ts";
 import * as Boundaries from "../testkit/story/Boundaries.ts";
 import * as Story from "../testkit/story/Story.ts";
@@ -380,6 +383,108 @@ describe("a place is taken as long as something of the machine is at Cloudflare"
       Story.ok({ ok: true }),
       atCloudflare(0, 0),
       placesTaken(0),
+    ),
+  );
+});
+
+describe("the sign-in of the desktop app", () => {
+  const alice = Story.User.ref("user_alice");
+  const bob = Story.User.ref("user_bob");
+  const host = Story.Host.ref("env-alice");
+  /** The page's step of T3's kit, with an OAuth token of this application in place of the session. */
+  const exchangeOf = (clientId: string) => [
+    Story.do(`${clientId} has signed in`, (state) =>
+      Effect.sync(() => {
+        const { userId, sessionToken } = state.ensureUser(alice);
+        const { sessionTokens, oauthTokens } = state.ctx.identity;
+        sessionTokens.delete(sessionToken);
+        oauthTokens.set(sessionToken, { sub: userId, clientId } as { readonly sub: string });
+      }),
+    ),
+    Story.User.exchangeDpop(alice),
+  ];
+  const refused = Story.status(401, { code: "auth_invalid", reason: "invalid_bearer" });
+  const cliOAuthClientId = "command-line";
+
+  it.effect("opens the account, and nobody else's OAuth sign-in does", () =>
+    Story.make({ name: "app", config: { cliOAuthClientId, appOAuthClientId: "app" } })(
+      ...[exchangeOf("app"), Story.ok()],
+      ...[exchangeOf(cliOAuthClientId), refused],
+      ...[exchangeOf("another"), refused],
+    ),
+  );
+  it.effect("opens nothing where the setting is missing, as at T3", () =>
+    Story.make({ name: "no app", config: { cliOAuthClientId } })(
+      ...[Story.User.exchangeDpop(alice), Story.ok()],
+      ...[exchangeOf("app"), refused],
+      ...[exchangeOf(cliOAuthClientId), refused],
+    ),
+  );
+
+  it.effect("opens nothing when both applications are the same one", () =>
+    Story.make({ name: "one", config: { cliOAuthClientId, appOAuthClientId: cliOAuthClientId } })(
+      ...[exchangeOf(cliOAuthClientId), refused],
+    ),
+  );
+
+  // Clerk is not asked about a signed token, so one of a deleted account is taken for up to a day.
+  const deletion = (appOAuthClientId: string | undefined) =>
+    Story.make({
+      name: "deletion",
+      startTime: "2026-08-25T12:00:00.000Z",
+      config: { appOAuthClientId },
+    });
+  const deleteAccount = (userId: string) =>
+    Story.Webhook.clerk({ type: "user.deleted", data: { id: userId } });
+  const sweep = Story.do("sweep the deleted accounts", ({ ctx }) =>
+    ctx.run(RelayRuntime.runRelayCronAccountDeletions).pipe(Effect.orDie),
+  );
+  const deletions = (done: number, open: number) =>
+    Story.expect(`${done} deletions are done and ${open} are not`, ({ ctx }) =>
+      Effect.gen(function* () {
+        const rows = yield* Effect.promise(async () => ctx.db.select().from(relayAccountDeletions));
+        const isOpen = rows.filter((row) => row.completedAt === null).length;
+        expect({ done: rows.length - isOpen, open: isOpen }).toEqual({ done, open });
+      }),
+    );
+
+  it.effect("does not outlive the clean-up of a deleted account", () =>
+    deletion("app")(
+      Story.User.link(alice, host),
+      Story.User.link(bob, Story.Host.ref("env-bob")),
+      deleteAccount(alice.userId),
+      Story.advance("1 hour"),
+      ...[sweep, placesTaken(1), deletions(1, 0)],
+      Story.advance("22 hours"),
+      Story.User.link(alice, host),
+      ...[sweep, placesTaken(1), atCloudflare(1, 1), deletions(1, 0)],
+      // Again, and while Cloudflare refuses: it stays open until all is gone.
+      Story.User.link(alice, host),
+      Story.Cloudflare.failTunnelOp("tunnel.delete"),
+      ...[sweep, placesTaken(2), deletions(0, 1)],
+      Story.Cloudflare.clearFailures(),
+      ...[sweep, placesTaken(1), atCloudflare(1, 1), deletions(1, 0)],
+    ),
+  );
+  it.effect("does not hold up the clean-up when many accounts are deleted", () =>
+    deletion("app")(
+      Array.from({ length: 30 }, (_, index) => deleteAccount(`user_gone_${index}`)),
+      Story.advance("1 hour"),
+      // One sweep looks at 25 of them.
+      ...[sweep, deletions(25, 5)],
+      Story.User.link(alice, host),
+      deleteAccount(alice.userId),
+      ...[sweep, placesTaken(0), deletions(30, 1)],
+    ),
+  );
+  it.effect("changes nothing in that clean-up where the setting is missing", () =>
+    deletion(undefined)(
+      Story.User.link(alice, host),
+      deleteAccount(alice.userId),
+      Story.advance("1 hour"),
+      ...[sweep, placesTaken(0), deletions(1, 0)],
+      Story.User.link(alice, host),
+      ...[sweep, placesTaken(1), deletions(1, 0)],
     ),
   );
 });

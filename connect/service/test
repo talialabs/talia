@@ -22,11 +22,12 @@ check() {
     DATABASE_URL=postgresql://made-up:made-up@database.example.test:5432/postgres \
     ALCHEMY_STATE_PASSPHRASE=made-up-and-longer-than-24 CLERK_PUBLISHABLE_KEY=pk_live_made-up \
     CLERK_SECRET_KEY=sk_live_made-up CLERK_JWT_AUDIENCE=made-up CLERK_CLI_OAUTH_CLIENT_ID=made-up \
-    CLERK_WEBHOOK_SIGNING_SECRET=whsec_made-up \
+    CLERK_APP_OAUTH_CLIENT_ID=made-up-app CLERK_WEBHOOK_SIGNING_SECRET=whsec_made-up \
     "$@" "$here/deploy" check 2>&1
 }
 for wrong in RELAY_TUNNEL_ZONE_NAME= CONNECT_CLOSED= CONNECT_CLOSED=no CONNECT_PAGE_ORIGIN= CONNECT_PAGE_ORIGIN=https://app.example.test/ \
   CONNECT_PAGE_ORIGIN=http://app.example.test CLERK_SECRET_KEY=sk_test_made-up CLERK_CLI_OAUTH_CLIENT_ID= \
+  CLERK_APP_OAUTH_CLIENT_ID= CLERK_APP_OAUTH_CLIENT_ID=made-up "CLERK_APP_OAUTH_CLIENT_ID=an app" \
   RELAY_DOMAIN=a.b.example.test DATABASE_URL= DATABASE_URL=postgresql://nobody@database.example.test:5432/postgres \
   DATABASE_URL=postgresql://made-up:made-up@database.example.test:6543/postgres; do
   ! check "$wrong" >/dev/null || fail "deploy accepted $wrong"
@@ -42,6 +43,9 @@ for zone in example.test machines.example.test; do
 done
 [[ $(check CLERK_PUBLISHABLE_KEY=pk_test_made-up CLERK_SECRET_KEY=sk_test_made-up) == *"development instance"* ]] ||
   fail "deploy did not warn of Clerk's development instance"
+[[ $(check CLERK_APP_OAUTH_CLIENT_ID= || true) == *"or the word none"* ]] || fail "deploy did not say how to go without the app"
+said=$(check CLERK_APP_OAUTH_CLIENT_ID=none) || fail "deploy refused to go without the app's application: $said"
+[[ $said == *"nobody gets in with the desktop app"* ]] || fail "deploy did not say that the app cannot sign in"
 
 # The guard of the GitHub environment, with a stand-in for `gh` that knows one environment.
 stand_in=$(mktemp -d)

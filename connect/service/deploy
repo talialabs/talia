@@ -52,6 +52,10 @@ must CLERK_PUBLISHABLE_KEY 'pk_(live|test)_.+' "Clerk's publishable key"
 must CLERK_SECRET_KEY 'sk_(live|test)_.+' "Clerk's secret key"
 must CLERK_JWT_AUDIENCE '[^ ]+' "the \"aud\" of Clerk's JWT template"
 must CLERK_CLI_OAUTH_CLIENT_ID '[A-Za-z0-9_-]+' "the client id of the command line's OAuth application at Clerk"
+# Its sign-in opens the account's machines, the command line's never may: that one lies on a server.
+must CLERK_APP_OAUTH_CLIENT_ID '[A-Za-z0-9_-]+' "the client id of the desktop app's OAuth application at Clerk, or the word none: then nobody gets in with the app"
+[ -z "${CLERK_APP_OAUTH_CLIENT_ID:-}" ] || [ "$CLERK_APP_OAUTH_CLIENT_ID" != "${CLERK_CLI_OAUTH_CLIENT_ID:-}" ] ||
+  complain "CLERK_APP_OAUTH_CLIENT_ID must be another application than CLERK_CLI_OAUTH_CLIENT_ID: with the app's sign-in one gets into the machines"
 must CLERK_WEBHOOK_SIGNING_SECRET 'whsec_.+' "the signing secret of Clerk's webhook"
 publishable=${CLERK_PUBLISHABLE_KEY:-} secret=${CLERK_SECRET_KEY:-}
 [ "${publishable:3:5}" = "${secret:3:5}" ] || complain "CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY are of two different Clerk instances"
@@ -72,6 +76,8 @@ fi
 
 [ "${secret:3:5}" = live_ ] ||
   warn "these are the keys of a development instance of Clerk. That is enough for a first trial, and not for people who rely on it."
+# No application has this id, so no token fits. The service goes on cleaning up after the tokens of before.
+[ "$CLERK_APP_OAUTH_CLIENT_ID" != none ] || warn "CLERK_APP_OAUTH_CLIENT_ID is none, so nobody gets in with the desktop app."
 # The last two labels: a browser counts everything below a registered domain as one site. For an ending
 # such as .co.uk this warns once too often.
 site() { [[ $1 =~ [^./]+\.[^./]+$ ]] && echo "${BASH_REMATCH[0]}"; }
@@ -87,7 +93,7 @@ fi
 allowed=" PATH HOME TERM LANG TMPDIR CI TALIA_CONNECT_COPIES RELAY_API_ZONE_NAME RELAY_TUNNEL_ZONE_NAME RELAY_DOMAIN \
 RELAY_MAX_TUNNELS CONNECT_CLOSED CONNECT_PAGE_ORIGIN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN RELAY_CLOUDFLARE_API_TOKEN \
 DATABASE_URL ALCHEMY_STATE_PASSPHRASE \
-CLERK_PUBLISHABLE_KEY CLERK_SECRET_KEY CLERK_JWT_AUDIENCE CLERK_CLI_OAUTH_CLIENT_ID \
+CLERK_PUBLISHABLE_KEY CLERK_SECRET_KEY CLERK_JWT_AUDIENCE CLERK_CLI_OAUTH_CLIENT_ID CLERK_APP_OAUTH_CLIENT_ID \
 CLERK_WEBHOOK_SIGNING_SECRET "
 while read -r setting; do [[ $allowed == *" $setting "* ]] || unset "$setting"; done < <(compgen -e)
 export RELAY_DOMAIN RELAY_MAX_TUNNELS TALIA_UPSTREAM TALIA_NODE_DIR
