@@ -10,7 +10,7 @@ a private copy of it and puts the patches on it, and everything else here works 
 | `round` | plays sign in (command line, page, desktop app), link, list, connect, unlink against it |
 | `test` | T3's own tests on the patched copy, ours, a rehearsed deployment, and the round |
 | `deploy` | puts it up at Cloudflare, with the tables of its database, or changes it |
-| `small` | reads a plan: does nothing but the service's program change? Then nobody is asked |
+| `small` | reads a plan: does nothing change but the service's program and its settings? Then nobody is asked |
 | `guard` | asks GitHub whether the two environments of `connect.yml` are protected |
 | `copy` | the private copy: makes it, tries the patches (`--check`), removes it (`--remove`) |
 | `push-key` | makes the key that signs notices to phones, without showing it |
@@ -214,7 +214,7 @@ uploaded at Cloudflare).
 
 To move to another Postgres: close the service (below), copy the data with `pg_dump -n public -n drizzle` (the second holds which
 steps the tables have taken) and `pg_restore`, change
-`DATABASE_URL`, run `deploy`.
+`DATABASE_URL`, run `deploy-large`.
 
 ### 3. Clerk
 
@@ -347,9 +347,10 @@ only `main`, and "Allow administrators to bypass" off:
   owner cannot allow a run that they started.
 
 The owner does not want to press a button for each update. So `check`, `plan` and `deploy` run without one, and `deploy`
-reads its own plan first (`small`): it goes on when nothing but the service's program changes, with the limits on how often something may be asked.
-When anything else would be made, changed or taken away, or a step for the tables is missing, it changes nothing and ends
-red. Then read the plan, and start `deploy-large`, which waits for the owner, as `prepare` does.
+reads its own plan first (`small`): it goes on when nothing changes but the service's program, with the limits on how often something may be asked,
+and its settings, which are the variables and secrets below. A change of the service's address, of the machines' zone, of the way to the
+database, anything that would be made or taken away, or a step for the tables: then it changes nothing and ends
+red. Then read the plan, and start `deploy-large`, which waits for the owner, as `prepare` does. The plan names a setting with another value nowhere.
 
 This stops pull requests and branches, and a deployment that takes away more than somebody thought. It does **not** stop whoever may put
 something on `main`, a person or a program that works with their token: the program that is on `main` goes online, and a workflow
@@ -419,7 +420,7 @@ changes:
    one registered domain as one site: a page of a stranger's machine could use what the browser keeps
    for our page and for Clerk. `CONNECT_PAGE_ORIGIN` and Clerk's allowed subdomains stop the ways that we
    know, a separate domain all of them. A subdomain (`machines.talialabs.dev`) does **not** help.
-   - Unlink every machine first, then change the variable and run `deploy`, then link them again.
+   - Unlink every machine first, then change the variable and run `deploy-large`, then link them again.
      Otherwise they keep names that no longer work, and their DNS records stay in the old zone.
    - `RELAY_CLOUDFLARE_API_TOKEN` needs DNS Edit for the new zone and no longer for the old one, and
      `CLOUDFLARE_API_TOKEN` Zone Read for both. The new zone needs nothing else in it.
@@ -487,7 +488,7 @@ machine. The machines do not hear of what ends at Clerk, and would go on sending
 after it was last connected at the most. In the other order the phone can come back in between, unless new devices have to be approved.
 
 **When a token of the deployment got out**: delete it where it was made (the database: reset its password), make a new one, put it
-into the environment, run `deploy`.
+into the environment, run `deploy`; for the database's password `deploy-large`, as `deploy` does not touch the way to the database.
 
 ## When the pin moves
 

@@ -2,7 +2,7 @@
 # Started by hand only, and only on `main`.
 #
 # SECURITY: the tokens and keys lie in the environment `connect`, which is open to `main` alone. The owner does not want to be asked at each
-# run, so nobody is, as long as nothing but the service's program changes.
+# run, so nobody is, as long as nothing changes but the service's program and its settings (the variables and secrets of `connect`).
 #   - `check`, `plan`: change nothing. `deploy`: makes the plan, reads it (connect/service/small) and goes on only when it is that small.
 #     Else it changes nothing and ends red.
 #   - `prepare`, `deploy-large`: wait first for a person, in the environment `connect-approve`, which has no secrets.
@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: "check: are the settings complete? plan: what would change. deploy: change it, if it is only the program. With a yes: prepare (once, at the very beginning), deploy-large."
+        description: "check: are the settings complete? plan: what would change. deploy: change it, if it is only the program and its settings. With a yes: prepare (once, at the very beginning), deploy-large."
         required: true
         type: choice
         default: plan

@@ -119,6 +119,14 @@ for wrong in "[RelayHyperdrive] update" "[Api/HookInboxObject] unbind" "[Api/HOO
   "[Other/HOOK_RATE_LIMIT] create" "[Clean] run [action]" "[Api] update" "Plan: 1 to update" "tables: 22 steps, missing: none" "something else"; do
   plan "1 to update" update none "[10:09:11.967] INFO: $wrong" | large "the line $wrong"
 done
+for wrong in "  -   domain: relay.example.test" "  +   domain: (redacted)x" "  +       Cloudflare_Zone_Zone_lookup_a_test__zoneId: 1" \
+  "  -     region: aws:eu-central-1" "  +         invocationLogs: true" "  +       kind: durableObject"; do
+  plan "1 to update" update none "[10:09:11.967] INFO: $wrong" | large "the line $wrong"
+done
+said=$(plan "1 to update" update none "[10:09:11.967] INFO:   properties:" "[10:09:11.967] INFO:     domain: relay.example.test" \
+  "[10:09:11.967] INFO:         - nodejs_compat" "[10:09:11.967] INFO:   +     NEW_SETTING: (redacted)" \
+  "[10:09:11.967] INFO:   +       fetch: (computed)" "[10:09:11.967] INFO:   +       services: (opaque)" | small) ||
+  fail "a person was asked about a new setting: $said"
 large "nothing at all" </dev/null
 plan "1 to update" | grep -v "^tables" | large "a plan without the tables"
 plan "1 to update" | grep -v "Plan: " | large "a plan without its first line"
@@ -155,7 +163,38 @@ done
 for wrong in RELAY_MAX_TUNNELS=901 RELAY_MAX_TUNNELS= CLERK_SECRET_KEY= CONNECT_CLOSED=; do
   ! "$here/run-in-copy" inspect.ts --made-up "$wrong" >/dev/null 2>&1 || fail "$wrong was accepted"
 done
-"$here/run-in-copy" rehearsal.ts
+"$here/run-in-copy" rehearsal.ts "$stand_in/there.json"
+
+# Real plans over that deployment, each with something else: which go on without a person?
+# An older program: other code, without the newest limit, and one setting fewer.
+node -e '
+  const [from, to] = process.argv.slice(1);
+  const there = JSON.parse(fs.readFileSync(from, "utf8"));
+  const api = there.resources.TaliaConnect.prod.Api;
+  api.attr.hash = { bundle: "0".repeat(64), metadata: "0".repeat(64) };
+  api.bindings = api.bindings.filter(({ sid }) => sid !== "WEB_PUSH_SIGNATURE_RATE_LIMIT");
+  delete api.props.env.CONNECT_PUSH_KEY;
+  fs.writeFileSync(to, JSON.stringify(there));' "$stand_in/there.json" "$stand_in/older.json"
+planned() { # planned <goes-on|asks> <file> [NAME=VALUE]
+  local plan said code=0 name=${3:-}
+  plan=$("$here/run-in-copy" rehearsal.ts again "$stand_in/$2.json" "${@:3}" 2>&1) || fail "no plan for $2 $name: $plan"
+  said=$(printf '%s\n' "$plan" "tables: 22 steps, missing: none" | small) || code=$?
+  [ "$1:$code" = goes-on:0 ] || [ "$1:$code" = asks:1 ] || fail "$2 $name: $1 was expected, and the plan's reader ended with $code: $said"
+  echo "$2 ${name%%=*}: $1"
+  [[ $said != *"other.example.test"* && $said != *22222222* ]] || fail "the plan's reader printed a value: $said"
+}
+together() { local job; for job in "$@"; do wait "$job"; done; }
+jobs=()
+planned goes-on there & jobs+=($!)
+planned goes-on older & jobs+=($!)
+planned goes-on there CONNECT_CLOSED=true & jobs+=($!)
+planned goes-on there "CONNECT_PUSH_KEY=$("$here/push-key")" & jobs+=($!)
+together "${jobs[@]}"
+jobs=()
+planned asks there RELAY_DOMAIN=other.example.test & jobs+=($!)
+planned asks there RELAY_TUNNEL_ZONE_NAME=machines.test & jobs+=($!)
+planned asks there DATABASE_URL=postgresql://made-up.user:other@database.example.test:5432/postgres & jobs+=($!)
+together "${jobs[@]}"
 
 # The tables, in a real Postgres of its own that is gone afterwards. GitHub's machines have one installed.
 postgres=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1 || true)

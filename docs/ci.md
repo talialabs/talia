@@ -36,5 +36,5 @@ pull request passes it at once.
 By hand only: `native.yml` (the app on a Mac; `-f built=<run>` tries the red button again with the app that run built, and with `-f trial=tab` a browser's tab instead), `macos.yml` (the server on a Mac), `scenarios.yml` (upstream's end-to-end scenarios).
 
 Talia Connect's account service has its own two: `connect-tests.yml` tests a pull request that changes it or the pin, `connect.yml` puts it
-up, by hand, and asks the owner only when more than its program changes (connect/service/README.md).
+up, by hand, and asks the owner only when more than its program and settings changes (connect/service/README.md).
 Not on GitHub: the walk of the redesigned web app (not public), whatever needs a login, and `scripts/acceptance`.
