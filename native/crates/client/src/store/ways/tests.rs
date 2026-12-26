@@ -116,11 +116,100 @@ fn a_way_that_is_paired_takes_the_place_of_the_one_before() {
     assert_eq!(only.origins(), ["http://desk:3773", CONNECT]);
 }
 
+const LAN: &str = "http://192.168.1.10:3773";
+const TAILNET: &str = "http://studio.tail1234.ts.net:3773";
+
+/// Two ways of the machine's own and the one over the account.
+fn three_ways() -> Value {
+    let mut three = two_ways();
+    three["origin"] = json!(LAN);
+    three["token"] = json!("of the lan");
+    three["routes"] = json!([
+        { "origin": LAN }, { "origin": TAILNET, "token": "of the tailnet" }, { "origin": CONNECT },
+    ]);
+    three
+}
+
+fn order(of: [&str; 3]) -> Vec<String> {
+    of.map(str::to_owned).to_vec()
+}
+
+#[test]
+fn an_older_app_sees_the_first_own_way_in_every_order_with_its_token() {
+    let mut entry = entry(three_ways());
+    for (wanted, first, token) in [
+        ([TAILNET, LAN, CONNECT], TAILNET, "of the tailnet"),
+        ([CONNECT, LAN, TAILNET], LAN, "of the lan"),
+        ([CONNECT, TAILNET, LAN], TAILNET, "of the tailnet"),
+        ([LAN, TAILNET, CONNECT], LAN, "of the lan"),
+    ] {
+        assert!(entry.order(&order(wanted)));
+        assert_eq!(entry.origins(), wanted);
+        let written = serde_json::to_value(&entry).expect("written");
+        let older: Older = serde_json::from_value(written.clone()).expect("an older app reads it");
+        assert_eq!((&*older.origin, &*older.token), (first, token));
+        // Nothing is lost on the way through the file.
+        entry = Entry::read(written).expect("an entry");
+        let own: Vec<_> = { entry.own().into_iter() }
+            .map(|one| (one.origin, one.token.0))
+            .collect();
+        assert_eq!(own.len(), 2);
+        assert!(own.contains(&(LAN.to_owned(), "of the lan".to_owned())));
+        assert!(own.contains(&(TAILNET.to_owned(), "of the tailnet".to_owned())));
+    }
+    assert_eq!(serde_json::to_value(&entry).expect("written"), three_ways());
+    // One that does not name each way once is of another list.
+    assert!(!entry.order(&order([LAN, LAN, CONNECT])));
+    assert!(!entry.order(&order([LAN, TAILNET, "http://desk:3773"])));
+    assert!(!entry.order(&[LAN.to_owned()]));
+    assert_eq!(entry.origins(), [LAN, TAILNET, CONNECT]);
+}
+
+#[test]
+fn a_way_goes_alone_and_the_last_one_stays() {
+    let mut entry = entry(three_ways());
+    assert!(!entry.remove("http://desk:3773"));
+    assert!(entry.remove(LAN));
+    assert_eq!(entry.session, session(TAILNET, "of the tailnet"));
+    assert_eq!(entry.origins(), [TAILNET, CONNECT]);
+    assert!(entry.remove(TAILNET));
+    assert_eq!(entry.session.origin, CONNECT);
+    assert_eq!(entry.session.token, no_token());
+    assert_eq!(entry.own(), []);
+    assert!(!entry.remove(CONNECT), "it is the only one");
+    assert_eq!(entry.origins(), [CONNECT]);
+}
+
+#[test]
+fn one_over_ssh_takes_the_place_of_one_over_ssh() {
+    const ONE: &str = "http://one.ssh.invalid";
+    const OTHER: &str = "http://other.ssh.invalid";
+    let mut entry = entry(three_ways());
+    assert_eq!(entry.gives_way(ONE).as_deref(), Some(LAN));
+    assert_eq!(entry.gives_way(TAILNET).as_deref(), Some(TAILNET));
+    entry.take(session(ONE, "over ssh"));
+    assert_eq!(entry.origins(), [TAILNET, ONE, CONNECT]);
+    assert_eq!(entry.gives_way(OTHER).as_deref(), Some(ONE));
+    entry.take(session(OTHER, "over another"));
+    assert_eq!(entry.origins(), [TAILNET, OTHER, CONNECT]);
+    // Paired once more at its own address, a way alone gets the new token.
+    entry.take(session(OTHER, "once more"));
+    assert_eq!(entry.origins(), [TAILNET, OTHER, CONNECT]);
+    let own = entry.own();
+    assert_eq!(own[0], session(TAILNET, "of the tailnet"));
+    assert_eq!(own[1], session(OTHER, "once more"));
+}
+
 #[derive(Debug, Default)]
-struct Ring(Mutex<BTreeMap<String, String>>);
+struct Ring(Mutex<BTreeMap<String, String>>, Mutex<(bool, u32)>);
 
 impl Vault for Ring {
     fn get(&self, account: &str) -> io::Result<Option<String>> {
+        let mut asked = self.1.lock().expect("how it answers");
+        asked.1 += 1;
+        if asked.0 {
+            return Err(io::Error::other("refused"));
+        }
         Ok(self.0.lock().expect("the entries").get(account).cloned())
     }
 
@@ -184,4 +273,64 @@ fn every_way_of_its_own_has_its_token_in_the_keychain() {
     assert_eq!(unsigned.machines().len(), 1);
     store.remove("studio").expect("removed");
     assert_eq!(names(), Vec::<String>::new());
+}
+
+#[test]
+fn a_way_goes_with_its_own_token_and_a_refusal_is_not_followed_by_another_question() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let ring = Arc::new(Ring::default());
+    let store = Store::new(folder.path().join("app")).kept_in(ring.clone());
+    store.make_folder().expect("a folder");
+    let file = json!({ "current": "studio", "sessions": [three_ways()] });
+    std::fs::write(store.file(), file.to_string()).expect("written");
+    store.settle().expect("settled");
+
+    let opened = |known: &[String], refused| {
+        let opened = store
+            .open_ways("studio", known, refused)
+            .expect("it is saved");
+        let one = |opened: Result<Session, crate::store::Unopened>| match opened {
+            Ok(session) => (session.origin, Ok(session.token.0)),
+            Err(unopened) => (unopened.origin, Err(unopened.why)),
+        };
+        opened.into_iter().map(one).collect::<Vec<_>>()
+    };
+    let good = |origin: &str, token: &str| (origin.to_owned(), Ok(token.to_owned()));
+    let all = [good(LAN, "of the lan"), good(TAILNET, "of the tailnet")];
+    assert_eq!(opened(&[], None), all);
+    assert_eq!(opened(&[LAN.to_owned()], None), all[1..]);
+    assert_eq!(store.open_ways("another", &[], None), None);
+
+    *ring.1.lock().expect("how it answers") = (true, 0);
+    let refused = crate::store::Locked::Refused("refused".to_owned());
+    let none = [LAN, TAILNET].map(|one| (one.to_owned(), Err(refused.clone())));
+    assert_eq!(opened(&[], None), none);
+    assert_eq!(ring.1.lock().expect("how it answers").1, 1);
+    assert_eq!(opened(&[], Some(refused)), none);
+    assert_eq!(ring.1.lock().expect("how it answers").1, 1);
+    ring.1.lock().expect("how it answers").0 = false;
+
+    let unsigned = Store::new(folder.path().join("app"));
+    assert!(unsigned.remove_way("studio", LAN).is_err());
+    assert!(
+        unsigned
+            .order_ways("studio", &order([TAILNET, CONNECT, LAN]))
+            .expect("the file")
+    );
+    assert_eq!(
+        store.open_ways("studio", &[], None).expect("saved").len(),
+        2
+    );
+    assert_eq!(
+        store.load().expect("open"),
+        session(TAILNET, "of the tailnet")
+    );
+
+    assert!(store.remove_way("studio", TAILNET).expect("the file"));
+    let left = ring.0.lock().expect("the entries").clone();
+    assert_eq!(left.into_values().collect::<Vec<_>>(), ["of the lan"]);
+    assert_eq!(store.load().expect("open"), session(LAN, "of the lan"));
+    assert!(store.remove_way("studio", CONNECT).expect("the file"));
+    assert!(!store.remove_way("studio", LAN).expect("the file"));
+    assert_eq!(store.load().expect("open"), session(LAN, "of the lan"));
 }

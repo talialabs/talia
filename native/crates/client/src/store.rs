@@ -158,6 +158,9 @@ pub trait Vault: std::fmt::Debug + Send + Sync {
     fn delete(&self, account: &str) -> io::Result<bool>;
 }
 
+/// Why a token cannot be taken away by a copy of this app that has no Keychain.
+const TOKEN_ELSEWHERE: &str = "Its token is in the Keychain of the signed talia: remove it there.";
+
 /// The name a server's token is kept under.
 fn account(environment_id: &str, origin: &str) -> String {
     format!("{environment_id} {origin}")
@@ -553,6 +556,36 @@ impl Store {
         Some(opened.map_err(|unopened| Unopened { why, ..unopened }))
     }
 
+    /// Every way of a server's own but those `known`, each with its token, in the order they are
+    /// tried. A Keychain that says no to one is not asked for the rest, nor when it has just said
+    /// no for the reason `refused`. None when no such server is saved.
+    #[must_use]
+    pub fn open_ways(
+        &self,
+        environment_id: &str,
+        known: &[String],
+        mut refused: Option<Locked>,
+    ) -> Option<Vec<Opened>> {
+        let all = self.read().ok()?;
+        let unasking = Self {
+            vault: None,
+            ..self.clone()
+        };
+        let own = all.of(environment_id)?.own().into_iter();
+        let opened =
+            own.filter(|one| !known.contains(&one.origin))
+                .map(|session| match refused.clone() {
+                    Some(why) => { unasking.opened(session) }
+                        .map_err(|unopened| Unopened { why, ..unopened }),
+                    None => {
+                        let opened = self.opened(session);
+                        refused = { opened.as_ref().err() }.and_then(|one| one.why.refusal());
+                        opened
+                    }
+                });
+        Some(opened.collect())
+    }
+
     fn opened(&self, mut session: Session) -> Opened {
         if !session.token.is_empty() {
             return Ok(session);
@@ -761,14 +794,57 @@ impl Store {
         Ok(())
     }
 
-    /// Where a server of this session's id is saved, when that is another address. Whoever answers
-    /// there can claim any id.
+    /// The address that a server of this session's id is saved under and that would be replaced by
+    /// this one, when none of its ways is at this one. Whoever answers there can claim any id.
     #[must_use]
     pub fn elsewhere(&self, session: &Session) -> Option<String> {
         let all = self.read().ok()?;
         let known = all.of(&session.environment_id)?;
         let here = known.origins().contains(&session.origin);
-        (!here).then(|| known.session.origin.clone())
+        let first = || known.session.origin.clone();
+        (!here).then(|| known.gives_way(&session.origin).unwrap_or_else(first))
+    }
+
+    /// Takes one way to a server away, with its token and no other's. False when there is none at
+    /// this address, and when it is the only one, which goes with the server ([`Store::remove`]).
+    ///
+    /// # Errors
+    /// As [`Store::remove`].
+    pub fn remove_way(&self, environment_id: &str, origin: &str) -> io::Result<bool> {
+        let _lock = self.lock()?;
+        let mut all = self.read()?;
+        let Some(entry) = all.of_mut(environment_id) else {
+            return Ok(false);
+        };
+        let kept = { entry.tokens() }.any(|(of, token)| of == origin && token.is_empty());
+        if !entry.remove(origin) {
+            return Ok(false);
+        }
+        match &self.vault {
+            None if kept => return Err(io::Error::other(TOKEN_ELSEWHERE)),
+            Some(vault) if !over_connect(origin) => {
+                self.drop_entry(&**vault, &account(environment_id, origin))?;
+            }
+            None | Some(_) => {}
+        }
+        self.write(&mut all, true)?;
+        Ok(true)
+    }
+
+    /// The ways to a server are tried in this order from now on. False when it does not name each
+    /// of them once, as another running app may have changed them.
+    ///
+    /// # Errors
+    /// When the file cannot be read or written.
+    pub fn order_ways(&self, environment_id: &str, origins: &[String]) -> io::Result<bool> {
+        let _lock = self.lock()?;
+        let mut all = self.read()?;
+        let entry = all.of_mut(environment_id);
+        if !entry.is_some_and(|entry| entry.order(origins)) {
+            return Ok(false);
+        }
+        self.write(&mut all, true)?;
+        Ok(true)
     }
 
     /// Forgets a paired server and its token.
@@ -795,9 +871,7 @@ impl Store {
                 .filter_map(ways::addresses)
                 .any(|all| all.iter().any(|(_, elsewhere)| *elsewhere)) =>
             {
-                return Err(io::Error::other(
-                    "Its token is in the Keychain of the signed talia: remove it there.",
-                ));
+                return Err(io::Error::other(TOKEN_ELSEWHERE));
             }
             None => {}
             Some(vault) => {
