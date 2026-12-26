@@ -1,7 +1,6 @@
 //! The switch "Talia Connect" of a machine. The machine's answers are made up; the sign-in is that
 //! of a stand-in on this computer.
 
-use std::cell::Cell;
 use std::sync::atomic::Ordering;
 
 use rune::Runtime;
@@ -242,14 +241,8 @@ fn that_the_account_may_list_it_still_stays_in_the_row() {
     assert!(shows(&runtime, words));
     assert!(runtime.find(SETTINGS).is_some());
     instead().clear();
-    let looks = Cell::new(0);
-    until(&mut runtime, "the list", |runtime| {
-        // Not each time: while it is asked for, nothing is known.
-        if looks.replace(looks.get() + 1) % 50 == 0 {
-            runtime.state.refresh_connect();
-        }
-        !shows(runtime, words)
-    });
+    crate::connect::asks_again(&mut runtime);
+    until(&mut runtime, "the list", |runtime| !shows(runtime, words));
 }
 
 #[test]

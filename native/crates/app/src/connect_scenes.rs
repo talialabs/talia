@@ -40,6 +40,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-routes-dark", |app| routes(app, true)),
     ("connect-routes-map", |app| routes_on_map(app, false)),
     ("connect-routes-map-dark", |app| routes_on_map(app, true)),
+    ("connect-own-shut", |app| own_shut(app, false)),
+    ("connect-own-shut-dark", |app| own_shut(app, true)),
     ("connect-first", |app| first(app, false)),
     ("connect-first-dark", |app| first(app, true)),
 ];
@@ -182,6 +184,14 @@ fn routes(app: &mut App, dark: bool) {
 fn routes_on_map(app: &mut App, dark: bool) {
     routes(app, dark);
     app.machines.map.as_list = false;
+}
+
+/// The Keychain did not give the workshop's token, so it is reached over the account.
+fn own_shut(app: &mut App, dark: bool) {
+    routes(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.shuts_own_way("The Keychain did not give the token: The user name or passphrase you entered is not correct.");
+    }
 }
 
 /// The first screen of an app that has no server yet.

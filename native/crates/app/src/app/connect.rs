@@ -464,6 +464,15 @@ impl App {
             || self.machines.waits_to_be_saved(environment_id)
     }
 
+    /// Whether its screen is over a sign-in that has ended.
+    fn is_cut_off(&self, environment_id: &str) -> bool {
+        let screen = self.screen_of(environment_id);
+        let saved = screen.and_then(|main| main.sharing.saved.as_ref());
+        let account = self.connect.account.as_ref();
+        { saved.zip(account) }
+            .is_some_and(|(saved, account)| over_connect(saved) && self.is_over(account, saved))
+    }
+
     fn is_held(&self, environment_id: &str) -> bool {
         self.connect.held.contains(environment_id) && !self.has_own_way(environment_id)
     }
@@ -554,11 +563,17 @@ impl App {
                 if app.machines.times_paired(&id) != made {
                     return;
                 }
-                if let Some(Ok(session)) = opened {
-                    app.put_in_place(session);
-                } else {
+                match opened {
+                    Some(Ok(session)) => app.put_in_place(session),
+                    // Its screen goes over to that all the same where nothing else is left for it.
+                    Some(Err(unopened)) if app.has_second_way(&id) || app.is_cut_off(&id) => {
+                        let session = app.without_token(unopened);
+                        app.put_in_place(session);
+                    }
                     // Its token is not given: the page of the environments offers to try again.
-                    app.connect.unsaved.insert(id);
+                    _ => {
+                        app.connect.unsaved.insert(id);
+                    }
                 }
             },
         );
@@ -644,7 +659,7 @@ impl App {
 
     /// Connects to a server that is saved already: in the place of its screen, where it has one,
     /// with what is written there. Else what is shown stays, unless there is nothing yet.
-    fn put_in_place(&mut self, session: Session) {
+    pub(super) fn put_in_place(&mut self, session: Session) {
         let id = session.environment_id.clone();
         self.connect.held.remove(&id);
         // The fields of these are not handed on to another connection.
@@ -734,6 +749,13 @@ impl App {
         } else {
             InAccount::Unknown
         }
+    }
+
+    /// Whether the account is being asked for its machines at this moment.
+    #[must_use]
+    pub fn asks_connect(&self) -> bool {
+        let account = self.connect.account.as_ref();
+        account.is_some_and(|account| account.roster().asking)
     }
 
     pub fn refresh_connect(&self) {

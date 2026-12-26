@@ -13,8 +13,9 @@ use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
 use talia_native_client::connect::{Account, Place};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::ssh::Options;
 use talia_native_client::unsent::{Message, Shelf, Unsent};
-use talia_native_client::{Session, Store};
+use talia_native_client::{Session, Store, Vault};
 use tempfile::TempDir;
 
 use crate::FRAME;
@@ -31,6 +32,10 @@ mod ways;
 pub(crate) struct Stage {
     pub(crate) there: Arc<StandIn>,
     folder: TempDir,
+    /// Where the tokens are, when not in the file.
+    vault: Option<Arc<dyn Vault>>,
+    /// The app's `ssh`, and whether no door can be opened for it.
+    ssh: Option<(Options, bool)>,
     /// The services answer on it.
     threads: tokio::runtime::Runtime,
 }
@@ -55,18 +60,28 @@ impl Stage {
         Self {
             there,
             folder: tempfile::tempdir().expect("a folder"),
+            vault: None,
+            ssh: None,
             threads,
         }
     }
 
     fn store(&self) -> Store {
-        Store::new(self.folder.path().join("app"))
+        let store = Store::new(self.folder.path().join("app"));
+        match &self.vault {
+            Some(vault) => store.kept_in(Arc::clone(vault)),
+            None => store,
+        }
     }
 
     /// The app as it starts.
     pub(crate) fn app(&self) -> Runtime<App> {
         let host = host_with(self.store(), now);
         let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+        if let Some((options, no_door)) = &self.ssh {
+            runtime.state.ssh.options = options.clone();
+            runtime.state.ssh.no_door = *no_door;
+        }
         self.give_account(&mut runtime);
         runtime
     }
@@ -225,20 +240,23 @@ fn is_connected(runtime: &Runtime<App>, id: &str) -> bool {
     main.is_some_and(|main| matches!(main.view.connection, Connection::Connected { .. }))
 }
 
-/// Asks the account once more and waits until it has said how the machine is. While it is being
-/// asked already, asking does nothing: the first answer may be to what was asked before, the second
-/// is not.
+/// Asks the account for its machines and waits for the answer to that. An answer to what was asked
+/// before does not count, and nothing is asked in between: the app judges a list only while none is
+/// being asked for. It has seen this one when this returns.
+pub(crate) fn asks_again(runtime: &mut Runtime<App>) {
+    let is_quiet = |runtime: &Runtime<App>| !runtime.state.asks_connect();
+    until(runtime, "the answer to what was asked before", is_quiet);
+    runtime.state.refresh_connect();
+    until(runtime, "the answer", is_quiet);
+    some_frames(runtime);
+}
+
+/// The same, and the account has said how the machine is.
 fn heard_again(stage: &Stage, runtime: &mut Runtime<App>) {
     let path = format!("/v1/environments/{MACHINE}/status");
     let before = stage.there.count(&path);
-    until(runtime, "another answer", |runtime| {
-        runtime.state.refresh_connect();
-        stage.there.count(&path) > before + 1
-    });
-    for _ in 0..20 {
-        runtime.frame(FRAME);
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    asks_again(runtime);
+    assert!(stage.there.count(&path) > before, "it was not asked");
 }
 
 #[test]
@@ -384,7 +402,7 @@ fn a_machine_is_taken_out_of_the_account_on_its_page() {
 /// Another copy of the app signs out, and this one hears of it as it asks the service.
 fn signed_out_elsewhere(stage: &Stage, runtime: &mut Runtime<App>) {
     std::fs::remove_file(stage.folder.path().join("app/connect.json")).expect("signed out");
-    runtime.state.refresh_connect();
+    asks_again(runtime);
     until(runtime, "the end", |runtime| {
         runtime.state.connect_who().is_none()
     });

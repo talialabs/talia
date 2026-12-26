@@ -280,8 +280,7 @@ use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::time::{Millis, age_changes_in, millis};
 use talia_native_client::timeline::Row;
 use talia_native_client::{
-    Action, Beside, Client, Event, Locked, NOT_REACHED, News, Opened, Route, Session, Store, View,
-    Wake,
+    Action, Beside, Client, Event, NOT_REACHED, News, Opened, Route, Session, Store, View, Wake,
 };
 
 use crate::events_view;
@@ -557,6 +556,8 @@ pub struct Main {
     pub(crate) sharing: pull_sharing::Held,
     /// The way over the account that the client was told of beside the server's own.
     second_way: Option<String>,
+    /// Why the server's own way is not begun.
+    pub(crate) own_shut: Option<server_ways::OwnShut>,
     pub server: Server,
     /// What a scripted server was asked.
     #[cfg(debug_assertions)]
@@ -1133,8 +1134,10 @@ impl App {
         let turn = self.machines.turn;
         self.keep(None, Store::current, move |app, opened, tx| {
             // A vault that said no is not asked again for the other servers.
-            let refused = matches!(&opened, Some(Err(unopened))
-                if matches!(unopened.why, Locked::Refused(_)));
+            let refused = match &opened {
+                Some(Err(unopened)) => unopened.why.refusal(),
+                _ => None,
+            };
             if app.machines.turn == turn {
                 if let Some(opened) = opened {
                     app.show_opened(opened, tx);
@@ -1144,9 +1147,7 @@ impl App {
                     pairing.phase = Phase::default();
                 }
             }
-            if !refused {
-                app.connect_others();
-            }
+            app.connect_others(refused);
             app.outside_resumed();
         });
         // One that cannot be moved now is tried again at the next start.
@@ -1173,6 +1174,10 @@ impl App {
     fn show_opened(&mut self, opened: Opened, tx: Option<&mut Tx>) {
         match opened {
             Ok(session) => self.show_machine(session, tx),
+            Err(unopened) if self.has_second_way(&unopened.environment_id) => {
+                let session = self.without_token(unopened);
+                self.show_machine(session, tx);
+            }
             Err(unopened) => {
                 self.end_recordings();
                 self.machines.current = None;
@@ -1210,36 +1215,38 @@ impl App {
         self.tell_menu_bar();
     }
 
-    /// A screen for this session, connecting.
-    fn connected(&mut self, mut session: Session, restore: bool) -> std::io::Result<Box<Main>> {
+    /// A screen for this session, connecting. One without its token connects over the account, where
+    /// it can.
+    fn connected(&mut self, session: Session, restore: bool) -> std::io::Result<Box<Main>> {
         let waker = self.waker.clone();
         let environment = session.label.clone();
         // One saved over SSH is reached through its door here, and is no server of this computer.
         let saved = session.clone();
-        if talia_native_client::ssh::over_ssh(&session.origin) {
-            session.origin = self.ssh_door(&session.environment_id)?;
-        } else {
-            self.ssh_unlink(&session.environment_id);
-        }
         let environment_id = session.environment_id.clone();
         let wake = move || {
             if let Some(waker) = &waker {
                 waker();
             }
         };
-        let (origin, way) = if talia_native_client::connect::over_connect(&saved.origin) {
+        let (origin, way, own_shut) = if talia_native_client::connect::over_connect(&saved.origin) {
+            self.ssh_unlink(&environment_id);
             let machine = self.machine_of_account(&environment_id)?;
             // Empty until the account has said where it is: then nothing makes a link to it.
             let origin = machine.origin();
-            (origin, Route::over_connect(&saved.origin, machine))
+            (origin, Route::over_connect(&saved.origin, machine), None)
         } else {
-            let origin = session.origin.clone();
-            (origin, Route::paired(&saved.origin, session))
+            self.own_way(session)
         };
-        // One over the account beside its own is told of soon (`App::send_second_ways`).
+        // One over the account beside its own is told of soon (`App::send_second_ways`), but where
+        // it is the only one that can be begun.
+        let second = own_shut.as_ref();
+        let second = second.and_then(|_| self.second_route(&environment_id));
+        let second_way = second.as_ref().map(|way| way.saved().to_owned());
         let kept = Some((&saved, self.store.clone()));
-        let client = Client::start_over(way, Vec::new(), kept, wake)?;
+        let client = Client::start_over(way, second.into_iter().collect(), kept, wake)?;
         let mut main = Main::new(Server::Live(client));
+        main.second_way = second_way;
+        main.own_shut = own_shut;
         main.sharing.on = self.sharing_on();
         main.sharing.saved = Some(saved.origin.clone());
         main.environment = environment;
@@ -1998,6 +2005,7 @@ impl Main {
             spread: spread::Machine::default(),
             sharing: pull_sharing::Held::default(),
             second_way: None,
+            own_shut: None,
             server,
             #[cfg(debug_assertions)]
             asked: crate::wire_guard::Asked::default(),

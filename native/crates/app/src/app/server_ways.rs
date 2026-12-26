@@ -9,9 +9,12 @@ use std::collections::HashMap;
 use std::slice;
 
 use talia_native_client::connect::{Account, over_connect};
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::routes::Kind;
-use talia_native_client::{Action, Left, Machine, Route, machines_map, routes};
+use talia_native_client::ssh::over_ssh;
+use talia_native_client::{
+    Action, Left, Locked, Machine, Route, Session, Shut, Unopened, machines_map, routes,
+};
 
 use super::connect::{InAccount, is_of_account};
 use super::notices::Notice;
@@ -19,6 +22,37 @@ use super::{App, Main};
 
 /// The addresses of the ways to each server, in the order they are tried.
 pub(super) type Ways = HashMap<String, Vec<String>>;
+
+/// Why a server's own way is not begun, although it is saved: it is reached over the account, if at
+/// all.
+pub(crate) struct OwnShut {
+    reason: String,
+    mends: Mends,
+    /// The Keychain is asked for its token.
+    asking: bool,
+}
+
+/// What lets a server's own way be begun after all.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mends {
+    /// The Keychain is asked once more, which may put a question on the screen: at a press alone.
+    Asking,
+    /// SSH gets there, and a port is free for it.
+    Ssh,
+    /// Nothing but a new pairing: there is no token to ask for.
+    Pairing,
+}
+
+/// What the row of a server says about its own way, which is not used.
+pub(crate) struct Unused {
+    pub(crate) words: String,
+    /// Only a new pairing helps.
+    pub(crate) pair: bool,
+}
+
+/// What a client is told of the server's own way: where the server is then, the way, and why it is
+/// none.
+type Own = (String, Route, Option<OwnShut>);
 
 impl App {
     pub(crate) fn ways_of<'a>(&'a self, machine: &'a Machine) -> &'a [String] {
@@ -147,10 +181,7 @@ impl App {
             if main.over_connect() || main.second_way == wanted {
                 continue;
             }
-            let machine = wanted.as_ref().map(|_| self.machine_of_account(&id));
-            // Nobody is signed in by now: there is no way.
-            let machine = machine.and_then(Result::ok);
-            let way = { wanted.zip(machine) }.map(|(saved, one)| Route::over_connect(&saved, one));
+            let way = self.second_route(&id);
             let saved = way.as_ref().map(|way| way.saved().to_owned());
             if let Some(main) = self.screen_of_mut(&id)
                 && main.second_way != saved
@@ -159,6 +190,145 @@ impl App {
                 main.act(Action::Account(way));
             }
         }
+    }
+
+    /// The way over the account beside the server's own. None also when nobody is signed in by now.
+    pub(super) fn second_route(&self, environment_id: &str) -> Option<Route> {
+        let saved = self.wanted_second_way(environment_id)?;
+        let machine = self.machine_of_account(environment_id).ok()?;
+        Some(Route::over_connect(&saved, machine))
+    }
+
+    /// Whether a server is reached over the account beside its own way, or may be once the sign-in
+    /// is read: then it is connected although its own way cannot be begun.
+    pub(super) fn has_second_way(&self, environment_id: &str) -> bool {
+        let mut known = self.machines.known.iter();
+        let machine = known.find(|one| one.environment_id == environment_id);
+        machine
+            .and_then(|one| self.second_way(one))
+            .is_some_and(|way| {
+                let account = self.connect_account();
+                account.is_none_or(|account| !self.is_over(account, way))
+                    && self.server_of_this_computer().as_deref() != Some(environment_id)
+            })
+    }
+
+    /// The session of a server whose token was not given, for a client that says so.
+    pub(super) fn without_token(&mut self, unopened: Unopened) -> Session {
+        let (id, why) = (unopened.environment_id.clone(), unopened.why.clone());
+        self.machines.locked.insert(id, why);
+        unopened.session()
+    }
+
+    /// How the client begins the server's own way.
+    pub(super) fn own_way(&mut self, mut session: Session) -> Own {
+        let (saved, id) = (session.origin.clone(), session.environment_id.clone());
+        let ssh = over_ssh(&saved);
+        // The address of a machine over SSH is none (`Target::saved_origin`).
+        let address = if ssh { String::new() } else { saved.clone() };
+        let shut = |why: Shut, mends: Mends| {
+            let reason = why.reason().to_owned();
+            let own = OwnShut {
+                reason,
+                mends,
+                asking: false,
+            };
+            (address, Route::shut(&saved, &id, why), Some(own))
+        };
+        if ssh {
+            self.ssh_know(&id);
+        } else {
+            self.ssh_unlink(&id);
+        }
+        if session.token.is_empty() {
+            let why = self.machines.locked.get(&id).unwrap_or(&Locked::Gone);
+            let (way_out, mends) = match why {
+                // It may say yes when it is asked again.
+                Locked::Refused(_) => (WayOut::None, Mends::Asking),
+                Locked::ElsewhereKept | Locked::Gone => (WayOut::Pair, Mends::Pairing),
+            };
+            return shut(Shut::Blocked(why.to_string(), way_out), mends);
+        }
+        if ssh {
+            match self.ssh_door(&id) {
+                Ok(door) => session.origin = door,
+                Err(error) => return shut(Shut::Later(error.to_string()), Mends::Ssh),
+            }
+        }
+        let origin = session.origin.clone();
+        (origin, Route::paired(&saved, session), None)
+    }
+
+    /// SSH gets to a saved machine again. Its own way is begun if that was all that it lacked. A
+    /// Keychain that refused the token is asked again only if the person `asked` for this connection.
+    pub(super) fn ssh_mends_own_way(&mut self, environment_id: &str, asked: bool) {
+        let shut = { self.screen_of(environment_id) }.and_then(|main| main.own_shut.as_ref());
+        if shut.is_some_and(|shut| asked || shut.mends == Mends::Ssh) {
+            self.begin_own_way(environment_id);
+        }
+    }
+
+    /// Begins the server's own way where that could not be done before: SSH is up, or the person
+    /// asked. The Keychain is asked for the token once more. The connection over the account stays
+    /// until that way works.
+    pub(crate) fn begin_own_way(&mut self, environment_id: &str) {
+        let main = self.screen_of_mut(environment_id);
+        let shut = main.and_then(|main| main.own_shut.as_mut());
+        let Some(shut) = shut.filter(|shut| !shut.asking) else {
+            return;
+        };
+        shut.asking = true;
+        let id = environment_id.to_owned();
+        let made = self.machines.times_paired(&id);
+        let asked = id.clone();
+        self.keep(
+            None,
+            move |store| store.open(&asked),
+            move |app, opened, _| {
+                // Paired or connected anew meanwhile: that has another screen.
+                if app.machines.times_paired(&id) != made {
+                    return;
+                }
+                let Some(main) = app.screen_of_mut(&id) else {
+                    return;
+                };
+                let saved = main.sharing.saved.clone();
+                if let Some(shut) = &mut main.own_shut {
+                    shut.asking = false;
+                }
+                let session = match opened {
+                    Some(Ok(session)) => session,
+                    Some(Err(unopened)) => app.without_token(unopened),
+                    // Removed, or the file cannot be read now.
+                    None => return,
+                };
+                // Another running app paired it anew.
+                if saved.as_ref() != Some(&session.origin) {
+                    app.read_machines();
+                    app.put_in_place(session);
+                    return;
+                }
+                let (_, way, shut) = app.own_way(session);
+                if let Some(main) = app.screen_of_mut(&id) {
+                    main.own_shut = shut;
+                    main.act(Action::Own(way));
+                }
+            },
+        );
+    }
+
+    /// Why the own way of a server is not used, for its row: unless `said` says it already, or the
+    /// row says how it is with SSH.
+    pub(crate) fn own_way_words(&self, machine: &Machine, said: Option<&str>) -> Option<Unused> {
+        let id = &machine.environment_id;
+        let shut = self.screen_of(id)?.own_shut.as_ref()?;
+        let elsewhere =
+            said == Some(&shut.reason) || self.ssh.trouble(id).is_some() || self.ssh.connecting(id);
+        let way = self.way_label(machine, &machine.origin);
+        (!elsewhere).then(|| Unused {
+            words: format!("{way} is not used. {}", shut.reason),
+            pair: shut.mends == Mends::Pairing,
+        })
     }
 
     /// The saved way over the account, where it is of who is signed in here. Not to the server of
@@ -189,6 +359,15 @@ impl App {
 }
 
 impl Main {
+    /// For a scene.
+    pub(crate) fn shuts_own_way(&mut self, reason: &str) {
+        self.own_shut = Some(OwnShut {
+            reason: reason.to_owned(),
+            mends: Mends::Asking,
+            asking: false,
+        });
+    }
+
     /// Whether there may be a better way than the one the server is reached over.
     pub(super) fn is_on_another_way(&self) -> bool {
         let way = self.view.way.as_ref();

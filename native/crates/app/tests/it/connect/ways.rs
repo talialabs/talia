@@ -10,6 +10,9 @@ use talia_native_client::first_run::Marker;
 
 use super::*;
 
+#[cfg(unix)]
+mod shut;
+
 const TOKEN: &str = "made-up token of the pairing";
 
 /// Passes on what comes to it while it is open. Shut, it hangs up, also on who is inside.
@@ -274,7 +277,7 @@ fn another_copy_of_the_app_takes_the_way_only_from_its_own_sign_in() {
     until(&mut runtime, "its own way alone", |_| {
         ways(&stage) == [&*door.origin]
     });
-    other.state.refresh_connect();
+    asks_again(&mut other);
     until(&mut other, "the end there", |runtime| {
         runtime.state.connect_who().is_none()
     });

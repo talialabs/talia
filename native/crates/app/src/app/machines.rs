@@ -69,6 +69,8 @@ pub struct State {
     /// That not all of the file with the paired servers could be read. The pairing screen says it,
     /// and then the first server's screen.
     pub(crate) damaged: Option<&'static str>,
+    /// Why the token of a server was not given when it was last asked for.
+    pub(super) locked: HashMap<String, Locked>,
     /// What a server said as it was put aside, until another is shown.
     pub(super) unsaid: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.
@@ -256,17 +258,18 @@ impl App {
     }
 
     /// Connects every saved server that has no screen yet: its list is followed while another one
-    /// is shown, and it is there at once when it is chosen.
-    pub(super) fn connect_others(&mut self) {
+    /// is shown, and it is there at once when it is chosen. `refused`: the Keychain has just said no.
+    pub(super) fn connect_others(&mut self, refused: Option<Locked>) {
         self.read_machines();
         let rest = { self.machines.known.iter().rev() }
             .map(|one| one.environment_id.clone())
             .collect();
-        self.connect_next(rest);
+        self.connect_next(rest, refused);
     }
 
-    /// One after another, the last first: a store that says no to one is not asked for the rest.
-    pub(super) fn connect_next(&mut self, mut rest: Vec<String>) {
+    /// One after another, the last first. A Keychain that says no to one is not asked for the rest,
+    /// which are connected where that needs no word of its.
+    pub(super) fn connect_next(&mut self, mut rest: Vec<String>, refused: Option<Locked>) {
         let id = loop {
             let Some(id) = rest.pop() else {
                 return;
@@ -279,23 +282,32 @@ impl App {
         let asked = id.clone();
         self.keep(
             None,
-            move |store| store.open(&asked),
-            move |app, opened, _| {
-                match opened {
-                    // Shown, removed or paired again meanwhile: that has its screen, or none.
-                    Some(Ok(session))
-                        if !app.has_screen(&id) && app.machines.times_paired(&id) == made =>
-                    {
-                        if let Ok(mut main) = app.connected(session, true) {
-                            main.aside = true;
-                            app.machines.parked.push((id, main));
-                            app.settle_tabs();
-                        }
-                    }
-                    Some(Err(unopened)) if matches!(unopened.why, Locked::Refused(_)) => return,
-                    _ => {}
+            move |store| match refused {
+                Some(why) => (store.open_unasked(&asked, why.clone()), Some(why)),
+                None => (store.open(&asked), None),
+            },
+            move |app, (opened, mut refused), _| {
+                if let Some(Err(unopened)) = &opened {
+                    refused = refused.or_else(|| unopened.why.refusal());
                 }
-                app.connect_next(rest);
+                let session = match opened {
+                    Some(Ok(session)) => Some(session),
+                    Some(Err(unopened)) if app.has_second_way(&id) => {
+                        Some(app.without_token(unopened))
+                    }
+                    _ => None,
+                };
+                // Shown, removed or paired again meanwhile: that has its screen, or none.
+                if let Some(session) = session
+                    && !app.has_screen(&id)
+                    && app.machines.times_paired(&id) == made
+                    && let Ok(mut main) = app.connected(session, true)
+                {
+                    main.aside = true;
+                    app.machines.parked.push((id, main));
+                    app.settle_tabs();
+                }
+                app.connect_next(rest, refused);
             },
         );
     }
@@ -978,6 +990,7 @@ impl App {
             self.let_go_unkept();
         }
         self.connect.forgets(environment_id);
+        self.machines.locked.remove(environment_id);
         let parked = self.machines.take(environment_id);
         let mut lost = Vec::new();
         if let Some(mut main) = parked {

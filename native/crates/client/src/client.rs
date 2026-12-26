@@ -173,6 +173,9 @@ pub enum Action {
     /// The way over the person's account is this one now, or there is none any more. The connection
     /// stays, unless it was over the one that went. A server that has no other way keeps it.
     Account(Option<Route>),
+    /// The server's own way is this one now: it can be begun, or cannot for another reason
+    /// ([`Route::shut`]). The connection stays.
+    Own(Route),
     /// The connection may be dead, or a server that was not there may be.
     Wake(Wake),
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
@@ -820,6 +823,9 @@ impl Worker {
                     Action::Account(way) => if self.change_account(way) {
                         return Ok(connection::Event::RetryNow);
                     },
+                    Action::Own(way) => if self.change_own(way) {
+                        return Ok(connection::Event::RetryNow);
+                    },
                     Action::Wake(wake) => {
                         if self.wakes.take(wake).is_some() {
                             return Ok(connection::Event::RetryNow);
@@ -960,6 +966,9 @@ impl Worker {
                     // The attempt may have begun before there was anything to reach.
                     Action::RetryNow => woken = true,
                     Action::Account(way) => if self.change_account(way) {
+                        opened.set(self.dial());
+                    },
+                    Action::Own(way) => if self.change_own(way) {
                         opened.set(self.dial());
                     },
                     Action::Wake(wake) => match self.wakes.take(wake) {
