@@ -10,7 +10,7 @@ use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
-use crate::pill_view::once_still;
+use crate::pill_view::{Part, once_still};
 use crate::{background_view, icons, printed, rows};
 
 /// What the buttons take of a part, with the gap over them.
@@ -30,17 +30,18 @@ pub(crate) fn sections(
     now: Millis,
     (user, own): (&Line, Option<&Line>),
     apart: bool,
-) -> Vec<El> {
+) -> Vec<Part> {
     let needs = user.needs();
     let alone = needs.len() == 1;
     let takes = main.takes_done();
-    let mut parts: Vec<El> = { needs.iter() }
+    let mut parts: Vec<Part> = { needs.iter() }
         .map(|need| {
             let ends = (!(alone && apart)).then(|| ends(look, need, takes));
-            one(look, need, now, alone).children(ends)
+            let part = one(look, need, now, alone).children(ends);
+            (format!("need:{}", need.key), part)
         })
         .collect();
-    parts.push(work(look, main, now, user, own));
+    parts.push(("work".to_owned(), work(look, main, now, user, own)));
     parts
 }
 

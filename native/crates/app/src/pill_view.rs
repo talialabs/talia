@@ -36,8 +36,8 @@ const NARROW: f32 = 308.0;
 /// Something that the user has to do.
 const WIDEST: f32 = 460.0;
 
-/// The buttons under what scrolls, with the room around them and the line.
-const FOOT: f32 = 41.0;
+/// The buttons under what scrolls, with the room around them and the lines over and under them.
+const FOOT: f32 = 42.0;
 
 /// It is never lower than this, whatever the pane's height.
 const LEAST: f32 = 96.0;
@@ -413,14 +413,15 @@ fn more(
         .filter(|over| face.about != About::Notice(*over))
         .filter_map(|over| notices_over_view::said(app, look, main, over))
         .map(|said| said.below(look));
-    let others: Vec<El> = others.collect();
+    let others: Vec<Part> = named("other", others);
+    let whole = whole.map(|whole| ("whole".to_owned(), whole));
     if face.about == About::Approval {
         let approval = approval::in_pill(look, main);
         return opened(
             look,
             main,
             WIDEST.min(room),
-            approval.into_iter().chain(others),
+            named("approval", approval).into_iter().chain(others),
             None,
         );
     }
@@ -434,7 +435,7 @@ fn more(
             look,
             main,
             wide.min(room),
-            question.into_iter().chain(others),
+            named("question", question).into_iter().chain(others),
             None,
         );
     }
@@ -517,12 +518,15 @@ fn more(
         .collect();
     let background = match (&user, &own) {
         (Some(user), own) => action_view::sections(look, main, now, (user, own.as_ref()), cut),
-        (None, Some(own)) => vec![background_view::line(look, main, now, own)],
+        (None, Some(own)) => {
+            let line = background_view::line(look, main, now, own);
+            vec![("background".to_owned(), line)]
+        }
         (None, None) => Vec::new(),
     };
     let sections = [
-        task_line_view::view(look, main).map(|tasks| tasks.pb(4.0)),
-        (!rows.is_empty()).then(|| col().px(10.0).py(6.0).children(rows)),
+        task_line_view::view(look, main).map(|tasks| ("tasks".to_owned(), tasks.pb(4.0))),
+        (!rows.is_empty()).then(|| ("rows".to_owned(), col().px(10.0).py(6.0).children(rows))),
     ];
     let sections = { whole.into_iter().chain(others) }
         .chain(background)
@@ -532,17 +536,27 @@ fn more(
     opened(look, main, wide.min(room), sections, foot)
 }
 
+/// A part of what the opened pill holds, by its name: one that comes or goes moves no other.
+pub(crate) type Part = (String, El);
+
+fn named(name: &str, parts: impl IntoIterator<Item = El>) -> Vec<Part> {
+    let parts = parts.into_iter().enumerate();
+    parts
+        .map(|(at, part)| (format!("{name}:{at}"), part))
+        .collect()
+}
+
 /// What is above the line, each part with a line under it. `foot` stays where it is while the rest
 /// scrolls.
 fn opened(
     look: &Look,
     main: &Main,
     wide: f32,
-    sections: impl Iterator<Item = El>,
+    sections: impl Iterator<Item = Part>,
     foot: Option<El>,
 ) -> El {
-    let line = look.text.alpha(0.09);
-    let part = |section| col().child(section).child(el().h(1.0).mx(10.0).fill(line));
+    let line = || el().h(1.0).mx(10.0).fill(look.text.alpha(0.09));
+    let part = |(name, section): Part| col().key(name).child(section).child(line());
     let (all, under) = parts(main);
     let high = highest(main) - if foot.is_some() { FOOT } else { 0.0 };
     let rest = col()
@@ -552,7 +566,11 @@ fn opened(
             stick_bottom: false,
         })
         .child(col().key(all).shrink_by(0.0).children(sections.map(part)));
-    let foot = foot.map(|foot| part(foot).key(under).h(FOOT).shrink_by(0.0));
+    let foot = foot.map(|foot| {
+        part((under, col().child(line()).child(foot)))
+            .h(FOOT)
+            .shrink_by(0.0)
+    });
     col().w(wide).child(rest).children(foot)
 }
 

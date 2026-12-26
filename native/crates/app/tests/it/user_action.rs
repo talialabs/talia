@@ -11,8 +11,9 @@ use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Item, Kind, RunStatus, RunTimes, Status, ThreadView};
 use talia_native_client::{Action, Event};
 
+use crate::double_press::{middle, places, press};
 use crate::window::{actions, main_of};
-use crate::{enter_text, scene, scene_in, settle};
+use crate::{FRAME, enter_text, scene, scene_in, settle, still};
 
 const MOVE: &str = "Approve the move to the new address";
 
@@ -83,7 +84,7 @@ fn press_done(runtime: &mut Runtime<App>) -> Outgoing {
     let before = sent(runtime).len();
     runtime.click("pill-line");
     settle(runtime);
-    still(runtime);
+    rest(runtime);
     runtime.click("action-done");
     settle(runtime);
     let mut all = sent(runtime);
@@ -92,9 +93,9 @@ fn press_done(runtime: &mut Runtime<App>) -> Outgoing {
 }
 
 /// Until the pill answers a press: what came under a hand is not pressed.
-fn still(runtime: &mut Runtime<App>) {
+fn rest(runtime: &mut Runtime<App>) {
     for _ in 0..60 {
-        runtime.frame(1.0 / 60.0);
+        runtime.frame(FRAME);
     }
 }
 
@@ -265,14 +266,23 @@ fn with_another_server_the_mark_is_back_if_the_agent_leaves_it() {
 #[test]
 fn of_two_things_one_is_done() {
     let mut runtime = scene("action-two");
-    let message = press_done(&mut runtime);
-    assert_eq!(message.done.len(), 1);
+    runtime.click("pill-line");
+    settle(&mut runtime);
+    rest(&mut runtime);
+    let button = |runtime: &Runtime<App>| middle(places(runtime, "action-done")[0]);
+    let at = button(&runtime);
+    press(&mut runtime, at);
+    // The button of the other comes to where this one was: the second press of a double click is
+    // not for it, wherever it is by then.
+    let at = button(&runtime);
+    press(&mut runtime, at);
+    settle(&mut runtime);
+    let sent = sent(&runtime);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].done.len(), 1);
     let left = asks(&runtime).expect("the other");
     assert!(!left.contains('\u{b7}'), "{left}");
-    assert!(!message.text.ends_with(&left));
-    // Its button has come to where the first one was: a second press of the same hand is not its.
-    runtime.click("action-done");
-    assert_eq!(sent(&runtime).len(), 1);
+    assert!(!sent[0].text.ends_with(&left));
 }
 
 /// In a low window the buttons of the only thing to do stand still while the rest scrolls. Where
@@ -283,7 +293,10 @@ fn the_buttons_stay_in_sight() {
         let key = format!("{}-foot", main_of(runtime).pill_key());
         shown(runtime, &key).is_some()
     };
-    let open = |name: &str, size: (f32, f32)| scene_in(name, size, || scenes::NOW);
+    let open = |name: &str, size: (f32, f32)| {
+        still::forget();
+        scene_in(name, size, || scenes::NOW)
+    };
     assert!(!foot(&open("action-open", (1000.0, 1000.0))));
     assert!(!foot(&open("action-two-open", (700.0, 480.0))));
     let mut runtime = open("action-open", (700.0, 420.0));

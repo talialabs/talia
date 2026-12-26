@@ -153,7 +153,7 @@ mod tests {
         assert_eq!(&local.href[local.host.clone()], "localhost:4000");
         // Letters of another alphabet that look like those of a known page.
         let alike = link("https://g\u{456}thub.com/").unwrap();
-        assert_eq!(&alike.href[alike.host.clone()], "xn--gthub-n4a.com");
+        assert_eq!(&alike.href[alike.host.clone()], "xn--gthub-n2e.com");
         for refused in [
             "javascript:alert(1)",
             "file:///etc/passwd",
