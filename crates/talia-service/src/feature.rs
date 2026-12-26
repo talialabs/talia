@@ -196,7 +196,10 @@ impl Updates {
 
     /// What waits, after it can have changed.
     fn see_waits(&self) {
-        let installed = || Some(ahead::installed(&self.around().ok()?)?.1);
+        let installed = || {
+            let around = self.around().ok()?;
+            Some(ahead::installed(&around)?.1)
+        };
         let still = self.waits();
         let still = still.filter(|waits| installed().as_ref() == Some(&waits.version));
         self.set_waits(ahead::newer(&self.around).or(still));
@@ -450,7 +453,8 @@ impl Updates {
                 return Err(refusal(ONE_AT_A_TIME));
             }
             say(Step::Stage(json!({ "stage": "downloading" })));
-            self.ready(&self.around()?, &waits).await?;
+            let around = self.around()?;
+            self.ready(&around, &waits).await?;
             say(Step::Done(result(None)));
             return Ok(());
         }
