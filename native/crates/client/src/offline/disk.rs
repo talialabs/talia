@@ -1,7 +1,7 @@
 //! The files of the copy, all that writes or removes one. Folders only their owner can look into,
 //! files only their owner can read, each written beside and renamed over the old one.
 //!
-//! `<the app's folder>/servers/<server>/copy-<sign-in>/list.json`, `…/config.json` and
+//! `<the app's folder>/servers/<server>/copy-<sign-in>/list.json`, `…/config.json`, `…/way.json` and
 //! `…/threads/<thread>.json`.
 //! Other parts of the app keep their own folders beside `copy-…`; only that is removed here, and
 //! the server's folder once nothing is left in it.
@@ -92,6 +92,10 @@ impl Place {
 
     pub(super) fn config(&self) -> PathBuf {
         self.copy.join("config.json")
+    }
+
+    pub(super) fn way(&self) -> PathBuf {
+        self.copy.join("way.json")
     }
 
     fn threads(&self) -> PathBuf {
@@ -266,6 +270,8 @@ pub(super) enum Job {
     },
     /// What is kept of the server's configuration.
     Config(Value),
+    /// The address of the way that worked last. None: it is forgotten.
+    Way(Option<String>),
     Thread {
         id: String,
         /// The listed threads that it belongs to, when it is not listed itself.
@@ -333,6 +339,14 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
             let file = json!({"version": VERSION, "config": config});
             replace(&place.config(), &serde_json::to_vec(&file)?)
         }
+        Job::Way(Some(way)) => {
+            let file = json!({"version": VERSION, "way": way});
+            replace(&place.way(), &serde_json::to_vec(&file)?)
+        }
+        Job::Way(None) => match std::fs::remove_file(place.way()) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        },
         Job::Thread { id, of, items } => {
             let file = place.new_thread(&id, &of);
             // Under its other name, if the thread had one.
@@ -368,6 +382,14 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
         // Answered above.
         Job::Written(_) => Ok(()),
     }
+}
+
+/// The address of the way that worked last, as it was kept.
+pub(super) fn read_way(place: &Place) -> Option<String> {
+    let text = std::fs::read(place.way()).ok()?;
+    let file: Value = serde_json::from_slice(&text).ok()?;
+    let way = file["way"].as_str().map(str::to_owned);
+    way.filter(|_| file["version"] == VERSION)
 }
 
 /// Removes the longest unwritten threads beyond [`THREADS`].

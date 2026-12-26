@@ -156,3 +156,35 @@ async fn a_way_that_does_not_hold_goes_behind_the_others_for_a_while() {
     tokio::time::sleep(COOL_DOWN).await;
     assert!(worker.ways.plan(&worker.gate, 0).cooled.is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn the_way_that_worked_last_has_one_turn_before_the_others() {
+    let (mut worker, _actions, _said) = worker();
+    let first = |worker: &Worker| worker.ways.plan(&worker.gate, 0).first;
+    worker.ways.recall(Some(FARTHER.to_owned()));
+    // The ways are told of one after the other: an attempt without it does not use it up.
+    worker.change_ways(vec![route(OWN)]);
+    assert_eq!(first(&worker), None);
+    worker.drop_hint();
+    worker.change_ways(vec![route(OWN), route(FARTHER)]);
+    assert_eq!(first(&worker), Some(1));
+    worker.drop_hint();
+    assert_eq!(first(&worker), None);
+
+    // Connected over it: those before it are looked at at once, and not after a minute.
+    worker.ways.recall(Some(FARTHER.to_owned()));
+    worker.gate.open(route(FARTHER));
+    worker.went_over(Some(&Tried::default()), false);
+    assert!(worker.ways.looking.is_some());
+    assert_eq!(first(&worker), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_order_forgets_the_way_that_worked_last() {
+    let (mut worker, _actions, _said) = worker();
+    worker.change_ways(vec![route(OWN), route(FARTHER)]);
+    worker.ways.recall(Some(FARTHER.to_owned()));
+    worker.change_ways(vec![route(FARTHER), route(OWN)]);
+    assert_eq!(worker.ways.plan(&worker.gate, 0).first, None);
+    assert_eq!(worker.ways.remembered, None);
+}

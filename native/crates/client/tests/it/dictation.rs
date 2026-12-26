@@ -694,6 +694,41 @@ async fn a_better_way_waits_until_what_is_said_is_written_down() {
 }
 
 #[tokio::test]
+async fn the_next_start_begins_with_the_way_that_worked_last_and_goes_over_to_a_better_one() {
+    let (near, far) = (StandIn::start().await, StandIn::start().await);
+    near.open.store(false, Ordering::SeqCst);
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().join("app"));
+    store.save(&near.session()).expect("saved");
+    let begin = || {
+        let way = |server: &StandIn| Route::paired(&server.origin, server.session());
+        let kept = (&near.session(), store.clone());
+        let client = Client::start_over(way(&near), vec![way(&far)], Some(kept), || {});
+        client.expect("a thread")
+    };
+    let sockets = |server: &StandIn| server.seen.lock().expect("a lock").sockets;
+    let mut client = begin();
+    connected(&mut client).await;
+    let written = client.keep_now();
+    // The sender goes once it is on the disk.
+    let on_disk = tokio::task::spawn_blocking(move || written.recv());
+    let _ = on_disk.await.expect("no panic");
+    drop(client);
+    assert_eq!((sockets(&near), sockets(&far)), (0, 1));
+
+    // Both are there now. Without what was kept the first would be tried first.
+    near.open.store(true, Ordering::SeqCst);
+    let mut client = begin();
+    let over = client.until(|view| {
+        let way = view.way.as_ref();
+        way.is_some_and(|way| way.saved == near.origin)
+    });
+    let over = tokio::time::timeout(PATIENCE, over).await;
+    over.expect("in time").expect("the better way");
+    assert_eq!((sockets(&near), sockets(&far)), (1, 2));
+}
+
+#[tokio::test]
 async fn what_is_said_and_a_stop_while_the_connection_is_made_are_kept() {
     let server = StandIn::start().await;
     let held = Arc::new(Hold::default());

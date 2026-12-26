@@ -60,6 +60,11 @@ pub(super) struct Ways {
     ready: Option<(Landed, Instant)>,
     /// The connection took the place of one over another way.
     switched: bool,
+    /// The one that worked when the app ran last (`initialPreferredRouteId`). It is tried first until
+    /// an attempt with it is over: the ways are told of one after the other at the start.
+    hint: Option<String>,
+    /// The one that is kept for the next start.
+    remembered: Option<String>,
 }
 
 /// Given up when dropped.
@@ -83,8 +88,15 @@ impl Ways {
             .collect();
         Plan {
             cooled,
+            first: self.hint.as_ref().and_then(|hint| place_of(gate, hint)),
             offset: usize::try_from(failures).unwrap_or(0),
         }
+    }
+
+    /// What was kept at the last run.
+    pub(super) fn recall(&mut self, way: Option<String>) {
+        self.remembered.clone_from(&way);
+        self.hint = way;
     }
 
     /// The device may be on another network by now.
@@ -109,7 +121,29 @@ impl Ways {
     }
 }
 
+fn place_of(gate: &Gate, saved: &str) -> Option<usize> {
+    { gate.routes().iter() }.position(|route| route.saved() == saved)
+}
+
 impl Worker {
+    /// An attempt came to nothing. The way that worked last had its turn, if it was among them.
+    pub(super) fn drop_hint(&mut self) {
+        let gate = &self.gate;
+        self.ways
+            .hint
+            .take_if(|hint| place_of(gate, hint).is_some());
+    }
+
+    fn remember(&mut self, way: Option<String>) {
+        if self.ways.remembered == way {
+            return;
+        }
+        if let Some(kept) = &self.kept {
+            kept.way(way.clone());
+        }
+        self.ways.remembered = way;
+    }
+
     /// The next attempt over all ways.
     pub(super) fn dial(&self) -> impl Future<Output = (Result<Landed, Unopened>, Tried)> + use<> {
         let failures = match &self.state {
@@ -134,6 +168,21 @@ impl Worker {
         };
         self.ways.refused.retain(same);
         self.ways.forget_silence();
+        // Put in another order: that is what counts. The connection that is there is one over the way
+        // that works, whichever place it has.
+        let saved = |routes: &[Route]| -> Vec<String> {
+            { routes.iter() }
+                .map(|route| route.saved().to_owned())
+                .collect()
+        };
+        let (mut old, mut new) = (saved(&before), saved(self.gate.routes()));
+        let moved = old != new;
+        old.sort_unstable();
+        new.sort_unstable();
+        if moved && old == new && !matches!(self.state, State::Connected { .. }) {
+            self.ways.hint = None;
+            self.remember(None);
+        }
         if self.publisher.borrow().way.is_some() {
             self.publish_way();
         }
@@ -153,12 +202,18 @@ impl Worker {
         }
         if let Some(active) = self.gate.at().map(|at| self.gate.routes()[at].saved()) {
             self.ways.refused.retain(|refused| refused != active);
+            let active = active.to_owned();
+            self.remember(Some(active));
         }
         self.ways.switched = switched;
         self.ways.ready = None;
         self.ways.looking = None;
         self.look_later();
         self.publish_way();
+        // It came before better ones, which may be there again.
+        if self.ways.hint.take().is_some() {
+            self.look(false);
+        }
     }
 
     fn look_later(&mut self) {

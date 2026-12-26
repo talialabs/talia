@@ -5096,7 +5096,13 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   After another own way has become the first, the next start has no copy to show until it is connected.
 - SSH that does not get there (away from home) is no such case: the door is open and leads nowhere, so the
   client is there and the account is the next way.
-- Not built: upstream's memory of the way that worked last, for the start; learned routes. `checkHttpOrigin` is no
+- The way that worked last is tried first at the next start (`rememberConnectedRoute`, `attemptPlan`), which saves
+  the half second that the others get before it, for example away from home. The ones before it are then looked at at
+  once. It is `way.json` in the folder of the copy (`offline/disk.rs`), and not in `sessions.json`: losing it costs that
+  half second, so a new pairing of the first own way may forget it. Another order forgets it. SSH is not begun by it:
+  upstream begins SSH at once at the start when it was the last to work, here it waits until it is needed, as it may
+  ask for a password.
+- Not built: learned routes. `checkHttpOrigin` is no
   check of a pairing link: upstream asks by it whether the HTTP address still answers after an upload or a picture failed.
 
 ### Linking a machine (`connect/link.rs`)
