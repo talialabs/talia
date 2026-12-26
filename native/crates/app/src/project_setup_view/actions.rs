@@ -103,7 +103,7 @@ pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
         );
         let same = Button::new("Replace them…")
             .variant(Variant::Secondary)
-            .disabled(busy || !main.knows_actions())
+            .disabled(busy || !main.can_give_actions())
             .build(look.paint())
             .key("same-actions-open")
             .on_press(|app: &mut App| {

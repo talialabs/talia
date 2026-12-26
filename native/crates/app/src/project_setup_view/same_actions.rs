@@ -201,12 +201,17 @@ fn lost(look: &Look, there: &There, list: &[Value]) -> El {
         if let Some(fields) = one.as_object_mut() {
             fields.remove("icon");
             fields.remove("id");
+            for flag in ["runOnWorktreeCreate", "runOnSettle", "stopOnSettle"] {
+                if fields.get(flag) == Some(&Value::Bool(false)) {
+                    fields.remove(flag);
+                }
+            }
         }
         one
     };
     let alike = { gone.iter() }.any(|one| list.iter().any(|other| bare(other) == bare(one)));
     let alike = alike.then(|| {
-        text("Where an action is in both lists, only its icon or its inner name is another.")
+        text("Where an action is in both lists, only what changes nothing of its work is another, as its icon.")
             .font(TINY)
             .color(look.muted)
             .wrap()

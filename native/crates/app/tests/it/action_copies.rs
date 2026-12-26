@@ -621,3 +621,38 @@ fn what_an_action_does_by_itself_is_said() {
     assert!(shows(&runtime, "Runs by itself in every new worktree"));
     assert!(shows(&runtime, "The agent waits until it has finished"));
 }
+
+/// Loses the connection and has it again; its server has not said its settings since.
+fn back_again(main: &mut Main) {
+    for connection in [
+        Connection::Connecting { failures: 1 },
+        Connection::Connected { failures: 0 },
+    ] {
+        let mut view = main.view.clone();
+        view.connection = connection;
+        main.show_at_once(view);
+    }
+}
+
+/// What the page shows of a machine that has just come back is what it had before.
+#[test]
+fn lists_from_before_a_lost_connection_are_not_asked_about() {
+    type Act = fn(&mut Main);
+    let on_desk = |runtime: &mut Runtime<App>, act: Act| desk(runtime, act);
+    let on_tower = |runtime: &mut Runtime<App>, act: Act| tower(runtime, act);
+    let both: [fn(&mut Runtime<App>, Act); 2] = [on_desk, on_tower];
+    for who in both {
+        let (mut runtime, _) = page();
+        tower(&mut runtime, |main| give(main, "rm -r out"));
+        who(&mut runtime, back_again);
+        settle(&mut runtime);
+        press(&mut runtime, "same-actions-open");
+        assert!(runtime.find("same-actions").is_none());
+
+        // The server has spoken.
+        who(&mut runtime, |main| give(main, "make new"));
+        settle(&mut runtime);
+        press(&mut runtime, "same-actions-open");
+        assert!(shows(&runtime, "make new"));
+    }
+}

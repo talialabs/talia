@@ -63,6 +63,8 @@ pub(crate) struct There {
     same: bool,
     /// It was sent this machine's list, and its answer is not known.
     given: bool,
+    /// Its list is known to be the one its server has.
+    known: bool,
 }
 
 impl There {
@@ -73,6 +75,10 @@ impl There {
     /// It is there, with other actions, and nothing was done about that.
     fn differs(&self) -> bool {
         !self.away && !self.same && !self.given
+    }
+
+    fn can_be_given(&self) -> bool {
+        self.differs() && self.known
     }
 }
 
@@ -154,6 +160,7 @@ impl App {
                     away: !there.takes_settings(),
                     same: theirs == mine,
                     given: false,
+                    known: there.knows_actions(),
                     server: one.server,
                     project: one.project,
                     machine: one.machine,

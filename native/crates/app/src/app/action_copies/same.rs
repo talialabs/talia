@@ -67,11 +67,12 @@ impl App {
 }
 
 impl Main {
-    /// Whether the actions here are known to be those of the server: it is there, and has answered
-    /// every change of a project.
+    /// Whether the actions here are known to be those of the server: it is there, has said its
+    /// settings over this connection, and has answered every change of a project.
     pub(crate) fn knows_actions(&self) -> bool {
         self.takes_settings()
             && self.server_config().loaded()
+            && !self.tunnel_stale()
             && !self.places.saving_actions
             && !self.project_entries_on_their_way()
     }
@@ -90,13 +91,20 @@ impl Main {
         }
     }
 
+    /// Whether the question has a machine to ask about.
+    pub(crate) fn can_give_actions(&self) -> bool {
+        self.knows_actions() && self.action_others().iter().any(There::can_be_given)
+    }
+
     /// Asks whether the machines with another list are to have this one's.
     pub(crate) fn ask_same_actions(&mut self) {
         if !self.knows_actions() {
             return;
         }
         let others = self.action_others().iter();
-        let targets: Vec<There> = { others.filter(|one| one.differs()) }.cloned().collect();
+        let targets: Vec<There> = { others.filter(|one| one.can_be_given()) }
+            .cloned()
+            .collect();
         let Some((_, project)) = self.project_page().filter(|_| !targets.is_empty()) else {
             return;
         };
