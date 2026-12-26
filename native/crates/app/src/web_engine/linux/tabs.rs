@@ -79,6 +79,7 @@ impl Browsers {
         if let Some(browser) = all.get(profile).and_then(Runs_::browser) {
             browser.say("clear", 0, [word(what)]);
         } else if let Profile::Kept(folder, _) = profile {
+            profile.bring_over();
             let gone = match what {
                 Clear::Cookies => return self.clear_unseen(folder, &["data", "cookies.sqlite"]),
                 Clear::Cache => return self.clear_unseen(folder, &["cache"]),
@@ -90,7 +91,8 @@ impl Browsers {
 
     pub(super) fn forget(&self, server: &Path) -> io::Result<()> {
         let mut all = self.0.borrow_mut();
-        for folder in mark_gone(server)? {
+        let (folders, mut done) = mark_gone(server);
+        for folder in folders {
             let of = |profile: &Profile| matches!(profile, Profile::Kept(of, _) if *of == folder);
             let runs = all.extract_if(|profile, _| of(profile)).next();
             if let Some(browser) = runs.and_then(|(_, runs)| runs.browser()) {
@@ -98,10 +100,10 @@ impl Browsers {
                 browser.say("clear", 0, [word(Clear::All)]);
                 browser.forgotten.replace(Some(folder));
             } else {
-                remove_profile(&folder)?;
+                done = done.and(remove_profile(&folder));
             }
         }
-        Ok(())
+        done
     }
 
     /// Without a program that has them open, files go as files do.
@@ -241,19 +243,6 @@ pub(super) fn sweep(profiles: &Path) {
     }
 }
 
-/// The first version had no folder for each server.
-fn bring_over(folder: &Path) {
-    let mut above = folder.ancestors().skip(1);
-    if let (Some(server), Some(profiles), Some(name)) =
-        (above.next(), above.next(), folder.file_name())
-        && !folder.exists()
-        && profiles.join(name).exists()
-        && private(server).is_ok()
-    {
-        let _ = std::fs::rename(profiles.join(name), folder);
-    }
-}
-
 fn private(folder: &Path) -> io::Result<()> {
     let mut made = std::fs::DirBuilder::new();
     made.recursive(true).mode(0o700).create(folder)
@@ -275,7 +264,7 @@ impl Browser {
             if is_gone(folder) {
                 remove_profile(folder)?;
             }
-            bring_over(folder);
+            opened.profile.bring_over();
             private(folder)?;
         }
         let told = Arc::new(Mutex::new(Told::default()));

@@ -283,6 +283,23 @@ fn what_a_page_asks_and_hands_out_is_answered_here() {
     });
     trial.tick();
     assert!(trial.named("Lamp room"));
+    // What was asked in its place, and not drawn yet, is not answered in its name.
+    let newer = |host: &str| News::SignIn {
+        host: host.to_owned(),
+        realm: String::new(),
+        again: false,
+    };
+    trial.did(0);
+    let two = [News::SignedIn, newer("d.example:443")];
+    trial.page(0).says.borrow_mut().extend(two);
+    trial.runtime.click("browser-sign-in:accept");
+    settle(&mut trial.runtime);
+    let signs_in = |did: &Does| matches!(did, Does::SignIn(_));
+    assert!(!trial.did(0).iter().any(signs_in));
+    assert!(trial.named("d.example:443 asks"));
+    trial.runtime.click("browser-sign-in:dismiss");
+    settle(&mut trial.runtime);
+    assert_eq!(trial.did(0), [Does::SignIn(None)]);
     trial.says(0, vec![News::SignedIn]);
 
     let held = Rc::new(());

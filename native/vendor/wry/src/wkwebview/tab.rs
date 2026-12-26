@@ -1004,8 +1004,9 @@ define_class!(
 
     #[unsafe(method(webView:didCommitNavigation:))]
     fn commits(&self, _view: &WKWebView, _navigation: Option<&WKNavigation>) {
-      // The page that wanted files is gone.
+      // The page that wanted files is gone, and one that was left may have asked for a name since.
       self.ivars().gives(&[]);
+      self.ivars().signs_in(None);
       self.ivars().moves();
     }
 

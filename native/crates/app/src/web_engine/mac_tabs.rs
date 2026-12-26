@@ -124,7 +124,8 @@ impl Browsers {
 
     pub(super) fn forget(&self, server: &Path) -> io::Result<()> {
         let mut stores = self.stores.borrow_mut();
-        for folder in mark_gone(server)? {
+        let (folders, marked) = mark_gone(server);
+        for folder in folders {
             let of = |profile: &Profile| matches!(profile, Profile::Kept(of, _) if *of == folder);
             // A tab has it still, or had: it is emptied now, and goes when macOS lets it.
             let had = stores.extract_if(|profile, _| of(profile)).next();
@@ -133,7 +134,7 @@ impl Browsers {
             }
             goes(folder);
         }
-        Ok(())
+        marked
     }
 }
 

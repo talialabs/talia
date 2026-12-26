@@ -233,7 +233,11 @@ impl App {
 
     /// A server was removed: what its pages kept on this computer goes too.
     pub(in crate::app) fn forgets_pages_of(&mut self, environment: &str) {
-        let folder = Profile::folder_of(&profiles_in(&self.store), environment);
+        let profiles = profiles_in(&self.store);
+        for known in browser_settings::profiles::all(self.store.device()) {
+            Profile::new(&profiles, environment, &known.id).bring_over();
+        }
+        let folder = Profile::folder_of(&profiles, environment);
         let gone = match &self.web_engine {
             Some(engine) => engine.forget(&folder),
             None => tab::remove(&folder),

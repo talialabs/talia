@@ -59,24 +59,46 @@ impl Profile {
         let server = Self::folder_of(folder, environment);
         Self::Kept(server.join(format!("{number:032x}")), number)
     }
+
+    /// The first version had no folder for each server: what is there from then comes into its place.
+    pub(crate) fn bring_over(&self) {
+        let Self::Kept(folder, _) = self else {
+            return;
+        };
+        let mut above = folder.ancestors().skip(1);
+        if let (Some(server), Some(profiles), Some(name)) =
+            (above.next(), above.next(), folder.file_name())
+            && !folder.exists()
+            && profiles.join(name).is_dir()
+            && std::fs::create_dir_all(server).is_ok()
+        {
+            let _ = std::fs::rename(profiles.join(name), folder);
+        }
+    }
 }
 
 /// In the folder of a profile whose server was removed, until all of it is gone: the engine may have it
 /// open still, and the app can end before it lets go.
 const GONE: &str = "gone";
 
-/// Marks all profiles in this folder of a server so, and gives their folders.
-pub(crate) fn mark_gone(server: &Path) -> io::Result<Vec<PathBuf>> {
+/// Marks all profiles in this folder of a server so, and gives their folders. A profile that cannot be
+/// marked does not keep the others: the first error comes with them.
+pub(crate) fn mark_gone(server: &Path) -> (Vec<PathBuf>, io::Result<()>) {
     let all = match std::fs::read_dir(server) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        all => all?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return (Vec::new(), Ok(())),
+        Err(error) => return (Vec::new(), Err(error)),
+        Ok(all) => all,
     };
-    all.map(|profile| {
-        let profile = profile?.path();
-        std::fs::write(profile.join(GONE), "")?;
-        Ok(profile)
-    })
-    .collect()
+    // The system can lay files of its own beside them.
+    let folders = all
+        .flatten()
+        .filter(|one| one.file_type().is_ok_and(|kind| kind.is_dir()));
+    let folders: Vec<_> = folders.map(|one| one.path()).collect();
+    let mut marked = Ok(());
+    for folder in &folders {
+        marked = marked.and(std::fs::write(folder.join(GONE), ""));
+    }
+    (folders, marked)
 }
 
 pub(crate) fn is_gone(profile: &Path) -> bool {
@@ -341,13 +363,36 @@ mod tests {
         });
         let server = Profile::folder_of(there.path(), "server-1");
         assert!(all_gone(there.path()).is_empty());
-        assert_eq!(mark_gone(&server).expect("marked").len(), 2);
+        // As a Finder leaves it, that looked in there.
+        std::fs::write(server.join(".DS_Store"), "").expect("a file");
+        let (marked, all_are) = mark_gone(&server);
+        assert_eq!(marked.len(), 2);
+        all_are.expect("marked");
         assert_eq!(all_gone(there.path()).len(), 2);
         remove_profile(&folders[0]).expect("removed");
         assert!(server.exists() && !folders[0].exists());
         remove_profile(&folders[1]).expect("removed");
-        assert!(!server.exists() && all_gone(there.path()).is_empty());
-        assert!(mark_gone(&server).expect("none").is_empty());
+        assert!(!folders[1].exists() && all_gone(there.path()).is_empty());
+        std::fs::remove_file(server.join(".DS_Store")).expect("removed");
+        remove_profile(&folders[1]).expect("nothing to do");
+        assert!(!server.exists() && mark_gone(&server).0.is_empty());
+    }
+
+    #[test]
+    fn a_profile_of_the_first_version_comes_into_the_folder_of_its_server() {
+        let there = tempfile::tempdir().expect("a folder");
+        let profile = Profile::new(there.path(), "server-1", "default");
+        let Profile::Kept(folder, number) = &profile else {
+            panic!("kept")
+        };
+        let flat = there.path().join(format!("{number:032x}"));
+        std::fs::create_dir_all(flat.join("data")).expect("a folder");
+        Profile::new(there.path(), "server-2", "default").bring_over();
+        assert!(flat.exists());
+        profile.bring_over();
+        assert!(!flat.exists() && folder.join("data").exists());
+        profile.bring_over();
+        assert!(folder.join("data").exists());
     }
 
     #[test]
