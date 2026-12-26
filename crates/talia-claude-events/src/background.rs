@@ -521,6 +521,29 @@ impl ClaudeEvents {
         self.emit_thread(thread, Some(owes));
     }
 
+    /// Gives a thread that was read from the store the marks of what waits for
+    /// the user as they are now: the message that takes one off starts the turn
+    /// that read it. Whether that changed any.
+    pub fn renew_marks(&self, native_thread_id: &str, thread: &mut ProviderThread) -> bool {
+        let native = self.native_thread_id(native_thread_id);
+        let mut tasks: Vec<Task> = tasks_of(thread).collect();
+        let mut changed = false;
+        for now in self.work_of(native).into_iter().flat_map(Work::published) {
+            let mut listed = tasks.iter_mut();
+            if let Some(task) = listed.find(|task| id_of(task) == id_of(&now))
+                && ["needsUserAction", "userAction"].map(|key| task.get(key))
+                    != ["needsUserAction", "userAction"].map(|key| now.get(key))
+            {
+                *task = now;
+                changed = true;
+            }
+        }
+        if changed {
+            thread.pending_background_tasks = typed(tasks).into();
+        }
+        changed
+    }
+
     /// Writes the running and the owed tasks into a thread. Whether any is owed.
     fn show_tasks(&self, native: &str, thread: &mut ProviderThread) -> bool {
         let owed = self.owed(native);

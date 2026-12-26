@@ -27,7 +27,7 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   crash leaves goes with the sweep of pending uploads, an hour later. The config
   tells a direct client the larger limit, with `tailscalePeer` when the peer
   itself is on the tailnet.
-- "Done" (`user_action.rs`): a `message.dispatch` with talia's own `doneTaskIds`, once accepted, takes the mark that needs the user off those tasks that have it, for every device. A replayed command does nothing. If the agent's process does not answer in five seconds the mark stays, and the agent, which has the message, takes it down. Upstream's server drops the field, and the app shows the mark again if it is still there after the agent's turn.
+- "Done" (`user_action.rs`): a `message.dispatch` with talia's own `doneTaskIds`, once accepted, takes the mark that needs the user off those tasks that have it, for every device. A replayed command does nothing. If the agent's process does not answer in five seconds the mark stays, and the agent, which has the message, takes it down. Upstream's server drops the field, and the app shows the mark again if it is still there after the agent's turn. The turn that the message starts may have read the provider thread before the mark was gone, and a run writes its first copy again at its end. So `resume` and `start_turn` of Claude (`renew_marks`) and `resume` of OpenCode take the marks from what the live session knows.
 - The background image of a published theme.
 - `POST /api/observability/v1/traces`, the app's browser traces (`traces.rs`):
   only from a session that may operate, plain, gzip or deflate, answered as

@@ -63,6 +63,7 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 - Everything is an agent's text that a person acts on. The tool refuses, in words, what is too long and any link that is not http(s) or names somebody before its host; the app checks both again and draws all of it as plain text.
 - `action` is asked for and not required: an agent that leaves it out still gets its mark.
+- `waiting: false` ends the wait for the work too, as upstream. A mark alone is taken off by a call without `needsUserAction`, and the texts for agents say both.
 - **Where the agents are told.** Upstream's instructions stay as they are. Talia's own paragraph is `talia_provider::USER_ACTION_INSTRUCTIONS`; claude and opencode put it behind upstream's text, and it goes with the tool where that is missing. The tool's description has one more sentence with the same.
 - Cursor and Antigravity refuse `needsUserAction`, as upstream.
 

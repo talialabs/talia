@@ -17,8 +17,6 @@ use crate::{background_view, icons, printed, rows};
 pub(crate) const ENDS: f32 = 24.0 + GAP;
 const GAP: f32 = 8.0;
 
-/// An address takes no more lines than this. Whose page it is stands at its beginning.
-const ADDRESS_LINES: usize = 3;
 /// A code of so many characters fits on one line in the lowest and narrowest window.
 const SHORT: usize = 14;
 
@@ -37,7 +35,7 @@ pub(crate) fn sections(
     let mut parts: Vec<Part> = { needs.iter() }
         .map(|need| {
             let ends = (!(alone && apart)).then(|| ends(look, need, takes));
-            let part = one(look, need, now, alone).children(ends);
+            let part = one(look, need, now, alone, apart).children(ends);
             (format!("need:{}", need.key), part)
         })
         .collect();
@@ -53,8 +51,9 @@ pub(crate) fn foot(look: &Look, main: &Main, user: &Line) -> Option<El> {
     }
 }
 
-/// `alone`: the pill's own line counts the time of the only one.
-fn one(look: &Look, need: &Need, now: Millis, alone: bool) -> El {
+/// `alone`: the pill's own line counts the time of the only one. `apart`: its button does not stand
+/// under it, so the address is not left to the end, where nobody may scroll to.
+fn one(look: &Look, need: &Need, now: Millis, alone: bool, apart: bool) -> El {
     let action = need.action.as_ref();
     let time = need.since.filter(|_| !alone).map(|since| {
         text(elapsed_seconds(now - since))
@@ -92,6 +91,12 @@ fn one(look: &Look, need: &Need, now: Millis, alone: bool) -> El {
             .children(steps.map(|(one, number)| step(look, one, many.then_some(number))))
     });
     let link = action.and_then(|action| action.link.as_ref());
+    let link = link.map(|link| address(look, link));
+    let (before, after) = if alone && apart {
+        (link, None)
+    } else {
+        (None, link)
+    };
     col()
         .key(format!("action:{}", need.key))
         .role("group")
@@ -101,8 +106,9 @@ fn one(look: &Look, need: &Need, now: Millis, alone: bool) -> El {
         .pb(9.0)
         .gap(GAP)
         .child(col().gap(3.0).child(head).children(why))
+        .children(before)
         .children(steps)
-        .children(link.map(|link| address(look, link)))
+        .children(after)
 }
 
 /// Where it is done, and "Done". What comes under a hand on its way is not pressed: another need, or
@@ -155,7 +161,6 @@ fn address(look: &Look, link: &Link) -> El {
         .font(TINY)
         .color(look.muted)
         .wrap_anywhere()
-        .max_lines(ADDRESS_LINES)
         .help(link.href.as_str())
 }
 

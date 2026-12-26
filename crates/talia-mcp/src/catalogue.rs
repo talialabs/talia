@@ -36,6 +36,8 @@ pub struct Definition {
     pub(crate) non_blank: Vec<String>,
     /// Optional arguments that may not be `null`.
     pub(crate) not_null: Vec<String>,
+    /// The arguments that are talia's own: upstream's schema does not know them.
+    pub(crate) added: Vec<String>,
     /// The MCP `Tool` as 2026-07-28 lists it.
     pub(crate) json: String,
     /// The same without an output schema that is not an object, which
@@ -52,6 +54,9 @@ struct Entry {
     #[serde(default)]
     not_null: Vec<String>,
     tool: Map<String, Value>,
+    /// The arguments of talia's own among those the tool shows.
+    #[serde(skip)]
+    added: Vec<String>,
 }
 
 impl From<Entry> for Definition {
@@ -61,6 +66,7 @@ impl From<Entry> for Definition {
             non_blank,
             not_null,
             tool,
+            added,
         } = entry;
         let text = |key: &str| {
             let value = tool.get(key).and_then(Value::as_str);
@@ -81,6 +87,7 @@ impl From<Entry> for Definition {
             listed_to,
             non_blank,
             not_null,
+            added,
             json_2025: talia_json::stringify(&Value::Object(older)),
             json: talia_json::stringify(&Value::Object(tool)),
         }
@@ -93,7 +100,7 @@ fn read(file: &str) -> Vec<Definition> {
 }
 
 /// What talia adds to a tool of upstream's: a sentence behind its description,
-/// and optional arguments, which upstream's own schema does not refuse.
+/// and optional arguments, which upstream's own schema is not asked about.
 #[derive(Deserialize)]
 struct Addition {
     description: String,
@@ -106,10 +113,11 @@ fn read_with_additions(file: &str, additions: &str) -> Vec<Definition> {
     let additions: HashMap<String, Addition> =
         serde_json::from_str(additions).expect("the file is tested");
     for (name, addition) in additions {
-        let tool = { entries.iter_mut() }
-            .map(|entry| &mut entry.tool)
-            .find(|tool| tool.get("name").and_then(Value::as_str) == Some(&name))
+        let entry = { entries.iter_mut() }
+            .find(|entry| entry.tool.get("name").and_then(Value::as_str) == Some(&name))
             .expect("a tool of upstream's");
+        entry.added = addition.properties.keys().cloned().collect();
+        let tool = &mut entry.tool;
         if let Some(Value::String(description)) = tool.get_mut("description") {
             description.push(' ');
             description.push_str(&addition.description);

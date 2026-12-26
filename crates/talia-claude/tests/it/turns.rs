@@ -15,10 +15,13 @@ use talia_claude::models::Place;
 use talia_claude::online::ManifestSource;
 use talia_claude_cli::fake::{Script, Step};
 use talia_kernel::{ReadError, Reads, RecordFilter};
-use talia_model::{RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId};
+use talia_model::{
+    ProviderThread, RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId,
+};
 use talia_prims::{ManualClock, SystemClock, SystemRandom, Uuids};
 use talia_provider::{
-    AdapterError, AwaitTasks, PreparedCompaction, USER_ACTION_INSTRUCTIONS, UnmatchedTasks,
+    AdapterError, AwaitTasks, PreparedCompaction, ResumeThread, USER_ACTION_INSTRUCTIONS,
+    UnmatchedTasks,
 };
 
 use crate::session::{ENDED, SHOWN, Scripts, Session, Setup, read, soon, summaries, summary};
@@ -1152,6 +1155,61 @@ async fn a_question_between_turns_is_dismissed() {
     );
     let mut events = session.events.iter();
     assert!(events.all(|event| event["type"] != "runtime_request.updated"));
+}
+
+/// "Done" starts a turn, which may have read the thread before the mark that
+/// needs the user was gone. It does not bring the mark back.
+#[tokio::test]
+async fn an_older_copy_of_the_thread_does_not_mark_again() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let name = "a command that ends after the turn wakes the thread";
+    let case = cases.iter().find(|case| case["name"] == name).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    scripts.push(script(&case["runs"][0], &case["play"][0]));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let mark = |thread: &ProviderThread, needs_user_action: bool| AwaitTasks {
+        provider_thread: thread.clone(),
+        task_ids: vec!["bk1".to_owned()],
+        awaited: true,
+        needs_user_action,
+        user_action: needs_user_action.then(|| json!({"action": "Approve the build"})),
+    };
+    let needs = |event: &Value| {
+        let task = &event["providerThread"]["pendingBackgroundTasks"][0];
+        task.is_object().then(|| task["needsUserAction"] == true)
+    };
+    let runtime = Arc::clone(&session.runtime);
+    let asks = mark(&session.thread, true);
+    runtime.await_background_tasks(asks).await.unwrap().unwrap();
+    let marked = session.until(|event| needs(event) == Some(true)).await;
+    let older: ProviderThread = serde_json::from_value(marked["providerThread"].clone()).unwrap();
+    let done = mark(&session.thread, false);
+    runtime.await_background_tasks(done).await.unwrap().unwrap();
+    session.until(|event| needs(event) == Some(false)).await;
+
+    let resumed = runtime.resume_thread(ResumeThread {
+        provider_thread: older.clone(),
+        thread_id: None,
+        model_selection: None,
+        runtime_policy: None,
+        imported_native_session: false,
+        restart_continuation_run: None,
+    });
+    let resumed = serde_json::to_value(resumed.await.unwrap()).unwrap();
+    assert_eq!(needs(&json!({ "providerThread": resumed })), Some(false));
+
+    // The run has written the older copy by then, so the turn says it anew.
+    session.thread = older;
+    let from = session.events.len();
+    session
+        .start(&json!({"text": "Done: Approve the build"}))
+        .await;
+    session.until(|event| needs(event).is_some()).await;
+    let said: Vec<bool> = session.events[from..].iter().filter_map(needs).collect();
+    assert_eq!(said, [false]);
 }
 
 /// The agent waits for a command it left running. What Claude says when that

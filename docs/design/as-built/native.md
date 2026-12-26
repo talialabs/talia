@@ -727,6 +727,8 @@ task).
   `app/src/app/background.rs`), so one set anew shows. A server that does not know
   `doneTaskIds` leaves the mark to the agent: it is shown again if it is still there
   when the turn with the message is over. The sidebar shows what the server says.
+  While a turn runs the thread's row has no list of tasks (`background` is None): that
+  neither ends a `Done` nor may be read as "nothing waits".
 - The sidebar's row names the tasks only when no run is live; while one is, they
   are derived from the thread's turn items, as the web app does it.
 - A backgrounded Claude command's item is "completed", so it prints nothing

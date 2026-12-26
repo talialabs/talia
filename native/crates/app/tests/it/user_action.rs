@@ -6,7 +6,7 @@ use rune::{ElementInfo, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::scenes;
-use talia_native_client::background::Task;
+use talia_native_client::background::{RunState, Task};
 use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Item, Kind, RunStatus, RunTimes, Status, ThreadView};
 use talia_native_client::{Action, Event};
@@ -38,7 +38,8 @@ fn asks(runtime: &Runtime<App>) -> Option<String> {
     main_of(runtime).background_lines().0?.detail
 }
 
-/// The server says something else of the thread and what it left running.
+/// The server says something else of the thread and what it left running. While a turn runs the
+/// thread's row has no list of that: it is with the thread itself.
 fn server_says(runtime: &mut Runtime<App>, say: impl FnOnce(&mut ThreadView, &mut Vec<Task>)) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("paired");
@@ -47,9 +48,22 @@ fn server_says(runtime: &mut Runtime<App>, say: impl FnOnce(&mut ThreadView, &mu
         let shell = Arc::make_mut(&mut view.shell);
         let row = { shell.threads.iter_mut() }.find(|row| row.id == "t1");
         let row = Arc::make_mut(row.expect("its row"));
-        let mut tasks = row.background.as_deref().expect("a list").to_vec();
+        let mut tasks = match &row.background {
+            Some(tasks) => tasks.to_vec(),
+            None => thread.work.agents[0].1.clone(),
+        };
         say(&mut thread, &mut tasks);
-        row.background = Some(tasks.into());
+        let running = |run: &RunTimes| run.status == RunStatus::Running;
+        row.background = (!thread.runs.iter().any(running)).then(|| tasks.clone().into());
+        let work = Arc::make_mut(&mut thread.work);
+        work.agents = vec![("agent".to_owned(), tasks)];
+        work.active_agent = None;
+        let runs = thread.runs.iter().zip(1..).map(|(run, ordinal)| RunState {
+            id: run.id.clone(),
+            ordinal,
+            status: if running(run) { "running" } else { "completed" }.to_owned(),
+        });
+        work.runs = runs.collect();
         view.thread = Some(Arc::new(thread));
         main.show_at_once(view);
     });
@@ -194,6 +208,14 @@ fn during_a_turn_it_goes_as_any_message() {
         let message = press_done(&mut runtime);
         assert_eq!(message.queue, queued, "{setting}");
         assert_eq!(asks(&runtime), None, "{setting}");
+        // It stays away while the turn goes on, and with an agent that sets it again it is back.
+        accepted(&mut runtime, &message);
+        server_says(&mut runtime, |_, _| {});
+        assert_eq!(asks(&runtime), None, "{setting}");
+        server_says(&mut runtime, |_, tasks| {
+            tasks[0].needs_user_at = Some("2026-12-21T12:01:00Z".to_owned());
+        });
+        assert_eq!(asks(&runtime).as_deref(), Some(MOVE), "{setting}");
     }
 }
 

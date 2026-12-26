@@ -23,6 +23,7 @@ const COMMAND: usize = 4_000;
 const CODE: usize = 200;
 
 const NO_ACTION: &str = "Say what the user has to do in `action` too: `why`, `link` and `steps` only add to it. Nothing was marked.";
+const NO_LIST: &str = "`steps` must be a list of objects with `text`. Nothing was marked.";
 const NOT_THE_USERS: &str =
     "`action`, `why`, `link` and `steps` go with `needsUserAction: true`. Nothing was marked.";
 
@@ -48,8 +49,8 @@ pub(super) fn read(
     set("action", Some(words));
     set("why", line(said("why"), "why", WHY)?);
     set("link", said("link").map(link).transpose()?);
-    let steps = said("steps").and_then(Value::as_array);
-    if let Some(steps) = steps.filter(|steps| !steps.is_empty()) {
+    let steps = said("steps").map(|steps| steps.as_array().ok_or(NO_LIST));
+    if let Some(steps) = steps.transpose()?.filter(|steps| !steps.is_empty()) {
         if steps.len() > STEPS {
             return Err(format!(
                 "`steps` has more than {STEPS} entries. Nothing was marked."
@@ -165,6 +166,7 @@ mod tests {
         for (arguments, why) in [
             (json!({"why": "Alone"}), "in `action` too"),
             (json!({"action": " \n"}), "in `action` too"),
+            (json!({"action": "Go", "steps": "Run it"}), "must be a list"),
             (
                 json!({"action": "x".repeat(ACTION + 1)}),
                 "`action` is longer",

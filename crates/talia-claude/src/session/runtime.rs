@@ -67,12 +67,13 @@ impl Shared {
 
     async fn resume(&self, input: &ResumeThread) -> Result<ProviderThread, AdapterError> {
         let mut thread = input.provider_thread.clone();
-        if let Some(native) = native_id(&thread) {
+        if let Some(native) = native_id(&input.provider_thread) {
             let live = self
                 .lock()
                 .live
                 .as_ref()
                 .is_some_and(|it| it.native == native);
+            self.lock().events.renew_marks(native, &mut thread);
             // A live CLI has the conversation even before it is written down.
             if !live {
                 let lost = &self.adapter.missing;

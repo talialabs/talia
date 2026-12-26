@@ -114,15 +114,16 @@ impl Main {
     /// is written in the field stays there, as do the changes that wait for the next message.
     pub fn say_done(&mut self, need: &str, tx: &mut Tx) {
         let (user, _) = self.background_lines();
-        let needs = user.map(|line| line.needs()).unwrap_or_default();
-        let need = needs.into_iter().find(|one| one.key == need);
+        let needs = user.iter().flat_map(Line::needs);
+        let need = { needs }.find(|one| one.key == need);
         let (Some(need), Some(row)) = (need, self.thread_row().filter(|_| self.takes_done()))
         else {
             return;
         };
         let (thread, leave_plan) = (row.id.clone(), row.plan_mode);
-        let listed = row.background.iter().flat_map(|tasks| tasks.iter());
-        let tasks = listed
+        // As they are shown: while a turn runs the row has no list of them.
+        let listed = user.iter().flat_map(|line| &line.tasks);
+        let tasks = { listed.map(|shown| &shown.task) }
             .filter(|task| need.tasks.contains(&task.id))
             .map(|task| (task.id.clone(), task.needs_user_at.clone()))
             .collect();
@@ -195,18 +196,16 @@ impl Main {
         if !{ self.background.done.iter() }.any(|done| done.thread == row.id) {
             return;
         }
-        let tasks: Vec<Task> = row
-            .background
-            .as_deref()
-            .map(<[Task]>::to_vec)
-            .unwrap_or_default();
+        // None while a turn runs or is to come: that says nothing of what still waits.
+        let tasks = row.background.clone();
         let id = row.id.clone();
         let running = self.is_running();
         let thread = { self.view.thread.as_deref() }.filter(|thread| thread.id == id);
         self.background.done.retain(|done| {
+            let listed =
+                { tasks.as_deref() }.is_none_or(|tasks| tasks.iter().any(|task| done.is_of(task)));
             done.thread != id
-                || tasks.iter().any(|task| done.is_of(task))
-                    && !thread.is_some_and(|thread| done.is_heard(thread, running))
+                || listed && !thread.is_some_and(|thread| done.is_heard(thread, running))
         });
     }
 
