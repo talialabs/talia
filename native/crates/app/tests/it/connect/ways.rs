@@ -180,9 +180,13 @@ fn what_is_typed_stays_while_the_way_changes_and_the_sign_out_takes_that_one_way
     // Its own address answers again.
     door.opens();
     runtime.state.retry_connection();
+    let broke = Cell::new(false);
     until(&mut runtime, "its own way", |runtime| {
-        over(runtime).as_ref() == Some(&door.origin)
+        let way = over(runtime);
+        broke.set(broke.get() || way.is_none());
+        way.as_ref() == Some(&door.origin)
     });
+    assert!(!broke.get(), "it was connected all the while");
     let main = runtime.state.main().expect("its screen");
     assert_eq!(main.origin, door.origin);
     assert_eq!(said(&runtime), "Connected · via This device");

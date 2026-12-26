@@ -4,7 +4,10 @@
 //!
 //! Upstream asks whether a better way works, ends the connection and makes a new one. Here the new
 //! one is open before the old one ends, and that waits until nothing is under way that could not be
-//! asked again: so nothing a person sent is lost or sent twice, and nobody sees the change.
+//! asked again: so nothing a person sent is lost or sent twice, and a dictation that is written down
+//! while it is said goes on. Plain reads are asked again and hold nothing up. What has a socket of
+//! its own begins anew as after a break: the pages of a remote browser, the screens of devices and
+//! what is forwarded.
 
 use std::collections::HashMap;
 
@@ -242,25 +245,31 @@ impl Worker {
     /// ways again.
     pub(super) fn switch_or_look(&mut self, link: &Link) -> Result<(), Ended> {
         let now = Instant::now();
-        let fresh = |(_, since): &(Landed, Instant)| now.duration_since(*since) < KEPT_READY;
-        match self.ways.ready.take().filter(fresh) {
-            Some((landed, _)) if !self.is_asking(link) => Err(Ended::Switch(Box::new(landed))),
-            Some(ready) => {
-                self.ways.ready = Some(ready);
+        let Some((landed, since)) = self.ways.ready.take() else {
+            self.look();
+            return Ok(());
+        };
+        // One that waited for longer may be dead.
+        let fresh = now.duration_since(since) < KEPT_READY;
+        match (self.is_asking(link), fresh) {
+            (false, true) => return Err(Ended::Switch(Box::new(landed))),
+            (false, false) => self.look(),
+            (true, true) => {
+                self.ways.ready = Some((landed, since));
                 self.ways.look_at = Some(now + STILL_BUSY);
-                Ok(())
             }
-            None => {
-                self.look();
-                Ok(())
-            }
+            // Whatever it is may take long: no new connection every few seconds until then.
+            (true, false) => self.look_later(),
         }
+        Ok(())
     }
 
-    /// Something is under way that a new connection would cut off or ask for a second time.
+    /// Something is under way that a new connection would cut off, or a change that it would ask for
+    /// a second time.
     fn is_asking(&self, link: &Link) -> bool {
         let run = self.run.as_ref();
-        !self.commands.is_empty()
+        !self.commands.iter().all(Command::is_read)
+            || self.dictation.is_live()
             || link.out.busy()
             || self.followed.iter().any(Followed::is_once)
             || run.is_some_and(|run| run.request.is_some() && !run.opened)

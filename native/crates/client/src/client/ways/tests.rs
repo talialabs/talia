@@ -65,6 +65,55 @@ async fn it_goes_over_to_a_better_way_only_when_nothing_would_be_cut_off() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_plain_read_holds_no_better_way_up_and_a_message_does() {
+    let (mut worker, _said) = over_the_second();
+    let (mut link, _server) = link().await;
+    // One that may take minutes. The next connection asks it again.
+    let read = Call::read("server.getConfig", json!({}));
+    worker.act(&mut link, call(1, read)).await.ok();
+    assert_eq!(worker.commands.len(), 1);
+    assert!(!worker.is_asking(&link));
+    let message = Call::command(json!({"type": "thread.delete", "threadId": "thread"}));
+    let message = call(2, message.repeatable());
+    worker.act(&mut link, message).await.ok();
+    assert!(worker.is_asking(&link));
+    worker.commands.pop();
+    worker.take_looked(vec![(OWN.to_owned(), Some(Ok(landed(OWN).await)))]);
+    let ended = worker.switch_or_look(&link);
+    assert!(matches!(ended, Err(Ended::Switch(next)) if next.route.saved() == OWN));
+}
+
+#[tokio::test(start_paused = true)]
+async fn while_something_is_asked_for_long_a_better_way_is_not_opened_again_and_again() {
+    let (mut worker, _said) = over_the_second();
+    let (mut link, _server) = link().await;
+    let change = Call::change("projects.mutate", json!({"type": "project.delete"}));
+    worker.act(&mut link, call(1, change)).await.ok();
+    worker.take_looked(vec![(OWN.to_owned(), Some(Ok(landed(OWN).await)))]);
+    tokio::time::sleep(KEPT_READY).await;
+    assert!(worker.switch_or_look(&link).is_ok());
+    assert!(worker.ways.ready.is_none() && worker.ways.looking.is_none());
+    assert_eq!(worker.ways.when(), Some(Instant::now() + LOOK_AFTER));
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_a_sleep_that_only_the_clocks_tell_of_the_ways_are_looked_at_anew() {
+    let (mut worker, _said) = over_the_second();
+    let ahead = crate::client::wake::tests::wall(&mut worker);
+    let (mut link, _server) = link().await;
+    let (_pages, mut incoming) = mpsc::unbounded_channel();
+    worker.take_looked(vec![(OWN.to_owned(), None)]);
+    // Nothing is opened for this test.
+    let later = Instant::now() + COOL_DOWN;
+    worker.ways.cooled.insert(OWN.to_owned(), later);
+    ahead.store(3600, std::sync::atomic::Ordering::Relaxed);
+    // It ends at once: nobody holds the client.
+    let ended = worker.converse(&mut link, &mut incoming).await;
+    assert!(matches!(ended, Ended::Closed));
+    assert!(worker.ways.silent.is_empty(), "it may be back by now");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_better_way_that_stays_away_is_looked_at_less_and_less() {
     let (mut worker, _said) = over_the_second();
     assert_eq!(worker.ways.when(), Some(Instant::now() + LOOK_AFTER));

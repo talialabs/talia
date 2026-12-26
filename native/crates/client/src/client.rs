@@ -1133,10 +1133,11 @@ impl Worker {
             return ended;
         }
         loop {
-            if self.wakes.slept()
-                && let Err(ended) = self.probe(link, Wake::Slept).await
-            {
-                return ended;
+            if self.wakes.slept() {
+                self.look_anew();
+                if let Err(ended) = self.probe(link, Wake::Slept).await {
+                    return ended;
+                }
             }
             // While a long message goes out, what was pressed since has not left yet.
             let deadline = self.commands.iter().map(|command| command.deadline).min();
@@ -1381,7 +1382,10 @@ impl Worker {
     /// A request about the link with the account. It goes on when this client is gone.
     fn connect_link(&self, number: u64, ask: connect::Ask) {
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        // Its steps belong together: no better way is gone over to between them.
+        let held = matches!(ask, connect::Ask::Switch { .. }).then(|| Arc::clone(&self.posting));
         connect::begin(self.gate.keys(), ask, move |heard| {
+            let _held = &held;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Connect { number, heard });
             wake();
@@ -1549,6 +1553,11 @@ impl Link {
 }
 
 impl Command {
+    /// It changes nothing, and is asked again on the next connection.
+    fn is_read(&self) -> bool {
+        self.again && self.until.is_none()
+    }
+
     async fn send(&mut self, link: &mut Link) -> Result<(), Ended> {
         self.request = Some(link.request(self.method, &self.payload).await?);
         Ok(())

@@ -4964,8 +4964,13 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - Going back to a better way is looked at every 60 s, and at once when the network came back, the machine
   woke, SSH is up again or somebody presses "Retry now". Unlike upstream the better connection is
   opened **beside** the old one, and takes its place only when nothing is under way that could not be
-  asked again (`Worker::is_asking`): a command, a one-time stream, a request that changes something.
-  Upstream ends the old one first. A command that waits is sent again under its own id, as after any break.
+  asked again (`Worker::is_asking`): a command, a one-time stream, a request that changes something, a
+  dictation that is written down while it is said, a link that is being made or ended. Upstream ends the
+  old one first. A command that waits is sent again under its own id, as after any break. Plain reads hold
+  nothing up: the next connection asks them again. If something else takes longer than 10 s, the better
+  connection is let go and looked for again after 60 s, not at once.
+- What has a socket of its own on the old way begins anew as after a break: the pages of a remote browser,
+  the screens of devices, forwarded ports.
 - Every request, socket and forwarded port is held to the way it began on (`Keys::pinned`), with what opens
   that way: the token of a pairing never goes to the account's address, nor the other way round. Each
   way has to say the machine's environment id before it is sent anything. That is asked of SSH's door too,
@@ -4980,6 +4985,11 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   the sign-in (`Store::remove_left`), and when the account does not list the machine any more
   (`Store::leave_account`), which a second list has to say, asked for after the first: another running
   app may have linked it in between. "Remove…" takes the machine with all its ways.
+- Not built, and to come with the list of routes: a machine whose own way cannot even be begun (the Keychain
+  does not give its token, or SSH's door cannot be opened here) gets no client at the start
+  (`App::connect_next`, `App::connected`), so its way over the account is not tried either. A client that
+  begins with that way alone needs a rule for the end of the sign-in, when it would have none left. And
+  `InUse::refused`, the ways on which the machine does not take this device's sign-in, is not shown yet.
 - Not built: upstream's memory of the way that worked last, for the start; its check of the address of a pairing
   link (`checkHttpOrigin`); learned routes; the list of routes in the settings.
 
@@ -5009,7 +5019,8 @@ check on every connection that it is that one.
   that was the way there, the answer is lost, or Cloudflare gives a 502 or 530 instead. And its own 500
   says that the tunnel does not close, where the service can cut it off. So after everything but a 4xx
   the service is told. Then the machine is asked once more, and only if it says so is the tunnel said
-  to be closed; if it cannot be asked, the machine counts as unlinked, with that said. That nobody is
+  to be closed; if it cannot be asked, the machine counts as unlinked, with that said. A machine that was
+  reached over that tunnel and has a way of its own is asked over that one, if it is there within 10 s. That nobody is
   led to it any more is only said of one that was read to be this account's; of one that was not read,
   the service's `ok` says whether this account had it, and if not, it may be in another.
 - A machine that did not answer may still hold the link for 20 seconds (`WAITS` in the server's

@@ -415,6 +415,28 @@ async fn a_connection_that_is_lost_for_a_moment_does_not_end_a_link() {
 }
 
 #[tokio::test]
+async fn a_machine_whose_way_ends_with_its_tunnel_says_over_the_next_one_that_it_is_closed() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    stage.linked_to("user_1");
+    let mut there = Gate::new(stage.session(), Trust::default());
+    opens(&mut there);
+    let held = stage.hold(UNLINK);
+    stage.cut(UNLINK);
+    let mut press = Stage::press_with(there.keys(), &account, false);
+    heard(&stage, UNLINK).await;
+    there.close();
+    held.add_permits(1);
+    // The service hears of it without the machine.
+    heard(&stage, LISTED).await;
+    while press.0.try_recv().is_ok() {}
+    press.waits().await;
+    opens(&mut there);
+    assert_eq!(press.end().await.1, Ok(None));
+    assert!(!stage.listed());
+}
+
+#[tokio::test]
 async fn a_link_that_nobody_can_ask_about_any_more_is_taken_back() {
     let stage = Stage::new().await;
     let account = stage.signed_in().await;

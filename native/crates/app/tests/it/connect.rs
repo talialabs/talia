@@ -215,13 +215,15 @@ fn is_connected(runtime: &Runtime<App>, id: &str) -> bool {
     main.is_some_and(|main| matches!(main.view.connection, Connection::Connected { .. }))
 }
 
-/// Asks the account once more and waits until it has said how the machine is.
+/// Asks the account once more and waits until it has said how the machine is. While it is being
+/// asked already, asking does nothing: the first answer may be to what was asked before, the second
+/// is not.
 fn heard_again(stage: &Stage, runtime: &mut Runtime<App>) {
     let path = format!("/v1/environments/{MACHINE}/status");
     let before = stage.there.count(&path);
-    runtime.state.refresh_connect();
-    until(runtime, "another answer", |_| {
-        stage.there.count(&path) > before
+    until(runtime, "another answer", |runtime| {
+        runtime.state.refresh_connect();
+        stage.there.count(&path) > before + 1
     });
     for _ in 0..20 {
         runtime.frame(FRAME);

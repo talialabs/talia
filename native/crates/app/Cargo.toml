@@ -55,6 +55,7 @@ rune-host.workspace = true
 [dev-dependencies]
 base64.workspace = true
 # The stand-in for the services of Talia Connect (tests/it/connect.rs).
+futures-util.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true

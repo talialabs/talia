@@ -4,7 +4,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::pin::pin;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use futures_util::{SinkExt as _, StreamExt as _};
@@ -166,9 +166,16 @@ enum Feed {
 pub(crate) struct Desk {
     takes: HashMap<u64, mpsc::UnboundedSender<Feed>>,
     watch: Option<tokio::task::JoinHandle<()>>,
+    /// Held by every recording whose words come while it is said.
+    live: Arc<()>,
 }
 
 impl Desk {
+    /// A recording is written down while it is said, over a socket that ends with the connection.
+    pub(crate) fn is_live(&self) -> bool {
+        Arc::strong_count(&self.live) > 1
+    }
+
     pub(crate) fn take(&mut self, ask: Ask, wires: Wires) {
         match ask {
             Ask::Offer {
@@ -196,7 +203,7 @@ impl Desk {
                     pcm16,
                     wires,
                 };
-                tokio::spawn(take.run(feed));
+                tokio::spawn(take.run(feed, Arc::downgrade(&self.live)));
             }
             Ask::Key {
                 number,
@@ -392,7 +399,7 @@ struct Take {
 }
 
 impl Take {
-    async fn run(self, mut feed: mpsc::UnboundedReceiver<Feed>) {
+    async fn run(self, mut feed: mpsc::UnboundedReceiver<Feed>, live_ones: Weak<()>) {
         let mut sound = Sound::default();
         // Asked while the recording runs: whether it can be written down at all, and how.
         let checked = {
@@ -414,9 +421,15 @@ impl Take {
             Err(Unchecked::Away) => None,
         };
         // Once the recording is over there is nothing left to do while it runs.
-        match live {
-            Some(pcm16) if !sound.finished => self.live(pcm16, sound, feed).await,
-            _ => self.whole(sound, feed).await,
+        let rest = match live {
+            Some(pcm16) if !sound.finished => {
+                let _held = live_ones.upgrade();
+                self.live(pcm16, sound, feed).await
+            }
+            _ => Some((sound, feed)),
+        };
+        if let Some((sound, feed)) = rest {
+            self.whole(sound, feed).await;
         }
     }
 
@@ -526,31 +539,41 @@ impl Take {
         }))
     }
 
-    /// Writes the words down while they are said (`openSpeechStream`).
-    async fn live(self, pcm16: bool, mut sound: Sound, mut feed: mpsc::UnboundedReceiver<Feed>) {
+    /// Writes the words down while they are said (`openSpeechStream`). Gives the recording back if
+    /// it has to be sent whole.
+    async fn live(
+        &self,
+        pcm16: bool,
+        mut sound: Sound,
+        mut feed: mpsc::UnboundedReceiver<Feed>,
+    ) -> Option<(Sound, mpsc::UnboundedReceiver<Feed>)> {
         let number = self.number;
         // The ticket is good only where it was given.
         let wires = self.wires.pinned();
         let Some(address) = hearing(&mut feed, &mut sound, Self::socket_address(&wires)).await
         else {
-            return;
+            return None;
         };
         let address = match address {
             Ok(Some(address)) => address,
-            Ok(None) => return self.wires.fail(number, NOT_PREPARED, false),
-            Err(_) => return self.whole(sound, feed).await,
+            Ok(None) => {
+                self.wires.fail(number, NOT_PREPARED, false);
+                return None;
+            }
+            Err(_) => return Some((sound, feed)),
         };
         let connect = wires.keys.socket(&address, false);
         let connect = tokio::time::timeout(PATIENCE, connect);
         let Some(socket) = hearing(&mut feed, &mut sound, connect).await else {
-            return;
+            return None;
         };
         let Ok(Ok(mut socket)) = socket else {
             if !self.wires.keys.reachable().await {
-                return self.whole(sound, feed).await;
+                return Some((sound, feed));
             }
             let message = "Could not connect to live transcription.";
-            return self.wires.fail(number, message, false);
+            self.wires.fail(number, message, false);
+            return None;
         };
 
         let encode = |samples: &[f32]| -> Vec<u8> {
@@ -571,7 +594,7 @@ impl Take {
         }
         let start = Frame::text(talia_json::stringify(&start));
         if socket.send(start).await.is_err() {
-            return self.whole(sound, feed).await;
+            return Some((sound, feed));
         }
         let (mut ready, mut owed, mut finish_sent, mut revision) = (false, 0_u32, false, -1_i64);
         let mut deadline = Instant::now() + SILENCE;
@@ -597,7 +620,7 @@ impl Take {
                 }
             }
             tokio::select! {
-                () = self.wires.keys.lost() => return self.whole(sound, feed).await,
+                () = self.wires.keys.lost() => return Some((sound, feed)),
                 fed = feed.recv() => match fed {
                     Some(Feed::Audio(samples)) if !sound.finished => {
                         pending.extend(encode(&samples));
@@ -605,7 +628,7 @@ impl Take {
                     }
                     Some(Feed::Finish) => sound.finished = true,
                     Some(_) => {}
-                    None => return,
+                    None => return None,
                 },
                 message = socket.next() => {
                     let text = match message {
@@ -639,7 +662,8 @@ impl Take {
                         Some("finished") if finish_sent => {
                             let text = event["text"].as_str().unwrap_or_default().to_owned();
                             let _ = socket.close(None).await;
-                            return self.wires.tell(number, Heard::Transcript(text));
+                            self.wires.tell(number, Heard::Transcript(text));
+                            return None;
                         }
                         Some("error") => {
                             let message = event["message"].as_str().unwrap_or(UNEXPECTED);
@@ -656,8 +680,9 @@ impl Take {
         let _ = socket.close(None).await;
         // A socket that broke because the server cannot be had any more costs no recording.
         if failed == CLOSED && !self.wires.keys.reachable().await {
-            return self.whole(sound, feed).await;
+            return Some((sound, feed));
         }
         self.wires.fail(number, failed, false);
+        None
     }
 }

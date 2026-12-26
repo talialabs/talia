@@ -898,7 +898,8 @@ impl Keys {
         self.lost_after(now).await;
     }
 
-    async fn lost_after(&self, number: u64) {
+    /// The same for the connection with this number.
+    pub(crate) async fn lost_after(&self, number: u64) {
         let mut up = self.up.clone();
         // An error says that the client is gone, which is lost too.
         let _ = up.wait_for(|up| *up == 0 || *up != number).await;
