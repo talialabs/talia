@@ -1207,3 +1207,42 @@ fn a_project_of_another_machine_has_its_sign_in_the_filter() {
 fn a_repository_on_this_machine_and_another_says_also_on() {
     filter_of_two(Some("git@example.invalid:keeper/lighthouse.git"));
 }
+
+/// "Back" under a page goes to the thread of the page's own server that was left, also once the
+/// other server is removed.
+#[test]
+fn back_from_a_page_stays_on_its_server() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (first, second, own) = (Home::new(), Home::new(), Home::new());
+    let (a, link_a) = serve(&tokio, &first, "one", "First thread");
+    let (b, link_b) = serve(&tokio, &second, "two", "Second thread");
+    let store = Store::in_home(&own.path().join("home"));
+    let (id_a, id_b) = pair_both(&store, &link_a, &link_b);
+    let mut runtime = started(&store);
+    until(&mut runtime, "both servers' threads", |runtime| {
+        open(runtime) == Some("two") && runtime.find("one/card").is_some()
+    });
+    until_beside_is_live(&mut runtime, &id_a);
+    let goes = |runtime: &mut Runtime<App>, key: &str, server: &str, thread: Option<&str>| {
+        runtime.click(key);
+        until(runtime, &format!("{key} to {thread:?}"), |runtime| {
+            let page = runtime.state.main().and_then(Main::page).is_some();
+            let there = runtime.state.machines.current.as_deref() == Some(server);
+            there && page == thread.is_none() && (page || open(runtime) == thread)
+        });
+    };
+
+    goes(&mut runtime, "open-pulls", &id_b, None);
+    goes(&mut runtime, "page-back", &id_b, Some("two"));
+    goes(&mut runtime, "one/card", &id_a, Some("one"));
+    goes(&mut runtime, "open-pulls", &id_a, None);
+    goes(&mut runtime, "page-back", &id_a, Some("one"));
+
+    crate::machines::forget(&mut runtime, &id_b);
+    assert!(runtime.state.machines.parked(&id_b).is_none());
+    goes(&mut runtime, "open-pulls", &id_a, None);
+    goes(&mut runtime, "page-back", &id_a, Some("one"));
+    drop(runtime);
+    tokio.block_on(a.kill());
+    tokio.block_on(b.kill());
+}

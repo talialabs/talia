@@ -480,6 +480,8 @@ pub(crate) fn child(app: &mut App, dark: bool) {
         let row = Arc::make_mut(row);
         row.title = "Measure the oil".into();
         row.runs_under = Some("t2".into());
+        row.kin.parent = Some("t2".into());
+        row.kin.agent = true;
         row.listed = false;
         row.section = Section::Unlisted;
     }

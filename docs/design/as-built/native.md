@@ -5814,7 +5814,8 @@ Side chats and the panes of subagents and linked threads fold as the setting say
   lines, the code in colours and, for a part of a file, the line numbers.
 - The marks at the left edge are as wide as the free edge allows and stay hidden until the pointer is
   there when it is narrower than 48.
-- A subagent's thread has "Subagent of … on …" over its rows, also where the parent is on another machine.
+- A subagent's thread has "Subagent of …" over its rows, which opens the parent ("… on …" for one on another
+  machine). The web app names the parent in the thread's header too; here the title is a tab, so there is none.
 
 ## Fold each turn's work
 

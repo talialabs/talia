@@ -260,3 +260,18 @@ impl App {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Trail;
+
+    #[test]
+    fn a_removed_server_takes_the_threads_that_were_left_with_it() {
+        let trail = Trail::default();
+        trail.left("a", "one".to_owned());
+        trail.left("b", "two".to_owned());
+        trail.forget("b");
+        assert_eq!(trail.last_thread("b", |_| true), None);
+        assert_eq!(trail.last_thread("a", |_| true).as_deref(), Some("one"));
+    }
+}

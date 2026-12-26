@@ -237,8 +237,8 @@ impl Main {
         all.filter(|id| id != project).collect()
     }
 
-    /// Shows the projects that the tab says. True when it showed others.
-    fn take_projects(&mut self, page: Page, content: &Content) -> bool {
+    /// Shows the projects that the tab says.
+    fn take_projects(&mut self, page: Page, content: &Content) {
         let chosen = content.chosen();
         let value = |name: &str| {
             let mut all = chosen.iter();
@@ -251,24 +251,20 @@ impl Main {
             Page::Pulls => {
                 let mut filter = self.pulls.filter().clone();
                 filter.project_id = value(ONLY).or(own);
-                let other = filter != *self.pulls.filter();
-                if other {
+                if filter != *self.pulls.filter() {
                     self.narrow_pulls(filter, false);
                 }
-                other
             }
             Page::Issues => {
                 let mut filter = self.issues.filter().clone();
                 let hidden = value(HIDDEN).and_then(|all| serde_json::from_str(&all).ok());
                 let own = || own.map(|own| self.others_than(&own)).unwrap_or_default();
                 filter.hidden = hidden.unwrap_or_else(own);
-                let other = filter != *self.issues.filter();
-                if other {
+                if filter != *self.issues.filter() {
                     self.narrow_issues(filter, false);
                 }
-                other
             }
-            _ => false,
+            _ => {}
         }
     }
 

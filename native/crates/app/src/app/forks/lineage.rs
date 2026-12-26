@@ -161,6 +161,16 @@ impl Main {
         lineage::relatives(&thread.id, &threads, &thread.origins.transfers)
     }
 
+    /// The thread on this machine whose subagent this one is, and its title
+    /// (`parentSubagentThreadRef`).
+    pub(crate) fn parent_agent(&self) -> Option<(String, String)> {
+        let kin = &self.thread_row()?.kin;
+        let parent = kin.parent.clone().filter(|_| kin.agent)?;
+        let row = self.view.shell.thread(&parent);
+        let title = row.map_or_else(|| "Parent thread".to_owned(), |row| row.title.clone());
+        Some((parent, title))
+    }
+
     /// The thread that delegated this one, as it was called then.
     fn delegator(&self) -> Option<Parent> {
         let from = self.thread_row()?.kin.delegator.as_ref()?;
