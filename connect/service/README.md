@@ -280,8 +280,13 @@ once is taken a second time for some seconds, so that a lost answer does not sig
 
 **In an emergency, end every token of the app at once**: set the variable `CLERK_APP_OAUTH_CLIENT_ID` to `none` (GitHub
 takes no empty one) and run `deploy`. From then on the service takes no token of the app; tokens for machines that were
-made before end within 30 minutes. Pages and the command line go on. To let the app in again, better make a new
-application at Clerk (step 3), delete the old one, and give the new id to the service, the page and the app: with the old id, whatever was
+made before end within 30 minutes. Pages and the command line go on. **This closes the service, not the machines**: whoever
+came to a machine with the copied token has a session there, which goes through the tunnel and not through the service. It
+lasts up to an hour, and with it one can open a terminal and make a pairing link that lasts for weeks. So on each
+machine of the account: "Revoke" every client, link and Talia Connect device you do not know, and treat the machine as one
+where a stranger had a terminal. Look also for a machine in the account that you did not link.
+
+To let the app in again, better make a new application at Clerk (step 3), delete the old one, and give the new id to the service, the page and the app: with the old id, whatever was
 copied is good again until its day is over, and a copied renewing token for as long as nobody revokes it.
 
 To have Clerk asked each time, switch off "JWT access tokens" for OAuth (`oauth_jwt_access_tokens`): the
@@ -421,6 +426,9 @@ A lower `RELAY_MAX_TUNNELS` takes nobody's machine away, it only refuses new one
 
 **When a token of the app got out**, or somebody's computer did: the emergency step under "What signing out ends"
 (step 3).
+
+**To go back to the version before**: revert its pull request on `main` and run `connect.yml` again; a run takes nothing but
+`main`.
 
 **When a token of the deployment got out**: delete it where it was made (the database: reset its password), make a new one, put it
 into the environment, run `deploy`.
