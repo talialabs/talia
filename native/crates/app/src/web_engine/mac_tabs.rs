@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 
 use rune::{El, Key, KeyEvent, NativeView, Tx};
-use talia_native_client::browser::stand_in::{self, StandIn, rules};
+use talia_native_client::browser::rules;
+use talia_native_client::browser::stand_in::{self, StandIn};
 use talia_native_client::browser_extras::Scheme;
-use wry::tab::{Clears, Downloads, Lead, Names, Said, Store, Tab as View};
+use wry::tab::{Clears, Downloads, Lead, Names, Rules, Said, Store, Tab as View};
 
 use super::system::has_corners;
 use super::tab::{
@@ -119,7 +120,11 @@ impl Browsers {
         };
         let store = store.ok_or_else(not_started)?;
         let there = There(names.clone());
-        let store = Rc::new(store.of_another(there, rules(), opened.with_server));
+        let rules = Rules {
+            localhost: rules::localhost(),
+            local_network: rules::local_network(),
+        };
+        let store = Rc::new(store.of_another(there, rules, opened.with_server));
         let number = self.count.replace(self.count.get() + 1);
         let downloads = opened.downloads.join(number.to_string());
         std::fs::create_dir_all(&downloads).map_err(failed)?;

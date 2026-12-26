@@ -44,7 +44,7 @@ use objc2_web_kit::{
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 use super::far::{Decision, Far};
-pub use super::far::{Lead, Names};
+pub use super::far::{Lead, Names, Rules};
 
 /// Tabs that pages opened and nobody has asked for yet.
 const MOST_NEW: usize = 8;
@@ -118,10 +118,9 @@ impl Store {
     super::far::takes_proxy()
   }
 
-  /// What `localhost` is for its tabs: that of another computer unless `is_here`. `rules` are WebKit's
-  /// "content rules" that keep pages from what is not theirs.
+  /// What `localhost` is for its tabs: that of another computer unless `is_here`.
   #[must_use]
-  pub fn of_another(mut self, names: impl Names + 'static, rules: String, is_here: bool) -> Self {
+  pub fn of_another(mut self, names: impl Names + 'static, rules: Rules, is_here: bool) -> Self {
     self.far = Some(Rc::new(Far::new(&self.data, Box::new(names), rules, is_here)));
     self
   }
@@ -1539,8 +1538,11 @@ impl Tab {
       let view = objc2::rc::Weak::from_retained(&tab.view);
       far.keeps(&tab.view, move || {
         if let (Some(state), Some(view)) = (state.upgrade(), view.load()) {
-          state.keeps_rules.set(false);
           let to = state.waits_for.take();
+          if state.far().is_some_and(|far| far.has_no_rules()) {
+            return state.goes_not(&to.unwrap_or_default());
+          }
+          state.keeps_rules.set(false);
           if let Some(to) = to {
             loads(&view, &to);
           }
@@ -1617,7 +1619,9 @@ impl Tab {
           Lead::Under(there) => there,
           Lead::Elsewhere | Lead::There => whole,
         };
-        if self.state.keeps_rules.get() {
+        if self.state.keeps_rules.get() && self.state.far().is_some_and(|far| far.has_no_rules()) {
+          self.state.goes_not(&to);
+        } else if self.state.keeps_rules.get() {
           self.state.waits_for.replace(Some(to));
         } else {
           loads(&self.view, &to);

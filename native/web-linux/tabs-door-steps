@@ -19,6 +19,13 @@ wait 1500
 door socks5://talia:0123456789abcdef@127.0.0.1:DOOR
 > go 1 http://app.localhost:OWN/named
 wait 1000
+# The local network is for pages that are from there.
+> open 2 http://site.example/asks-near
+wait 4000
+> go 2 http://192.168.77.1/asks-near
+wait 4000
+> close 2
+closed 2
 > go 1 OTHER/away
 wait 16000
 # It was free, and a page that is gone back to wishes for it anew. The app has none this time.
