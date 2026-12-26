@@ -13,6 +13,7 @@ use talia_native::{SIZE, issues_scenes, scenes};
 use talia_native_client::shell::ThreadState;
 use talia_native_client::thread::{RunStatus, RunTimes};
 
+use crate::modal_keys::ROOMY;
 use crate::walk::{STACK, controls, name};
 use crate::window::stops_of;
 use crate::{scene_in, settle, still};
@@ -167,7 +168,7 @@ fn stopped_under_a_list(
     };
     let open = || {
         still::forget();
-        let mut runtime = scene_in(screen, SIZE, || scenes::NOW);
+        let mut runtime = scene_in(screen, ROOMY, || scenes::NOW);
         still::forget();
         run_a_turn(&mut runtime).then_some(runtime)
     };
