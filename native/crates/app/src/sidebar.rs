@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use rune::tok::TextStyle;
 use rune::{
     El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerEvent, PointerPress, ScrollSpec,
     TextEdit, Tx, col, el, icon, memo, row, text,
