@@ -86,7 +86,9 @@ pub struct ProjectAction {
 }
 
 impl ProjectAction {
-    pub(crate) fn read(raw: &Value) -> Option<Self> {
+    /// None where a newer app has made it in another way.
+    #[must_use]
+    pub fn read(raw: &Value) -> Option<Self> {
         Some(Self {
             name: raw["name"].as_str()?.to_owned(),
             command: raw["command"].as_str()?.to_owned(),

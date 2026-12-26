@@ -165,10 +165,11 @@ if opened picture; then
     then note "ok      replace: the picture is in the old file's place, and alone"
     else error "replace: $(ls -A "$dir/saved" | tr '\n' ' ')"; fi
   fi
-  press "Close image preview"; sleep 1
 fi
 
+# The preview is still open: the settings take its place.
 "$dir/ax" key 43 cmd; sleep 3
+if has "Expanded image preview" 0; then error "settings: the picture's preview is still there"; else note "ok      settings: the picture's preview is gone"; fi
 page Appearance || error "theme: the page was not found"
 look appearance
 press "Add theme" || error "theme: the button was not found"

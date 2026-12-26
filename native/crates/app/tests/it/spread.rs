@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::right::Surface;
-use talia_native::app::{App, Server};
+use talia_native::app::{App, Main, Server};
 use talia_native::scenes;
 use talia_native_client::Action;
 use talia_native_client::client::Event;

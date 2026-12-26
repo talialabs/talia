@@ -3639,6 +3639,13 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   `viewer_view.rs` (the viewer: the thread's pictures with next and previous, the zoom of a file's picture, copy, save,
   add to chat), `app/viewer/closer.rs` (how large the opened one is, and what a press, a drag, a pinch and the arrows
   do to it), `app/drawing.rs`, `draw.rs` and `draw_view.rs` (drawing on a picture of the message being written).
+- The viewer goes when the settings, the usage, a page or another thread comes in the place it was opened from, or
+  another pane or server gets the keyboard (`tick_viewer`), as upstream's does with its route. One with a drawing that
+  is not saved is not closed for that (upstream loses the drawing); only another thread in its own pane still closes
+  it (`forget_viewed`).
+- The other dialogs of a thread or a page (`over_the_panes` in `lib.rs`) are not drawn while the settings or the
+  usage are open, and come back with what was typed in them. "Add project" is no thread's: it stays, over
+  them, as in upstream's command palette.
 - A dialog of a thread or a page is drawn, and acts, only while that is in front (`link_dialog`, `checkout_dialog`,
   `plan_save_shown`, `Picking::from`, `view_editor`), whatever led away; then it waits with what was typed. Upstream
   closes it and loses the words. "Go to file" and the search in all files are closed, as there.
@@ -3646,6 +3653,8 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   it has none (refurnish then says "image"). It is saved and added to the chat under the file's name.
 - A picture with a web address is got when its answer is laid out, without credentials (`http::foreign`). Nothing
   else asks a foreign server.
+- What is drawn on a picture goes to the message it was opened in (`Open::message`): a chip that was copied puts the very
+  same picture into two.
 - A Mermaid diagram and a file's picture open in the same viewer (`Origin::Diagram`, `open_file_picture`). A diagram
   is copied as the picture that is on the screen and saved as its SVG.
 - "Open in …" over an open file follows the thread's folder (`app/open_in.rs`): a file of another
@@ -3970,7 +3979,10 @@ Missing or not tried:
   on one machine too (upstream: all): what it brings is not to be seen here. As on one machine, a new action that runs
   by itself takes that from the one that did. An app that is quit before the page's own server has answered tells no
   other machine; the lists then differ. An action of `t3.json` is offered by the shown list alone, as upstream, so a
-  machine that had it already gets it twice.
+  machine that had it already gets it twice. Lists that differ can be made the same from the row that says so
+  (`app/action_copies/same.rs`; not in upstream): always after a question, since the replaced list is gone. It shows the
+  commands the other machines get and what each loses, and only a machine it names gets the list, while its own is still
+  the one shown. The other way round is the same row on the other machine's page.
 - **The default permissions** (`app/access_copies.rs`) are what agents may do without asking, so unlike the other
   settings, and unlike upstream, their row says which machines get what is picked, and names one that is away. The
   machines are settled as the page opens (`Opened`, also while another server stands in): one that comes later, or was

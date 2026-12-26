@@ -59,9 +59,15 @@ fn switch_line(
         )
 }
 
-/// The open dialog of a start, over the window.
+/// The dialog that checks a pull request out for the new thread that is open.
+pub(crate) fn checkout(app: &App, main: &Main, dark: bool) -> Vec<El> {
+    let mut layer = Vec::new();
+    pull::dialog(app, main, dark, &mut layer);
+    layer
+}
+
+/// The other open dialog of a start, over the window.
 pub(crate) fn dialog(app: &App, main: &Main, dark: bool, high: f32, layer: &mut Vec<El>) {
-    pull::dialog(app, main, dark, layer);
     create::dialog(app, main, dark, layer);
     approval::dialog(app, main, dark, high, layer);
 }

@@ -1899,6 +1899,7 @@ impl Main {
             self.pause_players(true);
         }
         changed |= self.tick_full_player();
+        changed |= self.tick_viewer();
         self.every_pane(|main| {
             let (turned, due) = main.tick_players(now);
             changed |= turned;

@@ -22,6 +22,7 @@ use crate::beside::panel_to_tabs;
 use crate::one_list::{pair_both, started};
 use crate::server::{now, until};
 use crate::threads::{choose, right_click, wait_out_a_double_click};
+use crate::viewer::DIAGRAM;
 use crate::{FRAME, enter, settle};
 
 /// Two servers with a thread each that asks before it does something, and the app that knows both.
@@ -882,6 +883,23 @@ fn a_menu_does_not_come_back_with_the_keyboard() {
     let main = runtime.state.main().expect("one");
     assert_eq!(main.environment, "Desk");
     assert!(main.link_menu().is_none());
+}
+
+/// A picture that was enlarged is not over the thread again when its server gets the keyboard back.
+#[test]
+fn an_enlarged_picture_goes_with_the_keyboard() {
+    let mut runtime = crate::scene("two-servers");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("one");
+        main.open_diagram("graph TD", DIAGRAM, (10, 10));
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("preview").is_some());
+    keyboard_to(&mut runtime, "env-tower");
+    assert!(runtime.find("preview").is_none());
+    keyboard_to(&mut runtime, "env-desk");
+    assert_eq!(runtime.state.main().expect("one").environment, "Desk");
+    assert!(runtime.find("preview").is_none());
 }
 
 /// "Save again" on the message of a server without the keyboard is heard.

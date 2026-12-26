@@ -231,6 +231,7 @@ impl Main {
         self.give_files_back(thread, files);
         // What is not here yet follows.
         self.move_coming(&key, thread);
+        self.move_viewed(&key, thread);
         self.move_foreign(&key, thread);
         let waiting = self.unsent.uploads.iter_mut();
         for (of, _) in waiting.filter(|(of, _)| *of == key) {

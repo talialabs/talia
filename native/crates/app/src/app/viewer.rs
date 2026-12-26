@@ -19,8 +19,9 @@ use talia_native_client::{Call, NOT_REACHED, Refusal, file_link, work};
 use super::drawing::Drawing;
 use super::file_tools::{Shown, whole};
 use super::notices::Notice;
+use super::pages::Page;
 use super::players::{self, Shelf};
-use super::{Main, PaneId};
+use super::{Main, PaneId, settings};
 
 pub use closer::{AREA, Closer, Drawn, Room, STILL, Zoom};
 
@@ -93,6 +94,10 @@ impl Tile {
 pub struct Open {
     /// The pane it was opened from, whose thread it shows.
     pub pane: PaneId,
+    /// What that pane showed then.
+    place: Place,
+    /// The pane that had the keyboard then: another one that gets it is what the person looks at.
+    keyboard: PaneId,
     /// The side chat or subagent beside it whose pictures these are, for those.
     of: Option<String>,
     /// So that what comes late goes to the viewer that asked.
@@ -104,6 +109,18 @@ pub struct Open {
     pub(crate) closer: Closer,
     /// What is being drawn on the shown one.
     pub drawing: Option<Drawing>,
+    /// The message being written whose pictures these are, for those.
+    pub(super) message: Option<String>,
+}
+
+/// What the pictures were opened over: the thread and the page of a pane, and what stands in the
+/// place of all panes. The report box, which has pictures too, floats over that as well.
+#[derive(PartialEq)]
+struct Place {
+    thread: Option<String>,
+    page: Option<Page>,
+    settings: Option<settings::Page>,
+    usage: bool,
 }
 
 impl Open {
@@ -461,6 +478,17 @@ impl Main {
             .collect();
         if index < entries.len() {
             self.open_viewer(None, entries, index);
+            if let Some(open) = &mut self.viewer.open {
+                open.message = Some(thread.to_owned());
+            }
+        }
+    }
+
+    /// What the message of `from` had is now in that of `to`, also the picture that is shown.
+    pub(super) fn move_viewed(&mut self, from: &str, to: &str) {
+        let message = { self.viewer.open.as_mut() }.and_then(|open| open.message.as_mut());
+        if let Some(message) = message.filter(|message| *message == from) {
+            to.clone_into(message);
         }
     }
 
@@ -469,6 +497,8 @@ impl Main {
         let tiles = entries.iter().map(|_| Tile::default()).collect();
         self.viewer.open = Some(Open {
             pane: self.pane(),
+            place: self.place_of_pictures(),
+            keyboard: self.keyboard_pane(),
             of,
             number: self.viewer.opened,
             entries,
@@ -476,6 +506,7 @@ impl Main {
             tiles,
             closer: Closer::default(),
             drawing: None,
+            message: None,
         });
         self.look_at(at);
     }
@@ -518,6 +549,47 @@ impl Main {
     #[must_use]
     pub fn viewer(&self) -> Option<&Open> {
         self.viewer.open.as_ref()
+    }
+
+    fn place_of_pictures(&self) -> Place {
+        Place {
+            thread: self.thread_id().map(str::to_owned),
+            page: self.tab_page(),
+            settings: self.settings_page(),
+            usage: self.covers_panes(),
+        }
+    }
+
+    /// The viewer as long as what it was opened from is on the screen: not under the settings or
+    /// the usage, nor over another thread (`registerChatOverlay` in `ExpandedImageDialog.tsx`).
+    /// One with a drawing that is not saved is not closed for that; upstream loses the drawing.
+    #[must_use]
+    pub fn viewer_shown(&self) -> Option<&Open> {
+        let open = self.viewer()?;
+        let drawn_on = open.drawing.as_ref().is_some_and(Drawing::dirty);
+        (drawn_on || self.is_in_place(open)).then_some(open)
+    }
+
+    fn is_in_place(&self, open: &Open) -> bool {
+        // Another server may be on the window, or have the keyboard there.
+        let here = !self.aside && !self.beside.behind;
+        let place = self.with_pane(open.pane, Self::place_of_pictures);
+        here && self.keyboard_pane() == open.keyboard && place.as_ref() == Some(&open.place)
+    }
+
+    /// It was opened over the settings or the usage, from the report box.
+    pub(crate) fn viewer_covers_all(&self) -> bool {
+        self.viewer()
+            .is_some_and(|open| open.place.settings.is_some() || open.place.usage)
+    }
+
+    /// The viewer goes with its place, however that was left.
+    pub(super) fn tick_viewer(&mut self) -> bool {
+        let goes = self.viewer().is_some() && self.viewer_shown().is_none();
+        if goes {
+            self.close_viewer();
+        }
+        goes
     }
 
     pub(super) fn viewer_mut(&mut self) -> Option<&mut Open> {

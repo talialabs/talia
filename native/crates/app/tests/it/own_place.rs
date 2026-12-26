@@ -6,6 +6,7 @@ use talia_native::app::pages::Page;
 use talia_native::app::{App, Main};
 use talia_native_client::Action;
 
+use crate::viewer::settings_by_menu;
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
 
@@ -57,7 +58,15 @@ fn a_dialog_waits_with_its_thread() {
         change(&mut runtime, |main| main.open_thread(&other));
         assert!(runtime.find(dialog).is_none(), "{name}");
         assert_eq!(typed(main_of(&runtime)), None, "{name}");
+        // Nor does it come when the settings close over that thread.
+        settings_by_menu(&mut runtime);
+        change(&mut runtime, Main::close_settings);
+        assert!(runtime.find(dialog).is_none(), "{name}");
         change(&mut runtime, |main| main.open_thread(&of));
+        assert!(runtime.find(dialog).is_some(), "{name}");
+        settings_by_menu(&mut runtime);
+        assert!(runtime.find(dialog).is_none(), "{name}");
+        change(&mut runtime, Main::close_settings);
         assert!(runtime.find(dialog).is_some(), "{name}");
         assert_eq!(typed(main_of(&runtime)), before, "{name}");
     }
