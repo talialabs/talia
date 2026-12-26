@@ -129,7 +129,8 @@ impl Main {
         let Some((_, project)) = self.project_page() else {
             return;
         };
-        let chosen = project.project_icon.as_ref().and_then(Chosen::read);
+        let (_, icon) = self.icon_choice(project);
+        let chosen = icon.as_ref().and_then(Chosen::read);
         let picker = Picker::new(&project.id, &project.title, chosen.as_ref());
         self.close_choice();
         self.project_setup.picker = Some(picker);
@@ -170,14 +171,15 @@ impl Main {
         self.give_icon(&id, None, chosen.as_ref());
     }
 
-    /// Gives the other machines that have the project the icon it has here.
+    /// Gives every machine that has the project the icon it is drawn with here, also where another
+    /// machine's is.
     pub fn use_icon_everywhere(&mut self) {
         let Some((_, project)) = self.project_page() else {
             return;
         };
-        let (id, picture) = (project.id.clone(), project.favicon_path.clone());
+        let id = project.id.clone();
         // As it is, also when a newer server keeps what this app cannot read.
-        let icon = project.project_icon.clone();
+        let (picture, icon) = self.icon_choice(project);
         self.change_icon(&id, picture, icon);
     }
 

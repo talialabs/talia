@@ -401,16 +401,27 @@ fn name_row(
     )
 }
 
-/// Which machines have another icon, with the button that gives them this one, if it can be used
-/// there.
-fn icon_note(look: &Look, project: &wire::Project, copies: &[Copied], busy: bool) -> Option<El> {
-    let same =
-        |one: &Copied| one.picture == project.favicon_path && one.icon == project.project_icon;
-    let other = copies.iter().filter(|one| !same(one));
-    let other: Vec<String> = other.map(|one| one.machine.clone()).collect();
+/// Which machines have another icon than `shown`, or that it was not chosen on all, with the button
+/// that gives it to each, if it can be used there.
+fn icon_note(look: &Look, shown: &IconChoice, copies: &[Copied], busy: bool) -> Option<El> {
+    let same = |one: &Copied| (&one.picture, &one.icon) == (&shown.0, &shown.1);
+    let automatic = |one: &Copied| one.picture.is_none() && one.icon.is_none();
+    let machines = |which: &dyn Fn(&Copied) -> bool| -> Vec<String> {
+        let which = copies.iter().filter(|one| which(one));
+        which.map(|one| one.machine.clone()).collect()
+    };
+    let other = machines(&|one| !same(one) && !automatic(one));
+    let here_only = shown.0.as_deref().is_some_and(is_outside);
+    let said = if !other.is_empty() {
+        format!("Another icon on {}.", listed(&other))
+    } else if here_only || copies.iter().all(&same) {
+        return None;
+    } else {
+        // The others are drawn with it, but do not have it themselves.
+        format!("Chosen on {} only.", listed(&machines(&same)))
+    };
     // Between the answers of two machines they differ for a moment.
-    (!other.is_empty() && !busy).then(|| {
-        let here_only = project.favicon_path.as_deref().is_some_and(is_outside);
+    (!busy).then(|| {
         let everywhere = (!here_only).then(|| {
             button(
                 look,
@@ -421,7 +432,6 @@ fn icon_note(look: &Look, project: &wire::Project, copies: &[Copied], busy: bool
                 Main::use_icon_everywhere,
             )
         });
-        let said = format!("Another icon on {}.", listed(&other));
         row()
             .key("icon-differs")
             .gap(6.0)
@@ -432,13 +442,16 @@ fn icon_note(look: &Look, project: &wire::Project, copies: &[Copied], busy: bool
     })
 }
 
+/// What was chosen as the icon that is shown (`Main::icon_choice`).
+type IconChoice = (Option<String>, Option<Value>);
+
 /// What was chosen, in words; the chosen file, or `Automatic`.
-fn icon_words(project: &wire::Project) -> String {
-    match project.project_icon.as_ref().and_then(Chosen::read) {
+fn icon_words((picture, icon): &IconChoice) -> String {
+    match icon.as_ref().and_then(Chosen::read) {
         Some(Chosen::Lucide { name, .. }) => name,
         Some(Chosen::Monogram { text, .. }) => text,
         Some(Chosen::Emoji(emoji)) => emoji,
-        None => (project.favicon_path.clone()).unwrap_or_else(|| "Automatic".to_owned()),
+        None => picture.clone().unwrap_or_else(|| "Automatic".to_owned()),
     }
 }
 
@@ -462,19 +475,21 @@ fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El 
     let press = |key: &str, words: &str, label: &str, then: fn(&mut Main)| {
         button(look, key, words, Variant::Secondary, busy, then).label(label.to_owned())
     };
-    let words = icon_words(project);
+    let shown = main.icon_choice(project);
+    let words = icon_words(&shown);
     let about = if others(app, &copies).is_empty() {
         words
     } else {
         let about = also_on(&format!("{words}."), app, &copies);
-        match project.favicon_path.as_deref().map(is_outside) {
+        match shown.0.as_deref().map(is_outside) {
             Some(true) => {
-                let own = &copies[0].machine;
+                let mut having = copies.iter().filter(|one| one.picture == shown.0);
+                let own = &having.next().unwrap_or(&copies[0]).machine;
                 let there = listed(&others(app, &copies));
                 let about = format!(
-                    "{}. This picture is used on {own} only. An icon chosen instead also goes to \
+                    "{}. This picture is on {own} only. An icon chosen instead also goes to \
                      {there}.",
-                    icon_words(project)
+                    icon_words(&shown)
                 );
                 match &away_of(&copies)[..] {
                     [] => about,
@@ -486,7 +501,7 @@ fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El 
                 }
             }
             Some(false) => {
-                format!("{about} Each shows the file of its own folder, if it is there.")
+                format!("{about} The newest file among their folders is shown.")
             }
             None => about,
         }
@@ -495,7 +510,7 @@ fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El 
         look,
         "Project icon",
         &about,
-        icon_note(look, project, &copies, busy),
+        icon_note(look, &shown, &copies, busy),
         back,
         vec![
             col()

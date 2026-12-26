@@ -41,7 +41,8 @@ The icon scanner of pages and route files is compared case by case with
 upstream's functions (`gen-icon-hrefs.mjs`, `gen-entities.mjs`).
 
 A project's icon, or that it has none, is kept (`favicon/kept.rs`): 10 minutes
-for a hit while the file is there, 1 for a miss.
+for a hit while the file is there, 1 for a miss. When the file last changed
+(`favicon/changed.rs`) is kept with it, for that version of the file.
 
 ## What is missing
 
@@ -50,6 +51,13 @@ for a hit while the file is there, 1 for a miss.
 
 ## Where talia differs
 
+- The answer to `assets.createUrl` for a project's icon has one more field, `sourceChangedAt`: when the file last
+  changed, in milliseconds. Upstream's web app drops it (its schema does not have it); the native app draws all copies
+  of a project with the newest. It is the committer time of the last commit that touched the file, in the repository the
+  file is in (a submodule's own); the file's own time where it is changed or not committed; missing where git ignores
+  the file, outside a repository, for a picture outside the project, and when git needs more than three seconds. In a
+  shallow clone it can be the time where the history ends, which is still right to compare by: the clone has the file as
+  it was then. It is never in the future.
 - `projects.writeFile` takes `expected`, the SHA-256 in hex of the contents as `projects.readFile`
   answered them (UTF-8, no byte order mark). It is compared through the handle that then writes, with
   the file locked (`flock`), so of two such saves at once one is refused; a program that writes between that look and the write, a moment

@@ -6,6 +6,7 @@ use std::path::Path;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use url::Url;
 
 mod hosts;
@@ -29,6 +30,33 @@ pub fn revision(url: &str) -> Option<&str> {
     let end = url.find(['?', '#']).unwrap_or(url.len());
     let last = url[..end].rsplit('/').next().unwrap_or_default();
     (last != MISSING).then_some(last)
+}
+
+/// What a server says of a project's icon file.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Version {
+    /// The name the server gave this version of the file.
+    pub revision: String,
+    /// Where it was found: by its place in the project's folder, or its whole path.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// When it last changed, by its server's git, in milliseconds since the epoch. Upstream's
+    /// servers and older ones do not say it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changed_at: Option<i64>,
+}
+
+impl Version {
+    /// Of the answer to `assets.createUrl`; `None` for "there is no icon file".
+    #[must_use]
+    pub fn read(answer: &Value) -> Option<Self> {
+        Some(Self {
+            revision: revision(answer["relativeUrl"].as_str()?)?.to_owned(),
+            source: answer["sourcePath"].as_str().map(str::to_owned),
+            changed_at: answer["sourceChangedAt"].as_i64(),
+        })
+    }
 }
 
 /// `faviconUrlForOrigin`: the public service the web app asks for the icon of another site, and
@@ -66,8 +94,8 @@ pub struct Entry {
     pub server: String,
     pub root: String,
     pub path: Option<String>,
-    /// The name the server gave this version of the file.
-    pub revision: String,
+    #[serde(flatten)]
+    pub version: Version,
     /// Base64 of the file.
     data: String,
 }
@@ -135,7 +163,7 @@ impl Kept {
         server: &str,
         root: &str,
         path: Option<&str>,
-        revision: &str,
+        version: &Version,
         file: &[u8],
     ) {
         self.remove(server, root, path);
@@ -146,10 +174,23 @@ impl Kept {
             server: server.to_owned(),
             root: root.to_owned(),
             path: path.map(str::to_owned),
-            revision: revision.to_owned(),
+            version: version.clone(),
             data: STANDARD.encode(file),
         });
         self.trim();
+    }
+
+    /// Notes what the server says now of the file that is kept. True when that is something else.
+    pub fn tell(&mut self, server: &str, root: &str, path: Option<&str>, now: &Version) -> bool {
+        let mut entries = self.entries.iter_mut();
+        let Some(entry) = entries.find(|one| one.is(server, root, path)) else {
+            return false;
+        };
+        let changed = entry.version.revision == now.revision && entry.version != *now;
+        if changed {
+            entry.version = now.clone();
+        }
+        changed
     }
 
     /// Whether there was one.
@@ -172,7 +213,7 @@ impl Kept {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::*;
 
@@ -212,23 +253,39 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let file = dir.path().join("icons.json");
         let mut kept = Kept::default();
-        kept.put("s", "/a", None, "v1-f.png", &[7; 100]);
-        kept.put("s", "/b", Some("logo.png"), "v2-logo.png", &[1]);
-        kept.put("s", "/a", None, "v3-f.png", &vec![0; LARGEST_KEPT + 1]);
+        let version = |revision: &str| Version {
+            revision: revision.to_owned(),
+            ..Version::default()
+        };
+        kept.put("s", "/a", None, &version("v1-f.png"), &[7; 100]);
+        let logo = version("v2-logo.png");
+        kept.put("s", "/b", Some("logo.png"), &logo, &[1]);
+        let large = vec![0; LARGEST_KEPT + 1];
+        kept.put("s", "/a", None, &version("v3-f.png"), &large);
+        let timed = Version {
+            changed_at: Some(7),
+            ..logo
+        };
+        assert!(kept.tell("s", "/b", Some("logo.png"), &timed));
+        assert!(!kept.tell("s", "/b", Some("logo.png"), &timed), "known");
+        assert!(!kept.tell("s", "/b", Some("logo.png"), &version("v9")));
         assert!(kept.get("s", "/a", None).is_none(), "the old version goes");
         kept.save(&file);
         let back = Kept::load(&file);
         let one = back.get("s", "/b", Some("logo.png")).expect("kept");
-        assert_eq!(
-            (one.revision.as_str(), one.bytes()),
-            ("v2-logo.png", Some(vec![1]))
-        );
+        assert_eq!((&one.version, one.bytes()), (&timed, Some(vec![1])));
         assert!(back.get("s", "/b", None).is_none());
         for n in 0..200 {
-            kept.put("s", &format!("/{n}"), None, "v", &[0; 8000]);
+            kept.put("s", &format!("/{n}"), None, &version("v"), &[0; 8000]);
         }
         assert!(kept.entries.len() < MOST_KEPT);
         assert!(kept.entries.iter().map(|one| one.data.len()).sum::<usize>() <= MOST_KEPT_BYTES);
+        // As an app before this one wrote it.
+        let old = br#"[{"server":"s","root":"/a","path":null,"revision":"v1","data":"AQ=="}]"#;
+        std::fs::write(&file, old).expect("written");
+        let back = Kept::load(&file);
+        let one = back.get("s", "/a", None).expect("read");
+        assert_eq!((&one.version, one.bytes()), (&version("v1"), Some(vec![1])));
         std::fs::write(&file, b"not json").expect("written");
         assert!(Kept::load(&file).entries.is_empty());
     }

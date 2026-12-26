@@ -4189,8 +4189,16 @@ Missing or not tried:
 - An archive is a mark (`archivedAt`) and deletes nothing. A project counts as archived when every copy is; where they
   differ the row has both buttons. Adding the folder of an archived project again brings it back on that machine alone,
   as upstream.
-- A picture as the icon is a path in the project's folder. A machine without that file shows its automatic icon
-  (`ProjectFaviconResolver`). A picture from outside the folder (only from this machine's own file dialog) is a path of
+- **One icon for all copies** (`app/project_icons.rs`; the web app draws each with its own server's). Of the copies at the
+  same folder of the repository, all are drawn with the icon of the newest file (`sourceChangedAt`, see
+  [`talia-files.md`](talia-files.md)); a copy without a time is the oldest, and with no time at all each keeps its own.
+  An icon that was chosen for a copy goes before those that were only found; with two different chosen ones each keeps
+  its own, and the copies without one have the newest that was found. An archived copy lends its icon to none while
+  another is there. This is only drawn (`Main::shown_icon`, which every place that draws an icon asks): nothing is
+  changed on a server, and "Use this icon everywhere" gives the shown one. The time is kept on this device with the
+  icon, so nothing changes while machines connect; therefore a large SVG is kept too, as a thumbnail.
+- A picture as the icon is a path in the project's folder. A machine without that file has its automatic icon there
+  (`ProjectFaviconResolver`) and is drawn with the file of another copy. A picture from outside the folder (only from this machine's own file dialog) is a path of
   one disk, so it is set on that machine alone and the dialog says so (upstream has no such choice with several
   machines). One picked there that is inside the folder is saved by its place in it.
 - **The settings of a project** go to the same folder of the repository on each machine, not to the first of the group

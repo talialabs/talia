@@ -146,6 +146,7 @@ mod pressure;
 mod proactive;
 pub mod project;
 pub(crate) mod project_copies;
+pub(crate) mod project_icons;
 pub mod project_setup;
 pub mod provider_models;
 pub mod providers;
@@ -322,6 +323,8 @@ pub struct App {
     pub(crate) credit_book: usage_credit::Book,
     /// The icons of projects, which the looks draw.
     pub(crate) icons: favicons::Icons,
+    /// What the projects' icons were last put together from.
+    icons_from: project_icons::Source,
     pub screen: Screen,
     pub looks: [Look; 2],
     pub(crate) sight: crate::sight::Sight,
@@ -968,6 +971,7 @@ impl App {
             restyles: 0,
             smoothing: None,
             icons,
+            icons_from: project_icons::Source::default(),
             theme_editor: None,
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -1711,6 +1715,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let heard = app.time();
     let mut wakes = Wakes::default();
     changed |= app.each_on_window(|app| app.main_mut().is_some_and(|main| main.hear(heard, tx)));
+    changed |= app.share_project_icons();
     // After what a restart waits for was heard.
     let (due, told) = app.versions_tick(app.time());
     changed |= told;

@@ -186,7 +186,7 @@ async fn an_icon_of_a_time_that_cannot_be_known_has_none() {
 }
 
 #[tokio::test]
-async fn where_a_shallow_clone_ends_no_time_is_known() {
+async fn a_shallow_clone_has_the_icon_as_it_was_where_it_ends() {
     let place = Place::with(&[("whole", None), ("shallow", None)]).await;
     place.git("whole", FIRST, &["init", "-q"]);
     place.write("whole/favicon.svg", "<svg/>");
@@ -196,9 +196,7 @@ async fn where_a_shallow_clone_ends_no_time_is_known() {
     let from = format!("file://{}", place.path("whole").display());
     place.git(".", LATER, &["clone", "-q", "--depth=1", &from, "shallow"]);
     assert_eq!(place.changed("whole").await, Some(FIRST));
-    assert_eq!(place.changed("shallow").await, None);
-
-    // What was committed since is known.
+    assert_eq!(place.changed("shallow").await, Some(LATER));
     place.write("shallow/favicon.svg", "<svg><!-- another --></svg>");
     place.commit("shallow", LATER + 5);
     assert_eq!(place.changed("shallow").await, Some(LATER + 5));

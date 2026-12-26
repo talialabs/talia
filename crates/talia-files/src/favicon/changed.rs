@@ -4,9 +4,10 @@
 //!
 //! - A committed file has the time of the last commit that touched it.
 //! - One that was changed here since, or was not committed yet, has the file's own time.
+//! - Where a shallow clone ends, its oldest commit seems to have made every file. That time is
+//!   later than the change, and still right to compare by: the clone has the file as it was then.
 //! - Nothing is said where it could only be wrong: of a file that git ignores (it was built or
-//!   copied here), outside a repository, and where a shallow clone ends, whose oldest commit seems
-//!   to have made every file.
+//!   copied here) and outside a repository.
 
 use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
@@ -44,18 +45,7 @@ pub(super) async fn changed_at(git: &Git, file: &str, now: i64) -> Option<i64> {
         let since = written.await.ok()?.duration_since(UNIX_EPOCH).ok()?;
         return Some(i64::try_from(since.as_millis()).ok()?.min(now));
     }
-    let format = "--format=%H %ct %P";
-    let args = ["log", "-1", "--no-show-signature", format, "--", &only];
-    let last = run(&args).await?;
-    let mut words = last.stdout.split_whitespace();
-    let (commit, seconds) = (words.next()?, words.next()?.parse::<i64>().ok()?);
-    if words.next().is_none() {
-        // The first commit, or the last one a shallow clone has: that one names its parents.
-        let raw = run(&["cat-file", "commit", commit]).await?;
-        let mut head = raw.stdout.lines().take_while(|line| !line.is_empty());
-        if head.any(|line| line.starts_with("parent ")) {
-            return None;
-        }
-    }
+    let args = ["log", "-1", "--no-show-signature", "--format=%ct", "--", &only];
+    let seconds: i64 = run(&args).await?.stdout.trim().parse().ok()?;
     Some(seconds.saturating_mul(1000).min(now))
 }
