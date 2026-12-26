@@ -479,11 +479,11 @@ fn the_question_about_removal_names_a_comment_typed_on_the_guide() {
     let mut runtime = guide_on_lines();
     // Opened and left empty, the box holds no word of the person's.
     let loses = lost_on_removal(&mut runtime);
-    assert!(!loses.contains("line comment"), "{loses}");
+    assert!(!loses.contains("the comment on"), "{loses}");
 
     write(&mut runtime, "7");
     let loses = lost_on_removal(&mut runtime);
-    assert!(loses.contains("1 unfinished line comment"), "{loses}");
+    assert!(loses.contains("the comment on src/lamp.ts:4"), "{loses}");
 }
 
 #[test]
