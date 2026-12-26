@@ -55,7 +55,7 @@ pub fn program(machine: &Machine, folder: &Path, migration: u32, serve: &str) {
          'service server-version') echo 0.1.17 ;;\n\
          'service finish-by-hand')\n    echo \"$3 $4\" > \"$bin/handed\"\n    left=3000\n    \
          while [ ! -e \"$bin/done\" ] && [ $left -gt 0 ]; do left=$((left - 1)); /bin/sleep 0.01; done ;;\n\
-         'serve '*)\n    echo \"$(basename \"$here\") $PWD $*\" >> \"$bin/started\"\n{serve} ;;\n\
+         'serve '*)\n    echo \"${{here##*/}} $PWD $*\" >> \"$bin/started\"\n{serve} ;;\n\
          *) echo 'talia service' ;;\nesac\n",
         machine.bin().display(),
         machine.base_dir().join("userdata").display(),
