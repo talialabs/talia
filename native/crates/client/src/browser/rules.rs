@@ -27,34 +27,45 @@ fn local() -> Vec<String> {
     of(include_str!("../../../../web-linux/local-hosts.h"))
 }
 
-/// What the engine lets no page ask for: `localhost` of this computer by whatever name, and the
-/// server's, except for a page that is from there. While the server is on another computer.
+/// Nothing of the local network for the pages that `are` says. Going there is no matter of this: the
+/// page is from there then.
+fn no_local(are: &str, tops: &[String]) -> Vec<Value> {
+    let blocks = local().into_iter().map(|address| {
+        json!({"trigger": {"url-filter": address, are: tops}, "action": {"type": "block"}})
+    });
+    blocks.collect()
+}
+
+/// While the server is on this computer. `localhost` is as near as the local network, and open to
+/// every page.
 #[must_use]
-pub fn localhost() -> String {
-    let mut rules: Vec<_> = { own().into_iter() }
-        .map(|address| json!({"trigger": {"url-filter": address}, "action": {"type": "block"}}))
-        .collect();
+pub fn server_here() -> String {
+    let mut rules = no_local("unless-top-url", &[own(), local()].concat());
+    rules.extend(own().into_iter().map(|address| {
+        json!({"trigger": {"url-filter": address}, "action": {"type": "ignore-previous-rules"}})
+    }));
+    Value::from(rules).to_string()
+}
+
+/// While the server is on another computer: no page gets anything from `localhost` of this one, by
+/// whatever name, nor from the server's except one that is from there. That one is far from the
+/// local network of this computer too.
+#[must_use]
+pub fn server_elsewhere() -> String {
+    let mut rules = no_local("unless-top-url", &local());
+    // `localhost` is a word like the name of a router.
+    rules.extend(no_local("if-top-url", &own()));
+    rules.extend(
+        own().into_iter().map(
+            |address| json!({"trigger": {"url-filter": address}, "action": {"type": "block"}}),
+        ),
+    );
     let there = format!(r"{START}([^/:@]*\.)?talia-[a-z2-7]+\.localhost{END}");
     rules.push(json!({
         "trigger": {"url-filter": there, "if-top-url": [there]},
         "action": {"type": "ignore-previous-rules"},
     }));
     Value::from(rules).to_string()
-}
-
-/// Nothing of the local network, except for a page that is from there itself or from a `localhost`.
-/// Going there is no matter of this: the page is from there then. Nor is `localhost`.
-#[must_use]
-pub fn local_network() -> String {
-    let near: Vec<_> = own().into_iter().chain(local()).collect();
-    let blocks = local().into_iter().map(|address| {
-        json!({"trigger": {"url-filter": address, "unless-top-url": near},
-            "action": {"type": "block"}})
-    });
-    let lets = own().into_iter().map(|address| {
-        json!({"trigger": {"url-filter": address}, "action": {"type": "ignore-previous-rules"}})
-    });
-    Value::from_iter(blocks.chain(lets)).to_string()
 }
 
 #[cfg(test)]
@@ -91,7 +102,7 @@ mod tests {
 
     #[test]
     fn no_page_but_one_of_there_gets_anything_from_localhost() {
-        let rules = localhost();
+        let rules = server_elsewhere();
         let is_let = |url: &str, page: &str| is_let(&rules, url, page);
         let there = long("http://LO:3000/a");
         let site = "https://example.com/?http://talia-aaaaaaaa.localhost/";
@@ -129,7 +140,7 @@ mod tests {
         for foreign in [
             "https://example.com/",
             "https://localhost.example.com/",
-            "https://mylocalhost/",
+            "https://mylocalhost.example/",
             "https://example.com/?to=http://localhost/",
             "https://example.com/@localhost/",
             "http://128.0.0.1/",
@@ -141,8 +152,15 @@ mod tests {
 
     #[test]
     fn no_public_page_gets_anything_from_the_local_network() {
-        let rules = local_network();
-        let is_let = |url: &str, page: &str| is_let(&rules, url, page);
+        let (here, elsewhere) = (server_here(), server_elsewhere());
+        let is_let_here = |url: &str, page: &str| is_let(&here, url, page);
+        let is_let_far = |url: &str, page: &str| is_let(&elsewhere, url, page);
+        let is_let = |url: &str, page: &str| {
+            let is = is_let_here(url, page);
+            assert_eq!(is, is_let_far(url, page), "{url} {page}");
+            is
+        };
+        let there = long("http://LO:3000/");
         let site = "https://example.com/?http://192.168.1.1/";
         for local in [
             "http://192.168.1.1/",
@@ -163,13 +181,18 @@ mod tests {
             "http://printer.local./",
             "https://git.home.arpa/",
             "http://fritz.box/",
+            "http://wiki.intranet/",
+            "http://db.private:1/",
         ] {
             assert!(!is_let(local, site), "{local}");
             assert!(!is_let(local, "about:blank"), "{local}");
-            for near in [local, "http://192.168.7.7/", "http://localhost:3000/"] {
+            for near in [local, "http://192.168.7.7/"] {
                 assert!(is_let(local, near), "{local} {near}");
             }
-            assert!(is_let(local, &long("http://LO:3000/")), "{local}");
+            assert!(is_let_here(local, "http://localhost:3000/"), "{local}");
+            // It is on another computer.
+            assert!(!is_let_far(local, &there), "{local}");
+            assert!(!is_let_far(local, "http://localhost:3000/"), "{local}");
         }
         for other in [
             "https://example.com/",
@@ -186,7 +209,10 @@ mod tests {
             "https://10.example.com/",
             "https://local.example.com/",
             "https://example.localnet/",
-            // No matter of these rules.
+        ] {
+            assert!(is_let(other, site), "{other}");
+        }
+        for own in [
             "http://localhost:3000/",
             "http://app.localhost/",
             "http://127.0.0.1/",
@@ -194,7 +220,8 @@ mod tests {
             "http://[::1]/",
             "http://[::ffff:7f00:1]/",
         ] {
-            assert!(is_let(other, site), "{other}");
+            assert!(is_let_here(own, site), "{own}");
+            assert!(!is_let_far(own, site), "{own}");
         }
     }
 

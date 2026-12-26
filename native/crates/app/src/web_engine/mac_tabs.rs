@@ -121,8 +121,8 @@ impl Browsers {
         let store = store.ok_or_else(not_started)?;
         let there = There(names.clone());
         let rules = Rules {
-            localhost: rules::localhost(),
-            local_network: rules::local_network(),
+            here: rules::server_here(),
+            elsewhere: rules::server_elsewhere(),
         };
         let store = Rc::new(store.of_another(there, rules, opened.with_server));
         let number = self.count.replace(self.count.get() + 1);

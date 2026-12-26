@@ -1540,7 +1540,8 @@ impl Tab {
         if let (Some(state), Some(view)) = (state.upgrade(), view.load()) {
           let to = state.waits_for.take();
           if state.far().is_some_and(|far| far.has_no_rules()) {
-            return state.goes_not(&to.unwrap_or_default());
+            // Who asks for a place later hears it from `go`.
+            return to.into_iter().for_each(|to| state.goes_not(&to));
           }
           state.keeps_rules.set(false);
           if let Some(to) = to {

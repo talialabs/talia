@@ -72,13 +72,13 @@ pub trait Names {
   fn shown(&self, address: &str) -> Option<String>;
 }
 
-/// WebKit's "content rules", which keep pages from what is not theirs.
+/// WebKit's "content rules", which keep pages from what is not theirs: the local network, and `localhost`
+/// when it is another computer's. Without them no page is loaded.
 #[derive(Clone, Debug)]
 pub struct Rules {
-  /// For `localhost`, while it is another computer's.
-  pub localhost: String,
-  /// For the local network, always. Without them no page is loaded.
-  pub local_network: String,
+  /// While `localhost` is this computer's.
+  pub here: String,
+  pub elsewhere: String,
 }
 
 /// Where an address leads.
@@ -163,8 +163,8 @@ thread_local! {
 /// None for what WebKit did not take.
 #[derive(Clone, Default)]
 struct Lists {
-  localhost: Option<Retained<WKContentRuleList>>,
-  local_network: Option<Retained<WKContentRuleList>>,
+  here: Option<Retained<WKContentRuleList>>,
+  elsewhere: Option<Retained<WKContentRuleList>>,
 }
 
 enum Known {
@@ -220,13 +220,10 @@ fn with_rules(rules: &Rules, then: impl FnOnce() + 'static) {
   if !is_first {
     return;
   }
-  let local_network = rules.local_network.clone();
-  reads("talia-localhost", &rules.localhost, move |localhost| {
-    reads("talia-local-network", &local_network, move |local_network| {
-      let are = Known::Are(Lists {
-        localhost,
-        local_network,
-      });
+  let elsewhere = rules.elsewhere.clone();
+  reads("talia-here", &rules.here, move |here| {
+    reads("talia-elsewhere", &elsewhere, move |elsewhere| {
+      let are = Known::Are(Lists { here, elsewhere });
       let waits = KNOWN.with_borrow_mut(|known| std::mem::replace(known, are));
       if let Known::Read(waits) = waits {
         waits.into_iter().for_each(|then| then());
@@ -418,12 +415,14 @@ impl Far {
 
   /// Whether WebKit refused the rules without which nothing is loaded.
   pub(super) fn has_no_rules(&self) -> bool {
-    KNOWN.with_borrow(|known| matches!(known, Known::Are(lists) if lists.local_network.is_none()))
+    KNOWN.with_borrow(|known| {
+      matches!(known, Known::Are(lists) if lists.here.is_none() || lists.elsewhere.is_none())
+    })
   }
 
   /// Whether other sites are kept out.
   fn is_guarded(&self) -> bool {
-    the_rules().localhost.is_some() && !self.is_open_to_workers.get()
+    the_rules().elsewhere.is_some() && !self.is_open_to_workers.get()
   }
 
   fn rules_hold(&self, view: &WKWebView) {
@@ -431,15 +430,18 @@ impl Far {
     // SAFETY: of a view, on the main thread.
     unsafe {
       let of = view.configuration().userContentController();
-      // A page's new tab has them from the one it came from.
-      for list in [&lists.localhost, &lists.local_network].into_iter().flatten() {
+      let (holds, ends) = if self.is_here.get() {
+        (&lists.here, &lists.elsewhere)
+      } else {
+        (&lists.elsewhere, &lists.here)
+      };
+      // Never without either. A page's new tab has it from the one it came from, and a second time
+      // is as once.
+      if let Some(list) = holds {
+        of.addContentRuleList(list);
+      }
+      if let Some(list) = ends {
         of.removeContentRuleList(list);
-      }
-      if let Some(list) = lists.localhost.as_ref().filter(|_| !self.is_here.get()) {
-        of.addContentRuleList(list);
-      }
-      if let Some(list) = &lists.local_network {
-        of.addContentRuleList(list);
       }
       if !lets_workers(&view.configuration().preferences(), self.is_here.get())
         && !self.is_open_to_workers.replace(true)

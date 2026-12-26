@@ -94,6 +94,9 @@ nothing='fetch nothing, name nothing, number nothing, dots nothing, dotted socke
 for tab in 1 2; do heard "at\|$tab\|1\|OTHER/steals\|$nothing\|0\|0\|0"; done
 near='number W, hex W, six W, name W, word W, redirect W, picture W, socket W, worker W, public got'
 heard "at\|2\|[0-9]*\|http://site.example/asks-near\|${near//W/nothing}\|0\|0\|0"
+heard "at\|2\|[0-9]*\|http://localhost:OWN/asks-near\|${near//W/nothing}\|0\|1\|0"
+# The frame says nothing of itself: the last page alone asks for it, and gets the picture too.
+[ "$(grep -c '/near$' "$work/asked")" = 10 ] || fail 'a page got something that it does not say'
 # Not a picture, but it came.
 near=${near//W/got}
 heard "at\|2\|[0-9]*\|http://192.168.77.1/asks-near\|${near/picture got/picture nothing}\|0\|1\|0"

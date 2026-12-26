@@ -24,6 +24,9 @@ wait 1000
 wait 4000
 > go 2 http://192.168.77.1/asks-near
 wait 4000
+# One of localhost of the other computer is far from them.
+> go 2 http://localhost:OWN/asks-near
+wait 4000
 > close 2
 closed 2
 > go 1 OTHER/away
