@@ -6,13 +6,13 @@
 //! machine, and what came of a press is there and said all the same.
 
 use rune::{Tx, WakeKey};
-use talia_native_client::Action;
 use talia_native_client::connect::{
     Account, Ask, Control, Facts, Failure, Heard, Hold, Known, LinkState, LinkStep, May, Roster,
-    Row, SignIn, Told,
+    Row, SignIn, Told, over_connect,
 };
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
+use talia_native_client::{Action, Session};
 
 use super::notices::Notice;
 use super::settings::Page;
@@ -21,6 +21,8 @@ use super::{App, Main};
 const WAKE: WakeKey = WakeKey::new(290);
 /// As the web app: the machine looks at its tunnel again as often.
 const AGAIN: Millis = 30_000;
+/// While the row has a command to run on the machine: what came of it is seen soon.
+const SOON: Millis = 5_000;
 
 const READ: &str = "relay:read";
 const WRITE: &str = "relay:write";
@@ -53,6 +55,10 @@ pub struct State {
     service: Option<String>,
     /// A press has ended, and the account's list is of before it.
     unlisted: bool,
+    /// It is the server of the computer that the app runs on.
+    this_computer: bool,
+    /// The ways that a press has given another sign-in, which is saved.
+    renewed: Vec<Session>,
 }
 
 struct Switching {
@@ -141,6 +147,11 @@ impl Main {
             doing: state.switching.as_ref().map(|one| one.step),
             failure: state.failure.as_ref(),
             away: state.stale,
+            own: match &self.view.way {
+                Some(way) => !over_connect(&way.saved),
+                None => !self.over_connect(),
+            },
+            this_computer: state.this_computer,
         })
     }
 
@@ -294,7 +305,12 @@ impl Main {
             ended: false,
             behind: false,
         });
-        let ask = Ask::Switch { account, on };
+        let ask = Ask::Switch {
+            account,
+            on,
+            // That one the app looks after by itself (`own_sign_in.rs`).
+            replaces: !state.this_computer,
+        };
         self.act(Action::Connect { number, ask });
     }
 
@@ -320,6 +336,8 @@ impl Main {
                 state.known = known;
             }
             Heard::Held(held) => self.webhooks_held(number, held),
+            // It is saved already, whatever comes of the press.
+            Heard::Told(Told::Renewed(ways)) => self.connect_switch.renewed.extend(ways),
             Heard::Told(told) => {
                 let switching = self.connect_switch.switching.as_mut();
                 let Some(switching) = switching.filter(|one| one.number == number) else {
@@ -327,6 +345,7 @@ impl Main {
                 };
                 match told {
                     Told::Step(step) => switching.step = step,
+                    Told::Renewed(_) => {}
                     Told::Done(done) => {
                         switching.ended = true;
                         let on = switching.on;
@@ -357,6 +376,10 @@ impl Main {
         // what was done last: a change that failed may have been made in part.
         self.connect_switch.due = None;
         self.connect_switch.unlisted = true;
+        if on {
+            // It may have been given the right.
+            self.ask_session();
+        }
         let notice = match done {
             Ok(note) => {
                 let (title, words) = if on {
@@ -435,7 +458,10 @@ impl Main {
         if self.may(READ) != Some(true) && ended.is_none() {
             return None;
         }
-        match self.connect_switch.due.filter(|due| *due > now) {
+        let runs = self.connect_row().is_some_and(|row| row.command.is_some());
+        let sooner = if runs { AGAIN - SOON } else { 0 };
+        let due = self.connect_switch.due.map(|due| due - sooner);
+        match due.filter(|due| *due > now) {
             Some(due) => Some(due),
             None => {
                 self.ask_connect_state(now);
@@ -454,12 +480,16 @@ impl App {
         let roster = account.as_ref().map(Account::roster);
         let sign_in = self.connect_sign_in().cloned();
         let (mut changed, mut due, mut asks) = (false, None, false);
+        let mut renewed = Vec::new();
         for server in self.all_servers() {
+            let here = self.is_this_computer(&server) || self.this_computer() == Some(&*server);
             let Some(main) = self.server_mut(&server) else {
                 continue;
             };
             changed |= main.hear_link_behind();
             let state = &mut main.connect_switch;
+            changed |= std::mem::replace(&mut state.this_computer, here) != here;
+            renewed.append(&mut state.renewed);
             if state.sign_in != sign_in || state.service.as_deref() != service {
                 state.sign_in.clone_from(&sign_in);
                 state.service = service.map(str::to_owned);
@@ -479,6 +509,9 @@ impl App {
             }
             let next = main.tend_connect_link(now);
             due = due.into_iter().chain(next).min();
+        }
+        for way in renewed {
+            self.goes_by_what_is_saved(way);
         }
         if asks {
             self.refresh_connect();

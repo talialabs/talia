@@ -30,6 +30,7 @@ use super::switch::{Known, LinkState, NO_CONFIGURE};
 use super::web::{By, Sent, ask};
 use crate::http::HttpError;
 use crate::keys::Keys;
+use crate::store::Session;
 
 /// `CLOUD_LINK_REQUEST_TIMEOUT_MS`: a machine opens its tunnel before it answers.
 const PATIENCE: Duration = Duration::from_mins(1);
@@ -39,7 +40,7 @@ const TUNNEL: &str = "cloudflare_tunnel";
 /// How often taking a link back is tried.
 const TAKES: u32 = 2;
 /// How long a connection to the machine that was lost on the way is waited for.
-const RETURNS: Duration = Duration::from_secs(30);
+pub(super) const RETURNS: Duration = Duration::from_secs(30);
 /// How long a server may hold a link before it begins with it and writes it down: `WAITS` in
 /// `crates/talia-connect/src/client.rs`, and a little more. Until then "not linked" is not its last
 /// word.
@@ -54,6 +55,11 @@ const LAST_LOOK: Duration = Duration::from_secs(10);
 pub enum Step {
     /// The service is asked for a link.
     Asking,
+    /// The app makes itself another sign-in at the machine: the one it has cannot be given the
+    /// right to this.
+    Renewing,
+    /// The machine is asked for that right.
+    Allowing,
     /// The machine signs that it is the one.
     Signing,
     /// The service makes the tunnel.
@@ -73,6 +79,8 @@ impl Step {
     pub fn words(self) -> &'static str {
         match self {
             Self::Asking => "Asking Talia Connect to link this machine.",
+            Self::Renewing => "Signing this app in to the machine anew.",
+            Self::Allowing => "Asking the machine to let this app switch it on.",
             Self::Signing => "Waiting for the machine to confirm.",
             Self::Making => "Talia Connect is making the tunnel.",
             Self::Opening => {
@@ -114,7 +122,7 @@ fn ended(words: &str) -> String {
 }
 
 impl Failure {
-    fn new(words: impl Into<String>) -> Self {
+    pub(super) fn new(words: impl Into<String>) -> Self {
         let words = words.into();
         Self {
             short: words.clone(),
@@ -124,6 +132,11 @@ impl Failure {
             listed: false,
             otherwise: None,
         }
+    }
+
+    /// `what` is a sentence without its end.
+    pub(super) fn because(what: &str, why: &str) -> Self {
+        Self::new(format!("{what}: {why}"))
     }
 
     /// The service may not have forgotten the machine.
@@ -152,7 +165,7 @@ impl Failure {
     }
 
     /// More that the person has to know.
-    fn and(mut self, more: &str) -> Self {
+    pub(super) fn and(mut self, more: &str) -> Self {
         self.words = format!("{} {more}", ended(&self.words));
         self.short = format!("{} {more}", ended(&self.short));
         self
@@ -190,6 +203,9 @@ impl From<Refusal> for Failure {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Told {
     Step(Step),
+    /// These ways to the machine go by another sign-in now, which is saved: the client has to go
+    /// over to it.
+    Renewed(Vec<Session>),
     /// With what a person should know although it went well.
     Done(Result<Option<String>, Failure>),
 }
@@ -203,6 +219,7 @@ pub(super) const ELSEWHERE: &str = "This machine is linked with another service,
     Connect. End that link where it was made, then turn this on here.";
 const NOT_ITSELF: &str = "The machine did not confirm that it is the one to be linked, so nothing \
     was linked.";
+pub(super) const NO_ANSWER: &str = "The answer cannot be read.";
 const NO_TUNNEL: &str = "Talia Connect is not on for this machine any more.";
 const NO_HOLD: &str = "The server on this machine does not hold webhooks. Update it.";
 const NO_UNLINK: &str = "Could not unlink the environment from cloud";
@@ -212,7 +229,7 @@ const IN_SETTINGS: &str = "Take it out in Talia Connect settings.";
 const NOBODY_LED: &str = "Talia Connect no longer leads anybody to it.";
 
 /// Why a machine has done nothing, or is not known to have.
-enum Not {
+pub(super) enum Not {
     /// Nothing reached it.
     Sent(String),
     /// It may have heard it: the answer was lost, or is of whatever stands before the machine.
@@ -233,12 +250,12 @@ impl Not {
     }
 
     /// `what` is upstream's sentence without its end.
-    fn failure(&self, what: &str) -> Failure {
+    pub(super) fn failure(&self, what: &str) -> Failure {
         let (Self::Sent(why) | Self::Heard(why) | Self::Said(_, why)) = self;
         if why.is_empty() {
             Failure::new(format!("{what}."))
         } else {
-            Failure::new(format!("{what}: {why}"))
+            Failure::because(what, why)
         }
     }
 }
@@ -271,7 +288,7 @@ fn words_of(refused: &Refused) -> String {
 }
 
 /// One request to the machine that `keys` are of, and to no other.
-async fn machine(keys: &Keys, path: &str, body: Option<&Value>) -> Result<Bytes, Not> {
+pub(super) async fn machine(keys: &Keys, path: &str, body: Option<&Value>) -> Result<Bytes, Not> {
     let sent = body.map(talia_json::stringify).unwrap_or_default();
     let mut request = Request::builder()
         .uri(path)
@@ -317,7 +334,7 @@ pub(crate) async fn state(keys: &Keys) -> Known {
         Ok(body) => match serde_json::from_slice(&body) {
             Ok(state) => Known::Read(state),
             Err(_) if body.trim_ascii_start().starts_with(b"<") => Known::Old,
-            Err(_) => unreadable(&Not::Heard("The answer cannot be read.".to_owned())),
+            Err(_) => unreadable(&Not::Heard(NO_ANSWER.to_owned())),
         },
         Err(not) => unreadable(&not),
     }
@@ -343,7 +360,7 @@ async fn hold(keys: &Keys, on: bool) -> Result<LinkState, Failure> {
     let answer = machine(keys, "/api/connect/preferences", Some(&wanted)).await;
     let answer = answer.map_err(|not| not.failure(what))?;
     let state: LinkState = serde_json::from_slice(&answer)
-        .map_err(|_| Not::Heard("The answer cannot be read.".to_owned()).failure(what))?;
+        .map_err(|_| Not::Heard(NO_ANSWER.to_owned()).failure(what))?;
     // One that does not know the setting says yes all the same.
     if state.hold_webhooks_while_offline == Some(on) {
         Ok(state)
@@ -513,7 +530,13 @@ pub enum Ask {
     /// How the link is.
     State,
     /// To link it, or to end the link.
-    Switch { account: Account, on: bool },
+    Switch {
+        account: Account,
+        on: bool,
+        /// The app's own sign-in there may give its place to another one, where that is needed to be
+        /// given the right to this.
+        replaces: bool,
+    },
     /// Whether the service keeps webhook requests while the machine is away.
     Hold { on: bool },
 }
@@ -539,7 +562,7 @@ pub enum Heard {
 
 /// Asks, and gives `hear` all that comes of it. For a thread of the client's.
 pub(crate) fn begin(keys: Keys, ask: Ask, hear: impl Fn(Heard) + Send + Sync + 'static) {
-    let (account, on) = match ask {
+    let (account, on, replaces) = match ask {
         Ask::State => {
             tokio::spawn(async move { hear(Heard::State(state(&keys).await)) });
             return;
@@ -548,11 +571,15 @@ pub(crate) fn begin(keys: Keys, ask: Ask, hear: impl Fn(Heard) + Send + Sync + '
             tokio::spawn(async move { hear(Heard::Held(hold(&keys, on).await)) });
             return;
         }
-        Ask::Switch { account, on } => (account, on),
+        Ask::Switch {
+            account,
+            on,
+            replaces,
+        } => (account, on, replaces),
     };
     let hear = Arc::new(hear);
     let tell = Arc::clone(&hear);
-    if !account.switch(keys, on, move |told| tell(Heard::Told(told))) {
+    if !account.switch(keys, on, replaces, move |told| tell(Heard::Told(told))) {
         let busy = Failure::new("This machine is being linked or unlinked already.");
         hear(Heard::Told(Told::Done(Err(busy))));
     }
@@ -574,7 +601,7 @@ impl Drop for Turn {
     }
 }
 
-type Tell = dyn Fn(Told) + Send + Sync;
+pub(super) type Tell = dyn Fn(Told) + Send + Sync;
 
 impl Account {
     /// The address of the account service.
@@ -596,6 +623,7 @@ impl Account {
         &self,
         keys: Keys,
         on: bool,
+        replaces: bool,
         tell: impl Fn(Told) + Send + Sync + 'static,
     ) -> bool {
         let Some(place) = Turn::take(self.inner(), &keys.environment_id()) else {
@@ -610,8 +638,8 @@ impl Account {
         self.aside(move |inner| async move {
             let tell: Box<Tell> = Box::new(tell);
             let done = if on {
-                let linked = inner.link(turn, user.as_deref(), &keys, &tell).await;
-                linked.map(|()| None)
+                let linked = inner.link(turn, user.as_deref(), &keys, replaces, &tell);
+                linked.await.map(|()| None)
             } else {
                 inner.unlink(turn, user.as_deref(), &keys, &tell).await
             };
@@ -629,6 +657,7 @@ impl Inner {
         turn: Option<u64>,
         user: Option<&str>,
         keys: &Keys,
+        replaces: bool,
         tell: &Tell,
     ) -> Result<(), Failure> {
         let turn = turn.ok_or_else(|| Failure::new(SIGN_IN_FIRST))?;
@@ -636,23 +665,34 @@ impl Inner {
         let still = || self.same(turn).map_err(|_| Failure::new(CHANGED));
         tell(Told::Step(Step::Asking));
         let service = &self.asker.place.service;
-        // Asked now, and not what was heard when the page was drawn.
-        match state(keys).await {
+        // Asked now, and not what was heard when the page was drawn. What it says of a sign-in is of
+        // the one that asks.
+        let first = keys.pinned();
+        let state = match state(&first).await {
             Known::Read(state) if state.is_elsewhere(service) => {
                 return Err(Failure::new(ELSEWHERE));
             }
             Known::Read(state) if state.is_anothers(user) => return Err(Failure::new(ANOTHERS)),
             // Somebody else was faster.
             Known::Read(state) if !state.needs_link() => return Ok(()),
-            Known::Read(state) if !state.linkable_here() => return Err(Failure::new(NO_CONFIGURE)),
-            Known::Read(_) => {}
+            Known::Read(state) => state,
             Known::Failed(why) => return Err(Failure::new(why)),
             Known::Old | Known::Unread => {
                 return Err(Failure::new(
                     "The server on this machine is too old to be linked from here.",
                 ));
             }
-        }
+        };
+        let rightful;
+        let keys = if state.linkable_here() {
+            keys
+        } else {
+            // Another way may go by a sign-in that was not given the right.
+            rightful = self.with_right(&state, &first, replaces, tell).await?;
+            still()?;
+            tell(Told::Step(Step::Asking));
+            &rightful
+        };
         let path = "/v1/client/environment-link-challenges";
         let wants = wants();
         let asked = self.as_account(turn, Method::POST, path, Some(&wants));
@@ -671,7 +711,7 @@ impl Inner {
         let proof = machine(&there, "/api/connect/link-proof", Some(&wanted)).await;
         let proof = proof.map_err(|not| not.failure(no_proof))?;
         let proof: String = serde_json::from_slice(&proof)
-            .map_err(|_| Not::Heard("The answer cannot be read.".to_owned()).failure(no_proof))?;
+            .map_err(|_| Not::Heard(NO_ANSWER.to_owned()).failure(no_proof))?;
         if signed_by(&proof).as_deref() != Some(id) {
             return Err(Failure::new(NOT_ITSELF));
         }

@@ -7,6 +7,7 @@
 //! that is not known is no switch that is off, and a machine whose tunnel is open says so to
 //! somebody who is not signed in too.
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 
 use super::account::SignIn;
@@ -41,6 +42,25 @@ pub struct LinkState {
     /// Whether this session may do all of a link. Not said by an older server.
     #[serde(default)]
     linkable_here: Option<bool>,
+    /// How this session stands to the right to link the machine. Only talia's server says it.
+    #[serde(default, rename = "connectRight", deserialize_with = "known")]
+    pub(super) right: Option<Right>,
+    /// How `talia connect` is called there. Only talia's server says it.
+    #[serde(default, deserialize_with = "known")]
+    connect_command: Option<String>,
+}
+
+/// `ConnectRight` in `crates/talia-auth`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Right {
+    Has,
+    /// It is given it when it asks.
+    Press,
+    /// It is not of the kind that is given it, and may do all that a new one of that kind may.
+    SignIn,
+    /// It may do too little there.
+    Never,
 }
 
 /// What the machine found when it last looked at its tunnel from outside.
@@ -59,8 +79,8 @@ pub enum Reachability {
     },
 }
 
-/// A look of a kind that is not known here is none, and the rest of the state is read.
-fn known<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Reachability>, D::Error> {
+/// Something of a kind that is not known here is none, and the rest of the state is read.
+fn known<'de, D: Deserializer<'de>, T: DeserializeOwned>(from: D) -> Result<Option<T>, D::Error> {
     let said = Option::<serde_json::Value>::deserialize(from)?;
     Ok(said.and_then(|said| serde_json::from_value(said).ok()))
 }
@@ -107,6 +127,13 @@ impl LinkState {
     #[must_use]
     pub fn linkable_here(&self) -> bool {
         self.linkable_here.unwrap_or(true)
+    }
+
+    /// The call as the machine says it. One that is not a line to be read before it is run is none.
+    fn command(&self) -> Option<&str> {
+        let line = self.connect_command.as_deref()?.trim();
+        let fits = !line.is_empty() && line.chars().count() <= LONGEST;
+        (fits && !line.chars().any(char::is_control)).then_some(line)
     }
 }
 
@@ -185,6 +212,18 @@ pub struct Facts<'a> {
     pub failure: Option<&'a Failure>,
     /// There is no connection to the machine.
     pub away: bool,
+    /// The app goes by a sign-in of its own there, and not over the account.
+    pub own: bool,
+    /// The machine is the one that the app runs on.
+    pub this_computer: bool,
+}
+
+/// What to run on the machine, where it cannot be switched from here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Command {
+    pub line: String,
+    /// What to do when that is not there. None for a line that the machine itself gave.
+    pub otherwise: Option<&'static str>,
 }
 
 /// What stands at the end of the row.
@@ -215,6 +254,8 @@ pub struct Row {
     /// It is put right on the page of the account.
     pub in_account: bool,
     pub control: Control,
+    /// Shown for copying, between the words and the line below.
+    pub command: Option<Command>,
 }
 
 const HOLD: &str = "Keep webhook requests for up to 24 hours while this environment is offline, \
@@ -237,12 +278,15 @@ const REACHED: &str = "This environment is available to your other devices throu
 const NOT_REACHED: &str = "Talia Connect is on, but other devices cannot reach this environment.";
 const UNCHECKED: &str = "Talia Connect is on. Reachability has not been checked yet.";
 // Not upstream's from here on.
-const ON_HOST: &str = "Run `talia connect` on that machine to make it available to your other \
-    devices.";
-const REVOKED_ON_HOST: &str = "This environment was removed from Talia Connect. Run `talia \
-    connect` on that machine to link it again.";
-const OLD: &str = "The server on this machine is too old to be switched from here. Update it, or \
-    run `talia connect` on that machine.";
+/// The usual place, for a server that does not say how it is called.
+const USUAL: &str = "~/.local/share/talia-app/talia connect";
+const NOT_USUAL: &str = "If that is not there, talia is installed in another place: run the \
+    program of its server with `connect` after it.";
+/// Longer is no call.
+const LONGEST: usize = 1000;
+const TOO_LITTLE: &str = "This app may do too little there to switch it from here. For that, pair \
+    the machine again with a new pairing link.";
+const TOO_OLD: &str = "Once talia is updated there, it can be switched from here too.";
 const AWAY: &str = "No connection to the server: what it has now is not known, the tunnel may be \
     open.";
 const UNREAD: &str = "Asking the machine how it stands.";
@@ -292,6 +336,24 @@ impl Row {
             bad: false,
             in_account: false,
             control,
+            command: None,
+        }
+    }
+
+    /// It cannot be switched from here: what to run there. `why` ends where the command is named.
+    fn on_host(facts: &Facts<'_>, why: &str, line: Option<&str>) -> Self {
+        let there = if facts.this_computer {
+            "this computer"
+        } else {
+            "that machine"
+        };
+        let row = Self::new(&format!("{why} on {there}:"), Control::Nothing);
+        Self {
+            command: Some(Command {
+                line: line.unwrap_or(USUAL).to_owned(),
+                otherwise: line.is_none().then_some(NOT_USUAL),
+            }),
+            ..row
         }
     }
 
@@ -317,7 +379,11 @@ impl Row {
             return Self::new(NO_READ, Control::Nothing);
         }
         let row = match facts.known {
-            Known::Old => return Self::new(OLD, Control::Nothing),
+            Known::Old => {
+                let why = "The server is too old to be switched from here. Update it, or run this \
+                    in a terminal";
+                return Self::on_host(facts, why, None);
+            }
             Known::Unread if facts.away => Self::new(AWAY, Control::Unknown),
             Known::Unread => Self::new(UNREAD, Control::Unknown),
             Known::Failed(why) => Self::new(UNREADABLE, Control::Unknown).noted(why, true),
@@ -343,21 +409,35 @@ impl Row {
         if state.is_on() {
             return Self::on(facts, state, write);
         }
-        let here = state.linkable_here() && facts.may.write != Some(false);
-        if !here {
-            let words = if state.link_revoked {
-                REVOKED_ON_HOST
-            } else {
-                ON_HOST
+        // The machine says it of this session, each time it is asked. What the session may do was
+        // heard before, and counts where an older server does not say it.
+        let has = state.linkable_here.or(facts.may.configure);
+        // A press gives it the right first, if need be by another sign-in. The one at this
+        // computer's own server is looked after by itself (`own_sign_in.rs` in the app).
+        let is_given = facts.own
+            && match state.right {
+                Some(Right::Press) => true,
+                Some(Right::SignIn) => !facts.this_computer,
+                Some(Right::Has | Right::Never) | None => false,
             };
-            return Self::new(words, Control::Nothing);
+        // Nobody signs in for something that they may not do then.
+        if facts.may.write == Some(false) || (has == Some(false) && !is_given) {
+            let why = if state.link_revoked {
+                "This environment was removed from Talia Connect. To link it again, run this in a \
+                 terminal"
+            } else {
+                "To make this environment available to your other devices, run this in a terminal"
+            };
+            let row = Self::on_host(facts, why, state.command());
+            return match state.right {
+                _ if facts.this_computer || !facts.own => row,
+                Some(Right::Never) => row.noted(TOO_LITTLE, false),
+                None => row.noted(TOO_OLD, false),
+                Some(_) => row,
+            };
         }
         let switch = |ready| Control::Switch { on: false, ready };
-        // Before the sign-in: nobody signs in for something that they may not do then.
-        if facts.may.configure == Some(false) {
-            return Self::new(OFFER, switch(false)).noted(NO_CONFIGURE, false);
-        }
-        let ready = write && facts.may.configure == Some(true);
+        let ready = write && (has == Some(true) || is_given);
         match facts.sign_in {
             SignIn::In { .. } if state.link_revoked => Self::new(REVOKED, switch(ready)),
             SignIn::In { .. } => Self::new(OFFER, switch(ready)),
@@ -464,6 +544,8 @@ pub(super) mod tests {
         waits: bool,
         doing: Option<Step>,
         away: bool,
+        own: bool,
+        this_computer: bool,
     }
 
     fn row(state: &Value, change: impl FnOnce(&mut Case)) -> Row {
@@ -474,6 +556,8 @@ pub(super) mod tests {
             waits: false,
             doing: None,
             away: false,
+            own: true,
+            this_computer: false,
         };
         change(&mut case);
         Row::of(&Facts {
@@ -485,6 +569,8 @@ pub(super) mod tests {
             doing: case.doing,
             failure: None,
             away: case.away,
+            own: case.own,
+            this_computer: case.this_computer,
         })
     }
 
@@ -584,27 +670,90 @@ pub(super) mod tests {
             (Some(NO_WRITE), held)
         );
         let shown = row(&off(), |case| case.may = no_write);
-        assert_eq!(
-            (shown.words.as_str(), shown.control),
-            (ON_HOST, Control::Nothing)
-        );
+        assert_eq!(shown.control, Control::Nothing);
+        assert!(shown.command.is_some());
         // Turning off needs less than turning on.
         let no_configure = may(|may| may.configure = Some(false));
         assert_eq!(row(&on(), |case| case.may = no_configure).control, ON);
-        let shown = row(&off(), |case| case.may = no_configure);
-        assert_eq!(shown.note.as_deref(), Some(NO_CONFIGURE));
-        let mut elsewhere = off();
-        elsewhere["linkableHere"] = json!(false);
-        assert_eq!(row(&elsewhere, |_| {}).words, ON_HOST);
-        elsewhere["linkRevoked"] = json!(true);
-        assert_eq!(row(&elsewhere, |_| {}).words, REVOKED_ON_HOST);
+        // What the machine says of it now goes before what was heard of the session.
+        assert_eq!(row(&off(), |case| case.may = no_configure).control, OFF);
         // Until the server has said what this session may do, nothing can be pressed.
         let shown = row(&off(), |case| case.may = May::default());
+        assert_eq!(shown.command, None);
         let still = Control::Switch {
             on: false,
             ready: false,
         };
         assert_eq!(shown.control, still);
+    }
+
+    /// Each is of a server that says that this session may not link it.
+    #[test]
+    fn a_sign_in_without_the_right_has_a_switch_where_it_can_be_given_it() {
+        let state = |right: Value| {
+            let mut state = off();
+            state["linkableHere"] = json!(false);
+            state["connectRight"] = right;
+            state["connectCommand"] = json!("~/talia connect");
+            state
+        };
+        let (press, sign_in) = (state(json!("press")), state(json!("signIn")));
+        for state in [&press, &sign_in] {
+            let shown = row(state, |case| case.may.configure = Some(false));
+            assert_eq!((shown.words.as_str(), shown.control), (OFFER, OFF));
+            assert_eq!((shown.note, shown.command), (None, None));
+            // Not over the account.
+            let shown = row(state, |case| case.own = false);
+            assert_eq!(shown.control, Control::Nothing);
+        }
+        // The one at this computer is made anew by itself, and not by a press.
+        assert_eq!(row(&press, |case| case.this_computer = true).control, OFF);
+        let here = row(&sign_in, |case| case.this_computer = true);
+        assert_eq!(here.control, Control::Nothing);
+        assert!(here.words.ends_with("on this computer:"), "{here:?}");
+
+        // Any other has the command, as that machine says it.
+        let never = state(json!("never"));
+        for state in [&never, &state(json!("something new"))] {
+            let shown = row(state, |case| case.may.configure = Some(false));
+            assert_eq!(shown.control, Control::Nothing);
+            assert!(shown.words.ends_with("on that machine:"), "{shown:?}");
+            let command = shown.command.expect("a command");
+            assert_eq!(command.line, "~/talia connect");
+            assert_eq!(command.otherwise, None);
+        }
+        assert_eq!(row(&never, |_| {}).note.as_deref(), Some(TOO_LITTLE));
+    }
+
+    #[test]
+    fn a_server_that_does_not_say_its_command_has_the_usual_one() {
+        let usual = |shown: Row| {
+            let command = shown.command.expect("a command");
+            assert_eq!(command.line, USUAL);
+            assert_eq!(command.otherwise, Some(NOT_USUAL));
+        };
+        usual(row(&off(), |case| case.known = Known::Old));
+        let mut old = off();
+        old["linkableHere"] = json!(false);
+        let shown = row(&old, |_| {});
+        assert_eq!(shown.note.as_deref(), Some(TOO_OLD));
+        usual(shown);
+        old["linkRevoked"] = json!(true);
+        assert!(row(&old, |_| {}).words.contains("was removed"));
+        // One that does not even say whether: no switch that does nothing.
+        let older = json!({"linked": false});
+        usual(row(&older, |case| case.may.configure = Some(false)));
+        assert_eq!(row(&older, |_| {}).control, OFF);
+        // What is no line for a terminal is not shown as one.
+        for odd in [
+            json!("a\nb"),
+            json!("  "),
+            json!(7),
+            json!("x".repeat(LONGEST + 1)),
+        ] {
+            old["connectCommand"] = odd;
+            usual(row(&old, |_| {}));
+        }
     }
 
     #[test]
@@ -620,6 +769,8 @@ pub(super) mod tests {
                 doing: None,
                 failure: None,
                 away: false,
+                own: true,
+                this_computer: false,
             };
             change(&mut facts);
             Hold::of(&facts, wanted)

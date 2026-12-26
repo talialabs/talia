@@ -478,8 +478,12 @@ async fn exchange(
 /// # Errors
 /// When the server is not there, or does not accept the session any more.
 pub async fn own_session(session: &Session) -> Result<(String, Vec<String>), HttpError> {
-    let keys = Keys::of(session.clone());
-    let answer = own_json(&keys, Ask::Own.path(), None).await?;
+    session_of(&Keys::of(session.clone())).await
+}
+
+/// [`own_session`] of these keys.
+pub(crate) async fn session_of(keys: &Keys) -> Result<(String, Vec<String>), HttpError> {
+    let answer = own_json(keys, Ask::Own.path(), None).await?;
     let answer: serde_json::Value = read(&answer)?;
     match Ask::Own.read(&answer) {
         Some(Reply::Own { session_id, scopes }) => Ok((session_id, scopes)),

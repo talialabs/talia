@@ -53,6 +53,7 @@ impl Main {
     /// The client goes by another sign-in now: what the one before was allowed no longer counts.
     pub(super) fn paired_anew(&mut self) {
         self.own_sign_in.asked = false;
+        self.replaced_sign_in_lost();
         self.connect_switch_signed_in_anew();
     }
 

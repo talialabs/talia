@@ -163,7 +163,11 @@ async fn a_server_answers_the_switch_of_the_app() {
 
     let mut press = async |number, on| {
         let account = account.clone();
-        let ask = Ask::Switch { account, on };
+        let ask = Ask::Switch {
+            account,
+            on,
+            replaces: false,
+        };
         client.act(Action::Connect { number, ask });
         loop {
             if let Heard::Told(Told::Done(done)) = heard(&mut client).await {

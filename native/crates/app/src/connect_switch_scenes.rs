@@ -25,6 +25,20 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-switch-away-dark", |app| away(app, true)),
     ("connect-switch-full", |app| full(app, false)),
     ("connect-switch-full-dark", |app| full(app, true)),
+    ("connect-switch-there", |app| there(app, false, "signIn")),
+    ("connect-switch-there-dark", |app| {
+        there(app, true, "signIn");
+    }),
+    ("connect-switch-renews", |app| renews(app, false)),
+    ("connect-switch-renews-dark", |app| renews(app, true)),
+    ("connect-switch-half", |app| half(app, false)),
+    ("connect-switch-half-dark", |app| half(app, true)),
+    ("connect-switch-command", |app| there(app, false, "never")),
+    ("connect-switch-command-dark", |app| {
+        there(app, true, "never");
+    }),
+    ("connect-switch-older", |app| older(app, false)),
+    ("connect-switch-older-dark", |app| older(app, true)),
 ];
 
 #[must_use]
@@ -42,6 +56,30 @@ pub fn unlinked() -> Value {
     json!({"linked": false, "cloudUserId": null, "relayUrl": null, "relayIssuer": null,
         "managedTunnelActive": false, "publishAgentActivity": false, "linkRevoked": false,
         "linkableHere": true})
+}
+
+/// The same, for a sign-in without the right to link it, which stands so to getting it.
+#[must_use]
+pub fn unlinked_for(right: &str) -> Value {
+    let mut state = unlinked();
+    state["linkableHere"] = json!(false);
+    state["connectRight"] = json!(right);
+    state["connectCommand"] = json!("~/.local/share/talia-app/talia connect");
+    state
+}
+
+/// The app has a new sign-in there, which was not given the right.
+#[must_use]
+pub fn half_way() -> Failure {
+    let words = "This app was not allowed to switch Talia Connect on for the machine: the server \
+        did not answer. The app has a new sign-in there and works with it. Turn the switch on \
+        again to go on.";
+    Failure {
+        words: words.to_owned(),
+        short: words.to_owned(),
+        full: None,
+        ..no_place()
+    }
 }
 
 /// One of the person's own, whose tunnel is open.
@@ -175,4 +213,29 @@ fn full(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.show_connect_failure(no_place());
     }
+}
+
+/// A machine that was paired without the right.
+fn there(app: &mut App, dark: bool, right: &str) {
+    page(app, dark, signed_in(), &unlinked_for(right));
+}
+
+fn renews(app: &mut App, dark: bool) {
+    there(app, dark, "signIn");
+    if let Some(main) = app.main_mut() {
+        main.show_connect_step(LinkStep::Renewing);
+    }
+}
+
+fn half(app: &mut App, dark: bool) {
+    there(app, dark, "press");
+    if let Some(main) = app.main_mut() {
+        main.show_connect_failure(half_way());
+    }
+}
+
+fn older(app: &mut App, dark: bool) {
+    let mut state = unlinked();
+    state["linkableHere"] = json!(false);
+    page(app, dark, signed_in(), &state);
 }

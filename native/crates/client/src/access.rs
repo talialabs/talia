@@ -161,12 +161,12 @@ pub const SCOPES: &[ScopeOption] = &[
     option(
         "relay:write",
         "Manage relay",
-        "Update relay preferences or unlink the relay.",
+        "Update relay preferences or unlink Talia Connect.",
     ),
     option(
         RELAY_CONFIGURE,
         "Configure relay (admin)",
-        "Set up or replace the relay, including its trusted pairing credential issuer.",
+        "Set up or replace Talia Connect, including its trusted pairing credential issuer.",
     ),
 ];
 

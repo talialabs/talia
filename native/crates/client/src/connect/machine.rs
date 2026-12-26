@@ -61,6 +61,35 @@ pub(crate) struct Pass {
 }
 
 impl Pass {
+    /// Given now, for `lasts` seconds.
+    pub(crate) fn new(origin: &str, token: Token, key: Arc<Key>, world: World, lasts: i64) -> Self {
+        let given_at = world.now();
+        Self {
+            origin: origin.to_owned(),
+            token,
+            key,
+            world,
+            given_at,
+            expires_at: given_at.saturating_add(lasts.saturating_mul(1000)),
+        }
+    }
+
+    /// How long it is good before it should be had anew.
+    pub(crate) fn left(&self) -> Duration {
+        let left = self.expires_at - EARLY - self.world.now();
+        Duration::from_millis(u64::try_from(left).unwrap_or(0))
+    }
+
+    pub(crate) fn ends_soon(&self) -> bool {
+        self.left().is_zero()
+    }
+
+    /// Whether asking again would give the same.
+    pub(crate) fn is_young(&self) -> bool {
+        // Not one from the future: the clock was set back since.
+        (0..YOUNG).contains(&(self.world.now() - self.given_at))
+    }
+
     /// For one request, with `token` for the session or a ticket.
     pub(crate) fn prove(&self, method: &str, path: &str, token: &str) -> Result<String, BadKey> {
         let address = format!("{}{path}", self.origin);
@@ -173,16 +202,10 @@ impl Machine {
         }
     }
 
-    /// Whether asking again would give the same.
-    pub(crate) fn is_new(&self, pass: &Pass) -> bool {
-        // Not of one from the future: the clock was set back since.
-        (0..YOUNG).contains(&(self.now() - pass.given_at))
-    }
-
     /// Another session after the machine turned `refused` down. None when that one was new: then
     /// the next would be turned down as well.
     pub(crate) async fn another(&self, refused: &Pass) -> Option<Result<Pass, Refusal>> {
-        if self.is_new(refused) {
+        if refused.is_young() {
             return None;
         }
         self.drop_pass(refused);
@@ -262,15 +285,8 @@ impl Machine {
                     "The machine gave no session for this device's key.",
                 )
             })?;
-        let given_at = world.now();
-        Ok(Pass {
-            origin,
-            token: given.access_token.into(),
-            key,
-            world: world.clone(),
-            given_at,
-            expires_at: given_at.saturating_add(given.expires_in.saturating_mul(1000)),
-        })
+        let (token, world) = (given.access_token.into(), world.clone());
+        Ok(Pass::new(&origin, token, key, world, given.expires_in))
     }
 
     /// Waits until the person has signed out, or somebody else has signed in.

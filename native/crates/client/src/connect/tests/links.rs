@@ -9,20 +9,20 @@ use crate::keys::Keys;
 use crate::store::{Session, Token};
 
 const CHALLENGES: &str = "/v1/client/environment-link-challenges";
-const LINKS: &str = "/v1/client/environment-links";
+pub(super) const LINKS: &str = "/v1/client/environment-links";
 const LISTED: &str = "/v1/client/environment-links/environment-1";
-const PROOF: &str = "machine/api/connect/link-proof";
-const CONFIG: &str = "machine/api/connect/relay-config";
+pub(super) const PROOF: &str = "machine/api/connect/link-proof";
+pub(super) const CONFIG: &str = "machine/api/connect/relay-config";
 const UNLINK: &str = "machine/api/connect/unlink";
-const STATE: &str = "machine/api/connect/link-state";
+pub(super) const STATE: &str = "machine/api/connect/link-state";
 
-type End = Result<Option<String>, Failure>;
+pub(super) type End = Result<Option<String>, Failure>;
 
 /// What a press tells.
-struct Press(mpsc::UnboundedReceiver<Told>);
+pub(super) struct Press(mpsc::UnboundedReceiver<Told>);
 
 impl Press {
-    async fn next(&mut self) -> Told {
+    pub(super) async fn next(&mut self) -> Told {
         let told = tokio::time::timeout(PATIENCE, self.0.recv()).await;
         told.expect("in time").expect("an end before it is over")
     }
@@ -39,11 +39,12 @@ impl Press {
         assert!(told.is_err(), "{told:?}");
     }
 
-    async fn end(mut self) -> (Vec<LinkStep>, End) {
+    pub(super) async fn end(mut self) -> (Vec<LinkStep>, End) {
         let mut steps = Vec::new();
         loop {
             match self.next().await {
                 Told::Step(step) => steps.push(step),
+                Told::Renewed(_) => {}
                 Told::Done(done) => {
                     // The end comes once, and last.
                     assert_eq!(self.0.recv().await, None);
@@ -56,11 +57,11 @@ impl Press {
 
 impl Stage {
     /// The session of an app that was paired with the machine.
-    fn paired(&self) -> Keys {
+    pub(super) fn paired(&self) -> Keys {
         Keys::of(self.session())
     }
 
-    fn session(&self) -> Session {
+    pub(super) fn session(&self) -> Session {
         Session {
             origin: self.there.machine.clone(),
             environment_id: MACHINE.to_owned(),
@@ -69,33 +70,33 @@ impl Stage {
         }
     }
 
-    fn press(&self, account: &Account, on: bool) -> Press {
+    pub(super) fn press(&self, account: &Account, on: bool) -> Press {
         Self::press_with(self.paired(), account, on)
     }
 
-    fn press_with(keys: Keys, account: &Account, on: bool) -> Press {
+    pub(super) fn press_with(keys: Keys, account: &Account, on: bool) -> Press {
         let (tell, told) = mpsc::unbounded_channel();
-        let began = account.switch(keys, on, move |one| {
+        let began = account.switch(keys, on, true, move |one| {
             let _ = tell.send(one);
         });
         assert!(began);
         Press(told)
     }
 
-    fn state(&self) -> Value {
+    pub(super) fn state(&self) -> Value {
         self.there.link.lock().expect("the link").clone()
     }
 
-    fn set(&self, name: &str, value: Value) {
+    pub(super) fn set(&self, name: &str, value: Value) {
         self.there.link.lock().expect("the link")[name] = value;
     }
 
-    fn instead(&self, what: &str, status: u16, body: Value) {
+    pub(super) fn instead(&self, what: &str, status: u16, body: Value) {
         let mut instead = self.there.instead.lock().expect("instead");
         instead.insert(what.to_owned(), (status, body));
     }
 
-    fn cut(&self, what: &str) {
+    pub(super) fn cut(&self, what: &str) {
         self.there
             .cut
             .lock()
@@ -104,14 +105,14 @@ impl Stage {
     }
 
     /// `what` waits for the test from now on.
-    fn hold(&self, what: &str) -> Arc<Semaphore> {
+    pub(super) fn hold(&self, what: &str) -> Arc<Semaphore> {
         let held = Arc::new(Semaphore::new(0));
         let mut all = self.there.held.lock().expect("what waits");
         all.insert(what.to_owned(), Arc::clone(&held));
         held
     }
 
-    fn listed(&self) -> bool {
+    pub(super) fn listed(&self) -> bool {
         !self.there.unlinked.load(Ordering::SeqCst)
     }
 
@@ -125,7 +126,7 @@ impl Stage {
 }
 
 /// Waits until the stand-in has heard `what`.
-async fn heard(stage: &Stage, what: &str) {
+pub(super) async fn heard(stage: &Stage, what: &str) {
     let waiting = async {
         while stage.times(what) == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -183,8 +184,10 @@ async fn a_second_press_does_nothing_while_the_first_works() {
     let gate = stage.hold(PROOF);
     let press = stage.press(&account, true);
     heard(&stage, PROOF).await;
-    assert!(!account.switch(stage.paired(), true, |_| panic!("it is told nothing")));
-    assert!(!account.switch(stage.paired(), false, |_| panic!("it is told nothing")));
+    assert!(!account.switch(stage.paired(), true, true, |_| panic!("it is told nothing")));
+    assert!(!account.switch(stage.paired(), false, true, |_| panic!(
+        "it is told nothing"
+    )));
     // Nobody listens any more, as when the window is closed; the app that quits waits for it.
     drop(press);
     let quits = tokio::spawn({
@@ -683,7 +686,11 @@ async fn no_secret_is_in_what_a_person_sees() {
     for secret in stage.there.given.lock().expect("given").iter() {
         assert!(!seen.contains(secret), "{seen}");
     }
-    let ask = link::Ask::Switch { account, on: true };
+    let ask = link::Ask::Switch {
+        account,
+        on: true,
+        replaces: true,
+    };
     assert_eq!(format!("{ask:?}"), "Switch(true)");
 }
 

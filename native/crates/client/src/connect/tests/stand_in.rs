@@ -84,10 +84,29 @@ pub struct StandIn {
     /// The token of a device that was paired with the machine. It is good at any address but the
     /// one the account gives.
     pub paired: Mutex<Option<String>>,
+    /// The machine's own sign-ins, as talia's server has them.
+    pub own: Mutex<Own>,
     /// What the machine was sent to be let in with, and at which address (`host`).
     pub signed: Mutex<Vec<(String, String)>>,
     /// What is good now.
     good: Mutex<Good>,
+}
+
+/// The sign-ins at the machine, beside the one of [`PAIRED`], which is the session "session-old".
+/// Those that a code gave are bound to a key and called "session-1" and on.
+#[derive(Default)]
+pub struct Own {
+    /// Codes that nobody has used.
+    pub codes: HashSet<String>,
+    /// The session of each token, with its key.
+    pub sessions: BTreeMap<String, (String, String)>,
+    /// The sessions that were given the right to link the machine.
+    pub rightful: HashSet<String>,
+    pub ended: Vec<String>,
+    /// What a session of a code may not do.
+    pub lacks: Option<&'static str>,
+    /// Nobody is told which session one of a code is.
+    pub is_silent: bool,
 }
 
 /// A server that is not a stand-in.
@@ -511,15 +530,112 @@ impl StandIn {
             && given.iter().any(|one| says["challenge"] == one.as_str())
     }
 
-    /// The machine's routes under `/api/connect/`, for a session that was paired.
-    fn own_link(&self, asked: &Asked) -> Said {
-        if asked.token("Bearer ") != PAIRED {
-            return refused("no session");
+    /// Which of its own sign-ins asks.
+    fn own_session(&self, origin: &str, asked: &Asked) -> Option<String> {
+        let own = self.own.lock().expect("the sign-ins");
+        let session = if asked.token("Bearer ") == PAIRED {
+            "session-old".to_owned()
+        } else {
+            let token = asked.token("DPoP ");
+            let (session, key) = own.sessions.get(token)?.clone();
+            (self.proven(origin, asked, Some(token)) == Ok(key)).then_some(session)?
+        };
+        (!own.ended.contains(&session)).then_some(session)
+    }
+
+    /// A code or a token of a sign-in of the machine's own, traded for a token.
+    fn trade_own(&self, origin: &str, asked: &Asked) -> Option<Said> {
+        let form = asked.form();
+        let sent = form.get("subject_token")?;
+        let mut own = self.own.lock().expect("the sign-ins");
+        let session = if own.codes.remove(sent) {
+            assert_eq!(form["client_label"], "talia desktop");
+            assert_eq!(form["client_device_type"], "desktop");
+            assert!(!form["client_os"].is_empty());
+            let number = own.sessions.len() + 1;
+            (format!("session-{number}"), None)
+        } else {
+            let (session, key) = own.sessions.get(sent)?.clone();
+            (session, Some(key))
+        };
+        let (session, key) = session;
+        let proven = self.proven(origin, asked, None);
+        let known = key.is_none_or(|key| proven.as_ref() == Ok(&key));
+        let Some(key) = proven
+            .ok()
+            .filter(|_| known && !own.ended.contains(&session))
+        else {
+            return Some(refused("no sign-in"));
+        };
+        let token = self.make("own");
+        own.sessions.insert(token.clone(), (session, key));
+        let body = json!({"access_token": token, "token_type": "DPoP", "expires_in": HOUR});
+        Some((200, body))
+    }
+
+    /// What the machine says of its own sign-ins, and does with them.
+    fn sign_ins(&self, session: &str, asked: &Asked) -> Said {
+        let is_new = session != "session-old";
+        let mut own = self.own.lock().expect("the sign-ins");
+        match asked.path.as_str() {
+            "/api/auth/session" if is_new && own.is_silent => (500, json!({})),
+            "/api/auth/session" => {
+                let mut scopes = vec!["terminal:operate", "access:write", "relay:write"];
+                scopes.retain(|scope| !is_new || own.lacks != Some(*scope));
+                let body = json!({"authenticated": true, "sessionId": session, "permissions": scopes,
+                    "scopes": scopes});
+                (200, body)
+            }
+            "/api/auth/pairing-token" => {
+                // Nothing said is the standard scopes.
+                assert_eq!(asked.body.as_ref(), b"{}");
+                let code = self.make("code");
+                own.codes.insert(code.clone());
+                (
+                    200,
+                    json!({"id": "1", "credential": code, "expiresAt": "2099-01-01T00:00:00.000Z"}),
+                )
+            }
+            "/api/auth/clients/revoke" => {
+                let body: Value = serde_json::from_slice(&asked.body).expect("JSON");
+                own.ended
+                    .push(body["sessionId"].as_str().expect("an id").to_owned());
+                (200, json!({"revoked": true}))
+            }
+            _ => {
+                own.rightful.insert(session.to_owned());
+                (200, json!({"connectRight": "has"}))
+            }
         }
+    }
+
+    /// The machine's routes under `/api/connect/`, for a session that was paired. One that a code
+    /// gave links only with the right to it.
+    fn own_link(&self, session: &str, asked: &Asked) -> Said {
         let body = self.note(asked);
         let mut link = self.link.lock().expect("the link");
+        let given = { self.own.lock().expect("the sign-ins") }
+            .rightful
+            .contains(session);
+        let lacks = !given && link["linkableHere"] == json!(false);
         match (asked.method.as_str(), asked.path.as_str()) {
-            ("GET", "/api/connect/link-state") => (200, link.clone()),
+            ("GET", "/api/connect/link-state") => {
+                let mut link = link.clone();
+                if given {
+                    link["linkableHere"] = json!(true);
+                    link["connectRight"] = json!("has");
+                } else if session != "session-old" {
+                    link["connectRight"] = json!("press");
+                }
+                (200, link)
+            }
+            ("POST", "/api/connect/link-proof" | "/api/connect/relay-config") if lacks => {
+                let tag = "EnvironmentScopeRequiredError";
+                (
+                    403,
+                    json!({"_tag": tag, "requiredPermission": "relay:configure"}),
+                )
+            }
             ("POST", "/api/connect/link-proof") => {
                 assert_eq!(body["relayIssuer"], self.service);
                 let proof = signed_for(MACHINE, &self.make("proof"));
@@ -767,6 +883,11 @@ impl StandIn {
             let body = json!({"environmentId": id, "label": "A  machine", "orchestrationProtocolVersion": 2});
             return (200, body);
         }
+        if asked.path == "/oauth/token"
+            && let Some(said) = self.trade_own(origin, asked)
+        {
+            return said;
+        }
         if asked.path == "/oauth/token" {
             let form = asked.form();
             let way = { self.good.lock().expect("good") }
@@ -795,8 +916,19 @@ impl StandIn {
             });
             return (200, body);
         }
-        if asked.path.starts_with("/api/connect/") {
-            return self.own_link(asked);
+        let of_link = asked.path.starts_with("/api/connect/");
+        let of_sign_ins = [
+            "/api/auth/session",
+            "/api/auth/pairing-token",
+            "/api/auth/clients/revoke",
+            "/api/talia/connect-right",
+        ];
+        if of_link || of_sign_ins.contains(&asked.path.as_str()) {
+            return match self.own_session(origin, asked) {
+                None => refused("no session"),
+                Some(session) if of_link => self.own_link(&session, asked),
+                Some(session) => self.sign_ins(&session, asked),
+            };
         }
         // An address that says itself who may have it.
         if asked.path == "/open" {
