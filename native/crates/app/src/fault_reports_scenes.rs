@@ -10,6 +10,7 @@ use crate::settings_scenes;
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-reports", |app| page(app, false)),
     ("settings-reports-dark", |app| open(app, true, "picture")),
+    ("settings-reports-waiting", |app| waiting(app)),
     ("settings-reports-open", |app| open(app, false, "picture")),
     ("settings-reports-held", |app| open(app, false, "name")),
 ];
@@ -45,6 +46,17 @@ pub fn reports() -> Value {
     unclear["sentAt"] = "2026-12-21T11:25:00.000Z".into();
     json!({"repository": "talialabs/talia", "perDay": 5, "left": 3, "more": 0,
         "reports": [picture, name, there, unclear]})
+}
+
+/// The button is hidden, and a report waits for the person.
+fn waiting(app: &mut App) {
+    crate::report_box_scenes::ready(app, false);
+    if let Some(main) = app.main_mut() {
+        main.close_report_box();
+        main.show_report_button(false);
+        main.open_settings(Page::Reports);
+        main.show_reports(&reports());
+    }
 }
 
 /// The settings at Reports.
