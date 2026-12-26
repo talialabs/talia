@@ -119,7 +119,11 @@ pub(crate) fn welcome(
         .child(agents_head(look, welcome, config))
         .children(shown.map(|one| agent(look, main, one, config)))
         .children(more);
-    let projects = sources.map(|sources| projects(app, look, main, welcome, &sources));
+    let projects = match &welcome.listing.result {
+        // Also when no agent is ready any more.
+        Some(came) => Some(projects_part(look).child(sessions_view::result(look, came))),
+        None => sources.map(|sources| projects(app, look, main, welcome, &sources)),
+    };
     let end = footer(app, main, look, welcome, ready);
     // What it was opened for comes first. The first start has a page of its own for the other app.
     let parts: Vec<El> = if welcome.review {
@@ -345,18 +349,19 @@ fn in_a_terminal(look: &Look, one: &Agent, config: &Value, words: String) -> El 
         }))
 }
 
-fn projects(app: &App, look: &Look, main: &Main, welcome: &Welcome, sources: &str) -> El {
-    let part = col()
+fn projects_part(look: &Look) -> El {
+    col()
         .key("projects")
         .gap(8.0)
-        .child(heading(look, "Projects"));
+        .child(heading(look, "Projects"))
+}
+
+fn projects(app: &App, look: &Look, main: &Main, welcome: &Welcome, sources: &str) -> El {
+    let part = projects_part(look);
     let looking = |look: &Look| {
         let words = format!("Looking for projects in your {sources} history…");
         muted(look, words).role("status")
     };
-    if let Some(came) = &welcome.listing.result {
-        return part.child(sessions_view::result(look, came));
-    }
     let cut = |look: &Look| {
         muted(
             look,
@@ -532,6 +537,14 @@ fn folder(look: &Look, one: &Candidate, on: bool, busy: bool, now: Millis) -> El
 }
 
 fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) -> El {
+    if let Some(came) = &welcome.listing.result {
+        return row()
+            .key("end")
+            .items_center()
+            .gap(12.0)
+            .child(el().grow(1.0))
+            .children(sessions_view::after_result(look, came));
+    }
     let part = row().key("end").items_center().gap(12.0);
     // "Back": it was opened from the settings, and leaves without importing.
     let back = welcome.review.then(|| {
@@ -563,14 +576,6 @@ fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) 
         .children(without);
     if ready == 0 && !welcome.review {
         return part;
-    }
-    if let Some(came) = &welcome.listing.result {
-        return row()
-            .key("end")
-            .items_center()
-            .gap(12.0)
-            .child(el().grow(1.0))
-            .children(sessions_view::after_result(look, came));
     }
     if let Scanned::Listed(_) = &welcome.scan {
         let (words, can) = sessions_view::import_button(welcome, main.projects_open());
@@ -618,10 +623,13 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
     let title = "Import projects and their threads";
     let mut settings = vec![settings_page::setting(look, title, label, None, vec![open])];
     if app.main().is_some_and(Main::other_app_is_there) {
-        let start = small(look, "Import", Variant::Outline, |app: &mut App| {
-            app.import_other_app();
-        })
-        .key("import-app");
+        let start = Button::new("Import")
+            .variant(Variant::Outline)
+            .size(Size::Micro)
+            .disabled(app.main().is_some_and(Main::welcome_imports))
+            .build(look.paint())
+            .on_press(|app: &mut App| app.import_other_app())
+            .key("import-app");
         let about = OTHER_APP;
         let title = "Import from T3 Code";
         settings.push(settings_page::setting(

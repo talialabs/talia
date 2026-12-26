@@ -938,11 +938,13 @@ impl App {
         let failed = run.answered < run.outcome.asked;
         // "Start" before the search was back: what was to be imported is not even listed.
         let unseen = welcome.started && !welcome.scan.there();
+        // One that was cut short is offered again, also when something else was chosen now.
+        let left = failed || unseen || welcome.started && !goes_on;
         // The picks of a list that was hidden are for when it is opened again.
         let picked = welcome.picks.is_some() || welcome.listing.picked_from();
         let put_by = !main.projects_open() && picked;
         let here = self.this_server().is_some();
-        if here && (failed || unseen) {
+        if here && left {
             self.keep_import();
         } else if here {
             self.keep_welcomed();
@@ -959,7 +961,8 @@ impl App {
             }
         }
         let land = run.with_history.or(run.complete);
-        let stays = goes_on && self.other_app_page(land.clone());
+        // The last page is for when everything before it is through.
+        let stays = goes_on && !left && self.other_app_page(land.clone());
         let Some(main) = self.main_mut() else {
             return;
         };
@@ -1570,6 +1573,19 @@ mod review {
             main.first_run.welcome.is_some() || said,
             "it is gone without a word"
         );
+    }
+
+    /// Something else is chosen where an import was cut short: the rest is offered again.
+    #[test]
+    fn an_import_cut_short_outlives_the_welcome() {
+        let home = tempfile::tempdir().unwrap();
+        let mut app = importing(Store::in_home(home.path()));
+        let main = app.main_mut().unwrap();
+        main.first_run.welcome.as_mut().unwrap().importing = false;
+        app.end_welcome();
+        assert!(app.main().unwrap().first_run.welcome.is_none());
+        assert!(!welcome::welcomed(&app.store));
+        assert!(welcome::kept(&app.store).is_some_and(|kept| kept.started));
     }
 
     /// The connection breaks for a moment: whatever is left is not given up for good.

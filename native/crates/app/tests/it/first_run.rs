@@ -749,6 +749,60 @@ fn the_first_start_ends_with_the_import_from_t3_code() {
     assert!(runtime.find("agents").is_some());
 }
 
+/// The first start with what its import came to, on a server that found T3 Code.
+fn past_the_import(unanswered: usize) -> Runtime<App> {
+    let mut runtime = scene("import-sessions-result");
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["environment"]["capabilities"]["appImport"] = json!(true);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    let welcome = main.first_run.welcome.as_mut().expect("the welcome");
+    welcome.review = false;
+    let came = welcome.listing.result.as_mut().expect("its result");
+    came.unanswered = unanswered;
+    settle(&mut runtime);
+    runtime
+}
+
+#[test]
+fn what_an_import_came_to_leads_to_the_last_page_or_is_offered_again() {
+    // It stays to be read, and leads on, when the agent signs out meanwhile.
+    let mut runtime = past_the_import(0);
+    let signed_out = json!({"status": "error", "auth": {"status": "unauthenticated"}});
+    agents(
+        &mut runtime,
+        json!([provider("claudeAgent", "Claude", signed_out)]),
+    );
+    assert!(says(&runtime, "42 threads imported"));
+    press(&mut runtime, "sessions-done");
+    assert!(runtime.find("other-app-page").is_some(), "the last page");
+
+    // The server went away before all of it: the next start offers the rest, then that page.
+    let mut runtime = past_the_import(3);
+    press(&mut runtime, "sessions-done");
+    assert!(runtime.find("welcome").is_none());
+}
+
+/// It would end the welcome, and with it what is on its way there.
+#[test]
+fn t3_code_waits_for_the_projects_that_are_being_imported() {
+    let mut runtime = scene("import-sessions");
+    press(&mut runtime, "start");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Projects);
+    settle(&mut runtime);
+    press(&mut runtime, "import-app");
+    runtime.update(|app, _| app.import_other_app());
+    settle(&mut runtime);
+    assert!(says(&runtime, "Projects and threads are being imported."));
+    assert_eq!(
+        asked(&runtime, "orchestration.launchThread"),
+        [] as [u64; 0]
+    );
+    let welcome = main_of(&runtime).first_run.welcome.as_ref();
+    assert!(welcome.is_some_and(|one| one.importing));
+}
+
 #[test]
 fn t3_code_is_not_imported_by_an_agent_that_cannot_ask() {
     let cursor = provider(

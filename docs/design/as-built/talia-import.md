@@ -159,9 +159,9 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
 - **Not brought**: the saved numbers of the Usage page (the report says so). And a session of an agent that T3 Code itself had made a
   thread of counts as here in the list of sessions, also when more was said in it since (its row of `provider_session_runtime` stays there).
 - **Ids stay.** That is how the next import knows what is here, and how a thread finds its agent's session.
-- **A session of an agent does not come twice.** Where a thread here was made of it (`agentSessions.importChosen`), T3 Code's thread of the
-  same session is left out and named (`rows::made_here`), unless another one there goes on from it or worked for it: then both are here and
-  the report says so (`twice`). The other way round the list of the sessions has it as here already.
+- **A session of an agent does not come twice.** Where threads here were made of all the sessions of a T3 Code thread
+  (`agentSessions.importChosen`; those of its subagents do not count), that thread is left out and named (`rows::made_here`), unless one that
+  comes goes on from it or worked for it: then both are here and the report says so (`twice`). The other way round the list of the sessions has it as here already.
 - **Projects** on the same folder are joined (also "No project"): the one here keeps its id, title and settings, and gets what it lacks
   (scripts, model, icon, added folders). `imported.json` keeps which id there is which here (`projects`), for the next import and for one
   whose folder changed. Where "Automatically pull" is on by default here, the new ones have it off before they are here

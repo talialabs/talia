@@ -370,13 +370,15 @@ impl App {
         let Some(main) = self.main_mut() else {
             return;
         };
-        let result = |one: &Welcome| one.listing.result.is_some();
-        if !main.first_run.welcome.as_ref().is_some_and(result) {
+        let welcome = main.first_run.welcome.as_ref();
+        let Some(came) = welcome.and_then(|one| one.listing.result.as_ref()) else {
             return;
-        }
+        };
+        let whole = came.unanswered == 0;
         let land = { main.first_run.welcome.as_mut() }.and_then(|one| one.listing.land.take());
-        // The first start has one more page where T3 Code is on this computer.
-        if !self.other_app_page(land.clone())
+        // The first start has one more page where T3 Code is on this computer. What did not come
+        // for want of a server is offered first, by the next start.
+        if !(whole && self.other_app_page(land.clone()))
             && let Some(main) = self.main_mut()
         {
             main.first_run.welcome = None;

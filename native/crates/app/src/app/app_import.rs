@@ -16,7 +16,13 @@ impl App {
         };
         let instance = main.selection().map(|now| now.instance_id.clone());
         let instance = instance.unwrap_or_default();
-        if let Err(why) = app_import::agent(main.server_config().value(), &instance) {
+        let can = if main.welcome_imports() {
+            // It would end the welcome, and with it what is on its way there.
+            Err("Projects and threads are being imported. Try again when they are here.")
+        } else {
+            app_import::agent(main.server_config().value(), &instance).map(|_| ())
+        };
+        if let Err(why) = can {
             if let Some(main) = self.main_mut() {
                 main.notify(Notice::info(NOT_STARTED).text(why));
             }
@@ -30,6 +36,11 @@ impl App {
 }
 
 impl Main {
+    /// Whether projects and their threads are on their way.
+    pub(crate) fn welcome_imports(&self) -> bool {
+        { self.first_run.welcome.as_ref() }.is_some_and(|one| one.importing)
+    }
+
     /// Whether the server found T3 Code on its computer and can import it.
     #[must_use]
     pub fn other_app_is_there(&self) -> bool {
