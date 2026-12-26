@@ -1694,16 +1694,18 @@ async fn a_server_started_by_hand_updates_itself_only_where_nothing_else_holds_i
     // The program that has just put it there, for the moment that it still looks.
     let proc = machine.around.root.join("proc");
     seen(&machine.around, own, 77, 0, session);
-    let mark = machine.base_dir().join("userdata/self-update.pid");
-    std::fs::write(&mark, "77\n").unwrap();
-    // The number of one that ended is another program's by now.
-    std::fs::write(proc.join("77/cmdline"), "supervisor\0talia\0").unwrap();
-    assert!(cannot().starts_with("Something else"), "{}", cannot());
+    for other in ["supervisor\0talia\0", "/x/talia\0service\0status\0"] {
+        std::fs::write(proc.join("77/cmdline"), other).unwrap();
+        assert!(
+            cannot().starts_with("Something else"),
+            "{other}: {}",
+            cannot()
+        );
+    }
+    // Its mark is gone already.
     let words = "/x/talia\0service\0finish-by-hand\0one\0/x/.talia\0";
     std::fs::write(proc.join("77/cmdline"), words).unwrap();
     assert_eq!(cannot(), "");
-    std::fs::remove_file(mark).unwrap();
-    assert!(cannot().starts_with("Something else"), "{}", cannot());
     // An init that starts programs again itself.
     seen(&machine.around, own, 1, 0, "/");
     std::fs::write(proc.join("1/comm"), "init\n").unwrap();

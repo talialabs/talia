@@ -648,12 +648,17 @@ impl Service<'_> {
                 base_dir.display()
             )));
         }
+        // It is started again where it is. One that still changes the database has
+        // the port, and no record of it yet.
+        if is_ours && matches!(self.manager, Manager::ByHand(_)) {
+            return Ok(());
+        }
         // Our own server has the port. Where its address and the new one have a
         // part in common, only whether the machine has the new one can be tried.
         let mut port = options.port;
         if let Some(ours) = ours
             && is_ours
-            && record.is_some_and(|record| port == 0 || record.port == port)
+            && record.is_some_and(|record| record.port == port)
         {
             if ours.host == options.host {
                 return Ok(());

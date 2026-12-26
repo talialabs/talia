@@ -95,11 +95,29 @@ pub struct There {
 
 impl Drop for There {
     fn drop(&mut self) {
-        if let Some(pid) = serving(&self.machine).filter(|pid| *pid != std::process::id()) {
+        let noted = std::fs::read_to_string(self.own().join("server.pid"));
+        let noted = noted.ok().and_then(|pid| pid.trim().parse().ok());
+        // Another process can have the number of one that ended.
+        let is_version = |pid: &u32| {
+            let program = std::fs::read_link(format!("/proc/{pid}/exe"));
+            program.is_ok_and(|program| program.starts_with(self.machine.home()))
+        };
+        let pids = [serving(&self.machine), noted].into_iter().flatten();
+        for pid in pids.filter(is_version) {
             let _ = Program::new("kill").arg(pid.to_string()).status();
         }
         let _ = self.old.kill();
         let _ = self.old.wait();
+    }
+}
+
+/// It ends with the test, however that ends.
+struct Ends(Child);
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
 }
 
@@ -484,14 +502,28 @@ async fn an_update_whose_program_was_killed_still_goes_back() {
     assert_eq!(said, "There is nothing to finish.\n");
 }
 
+/// A server that is not ready, and that is called with what it was started with: a shell of its
+/// own that only waits. The folder is written as a `HOME` that ends in a slash makes it.
+const STARTS: &str = "cp /bin/sh \"$here/LICENSE\"\n\
+                      exec \"$here/LICENSE\" -c 'while :; do /bin/sleep 0.1; done' \"$1\" \"$2\" \\\n\
+                      \"${3%/*}//${3##*/}\" --no-browser\n";
+
 /// It changes the database, for example. A second server would want the same data.
+/// The record is still that of the one before, which ended and whose parent, this test, has not
+/// asked: as in a container whose first process never does.
 #[tokio::test]
 async fn a_new_server_that_is_still_starting_is_looked_after_and_not_started_again() {
-    let there = There::new("exec \"$here/LICENSE\" 1000\n").await;
+    let there = There::new(STARTS).await;
     let left = there.killed_on_the_way().await;
     while !version_is_seen(left) {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
+    // It listens already, on a port that somebody chose.
+    let _its = std::net::TcpListener::bind(("127.0.0.1", there.machine.port)).unwrap();
+    let mut journal = there.journal();
+    journal["byHand"]["start"]["hasPort"] = true.into();
+    let file = there.machine.base_dir().join("userdata/self-update.json");
+    std::fs::write(file, journal.to_string()).unwrap();
     let ready = async {
         tokio::time::sleep(Duration::from_millis(200)).await;
         there.machine.leave_record(left);
@@ -501,6 +533,37 @@ async fn a_new_server_that_is_still_starting_is_looked_after_and_not_started_aga
     assert_eq!(there.journal()["status"], "committed");
     assert_eq!(there.noted(), left);
     assert_eq!(there.started().len(), 2);
+}
+
+/// The machine was started again meanwhile, and the number is that of a talia with other data.
+#[tokio::test]
+async fn another_talia_is_not_taken_for_the_one_that_was_started() {
+    let there = There::new(&format!(
+        "[ -e \"$bin/go\" ] || exec /bin/sleep 1000\n{READY}"
+    ))
+    .await;
+    let machine = &there.machine;
+    let left = there.killed_on_the_way().await;
+    let ended = Program::new("kill").arg(left.to_string()).status();
+    assert!(ended.unwrap().success());
+    let shell = apps(machine).join("1111111/other");
+    std::fs::copy("/bin/sh", &shell).unwrap();
+    // The beginning of its folder's name is the same.
+    let other = Program::new(&shell)
+        .args(["-c", "while :; do /bin/sleep 0.1; done", "serve"])
+        .arg("--base-dir")
+        .arg(machine.home().join(".talia-2"))
+        .spawn()
+        .unwrap();
+    let mut other = Ends(other);
+    there.note(other.0.id());
+    machine.set("go", "");
+    there.finish_left().await.unwrap();
+    assert!(other.0.try_wait().unwrap().is_none(), "it was ended");
+    let now = serving(machine).unwrap();
+    assert_eq!(version(now), "2222222");
+    assert_eq!(there.noted(), now);
+    assert_eq!(there.journal()["status"], "committed");
 }
 
 /// Going back would take away what was written since.
