@@ -15,6 +15,8 @@
 
 use std::path::{Path, PathBuf};
 
+use talia_prims::DateTimeUtc;
+
 use crate::github::{Failure, GitHub, REPOSITORY, Token};
 use crate::manager::{self, Manager, State};
 use crate::progress::{Progress, Stage};
@@ -602,12 +604,34 @@ pub(crate) struct Unfit {
     pub why: Refused,
     /// It is the release's fault: another try gets the same.
     pub for_good: bool,
+    /// The release came out a moment ago, and its files for this machine are still
+    /// being put there.
+    pub comes: bool,
+}
+
+impl From<Refused> for Unfit {
+    fn from(why: Refused) -> Self {
+        Self {
+            why,
+            for_good: false,
+            comes: false,
+        }
+    }
 }
 
 impl From<Unfit> for Refused {
     fn from(unfit: Unfit) -> Self {
         unfit.why
     }
+}
+
+/// How long after a release came out a file that it lacks may be on its way: the
+/// servers are put beside the Mac app (`version.yml`, `add`).
+const YOUNG: i64 = 15 * 60 * 1000;
+
+fn is_young(around: &Around, release: &Release) -> bool {
+    let at = release.published_at.as_deref().and_then(DateTimeUtc::parse);
+    at.is_some_and(|at| around.clock.now_millis() - at.millis() < YOUNG)
 }
 
 /// Fetches, checks and unpacks the package of `release` for `platform`.
@@ -628,11 +652,13 @@ pub(crate) async fn fetched(
     let wrong = |why: String| Unfit {
         why: sentence(why),
         for_good: true,
+        comes: false,
     };
     let broken = |error: std::io::Error| Unfit {
         // What it holds, or this machine's disk.
         for_good: error.kind() == std::io::ErrorKind::InvalidData,
         why: sentence(format!("the download could not be used: {error}")),
+        comes: false,
     };
     let reached = |error: Failure| match error {
         Failure::Status {
@@ -653,14 +679,19 @@ pub(crate) async fn fetched(
         }
         error => sentence(error.to_string()),
     };
-    let failed = |error: Failure| Unfit {
-        why: reached(error),
-        for_good: false,
-    };
+    let failed = |error: Failure| Unfit::from(reached(error));
     let top = format!("talia-{platform}");
     let name = format!("{top}.tar.gz");
-    let archive = asset(release, &name, DOWNLOAD_LIMIT).map_err(wrong)?;
-    let sums = asset(release, CHECKSUMS, CHECKSUMS_LIMIT).map_err(wrong)?;
+    let is_there = |name: &str| {
+        let is_whole = |it: &Asset| it.state.as_deref().is_none_or(|state| state == "uploaded");
+        { release.assets.iter() }.any(|it| it.name == name && is_whole(it))
+    };
+    let lacks = |why: String| Unfit {
+        comes: !(is_there(&name) && is_there(CHECKSUMS)) && is_young(around, release),
+        ..wrong(why)
+    };
+    let archive = asset(release, &name, DOWNLOAD_LIMIT).map_err(lacks)?;
+    let sums = asset(release, CHECKSUMS, CHECKSUMS_LIMIT).map_err(lacks)?;
 
     // The download, what is in it, and the copy that the installer makes of that:
     // the installed version says how large the next one is.
@@ -671,17 +702,18 @@ pub(crate) async fn fetched(
         .saturating_mul(2)
         .saturating_add(archive.size);
     // Room can come: this says nothing of the release.
-    staging.check_room(needs).map_err(|why| Unfit {
-        why: sentence(why),
-        for_good: false,
-    })?;
+    staging
+        .check_room(needs)
+        .map_err(|why| Unfit::from(sentence(why)))?;
 
     progress.download(0, archive.size);
     let mut file = tempfile::tempfile().map_err(broken)?;
-    github
-        .download(sums, &mut file, |_| {})
-        .await
-        .map_err(failed)?;
+    let listed = github.download(sums, &mut file, |_| {}).await;
+    listed.map_err(|error| Unfit {
+        // The list of sums is replaced by one that has more lines.
+        comes: matches!(error, Failure::Status { status: 404, .. }) && is_young(around, release),
+        ..failed(error)
+    })?;
     let (mut file, digest) = staging.hash(file).await.map_err(broken)?;
     check_githubs(sums, &digest).map_err(wrong)?;
     let digest_named = {

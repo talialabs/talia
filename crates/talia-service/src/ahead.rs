@@ -11,7 +11,7 @@ use serde_json::Value;
 use talia_prims::timeout;
 
 use crate::command::{self, APPS};
-use crate::fetch::{self, Fetch};
+use crate::fetch::{self, Fetch, Unfit};
 use crate::github::GitHub;
 use crate::manager::Manager;
 use crate::progress::Progress;
@@ -179,13 +179,13 @@ pub(crate) async fn look(
     around: &Around,
     speaks: &str,
     refused: &mut Option<String>,
-) -> Result<Option<waiting::Release>, Refused> {
+) -> Result<Option<waiting::Release>, Unfit> {
     let Some(own) = own_release(around) else {
         return Ok(None);
     };
     let channel = Channel::of(own);
     if let Some(why) = forbidden(around, channel) {
-        return Err(Refused(why));
+        return Err(Refused(why).into());
     }
     let (_, options) = service(around).await?;
     let (os, arch) = around.machine;
@@ -196,7 +196,7 @@ pub(crate) async fn look(
     let found = match fetch::newest(&ask, around, &github, channel).await {
         Ok(found) => Some(found),
         Err(missing) if missing.is_none => None,
-        Err(missing) => return Err(missing.why),
+        Err(missing) => return Err(missing.why.into()),
     };
     let mut there = newer(around);
     if let Some(waits) = &there {
@@ -243,7 +243,7 @@ pub(crate) async fn look(
             if unfit.for_good {
                 *refused = Some(mark);
             }
-            return Err(unfit.why);
+            return Err(unfit);
         }
     };
     let checked = around.check_database(&options.base_dir, &package).await;
@@ -251,12 +251,12 @@ pub(crate) async fn look(
         if unfit.for_good {
             *refused = Some(mark);
         }
-        return Err(unfit.why);
+        return Err(unfit);
     }
     let speaks = says(around, &package).await.unwrap_or(speaks.to_owned());
     let kept = waiting::keep(around, &package, (version, speaks), &staging.lock).await;
     kept.map(Some)
-        .map_err(|error| Refused(format!("Could not keep talia {version}: {error}")))
+        .map_err(|error| Refused(format!("Could not keep talia {version}: {error}")).into())
 }
 
 /// What the server of the package will say it is, which a client waits for.

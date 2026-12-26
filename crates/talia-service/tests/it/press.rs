@@ -18,7 +18,7 @@ use talia_kernel::{Env, LifecycleNotices};
 use talia_prims::clock::Sleep;
 use talia_prims::random::SeededRandom;
 use talia_prims::uuid::Uuids;
-use talia_prims::{Clock, SystemClock};
+use talia_prims::{Clock, DateTimeUtc, SystemClock};
 use talia_service::{Around, Command, SelfUpdateFeature};
 use talia_store::{HEAD, StateDir, last_migration};
 use tokio::sync::Notify;
@@ -262,7 +262,10 @@ impl Server {
 
     /// As a client that shows how far it is.
     async fn press(&self) -> (Vec<Value>, Result<(), String>) {
-        let payload = json!({ "targetVersion": SPEAKS });
+        self.press_with(json!({ "targetVersion": SPEAKS })).await
+    }
+
+    async fn press_with(&self, payload: Value) -> (Vec<Value>, Result<(), String>) {
         let request = RpcRequest::local("server.updateServerWithProgress", payload);
         let mut seen = Vec::new();
         let done = self.app.rpc.stream(request, &mut seen).await;
@@ -550,6 +553,74 @@ async fn a_press_that_names_a_newer_release_fetches_it_at_once() {
     let (done, ()) = tokio::join!(pressing, outside(&machine, &around));
     assert_eq!(done.unwrap()["targetVersion"], SPEAKS);
     assert_eq!(installed(&machine), "2222222");
+}
+
+/// The hour brought a newer one than the app has heard of, and says so only when
+/// it connects again.
+#[tokio::test]
+async fn a_press_that_names_an_older_one_than_waits_gets_the_one_that_waits() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    assert_eq!(
+        server.says().as_deref(),
+        Some("talia 0.1.0 (0.2.0 is ready)")
+    );
+    let staged = json!({ "targetVersion": "0.1.9", "stageOnly": true });
+    server.ask(staged).await.unwrap();
+    let (around, _, told) = held(&machine, Duration::from_secs(2));
+    let pressing = async {
+        let pressed = server.ask(json!({ "targetVersion": "0.1.9" })).await;
+        told.cancel();
+        pressed
+    };
+    let (done, ()) = tokio::join!(pressing, outside(&machine, &around));
+    done.unwrap();
+    assert_eq!(installed(&machine), "2222222");
+}
+
+/// GitHub's list `lists` times without this server's file, and then with it. The
+/// release came out so many minutes ago.
+async fn still_published(lists: usize, minutes: i64) -> (Machine, Arc<Mutex<Vec<fetch::Asked>>>) {
+    let mut machine = fetch::machine().await;
+    let mut hub = hub("0.2.0");
+    let at = DateTimeUtc::now(&SystemClock::new()).millis() - minutes * 60_000;
+    let mut whole = hub.pages.remove(0);
+    whole[0]["published_at"] = json!(DateTimeUtc::from_millis(at).unwrap().format_iso());
+    let mut lacks = whole.clone();
+    let files = lacks[0]["assets"].as_array_mut().unwrap();
+    files.retain(|file| file["name"] != fetch::NAME);
+    hub.pages = vec![lacks; lists];
+    hub.pages.push(whole);
+    let asked = Arc::clone(&hub.asked);
+    hub.serve(&mut machine);
+    (machine, asked)
+}
+
+#[tokio::test]
+async fn a_press_waits_for_the_files_of_a_release_that_is_minutes_old() {
+    let named = json!({ "targetVersion": "0.2.0", "stageOnly": true });
+    let lacks = "talia 0.2.0 was not installed: its release has no talia-linux-x64.tar.gz. \
+                 Nothing was changed.";
+
+    let (machine, _) = still_published(3, 1).await;
+    let server = Server::of(&machine).await;
+    let (seen, done) = server.press_with(named.clone()).await;
+    done.unwrap();
+    let waits = json!({ "type": "progress", "stage": "downloading",
+        "note": "Its files are being published…" });
+    assert_eq!(seen.iter().filter(|step| **step == waits).count(), 3);
+    assert!(server.says().is_some());
+
+    // Not for ever, and not for one that is older.
+    for (lists, minutes, asks) in [(20, 1, 11), (1, 60, 1)] {
+        let (machine, asked) = still_published(lists, minutes).await;
+        let server = Server::of(&machine).await;
+        let (_, done) = server.press_with(named.clone()).await;
+        assert_eq!(done.unwrap_err(), lacks);
+        assert_eq!(asked.lock().unwrap().len(), asks);
+        assert!(is_untouched(&machine));
+    }
 }
 
 /// The checks are those of the hourly look, and the person reads what failed.
@@ -1215,7 +1286,8 @@ async fn a_client_cannot_choose_what_is_installed() {
     let machine = machine().await;
     let server = Server::of(&machine).await;
     server.hour().await;
-    for target in ["0.1.18", "0.0.9", "0.1.0", "../../x", "", "latest"] {
+    let nightly = "0.1.18-nightly.20261223.1";
+    for target in [nightly, "0.0.9", "0.1.0", "../../x", "", "latest"] {
         let refused = server
             .ask(json!({ "targetVersion": target }))
             .await

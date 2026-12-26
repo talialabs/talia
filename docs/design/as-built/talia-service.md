@@ -169,11 +169,14 @@ program that they run once.
    `updatesTo: "newest"` or `cannotUpdate`, the reason in words for a person (`ahead::why_not`, the policy).
 3. **The press** (`feature.rs`): `server.updateServer` and its stream, with `environment:maintain`. A client
    can name upstream's version, which is what the web app asks for and means the one that waits, or the waiting
-   version itself. **A newer release of the server's own channel than waits here** makes it look at once
+   version itself, or one between that and its own, because the hour can have brought a newer one than the client has
+   heard of: the one that waits is installed. **A newer release of the server's own channel than waits here** makes it look at once
    (`look_now`): the app was updated, and nobody waits for the hour. It is the hourly look, `ahead::look`, with
    every check and with the channel's newest release as the only one it can bring; the name only says that there
    is something to look for, and what is found has to be that version or a newer one. One looks at a time. A
-   release that failed its checks is tried again for a press. Why nothing came of it also goes into the journal,
+   release that failed its checks is tried again for a press. A version of the Mac app is out a moment before its
+   servers (versions.md): while a release younger than 15 minutes lacks this machine's file or its sums, a press looks
+   again every 30 seconds for five minutes, and the event `downloading` carries `note`, words for a person. Why nothing came of it also goes into the journal,
    for a client that lost the connection during the download. Everything else is refused; no address and no file
    can be named. The answer's `targetVersion`
    is what the next server will say (`talia service server-version` of the package). GitHub is asked once more

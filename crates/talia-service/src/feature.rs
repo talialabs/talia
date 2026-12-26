@@ -39,6 +39,11 @@ const AGAIN: Duration = Duration::from_secs(60 * 60);
 const LOOK: Duration = Duration::from_millis(250);
 /// And every how many of these, whether that program is still there.
 const ASK: u32 = 20;
+/// How often, and how many times, a release that lacks its files for a moment is
+/// looked at again for somebody who pressed: five minutes.
+const PUBLISHED: (Duration, u32) = (Duration::from_secs(30), 10);
+/// What a client can show meanwhile.
+const PUBLISHING: &str = "Its files are being published…";
 
 /// How far a press is.
 enum Step {
@@ -208,7 +213,8 @@ impl Updates {
                     warned = None;
                     self.set_waits(waits);
                 }
-                Err(why) => {
+                Err(unfit) => {
+                    let why = unfit.why;
                     // A policy says the same every hour.
                     if warned.as_ref() != Some(&why) {
                         tracing::warn!(
@@ -225,15 +231,20 @@ impl Updates {
         }
     }
 
+    /// `target` is the name of a release of this server's own channel. What
+    /// upstream's clients ask for is none of talia.
+    fn could_be(&self, own: &str, target: &str) -> bool {
+        target != self.speaks
+            && release::is_exact(target)
+            && release::Channel::of(target) == release::Channel::of(own)
+    }
+
     /// The release that `payload` names, when it is one that this server could
     /// have and that is newer than what waits.
     fn unseen(&self, payload: &Value) -> Option<String> {
         let own = self.own.as_ref()?;
         let target = payload["targetVersion"].as_str()?.trim();
-        // What upstream's clients ask for is no release of talia.
-        if target == self.speaks
-            || !release::is_exact(target)
-            || release::Channel::of(target) != release::Channel::of(own)
+        if !self.could_be(own, target)
             || ahead::forbidden(&self.around, release::Channel::of(own)).is_some()
         {
             return None;
@@ -246,21 +257,30 @@ impl Updates {
     }
 
     /// Looks now, because somebody knows of `target`. Gives the newest release,
-    /// which is that one or a newer one.
-    async fn look_now(&self, target: &str) -> Result<waiting::Release, Refused> {
+    /// which is that one or a newer one. `comes` is called while its files are
+    /// still being put there.
+    async fn look_now(&self, target: &str, comes: impl Fn()) -> Result<waiting::Release, Refused> {
         let _one = self.looking.lock().await;
         let has_it = |waits: &waiting::Release| release::compare(&waits.version, target).is_ge();
         // Whoever had the lock can have fetched it.
         if let Some(waits) = self.waits().filter(has_it) {
             return Ok(waits);
         }
-        // What failed its checks an hour ago is tried again for a person.
-        let looked = ahead::look(&self.around, self.speaks, &mut None).await;
-        let waits = match looked {
-            Ok(waits) => waits,
-            Err(why) => {
-                self.set_waits(ahead::newer(&self.around));
-                return Err(why);
+        let clock = Arc::clone(&self.env.get().clock);
+        let (pause, mut tries) = PUBLISHED;
+        let waits = loop {
+            // What failed its checks an hour ago is tried again for a person.
+            match ahead::look(&self.around, self.speaks, &mut None).await {
+                Ok(waits) => break waits,
+                Err(unfit) if unfit.comes && tries > 0 => {
+                    tries -= 1;
+                    comes();
+                    clock.sleep(pause).await;
+                }
+                Err(unfit) => {
+                    self.set_waits(ahead::newer(&self.around));
+                    return Err(unfit.why);
+                }
             }
         };
         self.set_waits(waits.clone());
@@ -286,9 +306,13 @@ impl Updates {
             )));
         };
         let target = payload["targetVersion"].as_str().unwrap_or_default().trim();
+        // The hour can have brought a newer one than the client has heard of.
+        let is_passed = self.could_be(own, target)
+            && release::compare(target, own).is_gt()
+            && release::compare(target, &waits.version).is_lt();
         // A client that is of the version this server speaks asks for that, and
         // means the one that waits (`environment.rs` in talia-web).
-        if [self.speaks, &waits.version, &waits.speaks].contains(&target) {
+        if is_passed || [self.speaks, &waits.version, &waits.speaks].contains(&target) {
             return Ok(waits);
         }
         Err(refusal(format!(
@@ -318,8 +342,10 @@ impl Updates {
                 if !is_staging {
                     stage["updateId"] = json!(id);
                 }
-                say(Step::Stage(stage));
-                let looked = self.look_now(&target).await;
+                say(Step::Stage(stage.clone()));
+                stage["note"] = json!(PUBLISHING);
+                let comes = || say(Step::Stage(stage.clone()));
+                let looked = self.look_now(&target, comes).await;
                 looked.inspect_err(|why| {
                     if !is_staging {
                         self.not_found(&id, &target, &why.0);
