@@ -590,6 +590,10 @@ never an agent's; its agents have that server's Chromium, as upstream.
 - The list of a `<select>` that an agent opens is closed at once: on a Mac it holds the whole app, and closing it as
   AppKit says that it opens makes that for ever (tried on macOS 15 and 26), so it is done a moment later. It may be seen to blink.
 - A page that did not load is none for an agent: below what the app says of it is still the one before.
+- Where a Mac always shows its scroll bars, WebKit takes theirs (15 points) from the width a media query sees, but not from
+  `innerWidth`; Chromium takes it from neither. So a page of 900 points that scrolls has the layout of 885 (tried on macOS 15).
+- What is told to the server's socket names the server's own address, as a session that is bound to the device's key proves
+  it. What the account gave for a server never goes there.
 - On a Mac a key that a page has no use for comes back to the app as a whole, which would type it into the message field, or
   take ⌘Q for the person's. A monitor takes out the agent's (tried on macOS 15 and 26). A field that an agent presses does not
   take the keyboard from where the person types.

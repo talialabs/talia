@@ -226,3 +226,40 @@ async fn a_session_of_the_account_and_one_of_an_address_end_together() {
     })
     .await;
 }
+
+/// The app draws the browser tabs of the server on its computer, also where its sign-in is bound to
+/// the device's key: the proof names the server's address, and the way there is a file.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_session_that_is_bound_to_the_key_draws_the_tabs_of_its_server() {
+    use talia_native_client::browser::Seen;
+    use talia_native_client::browser::host::Host;
+
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let (_there, account) = signed_out(&home).await;
+    let key = account.device_key();
+    let session = pairs(server.pair_command(&home, None).await, &key).await;
+    assert!(token_of(&session).starts_with("DPoP "));
+    let mut client = opens(&session, &key);
+    is_connected(&mut client).await;
+    let host = Host::new(home.path().join("base/userdata"), || {});
+    client.act(Action::Host {
+        number: 7,
+        host: host.clone(),
+    });
+    let said = event(&mut client).await;
+    assert!(
+        matches!(
+            said,
+            Event::Seen {
+                number: 7,
+                seen: Seen::Open
+            }
+        ),
+        "{said:?}: {:?}",
+        host.why_not()
+    );
+    assert!(host.is_open());
+}

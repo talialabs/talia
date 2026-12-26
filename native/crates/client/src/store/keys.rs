@@ -1150,8 +1150,8 @@ impl Keys {
         Ok(socket)
     }
 
-    /// A socket through a file of this computer, which the caller knows to be this server's. Only a
-    /// sign-in of its own goes there, not what the account gives for it.
+    /// A socket through a file of this computer, which the caller knows to be this server's. Only what
+    /// it gave this app itself goes there, not what the account gives for it.
     #[cfg(unix)]
     pub(crate) async fn socket_in(
         &self,
@@ -1160,10 +1160,11 @@ impl Keys {
     ) -> Result<Socket, Unopened> {
         let failed = |error: &dyn std::fmt::Display| Unopened::Failed(error.to_string().into());
         self.up().map_err(|why| Unopened::Failed(why.into()))?;
-        let opens = match self.pass().await? {
-            opens @ Opens::Paired(_) => opens,
-            Opens::Connect(_) => return Err(Unopened::SignIn),
-        };
+        let keys = self.pinned();
+        if matches!(keys.way(), Way::Connect(_)) {
+            return Err(Unopened::SignIn(Failure::sign_in()));
+        }
+        let opens = keys.pass().await?;
         let opening = async {
             let stream = tokio::net::UnixStream::connect(file)
                 .await
@@ -1172,7 +1173,9 @@ impl Keys {
             if stream.peer_cred().map_err(|error| failed(&error))?.uid() != own {
                 return Err(Unopened::OtherServer);
             }
-            let mut request = format!("ws://localhost{path}")
+            // A session that is bound to a key proves the address that it is for.
+            let address = format!("{}{path}", opens.origin().replacen("http", "ws", 1));
+            let mut request = address
                 .into_client_request()
                 .map_err(|error| failed(&error))?;
             opens
