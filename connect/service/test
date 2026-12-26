@@ -32,7 +32,8 @@ for wrong in RELAY_TUNNEL_ZONE_NAME= CONNECT_CLOSED= CONNECT_CLOSED=no CONNECT_P
   CLERK_APP_OAUTH_CLIENT_ID= CLERK_APP_OAUTH_CLIENT_ID=made-up "CLERK_APP_OAUTH_CLIENT_ID=an app" \
   RELAY_DOMAIN=a.b.example.test DATABASE_URL= DATABASE_URL=postgresql://nobody@database.example.test:5432/postgres \
   DATABASE_URL=postgresql://made-up:made-up@database.example.test:6543/postgres \
-  CONNECT_PUSH_KEY=made-up "CONNECT_PUSH_KEY=${push_key:0:183}" "CONNECT_PUSH_KEY=${push_key:4}AAAA"; do
+  CONNECT_PUSH_KEY=made-up CONNECT_PUSH_KEY=None "CONNECT_PUSH_KEY=none " "CONNECT_PUSH_KEY=${push_key:0:183}" \
+  "CONNECT_PUSH_KEY=${push_key:4}AAAA"; do
   ! check "$wrong" >/dev/null || fail "deploy accepted $wrong"
 done
 said=$(check) || fail "deploy refused good settings: $said"
@@ -51,6 +52,9 @@ said=$(check CLERK_APP_OAUTH_CLIENT_ID=none) || fail "deploy refused to go witho
 [[ $said == *"nobody gets in with the desktop app"* ]] || fail "deploy did not say that the app cannot sign in"
 said=$(check CONNECT_PUSH_KEY=) || fail "deploy refused to go without a key for phone notices: $said"
 [[ $said == *"no machine can send notices to phones"* ]] || fail "deploy did not say that phones get no notices"
+said=$(check CONNECT_PUSH_KEY=none) || fail "deploy refused to go with phone notices switched off: $said"
+[[ $said == *"phone notices are switched off"* && $said == *"phone notices: there is no key"* ]] ||
+  fail "deploy did not say that phone notices are switched off: $said"
 [[ $(check) != *"$push_key"* && $(check "CONNECT_PUSH_KEY=${push_key:0:183}" || true) != *"${push_key:0:183}"* ]] ||
   fail "deploy showed the key for phone notices"
 
@@ -192,6 +196,7 @@ planned goes-on there & jobs+=($!)
 planned goes-on older & jobs+=($!)
 planned goes-on there CONNECT_CLOSED=true & jobs+=($!)
 planned goes-on there "CONNECT_PUSH_KEY=$("$here/push-key")" & jobs+=($!)
+planned goes-on there CONNECT_PUSH_KEY= & jobs+=($!)
 together "${jobs[@]}"
 jobs=()
 planned asks there RELAY_DOMAIN=other.example.test & jobs+=($!)
