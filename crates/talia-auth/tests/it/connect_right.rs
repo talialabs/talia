@@ -280,12 +280,13 @@ async fn no_other_kind_of_session_is_given_it() {
     }
 
     // These are no sign-ins for this route at all.
-    let agent = { server.links }
+    let links = &server.links;
+    let agent = links
         .issue_agent(
             &Request::new(Body::empty()).into_parts().0,
             "talia desktop",
             Access::FullAccess,
-            server.links.revocations(),
+            links.revocations(),
         )
         .await
         .unwrap();
