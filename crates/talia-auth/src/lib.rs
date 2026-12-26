@@ -27,7 +27,10 @@ mod token;
 
 pub use access::{DeviceRequest, TrustedDevice};
 pub use check::{Connection, SessionCheck, TicketUse};
-pub use command_sessions::{CommandError, CommandSession, CommandSessions, standard_client_scopes};
+pub use command_sessions::{
+    CommandError, CommandSession, CommandSessions, administrative_client_scopes,
+    standard_client_scopes,
+};
 pub use connect::{ConnectCode, ConnectCodes, ConnectDevice, NoConnectCode};
 pub use control::{ConnectDevices, ListedSession, NewPairingLink, NewSession, PairingLink};
 pub use dpop::checked_twice;

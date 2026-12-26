@@ -197,6 +197,28 @@ fn standard_scopes() -> impl Iterator<Item = &'static str> {
         .filter(|scope| *scope != RELAY_CONFIGURE)
 }
 
+/// How much a session may do, seen from what `talia pair` gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Extent {
+    /// A standard scope is missing: somebody made it for less.
+    Less,
+    /// Every standard scope, and not the relay's administration.
+    Standard,
+    Every,
+}
+
+#[must_use]
+pub fn extent(allowed: &[String]) -> Extent {
+    let has = |scope: &str| allowed.iter().any(|one| one == scope);
+    if !standard_scopes().all(has) {
+        Extent::Less
+    } else if has(RELAY_CONFIGURE) {
+        Extent::Every
+    } else {
+        Extent::Standard
+    }
+}
+
 /// The scopes a new link can carry: those this session has, in the list's order.
 #[must_use]
 pub fn delegatable(allowed: &[String]) -> Vec<&'static str> {
@@ -470,6 +492,8 @@ impl Access {
 pub enum Ask {
     /// What this session may do.
     Session,
+    /// Which session this is, and what it may do.
+    Own,
     /// A new pairing link.
     Link {
         label: Option<String>,
@@ -514,6 +538,10 @@ pub enum Reply {
         scopes: Vec<String>,
         policy: Option<String>,
     },
+    Own {
+        session_id: String,
+        scopes: Vec<String>,
+    },
     Link(NewLink),
     /// False when there was nothing left to revoke: a link was used or over, a device gone.
     Revoked(bool),
@@ -541,14 +569,14 @@ impl Ask {
     /// Whether it changes something: such a press is not sent without a connection.
     #[must_use]
     pub fn changes(&self) -> bool {
-        !matches!(self, Self::Session)
+        !matches!(self, Self::Session | Self::Own)
     }
 
     /// The route it goes to.
     #[must_use]
     pub fn path(&self) -> &'static str {
         match self {
-            Self::Session => "/api/auth/session",
+            Self::Session | Self::Own => "/api/auth/session",
             Self::Link { .. } | Self::ApprovalCode { .. } | Self::PeerCode { .. } => {
                 "/api/auth/pairing-token"
             }
@@ -563,7 +591,7 @@ impl Ask {
     /// The JSON that is posted; none is a `GET`.
     fn body(&self) -> Option<Value> {
         match self {
-            Self::Session => None,
+            Self::Session | Self::Own => None,
             Self::Link { label, scopes } => {
                 let mut body = json!({ "scopes": scopes });
                 if let Some(label) = label {
@@ -589,6 +617,10 @@ impl Ask {
     #[must_use]
     pub fn read(&self, answer: &Value) -> Option<Reply> {
         Some(match self {
+            Self::Own => Reply::Own {
+                session_id: words(answer, "sessionId")?,
+                scopes: scopes_of(answer),
+            },
             Self::Session => {
                 if answer["authenticated"].as_bool() != Some(true) {
                     return None;
@@ -766,6 +798,27 @@ pub fn expires_in(expires: Millis, now: Millis) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sign_in_that_lacks_a_standard_scope_was_made_for_less() {
+        let standard: Vec<String> = standard_scopes().map(str::to_owned).collect();
+        assert_eq!(standard.len(), 16);
+        assert_eq!(extent(&standard), Extent::Standard);
+        let mut every = standard.clone();
+        every.push(RELAY_CONFIGURE.to_owned());
+        assert_eq!(extent(&every), Extent::Every);
+        // One of a newer server, which this app does not know, takes nothing away.
+        every.push("later:read".to_owned());
+        assert_eq!(extent(&every), Extent::Every);
+        for at in 0..standard.len() {
+            let (mut less, mut configures) = (standard.clone(), every.clone());
+            less.remove(at);
+            configures.remove(at);
+            assert_eq!(extent(&less), Extent::Less);
+            assert_eq!(extent(&configures), Extent::Less);
+        }
+        assert_eq!(extent(&[]), Extent::Less);
+    }
 
     fn all() -> Vec<String> {
         SCOPES.iter().map(|one| one.scope.to_owned()).collect()

@@ -881,6 +881,11 @@ const PAIR_FLAGS: &[Flag] = &[
     BASE_DIR,
     SCOPE,
     Flag {
+        name: "administrative",
+        kind: Kind::Switch,
+        description: "Grant every scope, also the one to set up Talia Connect, as the app on this computer has.",
+    },
+    Flag {
         name: "ttl",
         kind: Kind::Text,
         description: "Token TTL, for example `5m`, `1h`, or `15 minutes`. Defaults to 5 minutes.",

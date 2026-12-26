@@ -4546,13 +4546,48 @@ See "Against the web app" in [`../native.md`](../native.md).
 ## The server on this computer
 
 `client/src/first_run/`: the app uses the talia server of `~/.talia` that runs, or starts one
-(`talia serve --service`, which prints no pairing link), signs in with a link from `talia pair`
-(read from a pipe, over loopback) and starts it again when it ends (0.5 s doubled, five times,
+(`talia serve --service`, which prints no pairing link), signs in with a link from `talia pair
+--administrative` (read from a pipe, over loopback) and starts it again when it ends (0.5 s doubled, five times,
 then "Try again"). It is looked after while no server is saved or one of the saved ones is this
 computer's (`local-server.json`). The program is `talia` beside the app's, else
 `~/.local/share/talia-app/talia`; without one nothing changes. Only a server the app started is
 stopped, also one left by an app that was killed. An installed service of that folder is waited
 for, never doubled. What the started server prints is in `local-server.log` (0600).
+
+Its sign-in there has every scope, as upstream's desktop app has at its own server
+(`AuthAdministrativeClientScopes`): the standard ones and `relay:configure`, without which Talia Connect
+cannot be turned on for this computer. That goes for this one sign-in alone. What is paired by a link, over
+SSH or over Talia Connect has what it was given.
+
+- Which scopes those are is the server's program's to say (`talia pair --administrative`, not upstream's), so
+  a newer one loses none. An older program says that it does not know the flag: then the app signs in with the
+  standard scopes, and `local-server.json` has which program said so (`noEveryScope`: path, size, time of
+  change). That one is not asked again, another one is. The version that the server tells is of no use for
+  this: it is that of the web app. Any other failure is not written down. It is tried a few times, and again
+  after the next connection.
+- A saved sign-in from before is replaced by itself (`app/own_sign_in.rs`). On each connection to this
+  server the app asks which session it has and what that may do. Has it all standard scopes and not that one,
+  another sign-in is made. It is saved first; the client then opens a connection with it beside the one there
+  is and goes over when nothing is being asked (`Gate::change`, as between two ways), and the session before
+  is ended, as `replaceActiveForSubjectAndMethod` does it. The screen stays; browser pages, device screens and
+  forwarded ports begin anew. The copy for a start without the server moves to the new token's name
+  (`Keeper::goes_by`).
+- No session with every right stays that nobody holds. Each that is made is written down by its id before the
+  app is told of it (`made`), with the one it is to replace (`replaces`). One that cannot be saved is ended at
+  once, and after a quit in between the next start ends all that the app does not go by. A first one that
+  cannot be saved is gone by in memory until the app quits, and the next start replaces it. A maker is told from another
+  process of its number by the run of the computer (`boot`). Left: a quit between the server's answer and that
+  note, which are one request apart.
+- A computer that is removed while its other sign-in is being made stays removed: that attempt ends, and
+  none is begun for a server that is not saved.
+- With a Keychain, a new token that it does not take is not kept at all, so none is in the file in clear.
+- A sign-in that lacks a standard scope was made for less by somebody (`less`). It is left alone, and what is
+  made in its place by itself, as after a changed port, has the standard scopes at most. An app from before did
+  not write that down: then the saved session is asked, and where it cannot be, it counts as one for less.
+  Removing this computer from the app and connecting to it again begins anew.
+- Two running copies of the app with the same folder: one that sees that the other is making a sign-in makes
+  none. Both starting at the same moment can each make one (no lock is held while the server is asked: it would
+  stop everything else that is saved). The copy whose session was replaced is signed out and has "Pair again".
 
 What the review of this settled:
 

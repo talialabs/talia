@@ -156,3 +156,37 @@ async fn a_way_that_does_not_hold_goes_behind_the_others_for_a_while() {
     tokio::time::sleep(COOL_DOWN).await;
     assert!(worker.ways.plan(&worker.gate, 0).cooled.is_empty());
 }
+
+/// The app's own sign-in is replaced by one that may do more, while the server is in use.
+#[tokio::test(start_paused = true)]
+async fn a_way_that_was_paired_anew_goes_over_beside_the_connection() {
+    let paired = |token: &str| {
+        let session = Session {
+            origin: OWN.to_owned(),
+            environment_id: String::new(),
+            label: String::new(),
+            token: token.into(),
+        };
+        Route::paired(OWN, session)
+    };
+    let (mut worker, _actions, _said) = worker();
+    assert!(worker.change_ways(vec![paired("before")]));
+    assert!(!worker.gate.open(paired("before")));
+    worker.went_over(Some(&Tried::default()), false);
+    let (mut link, _server) = link().await;
+
+    // The connection stays, and the new token is tried beside it.
+    let told = worker.act(&mut link, Action::Ways(vec![paired("after")]));
+    assert!(told.await.is_ok());
+    assert_eq!(worker.gate.at(), Some(1));
+    assert!(worker.ways.looking.is_some());
+    // Told once more, it is no other.
+    assert!(!worker.change_ways(vec![paired("after")]));
+
+    // Where it does not open, the way goes on with the token of before.
+    assert!(!worker.gate.open(paired("before")));
+    assert_eq!(worker.gate.routes().len(), 2);
+    assert!(worker.gate.open(paired("after")), "it is let go");
+    assert_eq!(worker.gate.at(), Some(0));
+    assert_eq!(worker.gate.routes().len(), 1);
+}

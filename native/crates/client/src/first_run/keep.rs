@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::access::Extent;
 use crate::store::Store;
 
 /// `userdata/server-runtime.json`, as far as it is needed here.
@@ -43,6 +44,47 @@ pub struct Marker {
     /// The server the app has had a sign-in for. When that is gone, the person removed it: it
     /// is not signed in to again unless asked.
     pub signed_in: Option<String>,
+    /// The program ([`program_now`]) that said that it cannot give a sign-in every scope. It is not
+    /// asked again; another one is. No other failure is written down: it is tried again.
+    pub no_every_scope: Option<String>,
+    /// The session that the app went by when it last asked, by its id.
+    pub goes_by: Option<String>,
+    /// That sign-in, or one it took the place of, was made for less than the standard scopes by
+    /// somebody: what is made in its place by itself gets those at most. None: never seen.
+    pub less: Option<bool>,
+    /// The sessions that another took the place of. Each is ended once the app goes by another.
+    pub replaces: Vec<String>,
+    /// The sessions that were made, until the app was seen to go by them. One that it never went by
+    /// is ended: nobody has its token.
+    pub made: Vec<Made>,
+}
+
+/// A session that a running app made and has not gone by yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Made {
+    pub session: String,
+    /// The app's process. While it runs, the session is its own to deal with.
+    pub by: u32,
+    /// The run of the computer that `by` is a process of: after a restart the number is another's.
+    pub boot: Option<String>,
+}
+
+impl Made {
+    /// One that this app makes.
+    #[must_use]
+    pub fn here(session: &str) -> Self {
+        Self {
+            session: session.to_owned(),
+            by: std::process::id(),
+            boot: boot(),
+        }
+    }
+
+    /// Whether the app that made it still runs.
+    #[must_use]
+    pub fn runs(&self) -> bool {
+        self.boot == boot() && alive(self.by)
+    }
 }
 
 impl Marker {
@@ -55,6 +97,36 @@ impl Marker {
     pub fn read(store: &Store) -> Self {
         let text = std::fs::read(Self::file(store)).unwrap_or_default();
         serde_json::from_slice(&text).unwrap_or_default()
+    }
+
+    /// The sessions that are to be ended when the app goes by this one: those whose place was taken,
+    /// and those that an app which is gone made and did not go over to.
+    #[must_use]
+    pub fn left_over(&self, own: &str) -> Vec<String> {
+        let made = { self.made.iter() }
+            .filter(|made| made.session != own && !made.runs())
+            .map(|made| &made.session);
+        let replaced = self.replaces.iter().filter(|session| *session != own);
+        replaced.chain(made).cloned().collect()
+    }
+
+    /// The app is connected with this session, which may do so much.
+    pub fn went_by(&mut self, session: &str, extent: Extent) {
+        self.made.retain(|made| made.session != session);
+        self.goes_by = Some(session.to_owned());
+        self.less = Some(match extent {
+            Extent::Less => true,
+            Extent::Every => false,
+            // It may be what was made in the place of one for less.
+            Extent::Standard => self.less == Some(true),
+        });
+    }
+
+    /// The sessions that this running app made and has not gone by.
+    #[must_use]
+    pub fn made_here(&self) -> Vec<String> {
+        let ours = { self.made.iter() }.filter(|made| made.by == std::process::id() && made.runs());
+        ours.map(|made| made.session.clone()).collect()
     }
 
     /// # Errors
@@ -74,6 +146,44 @@ impl Marker {
         }
         written
     }
+}
+
+/// What tells this program from another one at its place: another version is another file. None
+/// when it cannot be looked at.
+pub(super) fn program_now(program: &Path) -> Option<String> {
+    let file = std::fs::metadata(program).ok()?;
+    let changed = file.modified().ok()?;
+    let changed = changed.duration_since(std::time::UNIX_EPOCH).ok()?;
+    let (size, changed) = (file.len(), changed.as_nanos());
+    Some(format!("{} {size} {changed}", program.display()))
+}
+
+/// There is no safe call for it in the standard library.
+pub(super) fn signal(signal: &str, pid: u32) -> bool {
+    std::process::Command::new("kill")
+        .arg(signal)
+        .arg(pid.to_string())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+pub(super) fn alive(pid: u32) -> bool {
+    signal("-0", pid)
+}
+
+/// What tells this run of the computer from the one before. None where the system does not say.
+fn boot() -> Option<String> {
+    let said = if cfg!(target_os = "macos") {
+        let asked = std::process::Command::new("/usr/sbin/sysctl")
+            .args(["-n", "kern.bootsessionuuid"])
+            .output();
+        String::from_utf8(asked.ok()?.stdout).ok()?
+    } else {
+        std::fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?
+    };
+    let said = said.trim();
+    (!said.is_empty()).then(|| said.to_owned())
 }
 
 /// A new file that only its owner can read.

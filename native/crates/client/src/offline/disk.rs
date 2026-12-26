@@ -86,6 +86,22 @@ impl Place {
         }
     }
 
+    /// Where the copy of the `old` sign-in is once the `new` one has its place. None when this is
+    /// not that copy.
+    pub(super) fn renamed(&self, old: &Session, new: &Session) -> Option<Self> {
+        let of = |session| Self::new(self.store.clone(), session);
+        (new.environment_id == self.server_id && of(old).copy == self.copy).then(|| of(new))
+    }
+
+    /// Takes the copy to its new place. One that is there already is of that sign-in, and stays.
+    fn move_to(&self, place: &Self) {
+        let _held = DISK.lock().unwrap_or_else(PoisonError::into_inner);
+        if !place.copy.exists() {
+            // Where there is none yet, nothing is moved.
+            let _ = std::fs::rename(&self.copy, &place.copy);
+        }
+    }
+
     pub(super) fn list(&self) -> PathBuf {
         self.copy.join("list.json")
     }
@@ -277,6 +293,8 @@ pub(super) enum Job {
     Remove { id: String },
     /// A whole list arrived: only these threads are still there.
     Prune { keep: HashSet<String> },
+    /// The copy is here from now on.
+    GoesBy(Place),
     /// Told once every job before this one is done.
     Written(mpsc::Sender<()>),
 }
@@ -365,8 +383,8 @@ pub(super) fn perform(place: &Place, job: Job) -> io::Result<()> {
             }
             Ok(())
         }
-        // Answered above.
-        Job::Written(_) => Ok(()),
+        // Answered above, and by the thread.
+        Job::Written(_) | Job::GoesBy(_) => Ok(()),
     }
 }
 
@@ -391,7 +409,7 @@ pub(super) struct Writer {
 }
 
 impl Writer {
-    pub(super) fn start(place: Place) -> Self {
+    pub(super) fn start(mut place: Place) -> Self {
         let (jobs, inbox) = mpsc::channel();
         // Without the thread nothing is kept, which is all there is to lose.
         let _ = std::thread::Builder::new()
@@ -402,6 +420,12 @@ impl Writer {
                 // which the system may ask first. The list is written again by itself.
                 let mut waits = None;
                 for job in inbox {
+                    if let Job::GoesBy(to) = job {
+                        place.move_to(&to);
+                        place = to;
+                        made = place.prepare();
+                        continue;
+                    }
                     made = made || place.prepare_late();
                     if !made && matches!(job, Job::Config(_)) {
                         waits = Some(job);

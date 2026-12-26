@@ -12,6 +12,7 @@ use serde::de::DeserializeOwned;
 use url::Url;
 use url::form_urlencoded::Serializer;
 
+use crate::access::{Ask, Reply};
 use crate::keys::Keys;
 use crate::pairing::Pairing;
 use crate::store::Session;
@@ -470,6 +471,21 @@ async fn exchange(
         label: environment.label,
         token: token.access_token.into(),
     })
+}
+
+/// Which session this is on the server, by its id, and what it may do.
+///
+/// # Errors
+/// When the server is not there, or does not accept the session any more.
+pub async fn own_session(session: &Session) -> Result<(String, Vec<String>), HttpError> {
+    let keys = Keys::of(session.clone());
+    let answer = own_json(&keys, Ask::Own.path(), None).await?;
+    let answer: serde_json::Value = read(&answer)?;
+    match Ask::Own.read(&answer) {
+        Some(Reply::Own { session_id, scopes }) => Ok((session_id, scopes)),
+        // It tells whoever has no session that there is none, with a yes.
+        _ => Err(HttpError::SignInRefused),
+    }
 }
 
 /// [`pair`] for a caller without a runtime. Waits for the server: not for the thread that draws.
