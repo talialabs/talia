@@ -11,6 +11,7 @@ use talia_native::scenes::NOW;
 use talia_native::viewer_scenes::{serve, serve_at};
 use talia_native_client::report_box::WRITING;
 use talia_native_client::send::Picture;
+use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Item, Kind, Status, ToolKind};
 use talia_native_client::{Action, Event, Refusal, shortcuts};
 
@@ -312,6 +313,27 @@ fn a_drawing_that_is_not_saved_waits_for_its_thread() {
 }
 
 #[test]
+fn a_drawing_that_is_not_saved_comes_back_in_another_pane() {
+    let mut runtime = scene("drawing");
+    let own = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    let first = main_of(&runtime).keyboard_pane();
+    main_mut(&mut runtime, |main| {
+        let tab = main.tab_pane().and_then(|pane| pane.active.clone());
+        main.open_beside("t3", Direction::Right);
+        main.close_tab(&tab.expect("its tab"));
+    });
+    assert!(!main_of(&runtime).panes().contains(&first));
+    assert!(main_of(&runtime).drawing().is_none());
+    go_to_thread(&mut runtime, &own);
+    assert!(runtime.find("preview").is_some());
+    let drawing = main_of(&runtime).drawing().expect("the drawing");
+    assert_eq!(drawing.marks.len(), 3);
+    main_mut(&mut runtime, Main::finish_drawing);
+    assert_eq!(main_of(&runtime).pictures_for(&own).len(), 1);
+    assert!(main_of(&runtime).pictures_for("t3").is_empty());
+}
+
+#[test]
 fn what_was_drawn_on_a_picture_that_is_gone_is_added_to_the_message() {
     let mut runtime = scene("drawing");
     let before = main_of(&runtime).pictures()[0].clone();
@@ -344,18 +366,21 @@ fn a_picture_of_a_report_opens_over_the_settings_too() {
     assert!(runtime.find("preview").is_none());
 }
 
+/// Draws on the picture that is enlarged.
+pub(crate) fn one_stroke(main: &mut Main) {
+    let theme = [0x25, 0x63, 0xeb];
+    main.start_drawing();
+    main.drawing_tool(talia_native::draw::Tool::Draw);
+    main.draw_pointer(rune::Phase::Down, [10.0, 10.0], 1.0, theme);
+    main.draw_pointer(rune::Phase::Move, [30.0, 20.0], 1.0, theme);
+    main.draw_pointer(rune::Phase::Up, [40.0, 40.0], 1.0, theme);
+}
+
 #[test]
 fn what_was_drawn_for_a_report_never_goes_to_the_thread() {
     let mut runtime = scene("report-writing");
     enlarge_of_report(&mut runtime);
-    main_mut(&mut runtime, |main| {
-        let theme = [0x25, 0x63, 0xeb];
-        main.start_drawing();
-        main.drawing_tool(talia_native::draw::Tool::Draw);
-        main.draw_pointer(rune::Phase::Down, [10.0, 10.0], 1.0, theme);
-        main.draw_pointer(rune::Phase::Move, [30.0, 20.0], 1.0, theme);
-        main.draw_pointer(rune::Phase::Up, [40.0, 40.0], 1.0, theme);
-    });
+    main_mut(&mut runtime, one_stroke);
     assert_eq!(
         main_of(&runtime).drawing().expect("a drawing").marks.len(),
         1

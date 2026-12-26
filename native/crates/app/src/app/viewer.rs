@@ -486,7 +486,7 @@ impl Main {
         if let Some(at) = waiting.position(|open| open.entry().origin == entry.origin) {
             self.put_viewer_away();
             let open = self.viewer.waiting.remove(at);
-            self.show_waiting(open);
+            self.show_kept_drawing(open);
             return;
         }
         self.open_viewer(None, entries, index);
@@ -623,12 +623,12 @@ impl Main {
             return false;
         };
         let open = self.viewer.waiting.remove(at);
-        self.in_pane(pane, |main| main.show_waiting(open));
+        self.in_pane(pane, |main| main.show_kept_drawing(open));
         true
     }
 
     /// The drawing is of the pane from now on.
-    fn show_waiting(&mut self, open: Open) {
+    fn show_kept_drawing(&mut self, open: Open) {
         let at = open.at;
         self.viewer.open = Some(Open {
             pane: self.pane(),

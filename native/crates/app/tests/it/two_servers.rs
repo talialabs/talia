@@ -10,9 +10,11 @@ use talia_native::app::notices::Notice;
 use talia_native::app::pages::Page;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
+use talia_native::viewer_scenes::serve;
 use talia_native_client::commits::Stacked;
 use talia_native_client::handoff::Handoff;
 use talia_native_client::requests::Decision;
+use talia_native_client::send::Picture;
 use talia_native_client::tabs::{Content, Direction, Layout, Target};
 use talia_native_client::thread::Kind;
 use talia_native_client::{Session, Store};
@@ -22,6 +24,7 @@ use crate::beside::panel_to_tabs;
 use crate::one_list::{pair_both, started};
 use crate::server::{now, until};
 use crate::threads::{choose, right_click, wait_out_a_double_click};
+use crate::viewer::one_stroke;
 use crate::{FRAME, enter, settle};
 
 /// Two servers with a thread each that asks before it does something, and the app that knows both.
@@ -882,6 +885,31 @@ fn a_menu_does_not_come_back_with_the_keyboard() {
     let main = runtime.state.main().expect("one");
     assert_eq!(main.environment, "Desk");
     assert!(main.link_menu().is_none());
+}
+
+/// A drawing that is not saved waits with its own server, and goes into no message of the other.
+#[test]
+fn a_drawing_waits_while_the_other_server_has_the_keyboard() {
+    let mut runtime = crate::scene("two-servers");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("one");
+        let png = rune::image::encode_png_rgba8(200, 100, &[128; 80_000]).expect("a PNG");
+        main.attach(Picture::new("own.png", png).expect("a picture"));
+        let thread = main.thread_id().expect("a thread").to_owned();
+        main.open_draft_picture(&thread, 0);
+        serve(main);
+        one_stroke(main);
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("preview").is_some());
+    keyboard_to(&mut runtime, "env-tower");
+    assert!(runtime.find("preview").is_none());
+    let there = runtime.state.main().expect("one");
+    assert!(there.drawing().is_none() && there.pictures().is_empty());
+    keyboard_to(&mut runtime, "env-desk");
+    assert!(runtime.find("preview").is_some());
+    let here = runtime.state.main().expect("one");
+    assert_eq!(here.drawing().expect("the drawing").marks.len(), 1);
 }
 
 /// "Save again" on the message of a server without the keyboard is heard.
