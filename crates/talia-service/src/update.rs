@@ -361,11 +361,11 @@ impl Around {
                         return Err(ever("Nothing was changed.".to_owned()));
                     }
                     Some(Answer::Left) => {
-                        return Err(ever(
+                        return Err(ever(format!(
                             "Nothing was changed: only somebody at a terminal can say yes to that, \
-                             with `talia update`."
-                                .to_owned(),
-                        ));
+                             with `{}`.",
+                            self.command("update")
+                        )));
                     }
                     _ => {}
                 }

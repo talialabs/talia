@@ -17,7 +17,7 @@ that an agent left running in the Mac's own shell can outlive it, because macOS 
 - **Remove:** `./talia uninstall` removes the service, the command and what was installed, and keeps
   your data. Then delete this folder, and `~/.talia` if you want it gone too (talia's worktrees are in
   it, with what is not saved elsewhere).
-- **On a new computer,** once talia is public (the script at that address can be read first):
+- **On a new computer** (the script at that address can be read first):
   `curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/talialabs/talia/main/scripts/get | sh`
 
 More: https://github.com/talialabs/talia/blob/main/docs/running.md

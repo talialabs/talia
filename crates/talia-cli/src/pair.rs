@@ -98,7 +98,8 @@ async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
     let none = || {
         let record = base_dir.join("userdata/server-runtime.json");
         Failure::new(format!(
-            "No running talia server found.\n  checked {}\nStart one with `talia serve`.",
+            "No running talia server found.\n  checked {}\nStart one with `talia serve`, \
+             or connect this machine with Talia Connect: `talia connect`.",
             record.display()
         ))
     };
@@ -173,7 +174,7 @@ async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
     let code = qr::terminal(&url).unwrap_or_default();
     let notes: String = notes
         .iter()
-        .map(|note| format!("\nNote: {note}\n"))
+        .map(|note| format!("\nNote: {}\n", around.named(line, note)))
         .collect();
     print(&format!(
         "Pairing with {} ({}).\n\n{code}\n\nPairing URL: {url}\nApp link: {}\nToken: {}\n\
@@ -199,12 +200,12 @@ fn direct_note(address: &str, running: &server::Running) -> Option<&'static str>
              machine. With Tailscale, run `talia pair --tailscale`."
         } else {
             "This URL is only reachable from this machine. To reach it from your other devices, \
-             restart the server with --lan and without --host, or run `talia pair --tailscale`."
+             run `talia up`, or re-run with --tailscale."
         })
     } else if running.private_network_only {
         Some(
-            "This URL works only from this machine's local network. From elsewhere, run \
-             `talia pair --tailscale`.",
+            "This URL works only from this machine's local network. From elsewhere, \
+             re-run with --tailscale or use Talia Connect.",
         )
     } else {
         None

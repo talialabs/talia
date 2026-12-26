@@ -272,9 +272,10 @@ impl Service<'_> {
                 program.display()
             ));
         } else if setup.service.other_base_dir.is_none() {
+            let folder = crate::folder_option(&self.around.home, base_dir);
             said.push_str(&format!(
                 "\nChange access: {}\nWhether it runs: {}\n",
-                self.command("up"),
+                self.command(&format!("up{folder}")),
                 self.command("service status")
             ));
         }
@@ -307,11 +308,11 @@ impl Service<'_> {
                 Answer::Said(lan) => Some(lan),
                 Answer::Left => return Ok(nothing()),
                 Answer::Nobody if before.is_none() && !up.yes => {
-                    return Err(Refused(
+                    return Err(Refused(format!(
                         "No terminal. Choose access with --lan or --no-lan, or use --yes for the \
-                         default. See `talia --help`."
-                            .to_owned(),
-                    ));
+                         default. See `{}`.",
+                        self.command("--help")
+                    )));
                 }
                 Answer::Nobody => None,
             };

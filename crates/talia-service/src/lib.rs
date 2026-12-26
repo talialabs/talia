@@ -9,6 +9,7 @@
 //! it has shown them.
 
 mod ahead;
+mod called;
 mod command;
 mod feature;
 mod fetch;
@@ -39,6 +40,7 @@ use std::time::Duration;
 use talia_prims::{Clock, DateTimeUtc};
 
 pub use crate::ahead::SPEAKS;
+pub use crate::called::Called;
 pub use crate::command::misplaced;
 pub use crate::feature::SelfUpdateFeature;
 pub use crate::fetch::Fetch;
@@ -229,9 +231,13 @@ impl Around {
         self.home.join(APP).join("talia")
     }
 
-    /// A command of the installed talia, as somebody would type it.
+    /// A command of the installed talia, as somebody would type it. `words` has
+    /// the data folder where that is needed.
     fn command(&self, words: &str) -> String {
-        format!("{} {words}", shown(&self.home, &self.program()))
+        match command::is_on_path(self) {
+            true => format!("talia {words}"),
+            false => format!("{} {words}", shown(&self.home, &self.program())),
+        }
     }
 
     /// The options as somebody would type them, for `serve` or for `service
@@ -275,10 +281,7 @@ impl Around {
 
     /// The option that names the data folder, unless it is the usual one.
     fn folder_words(&self, options: &Install) -> String {
-        if options.base_dir == self.home.join(".talia") {
-            return String::new();
-        }
-        format!(" --base-dir {}", shown(&self.home, &options.base_dir))
+        folder_option(&self.home, &options.base_dir)
     }
 }
 
@@ -354,6 +357,14 @@ struct Service<'a> {
     inside: bool,
     /// The program of a job that launchd has from a file elsewhere.
     elsewhere: Option<PathBuf>,
+}
+
+/// ` --base-dir …` for `base_dir`, or nothing when it is the usual one.
+fn folder_option(home: &Path, base_dir: &Path) -> String {
+    match base_dir == home.join(".talia") {
+        true => String::new(),
+        false => format!(" --base-dir {}", shown(home, base_dir)),
+    }
 }
 
 /// `path` as somebody would type it.

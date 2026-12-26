@@ -202,8 +202,9 @@ impl<'a> Systemd<'a> {
     pub async fn hand_over(&self, program: &str, words: &[&str]) -> Result<(), Refused> {
         if program.contains('$') {
             return Err(Refused(format!(
-                "systemd-run would read the `$` in {program} as a variable. Run `talia update` in \
-                 a terminal."
+                "systemd-run would read the `$` in {program} as a variable. Run `{}` in a \
+                 terminal.",
+                self.around.command("update")
             )));
         }
         let unit = format!("--unit={UPDATER}");
@@ -242,11 +243,11 @@ impl<'a> Systemd<'a> {
                 "systemd did not start the update: {}",
                 ran.complained
             ))),
-            None => Err(Refused(
-                "This machine has no systemd-run, which an update by a press needs. Run `talia \
-                 update` in a terminal."
-                    .to_owned(),
-            )),
+            None => Err(Refused(format!(
+                "This machine has no systemd-run, which an update by a press needs. Run `{}` in a \
+                 terminal.",
+                self.around.command("update")
+            ))),
         }
     }
 

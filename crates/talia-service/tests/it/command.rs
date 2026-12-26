@@ -1,7 +1,7 @@
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 
-use talia_service::{Answer, Command, Protect};
+use talia_service::{Answer, Called, Command, Protect};
 
 use crate::machine::{Machine, told};
 
@@ -65,6 +65,89 @@ async fn the_command_starts_what_is_installed() {
     machine.around.config_home = Some("/cfg".into());
     let said = machine.run(Command::AddCommand).await.unwrap();
     assert!(said.contains("mkdir -p /cfg/fish && printf"), "{said}");
+}
+
+/// What a text names starts this talia, with the data that is meant.
+#[tokio::test]
+async fn a_text_names_a_command_that_works_as_it_stands() {
+    let machine = machine();
+    let home = machine.home();
+    let app = home.join(".local/share/talia-app/talia");
+    let this = app.canonicalize().unwrap();
+    let bin = home.join("bin");
+    let path = |folders: &[&Path]| std::env::join_paths(folders).unwrap();
+    let own = command(&machine).parent().unwrap().to_owned();
+    let usual = home.join(".talia");
+    let says = |path: &std::ffi::OsStr, program: &Path, base_dir: &Path, text: &str| {
+        Called::new(&home, path, Some(program), base_dir).put(text)
+    };
+    let text = "Run `talia connect status`, then `talia service restart`. `talia` alone stays.";
+    let full = "Run `~/.local/share/talia-app/talia connect status`, then \
+                `~/.local/share/talia-app/talia service restart`. `talia` alone stays.";
+    assert_eq!(says(&path(&[&bin, &own]), &this, &usual, text), full);
+
+    machine.run(Command::AddCommand).await.unwrap();
+    assert_eq!(says(&path(&[&bin, &own]), &this, &usual, text), text);
+    // A server that runs from the version before an update.
+    let before = home.join(".local/share/talia-apps/1111111/talia");
+    let before = before.canonicalize().unwrap();
+    assert_eq!(says(&path(&[&own]), &before, &usual, text), text);
+    // Where it is found depends on the folder somebody is in.
+    assert_eq!(
+        says(&path(&[Path::new(""), &own]), &this, &usual, text),
+        full
+    );
+    // Another one comes first, and is what is called when it asks itself.
+    program(&bin.join("talia"));
+    assert_eq!(says(&path(&[&bin, &own]), &this, &usual, text), full);
+    let other = bin.join("talia").canonicalize().unwrap();
+    assert_eq!(says(&path(&[&bin, &own]), &other, &usual, text), text);
+    let shown = says(&path(&[&own]), &other, &usual, "`talia pair`");
+    assert!(shown.ends_with("/bin/talia pair`"), "{shown}");
+
+    // The folder goes with each command that takes one, once.
+    let data = home.join("my data");
+    let at = format!("--base-dir '{}'", data.display());
+    let called = Called::new(&home, &path(&[&own]), Some(&this), &data);
+    for (words, whole) in [
+        (
+            "connect --for <email>",
+            format!("connect --for <email> {at}"),
+        ),
+        ("service install", format!("service install {at}")),
+        ("up --base-dir x", "up --base-dir x".to_owned()),
+        ("service restart", "service restart".to_owned()),
+        ("import", "import".to_owned()),
+        ("--help", "--help".to_owned()),
+    ] {
+        assert_eq!(called.command(words), format!("talia {whole}"));
+    }
+    let quoted = home.join("a\"b");
+    let called = Called::new(&home, &path(&[&own]), Some(&this), &quoted);
+    let json = called.put_json(r#"{"why":"Run `talia connect`."}"#);
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let why = format!("Run `talia connect --base-dir '{}'`.", quoted.display());
+    assert_eq!(json["why"], why.as_str());
+}
+
+/// The service's own words, too.
+#[tokio::test]
+async fn the_service_names_the_short_command_when_there_is_one() {
+    let mut machine = machine();
+    let said = machine.run(machine.install()).await.unwrap();
+    assert!(
+        said.contains("~/.local/share/talia-app/talia pair"),
+        "{said}"
+    );
+    machine.run(Command::AddCommand).await.unwrap();
+    let own = command(&machine).parent().unwrap().to_owned();
+    machine.around.path = Some(std::env::join_paths([machine.bin(), own]).unwrap());
+    let said = machine.run(machine.install()).await.unwrap();
+    assert!(said.contains("Sign in a browser:   talia pair"), "{said}");
+    assert!(
+        said.contains("How it is:           talia service status\n"),
+        "{said}"
+    );
 }
 
 #[tokio::test]

@@ -422,7 +422,7 @@ async fn the_token_goes_to_the_api_alone_and_is_shown_nowhere() {
     assert_eq!(
         without,
         "GitHub shows no repository talialabs/talia: it is private, or gone. If you have access to \
-         it, run `GH_TOKEN=\"$(gh auth token)\" talia update --yes`."
+         it, run `GH_TOKEN=\"$(gh auth token)\" ~/.local/share/talia-app/talia update --yes`."
     );
     let with = |token: &str| Fetch {
         token: Token::new(token),
@@ -723,7 +723,7 @@ async fn no_answer_that_helps_is_a_clear_sentence() {
         (
             of(json!([[{"tag_name": nightly}], [{"tag_name": nightly}], []])),
             "No published stable release was found. There is 0.2.0-nightly.20261223.1 on another \
-             channel: `talia update --channel nightly`.",
+             channel: `~/.local/share/talia-app/talia update --channel nightly`.",
         ),
         (
             always(|| {
@@ -731,7 +731,8 @@ async fn no_answer_that_helps_is_a_clear_sentence() {
                 left.with("x-ratelimit-reset", "1")
             }),
             "GitHub takes no more requests from this address for now. Try again in a minute, or \
-             with a token, which may ask more: `GH_TOKEN=\"$(gh auth token)\" talia update --yes`.",
+             with a token, which may ask more: `GH_TOKEN=\"$(gh auth token)\" \
+             ~/.local/share/talia-app/talia update --yes`.",
         ),
         (
             always(|| reply(429, "").with("retry-after", "600")),
