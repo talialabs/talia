@@ -2,12 +2,13 @@
 //! text it would have in public, and the button that sends that one. There is no way to send
 //! several, or to send later ones by themselves.
 
-use rune::{El, Tx, col, el, icon, row, text};
+use rune::{El, col, el, icon, row, text};
 use talia_native_client::fault_reports::{Public, Report, Reports, State};
 use talia_native_client::issues::ago;
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::about_view::link_button;
+use crate::app::report_box::Sign;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::keys::meant_for;
@@ -27,16 +28,16 @@ const ABOUT: [&str; 4] = [
     "An agent looks at the issues there and often repairs the fault by itself.",
 ];
 
-pub(crate) fn page(look: &Look, main: &Main, now: i64) -> El {
+pub(crate) fn page(look: &Look, app: &App, main: &Main, now: i64) -> El {
     col()
         .key("settings-reports-page")
         .gap(24.0)
-        .child(own(look, main))
+        .child(own(look, app, main))
         .child(kept(look, main, now))
 }
 
 /// The person's own reports: what the button is, whether it is there, and those that wait.
-fn own(look: &Look, main: &Main) -> El {
+fn own(look: &Look, app: &App, main: &Main) -> El {
     // As it is drawn in the corner (`report_box_view`).
     let sign = el()
         .key("report-button-picture")
@@ -67,24 +68,19 @@ fn own(look: &Look, main: &Main) -> El {
                 main.show_report_button(!on);
             }
         });
-    let waiting = main.reports_under_way().len() + main.reports_starting().count();
-    // The box shows what waits for the person before the field for a new one.
-    let write = Button::new(if waiting == 0 {
-        "Write a report"
-    } else {
-        "Open"
-    })
-    .variant(Variant::Secondary)
-    .size(Size::Xs)
-    .build(look.paint())
-    .on_press(|app: &mut App, tx: &mut Tx| app.write_report_here(tx))
-    .key("report-write")
-    .press_on_return();
-    let state = match waiting {
-        0 => "Also without the button.".to_owned(),
-        1 => "One is being written or waits for you.".to_owned(),
-        many => format!("{many} are being written or wait for you."),
+    // The box is of the server where one waits, and shows that one first.
+    let (state, words) = match app.report_sign() {
+        Sign::Quiet => ("Also without the button.", "Write a report"),
+        Sign::Working => ("One is being written.", "Open"),
+        Sign::NeedsYou => ("One needs you.", "Open"),
     };
+    let write = Button::new(words)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
+        .on_press(App::show_report_box)
+        .key("report-write")
+        .press_on_return();
     let rows = vec![
         about,
         setting(
@@ -97,7 +93,7 @@ fn own(look: &Look, main: &Main) -> El {
         setting(
             look,
             "Report a problem with talia",
-            &state,
+            state,
             None,
             vec![write],
         ),

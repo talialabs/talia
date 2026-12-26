@@ -1281,17 +1281,12 @@ impl App {
         }
     }
 
-    /// Opens the box from the settings: the one of the server that they are of.
-    pub(crate) fn write_report_here(&mut self, tx: &mut Tx) {
-        let Some(main) = self.main_mut() else {
-            return;
-        };
-        if !main.report_box_open() {
-            main.open_report_box();
-        }
-        if main.report_shown().is_none() {
-            tx.focus(FIELD, false);
-        }
+    /// What the button would show, of whichever server it is: for where there is no button.
+    pub(crate) fn report_sign(&self) -> Sign {
+        let all = self.all_screens().map(|(_, main)| main);
+        // A server that has not answered yet is in no list.
+        let all = all.chain(self.report_screen().map(|(_, main)| main));
+        all.map(Main::report_sign).max().unwrap_or_default()
     }
 
     /// Opens the box, wherever one is in the app.
