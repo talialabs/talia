@@ -6,7 +6,9 @@
 //! key by the server, and a request is of one key for as long as it is there.
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
+use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::time::{self, Millis};
@@ -20,6 +22,8 @@ pub const REQUIRE_APPROVAL: &str = "requireConnectDeviceApproval";
 pub(crate) const SUBJECT: &str = "cloud-connect";
 /// The longest word a device may say of itself, so that the code beside it stays in sight.
 const LONGEST: usize = 80;
+/// The most marks on one letter: a pile of them is drawn over the line above, where a code stands.
+const MARKS: usize = 3;
 
 /// What a device says of itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -34,8 +38,7 @@ impl Client {
     fn read(value: &Value) -> Self {
         let words = |key: &str| {
             let said = value[key].as_str()?;
-            let shown: String = said.chars().filter(|one| !hides(*one)).collect();
-            let shown = shown.trim();
+            let shown = visible(said);
             let cut: String = shown.chars().take(LONGEST).collect();
             let cut = if cut.len() < shown.len() {
                 format!("{cut}\u{2026}")
@@ -80,11 +83,27 @@ impl Client {
     }
 }
 
-/// A character that is not seen, or turns the direction of what follows: with it a name could
-/// change how the code beside it reads.
-fn hides(one: char) -> bool {
-    one.is_control()
-        || matches!(one, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+/// What is not seen, or turns the direction of what follows: with it a name could look empty, or
+/// change how the code beside it reads. The last two are drawn blank but are no spaces.
+static HIDDEN: LazyLock<Regex> = LazyLock::new(|| {
+    let hidden = r"[\p{Cf}\p{Default_Ignorable_Code_Point}\x{2800}\x{1d159}]";
+    Regex::new(hidden).expect("a fixed pattern")
+});
+/// Marks beyond those a letter may have, and all where there is no letter before them.
+static PILED: LazyLock<Regex> = LazyLock::new(|| {
+    let piled = format!(r"(^|\s)\p{{M}}+|(\p{{M}}{{{MARKS}}})\p{{M}}+");
+    Regex::new(&piled).expect("a fixed pattern")
+});
+
+/// What a person can see of a name, on one line.
+fn visible(said: &str) -> String {
+    // Lines and tabs are spaces, as a browser draws them.
+    let said: String = { said.chars() }
+        .map(|one| if one.is_control() { ' ' } else { one })
+        .collect();
+    let said = HIDDEN.replace_all(&said, "");
+    let said = PILED.replace_all(&said, "$1$2");
+    said.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// A device that waits to be let in.
@@ -298,6 +317,33 @@ mod tests {
     fn a_name_cannot_hide_or_turn_the_code_beside_it() {
         let client = Client::read(&json!({"label": "Pho\u{202e}ne\n\u{200b}", "os": "\u{2066}"}));
         assert_eq!(client.line(), "Phone");
+        // Of blank letters and tags alone nothing is left, so it is called by what it runs.
+        for unseen in [
+            "\u{61c}",
+            "\u{ad}",
+            "\u{180e}",
+            "\u{3164}",
+            "\u{ffa0}",
+            "\u{115f}",
+            "\u{2800}",
+            "\u{e0041}",
+            "\u{fe0f}",
+            "\u{301}",
+            "\u{3000}",
+            "\u{85}",
+        ] {
+            let client = Client::read(&json!({"label": unseen.repeat(3), "os": "iOS"}));
+            assert_eq!(client.name(), "iOS", "{}", unseen.escape_unicode());
+            assert_eq!(client.line(), "iOS", "{}", unseen.escape_unicode());
+            let client = Client::read(&json!({"label": unseen}));
+            assert_eq!(client.line(), "Unknown device");
+        }
+        // Accents stay, a pile of them does not.
+        let client = Client::read(&json!({"label": "Zoe\u{308}\u{323}s"}));
+        assert_eq!(client.line(), "Zoe\u{308}\u{323}s");
+        let piled = format!("a{} \u{301}b", "\u{301}".repeat(79));
+        let client = Client::read(&json!({ "label": piled }));
+        assert_eq!(client.line(), "a\u{301}\u{301}\u{301} b");
         let client = Client::read(&json!({"label": "x".repeat(500)}));
         assert_eq!(client.line().chars().count(), LONGEST + 1);
     }

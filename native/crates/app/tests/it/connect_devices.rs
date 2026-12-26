@@ -229,15 +229,29 @@ fn a_device_that_comes_while_the_person_presses_moves_no_row_and_takes_no_press(
 #[test]
 fn a_code_that_changed_is_not_approved_by_the_press_on_the_old_one() {
     let mut runtime = page();
-    wait(&mut runtime, 1.1);
-    listed(
-        &mut runtime,
-        &upserted(&request("first", "OTHR-CODE", &phone())),
-    );
-    assert!(runtime.find("approve-first-K7QF-3M2X").is_none());
-    runtime.update(|_, tx| tx.scroll_into_view("approve-first-OTHR-CODE"));
+    let other = upserted(&request("first", "OTHR-CODE", &phone()));
+    runtime.update(|_, tx| tx.scroll_into_view("approve-first-K7QF-3M2X"));
     settle(&mut runtime);
-    runtime.click("approve-first-OTHR-CODE");
+    // Long after anything moved, and before the new code is drawn: only the code tells them apart.
+    wait(&mut runtime, 1.1);
+    on(&mut runtime, DESK, |main| main.access_event(&other));
+    runtime.click("approve-first-K7QF-3M2X");
+    settle(&mut runtime);
+    assert_eq!(asked(&mut runtime, DESK), []);
+    assert_eq!(titles(&mut runtime, DESK), ["Request no longer waiting"]);
+    assert!(runtime.find("approve-first-K7QF-3M2X").is_none());
+    // One on the new code counts.
+    press(&mut runtime, "approve-first-OTHR-CODE");
+    let ask = Ask::ApproveDevice {
+        link: "first".into(),
+    };
+    assert_eq!(asked(&mut runtime, DESK), [ask]);
+
+    // The same on the message.
+    let mut runtime = machines(true, snapshot(&[first()], &[]), snapshot(&[], &[]));
+    wait(&mut runtime, 1.1);
+    on(&mut runtime, DESK, |main| heard(main, other));
+    on_message(&mut runtime, "action");
     settle(&mut runtime);
     assert_eq!(asked(&mut runtime, DESK), []);
 }
@@ -387,7 +401,11 @@ fn approval_is_on_before_a_device_is_revoked_that_would_come_back() {
     let mut runtime = scene_timed("access-connect-revoke", goes_on);
     settle(&mut runtime);
     let after = |runtime: &Runtime<App>| main_of(runtime).after_revoking();
-    assert_eq!(after(&runtime), Some(After::Returns { require: true }));
+    let returns = After::Returns {
+        require: true,
+        sure: true,
+    };
+    assert_eq!(after(&runtime), Some(returns));
     assert!(shows(&runtime, "can connect again on its own"));
     press(&mut runtime, "revoke-yes");
     let patch = json!({"requireConnectDeviceApproval": true});
@@ -442,10 +460,49 @@ fn a_change_of_the_switch_that_was_lost_never_reads_as_on() {
     assert_eq!(changes(&mut runtime).last().expect("sent").1, patch);
     saved(&mut runtime, Err(lost()));
     assert!(shows(&runtime, "new devices may get in"));
+    // Nor in the question before a device is revoked.
+    let doubtful = Some(After::Returns {
+        require: true,
+        sure: false,
+    });
+    press(&mut runtime, "revoke-trusted-phone");
+    assert_eq!(main_of(&runtime).after_revoking(), doubtful);
+    assert!(shows(&runtime, "It is not certain that approval"));
+    assert!(runtime.find("revoke-require-approval").is_some());
+    press(&mut runtime, "revoke-no");
     // The next press turns it on.
     press(&mut runtime, "connect-device-approval");
     let patch = json!({"requireConnectDeviceApproval": true});
     assert_eq!(changes(&mut runtime).last().expect("sent").1, patch);
+}
+
+#[test]
+fn a_device_is_not_said_to_wait_while_the_switch_is_being_turned_off() {
+    let mut runtime = page();
+    press(&mut runtime, "connect-device-approval");
+    press(&mut runtime, "revoke-trusted-phone");
+    let returns = |sure| {
+        Some(After::Returns {
+            require: true,
+            sure,
+        })
+    };
+    assert_eq!(main_of(&runtime).after_revoking(), returns(false));
+    // Turning it on again waits for that answer, revoking alone does not.
+    assert!(off(&runtime, "revoke-yes"));
+    press(&mut runtime, "revoke-require-approval");
+    assert!(!off(&runtime, "revoke-yes"));
+    press(&mut runtime, "revoke-require-approval");
+
+    let mut settings = main_of(&runtime).server_config().settings().clone();
+    settings["requireConnectDeviceApproval"] = json!(false);
+    saved(&mut runtime, Ok(settings));
+    assert_eq!(main_of(&runtime).after_revoking(), returns(true));
+    assert!(shows(&runtime, "Approval for new devices is off"));
+    press(&mut runtime, "revoke-yes");
+    let patch = json!({"requireConnectDeviceApproval": true});
+    assert_eq!(changes(&mut runtime).last().expect("sent").1, patch);
+    assert_eq!(asked(&mut runtime, DESK), []);
 }
 
 #[test]

@@ -348,6 +348,14 @@ fn own() -> &'static [Item] {
     })
 }
 
+/// More words for a setting of the web app: what it is called here.
+fn also(id: &str) -> &'static [&'static str] {
+    match id {
+        "connect-device-approval" => &["talia connect devices"],
+        _ => &[],
+    }
+}
+
 #[must_use]
 pub fn item(id: &str) -> Option<&'static Item> {
     let mut all = items().items.iter().chain(own());
@@ -404,6 +412,7 @@ fn rank<'a>(query: &str, among: impl Iterator<Item = &'a Item>) -> Vec<&'a Item>
                         .flat_map(|one| [normalized(&one.section), normalized(&one.nav)]),
                 )
                 .chain(item.terms.iter().map(|term| normalized(term)))
+                .chain(also(&item.id).iter().map(|term| normalized(term)))
                 .collect();
             let has = |words: &str| fields.iter().any(|field| field.contains(words));
             if !query.split(' ').all(has) {

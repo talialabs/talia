@@ -3516,15 +3516,21 @@ rows and the question in `access_view.rs`, the switch in `access_extras_view.rs`
   counts only while the list has both; the server binds the id to one key. After the requests, the
   rows above them or the messages on the window changed, "Approve" and "Deny" take no press for the
   time of a double click (`Main::approves`, by the window's clock). A new request goes under those
-  that wait already. A name loses its invisible and direction-turning characters.
+  that wait already. A name loses its invisible, blank and direction-turning characters and all but
+  three marks on a letter; one with nothing left is called by the next thing known of the device.
 - A stale list: rows take no press and messages go from the moment the connection is lost until the
   server has sent a whole list again, not only until there is a connection.
 - What was seen is kept as the web app keeps it (`t3code:connect-devices-seen-through`): up to when,
   by the server's clock, for each server. A first look announces nothing.
-- Unlike the web app: revoking asks first also while approval is on. The message of new devices stays
-  while a server is away. A request whose message was closed is not asked about again after a new
-  connection (it stays on the page). An answer that came too late is said, in the words of the app
-  for phones. The time of a request runs from when it was heard of, as with links.
+- The question before "Revoke" says that a device has to be approved again only where the switch is
+  drawn on. While the switch is being changed, or its last change was not confirmed, it says that
+  the device may come back and has the tick; with the tick, "Revoke" waits for that answer.
+- Unlike the web app: the switch is there for every server that has the setting, also one without a
+  link to Talia Connect (the web app shows it only with a tunnel), until the row that turns Talia
+  Connect on and off is built. Revoking asks first also while approval is on. The message of new
+  devices stays while a server is away. A request whose message was closed is not asked about again
+  after a new connection (it stays on the page). An answer that came too late is said, in the words
+  of the app for phones. The time of a request runs from when it was heard of, as with links.
 - The question about "Revoke others" says both what pairing links and what Talia Connect devices do.
 
 ## Settings, Tools: MCP servers

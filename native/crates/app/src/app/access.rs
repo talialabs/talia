@@ -73,8 +73,9 @@ pub enum Confirm {
 /// What a device of Talia Connect that is revoked can do after that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum After {
-    /// It comes back by itself, unless approval is turned on with it, which is ticked or not.
-    Returns { require: bool },
+    /// It comes back by itself, or may, unless approval is turned on with it, which is ticked or
+    /// not. `sure` when the server has said that approval is off.
+    Returns { require: bool, sure: bool },
     /// It waits until somebody approves it.
     Waits,
 }
@@ -554,12 +555,25 @@ impl Main {
         if !through_connect {
             return None;
         }
-        Some(match self.approval_required()? {
-            true => After::Waits,
-            false => After::Returns {
-                require: !self.access.leave_approval,
-            },
+        let said = self.approval_required()?;
+        let known = !self.approval_unsure() && !self.tunnel_stale();
+        // On only where the server has said so and it is not being turned off, as the switch.
+        if said && known && self.approval_saving() != Some(false) {
+            return Some(After::Waits);
+        }
+        Some(After::Returns {
+            require: !self.access.leave_approval,
+            sure: known && !said,
         })
+    }
+
+    /// Whether "Revoke" waits for the answer about the switch: two changes of it at once could end
+    /// either way, and the device is to be revoked only once approval is on.
+    #[must_use]
+    pub fn revoke_waits(&self) -> bool {
+        let secures =
+            matches!(self.after_revoking(), Some(After::Returns { require, .. }) if require);
+        secures && self.approval_saving().is_some()
     }
 
     /// The tick "Require approval for new devices" of the question.
@@ -888,10 +902,10 @@ impl Main {
     }
 
     pub fn answer_access_question(&mut self, yes: bool) {
-        if self.access.securing {
+        if self.access.securing || yes && self.revoke_waits() {
             return;
         }
-        if yes && self.after_revoking() == Some(After::Returns { require: true }) {
+        if yes && matches!(self.after_revoking(), Some(After::Returns { require, .. }) if require) {
             return self.secure_and_revoke();
         }
         if let Some(confirm) = self.access.confirm.take()

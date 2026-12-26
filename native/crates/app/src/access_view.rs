@@ -844,6 +844,11 @@ fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> 
                 .children(said.map(|said| words(look, said)))
                 .children(after.map(|after| {
                     let said = match after {
+                        After::Returns { sure: false, .. } => {
+                            "It is not certain that approval for new devices is on, so a revoked \
+                             device signed in to your Talia Connect account may connect again on \
+                             its own."
+                        }
                         After::Returns { .. } => {
                             "Approval for new devices is off, so a revoked device signed in to \
                              your Talia Connect account can connect again on its own."
@@ -854,7 +859,7 @@ fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> 
                 })),
         )
         .children(match after {
-            Some(After::Returns { require }) => Some(require_approval(look, require, securing)),
+            Some(After::Returns { require, .. }) => Some(require_approval(look, require, securing)),
             _ => None,
         })
         .children(main.unsecured().map(|why| {
@@ -887,7 +892,7 @@ fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> 
                         "Revoke"
                     },
                     ButtonVariant::Danger,
-                    securing || main.connection_banner().is_some(),
+                    securing || main.revoke_waits() || main.connection_banner().is_some(),
                     |main| main.answer_access_question(true),
                 )),
         );

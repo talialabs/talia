@@ -199,6 +199,7 @@ fn the_search_answers_for_sharing_and_about() {
         ("Network access", "network-access"),
         ("Preview tunnel", "preview-tunnel"),
         ("approval for new devices", "connect-device-approval"),
+        ("Talia Connect", "connect-device-approval"),
         ("pairing", "connections-environment"),
         ("Licenses", "open-source-licenses"),
     ] {
