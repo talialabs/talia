@@ -1,6 +1,6 @@
 about_view.rs 1
 access_view.rs 2
-actions.rs 4
+actions.rs 5
 add_project.rs 1
 answer.rs 1
 appearance_view.rs 1
@@ -86,8 +86,8 @@ player_view.rs 3
 preferences_view.rs 2
 pressure_view.rs 3
 printed.rs 1
-project_setup_view.rs 2
-project_setup_view/files.rs 2
+project_setup_view.rs 1
+project_setup_view/files.rs 1
 project_setup_view/picker.rs 4
 project_setup_view/places.rs 1
 providers_view.rs 2
@@ -101,7 +101,7 @@ pull_guide_lines_view.rs 2
 pull_guide_view.rs 5
 pull_head_view.rs 3
 pull_lines_view.rs 2
-pull_media_view.rs 1
+pull_media_view.rs 2
 pull_review_view.rs 2
 pull_sharing_view.rs 1
 pull_stack_view.rs 1
@@ -124,7 +124,7 @@ scheduled_view.rs 1
 secret_source_view.rs 1
 secrets_page_view.rs 1
 settings_list_view.rs 4
-settings_page.rs 7
+settings_page.rs 4
 setup_card.rs 2
 short_list.rs 1
 short_list/heading.rs 2

@@ -54,7 +54,7 @@ Those made by hand come down to five forms:
 The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), `Outline`, `Ghost`,
 and `Destructive` or `DestructiveOutline` (`Danger`).
 
-- They are moved area by area; the small ones of the settings are done, 458 by hand are left in all.
+- They are moved area by area; the small ones of the settings are done, 454 by hand are left in all.
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
   one has more, never when it has fewer. `scripts/buttons-by-hand` lowers the numbers to what is
   there: run it when an area has moved over. A whole row or card that is pressed has no part yet:

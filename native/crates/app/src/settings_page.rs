@@ -9,6 +9,7 @@ use talia_native_client::providers::is_saved;
 use talia_native_client::settings::{self, Appearance, Provider, Tone};
 use talia_native_client::updates as update;
 use talia_native_client::wire::ModelSelection;
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::access_view;
 use crate::agent_sign;
@@ -748,17 +749,13 @@ fn header(
         .children(machine_named(look, app, main, page))
         .child(el().grow(1.0))
         .child(
-            el().key("close-settings")
-                .size(28.0, 28.0)
-                .radius(7.0)
-                .center()
-                .role("button")
-                .focusable(true)
+            IconButton::new(&icons::CLOSE, "Close settings")
+                .size(Square::Sm)
+                .icon_size(14.0)
+                .build(look.paint())
+                .key("close-settings")
                 .press_on_return()
-                .label("Close settings")
                 .help("Close (Esc)")
-                .hover_fill(look.hover)
-                .child(icon(&icons::CLOSE, 14.0).color(look.muted))
                 .on_press(|app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.close_settings();
@@ -845,16 +842,12 @@ pub(crate) fn setting_noted(
 
 /// The arrow that takes a setting back to what it is when never set.
 pub(crate) fn reset(look: &Look, key: &str, name: &str, press: impl Fn(&mut Main) + 'static) -> El {
-    el().key(key)
-        .size(20.0, 20.0)
-        .radius(5.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(name)
+    IconButton::new(&icons::RESET, name)
+        .size(Square::Micro)
+        .icon_size(12.0)
+        .build(look.paint())
+        .key(key)
         .help(name)
-        .hover_fill(look.hover)
-        .child(icon(&icons::RESET, 12.0).color(look.muted))
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
@@ -924,16 +917,11 @@ fn appearance(look: &Look, app: &App, main: &Main, column: f32, layer: &mut Vec<
 
 /// "Light mode options": what is around the conversation in the light.
 fn light_options(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
-    let trigger = el()
-        .key("light-options")
-        .size(22.0, 22.0)
-        .radius(5.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label("Light mode options")
-        .hover_fill(look.hover)
-        .child(icon(&icons::DOTS, 12.0).color(look.muted));
+    let trigger = IconButton::new(&icons::DOTS, "Light mode options")
+        .size(Square::Xs)
+        .icon_size(12.0)
+        .build(look.paint())
+        .key("light-options");
     Menu::new("light-options-menu")
         .label("Light mode options")
         .trigger(trigger)

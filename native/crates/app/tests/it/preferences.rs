@@ -890,6 +890,9 @@ fn the_providers_advanced_rows_change_what_the_session_may() {
     click(&mut runtime, "provider-auto-update");
     click(&mut runtime, "Increase-1");
     assert_eq!(calls(&runtime), before);
+    for key in ["Decrease-1", "interval-1", "Increase-1"] {
+        crate::dimmed_once(&runtime, key);
+    }
     runtime.update(|app, _| talia_native::usage_scenes::session(app.main_mut().expect("main")));
     settle(&mut runtime);
 

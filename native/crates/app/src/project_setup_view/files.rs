@@ -4,6 +4,7 @@
 use rune::{El, FileDialogOptions, GrowthSpec, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{ButtonVariant, TextInput};
 use talia_native_client::project_setup::IMAGE_EXTENSIONS;
+use talia_native_parts::button::{Button, Variant};
 
 use crate::app::{App, Main};
 use crate::broadcast_view;
@@ -97,20 +98,10 @@ pub(crate) fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) ->
     let height = (window.1 - 280.0).clamp(160.0, 320.0);
     let external = main.icon_folder_here().map(|folder| {
         let project = files.project.clone();
-        el().key("icon-files-external")
-            .role("button")
-            .focusable(true)
-            .label(format!("Open in {FILE_MANAGER}"))
-            .h(28.0)
-            .px(10.0)
-            .radius(7.0)
-            .center()
-            .hover_fill(look.hover)
-            .child(
-                text(format!("Open in {FILE_MANAGER}"))
-                    .font(SMALL)
-                    .color(look.muted),
-            )
+        Button::new(format!("Open in {FILE_MANAGER}"))
+            .variant(Variant::GhostMuted)
+            .build(look.paint())
+            .key("icon-files-external")
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 let server = app.shown_server().to_owned();
                 let extensions = IMAGE_EXTENSIONS.iter().map(|one| (*one).to_owned());

@@ -403,6 +403,17 @@ fn comes(runtime: &Runtime<App>) -> bool {
     rows.any(|one| one.opacity == 0.0 && !one.exiting)
 }
 
+/// What is off is dimmed, and not a second time by what is around or in it: 0.5 of 0.5 is hard to
+/// read.
+fn dimmed_once(runtime: &Runtime<App>, key: &str) {
+    let all = runtime.elements();
+    let one = { all.iter() }.find(|one| one.key.as_deref() == Some(key));
+    let path = &one.expect("the control").path;
+    let inside = all.iter().filter(|one| one.path.starts_with(path));
+    let faintest = { inside.map(|one| one.opacity * one.layer_opacity) }.fold(1.0, f32::min);
+    assert!((0.45..0.7).contains(&faintest), "{key}: {faintest}");
+}
+
 /// Draws until nothing moves any more.
 fn settle(runtime: &mut Runtime<App>) {
     // The first frame after a change always draws.
