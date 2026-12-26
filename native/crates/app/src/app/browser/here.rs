@@ -14,6 +14,7 @@ use rune::{TextEdit, Tx};
 use serde_json::{Value, json};
 use talia_native_client::browser::door::{Door, Why};
 use talia_native_client::browser::here::{self, Own, Place};
+use talia_native_client::browser::stand_in::StandIn;
 use talia_native_client::browser::{self, Failure, Input, Seen, Tab as Known};
 use talia_native_client::browser_extras::{Adjust, Download, Scheme};
 use talia_native_client::browser_files::{self, Job, safe_name};
@@ -38,6 +39,7 @@ pub const ELSEWHERE: i64 = -1001;
 /// The code of a page on `localhost` of the server's computer that did not come from there, whose
 /// words say why.
 pub const NO_WAY: i64 = -1002;
+const BLANK: &str = "about:blank";
 /// The numbers of the doors among all that is watched.
 pub const DOORS: u64 = 1 << 36;
 /// Where a page is, is told to the server no more often than this.
@@ -170,6 +172,8 @@ struct Doorway {
     /// The number of its watch. None when that ended, or was another connection's.
     number: Option<u64>,
     door: Door,
+    /// What the engine calls the server's `localhost`, where it has another name for it.
+    names: Option<StandIn>,
     /// Why there is none, whatever the port.
     why: Option<Why>,
     /// It listened, and the engine has it.
@@ -308,11 +312,13 @@ impl Main {
 
     /// Whether the address is one of another computer that nothing leads to from here.
     fn is_of_the_server(&self, url: &str) -> bool {
-        self.is_far(url)
-            && !self
-                .web_engine()
-                .0
-                .is_some_and(|engine| engine.takes_doors())
+        if !self.is_far(url) {
+            return false;
+        }
+        let whole = here::whole(url);
+        let url = whole.as_deref().unwrap_or(url);
+        let engine = self.web_engine().0;
+        !engine.is_some_and(|engine| engine.takes_door_to(url))
     }
 
     /// Whether the address is `localhost` of a server on another computer.
@@ -384,7 +390,7 @@ impl Main {
             .and_then(|downloads| {
                 self.browser.here.downloads = Some(downloads.clone());
                 // What a page made itself is gone with that page.
-                let address = if is_web(url) { url } else { "about:blank" };
+                let address = if is_web(url) { url } else { BLANK };
                 engine.browse(Opened {
                     address: address.to_owned(),
                     profile,
@@ -819,7 +825,8 @@ impl Main {
     }
 
     /// A tab of the profile goes to `localhost` of the server's computer and waits.
-    fn wishes_door(&mut self, profile: Profile, wish: u64, cannot: Option<Cannot>) {
+    fn wishes_door(&mut self, key: &Key, wish: u64, cannot: Option<Cannot>) {
+        let profile = self.profile_here(key);
         // The engine goes there by itself.
         if self.browser.here.with_server {
             return;
@@ -833,10 +840,12 @@ impl Main {
             Cannot::Proxy => Why::Proxy,
             Cannot::Guard => Why::Shut,
         });
+        let web = { self.browser.here.pages.get(key) }.and_then(|page| page.web.clone());
         let doorway = Doorway {
             wish,
             number: None,
             door: Door::default(),
+            names: web.and_then(|web| web.names()),
             why,
             is_given: false,
             again: false,
@@ -855,7 +864,8 @@ impl Main {
             return;
         };
         doorway.number = Some(number);
-        doorway.door = Door::default();
+        let names = doorway.names.clone();
+        doorway.door = names.map_or_else(Door::default, Door::standing_in);
         doorway.why = None;
         doorway.is_given = false;
         doorway.again = false;
@@ -1025,7 +1035,14 @@ impl Main {
         match news {
             News::At(at) => {
                 let is_new = page.failed.is_none_or(|failed| at.begun > failed);
-                if is_new && is_elsewhere {
+                // WebKit does not say that it goes to no such port: it shows an empty page.
+                let blocked = here::blocked_port(&page.place.url).filter(|_| at.url == BLANK);
+                if is_new && let Some(port) = blocked.filter(|_| page.place.loading) {
+                    let words = format!(
+                        "Browsers don't open pages on port {port}, which is kept for other programs."
+                    );
+                    page.fails(at.begun, page.place.url.clone(), NO_WAY, words);
+                } else if is_new && is_elsewhere {
                     page.is_elsewhere(at.begun, at.url);
                 } else if is_new {
                     page.failed = None;
@@ -1037,6 +1054,7 @@ impl Main {
                         page.place.url = at.url;
                     }
                 } else if !is_elsewhere
+                    && blocked.is_none()
                     && { page.place.failure.as_ref() }.is_some_and(|why| why.code != STOPPED)
                     && !at.url.is_empty()
                     && at.url != page.place.url
@@ -1068,8 +1086,7 @@ impl Main {
                 self.is_at(key);
             }
             News::Local { wish, cannot } => {
-                let profile = self.profile_here(key);
-                self.wishes_door(profile, wish, cannot);
+                self.wishes_door(key, wish, cannot);
             }
             News::Free(wish) => {
                 let profile = self.profile_here(key);
@@ -1489,6 +1506,15 @@ impl Main {
             })
             .collect();
         lines.sort();
+        for doorway in self.browser.here.doors.values() {
+            lines.push(format!(
+                "door {} listens={} given={} why={:?}\n",
+                doorway.wish,
+                doorway.door.address().is_some(),
+                doorway.is_given,
+                doorway.why
+            ));
+        }
         for offered in &self.browser_extras.offered {
             let (name, size) = (&offered.download.name, offered.download.size);
             lines.push(format!("download {name:?} {size}\n"));

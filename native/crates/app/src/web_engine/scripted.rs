@@ -108,7 +108,7 @@ impl Engine for Scripted {
         Ok(Rc::new(tab))
     }
 
-    fn takes_doors(&self) -> bool {
+    fn takes_door_to(&self, _address: &str) -> bool {
         self.4.get()
     }
 

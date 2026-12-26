@@ -38,6 +38,11 @@ const tries = () => { document.querySelector('iframe')?.remove();
   document.body.append(Object.assign(document.createElement('iframe'), {src: 'http://localhost:PORT/tried'})) };
 tries(); setInterval(tries, 2500)</script>"""
 
+# A download that is led there, and one whose host is far back in its address.
+TAKES = """<!doctype html><title>takes</title><a id=led download href="/leads/taken">a</a>
+<a id=long download href="http://LONG@localhost:PORT/taken-long">b</a><script>
+document.querySelector('#led').click(); setTimeout(() => document.querySelector('#long').click(), 1000)</script>"""
+
 PAGE = """<!doctype html><title>?</title><script>
 document.cookie = 'page=yes';
 (async () => {
@@ -105,6 +110,8 @@ def site(name, connection):
             return
         elif path == "/tries":
             body = TRIES.replace("PORT", str(PORT))
+        elif path == "/takes":
+            body = TAKES.replace("LONG", "a" * 16400).replace("PORT", str(PORT))
         elif path == "/steals":
             body = STEALS.replace("PORT", str(PORT))
         body = body.encode()

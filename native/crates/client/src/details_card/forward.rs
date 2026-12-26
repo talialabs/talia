@@ -20,11 +20,13 @@ use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::browser::stand_in::Talk;
 use crate::browser::stream::Seen;
 use crate::store::keys::{Keys, Socket, Unopened};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(10);
 #[cfg(target_os = "macos")]
 const OWNER_TIMEOUT: Duration = Duration::from_secs(5);
 const MOST_CONNECTIONS: usize = 64;
@@ -329,11 +331,11 @@ async fn serve(
     let Ok(socket) = server.dial(port).await else {
         return;
     };
-    carry(connection, socket).await;
+    carry(connection, socket, None).await;
 }
 
 /// Passes on what both ends say until one has said all.
-pub(crate) async fn carry(connection: TcpStream, socket: Socket) {
+pub(crate) async fn carry(connection: TcpStream, socket: Socket, talk: Option<&Talk>) {
     let (mut from_client, mut to_client) = connection.into_split();
     let (mut to_server, mut from_server) = socket.split();
     {
@@ -345,17 +347,31 @@ pub(crate) async fn carry(connection: TcpStream, socket: Socket) {
                     Message::Close(_) => break,
                     _ => continue,
                 };
+                let bytes = talk.map_or(bytes.clone(), |talk| talk.down(&bytes).into());
                 if to_client.write_all(&bytes).await.is_err() {
-                    break;
+                    return;
                 }
+            }
+            if let Some(talk) = talk {
+                let _ = to_client.write_all(&talk.ends()).await;
             }
         };
         let up = async {
             let mut piece = vec![0; CHUNK];
             while let Ok(read @ 1..) = from_client.read(&mut piece).await {
-                let message = Message::binary(piece[..read].to_vec());
-                if to_server.send(message).await.is_err() {
-                    break;
+                let sent = &piece[..read];
+                let sent = talk.map_or_else(|| sent.to_vec(), |talk| talk.up(sent));
+                if sent.is_empty() {
+                    continue;
+                }
+                for part in sent.chunks(CHUNK) {
+                    let message = Message::binary(part.to_vec());
+                    if to_server.send(message).await.is_err() {
+                        return;
+                    }
+                }
+                if let Some(talk) = talk {
+                    talk.sent();
                 }
             }
         };
@@ -364,7 +380,11 @@ pub(crate) async fn carry(connection: TcpStream, socket: Socket) {
             () = up => {}
         }
     }
-    let _ = to_server.close().await;
+    if let Some(talk) = talk {
+        talk.sent();
+    }
+    // A server that reads no more is not waited for.
+    let _ = tokio::time::timeout(CLOSE_TIMEOUT, to_server.close()).await;
 }
 
 /// Whether the other end of a connection is a process of this user. A connection whose owner cannot

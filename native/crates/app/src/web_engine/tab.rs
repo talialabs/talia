@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use rune::Waker;
+use talia_native_client::browser::stand_in::StandIn;
 use talia_native_client::browser_extras::Scheme;
 
 use super::Web;
@@ -335,6 +336,11 @@ pub trait Tab: Web {
     fn does(&self, does: Does);
     /// What it said since, in its order.
     fn news(&self) -> Vec<News>;
+    /// The name by which its engine asks for `localhost` of the server's computer, where that is
+    /// another one.
+    fn names(&self) -> Option<StandIn> {
+        None
+    }
 }
 
 /// What a failure of the engine is in Chromium's words, with Chromium's number: by its kind, its

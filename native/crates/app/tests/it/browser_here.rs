@@ -569,6 +569,27 @@ fn a_page_that_fails_or_ends_says_so_and_can_be_tried_again() {
     assert_eq!(asked["runtime"], "server");
 }
 
+/// WebKit goes to none of some ports, and shows an empty page without a word.
+#[test]
+fn a_port_that_no_browser_goes_to_is_no_empty_page() {
+    let mut trial = on();
+    trial.opens(Some("http://a.example:6000/"), "tab_5");
+    trial.did(0);
+    trial.says(0, vec![place(2, "about:blank", "")]);
+    assert!(trial.named("a.example:6000 isn’t responding"));
+    assert!(trial.named("Browsers don't open pages on port 6000"));
+    // That empty page is not what "Back" goes to.
+    trial.says(0, vec![place(2, "about:blank", "")]);
+    trial.runtime.click("browser:Back");
+    settle(&mut trial.runtime);
+    assert_eq!(trial.did(0), [Does::Back]);
+    trial.says(0, vec![place(3, "https://a.example/", "The lamp")]);
+    assert!(trial.named("The lamp") && !trial.named("isn’t responding"));
+    // One that a page went to by itself is one.
+    trial.says(0, vec![place(4, "about:blank", "")]);
+    assert!(!trial.named("isn’t responding"));
+}
+
 #[test]
 fn what_is_not_of_this_computer_stays_the_servers() {
     let mut trial = on();

@@ -5,6 +5,7 @@
 mod download;
 #[cfg(target_os = "macos")]
 mod drag_drop;
+mod far;
 mod navigation;
 #[cfg(feature = "mac-proxy")]
 mod proxy;

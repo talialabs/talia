@@ -286,6 +286,8 @@ features = [
     "WKNavigation",
     "WKNavigationDelegate",
     "WKUserContentController",
+    "WKContentRuleList",
+    "WKContentRuleListStore",
     "WKURLSchemeHandler",
     "WKPreferences",
     "WKURLSchemeTask",

@@ -4,6 +4,7 @@ use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 
 use serde_json::json;
 use talia_native_client::browser::door::{Door, Why};
+use talia_native_client::browser::stand_in::StandIn;
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::{Action, Client, Event};
 use talia_native_testing::{Home, PATIENCE, Server, call};
@@ -199,6 +200,80 @@ async fn only_who_has_the_key_comes_to_the_servers_localhost() {
     };
     let gone = tokio::time::timeout(PATIENCE, gone).await;
     gone.expect("nobody listens");
+    drop(client);
+    server.kill().await;
+}
+
+/// For an engine that never asks a proxy for `localhost` itself.
+#[tokio::test]
+async fn another_name_leads_there_and_the_program_hears_its_own() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let session = server.pair().await;
+    // It answers with what it was asked, as a page.
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let port = listener.local_addr().expect("its port").port();
+    tokio::spawn(async move {
+        while let Ok((mut asks, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut heard = Vec::new();
+                while !heard.ends_with(b"\r\n\r\n") {
+                    let Ok(sign) = asks.read_u8().await else {
+                        return;
+                    };
+                    heard.push(sign);
+                }
+                let head = "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\n\r\n";
+                let _ = asks.write_all(head.as_bytes()).await;
+                let _ = asks.write_all(&heard).await;
+            });
+        }
+    });
+    let (wake, mut woke) = mpsc::unbounded_channel();
+    let client = Client::start(session, move || {
+        let _ = wake.send(());
+    });
+    let mut client = client.expect("a thread");
+    let names = StandIn::new(u128::MAX);
+    let door = Door::standing_in(names.clone());
+    client.act(Action::Door {
+        number: 1,
+        door: door.clone(),
+    });
+    assert_eq!(seen(&mut client, &mut woke, 1).await, Seen::Open);
+    let (at, key) = read(&door);
+
+    let own = format!("http://localhost:{port}/");
+    let there = names.address(&own).expect("another name");
+    let there = url::Url::parse(&there).expect("an address");
+    let name = there.host_str().expect("a name");
+    let way = goes(at, &key, name, port).await.expect("an answer");
+    let mut way = way.expect("a way");
+    let ask = format!("GET / HTTP/1.1\r\nHost: {name}:{port}\r\nReferer: {there}\r\n\r\n");
+    way.write_all(ask.as_bytes()).await.expect("asked");
+    let mut answer = String::new();
+    let ends = tokio::time::timeout(PATIENCE, way.read_to_string(&mut answer)).await;
+    ends.expect("in time").expect("an answer");
+    // The program heard `localhost`, and of what it says the address has the other name again.
+    let (_, page) = answer.split_once("\r\n\r\n").expect("a head");
+    let expected = format!("GET / HTTP/1.1\r\nHost: localhost:{port}\r\nReferer: {there}\r\n\r\n");
+    assert_eq!(page, expected);
+
+    // Nothing else, neither the server's nor another site's: the engine goes there by itself.
+    let other = StandIn::new(0).address(&own).expect("another's name");
+    let other = url::Url::parse(&other).expect("an address");
+    let other = other.host_str().expect("a name");
+    for host in [
+        "localhost",
+        "app.localhost",
+        "127.0.0.1",
+        "example.com",
+        other,
+    ] {
+        let refused = goes(at, &key, host, port).await.expect("an answer");
+        assert_eq!(refused.err(), Some(2), "{host}");
+    }
     drop(client);
     server.kill().await;
 }
