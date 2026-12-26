@@ -82,7 +82,7 @@ struct Candidate {
 
 /// Where "New thread" begins one.
 enum Begins {
-    /// On the shown server, in the project its screen picks.
+    /// On the shown server, in the project of the open thread, else its first.
     Here,
     /// In this project of this server.
     There(String, String),
@@ -1918,7 +1918,7 @@ impl App {
             Begins::There(server, project) => self.begin_there(&server, &project, tx),
             Begins::Here => {
                 if let Some(main) = self.main_mut() {
-                    main.new_thread();
+                    main.new_thread_here();
                     composer::focus(main, tx);
                 }
             }
@@ -1951,9 +1951,11 @@ impl App {
     }
 
     /// Where the shown server has no project and no thread open, the first project of the others,
-    /// with its server (`resolveThreadActionProjectRef`, `resolveDefaultProjectRef`).
+    /// with its server (`resolveThreadActionProjectRef`, `resolveDefaultProjectRef`). None while
+    /// the list of the shown one has not arrived (`defaultProjectFallbackReadyAtom`).
     pub(super) fn elsewhere(&self, main: &Main) -> Option<(String, String)> {
-        if main.thread_row().is_some() || main.first_project().is_some() {
+        let arrived = main.view.shell.loaded;
+        if !arrived || main.thread_row().is_some() || main.first_project().is_some() {
             return None;
         }
         let first = *self.choices(main).first()?.first()?;

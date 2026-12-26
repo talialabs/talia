@@ -15,7 +15,7 @@ use talia_native_client::send::Picture;
 use talia_native_client::tabs::{Direction, Tab};
 
 use crate::attached_words::told;
-use crate::keyboard::primary;
+use crate::keyboard::{letter, primary};
 use crate::one_list::shift;
 use crate::{scene, scene_in, settle};
 
@@ -1505,17 +1505,31 @@ fn a_new_thread_is_not_moved_by_hand_before_its_spoken_words_are_written() {
 /// A computer that was just set up beside one that has a project: "Desk" with nothing on it and
 /// "Tower" with the first of its projects alone, whose id this is.
 pub(crate) fn only_tower_has_a_project(runtime: &mut Runtime<App>) -> String {
+    // Every tab of "Desk" is closed, so that no thread is open there. After the last one the
+    // window goes on to "Tower", and comes back.
+    runtime.update(|app, _| app.set_balancing(false));
+    for _ in 0..4 {
+        if main_of(&mut runtime.state, "env-desk")
+            .thread_id()
+            .is_none()
+        {
+            break;
+        }
+        letter(runtime, 'w');
+        runtime.update(|app, tx| app.switch_machine("env-desk", tx));
+        settle(runtime);
+    }
     runtime.update(|app, _| {
-        app.set_balancing(false);
         let desk = main_of(app, "env-desk");
         let shell = Arc::make_mut(&mut desk.view.shell);
         shell.projects.clear();
         shell.threads.clear();
-        desk.open_thread("");
         let shell = Arc::make_mut(&mut main_of(app, "env-tower").view.shell);
         shell.projects.truncate(1);
     });
     settle(runtime);
+    assert_eq!(shown(runtime), "Desk");
+    assert_eq!(main_of(&mut runtime.state, "env-desk").thread_id(), None);
     let tower = main_of(&mut runtime.state, "env-tower");
     tower.view.shell.projects[0].id.clone()
 }
@@ -1666,4 +1680,58 @@ fn new_thread_asks_where_the_filter_has_a_project_of_each_machine() {
     press_new_thread(&mut runtime);
     assert!(runtime.find("palette").is_some());
     assert_eq!(shown(&runtime), "Desk");
+}
+
+/// With Shift it is begun where the open one is, also with a filter on another project here.
+#[test]
+fn new_thread_with_shift_skips_a_filter_on_this_machine() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| app.set_balancing(false));
+    let here = new_thread_project(&runtime)
+        .expect("one is open")
+        .to_owned();
+    let desk = main_of(&mut runtime.state, "env-desk");
+    let mut projects = desk.view.shell.projects.iter();
+    let other = projects.find(|one| one.id != here).expect("a second");
+    let other = other.id.clone();
+    runtime.update(|app, _| {
+        main_of(app, "env-desk").set_scope(vec![other], 0);
+    });
+    settle(&mut runtime);
+    shift(&mut runtime, true);
+    press_new_thread(&mut runtime);
+    shift(&mut runtime, false);
+    assert_eq!(new_thread_project(&runtime), Some(&*here));
+}
+
+/// `defaultProjectFallbackReadyAtom`: a list that has not arrived is not one with nothing in it,
+/// so no other machine is gone to.
+#[test]
+fn new_thread_stays_while_the_list_of_this_machine_has_not_arrived() {
+    for way in ["button", "mod+shift+n"] {
+        let mut runtime = scene("spread");
+        only_tower_has_a_project(&mut runtime);
+        runtime.update(|app, _| {
+            let desk = main_of(app, "env-desk");
+            Arc::make_mut(&mut desk.view.shell).loaded = false;
+        });
+        settle(&mut runtime);
+        match way {
+            "button" => press_new_thread(&mut runtime),
+            _ => {
+                let mods = Mods {
+                    shift: true,
+                    ..primary()
+                };
+                runtime.key(KeyEvent {
+                    key: Key::Command('n'),
+                    mods,
+                });
+                settle(&mut runtime);
+            }
+        }
+        assert_eq!(shown(&runtime), "Desk", "{way}");
+        let tower = main_of(&mut runtime.state, "env-tower");
+        assert!(tower.new_draft().is_none(), "{way}");
+    }
 }

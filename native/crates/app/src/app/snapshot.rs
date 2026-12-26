@@ -101,8 +101,14 @@ impl App {
             }
             return;
         }
+        // Refused before the window is moved or a thread begun.
+        if !{ self.main_mut() }.is_some_and(|main| main.may_record(desktop.as_ref())) {
+            running.store(false, Ordering::Release);
+            return;
+        }
         // With no thread in front and no project here to begin one in, it is begun where there is one.
-        if let Some((server, project)) = self.main().and_then(|main| self.elsewhere(main)) {
+        let empty = self.main().filter(|main| main.thread_id().is_none());
+        if let Some((server, project)) = empty.and_then(|main| self.elsewhere(main)) {
             self.go_there(&server, None, |main| main.new_thread_in(&project));
         }
         let asked = self.main_mut().is_some_and(|main| {
@@ -118,6 +124,23 @@ impl App {
 }
 
 impl Main {
+    /// False, with the reason said, where the system has not let the screen be recorded.
+    fn may_record(&mut self, desktop: &dyn Desktop) -> bool {
+        if !desktop.needs_screen_recording()
+            || privacy::status(Permission::ScreenRecording).is_granted()
+        {
+            return true;
+        }
+        // The system asks once; after that only its settings change the answer.
+        privacy::request(Permission::ScreenRecording, |_| {});
+        let why = match privacy::open_privacy_settings(Permission::ScreenRecording) {
+            Ok(()) => "Allow Screen Recording in System Settings, then restart talia.",
+            Err(_) => "Allow talia to record the screen in System Settings, then restart it.",
+        };
+        self.notify(Notice::error(FAILED).text(why));
+        false
+    }
+
     /// False when nothing was asked for.
     fn take_snapshot(
         &mut self,
@@ -126,18 +149,6 @@ impl Main {
         running: Arc<AtomicBool>,
         choices: &Choices,
     ) -> bool {
-        if desktop.needs_screen_recording()
-            && !privacy::status(Permission::ScreenRecording).is_granted()
-        {
-            // The system asks once; after that only its settings change the answer.
-            privacy::request(Permission::ScreenRecording, |_| {});
-            let why = match privacy::open_privacy_settings(Permission::ScreenRecording) {
-                Ok(()) => "Allow Screen Recording in System Settings, then restart talia.",
-                Err(_) => "Allow talia to record the screen in System Settings, then restart it.",
-            };
-            self.notify(Notice::error(FAILED).text(why));
-            return false;
-        }
         // The thread that is in front now gets it, wherever the person is by then.
         if self.thread_id().is_none() {
             self.new_thread_here();

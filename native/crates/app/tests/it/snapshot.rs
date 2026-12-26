@@ -267,6 +267,49 @@ fn a_snapshot_with_no_project_here_begins_its_thread_on_another_machine() {
     assert_eq!(draft.row.project_id, project);
 }
 
+/// The window is not moved where this machine may only not have said yet what it has: while its
+/// list has not arrived, or with a thread open that the list does not have.
+#[test]
+fn a_snapshot_stays_here_while_this_machine_may_have_a_place_for_it() {
+    for way in ["no list", "a thread without a row"] {
+        let mut runtime = scene("spread");
+        crate::spread::only_tower_has_a_project(&mut runtime);
+        runtime.state.snapshots = Some(Arc::new(Stood::default()));
+        let main = runtime.state.main_mut().expect("main");
+        main.keep_preference(ENABLED, json!(true));
+        match way {
+            "no list" => Arc::make_mut(&mut main.view.shell).loaded = false,
+            _ => main.open_thread("not-listed"),
+        }
+        runtime.update(|app, _| app.take_snapshot());
+        settle(&mut runtime);
+        let main = runtime.state.main().expect("main");
+        assert_eq!(main.environment, "Desk", "{way}");
+    }
+}
+
+/// Without leave to record the screen it is refused where the window is, and nothing is begun.
+#[test]
+fn a_snapshot_without_leave_moves_no_window() {
+    let _turn = turn();
+    privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Denied);
+    let mut runtime = scene("spread");
+    crate::spread::only_tower_has_a_project(&mut runtime);
+    runtime.state.snapshots = Some(Arc::new(Stood {
+        asks_leave: true,
+        ..Stood::default()
+    }));
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference(ENABLED, json!(true));
+    runtime.update(|app, _| app.take_snapshot());
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    assert_eq!(main.environment, "Desk");
+    assert_eq!(main.thread_id(), None);
+    assert_eq!(toasted(&runtime).expect("a notice").0, "Snapshot failed");
+    privacy::clear_headless_status(Permission::ScreenRecording);
+}
+
 #[test]
 fn a_message_to_several_models_says_it_to_each() {
     let mut runtime = many::writing();
