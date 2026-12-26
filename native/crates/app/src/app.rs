@@ -198,6 +198,7 @@ pub mod shortcuts;
 pub use shortcuts::MenuBar;
 pub mod group_icon;
 pub(crate) mod list_motion;
+mod load_ahead;
 pub(crate) mod shift_guard;
 pub(crate) mod short_drag;
 pub(crate) mod short_list;
@@ -273,7 +274,7 @@ use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::time::{Millis, age_changes_in, millis};
 use talia_native_client::timeline::Row;
 use talia_native_client::{
-    Action, Client, Event, Locked, NOT_REACHED, News, Opened, Session, Store, View, Wake,
+    Action, Beside, Client, Event, Locked, NOT_REACHED, News, Opened, Session, Store, View, Wake,
 };
 
 use crate::events_view;
@@ -437,6 +438,7 @@ pub struct App {
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
     pub(crate) kept_list: kept_list::Kept,
+    ahead: load_ahead::Ahead,
     /// The window is covered or put away.
     pub(crate) unseen: bool,
     /// Pictures that move stand still.
@@ -551,6 +553,8 @@ pub struct Main {
     pub(crate) list_gave_way: Option<bool>,
     /// Its server is not the one shown: only its rows are on the screen.
     pub(crate) aside: bool,
+    /// The threads it was told to load ahead.
+    ahead: Vec<String>,
     /// Whether other servers are on the window beside it.
     pub(crate) beside: beside::Beside,
     /// A link gave another thread the keyboard: [`crate::pane_view::note_link`] has not looked yet.
@@ -973,6 +977,7 @@ impl App {
             away: false,
             still: std::cell::Cell::new(false),
             kept_list: kept_list::Kept::default(),
+            ahead: load_ahead::Ahead::default(),
             unseen: false,
             pictures_held: false,
             tabbed: false,
@@ -1691,6 +1696,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(due) = due {
         tx.wake_at_unix_key(PRESSURE, due);
     }
+    app.follow_ahead(now, tx);
     if let Some(due) = app.glance_tick(now) {
         tx.wake_at_unix_key(MARKS, due);
     }
@@ -1977,6 +1983,7 @@ impl Main {
             sidebar_hidden: false,
             list_gave_way: None,
             aside: false,
+            ahead: Vec::new(),
             beside: beside::Beside::default(),
             left_by_link: false,
             alternate_held: false,
@@ -2241,7 +2248,7 @@ impl Main {
 
     /// Whether the window looks as it did with the view `before`: the server said something that
     /// nothing drawn says.
-    pub(super) fn draws_as(&self, before: &View) -> bool {
+    pub fn draws_as(&self, before: &View) -> bool {
         // Named one by one, so that a new field has to be thought of here.
         let View {
             connection,
@@ -2265,7 +2272,7 @@ impl Main {
         *connection == before.connection
             && *retry_in == before.retry_in
             && still(thread, &before.thread)
-            && Arc::ptr_eq(beside, &before.beside)
+            && (Arc::ptr_eq(beside, &before.beside) || self.beside_draws_as(&before.beside))
             && *changes == before.changes
             && *no_repository == before.no_repository
             && *run == before.run
@@ -2273,6 +2280,18 @@ impl Main {
             && Arc::ptr_eq(catalog, &before.catalog)
             && Arc::ptr_eq(branches, &before.branches)
             && (Arc::ptr_eq(shell, &before.shell) || self.shell_draws_as(&before.shell))
+    }
+
+    /// Of the threads that are not on the screen, as those loaded ahead, nothing is drawn.
+    fn beside_draws_as(&self, before: &HashMap<String, Beside>) -> bool {
+        let same = self.of_all_panes(|main| {
+            let of = |all: &HashMap<String, Beside>| all.get(main.thread_id()?).cloned();
+            match (of(&main.view.beside), of(before)) {
+                (Some(now), Some(was)) => now.draws_as(&was),
+                (now, was) => now.is_none() && was.is_none(),
+            }
+        });
+        same.into_iter().all(|same| same)
     }
 
     fn shell_draws_as(&self, before: &talia_native_client::shell::ShellView) -> bool {

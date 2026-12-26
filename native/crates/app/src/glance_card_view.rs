@@ -53,7 +53,22 @@ pub(crate) fn pointed(el_: El, server: &Arc<str>, thread: &str, part: Part) -> E
         }
         _ => el_,
     };
+    // It loads before it is opened.
+    let el_ = match part {
+        Part::Row => {
+            let (of, row) = (Arc::clone(&server), thread.clone());
+            el_.on_pressing_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+                if on {
+                    app.press_ahead(&of, &row, tx);
+                }
+            })
+        }
+        _ => el_,
+    };
     el_.on_hover_change(move |app: &mut App, on: bool, tx: &mut Tx| {
+        if part == Part::Row {
+            app.point_ahead(&server, &thread, on, tx);
+        }
         hover(app, tx, |main, now| match part {
             Part::Row => main.point_row(&server, &thread, on, now),
             Part::Agent => main.point_agent(&server, &thread, on, now),

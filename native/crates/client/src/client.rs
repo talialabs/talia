@@ -117,6 +117,9 @@ pub enum Action {
     Open(Option<String>),
     /// All threads that are on the screen: they are followed too, in [`View::beside`].
     OnScreen(Vec<String>),
+    /// Threads that may be opened next: they are loaded, and followed in [`View::beside`] until
+    /// they are named no longer. Their folders are not.
+    Ahead(Vec<String>),
     /// Sends a message to a thread.
     Send {
         thread: String,
@@ -456,6 +459,7 @@ impl Client {
             relay: Arc::default(),
             front: None,
             watched: Vec::new(),
+            ahead: Vec::new(),
             threads: Vec::new(),
             checkouts: Vec::new(),
             run: None,
@@ -607,6 +611,8 @@ struct Worker {
     front: Option<String>,
     /// The threads that stay followed when another one is opened.
     watched: Vec<String>,
+    /// Those that may be opened next.
+    ahead: Vec<String>,
     threads: Vec<Opened>,
     /// The folders of the threads that are followed.
     checkouts: Vec<Checkout>,
@@ -769,6 +775,10 @@ impl Worker {
                         self.watch(threads);
                         self.show_kept_threads().await;
                     }
+                    Action::Ahead(threads) => {
+                        self.load_ahead(threads);
+                        self.show_kept_threads().await;
+                    }
                     Action::Send { thread, message } => {
                         self.not_sent(thread, message, NOT_CONNECTED, false);
                     }
@@ -866,6 +876,10 @@ impl Worker {
                     }
                     Action::OnScreen(threads) => {
                         self.watch(threads);
+                        self.show_kept_threads().await;
+                    }
+                    Action::Ahead(threads) => {
+                        self.load_ahead(threads);
                         self.show_kept_threads().await;
                     }
                     Action::Send { thread, message } => {

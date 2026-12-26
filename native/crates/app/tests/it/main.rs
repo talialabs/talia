@@ -114,6 +114,7 @@ mod links;
 mod list_keys;
 mod list_motion;
 mod live_words;
+mod load_ahead;
 mod local_env;
 mod logo;
 mod machines;

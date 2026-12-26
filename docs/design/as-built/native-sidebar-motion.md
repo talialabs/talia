@@ -54,7 +54,7 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 | Receding rows (working) | 70 %, whole under the pointer, 150 ms | ~ see the last gap |
 | Project icon | 55 % and grey (dark 40 %), whole under the pointer | - |
 | Pin of a pinned row | becomes a crossed one under the pointer | = short list; ~ cards |
-| Load a thread before it is opened | after 150 ms on its row, or as the button goes down; let go 1 s after | - |
+| Load a thread before it is opened | after 150 ms on its row, or as the button goes down; let go 1 s after | = ; two at the most, and not while the list scrolls under the pointer |
 | Press Settle, Un-settle or Wake and pull over other rows | marks them; letting go does it to all, Escape and leaving the list nothing | - |
 | A press on a row that has just moved | is not taken for 500 ms | = |
 | Shift and Ctrl selection | | = |
@@ -79,6 +79,6 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 2. Dragging: the short list gives way, what is let go glides into its place or back, the cards scroll at
    their edges (done, second pull request).
 3. Dragging: the cards give way to the row on the pointer, with the badge (done, third pull request).
-4. A thread loads before it is opened.
+4. A thread loads before it is opened (done, fourth pull request).
 5. Settle, un-settle and wake by pulling over rows.
 6. The light over a title that is written anew; the project icon and other small things under the pointer.
