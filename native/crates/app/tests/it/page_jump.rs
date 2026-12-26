@@ -283,6 +283,50 @@ fn nothing_jumps_while_the_reader_goes_up_to_pages_not_seen_yet() {
 }
 
 #[test]
+fn nothing_moves_in_a_thread_that_was_read_in_a_wider_window() {
+    PACE.set(100);
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = app(folder.path());
+    let is_known = |seen: &Seen| seen.pages.is_some() && seen.known == MANY;
+    open(&mut runtime, FAST, is_known);
+    leave(&mut runtime);
+    runtime.set_viewport((860.0, 800.0), 1.0);
+    settle(&mut runtime);
+    let seen = open(&mut runtime, FAST, |seen| seen.pages.is_some());
+    assert_eq!(seen.times, 0, "{seen:?}");
+}
+
+#[test]
+fn a_page_that_was_read_stays_open_as_the_window_gets_narrower() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = app(folder.path());
+    let is_known = |seen: &Seen| seen.pages.is_some() && seen.known == MANY;
+    open(&mut runtime, FAST, is_known);
+    read_up(&mut runtime);
+    let last = |runtime: &Runtime<App>| {
+        let main = runtime.state.main().expect("the main screen");
+        let own = &main.html.own;
+        let shown = own.get(spot(main), &one_of_many(MANY - 1));
+        let is_open = shown.is_some_and(|shown| shown.is_open());
+        (is_open, own.room(spot(main), &one_of_many(MANY - 1), 0.0).1)
+    };
+    let (is_open, before) = last(&runtime);
+    assert!(is_open, "it was read");
+    runtime.set_viewport((860.0, 800.0), 1.0);
+    let start = Instant::now();
+    let began = NOW.get();
+    // It is as tall as it is this wide, though the reader is far from it.
+    while start.elapsed() < LONGEST && last(&runtime).1 <= before {
+        NOW.set(began + i64::try_from(start.elapsed().as_millis()).expect("short"));
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(4));
+    }
+    let (is_open, after) = last(&runtime);
+    assert!(after > before, "{after:?} after {before:?}");
+    assert!(is_open, "it was closed, and what was done in it is lost");
+}
+
+#[test]
 #[ignore = "measures"]
 fn how_long_a_thread_with_pages_takes_to_open() {
     for delay in [2, 40, 400] {

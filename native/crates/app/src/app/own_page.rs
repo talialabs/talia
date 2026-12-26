@@ -121,6 +121,8 @@ pub struct Shown {
     is_new: bool,
     /// The person did something in it since it was opened: it may be taller for that.
     is_touched: bool,
+    /// The worker said of it that something is missing, since it was opened.
+    is_lacking: bool,
 }
 
 impl Shown {
@@ -146,6 +148,7 @@ impl Shown {
             used: 0,
             is_new: false,
             is_touched: false,
+            is_lacking: false,
         }
     }
 
@@ -159,6 +162,20 @@ impl Shown {
     #[must_use]
     pub fn size(&self) -> Option<(f32, f32)> {
         self.laid.map(|size| self.points(size))
+    }
+
+    /// Whether the worker has it, with what the person did in it.
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        self.number.is_some()
+    }
+
+    /// Whether it was laid out as pages stand there now.
+    pub(super) fn stands(&self, lane: &Lane) -> bool {
+        self.laid.is_some()
+            && !self.is_new
+            && self.size == Some(lane.size)
+            && self.look.as_ref() == Some(&lane.look)
     }
 
     /// Whether its place is on the screen, or was laid out for it and waits for its first picture.
@@ -390,6 +407,41 @@ impl State {
         self.texts.contains_key(attachment)
     }
 
+    /// What of a page was not shown when it was last drawn, before this app was started.
+    pub(super) fn knows_lacks(&mut self, attachment: &str, why: &str) {
+        self.lacks.insert(attachment.to_owned(), why.to_owned());
+    }
+
+    /// Pages stand in another way in this spot: how tall those are that are closed is not known.
+    pub(super) fn forget_laid(&mut self, spot: Spot) {
+        let pages = self.pages.iter_mut().filter(|(key, _)| key.0 == spot);
+        for (_, one) in pages.filter(|(_, one)| one.number.is_none() && one.visible.is_empty()) {
+            one.laid = None;
+            one.strips.clear();
+        }
+    }
+
+    /// Tells the open pages that are not on the screen how wide they are now, so that they have
+    /// their height when the reader comes back to them.
+    pub(super) fn resize_unseen(&mut self, spot: Spot, lane: &Lane) {
+        let mut asks = Vec::new();
+        for (key, one) in &mut self.pages {
+            if let Some(page) = one.number
+                && key.0 == spot
+                && one.visible.is_empty()
+                && one.size != Some(lane.size)
+                && one.look.as_ref() == Some(&lane.look)
+            {
+                one.size = Some(lane.size);
+                one.screen = lane.screen;
+                one.is_new = true;
+                let size = lane.size;
+                asks.push(Ask::Resize { page, size });
+            }
+        }
+        asks.into_iter().for_each(|ask| self.ask(ask));
+    }
+
     /// The page is laid out ahead of the reader, who has not come to it.
     fn is_ahead(&self, key: &Key) -> bool {
         self.rooms.ahead.as_ref() == Some(key)
@@ -488,6 +540,7 @@ impl State {
     /// Lets the worker go, and all that runs in it. What was painted stays.
     fn stop(&mut self) {
         self.worker = None;
+        self.rooms.ahead = None;
         for one in self.pages.values_mut() {
             one.number = None;
             one.held = 0..0;
@@ -548,8 +601,8 @@ impl Main {
         if before != Some(size) {
             one.is_new = true;
             // It is not known how tall it is this wide, and nothing of it is shown.
-            if one.number.is_none() && one.strips.is_empty() {
-                one.laid = None;
+            if one.number.is_none() && one.strips.is_empty() && one.laid.take().is_some() {
+                self.html.version += 1;
             }
         }
         if one.look.as_ref() != Some(look) {
@@ -563,8 +616,8 @@ impl Main {
         }
         own.come_to(key, now);
         // The conversation says itself how pages stand in it ([`Main::own_lane`]).
-        if key.0.place == Place::Side && own.rooms.stand(key.0, size, screen, look) {
-            self.html.version += 1;
+        if key.0.place == Place::Side {
+            self.stand_pages(key.0, size, screen, look, now);
         }
         self.tend_own_page(key);
     }
@@ -736,7 +789,6 @@ impl Main {
         let own = &mut self.html.own;
         own.stop();
         own.pasting = None;
-        own.rooms.ahead = None;
         for one in own.pages.values_mut() {
             one.visible.clear();
         }
@@ -780,6 +832,7 @@ impl Main {
             one.held = 0..0;
             one.is_new = true;
             one.is_touched = false;
+            one.is_lacking = false;
             if !self.start_page_worker() {
                 return;
             }
@@ -983,13 +1036,18 @@ impl Main {
                 size, scrollers, ..
             } => {
                 one.scrollers = scrollers;
-                let (wide, tall) = one.points(size);
+                let (_, tall) = one.points(size);
                 // The answer to an earlier width may still have been on its way.
-                let of = one.size.filter(|of| (of.width - wide).abs() < 1.5);
+                let of = one.size.filter(|of| of.pixels() == size.0);
                 if let Some(of) = of.filter(|_| one.is_new) {
                     one.is_new = false;
+                    // It lacked something in a version before this one.
+                    if !one.is_lacking && own.lacks.remove(&key.1).is_some() {
+                        self.html.version += 1;
+                    }
                     if !one.is_touched {
-                        own.rooms.learn(&key, of, tall);
+                        let lacks = own.lacks.get(&key.1).map_or("", String::as_str);
+                        own.rooms.learn(&key, of, tall, lacks);
                     }
                 }
                 if one.laid != Some(size) {
@@ -1002,7 +1060,7 @@ impl Main {
                 if own.is_ahead(&key) {
                     own.rooms.ahead = None;
                     own.close(&key);
-                    self.lay_out_ahead();
+                    self.lay_out_ahead(now);
                     return;
                 }
                 self.tend_own_page(&key);
@@ -1026,6 +1084,7 @@ impl Main {
             }
             Said::Told { told, .. } => self.own_page_told(&key, told, now),
             Said::Lacks { why, .. } => {
+                one.is_lacking = true;
                 own.lacks.insert(key.1, why);
                 self.html.version += 1;
             }

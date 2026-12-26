@@ -55,7 +55,17 @@ pub fn text_of_many(at: usize) -> String {
     format!(
         "<style>body{{margin:0}}td{{padding:6px 12px;border-bottom:1px solid gray}}</style>\
          <h3>Week {at}</h3><table>{rows}</table><p id=sum></p>\
-         <script>sum.textContent = document.querySelectorAll('tr').length + ' lamps'</script>"
+         <p>{}</p>\
+         {}\
+         <script>sum.textContent = document.querySelectorAll('tr').length + ' lamps'</script>",
+        // As wide as the page is, so many lines.
+        "The hours are those of the week, from Monday to Sunday. ".repeat(6),
+        // What is missing is said below the page.
+        if at == MANY - 1 {
+            "<video></video>"
+        } else {
+            ""
+        }
     )
 }
 

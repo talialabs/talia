@@ -12,8 +12,9 @@ const FILE: &str = "page-heights.json";
 const MOST: usize = 4_000;
 
 /// One page as it was laid out: its attachment, how wide it was, all else its layout depends on
-/// ([`stamp`]), and how tall it was, both in points.
-pub type Height = (String, u32, String, f32);
+/// ([`stamp`]), how tall it was, both in points, and what of it could not be shown, which stands
+/// below it: empty when nothing was missing.
+pub type Height = (String, u32, String, f32, String);
 
 /// A short name for what a page's layout depends on beside its width.
 #[must_use]
@@ -60,7 +61,8 @@ mod tests {
     fn the_newest_height_of_a_page_is_kept_and_the_oldest_pages_go() {
         let folder = tempfile::tempdir().expect("a folder");
         let store = Store::new(folder.path());
-        let of = |name: &str, height: f32| (name.to_owned(), 728, stamp("dark"), height);
+        let of =
+            |name: &str, height: f32| (name.to_owned(), 728, stamp("dark"), height, String::new());
         store
             .keep_page_heights(&[of("a", 10.0), of("b", 20.0)])
             .expect("kept");

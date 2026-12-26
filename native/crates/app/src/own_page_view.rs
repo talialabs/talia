@@ -336,9 +336,15 @@ pub(crate) fn lane(look: &Look, main: &Main, dark: bool, width: Option<f32>) -> 
                 width: rect[2],
                 scale: screen,
             };
-            tx.wake_at_unix_key(own_page::WAKE, app.time());
-            if let Some(main) = app.main_with_mut(pane) {
-                main.in_pane(pane, |main| main.own_lane(size, screen, &look_of_page));
+            let now = app.time();
+            let is_new = app.main_with_mut(pane).and_then(|main| {
+                main.in_pane(pane, |main| main.own_lane(size, screen, &look_of_page, now))
+            });
+            if is_new == Some(true) {
+                tx.wake_at_unix_key(own_page::WAKE, now);
+            } else {
+                // It moves with each step of a scroll, and that says nothing.
+                tx.live_only();
             }
         });
     let line = match width {

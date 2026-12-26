@@ -48,7 +48,9 @@ drawn, with "Try again".
   thread that opens with a page on the screen whose height is not known stays blank until that page
   is laid out, for 300 ms at the most (`LIMIT`); pages next to the screen wait for those on it. The
   other pages of an open thread are laid out behind it, one at a time and the nearest first, and
-  closed again. A height that is not kept is guessed from those the server measured, without the
+  closed again. A new width counts once it stood for half a second (`REST`): then the pages that are
+  open and not on the screen are told of it, and keep what was done in them. The line that says what
+  a page lacks takes room too, so it is kept with the height. A height that is not kept is guessed from those the server measured, without the
   web app's cap, because a page is drawn whole here.
 - `own_page_view.rs`: strips as `Pixels`, one of theirs to one of the screen's, and the mouse, wheel
   and keys to the page. Keys are the app's, but for a field for text, the arrows of a focused slider
