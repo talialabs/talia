@@ -130,34 +130,43 @@ pub fn model(
     let mut first = asked.clone().filter(works);
     let mut passed: Vec<String> = Vec::new();
     let mut opens: Option<Millis> = None;
-    // It has just refused and nobody knows until when: another one goes before it.
+    // It has refused, and may have room all the same: another one goes before it.
     let mut unsure = None;
     loop {
-        let next = first.take().or_else(|| {
+        let healthy = || {
             first_model(config, |one| {
                 let was = passed.iter().any(|id| one["instanceId"] == **id);
-                // One without a sign-in is no way out of a limit.
-                is_claude(one) && !was && (passed.is_empty() || is_healthy(one))
+                is_claude(one) && !was && is_healthy(one)
             })
-        });
+        };
+        // One without a sign-in is no way out of a limit, and goes only where nothing is better.
+        let any = || {
+            let own = asked
+                .clone()
+                .filter(|one| of(&one.instance_id).is_some_and(is_usable));
+            own.or_else(|| first_model(config, is_claude))
+        };
+        let next = { first.take() }
+            .or_else(healthy)
+            .or_else(|| passed.is_empty().then(any).flatten());
         let Some(next) = next else {
             break;
         };
         let provider = of(&next.instance_id);
         let spent = provider.and_then(|one| spent(one, &next.model, now));
-        // A reading of its limits from after the refusal knows better (`talia-launch-slots`).
-        let read = provider.and_then(|one| limits::limits(&one["usageLimits"]));
-        let read = read
-            .filter(|it| !it.windows.is_empty())
-            .map(|it| it.checked_at);
         let refused = refused.filter(|it| {
-            it.instance == next.instance_id
-                && it.until.is_none_or(|until| until > now)
-                && !(spent.is_none() && it.at.is_some_and(|at| read.is_some_and(|read| read > at)))
+            it.instance == next.instance_id && it.until.is_none_or(|until| until > now)
         });
+        // A newer reading that shows room may be of another window alone: the server gives all of
+        // them its time. So it only makes the refusal doubtful.
+        let read = provider.and_then(|one| limits::limits(&one["usageLimits"]));
+        let doubtful = |it: &Refused| {
+            let newer = it.at.zip(read.as_ref());
+            it.until.is_none() || newer.is_some_and(|(at, read)| read.checked_at > at)
+        };
         let until = match (spent, refused) {
             (None, None) => return Ok(next),
-            (None, Some(refused)) if refused.until.is_none() => {
+            (None, Some(refused)) if doubtful(refused) => {
                 passed.push(next.instance_id.clone());
                 unsure = Some(next);
                 continue;
@@ -659,6 +668,11 @@ mod tests {
             assert_eq!(chosen(&all, None), Ok("spare".into()), "{key}");
             assert_eq!(chosen(&all[..1], None), Ok("work".into()), "{key}");
         }
+        // Where nothing is well, it stays where it is.
+        let (mut out, mut work) = (claude("out", &[]), claude("work", &[]));
+        out["auth"]["status"] = "unauthenticated".into();
+        work["status"] = "error".into();
+        assert_eq!(chosen(&[out, work], None), Ok("work".into()));
     }
 
     #[test]
@@ -692,10 +706,11 @@ mod tests {
         refused.until = None;
         assert_eq!(chosen(&all, Some(&refused)), Ok("spare".into()));
         assert_eq!(chosen(alone, Some(&refused)), Ok("work".into()));
-        // Its limits were read since, and it has room.
+        // Something of its limits was read since: that is no proof.
         refused.at = Some(NOW - 2 * 3_600_000);
         refused.until = Some(NOW + 1);
-        assert_eq!(chosen(&all, Some(&refused)), Ok("work".into()));
+        assert_eq!(chosen(&all, Some(&refused)), Ok("spare".into()));
+        assert_eq!(chosen(alone, Some(&refused)), Ok("work".into()));
     }
 
     #[test]
