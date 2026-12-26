@@ -179,7 +179,6 @@ pub(crate) mod recall;
 pub mod recent;
 pub mod releases;
 pub mod rename;
-mod replaced_sign_in;
 pub mod report_box;
 mod rest;
 pub mod restore;
@@ -781,7 +780,6 @@ pub struct Main {
     joins: connect_requests::Message,
     connect_switch: connect_switch::State,
     own_sign_in: own_sign_in::State,
-    replaced_sign_in: replaced_sign_in::State,
     restoring: restoring::State,
 }
 
@@ -1729,7 +1727,6 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_connect_devices(tx);
     changed |= app.tend_host_requests(tx);
     app.tend_own_sign_in();
-    app.tend_replaced_sign_ins();
     changed |= app.tend_connect_switch(tx);
     changed |= app.tend_connect_setup(tx);
     changed |= app.tend_project_copies();
@@ -2225,7 +2222,6 @@ impl Main {
             joins: connect_requests::Message::default(),
             connect_switch: connect_switch::State::default(),
             own_sign_in: own_sign_in::State::default(),
-            replaced_sign_in: replaced_sign_in::State::default(),
         }
     }
 
@@ -2513,7 +2509,6 @@ impl Main {
             self.connect_devices_lost();
             self.connect_switch_lost();
             self.own_sign_in_lost();
-            self.replaced_sign_in_lost();
             self.forget_runs();
         } else if !was {
             self.ask_refused_again();

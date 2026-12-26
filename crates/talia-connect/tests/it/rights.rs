@@ -45,7 +45,6 @@ async fn it_says_how_the_one_who_asks_could_link_it_and_upstreams_apps_pass_over
     for (right, word) in [
         (ConnectRight::Has, "has"),
         (ConnectRight::Press, "press"),
-        (ConnectRight::SignIn, "signIn"),
         (ConnectRight::Never, "never"),
     ] {
         let mut server = server(Some(right)).await;

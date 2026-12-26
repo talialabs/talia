@@ -13,14 +13,12 @@
 //! - The files are the store's ([`crate::store`]), as every other secret of this app.
 
 mod account;
-mod anew;
 mod link;
 mod machine;
 mod place;
 mod proof;
 mod refusal;
 pub mod requests;
-mod right;
 mod roster;
 mod saved;
 mod service;
@@ -40,7 +38,6 @@ pub use link::{Ask, Failure, Heard, Step as LinkStep, Told};
 pub use machine::Machine;
 pub(crate) use machine::Pass;
 pub use place::Place;
-pub(crate) use proof::{BadKey, Key};
 pub use refusal::{Kind, Refusal};
 pub use requests::{Decision, HostNotice, HostRequest, HostRequests, Noticed};
 pub use roster::{Listed, Reach, Roster};
@@ -48,7 +45,7 @@ pub(crate) use saved::no_token;
 pub use saved::{is_of, over_connect, saved};
 pub use service::{Linked, Status, TUNNELS};
 pub use sign_in::Step;
-pub use switch::{Command, Control, Facts, Hold, Known, LinkState, May, Reachability, Right, Row};
+pub use switch::{Command, Control, Facts, Hold, Known, LinkState, May, Reachability, Row};
 
 type Clock = dyn Fn() -> Millis + Send + Sync;
 type Dice = dyn Fn(&mut [u8]) + Send + Sync;

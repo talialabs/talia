@@ -64,8 +64,7 @@ pub enum SignIn {
 pub struct Account(Arc<Inner>);
 
 pub(super) struct Inner {
-    /// The one with the paired servers too.
-    pub(super) store: Store,
+    store: Store,
     pub(super) asker: Asker,
     /// None once the last clone is gone.
     runtime: Option<Runtime>,

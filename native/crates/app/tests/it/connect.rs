@@ -27,7 +27,6 @@ mod stand_in;
 
 use stand_in::{MACHINE, StandIn};
 
-mod old_sign_in;
 mod ways;
 
 pub(crate) struct Stage {

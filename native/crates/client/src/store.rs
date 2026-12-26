@@ -31,8 +31,6 @@ pub(crate) mod keys;
 mod of_account;
 /// What a person removed. A child for the same reason.
 mod removed;
-/// Sign-ins that others have replaced. A child for the same reason.
-mod replaced;
 /// Several ways to one server. A child for the same reason.
 mod ways;
 
@@ -1577,19 +1575,19 @@ mod tests {
 
     /// A vault in memory, of which each call can be refused by itself.
     #[derive(Debug, Default)]
-    pub(super) struct Memory {
-        pub(super) entries: Mutex<BTreeMap<String, String>>,
+    struct Memory {
+        entries: Mutex<BTreeMap<String, String>>,
         refused: Mutex<Vec<&'static str>>,
         /// Where the lock is that has to be held for a change.
         folder: PathBuf,
     }
 
     impl Memory {
-        pub(super) fn refuse(&self, call: &'static str) {
+        fn refuse(&self, call: &'static str) {
             self.refused.lock().unwrap().push(call);
         }
 
-        pub(super) fn allow(&self) {
+        fn allow(&self) {
             self.refused.lock().unwrap().clear();
         }
 
@@ -1639,7 +1637,7 @@ mod tests {
     }
 
     /// A home with a store that keeps tokens in a vault, and one that does not.
-    pub(super) fn with_vault() -> (tempfile::TempDir, Store, Store, Arc<Memory>) {
+    fn with_vault() -> (tempfile::TempDir, Store, Store, Arc<Memory>) {
         let home = tempfile::tempdir().unwrap();
         let plain = Store::in_home(home.path());
         let memory = Arc::new(Memory {

@@ -6,13 +6,13 @@
 //! machine, and what came of a press is there and said all the same.
 
 use rune::{Tx, WakeKey};
+use talia_native_client::Action;
 use talia_native_client::connect::{
     Account, Ask, Control, Facts, Failure, Heard, Hold, Known, LinkState, LinkStep, May, Roster,
     Row, SignIn, Told, over_connect,
 };
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
-use talia_native_client::{Action, Session};
 
 use super::notices::Notice;
 use super::settings::Page;
@@ -57,10 +57,6 @@ pub struct State {
     unlisted: bool,
     /// It is the server of the computer that the app runs on.
     this_computer: bool,
-    /// The app looks after its sign-in there by itself (`own_sign_in.rs`).
-    looked_after: bool,
-    /// The ways that a press has given another sign-in, which is saved.
-    renewed: Vec<Session>,
 }
 
 struct Switching {
@@ -154,7 +150,6 @@ impl Main {
                 None => !self.over_connect(),
             },
             this_computer: state.this_computer,
-            looked_after: state.looked_after,
         })
     }
 
@@ -308,11 +303,7 @@ impl Main {
             ended: false,
             behind: false,
         });
-        let ask = Ask::Switch {
-            account,
-            on,
-            replaces: !state.looked_after,
-        };
+        let ask = Ask::Switch { account, on };
         self.act(Action::Connect { number, ask });
     }
 
@@ -338,8 +329,6 @@ impl Main {
                 state.known = known;
             }
             Heard::Held(held) => self.webhooks_held(number, held),
-            // It is saved already, whatever comes of the press.
-            Heard::Told(Told::Renewed(ways)) => self.connect_switch.renewed.extend(ways),
             Heard::Told(told) => {
                 let switching = self.connect_switch.switching.as_mut();
                 let Some(switching) = switching.filter(|one| one.number == number) else {
@@ -347,7 +336,6 @@ impl Main {
                 };
                 match told {
                     Told::Step(step) => switching.step = step,
-                    Told::Renewed(_) => {}
                     Told::Done(done) => {
                         switching.ended = true;
                         let on = switching.on;
@@ -482,20 +470,15 @@ impl App {
         let roster = account.as_ref().map(Account::roster);
         let sign_in = self.connect_sign_in().cloned();
         let (mut changed, mut due, mut asks) = (false, None, false);
-        let mut renewed = Vec::new();
         for server in self.all_servers() {
-            let is = self.is_this_computer(&server);
             // As the setup after a sign-in names it.
-            let here = is || self.this_computer() == Some(&*server);
-            let looked_after = is && self.here.looked_after();
+            let here = self.this_computer() == Some(&*server);
             let Some(main) = self.server_mut(&server) else {
                 continue;
             };
             changed |= main.hear_link_behind();
             let state = &mut main.connect_switch;
-            changed |= (state.this_computer, state.looked_after) != (here, looked_after);
-            (state.this_computer, state.looked_after) = (here, looked_after);
-            renewed.append(&mut state.renewed);
+            changed |= std::mem::replace(&mut state.this_computer, here) != here;
             if state.sign_in != sign_in || state.service.as_deref() != service {
                 state.sign_in.clone_from(&sign_in);
                 state.service = service.map(str::to_owned);
@@ -515,9 +498,6 @@ impl App {
             }
             let next = main.tend_connect_link(now);
             due = due.into_iter().chain(next).min();
-        }
-        for way in renewed {
-            self.goes_over_to_saved(way);
         }
         if asks {
             self.refresh_connect();

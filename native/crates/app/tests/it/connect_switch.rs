@@ -6,14 +6,14 @@ use std::sync::atomic::Ordering;
 use rune::{Runtime, clipboard};
 use serde_json::Value;
 
+use talia_native::app::App;
 use talia_native::app::settings::Page;
-use talia_native::app::{App, Server};
 use talia_native::connect_switch_scenes::{
-    asked, half_way, holds, linked, may_everything, no_place, says, told, unlinked, unlinked_for,
+    asked, holds, linked, may_everything, no_place, not_given, says, told, unlinked, unlinked_for,
 };
-use talia_native_client::connect::{Ask, Control, Failure, Heard, LinkStep, Told};
+use talia_native_client::Event;
+use talia_native_client::connect::{Control, Failure, Heard, LinkStep, Told};
 use talia_native_client::connection::State;
-use talia_native_client::{Action, Event};
 
 use crate::connect::Stage;
 use crate::server::until;
@@ -434,48 +434,29 @@ fn text_of(runtime: &Runtime<App>, key: &str) -> Option<String> {
     all.find(|one| one.key.as_deref() == Some(key))?.text
 }
 
-/// Whether another sign-in may take the place of the one there, as the last press has it.
-fn replaces(runtime: &Runtime<App>) -> Option<bool> {
-    let Server::Scripted(actions) = &main_of(runtime).server else {
-        return None;
-    };
-    let mut asks = actions.iter().rev().filter_map(|action| match action {
-        Action::Connect {
-            ask: Ask::Switch { replaces, .. },
-            ..
-        } => Some(*replaces),
-        _ => None,
-    });
-    asks.next()
-}
-
 #[test]
 fn a_machine_that_was_paired_without_the_right_has_the_switch() {
-    for right in ["press", "signIn"] {
-        let stage = Stage::new();
-        let mut runtime = page(&stage, &unlinked_for(right));
-        assert_eq!(switch(&runtime), OFF, "{right}");
-        assert!(runtime.find(COMMAND).is_none());
-        let before = presses(&mut runtime).len();
-        press(&mut runtime, SWITCH);
-        assert_eq!(presses(&mut runtime)[before..], [true]);
-        assert_eq!(replaces(&runtime), Some(true));
+    let stage = Stage::new();
+    let mut runtime = page(&stage, &unlinked_for("press"));
+    assert_eq!(switch(&runtime), OFF);
+    assert!(runtime.find(COMMAND).is_none());
+    let before = presses(&mut runtime).len();
+    press(&mut runtime, SWITCH);
+    assert_eq!(presses(&mut runtime)[before..], [true]);
 
-        for step in [LinkStep::Renewing, LinkStep::Allowing] {
-            let main = runtime.state.main_mut().expect("the main screen");
-            told(main, Told::Step(step));
-            settle(&mut runtime);
-            assert!(shows(&runtime, step.words()));
-            assert_eq!(switch(&runtime), HELD);
-        }
-        // It has failed half-way: the row says what there is now, and it can be pressed again.
-        let done = Told::Done(Err(half_way()));
-        end(&mut runtime, done, &unlinked_for("press"));
-        assert!(shows(&runtime, "The app has a new sign-in there"));
-        assert_eq!(switch(&runtime), OFF);
-    }
+    let main = runtime.state.main_mut().expect("the main screen");
+    told(main, Told::Step(LinkStep::Allowing));
+    settle(&mut runtime);
+    assert!(shows(&runtime, LinkStep::Allowing.words()));
+    assert_eq!(switch(&runtime), HELD);
+    // The row says why it failed, and it can be pressed again.
+    let done = Told::Done(Err(not_given()));
+    end(&mut runtime, done, &unlinked_for("press"));
+    assert!(shows(&runtime, "This app was not allowed"));
+    assert_eq!(switch(&runtime), OFF);
 }
 
+/// So a sign-in of `talia auth session issue`, among others.
 #[test]
 fn where_it_cannot_be_switched_the_row_has_the_command_to_copy() {
     let stage = Stage::new();

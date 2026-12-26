@@ -37,18 +37,15 @@ use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
 use tokio_tungstenite::tungstenite::protocol::Role;
 use url::Url;
 
-use self::bound::Own;
 use crate::client::NOT_CONNECTED;
 use crate::connect::{Kind, Machine, Pass, Refusal};
 use crate::connection::WayOut;
 use crate::http::{HttpError, PROTOCOL};
 use crate::routes::{self, CHECK, Check, Class, Dial, Plan, Tried};
 use crate::rpc::socket_url;
-use crate::store::{Session, Token};
+use crate::store::Session;
 use crate::transport::{self, Trust};
 use crate::wire::{Capabilities, Environment};
-
-mod bound;
 
 /// Said when something else answers at the saved address.
 pub(crate) const OTHER_SERVER: &str = "Another server answers at this address now.";
@@ -70,7 +67,7 @@ impl Route {
     pub fn paired(saved: &str, session: Session) -> Self {
         Self {
             saved: saved.to_owned(),
-            way: Way::Paired(Arc::new(Own::from(session))),
+            way: Way::Paired(Arc::new(session)),
         }
     }
 
@@ -325,15 +322,11 @@ impl Gate {
 
     /// Keeps the session good while the connection is up. Dropped, it stops.
     pub(crate) fn keep_fresh(&self) -> Fresh {
-        let way = self.active.borrow().route.way.clone();
-        let keys = self.keys().fixed(way.clone());
-        Fresh(match way {
-            Way::Connect(machine) => Some(tokio::spawn(async move { machine.keep_fresh().await })),
-            Way::Paired(own) if own.bound.is_some() => {
-                Some(tokio::spawn(async move { keys.keep_bound(own).await }))
-            }
-            Way::Paired(_) | Way::Shut(..) => None,
-        })
+        let Way::Connect(machine) = self.active.borrow().route.way.clone() else {
+            return Fresh(None);
+        };
+        let task = tokio::spawn(async move { machine.keep_fresh().await });
+        Fresh(Some(task))
     }
 
     /// Waits until what the way in use came from is over.
@@ -483,7 +476,7 @@ pub(crate) struct Gone;
 #[derive(Clone)]
 enum Way {
     /// A token that pairing gave.
-    Paired(Arc<Own>),
+    Paired(Arc<Session>),
     /// Whatever the account gives for its machine now.
     Connect(Machine),
     /// It cannot be begun, to the server with this id.
@@ -491,15 +484,6 @@ enum Way {
 }
 
 impl Way {
-    /// Whether there may be another token after one that was turned down.
-    fn renews(&self) -> bool {
-        match self {
-            Self::Paired(own) => own.bound.is_some(),
-            Self::Connect(_) => true,
-            Self::Shut(..) => false,
-        }
-    }
-
     /// Waits until the person has signed out of the account. Never, for a server that was paired.
     async fn over(&self) {
         match self {
@@ -519,8 +503,7 @@ fn secret(text: &str) -> Result<HeaderValue, String> {
 
 /// The session as it is good for one request.
 enum Opens {
-    Paired(Arc<Own>),
-    /// By a token that is bound to a key: over the account, or the app's own.
+    Paired(Arc<Session>),
     Connect(Pass),
 }
 
@@ -593,15 +576,6 @@ impl Keys {
         }
     }
 
-    /// What the app's own sign-in is saved as, where the way in use now goes by one. It is for the
-    /// store alone.
-    pub(crate) fn own_token(&self) -> Option<Token> {
-        match self.way() {
-            Way::Paired(own) => Some(own.token.clone()),
-            Way::Connect(_) | Way::Shut(..) => None,
-        }
-    }
-
     /// The same for the way in use now, whatever is used later: for what belongs together, as a
     /// ticket and the socket it opens.
     pub(crate) fn pinned(&self) -> Self {
@@ -631,7 +605,7 @@ impl Keys {
             // Pairing it anew is not the way out.
             match why {
                 Unopened::SignIn => Unopened::Blocked(NOT_TAKEN.to_owned(), WayOut::None),
-                Unopened::OtherServer if pass.is_young() => {
+                Unopened::OtherServer if machine.is_new(pass) => {
                     Unopened::Blocked(OTHER_SERVER.to_owned(), WayOut::None)
                 }
                 Unopened::OtherServer => Unopened::Failed(OTHER_SERVER.to_owned()),
@@ -672,10 +646,7 @@ impl Keys {
     /// The session as it is good now.
     async fn pass(&self) -> Result<Opens, Unopened> {
         match self.way() {
-            Way::Paired(own) => match &own.bound {
-                Some(bound) => Ok(Opens::Connect(self.pass_of(&own, bound).await?)),
-                None => Ok(Opens::Paired(own)),
-            },
+            Way::Paired(session) => Ok(Opens::Paired(session)),
             Way::Connect(machine) => Ok(Opens::Connect(machine.pass().await?)),
             Way::Shut(_, Shut::Later(reason)) => Err(Unopened::Failed(reason)),
             Way::Shut(_, Shut::Blocked(reason, way_out)) => Err(Unopened::Blocked(reason, way_out)),
@@ -685,15 +656,11 @@ impl Keys {
     /// Another session after the server turned this one down. None where there is no other: then
     /// the refusal stands.
     async fn another(&self, refused: &Opens) -> Option<Result<Opens, Unopened>> {
-        let Opens::Connect(pass) = refused else {
+        let (Way::Connect(machine), Opens::Connect(pass)) = (self.way(), refused) else {
             return None;
         };
-        let another = match self.way() {
-            Way::Connect(machine) => machine.another(pass).await?.map_err(Unopened::from),
-            Way::Paired(own) => self.another_of(&own, own.bound.as_ref()?, pass).await?,
-            Way::Shut(..) => return None,
-        };
-        Some(another.map(Opens::Connect))
+        let another = machine.another(pass).await?;
+        Some(another.map(Opens::Connect).map_err(Unopened::from))
     }
 
     fn up(&self) -> Result<(), String> {
@@ -817,7 +784,7 @@ impl Keys {
             .body(Full::new(body))
             .map_err(|error| Unanswered::NotSent(error.to_string()))?;
         let mut pass = self.pass().await;
-        let mut again = self.way().renews() && signed;
+        let mut again = matches!(self.way(), Way::Connect(_)) && signed;
         loop {
             let opens = pass.map_err(|why| Unanswered::NotSent(why.words()))?;
             self.address(&opens, &mut request, signed)?;

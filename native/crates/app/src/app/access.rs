@@ -299,7 +299,6 @@ impl Main {
     pub(super) fn access_answered(&mut self, number: u64, answer: Result<Reply, Refusal>) {
         if self.connect_devices_answered(number, &answer)
             || self.own_sign_in_answered(number, &answer)
-            || self.replaced_sign_in_answered(number, &answer)
         {
             return;
         }

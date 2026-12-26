@@ -25,14 +25,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-switch-away-dark", |app| away(app, true)),
     ("connect-switch-full", |app| full(app, false)),
     ("connect-switch-full-dark", |app| full(app, true)),
-    ("connect-switch-there", |app| there(app, false, "signIn")),
+    ("connect-switch-there", |app| there(app, false, "press")),
     ("connect-switch-there-dark", |app| {
-        there(app, true, "signIn");
+        there(app, true, "press");
     }),
-    ("connect-switch-renews", |app| renews(app, false)),
-    ("connect-switch-renews-dark", |app| renews(app, true)),
-    ("connect-switch-half", |app| half(app, false)),
-    ("connect-switch-half-dark", |app| half(app, true)),
+    ("connect-switch-failed", |app| failed(app, false)),
+    ("connect-switch-failed-dark", |app| failed(app, true)),
     ("connect-switch-command", |app| there(app, false, "never")),
     ("connect-switch-command-dark", |app| {
         there(app, true, "never");
@@ -68,12 +66,11 @@ pub fn unlinked_for(right: &str) -> Value {
     state
 }
 
-/// The app has a new sign-in there, which was not given the right.
+/// The machine did not give the right to link it.
 #[must_use]
-pub fn half_way() -> Failure {
-    let words = "This app was not allowed to switch Talia Connect on for the machine: the server \
-        did not answer. The app has a new sign-in there and works with it. Turn the switch on \
-        again to go on.";
+pub fn not_given() -> Failure {
+    let words = "This app was not allowed to switch Talia Connect on for the machine: The \
+        server did not answer in time.";
     Failure {
         words: words.to_owned(),
         short: words.to_owned(),
@@ -220,17 +217,10 @@ fn there(app: &mut App, dark: bool, right: &str) {
     page(app, dark, signed_in(), &unlinked_for(right));
 }
 
-fn renews(app: &mut App, dark: bool) {
-    there(app, dark, "signIn");
-    if let Some(main) = app.main_mut() {
-        main.show_connect_step(LinkStep::Renewing);
-    }
-}
-
-fn half(app: &mut App, dark: bool) {
+fn failed(app: &mut App, dark: bool) {
     there(app, dark, "press");
     if let Some(main) = app.main_mut() {
-        main.show_connect_failure(half_way());
+        main.show_connect_failure(not_given());
     }
 }
 

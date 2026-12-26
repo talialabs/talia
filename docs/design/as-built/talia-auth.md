@@ -164,12 +164,10 @@ nothing gives it by itself.
   right lets the client do nothing it could not do before. But the server does not
   know who holds the app: name and kind are what the client said of itself. And a
   session of another kind, with `access:write`, can make a code, pair as the app
-  and then ask (the app does just that for its older sign-ins, `native.md`). Take
-  it as a rule about which sign-in gets the right, not as a wall between two
+  and then ask. Take it as a rule about which sign-in gets the right, not as a wall between two
   clients that both have terminal and access.
 - `ConnectRights` tells `talia-connect` how a session stands: `has`, `press` (it is
-  given when asked for), `signIn` (another sign-in of the same person would be
-  given it), `never`.
+  given when asked for), `never`.
 
 The same as upstream's, though one may expect otherwise:
 

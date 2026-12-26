@@ -422,8 +422,8 @@ impl Server {
     }
 
     /// A sign-in as `talia auth session issue` gives one, with the name that the app gives itself:
-    /// so the app made its own before it paired. Without `scopes` it has all standard ones.
-    pub async fn issued(&self, home: &Home, scopes: &[&str]) -> Session {
+    /// all standard scopes, and not paired.
+    pub async fn issued(&self, home: &Home) -> Session {
         let mut command = Command::new(program("talia"));
         command
             .env_clear()
@@ -431,9 +431,6 @@ impl Server {
             .args(["auth", "session", "issue", "--token-only"])
             .args(["--label", "talia desktop", "--base-dir"])
             .arg(home.path().join("base"));
-        for scope in scopes {
-            command.args(["--scope", scope]);
-        }
         let said = command.output().await.expect("it runs");
         assert!(said.status.success(), "{said:?}");
         let token = String::from_utf8(said.stdout).expect("text");

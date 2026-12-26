@@ -26,7 +26,6 @@ use crate::transport::Trust;
 
 mod links;
 mod requests;
-mod rights;
 #[allow(dead_code, reason = "the tests with a real server use the rest of it")]
 mod stand_in;
 

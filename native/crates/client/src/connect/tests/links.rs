@@ -9,20 +9,20 @@ use crate::keys::Keys;
 use crate::store::{Session, Token};
 
 const CHALLENGES: &str = "/v1/client/environment-link-challenges";
-pub(super) const LINKS: &str = "/v1/client/environment-links";
+const LINKS: &str = "/v1/client/environment-links";
 const LISTED: &str = "/v1/client/environment-links/environment-1";
-pub(super) const PROOF: &str = "machine/api/connect/link-proof";
-pub(super) const CONFIG: &str = "machine/api/connect/relay-config";
+const PROOF: &str = "machine/api/connect/link-proof";
+const CONFIG: &str = "machine/api/connect/relay-config";
 const UNLINK: &str = "machine/api/connect/unlink";
-pub(super) const STATE: &str = "machine/api/connect/link-state";
+const STATE: &str = "machine/api/connect/link-state";
 
-pub(super) type End = Result<Option<String>, Failure>;
+type End = Result<Option<String>, Failure>;
 
 /// What a press tells.
-pub(super) struct Press(mpsc::UnboundedReceiver<Told>);
+struct Press(mpsc::UnboundedReceiver<Told>);
 
 impl Press {
-    pub(super) async fn next(&mut self) -> Told {
+    async fn next(&mut self) -> Told {
         let told = tokio::time::timeout(PATIENCE, self.0.recv()).await;
         told.expect("in time").expect("an end before it is over")
     }
@@ -39,12 +39,11 @@ impl Press {
         assert!(told.is_err(), "{told:?}");
     }
 
-    pub(super) async fn end(mut self) -> (Vec<LinkStep>, End) {
+    async fn end(mut self) -> (Vec<LinkStep>, End) {
         let mut steps = Vec::new();
         loop {
             match self.next().await {
                 Told::Step(step) => steps.push(step),
-                Told::Renewed(_) => {}
                 Told::Done(done) => {
                     // The end comes once, and last.
                     assert_eq!(self.0.recv().await, None);
@@ -57,11 +56,11 @@ impl Press {
 
 impl Stage {
     /// The session of an app that was paired with the machine.
-    pub(super) fn paired(&self) -> Keys {
+    fn paired(&self) -> Keys {
         Keys::of(self.session())
     }
 
-    pub(super) fn session(&self) -> Session {
+    fn session(&self) -> Session {
         Session {
             origin: self.there.machine.clone(),
             environment_id: MACHINE.to_owned(),
@@ -70,33 +69,33 @@ impl Stage {
         }
     }
 
-    pub(super) fn press(&self, account: &Account, on: bool) -> Press {
+    fn press(&self, account: &Account, on: bool) -> Press {
         Self::press_with(self.paired(), account, on)
     }
 
-    pub(super) fn press_with(keys: Keys, account: &Account, on: bool) -> Press {
+    fn press_with(keys: Keys, account: &Account, on: bool) -> Press {
         let (tell, told) = mpsc::unbounded_channel();
-        let began = account.switch(keys, on, true, move |one| {
+        let began = account.switch(keys, on, move |one| {
             let _ = tell.send(one);
         });
         assert!(began);
         Press(told)
     }
 
-    pub(super) fn state(&self) -> Value {
+    fn state(&self) -> Value {
         self.there.link.lock().expect("the link").clone()
     }
 
-    pub(super) fn set(&self, name: &str, value: Value) {
+    fn set(&self, name: &str, value: Value) {
         self.there.link.lock().expect("the link")[name] = value;
     }
 
-    pub(super) fn instead(&self, what: &str, status: u16, body: Value) {
+    fn instead(&self, what: &str, status: u16, body: Value) {
         let mut instead = self.there.instead.lock().expect("instead");
         instead.insert(what.to_owned(), (status, body));
     }
 
-    pub(super) fn cut(&self, what: &str) {
+    fn cut(&self, what: &str) {
         self.there
             .cut
             .lock()
@@ -105,14 +104,14 @@ impl Stage {
     }
 
     /// `what` waits for the test from now on.
-    pub(super) fn hold(&self, what: &str) -> Arc<Semaphore> {
+    fn hold(&self, what: &str) -> Arc<Semaphore> {
         let held = Arc::new(Semaphore::new(0));
         let mut all = self.there.held.lock().expect("what waits");
         all.insert(what.to_owned(), Arc::clone(&held));
         held
     }
 
-    pub(super) fn listed(&self) -> bool {
+    fn listed(&self) -> bool {
         !self.there.unlinked.load(Ordering::SeqCst)
     }
 
@@ -126,7 +125,7 @@ impl Stage {
 }
 
 /// Waits until the stand-in has heard `what`.
-pub(super) async fn heard(stage: &Stage, what: &str) {
+async fn heard(stage: &Stage, what: &str) {
     let waiting = async {
         while stage.times(what) == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -184,10 +183,8 @@ async fn a_second_press_does_nothing_while_the_first_works() {
     let gate = stage.hold(PROOF);
     let press = stage.press(&account, true);
     heard(&stage, PROOF).await;
-    assert!(!account.switch(stage.paired(), true, true, |_| panic!("it is told nothing")));
-    assert!(!account.switch(stage.paired(), false, true, |_| panic!(
-        "it is told nothing"
-    )));
+    assert!(!account.switch(stage.paired(), true, |_| panic!("it is told nothing")));
+    assert!(!account.switch(stage.paired(), false, |_| panic!("it is told nothing")));
     // Nobody listens any more, as when the window is closed; the app that quits waits for it.
     drop(press);
     let quits = tokio::spawn({
@@ -686,11 +683,7 @@ async fn no_secret_is_in_what_a_person_sees() {
     for secret in stage.there.given.lock().expect("given").iter() {
         assert!(!seen.contains(secret), "{seen}");
     }
-    let ask = link::Ask::Switch {
-        account,
-        on: true,
-        replaces: true,
-    };
+    let ask = link::Ask::Switch { account, on: true };
     assert_eq!(format!("{ask:?}"), "Switch(true)");
 }
 
@@ -703,4 +696,52 @@ fn it_says_and_sends_what_upstream_does() {
     let theirs = upstream["bodies"].as_array().expect("the bodies");
     assert_eq!(bodies.as_slice(), theirs.as_slice());
     switch::tests::compare(&upstream);
+}
+
+const RIGHT: &str = "machine/api/talia/connect-right";
+
+/// A machine that says so of the sign-in it was paired with, which may not link it.
+async fn paired_only(right: &str) -> (Stage, Account) {
+    let stage = Stage::new().await;
+    stage.set("linkableHere", json!(false));
+    stage.set("connectRight", json!(right));
+    let account = stage.signed_in().await;
+    (stage, account)
+}
+
+#[tokio::test]
+async fn a_paired_sign_in_is_given_the_right_at_the_press() {
+    let (stage, account) = paired_only("press").await;
+    assert_eq!(stage.times(RIGHT), 0, "nothing before the press");
+    let (steps, end) = stage.press(&account, true).end().await;
+    assert_eq!(end, Ok(None));
+    let first = [LinkStep::Asking, LinkStep::Allowing, LinkStep::Asking];
+    assert_eq!(steps[..3], first);
+    assert_eq!(stage.state()["linked"], true);
+
+    // Turning it off needs no right, and asks for none. Nor does one that has it.
+    assert_eq!(stage.press(&account, false).end().await.1, Ok(None));
+    assert_eq!(stage.press(&account, true).end().await.1, Ok(None));
+    assert_eq!(stage.times(RIGHT), 1);
+}
+
+#[tokio::test]
+async fn a_machine_that_does_not_give_the_right_is_not_linked() {
+    let (stage, account) = paired_only("press").await;
+    let refusal = json!({"_tag": "EnvironmentHttpForbiddenError", "message": "Not this one."});
+    stage.instead(RIGHT, 403, refusal);
+    let failure = stage.press(&account, true).end().await.1.expect_err("no");
+    assert!(failure.words.ends_with(": Not this one."), "{failure:?}");
+    assert_eq!((stage.times(PROOF), stage.times(LINKS)), (0, 0));
+    assert_eq!(stage.state()["linked"], false);
+}
+
+#[tokio::test]
+async fn a_sign_in_that_is_not_given_it_asks_for_nothing() {
+    for right in ["never", "something new"] {
+        let (stage, account) = paired_only(right).await;
+        let failure = stage.press(&account, true).end().await.1.expect_err("no");
+        assert!(failure.words.contains("permission"), "{failure:?}");
+        assert_eq!((stage.times(RIGHT), stage.times(PROOF)), (0, 0), "{right}");
+    }
 }

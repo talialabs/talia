@@ -32,9 +32,7 @@ pub enum ConnectRight {
     Has,
     /// It is given it when it asks.
     Press,
-    /// It is not of the kind that is given it, and may do all that a new sign-in of that kind may.
-    SignIn,
-    /// It may do too little here.
+    /// It is not of the kind that is given it.
     Never,
 }
 
@@ -52,10 +50,8 @@ fn right_of(session: &Session) -> ConnectRight {
         return ConnectRight::Has;
     }
     // `terminal:operate`, `access:write` and `relay:write` are among them.
-    if !scopes::standard().iter().all(has) {
-        return ConnectRight::Never;
-    }
-    let is_app = session.subject == PAIRING_SUBJECT
+    let is_app = scopes::standard().iter().all(has)
+        && session.subject == PAIRING_SUBJECT
         && matches!(
             session.method,
             Method::BearerAccessToken | Method::DpopAccessToken
@@ -65,7 +61,7 @@ fn right_of(session: &Session) -> ConnectRight {
     if is_app {
         ConnectRight::Press
     } else {
-        ConnectRight::SignIn
+        ConnectRight::Never
     }
 }
 

@@ -5276,45 +5276,21 @@ check on every connection that it is that one.
 - Compared with upstream by `tests/upstream/connect_switch.mjs`: how a link state is read, the row's
   sentences, the bodies of the requests.
 
-#### The right to it (`connect/right.rs`, `connect/anew.rs`, `store/keys/bound.rs`, `store/replaced.rs`, `app/replaced_sign_in.rs`)
+#### The right to it
 
 Different from upstream on purpose. A paired sign-in has no `relay:configure`, so upstream's switch works at the
-desktop app's own server alone and is dead or missing everywhere else. Here it works for each machine that is
-connected: talia's server gives the right to the paired app's session when it asks ("The right to link a machine"
-in `talia-auth.md`), and the app asks only as a part of a press. The server decides; `connectRight` in the
-link state only says what is worth asking.
+desktop app's own server alone and is dead or missing everywhere else. Here it works for each machine that the app
+is paired with: talia's server gives the right to the session that asks ("The right to link a machine" in
+`talia-auth.md`), and the app asks only as a part of a press. The server decides; `connectRight` in the
+link state says beforehand whether it would.
 
-- `press`: the app asks, and links. `signIn`: the app's sign-in there is of before it paired itself (a bearer
-  token of `talia auth session issue`, which the rule does not take). The press then makes another in its
-  place. `never`, or a server that does not say: no switch, but the command to run there.
-- Another sign-in, in this order: which session and what may it do; a pairing code with the standard scopes, over
-  the connection there is; the code traded at once, with a proof, for a sign-in that is bound to a key of its
-  own; that it may do neither less nor more than the one before; saved for every way that went by the old one; the right. Then the
-  link, and only once the press is through the client goes over (`Gate::change`, as for a renewed token of this
-  computer) and the session before is ended.
-- That half knows nothing of the switch (`sign_in_anew`), for another press that needs a paired sign-in.
-- What is left where a step fails. Before the code is traded: a code that runs out in five minutes. After it: a
-  session that nobody saved, which is ended at once; where that fails, or the answer to the trade was lost,
-  the row says to look under Authorized clients. After it is saved: both are good, the app works with the new one,
-  and the next press goes on with it and makes no third.
-- The session to end is written down (`replaced-sign-ins.json`, ids and nothing that opens a server) and
-  tried on each connection until the server has done it. The app first asks which session it goes by, and never
-  ends that one. It is not written down while a way still goes by the old one, or cannot be read.
-  A quit between the two files, a request apart, leaves the old one under Authorized clients.
-- Only what this app has saved for this machine is replaced (`Store::goes_by`, and again under the store's lock).
-  Paired by hand in between: that stays, and the new one is ended. Never over the account. The one at this
-  computer's server that the app looks after is made anew by itself (`own_sign_in.rs`), not by a press.
-- A bound sign-in is one text in the place of the token, `dpop:<key>:<token>`, so files, the Keychain and ways know
-  nothing of it. Its tokens are good for an hour and are had anew with any earlier one and a proof while the session
-  lives; those are only in memory. An app from before this one, or an older copy that still runs, cannot read
-  the text: there the machine has "Pair again".
-- The proof names the address as the server sees it. A proxy that ends TLS and does not say so
-  (`x-forwarded-proto`) breaks that: the trade is refused, and nothing was changed.
+- Everything else has no switch but the command to run there, with a button to copy it: an older server, a
+  sign-in over the account, one for less, one that `talia auth session issue` made. That last one may do as much
+  as a paired one, but it is no sign-in of the app's kind; the row says to pair the machine again.
 - The command is what the server says it is (`connectCommand`), else the usual place with what to do when it is
   not there. While it stands on the page or in the setup, the machine is asked every 5 s and not every 30, so
   that the switch comes by itself once it was run.
-- "This computer" in the words is the server that the setup names so (`App::this_computer`). Whether a press may
-  replace the sign-in there goes by who looks after it, as another machine may stand behind a port of this one.
+- "This computer" in the words is the server that the setup names so (`App::this_computer`).
 
 ### The setup after a sign-in (`app/connect_setup.rs`, `connect_setup_view.rs`)
 

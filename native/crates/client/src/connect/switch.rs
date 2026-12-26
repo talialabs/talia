@@ -44,7 +44,7 @@ pub struct LinkState {
     linkable_here: Option<bool>,
     /// How this session stands to the right to link the machine. Only talia's server says it.
     #[serde(default, rename = "connectRight", deserialize_with = "known")]
-    pub(super) right: Option<Right>,
+    right: Option<Right>,
     /// How `talia connect` is called there. Only talia's server says it.
     #[serde(default, deserialize_with = "known")]
     connect_command: Option<String>,
@@ -53,13 +53,11 @@ pub struct LinkState {
 /// `ConnectRight` in `crates/talia-auth`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Right {
+enum Right {
     Has,
     /// It is given it when it asks.
     Press,
-    /// It is not of the kind that is given it, and may do all that a new one of that kind may.
-    SignIn,
-    /// It may do too little there.
+    /// It is not of the kind that is given it.
     Never,
 }
 
@@ -127,6 +125,11 @@ impl LinkState {
     #[must_use]
     pub fn linkable_here(&self) -> bool {
         self.linkable_here.unwrap_or(true)
+    }
+
+    /// Whether this session may not link it yet, and is given the right to that when it asks.
+    pub(super) fn is_given_right(&self) -> bool {
+        self.linkable_here == Some(false) && self.right == Some(Right::Press)
     }
 
     /// The call as the machine says it. One that is not a line to be read before it is run is none.
@@ -216,8 +219,6 @@ pub struct Facts<'a> {
     pub own: bool,
     /// The machine is the one that the app runs on.
     pub this_computer: bool,
-    /// The app looks after its sign-in there by itself: no press gives that another.
-    pub looked_after: bool,
 }
 
 /// What to run on the machine, where it cannot be switched from here.
@@ -286,8 +287,8 @@ const NOT_USUAL: &str = "If that is not there, talia is installed in another pla
     program of its server with `connect` after it.";
 /// Longer is no call.
 const LONGEST: usize = 1000;
-const TOO_LITTLE: &str = "This app may do too little there to switch it from here. For that, pair \
-    the machine again with a new pairing link.";
+const PAIR_AGAIN: &str = "To switch it from here instead, pair the machine again with a new \
+    pairing link.";
 const TOO_OLD: &str = "Once talia is updated there, it can be switched from here too.";
 const AWAY: &str = "No connection to the server: what it has now is not known, the tunnel may be \
     open.";
@@ -414,14 +415,7 @@ impl Row {
         // The machine says it of this session, each time it is asked. What the session may do was
         // heard before, and counts where an older server does not say it.
         let has = state.linkable_here.or(facts.may.configure);
-        // A press gives it the right first, if need be by another sign-in. The one at this
-        // computer's own server is looked after by itself (`own_sign_in.rs` in the app).
-        let is_given = facts.own
-            && match state.right {
-                Some(Right::Press) => true,
-                Some(Right::SignIn) => !facts.looked_after,
-                Some(Right::Has | Right::Never) | None => false,
-            };
+        let is_given = state.is_given_right();
         // Nobody signs in for something that they may not do then.
         if facts.may.write == Some(false) || (has == Some(false) && !is_given) {
             let why = if state.link_revoked {
@@ -432,8 +426,8 @@ impl Row {
             };
             let row = Self::on_host(facts, why, state.command());
             return match state.right {
-                _ if facts.looked_after || !facts.own => row,
-                Some(Right::Never) => row.noted(TOO_LITTLE, false),
+                _ if facts.this_computer || !facts.own => row,
+                Some(Right::Never) => row.noted(PAIR_AGAIN, false),
                 None => row.noted(TOO_OLD, false),
                 Some(_) => row,
             };
@@ -548,7 +542,6 @@ pub(super) mod tests {
         away: bool,
         own: bool,
         this_computer: bool,
-        looked_after: bool,
     }
 
     fn row(state: &Value, change: impl FnOnce(&mut Case)) -> Row {
@@ -561,7 +554,6 @@ pub(super) mod tests {
             away: false,
             own: true,
             this_computer: false,
-            looked_after: false,
         };
         change(&mut case);
         Row::of(&Facts {
@@ -575,7 +567,6 @@ pub(super) mod tests {
             away: case.away,
             own: case.own,
             this_computer: case.this_computer,
-            looked_after: case.looked_after,
         })
     }
 
@@ -702,24 +693,10 @@ pub(super) mod tests {
             state["connectCommand"] = json!("~/talia connect");
             state
         };
-        let (press, sign_in) = (state(json!("press")), state(json!("signIn")));
-        for state in [&press, &sign_in] {
-            let shown = row(state, |case| case.may.configure = Some(false));
-            assert_eq!((shown.words.as_str(), shown.control), (OFFER, OFF));
-            assert_eq!((shown.note, shown.command), (None, None));
-            // Not over the account.
-            let shown = row(state, |case| case.own = false);
-            assert_eq!(shown.control, Control::Nothing);
-        }
-        // The one at this computer is made anew by itself, and not by a press.
-        let here = |case: &mut Case| (case.this_computer, case.looked_after) = (true, true);
-        assert_eq!(row(&press, here).control, OFF);
-        let here = row(&sign_in, here);
-        assert_eq!(here.control, Control::Nothing);
-        assert!(here.words.ends_with("on this computer:"), "{here:?}");
-        // Nobody else looks after one that was started by hand.
-        let by_hand = row(&sign_in, |case| case.this_computer = true);
-        assert_eq!(by_hand.control, OFF);
+        let press = state(json!("press"));
+        let shown = row(&press, |case| case.may.configure = Some(false));
+        assert_eq!((shown.words.as_str(), shown.control), (OFFER, OFF));
+        assert_eq!((shown.note, shown.command), (None, None));
 
         // Any other has the command, as that machine says it.
         let never = state(json!("never"));
@@ -731,7 +708,12 @@ pub(super) mod tests {
             assert_eq!(command.line, "~/talia connect");
             assert_eq!(command.otherwise, None);
         }
-        assert_eq!(row(&never, |_| {}).note.as_deref(), Some(TOO_LITTLE));
+        assert_eq!(row(&never, |_| {}).note.as_deref(), Some(PAIR_AGAIN));
+        // Neither is of use over the account, and this computer's is looked after by itself.
+        assert_eq!(row(&never, |case| case.own = false).note, None);
+        let here = row(&never, |case| case.this_computer = true);
+        assert!(here.words.ends_with("on this computer:"), "{here:?}");
+        assert_eq!(here.note, None);
     }
 
     #[test]
@@ -780,7 +762,6 @@ pub(super) mod tests {
                 away: false,
                 own: true,
                 this_computer: false,
-                looked_after: false,
             };
             change(&mut facts);
             Hold::of(&facts, wanted)
