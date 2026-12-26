@@ -49,6 +49,10 @@ pub struct Marker {
     pub no_every_scope: Option<String>,
     /// The session that the app went by when it last asked, by its id.
     pub goes_by: Option<String>,
+    /// That one is bound to this device's key. It is not ended when another takes its place, but
+    /// left to run out: the server would end every other session of the key with it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub by_key: bool,
     /// That sign-in, or one it took the place of, was made for less than the standard scopes by
     /// somebody: what is made in its place by itself gets those at most. None: never seen.
     pub less: Option<bool>,
@@ -110,10 +114,20 @@ impl Marker {
         replaced.chain(made).cloned().collect()
     }
 
-    /// The app is connected with this session, which may do so much.
-    pub fn went_by(&mut self, session: &str, extent: Extent) {
+    /// `session` is to have another in its place.
+    pub(super) fn is_replaced(&mut self, session: &str) {
+        let runs_out = self.by_key && self.goes_by.as_deref() == Some(session);
+        if !runs_out && !self.replaces.iter().any(|one| one == session) {
+            self.replaces.push(session.to_owned());
+        }
+    }
+
+    /// The app is connected with this session, which may do so much, and is bound to this device's
+    /// key or not.
+    pub fn went_by(&mut self, session: &str, extent: Extent, by_key: bool) {
         self.made.retain(|made| made.session != session);
         self.goes_by = Some(session.to_owned());
+        self.by_key = by_key;
         self.less = Some(match extent {
             Extent::Less => true,
             Extent::Every => false,

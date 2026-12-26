@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::connect::{DeviceKey, pair_by_address_blocking};
 use crate::pairing::Pairing;
 use crate::thread::{Item, Kind, RunStatus, RunTimes, ThreadView};
 use crate::time::Millis;
@@ -303,7 +304,7 @@ fn origin(address: &str) -> Option<String> {
 /// machine is paired with. Without an offer the person pairs by hand. Waits for the machines: not
 /// for the thread that draws.
 #[must_use]
-pub fn dial_blocking(offer: Option<&Offer>, machine: &str) -> Dialled {
+pub fn dial_blocking(offer: Option<&Offer>, machine: &str, device: Option<&DeviceKey>) -> Dialled {
     let Some(offer) = offer else {
         return Dialled::Code(None);
     };
@@ -345,7 +346,7 @@ pub fn dial_blocking(offer: Option<&Offer>, machine: &str) -> Dialled {
         origin: host.clone(),
         code: code.clone(),
     };
-    match http::pair_blocking_expecting(&pairing, machine) {
+    match pair_by_address_blocking(&pairing, Some(machine), device) {
         Ok(session) => Dialled::Paired(Box::new(session)),
         Err(_) => Dialled::Code(Some(host)),
     }
@@ -390,12 +391,12 @@ mod tests {
             "expiresAt": "2026-12-21T12:00:00.000Z"});
         let mut offer = Offer::of(&answer).unwrap();
         assert!(matches!(
-            dial_blocking(Some(&offer), "attic"),
+            dial_blocking(Some(&offer), "attic", None),
             Dialled::Unreachable
         ));
         offer.credential = None;
         assert!(matches!(
-            dial_blocking(Some(&offer), "attic"),
+            dial_blocking(Some(&offer), "attic", None),
             Dialled::Code(Some(host)) if host == "http://127.0.0.1:1"
         ));
     }

@@ -3,6 +3,7 @@
 use serde_json::json;
 use talia_native::app::{Phase, Screen};
 use talia_native_client::ssh::{Saved, Target};
+use talia_native_testing::token_of;
 use tokio::sync::Semaphore;
 
 use super::list::{is_over, lists, says, until_looked};
@@ -139,6 +140,66 @@ fn an_address_comes_beside_the_others_and_each_token_goes_to_its_own_address() {
     assert_eq!(sent_to(&stage, &door.origin), [format!("Bearer {TOKEN}")]);
     assert_eq!(sent_to(&stage, &new.origin), [format!("Bearer {NEW}")]);
     assert_eq!(draft(&runtime), "half a message");
+}
+
+/// Nobody is signed in: the key is this device's own.
+#[test]
+fn a_new_address_is_good_with_this_devices_key_alone_and_the_first_stays_as_it_is() {
+    let (stage, door) = stage();
+    let mut runtime = at_its_door(&stage, &door);
+    let new = Door::to(&stage.there.machine);
+    new.opens();
+    { stage.there.printed.lock().expect("the codes") }.insert("a-code".to_owned(), true);
+    opens(&mut runtime);
+    presses(&mut runtime, &new.origin);
+    until_looked(&mut runtime, "the new address", is_over(&new));
+    let sent = sent_to(&stage, &new.origin);
+    assert!(!sent.is_empty());
+    assert!(sent.iter().all(|sent| sent.starts_with("DPoP ")));
+    assert_eq!(sent_to(&stage, &door.origin), [format!("Bearer {TOKEN}")]);
+
+    let opened = stage.store().open_ways(MACHINE, &[], None);
+    let opened = opened.expect("it is saved").into_iter();
+    let saved: Vec<_> = opened.map(|one| one.expect("its token")).collect();
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved[0].origin, new.origin);
+    assert!(token_of(&saved[0]).starts_with("DPoP "));
+    assert_eq!(token_of(&saved[1]), TOKEN);
+
+    // It is opened so after a restart, too.
+    drop(runtime);
+    door.shuts();
+    let mut runtime = stage.app();
+    until_looked(&mut runtime, "the new address", is_over(&new));
+    let sent = sent_to(&stage, &new.origin);
+    assert!(sent.iter().all(|sent| sent.starts_with("DPoP ")));
+}
+
+/// A code that a starting server printed, where the plain sign-in could not be had.
+#[test]
+fn who_is_let_in_for_an_hour_only_is_told_so() {
+    let stage = Stage::new();
+    let mut runtime = stage.app();
+    let door = Door::to(&stage.there.machine);
+    door.opens();
+    { stage.there.printed.lock().expect("the codes") }.insert("a-code".to_owned(), false);
+    let there = &stage.there.gives_nothing_plain;
+    there.store(true, Ordering::SeqCst);
+    presses(&mut runtime, &door.origin);
+    let title = "Pair A machine again in an hour";
+    let told = |runtime: &Runtime<App>| {
+        let main = runtime.state.main()?;
+        let mut said = main.notices_said().into_iter();
+        said.find(|(_, said, _)| said == title)
+    };
+    until(&mut runtime, "the words", |runtime| told(runtime).is_some());
+    let (_, _, words) = told(&runtime).expect("it is said");
+    let expected = "It gave this device a sign-in for one hour only. After that, pair it again \
+                    with a new code.";
+    assert_eq!(words.as_deref(), Some(expected));
+    until(&mut runtime, "the connection", |runtime| {
+        over(runtime).is_some()
+    });
 }
 
 #[test]

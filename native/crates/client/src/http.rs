@@ -46,6 +46,9 @@ pub enum HttpError {
     /// The pairing code is not good: wrong, used or too old. In the web app's words.
     #[error("The environment credential is invalid.")]
     CodeRefused,
+    /// This device's proof was not taken: the words say what may help. The code is still good.
+    #[error("{0}")]
+    Unproven(String),
     /// The code or the session is not good any more.
     #[error("The server does not accept this sign-in any more.")]
     SignInRefused,
@@ -454,27 +457,54 @@ async fn exchange(
     trust: &Trust,
     expected: Option<&str>,
 ) -> Result<Session, HttpError> {
+    let environment = environment_expecting(pairing, trust, expected).await?;
+    redeem(pairing, trust, environment).await
+}
+
+/// Who is there. Where that is not the `expected` one it is an error.
+pub(crate) async fn environment_expecting(
+    pairing: &Pairing,
+    trust: &Trust,
+    expected: Option<&str>,
+) -> Result<Environment, HttpError> {
     let environment = environment_trusting(&pairing.origin, trust).await?;
     // The code is not given to a server that is not the one it is for.
     if expected.is_some_and(|expected| expected != environment.environment_id) {
         return Err(HttpError::OtherMachine(crate::one_line(&environment.label)));
     }
-    let body = Serializer::new(String::new())
-        .append_pair(
+    Ok(environment)
+}
+
+/// What a server is sent for a session, with what lets this device in once.
+pub(crate) fn redeeming(code: &str) -> [(&'static str, &str); 6] {
+    [
+        (
             "grant_type",
             "urn:ietf:params:oauth:grant-type:token-exchange",
-        )
-        .append_pair("subject_token", &pairing.code)
-        .append_pair(
+        ),
+        ("subject_token", code),
+        (
             "subject_token_type",
             "urn:t3:params:oauth:token-type:environment-bootstrap",
-        )
-        .append_pair(
+        ),
+        (
             "requested_token_type",
             "urn:ietf:params:oauth:token-type:access_token",
-        )
-        .append_pair("client_label", "talia desktop")
-        .append_pair("client_device_type", "desktop")
+        ),
+        ("client_label", "talia desktop"),
+        ("client_device_type", "desktop"),
+    ]
+}
+
+/// A session that is good for whoever has its token, at the server that has just said it is
+/// `environment`.
+pub(crate) async fn redeem(
+    pairing: &Pairing,
+    trust: &Trust,
+    environment: Environment,
+) -> Result<Session, HttpError> {
+    let body = Serializer::new(String::new())
+        .extend_pairs(redeeming(&pairing.code))
         .finish();
     let request = Request::builder()
         .method(Method::POST)
@@ -504,7 +534,9 @@ pub async fn own_session(session: &Session) -> Result<(String, Vec<String>), Htt
     let answer = own_json(&keys, Ask::Own.path(), None).await?;
     let answer: serde_json::Value = read(&answer)?;
     match Ask::Own.read(&answer) {
-        Some(Reply::Own { session_id, scopes }) => Ok((session_id, scopes)),
+        Some(Reply::Own {
+            session_id, scopes, ..
+        }) => Ok((session_id, scopes)),
         // It tells whoever has no session that there is none, with a yes.
         _ => Err(HttpError::SignInRefused),
     }
@@ -527,12 +559,20 @@ pub fn pair_blocking_expecting(pairing: &Pairing, machine: &str) -> Result<Sessi
 }
 
 fn blocking(pairing: &Pairing, expected: Option<&str>) -> Result<Session, HttpError> {
+    waits_for(pairing, exchange(pairing, &Trust::default(), expected))
+}
+
+/// Pairs on a runtime of its own.
+pub(crate) fn waits_for(
+    pairing: &Pairing,
+    paired: impl Future<Output = Result<Session, HttpError>>,
+) -> Result<Session, HttpError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();
     let runtime = runtime
         .map_err(|error| HttpError::Unreachable(pairing.origin.clone(), error.to_string()))?;
-    let session = runtime.block_on(exchange(pairing, &Trust::default(), expected));
+    let session = runtime.block_on(paired);
     // Dropping the runtime would wait for a name lookup that is still under way.
     runtime.shutdown_background();
     session

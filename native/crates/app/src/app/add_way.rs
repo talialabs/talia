@@ -183,7 +183,10 @@ impl App {
                 let on_page = !left && app.waits_for_way(id, over_ssh);
                 app.read_machines();
                 let words = match added {
-                    Ok(Added::Saved) => None,
+                    Ok(Added::Saved) => {
+                        app.note_an_hour(&session);
+                        None
+                    }
                     Ok(Added::Known) => Some(KNOWN.to_owned()),
                     Ok(Added::OverSsh) => Some(OVER_SSH.to_owned()),
                     // Removed by the person, who left the page before.

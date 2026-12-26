@@ -95,6 +95,8 @@ pub struct State {
     saving: HashMap<String, u32>,
     /// What a server said as it was put aside, until another is shown.
     pub(super) unsaid: Option<String>,
+    /// The name of a server that was just paired and lets this device in for an hour only.
+    for_an_hour: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.
     pub(super) revealed: Option<(String, String)>,
     /// The open thread, with its server and where it lay, as the list last saw it, and whether it
@@ -871,6 +873,7 @@ impl App {
 
     /// Keeps a session. One that is not taken is held, to be saved again.
     pub(super) fn save(&mut self, session: Session) {
+        self.note_an_hour(&session);
         let id = session.environment_id.clone();
         if { self.machines.unkept.as_ref() }.is_some_and(|held| held.session.environment_id == id) {
             self.let_go_unkept();
@@ -1283,6 +1286,29 @@ impl App {
         for notice in lost {
             self.notify_shown(notice);
         }
+    }
+
+    /// Notes that the person has to pair a server again, once that is so.
+    pub(super) fn note_an_hour(&mut self, session: &Session) {
+        if session.ends_in_an_hour() {
+            self.machines.for_an_hour = Some(session.label.clone());
+        }
+    }
+
+    /// Says so over the screen of a server, once there is one. True when it did.
+    pub(super) fn tell_of_an_hour(&mut self) -> bool {
+        let Screen::Main(main) = &mut self.screen else {
+            return false;
+        };
+        let Some(label) = self.machines.for_an_hour.take() else {
+            return false;
+        };
+        let label: Vec<&str> = label.split_whitespace().collect();
+        let title = format!("Pair {} again in an hour", label.join(" "));
+        let words = "It gave this device a sign-in for one hour only. After that, pair it again \
+                     with a new code.";
+        main.notify(Notice::info(title).text(words).naming_servers().stays());
+        true
     }
 
     /// Says something over the shown server's screen, or on the pairing screen.
