@@ -175,6 +175,24 @@ impl Store {
             all.retain(|one| one["environment"] != own.environment || one["epoch"] == own.epoch);
             all.push(value);
         }
+        self.write_own_tabs(all)
+    }
+
+    /// The server was removed from this device.
+    ///
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn forget_own_tabs(&self, environment: &str) -> io::Result<()> {
+        let mut all = self.all_own_tabs();
+        let before = all.len();
+        all.retain(|one| one["environment"] != environment);
+        if all.len() == before {
+            return Ok(());
+        }
+        self.write_own_tabs(all)
+    }
+
+    fn write_own_tabs(&self, mut all: Vec<Value>) -> io::Result<()> {
         let over = all.len().saturating_sub(MOST_TABS);
         all.drain(..over);
         self.make_folder()?;

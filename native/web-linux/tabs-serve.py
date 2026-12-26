@@ -1,6 +1,7 @@
-"""The site that `try-tabs` goes to. Usage: tabs-serve.py"""
+"""The site that `try-tabs` and `scripts/mac-run` go to. Usage: tabs-serve.py [address to listen on]"""
 import base64
 import http.server
+import sys
 import time
 
 HOME = """<!doctype html><title>Home</title>
@@ -79,6 +80,6 @@ class Site(http.server.BaseHTTPRequestHandler):
         pass
 
 
-server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+server = http.server.ThreadingHTTPServer((sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1", 0), Site)
 print(f"at port {server.server_port} now", flush=True)
 server.serve_forever()

@@ -8,7 +8,8 @@
 
 use std::any::Any;
 use std::fmt;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use rune::Waker;
@@ -25,20 +26,46 @@ pub enum Profile {
     Incognito(u128),
 }
 
+/// A number for this name. Not a secret, only short, a file's name and an identifier of the system's.
+fn number<'a>(name: impl IntoIterator<Item = &'a str>) -> u128 {
+    let mut number = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d_u128;
+    let mut add = |byte: u8| {
+        number = (number ^ u128::from(byte)).wrapping_mul(0x0100_0000_0000_0000_0000_013b);
+    };
+    for (at, part) in name.into_iter().enumerate() {
+        if at > 0 {
+            add(0);
+        }
+        part.bytes().for_each(&mut add);
+    }
+    number
+}
+
 impl Profile {
+    /// The folder in `folder` with all profiles of the server `environment`.
+    #[must_use]
+    pub fn folder_of(folder: &Path, environment: &str) -> PathBuf {
+        folder.join(format!("{:032x}", number([environment])))
+    }
+
     /// The profile `id` of the browser of the server `environment`: two servers have two
     /// `localhost`, and what one's page keeps there is not for the other's.
     #[must_use]
-    pub fn new(folder: &std::path::Path, environment: &str, id: &str) -> Self {
-        // Not a secret, only a short name that is a file's and an identifier of the system's.
-        let mut number = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d_u128;
-        for byte in environment.bytes().chain([0]).chain(id.bytes()) {
-            number = (number ^ u128::from(byte)).wrapping_mul(0x0100_0000_0000_0000_0000_013b);
-        }
+    pub fn new(folder: &Path, environment: &str, id: &str) -> Self {
+        let number = number([environment, id]);
         if id == talia_native_client::browser_settings::profiles::INCOGNITO_ID {
             return Self::Incognito(number);
         }
-        Self::Kept(folder.join(format!("{number:032x}")), number)
+        let server = Self::folder_of(folder, environment);
+        Self::Kept(server.join(format!("{number:032x}")), number)
+    }
+}
+
+/// Takes away the folder and all in it, where no program has it open.
+pub(crate) fn remove(folder: &Path) -> io::Result<()> {
+    match std::fs::remove_dir_all(folder) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 
@@ -183,8 +210,17 @@ pub enum News {
     },
     /// A download of this name did not end.
     Broken(String),
-    /// In how many places the words were found.
-    Found(u32),
+    /// Where the words were found.
+    Found(Found),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Found {
+    Nowhere,
+    /// In so many places.
+    In(u32),
+    /// Not every engine counts.
+    Somewhere,
 }
 
 /// A tab that runs. Dropping it closes it.
@@ -231,7 +267,7 @@ mod tests {
 
     #[test]
     fn two_servers_and_two_profiles_share_nothing() {
-        let folder = std::path::Path::new("/kept");
+        let folder = Path::new("/kept");
         let one = Profile::new(folder, "server-1", "default");
         assert_eq!(one, Profile::new(folder, "server-1", "default"));
         let others = [
@@ -244,7 +280,9 @@ mod tests {
         let Profile::Kept(path, number) = one else {
             panic!("kept")
         };
-        assert_eq!(path, folder.join(format!("{number:032x}")));
+        let server = Profile::folder_of(folder, "server-1");
+        assert_eq!(path, server.join(format!("{number:032x}")));
+        assert_ne!(server, Profile::folder_of(folder, "server-2"));
         assert!(matches!(others[3], Profile::Incognito(_)));
     }
 

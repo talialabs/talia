@@ -2,6 +2,8 @@
 //! it is told is kept.
 
 use std::cell::{Cell, RefCell};
+use std::io;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use rune::{El, Pixels, SurfaceFit, Waker, el};
@@ -73,6 +75,8 @@ pub struct Scripted(
     pub Rc<RefCell<Vec<Rc<Browsed>>>>,
     /// What of which profile was thrown away.
     pub Rc<RefCell<Vec<(Profile, Clear)>>>,
+    /// The folders of the servers that were removed.
+    pub Rc<RefCell<Vec<PathBuf>>>,
 );
 
 impl Scripted {
@@ -104,6 +108,11 @@ impl Engine for Scripted {
 
     fn clear(&self, profile: &Profile, what: Clear) {
         self.2.borrow_mut().push((profile.clone(), what));
+    }
+
+    fn forget(&self, server: &Path) -> io::Result<()> {
+        self.3.borrow_mut().push(server.to_owned());
+        Ok(())
     }
 }
 

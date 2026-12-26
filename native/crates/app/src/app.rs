@@ -1923,6 +1923,7 @@ impl Main {
         self.trial_of_media();
         self.trial_of_page();
         self.trial_of_app();
+        self.trial_of_tab();
         self.still_sent_tiles();
         self.every_pane(|main| changed |= main.pull_media_arrived());
         changed |= self.issues_tick(now);

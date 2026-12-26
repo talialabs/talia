@@ -173,6 +173,9 @@ features = [
     "NSMenu",
     "NSGraphics",
     "NSScreen",
+    "NSAppearance",
+    "NSMenuItem",
+    "NSUserInterfaceItemIdentification",
 ]
 default-features = false
 
@@ -253,6 +256,16 @@ features = [
     "NSRange",
     "NSRunLoop",
     "NSURLResponse",
+    "NSArray",
+    "NSError",
+    "NSGeometry",
+    "NSSet",
+    "NSTimer",
+    "NSURLAuthenticationChallenge",
+    "NSURLCredential",
+    "NSURLProtectionSpace",
+    "NSURLSession",
+    "NSUUID",
 ]
 default-features = false
 
@@ -286,6 +299,10 @@ features = [
     "WKUserScript",
     "WKHTTPCookieStore",
     "WKWindowFeatures",
+    "WKContentWorld",
+    "WKFindConfiguration",
+    "WKFindResult",
+    "WKWebsiteDataRecord",
 ]
 default-features = false
 

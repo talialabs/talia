@@ -1,0 +1,1402 @@
+//! talia: a tab of a browser. Not wry's: nothing of a [`crate::WebView`] is used here, since a tab
+//! hears more of its page than wry says (failures, questions, sign-in, files) and answers later.
+//!
+//! What a page does is hostile until shown otherwise. Nothing here grows with it: where the page is
+//! is told once until it is asked for, of most news only the last counts, new tabs and downloads
+//! have a limit, and no script of ours is in the page and no handler listens to it.
+//!
+//! AppKit calls all of it on the main thread. No block of WebKit's is called, and no value of
+//! ours dropped, while one of the cells here is borrowed: either may lead back into this file.
+
+use std::cell::{Cell, OnceCell, RefCell};
+use std::ffi::c_void;
+use std::path::{Path, PathBuf};
+use std::ptr::{NonNull, null_mut};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use block2::{DynBlock, RcBlock};
+use objc2::rc::Retained;
+use objc2::runtime::{AnyObject, Bool, NSObject, ProtocolObject};
+use objc2::{DefinedClass, MainThreadOnly, Message, available, define_class, msg_send};
+use objc2_app_kit::{
+  NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
+  NSAutoresizingMaskOptions, NSEvent, NSEventModifierFlags, NSEventType, NSMenu,
+  NSUserInterfaceItemIdentification, NSView,
+};
+use objc2_foundation::{
+  MainThreadMarker, NSArray, NSDate, NSDictionary, NSError, NSHTTPURLResponse, NSInteger,
+  NSKeyValueChangeKey, NSKeyValueObservingOptions, NSMutableSet, NSObjectNSKeyValueObserverRegistration,
+  NSObjectProtocol, NSPoint, NSRect, NSSet, NSSize, NSString, NSTimer, NSURL,
+  NSURLAuthenticationChallenge, NSURLAuthenticationMethodDefault, NSURLAuthenticationMethodHTTPBasic,
+  NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM, NSURLCredential,
+  NSURLCredentialPersistence, NSURLRequest, NSURLResponse, NSURLSessionAuthChallengeDisposition,
+  NSUUID, ns_string,
+};
+use objc2_web_kit::{
+  WKAudiovisualMediaTypes, WKContentWorld, WKDownload, WKDownloadDelegate, WKFindConfiguration,
+  WKFindResult, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
+  WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse, WKNavigationResponsePolicy,
+  WKNavigationType, WKOpenPanelParameters, WKPermissionDecision, WKSecurityOrigin, WKUIDelegate,
+  WKWebView, WKWebViewConfiguration, WKWebsiteDataStore, WKWebsiteDataTypeDiskCache,
+  WKWebsiteDataTypeFetchCache, WKWebsiteDataTypeMemoryCache, WKWindowFeatures,
+};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+/// Tabs that pages opened and nobody has asked for yet.
+const MOST_NEW: usize = 8;
+/// New tabs that a page may ask for in one second: one press can stand for many.
+const MOST_OPENED: u32 = 4;
+const MOST_DOWNLOADS: usize = 20;
+const LARGEST_DOWNLOAD: u64 = 1024 * 1024 * 1024;
+const MOST_NEWS: usize = 100;
+/// How often a running download is measured, in seconds.
+const MEASURES: f64 = 0.25;
+/// Signs of a title, an address or a question that are passed on.
+const LONGEST_TITLE: usize = 512;
+const LONGEST_ADDRESS: usize = 16384;
+const LONGEST_QUESTION: usize = 4096;
+/// A click that a script made up has none of the person's before it.
+const PRESS_COUNTS: Duration = Duration::from_secs(2);
+/// Sites tell a browser by this, and give one they do not know a page for old ones.
+const NAME: &str = "Version/17.4 Safari/605.1.15";
+/// The keys that say where a page is.
+const PLACE: [&str; 5] = ["URL", "title", "loading", "canGoBack", "canGoForward"];
+
+/// Whose cookies and storage a tab has.
+pub struct Store(Retained<WKWebsiteDataStore>);
+
+/// What of a store is thrown away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clears {
+  /// Everything but the caches.
+  Cookies,
+  Cache,
+  All,
+}
+
+impl Store {
+  /// The one that macOS keeps under this number. None before macOS 14, which has no such.
+  #[must_use]
+  pub fn kept(number: [u8; 16]) -> Option<Self> {
+    let mtm = MainThreadMarker::new()?;
+    if !available!(macos = 14.0) || number == [0; 16] {
+      return None;
+    }
+    let id = NSUUID::from_bytes(number);
+    Some(Self(unsafe {
+      WKWebsiteDataStore::dataStoreForIdentifier(&id, mtm)
+    }))
+  }
+
+  /// One that is in memory only, and gone with the last tab that has it.
+  #[must_use]
+  pub fn passing() -> Option<Self> {
+    let mtm = MainThreadMarker::new()?;
+    Some(Self(unsafe {
+      WKWebsiteDataStore::nonPersistentDataStore(mtm)
+    }))
+  }
+
+  pub fn clear(&self, what: Clears) {
+    let Some(mtm) = MainThreadMarker::new() else {
+      return;
+    };
+    let all = unsafe { WKWebsiteDataStore::allWebsiteDataTypes(mtm) };
+    let caches = unsafe {
+      [
+        WKWebsiteDataTypeDiskCache,
+        WKWebsiteDataTypeMemoryCache,
+        WKWebsiteDataTypeFetchCache,
+      ]
+    };
+    let types = NSMutableSet::<NSString>::new();
+    for one in all.iter() {
+      let is_cache = caches.iter().any(|cache| **cache == *one);
+      if what == Clears::All || is_cache == (what == Clears::Cache) {
+        types.addObject(&one);
+      }
+    }
+    unsafe {
+      self.0.removeDataOfTypes_modifiedSince_completionHandler(
+        &types,
+        &NSDate::distantPast(),
+        &RcBlock::new(|| {}),
+      );
+    }
+  }
+
+  /// Throws away the one that macOS keeps under this number, and all in it.
+  pub fn forget(number: [u8; 16]) {
+    let Some(mtm) = MainThreadMarker::new() else {
+      return;
+    };
+    // What a tab has still is only emptied: macOS refuses to take it away then.
+    if let Some(there) = Self::kept(number) {
+      there.clear(Clears::All);
+      drop(there);
+      let id = NSUUID::from_bytes(number);
+      unsafe {
+        WKWebsiteDataStore::removeDataStoreForIdentifier_completionHandler(
+          &id,
+          &RcBlock::new(|_: *mut NSError| {}),
+          mtm,
+        );
+      }
+    }
+  }
+}
+
+/// The folder that downloads come into, each under a number of ours.
+pub struct Downloads {
+  folder: PathBuf,
+  next: Cell<u32>,
+  there: Cell<usize>,
+}
+
+impl Downloads {
+  #[must_use]
+  pub fn new(folder: &Path) -> Rc<Self> {
+    Rc::new(Self {
+      folder: folder.to_owned(),
+      next: Cell::new(1),
+      there: Cell::new(0),
+    })
+  }
+
+  fn file(self: &Rc<Self>) -> Option<File> {
+    if self.there.get() >= MOST_DOWNLOADS {
+      return None;
+    }
+    self.there.set(self.there.get() + 1);
+    let number = self.next.replace(self.next.get() + 1);
+    Some(File {
+      path: self.folder.join(number.to_string()),
+      of: Rc::clone(self),
+    })
+  }
+}
+
+/// A file that a page downloaded. It is there as long as this is.
+pub struct File {
+  path: PathBuf,
+  of: Rc<Downloads>,
+}
+
+impl File {
+  #[must_use]
+  pub fn path(&self) -> &Path {
+    &self.path
+  }
+
+  fn size(&self) -> u64 {
+    std::fs::metadata(&self.path).map_or(0, |file| file.len())
+  }
+}
+
+impl Drop for File {
+  fn drop(&mut self) {
+    let _ = std::fs::remove_file(&self.path);
+    self.of.there.set(self.of.there.get() - 1);
+  }
+}
+
+/// What a tab says.
+pub enum Said {
+  At {
+    /// How many loads were begun until now.
+    begun: u32,
+    url: String,
+    title: String,
+    loading: bool,
+    back: bool,
+    forward: bool,
+  },
+  Failed {
+    begun: u32,
+    url: String,
+    /// The domain of the `NSError`.
+    kind: String,
+    code: i64,
+    words: String,
+  },
+  Crashed(u32),
+  Popup(Tab),
+  Opens(String),
+  Closed,
+  Asks {
+    kind: &'static str,
+    message: String,
+    default: String,
+  },
+  Asked,
+  SignIn {
+    host: String,
+    realm: String,
+    again: bool,
+  },
+  SignedIn,
+  Files(bool),
+  Filed,
+  Downloaded {
+    name: String,
+    size: u64,
+    file: File,
+  },
+  Broken(String),
+  /// Whether the words are in the page.
+  Found(bool),
+}
+
+impl Said {
+  /// Of these only the last of a kind counts.
+  fn kind(&self) -> Option<u8> {
+    Some(match self {
+      Self::Failed { .. } => 0,
+      Self::Crashed(_) => 1,
+      Self::Closed => 2,
+      Self::Asks { .. } | Self::Asked => 3,
+      Self::SignIn { .. } | Self::SignedIn => 4,
+      Self::Files(_) | Self::Filed => 5,
+      Self::Broken(_) => 6,
+      Self::Found(_) => 7,
+      Self::At { .. } | Self::Popup(_) | Self::Opens(_) | Self::Downloaded { .. } => return None,
+    })
+  }
+}
+
+enum Question {
+  Alert(RcBlock<dyn Fn()>),
+  /// `confirm` and `beforeunload`.
+  Confirm(RcBlock<dyn Fn(Bool)>),
+  Prompt(RcBlock<dyn Fn(*mut NSString)>),
+}
+
+type SignsIn = RcBlock<dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential)>;
+type Chooses = RcBlock<dyn Fn(*mut NSArray<NSURL>)>;
+
+thread_local! {
+  /// How many tabs of pages nobody has asked for yet.
+  static NEW: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Counts as such a tab.
+struct New;
+
+impl New {
+  fn one_more() -> Option<Self> {
+    let new = NEW.get();
+    if new >= MOST_NEW {
+      return None;
+    }
+    NEW.set(new + 1);
+    Some(Self)
+  }
+}
+
+impl Drop for New {
+  fn drop(&mut self) {
+    let _ = NEW.try_with(|new| new.set(new.get().saturating_sub(1)));
+  }
+}
+
+struct Running {
+  download: Retained<WKDownload>,
+  /// WebKit does not keep it.
+  _delegate: Retained<Load>,
+}
+
+struct State {
+  store: Rc<Store>,
+  downloads: Rc<Downloads>,
+  wakes: Rc<dyn Fn()>,
+  said: RefCell<Vec<Said>>,
+  /// Where it is has changed since it was asked.
+  moved: Cell<bool>,
+  begun: Cell<u32>,
+  question: RefCell<Option<Question>>,
+  sign_in: RefCell<Option<SignsIn>>,
+  chooser: RefCell<Option<Chooses>>,
+  running: RefCell<Vec<Running>>,
+  opened: Cell<(Option<Instant>, u32)>,
+  pressed: Cell<Option<Instant>>,
+  new: Cell<Option<New>>,
+  ended: Cell<bool>,
+  /// The app's own element has the keyboard with the page.
+  has_keys: Cell<bool>,
+  /// The app is asked whether a key is its own, and whether it left it.
+  offers: Cell<bool>,
+  left: Cell<bool>,
+  /// The key that the page was given last. The very same comes again when the page left it.
+  given: RefCell<Option<Retained<NSEvent>>>,
+}
+
+fn cut(words: &str, most: usize) -> String {
+  words.chars().take(most).collect()
+}
+
+fn text(words: Option<Retained<NSString>>, most: usize) -> String {
+  words.map_or_else(String::new, |words| cut(&words.to_string(), most))
+}
+
+fn address(url: Option<Retained<NSURL>>) -> String {
+  text(url.and_then(|url| url.absoluteString()), LONGEST_ADDRESS)
+}
+
+fn begins(address: &str, scheme: &str) -> bool {
+  let start = address.as_bytes().get(..scheme.len());
+  start.is_some_and(|start| start.eq_ignore_ascii_case(scheme.as_bytes()))
+}
+
+fn is_web(address: &str) -> bool {
+  begins(address, "http://") || begins(address, "https://")
+}
+
+/// Never to another program's addresses, nor to a file.
+fn may_go(address: &str) -> bool {
+  is_web(address) || ["about:", "blob:", "data:"].iter().any(|one| begins(address, one))
+}
+
+impl State {
+  fn new(store: &Rc<Store>, downloads: &Rc<Downloads>, wakes: &Rc<dyn Fn()>) -> Rc<Self> {
+    Rc::new(Self {
+      store: Rc::clone(store),
+      downloads: Rc::clone(downloads),
+      wakes: Rc::clone(wakes),
+      said: RefCell::default(),
+      moved: Cell::new(false),
+      begun: Cell::new(0),
+      question: RefCell::default(),
+      sign_in: RefCell::default(),
+      chooser: RefCell::default(),
+      running: RefCell::default(),
+      opened: Cell::new((None, 0)),
+      pressed: Cell::new(None),
+      new: Cell::new(None),
+      ended: Cell::new(false),
+      has_keys: Cell::new(false),
+      offers: Cell::new(false),
+      left: Cell::new(false),
+      given: RefCell::default(),
+    })
+  }
+
+  fn say(&self, news: Said) {
+    if self.ended.get() {
+      return;
+    }
+    let mut old = Vec::new();
+    {
+      let mut said = self.said.borrow_mut();
+      if let Some(kind) = news.kind() {
+        let all = std::mem::take(&mut *said);
+        let (same, rest) = all.into_iter().partition(|one| one.kind() == Some(kind));
+        *said = rest;
+        old = same;
+      }
+      if matches!(news, Said::Opens(_)) && said.len() >= MOST_NEWS {
+        return;
+      }
+      said.push(news);
+    }
+    drop(old);
+    (self.wakes)();
+  }
+
+  fn moves(&self) {
+    if !self.ended.get() && !self.moved.replace(true) {
+      (self.wakes)();
+    }
+  }
+
+  /// A question of the page, or of a server for it, waits. What is typed then is not meant for the
+  /// page, and it would come out once the answer is there.
+  fn holds(&self) -> bool {
+    self.question.borrow().is_some() || self.sign_in.borrow().is_some()
+  }
+
+  fn asks(&self, question: Question, kind: &'static str, message: &NSString, default: Option<&NSString>) {
+    self.answers(false, "");
+    if self.ended.get() {
+      return answer(question, false, "");
+    }
+    self.question.replace(Some(question));
+    self.say(Said::Asks {
+      kind,
+      message: cut(&message.to_string(), LONGEST_QUESTION),
+      default: default.map_or_else(String::new, |words| cut(&words.to_string(), LONGEST_QUESTION)),
+    });
+  }
+
+  fn answers(&self, accepts: bool, words: &str) {
+    let question = self.question.take();
+    if let Some(question) = question {
+      answer(question, accepts, words);
+      self.say(Said::Asked);
+    }
+  }
+
+  fn signs_in(&self, with: Option<(&str, &str)>) {
+    let sign_in = self.sign_in.take();
+    if let Some(sign_in) = sign_in {
+      let credential = with.map(|(name, password)| {
+        NSURLCredential::credentialWithUser_password_persistence(
+          &NSString::from_str(name),
+          &NSString::from_str(password),
+          NSURLCredentialPersistence::ForSession,
+        )
+      });
+      // Without one it goes on, to what the server says to those it does not know.
+      let credential = credential.map_or(null_mut(), |one| Retained::as_ptr(&one).cast_mut());
+      sign_in.call((NSURLSessionAuthChallengeDisposition::UseCredential, credential));
+      self.say(Said::SignedIn);
+    }
+  }
+
+  fn gives(&self, files: &[PathBuf]) {
+    let chooser = self.chooser.take();
+    if let Some(chooser) = chooser {
+      let files: Vec<_> = files
+        .iter()
+        .map(|file| NSURL::fileURLWithPath(&NSString::from_str(&file.to_string_lossy())))
+        .collect();
+      if files.is_empty() {
+        chooser.call((null_mut(),));
+      } else {
+        let files = NSArray::from_retained_slice(&files);
+        chooser.call((Retained::as_ptr(&files).cast_mut(),));
+      }
+      self.say(Said::Filed);
+    }
+  }
+
+  fn may_open(&self) -> bool {
+    let now = Instant::now();
+    let (since, count) = match self.opened.get() {
+      (Some(since), count) if now.duration_since(since) < Duration::from_secs(1) => (since, count),
+      _ => (now, 0),
+    };
+    self.opened.set((Some(since), count + 1));
+    count < MOST_OPENED
+  }
+
+  /// One press of the person's, once.
+  fn takes_press(&self) -> bool {
+    { self.pressed.take() }.is_some_and(|at| at.elapsed() < PRESS_COUNTS)
+  }
+
+  fn failed(&self, error: &NSError) {
+    let (kind, code) = (error.domain().to_string(), error.code());
+    // A load that another one or a download took the place of is no failure.
+    let is_none = match kind.as_str() {
+      "NSURLErrorDomain" => code == -999,
+      "WebKitErrorDomain" => matches!(code, 102 | 204),
+      _ => false,
+    };
+    if is_none {
+      return;
+    }
+    let url = error
+      .userInfo()
+      .objectForKey(ns_string!("NSErrorFailingURLStringKey"))
+      .and_then(|url| url.downcast::<NSString>().ok());
+    self.say(Said::Failed {
+      begun: self.begun.get(),
+      url: text(url, LONGEST_ADDRESS),
+      kind,
+      code: code as i64,
+      words: cut(&error.localizedDescription().to_string(), LONGEST_TITLE),
+    });
+  }
+
+  fn downloads_it(self: &Rc<Self>, download: &Retained<WKDownload>, mtm: MainThreadMarker) {
+    let request = unsafe { download.originalRequest() };
+    let last = { request.and_then(|request| request.URL()) }.and_then(|url| url.lastPathComponent());
+    let name = text(last, LONGEST_TITLE);
+    let file = if self.ended.get() { None } else { self.downloads.file() };
+    let Some(file) = file else {
+      unsafe { download.cancel(None) };
+      self.say(Said::Broken(name));
+      return;
+    };
+    let delegate = Load::new(mtm, self, file, name);
+    unsafe { download.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
+    self.running.borrow_mut().push(Running {
+      download: download.clone(),
+      _delegate: delegate,
+    });
+  }
+
+  /// This download is over.
+  fn ends(&self, load: &Load) -> Option<Running> {
+    let mut running = self.running.borrow_mut();
+    let at = { running.iter() }.position(|one| std::ptr::eq(&*one._delegate, load))?;
+    Some(running.swap_remove(at))
+  }
+}
+
+fn answer(question: Question, accepts: bool, words: &str) {
+  match question {
+    Question::Alert(done) => done.call(()),
+    Question::Confirm(done) => done.call((Bool::new(accepts),)),
+    Question::Prompt(done) if accepts => {
+      let words = NSString::from_str(words);
+      done.call((Retained::as_ptr(&words).cast_mut(),));
+    }
+    Question::Prompt(done) => done.call((null_mut(),)),
+  }
+}
+
+struct LoadIvars {
+  state: Rc<State>,
+  file: RefCell<Option<File>>,
+  name: RefCell<String>,
+  measures: OnceCell<Retained<NSTimer>>,
+}
+
+define_class!(
+  /// Hears of one download.
+  #[unsafe(super(NSObject))]
+  #[thread_kind = MainThreadOnly]
+  #[name = "TaliaLoad"]
+  #[ivars = LoadIvars]
+  struct Load;
+
+  unsafe impl NSObjectProtocol for Load {}
+
+  unsafe impl WKDownloadDelegate for Load {
+    #[unsafe(method(download:decideDestinationUsingResponse:suggestedFilename:completionHandler:))]
+    fn decides(
+      &self,
+      _download: &WKDownload,
+      _response: &NSURLResponse,
+      name: &NSString,
+      done: &DynBlock<dyn Fn(*mut NSURL)>,
+    ) {
+      *self.ivars().name.borrow_mut() = cut(&name.to_string(), LONGEST_TITLE);
+      // Under a number of ours: the page's name is only words until the person saves it.
+      let path = self.ivars().file.borrow().as_ref().map(|file| file.path.clone());
+      match path {
+        Some(path) => {
+          let to = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+          done.call((Retained::as_ptr(&to).cast_mut(),));
+        }
+        None => done.call((null_mut(),)),
+      }
+    }
+
+    #[unsafe(method(downloadDidFinish:))]
+    fn finished(&self, _download: &WKDownload) {
+      self.ended(true);
+    }
+
+    #[unsafe(method(download:didFailWithError:resumeData:))]
+    fn failed(&self, _download: &WKDownload, _error: &NSError, _data: *mut AnyObject) {
+      self.ended(false);
+    }
+  }
+);
+
+impl Load {
+  fn new(mtm: MainThreadMarker, state: &Rc<State>, file: File, name: String) -> Retained<Self> {
+    let this = mtm.alloc::<Self>().set_ivars(LoadIvars {
+      state: Rc::clone(state),
+      file: RefCell::new(Some(file)),
+      name: RefCell::new(name),
+      measures: OnceCell::new(),
+    });
+    let this: Retained<Self> = unsafe { msg_send![super(this), init] };
+    let weak = objc2::rc::Weak::from_retained(&this);
+    // Pages say how large a file is, or do not. What is on the disk counts.
+    let measures = RcBlock::new(move |_: NonNull<NSTimer>| {
+      if let Some(load) = weak.load() {
+        let size = load.ivars().file.borrow().as_ref().map_or(0, File::size);
+        if size > LARGEST_DOWNLOAD {
+          load.ended(false);
+        }
+      }
+    });
+    let timer =
+      unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(MEASURES, true, &measures) };
+    let _ = this.ivars().measures.set(timer);
+    this
+  }
+
+  fn ended(&self, is_whole: bool) {
+    let ivars = self.ivars();
+    if let Some(timer) = ivars.measures.get() {
+      timer.invalidate();
+    }
+    // It holds this one, which is not to go before the end.
+    let running = ivars.state.ends(self);
+    let Some(file) = ivars.file.take() else {
+      return;
+    };
+    let name = ivars.name.borrow().clone();
+    let size = file.size();
+    if is_whole && size <= LARGEST_DOWNLOAD {
+      ivars.state.say(Said::Downloaded { name, size, file });
+    } else {
+      if let Some(running) = &running {
+        unsafe { running.download.cancel(None) };
+      }
+      drop(file);
+      ivars.state.say(Said::Broken(name));
+    }
+    drop(running);
+  }
+}
+
+/// A key that is no word: WebKit and the app both look at such.
+struct Chord {
+  sign: char,
+  cmd: bool,
+  ctrl: bool,
+  alt: bool,
+}
+
+impl Chord {
+  fn of(event: &NSEvent) -> Self {
+    let flags = event.modifierFlags();
+    let signs = event.charactersIgnoringModifiers();
+    let sign = signs.and_then(|signs| signs.to_string().chars().next());
+    Self {
+      sign: sign.unwrap_or('\0').to_ascii_lowercase(),
+      cmd: flags.contains(NSEventModifierFlags::Command),
+      ctrl: flags.contains(NSEventModifierFlags::Control),
+      alt: flags.contains(NSEventModifierFlags::Option),
+    }
+  }
+
+  /// Quit, Hide, Minimize and Settings are the menu bar's, whatever a page would do with them.
+  fn is_menus(&self) -> bool {
+    self.cmd && !self.ctrl && matches!(self.sign, 'q' | 'h' | 'm' | ',' | '`')
+  }
+
+  /// What edits a text, and the way through one.
+  fn is_texts(&self) -> bool {
+    self.cmd
+      && !self.ctrl
+      && !self.alt
+      && matches!(
+        self.sign,
+        'c' | 'v' | 'x' | 'a' | 'z' | '\r' | '\u{3}' | '\u{7f}' | '\u{8}' | '\u{f700}'..='\u{f703}' | '\u{f728}'
+      )
+  }
+}
+
+/// The items of the page's menu that lead to a file or a window nobody has.
+const NOT_IN_MENU: [&str; 7] = [
+  "WKMenuItemIdentifierDownloadImage",
+  "WKMenuItemIdentifierDownloadLinkedFile",
+  "WKMenuItemIdentifierDownloadMedia",
+  "WKMenuItemIdentifierOpenFrameInNewWindow",
+  "WKMenuItemIdentifierToggleEnhancedFullScreen",
+  "WKMenuItemIdentifierToggleFullScreen",
+  "WKMenuItemIdentifierInspectElement",
+];
+
+define_class!(
+  #[unsafe(super(WKWebView))]
+  #[thread_kind = MainThreadOnly]
+  #[name = "TaliaTabView"]
+  #[ivars = Rc<State>]
+  struct View;
+
+  unsafe impl NSObjectProtocol for View {}
+
+  impl View {
+    /// ⌘ and Ctrl with a key. The app's shortcuts go first, then the page, then the menu bar.
+    #[unsafe(method(performKeyEquivalent:))]
+    fn perform_key_equivalent(&self, event: &NSEvent) -> Bool {
+      // The app may close the tab at this very key.
+      let _there = self.retain();
+      let state = self.ivars();
+      let chord = Chord::of(event);
+      let is_down = event.r#type() == NSEventType::KeyDown;
+      if !is_down || !(chord.cmd || chord.ctrl) || self.came_back(event) {
+        return unsafe { msg_send![super(self), performKeyEquivalent: event] };
+      }
+      if chord.is_menus() {
+        return Bool::NO;
+      }
+      if state.has_keys.get() && !chord.is_texts() && self.offers(event) {
+        return Bool::YES;
+      }
+      if state.holds() {
+        return Bool::YES;
+      }
+      self.gives(event);
+      unsafe { msg_send![super(self), performKeyEquivalent: event] }
+    }
+
+    #[unsafe(method(keyDown:))]
+    fn key_down(&self, event: &NSEvent) {
+      let _there = self.retain();
+      let state = self.ivars();
+      if self.came_back(event) {
+        return unsafe { msg_send![super(self), keyDown: event] };
+      }
+      // Out of the page, which keeps Tab and Escape.
+      let is_escape = Chord::of(event).sign == '\u{1b}';
+      if is_escape && event.modifierFlags().contains(NSEventModifierFlags::Shift) {
+        self.offers(event);
+        return;
+      }
+      if state.holds() {
+        return;
+      }
+      state.pressed.set(Some(Instant::now()));
+      self.gives(event);
+      unsafe { msg_send![super(self), keyDown: event] }
+    }
+
+    #[unsafe(method(mouseDown:))]
+    fn mouse_down(&self, event: &NSEvent) {
+      self.ivars().pressed.set(Some(Instant::now()));
+      unsafe { msg_send![super(self), mouseDown: event] }
+    }
+
+    #[unsafe(method(otherMouseDown:))]
+    fn other_mouse_down(&self, event: &NSEvent) {
+      self.ivars().pressed.set(Some(Instant::now()));
+      unsafe { msg_send![super(self), otherMouseDown: event] }
+    }
+
+    #[unsafe(method(acceptsFirstMouse:))]
+    fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> Bool {
+      Bool::YES
+    }
+
+    #[unsafe(method(willOpenMenu:withEvent:))]
+    fn will_open_menu(&self, menu: &NSMenu, event: &NSEvent) {
+      let (): () = unsafe { msg_send![super(self), willOpenMenu: menu, withEvent: event] };
+      for item in menu.itemArray().iter() {
+        let Some(id) = item.identifier() else {
+          continue;
+        };
+        let id = id.to_string();
+        if NOT_IN_MENU.contains(&id.as_str()) {
+          menu.removeItem(&item);
+        } else if id == "WKMenuItemIdentifierOpenLinkInNewWindow" {
+          item.setTitle(ns_string!("Open Link in New Tab"));
+        } else if id == "WKMenuItemIdentifierOpenImageInNewWindow" {
+          item.setTitle(ns_string!("Open Image in New Tab"));
+        } else if id == "WKMenuItemIdentifierOpenMediaInNewWindow" {
+          item.setTitle(ns_string!("Open Video in New Tab"));
+        }
+      }
+    }
+  }
+);
+
+impl View {
+  fn gives(&self, event: &NSEvent) {
+    let old = self.ivars().given.replace(Some(event.into()));
+    drop(old);
+  }
+
+  fn came_back(&self, event: &NSEvent) -> bool {
+    let given = self.ivars().given.borrow();
+    given.as_deref().is_some_and(|given| std::ptr::eq(given, event))
+  }
+
+  /// The view below all others in the window has Rune's keys, and Rune hears one before this
+  /// returns. True when the app did something with it.
+  fn offers(&self, event: &NSEvent) -> bool {
+    let Some(below) = self.window().and_then(|window| window.contentView()) else {
+      return false;
+    };
+    let state = self.ivars();
+    state.left.set(false);
+    state.offers.set(true);
+    let (): () = unsafe { msg_send![&*below, keyDown: event] };
+    state.offers.set(false);
+    !state.left.take()
+  }
+}
+
+define_class!(
+  #[unsafe(super(NSObject))]
+  #[thread_kind = MainThreadOnly]
+  #[name = "TaliaTabDelegate"]
+  #[ivars = Rc<State>]
+  struct Delegate;
+
+  unsafe impl NSObjectProtocol for Delegate {}
+
+  impl Delegate {
+    #[unsafe(method(observeValueForKeyPath:ofObject:change:context:))]
+    fn observes(
+      &self,
+      _key: Option<&NSString>,
+      _of: Option<&AnyObject>,
+      _change: Option<&NSDictionary<NSKeyValueChangeKey, AnyObject>>,
+      _context: *mut c_void,
+    ) {
+      self.ivars().moves();
+    }
+
+    /// Not in WebKit's public headers. Where it is not asked for, a page is left without a word.
+    #[unsafe(method(_webView:runBeforeUnloadConfirmPanelWithMessage:initiatedByFrame:completionHandler:))]
+    fn before_unload(
+      &self,
+      _view: &WKWebView,
+      message: &NSString,
+      _frame: &WKFrameInfo,
+      done: &DynBlock<dyn Fn(Bool)>,
+    ) {
+      self.ivars().asks(Question::Confirm(done.copy()), "beforeunload", message, None);
+    }
+  }
+
+  unsafe impl WKNavigationDelegate for Delegate {
+    #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
+    fn may_go(
+      &self,
+      _view: &WKWebView,
+      action: &WKNavigationAction,
+      done: &DynBlock<dyn Fn(WKNavigationActionPolicy)>,
+    ) {
+      let state = self.ivars();
+      let to = address(unsafe { action.request() }.URL());
+      let policy = if !may_go(&to) {
+        WKNavigationActionPolicy::Cancel
+      } else if unsafe { action.shouldPerformDownload() } {
+        WKNavigationActionPolicy::Download
+      } else if is_web(&to) && beside(action) {
+        // The wheel's button, or ⌘ with the click.
+        if state.takes_press() && state.may_open() {
+          state.say(Said::Opens(to));
+        }
+        WKNavigationActionPolicy::Cancel
+      } else {
+        WKNavigationActionPolicy::Allow
+      };
+      done.call((policy,));
+    }
+
+    #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
+    fn may_show(
+      &self,
+      _view: &WKWebView,
+      response: &WKNavigationResponse,
+      done: &DynBlock<dyn Fn(WKNavigationResponsePolicy)>,
+    ) {
+      let shows = unsafe { response.canShowMIMEType() };
+      let answer = unsafe { response.response() };
+      let policy = if shows && !is_attachment(&answer) {
+        WKNavigationResponsePolicy::Allow
+      } else {
+        WKNavigationResponsePolicy::Download
+      };
+      done.call((policy,));
+    }
+
+    #[unsafe(method(webView:navigationAction:didBecomeDownload:))]
+    fn action_downloads(&self, _view: &WKWebView, _action: &WKNavigationAction, download: &WKDownload) {
+      self.ivars().downloads_it(&download.into(), self.mtm());
+    }
+
+    #[unsafe(method(webView:navigationResponse:didBecomeDownload:))]
+    fn response_downloads(
+      &self,
+      _view: &WKWebView,
+      _response: &WKNavigationResponse,
+      download: &WKDownload,
+    ) {
+      self.ivars().downloads_it(&download.into(), self.mtm());
+    }
+
+    #[unsafe(method(webView:didStartProvisionalNavigation:))]
+    fn begins(&self, _view: &WKWebView, _navigation: Option<&WKNavigation>) {
+      let state = self.ivars();
+      state.begun.set(state.begun.get().wrapping_add(1));
+      state.moves();
+    }
+
+    #[unsafe(method(webView:didCommitNavigation:))]
+    fn commits(&self, _view: &WKWebView, _navigation: Option<&WKNavigation>) {
+      // The page that wanted files is gone.
+      self.ivars().gives(&[]);
+      self.ivars().moves();
+    }
+
+    #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]
+    fn fails_early(&self, _view: &WKWebView, _navigation: Option<&WKNavigation>, error: &NSError) {
+      self.ivars().failed(error);
+    }
+
+    #[unsafe(method(webView:didFailNavigation:withError:))]
+    fn fails(&self, _view: &WKWebView, _navigation: Option<&WKNavigation>, error: &NSError) {
+      self.ivars().failed(error);
+    }
+
+    #[unsafe(method(webViewWebContentProcessDidTerminate:))]
+    fn crashes(&self, _view: &WKWebView) {
+      let state = self.ivars();
+      state.answers(false, "");
+      state.gives(&[]);
+      state.signs_in(None);
+      state.say(Said::Crashed(state.begun.get()));
+    }
+
+    #[unsafe(method(webView:didReceiveAuthenticationChallenge:completionHandler:))]
+    fn signs_in(
+      &self,
+      _view: &WKWebView,
+      challenge: &NSURLAuthenticationChallenge,
+      done: &DynBlock<dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential)>,
+    ) {
+      let state = self.ivars();
+      let space = challenge.protectionSpace();
+      let method = space.authenticationMethod();
+      let by_name = unsafe {
+        [
+          NSURLAuthenticationMethodDefault,
+          NSURLAuthenticationMethodHTTPBasic,
+          NSURLAuthenticationMethodHTTPDigest,
+          NSURLAuthenticationMethodNTLM,
+        ]
+      };
+      if space.isProxy() || !by_name.iter().any(|one| **one == *method) {
+        // A certificate is looked at as everywhere on this computer.
+        done.call((
+          NSURLSessionAuthChallengeDisposition::PerformDefaultHandling,
+          null_mut(),
+        ));
+        return;
+      }
+      if state.ended.get() || state.sign_in.borrow().is_some() {
+        done.call((NSURLSessionAuthChallengeDisposition::UseCredential, null_mut()));
+        return;
+      }
+      state.sign_in.replace(Some(done.copy()));
+      state.say(Said::SignIn {
+        host: format!("{}:{}", cut(&space.host().to_string(), LONGEST_TITLE), space.port()),
+        realm: text(space.realm(), LONGEST_TITLE),
+        again: challenge.previousFailureCount() > 0,
+      });
+    }
+  }
+
+  unsafe impl WKUIDelegate for Delegate {
+    #[unsafe(method_id(webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:))]
+    fn opens(
+      &self,
+      _view: &WKWebView,
+      configuration: &WKWebViewConfiguration,
+      action: &WKNavigationAction,
+      _features: &WKWindowFeatures,
+    ) -> Option<Retained<WKWebView>> {
+      popup(self.ivars(), self.mtm(), configuration, action)
+    }
+
+    #[unsafe(method(webViewDidClose:))]
+    fn closes(&self, _view: &WKWebView) {
+      self.ivars().say(Said::Closed);
+    }
+
+    #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
+    fn alerts(
+      &self,
+      _view: &WKWebView,
+      message: &NSString,
+      _frame: &WKFrameInfo,
+      done: &DynBlock<dyn Fn()>,
+    ) {
+      self.ivars().asks(Question::Alert(done.copy()), "alert", message, None);
+    }
+
+    #[unsafe(method(webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:))]
+    fn confirms(
+      &self,
+      _view: &WKWebView,
+      message: &NSString,
+      _frame: &WKFrameInfo,
+      done: &DynBlock<dyn Fn(Bool)>,
+    ) {
+      self.ivars().asks(Question::Confirm(done.copy()), "confirm", message, None);
+    }
+
+    #[unsafe(method(webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:))]
+    fn prompts(
+      &self,
+      _view: &WKWebView,
+      message: &NSString,
+      default: Option<&NSString>,
+      _frame: &WKFrameInfo,
+      done: &DynBlock<dyn Fn(*mut NSString)>,
+    ) {
+      self.ivars().asks(Question::Prompt(done.copy()), "prompt", message, default);
+    }
+
+    #[unsafe(method(webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:))]
+    fn chooses(
+      &self,
+      _view: &WKWebView,
+      parameters: &WKOpenPanelParameters,
+      _frame: &WKFrameInfo,
+      done: &DynBlock<dyn Fn(*mut NSArray<NSURL>)>,
+    ) {
+      let state = self.ivars();
+      state.gives(&[]);
+      if state.ended.get() {
+        return done.call((null_mut(),));
+      }
+      state.chooser.replace(Some(done.copy()));
+      state.say(Said::Files(unsafe { parameters.allowsMultipleSelection() }));
+    }
+
+    #[unsafe(method(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:))]
+    fn records(
+      &self,
+      _view: &WKWebView,
+      _origin: &WKSecurityOrigin,
+      _frame: &WKFrameInfo,
+      _kind: WKMediaCaptureType,
+      done: &DynBlock<dyn Fn(WKPermissionDecision)>,
+    ) {
+      done.call((WKPermissionDecision::Deny,));
+    }
+  }
+);
+
+fn popup(
+  state: &State,
+  mtm: MainThreadMarker,
+  configuration: &WKWebViewConfiguration,
+  action: &WKNavigationAction,
+) -> Option<Retained<WKWebView>> {
+  let to = address(unsafe { action.request() }.URL());
+  // WebKit asks only after a press, since scripts may not open windows by themselves.
+  if state.ended.get() || !(to.is_empty() || may_go(&to)) || !state.may_open() {
+    return None;
+  }
+  let new = New::one_more()?;
+  let tab = Tab::with(
+    mtm,
+    State::new(&state.store, &state.downloads, &state.wakes),
+    configuration,
+  );
+  tab.state.new.set(Some(new));
+  let view = tab.view.clone();
+  state.say(Said::Popup(tab));
+  Some(Retained::into_super(view))
+}
+
+/// Whether the person wants the link in a tab of its own.
+fn beside(action: &WKNavigationAction) -> bool {
+  let is_link = unsafe { action.navigationType() } == WKNavigationType::LinkActivated;
+  // The left button is 1 here, the wheel's 4.
+  let button: NSInteger = unsafe { action.buttonNumber() };
+  let flags = unsafe { action.modifierFlags() };
+  // Without a frame it is on its way to a window, which comes as one ("createWebView…").
+  is_link
+    && unsafe { action.targetFrame() }.is_some()
+    && (button > 1 || flags.contains(NSEventModifierFlags::Command))
+}
+
+fn is_attachment(response: &NSURLResponse) -> bool {
+  let Some(response) = response.downcast_ref::<NSHTTPURLResponse>() else {
+    return false;
+  };
+  let kind = response.valueForHTTPHeaderField(ns_string!("Content-Disposition"));
+  kind.is_some_and(|kind| begins(kind.to_string().trim_start(), "attachment"))
+}
+
+/// A tab that runs. Dropping it closes it.
+pub struct Tab {
+  state: Rc<State>,
+  view: Retained<View>,
+  delegate: Retained<Delegate>,
+}
+
+impl std::fmt::Debug for Tab {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    f.debug_struct("Tab").finish_non_exhaustive()
+  }
+}
+
+impl Tab {
+  /// Opens one at `address`. `wakes` is called when there is news to ask for. None off the main
+  /// thread.
+  #[must_use]
+  pub fn open(
+    address: &str,
+    store: &Rc<Store>,
+    downloads: &Rc<Downloads>,
+    wakes: &Rc<dyn Fn()>,
+  ) -> Option<Self> {
+    let mtm = MainThreadMarker::new()?;
+    let configuration = unsafe { WKWebViewConfiguration::new(mtm) };
+    unsafe {
+      configuration.setWebsiteDataStore(&store.0);
+      configuration.setApplicationNameForUserAgent(Some(&NSString::from_str(NAME)));
+      configuration.setMediaTypesRequiringUserActionForPlayback(WKAudiovisualMediaTypes::All);
+      let preferences = configuration.preferences();
+      preferences.setJavaScriptCanOpenWindowsAutomatically(false);
+    }
+    let tab = Self::with(mtm, State::new(store, downloads, wakes), &configuration);
+    tab.go(address);
+    Some(tab)
+  }
+
+  fn with(mtm: MainThreadMarker, state: Rc<State>, configuration: &WKWebViewConfiguration) -> Self {
+    let view = mtm.alloc::<View>().set_ivars(Rc::clone(&state));
+    // Until it is in the window.
+    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(800.0, 600.0));
+    let view: Retained<View> =
+      unsafe { msg_send![super(view), initWithFrame: frame, configuration: configuration] };
+    let delegate = mtm.alloc::<Delegate>().set_ivars(Rc::clone(&state));
+    let delegate: Retained<Delegate> = unsafe { msg_send![super(delegate), init] };
+    unsafe {
+      view.setNavigationDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+      view.setUIDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+      view.setAllowsBackForwardNavigationGestures(true);
+      view.setAllowsMagnification(true);
+      for key in PLACE {
+        view.addObserver_forKeyPath_options_context(
+          &delegate,
+          &NSString::from_str(key),
+          NSKeyValueObservingOptions::empty(),
+          null_mut(),
+        );
+      }
+    }
+    view.setAutoresizingMask(
+      NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
+    );
+    Self {
+      state,
+      view,
+      delegate,
+    }
+  }
+
+  /// Puts it into a view, which it fills. False when that is none of AppKit's.
+  pub fn put_into(&self, place: &impl HasWindowHandle) -> bool {
+    let Ok(handle) = place.window_handle() else {
+      return false;
+    };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
+      return false;
+    };
+    // SAFETY: the handle is of a view that is there as long as `place` is borrowed.
+    let place: &NSView = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+    self.view.setFrame(place.bounds());
+    place.addSubview(&self.view);
+    true
+  }
+
+  pub fn go(&self, address: &str) {
+    self.state.answers(false, "");
+    let whole = url::Url::parse(address).ok().map(String::from);
+    let url = whole.filter(|whole| may_go(whole));
+    let url = url.and_then(|url| NSURL::URLWithString(&NSString::from_str(&url)));
+    match url {
+      Some(url) => {
+        let _ = unsafe { self.view.loadRequest(&NSURLRequest::requestWithURL(&url)) };
+      }
+      None => {
+        self.state.begun.set(self.state.begun.get().wrapping_add(1));
+        self.state.say(Said::Failed {
+          begun: self.state.begun.get(),
+          url: cut(address, LONGEST_ADDRESS),
+          kind: "NSURLErrorDomain".to_owned(),
+          code: -1000,
+          words: "The address is not valid.".to_owned(),
+        });
+      }
+    }
+  }
+
+  pub fn back(&self) {
+    self.state.answers(false, "");
+    let _ = unsafe { self.view.goBack() };
+  }
+
+  pub fn forward(&self) {
+    self.state.answers(false, "");
+    let _ = unsafe { self.view.goForward() };
+  }
+
+  pub fn stop(&self) {
+    unsafe { self.view.stopLoading() };
+  }
+
+  /// `anew`: without what the cache has.
+  pub fn reload(&self, anew: bool) {
+    self.state.answers(false, "");
+    let _ = if anew {
+      unsafe { self.view.reloadFromOrigin() }
+    } else {
+      unsafe { self.view.reload() }
+    };
+  }
+
+  pub fn zoom(&self, factor: f64) {
+    unsafe { self.view.setPageZoom(factor.clamp(0.05, 10.0)) };
+  }
+
+  /// The colours that pages are asked to use; none are the system's.
+  pub fn dark(&self, is_dark: Option<bool>) {
+    let look = is_dark.and_then(|is_dark| {
+      NSAppearance::appearanceNamed(unsafe {
+        if is_dark {
+          NSAppearanceNameDarkAqua
+        } else {
+          NSAppearanceNameAqua
+        }
+      })
+    });
+    self.view.setAppearance(look.as_deref());
+  }
+
+  /// A page that nobody sees draws nothing.
+  pub fn seen(&self, is: bool) {
+    self.view.setHidden(!is);
+  }
+
+  pub fn answers(&self, accepts: bool, words: &str) {
+    self.state.answers(accepts, words);
+  }
+
+  pub fn signs_in(&self, with: Option<(&str, &str)>) {
+    self.state.signs_in(with);
+  }
+
+  /// None cancels the page's picker.
+  pub fn gives(&self, files: &[PathBuf]) {
+    self.state.gives(files);
+  }
+
+  /// Looks for the words from the top on; none end it.
+  pub fn find(&self, words: &str) {
+    // The place that was found is the page's selection, and a search goes on from there. In a world
+    // of its own a script meets nothing of the page's.
+    let world = unsafe { WKContentWorld::defaultClientWorld(self.view.mtm()) };
+    unsafe {
+      self
+        .view
+        .evaluateJavaScript_inFrame_inContentWorld_completionHandler(
+          ns_string!("getSelection().removeAllRanges()"),
+          None,
+          &world,
+          None,
+        );
+    }
+    if !words.is_empty() {
+      self.find_on(words, true);
+    }
+  }
+
+  pub fn find_on(&self, words: &str, on: bool) {
+    let state = Rc::clone(&self.state);
+    let found = RcBlock::new(move |result: NonNull<WKFindResult>| {
+      // SAFETY: WebKit gives a result that is there while the block runs.
+      state.say(Said::Found(unsafe { result.as_ref().matchFound() }));
+    });
+    unsafe {
+      let how = WKFindConfiguration::new(self.view.mtm());
+      how.setBackwards(!on);
+      self.view.findString_withConfiguration_completionHandler(
+        &NSString::from_str(words),
+        Some(&how),
+        &found,
+      );
+    }
+  }
+
+  /// Whether the app's element that the page is in has the keyboard.
+  pub fn has_keys(&self, has: bool) {
+    self.state.has_keys.set(has);
+  }
+
+  /// The app was asked for a key and leaves it to the page. False when it was not asked: the page
+  /// has had it, or has the keyboard no more.
+  pub fn leaves(&self) -> bool {
+    let is_asked = self.state.offers.get();
+    if is_asked {
+      self.state.left.set(true);
+    }
+    is_asked
+  }
+
+  /// What it said since, in its order.
+  #[must_use]
+  pub fn news(&self) -> Vec<Said> {
+    let mut news = self.state.said.take();
+    for one in &news {
+      if let Said::Popup(tab) = one {
+        // It is known now.
+        drop(tab.state.new.take());
+        tab.state.moves();
+      }
+    }
+    // Where it is comes last: it is newer than all else that was said.
+    if self.state.moved.replace(false) {
+      let view = &self.view;
+      news.push(Said::At {
+        begun: self.state.begun.get(),
+        url: address(unsafe { view.URL() }),
+        title: text(unsafe { view.title() }, LONGEST_TITLE),
+        loading: unsafe { view.isLoading() },
+        back: unsafe { view.canGoBack() },
+        forward: unsafe { view.canGoForward() },
+      });
+    }
+    news
+  }
+}
+
+impl Drop for Tab {
+  fn drop(&mut self) {
+    let state = &self.state;
+    state.ended.set(true);
+    // WebKit ends the program when one of its blocks is never called.
+    state.answers(false, "");
+    state.signs_in(None);
+    state.gives(&[]);
+    let running = state.running.take();
+    for one in &running {
+      if let Some(timer) = one._delegate.ivars().measures.get() {
+        timer.invalidate();
+      }
+      unsafe {
+        one.download.setDelegate(None);
+        one.download.cancel(None);
+      }
+    }
+    unsafe {
+      for key in PLACE {
+        self
+          .view
+          .removeObserver_forKeyPath(&self.delegate, &NSString::from_str(key));
+      }
+      self.view.setNavigationDelegate(None);
+      self.view.setUIDelegate(None);
+      self.view.stopLoading();
+    }
+    self.view.removeFromSuperview();
+    // Tabs and files that nobody has heard of go too.
+    let said = state.said.take();
+    drop(said);
+    drop(running);
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_page_goes_to_web_addresses_and_its_own() {
+    for good in ["https://a.example/", "HTTP://a.example", "about:blank", "blob:https://a", "data:,a"] {
+      assert!(may_go(good), "{good}");
+    }
+    for bad in ["file:///etc/passwd", "javascript:1", "talia://a", "mailto:a", "", "http"] {
+      assert!(!may_go(bad), "{bad}");
+    }
+  }
+}

@@ -12,12 +12,16 @@
 //! are given neither camera nor microphone nor place.
 
 use std::fmt::Debug;
+use std::io;
+use std::path::Path;
 use std::rc::Rc;
 
 use rune::{El, WakeKey, Waker};
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod mac_tabs;
 pub mod mcp;
 pub mod scripted;
 pub mod tab;
@@ -85,13 +89,21 @@ pub trait Engine {
     }
     /// Throws away what a profile keeps, also where none of its tabs runs.
     fn clear(&self, _profile: &tab::Profile, _what: tab::Clear) {}
+    /// Throws away all that is kept of the profiles in this folder, which is one server's
+    /// ([`tab::Profile::folder_of`]), and the folder.
+    ///
+    /// # Errors
+    /// When something of it is still there.
+    fn forget(&self, server: &Path) -> io::Result<()> {
+        tab::remove(server)
+    }
 }
 
 /// The system's, where there is one.
 #[must_use]
 pub fn machine() -> Option<Rc<dyn Engine>> {
     #[cfg(target_os = "macos")]
-    return Some(Rc::new(system::System));
+    return Some(Rc::new(system::System::default()));
     #[cfg(target_os = "linux")]
     return linux::System::here();
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -126,9 +138,12 @@ mod system {
     use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, WebView, WebViewBuilder};
 
     use super::mcp::{Heard, Opened, Said, script};
-    use super::{Engine, LEAVES, Lost, Web, folder, is_web};
+    use super::{Engine, LEAVES, Lost, Web, folder, is_web, mac_tabs, tab};
 
-    pub(super) struct System;
+    #[derive(Default)]
+    pub(super) struct System {
+        browsers: mac_tabs::Browsers,
+    }
 
     struct Page {
         slot: NativeView,
@@ -181,6 +196,18 @@ mod system {
                 }),
                 waker: app.waker,
             })
+        }
+
+        fn browse(&self, opened: tab::Opened) -> Result<Rc<dyn tab::Tab>, Lost> {
+            self.browsers.open(&opened)
+        }
+
+        fn clear(&self, profile: &tab::Profile, what: tab::Clear) {
+            self.browsers.clear(profile, what);
+        }
+
+        fn forget(&self, server: &std::path::Path) -> std::io::Result<()> {
+            self.browsers.forget(server)
         }
     }
 

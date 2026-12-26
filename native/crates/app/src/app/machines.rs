@@ -996,6 +996,7 @@ impl App {
         // Paired again it starts untrusted.
         self.drop_pull_sharing(environment_id);
         self.removed_here(environment_id);
+        self.forgets_pages_of(environment_id);
         self.start_here();
         self.sync_forwards();
         // A redemption sent from there is not waited for any more.

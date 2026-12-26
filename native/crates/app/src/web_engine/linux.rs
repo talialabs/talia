@@ -8,8 +8,9 @@
 
 use std::cell::{Cell, RefCell};
 use std::fmt;
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::{self, BufRead as _, BufReader, Write as _};
 use std::os::unix::net::UnixStream;
+use std::path::Path;
 use std::process::Child;
 use std::rc::Rc;
 use std::sync::mpsc::{Sender, channel};
@@ -76,6 +77,10 @@ impl Engine for System {
 
     fn clear(&self, profile: &Profile, what: Clear) {
         self.browsers.clear(profile, what);
+    }
+
+    fn forget(&self, server: &Path) -> io::Result<()> {
+        self.browsers.forget(server)
     }
 }
 

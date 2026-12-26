@@ -428,9 +428,10 @@ with a real page in `app/tests/it/browser.rs`.
 - Missing: sound and input methods.
 - Missing too: the empty tab's list of pages used before.
 
-**A tab in this computer's web engine** (Linux, "Open pages on this computer", off by default).
-The page runs in the system's WebKitGTK and no picture comes from the server: `app/browser/here.rs`,
-`web_engine/tab.rs`, `web_engine/linux/tabs.rs`, `web-linux/tabs.c`.
+**A tab in this computer's web engine** ("Open pages on this computer", off by default). The page runs
+in the system's engine and no picture comes from the server: `app/browser/here.rs`, `web_engine/tab.rs`;
+on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Mac WKWebView by
+`web_engine/mac_tabs.rs` and `vendor/wry/src/wkwebview/tab.rs`.
 
 - For the panel it is a tab like the others. What its page asks and hands out is put into the words of
   the server's socket, and what a person does goes to the engine: dialogs, sign-in, files, downloads
@@ -440,8 +441,11 @@ The page runs in the system's WebKitGTK and no picture comes from the server: `a
   this device writes down which are its own (`browser-tabs.json`) and shows no others. A server that
   starts again counts from one again: a page whose tab is lost has a name of its own until the server
   gave it another tab, and the server is told nothing before it has said which run it is in.
-- One process of the engine runs for each profile, with its cookies below `browser/profiles` of the
-  app's folder; Incognito's are gone with it. A page runs from when its tab is first shown until the tab
+- Each profile has a folder below `browser/profiles/<server>` of the app's folder; Incognito's data are gone
+  with its last tab. On Linux one process of the engine runs for each profile and keeps all in there. On a Mac
+  the system keeps it under the profile's number (`WKWebsiteDataStore`, macOS 14; before that until the app
+  ends), and the folder only says that there is one. All of a server's goes when the server is
+  removed from the device (`Engine::forget`). A page runs from when its tab is first shown until the tab
   is closed, also unseen; at most 60 of a server's.
 - `localhost` of a server on another machine is not this computer's: such an address opens in the
   server's browser. With the server on this computer it opens here. A page that leads there itself (a
@@ -453,13 +457,22 @@ The page runs in the system's WebKitGTK and no picture comes from the server: `a
   number and not the page's name, 1 GB at most, and to where the person saves it only when they press "Save".
 - After a load that failed WebKit is at the page before. The tab stays where it failed: every place
   carries the number of the load it is of.
-- Light or dark counts for all tabs of a profile: GTK has one setting for the process.
+- Light or dark counts for all tabs of a profile on Linux: GTK has one setting for the process.
+- On a Mac the page's view has the keyboard, not the window. A key with ⌘ or Ctrl is handed to the window
+  first (`View::offers`): a shortcut that works on a page runs, ⌘W, ⌘N, ⌘J and ⌥⌘B are the app's, and what is left
+  goes to the page. ⌘Q, ⌘H, ⌘M and ⌘, are the menu bar's before all, ⌘C, ⌘V and the like the page's.
+  What the page leaves comes back through WebKit and runs as on Linux.
+- WebKit on a Mac says whether words were found and not how often, so the find bar has no number, and it does not
+  say which kinds of files a page wants.
+- `NSAllowsArbitraryLoadsInWebContent` in the app's `Info.plist` lets web views, and nothing else, open sites
+  without https.
 - While the page asks something, keys do not go to it: they would come out in the page after the
   answer. The question has the keyboard where the page had it.
 - Over the chat the page is laid out anew at the player's width; the server's tab is drawn smaller.
 - A size of a device's is reached by zoom where the panel has less room, so a page can measure a
   point more than was asked (1281 for 1280).
-- `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen.
+- `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen. On a Mac
+  `scripts/mac-run <app> <server> <folder> tab` does so in the app itself, with keys and presses.
 - Against the server's tab it lacks: agents, drawing on the page, marking, recording, touch for the sizes
   of phones, and `localhost` of another machine. It has a find bar, sound and the system's scrolling.
 

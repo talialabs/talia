@@ -12,6 +12,7 @@ use std::rc::Rc;
 
 use rune::TextEdit;
 use serde_json::{Value, json};
+use talia_native_client::Store;
 use talia_native_client::browser::here::{self, Own, Place};
 use talia_native_client::browser::{self, Failure, Input, Seen, Tab as Known};
 use talia_native_client::browser_extras::{Adjust, Download, Scheme};
@@ -20,11 +21,11 @@ use talia_native_client::browser_settings;
 use talia_native_client::time::Millis;
 
 use super::{Live, refused};
-use crate::app::Main;
 use crate::app::browser_extras::{Offered, Saving};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
-use crate::web_engine::tab::{Clear, Does, Downloaded, News, Opened, Profile, Tab};
+use crate::app::{App, Main};
+use crate::web_engine::tab::{self, Clear, Does, Downloaded, Found, News, Opened, Profile, Tab};
 use crate::web_engine::{Lost, is_web};
 
 /// The code of a page that ran and ended.
@@ -179,8 +180,8 @@ pub(crate) struct State {
 #[derive(Default)]
 pub struct Find {
     pub text: TextEdit,
-    /// In how many places they were found, once that is said.
-    pub found: Option<u32>,
+    /// Where they were found, once that is said.
+    pub found: Option<Found>,
 }
 
 /// Where the page stands in the room for it, in points, and how large it is drawn.
@@ -214,6 +215,27 @@ fn framed(room: (f32, f32), size: Option<(u32, u32)>, zoom: f64) -> Frame {
         width: (width * fits) as f32,
         height: (height * fits) as f32,
         zoom: zoom * fits,
+    }
+}
+
+/// The folder with what the web engine keeps of every server's profiles.
+fn profiles_in(store: &Store) -> PathBuf {
+    store.browser_folder().join("profiles")
+}
+
+impl App {
+    /// A server was removed: what its pages kept on this computer goes too.
+    pub(in crate::app) fn forgets_pages_of(&mut self, environment: &str) {
+        let folder = Profile::folder_of(&profiles_in(&self.store), environment);
+        let gone = match &self.web_engine {
+            Some(engine) => engine.forget(&folder),
+            None => tab::remove(&folder),
+        };
+        if let Err(error) = gone.and(self.store.forget_own_tabs(environment)) {
+            self.say(format!(
+                "What its pages kept here could not be removed: {error}"
+            ));
+        }
     }
 }
 
@@ -339,9 +361,8 @@ impl Main {
     }
 
     fn profile_named(&self, environment: &str, id: &str) -> Profile {
-        let folder = self.kept_store().map(|store| store.browser_folder());
-        let folder = folder.unwrap_or_default().join("profiles");
-        Profile::new(&folder, environment, id)
+        let folder = self.kept_store().map(profiles_in);
+        Profile::new(&folder.unwrap_or_default(), environment, id)
     }
 
     /// The profile's data goes on this computer too, for each of these servers.
@@ -925,14 +946,14 @@ impl Main {
                     seen: false,
                 });
             }
-            News::Found(count) => {
+            News::Found(found) => {
                 let watcher = page.watcher;
                 self.every_pane(|main| {
                     if let Some(live) = &mut main.page.live
                         && Some(live.number) == watcher
                         && let Some(find) = &mut live.find
                     {
-                        find.found = Some(count);
+                        find.found = Some(found);
                     }
                 });
             }
@@ -1175,6 +1196,38 @@ impl Main {
             page.does(Does::Find(String::new()));
         }
         was
+    }
+
+    /// Each page in a line, for the trial on a Mac.
+    pub(in crate::app) fn pages_in_words(&self) -> String {
+        let seen = self.watched_here().map(|(key, _)| key);
+        let mut lines: Vec<String> = { self.browser.here.pages.iter() }
+            .map(|(key, page)| {
+                let at = &page.place;
+                let failure = at.failure.as_ref().map(|failure| failure.code);
+                let asks = page.asks()["type"].as_str().unwrap_or("nothing");
+                let (is_seen, waits) = (seen.as_ref() == Some(key), page.chooser.is_some());
+                format!(
+                    "tab {} {} {:?} loading={} back={} failure={failure:?} asks={asks} files={waits} \
+                     seen={is_seen}\n",
+                    key.1, at.url, at.title, at.loading, at.back
+                )
+            })
+            .collect();
+        lines.sort();
+        for offered in &self.browser_extras.offered {
+            let (name, size) = (&offered.download.name, offered.download.size);
+            lines.push(format!("download {name:?} {size}\n"));
+        }
+        if let Some(live) = &self.page.live {
+            let area = self.page.area.map(|area| (area.width, area.height));
+            let found = live.find.as_ref().map(|find| find.found);
+            lines.push(format!(
+                "room {area:?} keys={} find={found:?}\n",
+                live.has_keys
+            ));
+        }
+        lines.concat()
     }
 
     /// Whether the server is on this computer, which is known only some time after the start.

@@ -3,8 +3,9 @@
 # that holds the invented data of native/looks. Fails when the app does not start, ends by itself or
 # never connects. Into <folder> go pictures of its window and of the screen (light and dark, a thread
 # open and the new-thread page), every scene drawn without a window, and the logs.
-#   native/scripts/mac-run <talia.app> <talia server program> <folder> [finder]
+#   native/scripts/mac-run <talia.app> <talia server program> <folder> [finder|tab]
 # With "finder" only what is copied there and pasted into the app: neither the scenes nor the pictures.
+# With "tab" only a browser's tab in the system's web engine.
 #
 # It changes the machine's appearance setting: not for a Mac somebody works on (that is mac-trial).
 set -uo pipefail
@@ -29,6 +30,7 @@ note() { echo "$*" | tee -a "$out/summary.txt"; }
 stop() {
   pkill -f "$program" 2>/dev/null
   exec 9>&-
+  [ -n "$site" ] && kill "$site" 2>/dev/null
   # Its input may never end: any process started here can still hold the pipe open. So it is told to
   # stop, and nothing waits for it without an end.
   if [ -n "$world" ]; then
@@ -39,6 +41,7 @@ stop() {
   rm -rf "$dir"
 }
 trap stop EXIT
+site=
 
 {
   sw_vers; sysctl -n hw.model hw.memsize machdep.cpu.brand_string
@@ -344,8 +347,122 @@ paste_these() {
   return 0
 }
 
-paste_from_finder
+# A browser's tab in WKWebView beside a conversation, as somebody uses it: a link, the way back, the keys of the app and
+# of the page, a new tab, a question, a sign-in, a download. The app says where its tabs are (trial.rs). The site
+# is asked for by the machine's own address and not as localhost, which is the server's computer for the app.
+browser_tab() {
+  local home=$dir/tab log=$out/tab.log at port x y width height room
+  mkdir -p "$home/Library/Application Support/talia desktop"
+  cp "$dir/session.json" "$home/Library/Application Support/talia desktop/session.json"
+  echo '{"browserOnThisComputer":true}' > "$home/Library/Application Support/talia desktop/preferences.json"
+  at=$(ipconfig getifaddr en0 || ipconfig getifaddr en1) || { error "tab: this machine has no address"; return; }
+  python3 -u "$here/web-linux/tabs-serve.py" 0.0.0.0 > "$dir/site" 2> "$out/tab-site.log" &
+  site=$!
+  for _ in $(seq 40); do port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$dir/site"); [ -n "$port" ] && break; sleep 0.25; done
+  at=http://$at:$port
+  cat > "$dir/press.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+let words = CommandLine.arguments
+let at = CGPoint(x: Double(words[1])!, y: Double(words[2])!)
+let flags: CGEventFlags = words.count > 3 && words[3] == "command" ? .maskCommand : []
+let right = words.count > 3 && words[3] == "right"
+for kind in [CGEventType.mouseMoved, right ? .rightMouseDown : .leftMouseDown, right ? .rightMouseUp : .leftMouseUp] {
+  let event = CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: at, mouseButton: right ? .right : .left)
+  event?.flags = flags
+  event?.post(tap: .cghidEventTap)
+  usleep(100_000)
+}
+SWIFT
+  swiftc -o "$dir/press" "$dir/press.swift" 2>> "$out/capture.log" || { error "tab: what presses was not built"; return; }
+  : > "$log"
+  appearance Light
+  open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=browser-tab --env "TALIA_APP_TRIAL_TAB=$at/" \
+    --stdout "$dir/tab.out" --stderr "$log" || { error "tab: the app could not be opened"; return; }
+  pid=
+  for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+  [ -n "$pid" ] || { cat "$log"; error "tab: the app did not start"; return; }
+  # The words that the app said last.
+  last() { awk '/^talia: tabs$/ { all = ""; next } /^talia: that is all$/ { whole = all; next } { all = all $0 "\n" } END { printf "%s", whole }' "$log"; }
+  shows() { # shows <what this proves> <pattern of a line>
+    for _ in $(seq 40); do
+      if last | grep -qE -- "$2"; then note "ok      tab: $1"; return 0; fi
+      sleep 0.25
+    done
+    error "tab: $1: no line like $2 in: $(last | tr '\n' ';')"
+    return 1
+  }
+  shows "a page of a site without https is there" "/ \"Home\" loading=false back=false failure=None.* seen=true" || { picture tab-failed; cat "$log"; return; }
+  in_front
+  sleep 2
+  picture tab
+  # Its place: in the corner of the window, with the panel's margin around.
+  read -r _ x y width height < <("$dir/windows" "$pid" 2>> "$out/capture.log")
+  room=$(last | sed -n 's/^room Some((\([0-9]*\)[0-9.]*, \([0-9]*\).*/\1 \2/p')
+  note "        tab: window $x $y $width $height, page $room"
+  x=$((x + width - 8 - ${room% *})) y=$((y + height - 8 - ${room#* }))
+  touch_() { "$dir/press" "$((x + $1))" "$((y + $2))" "${3:-}" >> "$out/capture.log" 2>&1; sleep 1; }
+  touch_ 60 25
+  shows "a link leads on" "/two \"Two\" loading=false back=true"
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/\" & return"
+  shows "⌘L is the app's address field, and leads somewhere" "/ \"Home\" loading=false back=true"
+  touch_ 60 305
+  keys 'keystroke "a z"'
+  shows "typed words are the page's" '"typed a z"'
+  keys 'keystroke "a" using command down'; keys 'keystroke "c" using command down'; sleep 1
+  keys 'key code 124'; keys 'keystroke "v" using command down'
+  shows "⌘A, ⌘C and ⌘V are the page's" '"typed a za z"'
+  touch_ 300 450
+  keys 'keystroke "f" using command down'; sleep 1
+  keys 'keystroke "needle"'
+  shows "⌘F finds words" "find=Some\\(Some\\(Somewhere"
+  picture tab-find
+  keys 'key code 53'; sleep 1
+  touch_ 60 145
+  shows "a page asks" "asks=prompt"
+  picture tab-asks
+  keys 'keystroke "a" using command down'
+  keys 'keystroke "a door" & return'
+  shows "and is answered" '"a door" .* asks=nothing'
+  touch_ 60 185
+  shows "a download comes" '^download "a b.txt" 17'
+  touch_ 60 65
+  shows "a link opens another tab" "/two \"Two\" .* seen=true"
+  picture tab-new
+  keys 'keystroke "w" using command down'
+  shows "⌘W closes it" "\"a door\" .* seen=true"
+  touch_ 60 25 command
+  shows "⌘ and a click open another tab" "/two \"Two\" .* back=false"
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/secret\" & return"
+  shows "a server asks for a name" "asks=auth"
+  picture tab-signs-in
+  keys 'keystroke "me" & (ASCII character 9) & "pass word" & return'
+  shows "and lets in" '"let in"'
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"http://no.such.host.invalid/\" & return"
+  shows "an address that is none" "failure=Some\\(-105\\)"
+  appearance Dark
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/dark\" & return"
+  shows "the page is told of the system's colours" '"dark true"'
+  picture tab-dark
+  appearance Light
+  # A page cannot keep this key from the menu bar.
+  keys 'keystroke "q" using command down'
+  for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+  if kill -0 "$pid" 2>/dev/null; then picture tab-quit; warn "tab: ⌘Q did not end the app"; kill "$pid"; else note "ok      tab: ⌘Q ends the app"; fi
+  sleep 1; kill -9 "$pid" 2>/dev/null
+}
+
+if [ "$only" = tab ]; then
+  browser_tab
+else
+  paste_from_finder
+fi
 if [ -z "$only" ]; then
+  browser_tab
   look thread-light Light thread
   look thread-dark Dark thread
   look new-thread-light Light new-thread

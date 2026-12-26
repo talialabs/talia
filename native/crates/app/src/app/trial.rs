@@ -9,11 +9,14 @@
 //! engine has it. `mcp-app` opens the thread with an app of an MCP server and says when the app has
 //! heard its host, called its tool and asked for its height.
 //!
+//! `browser-tab` opens the address in `TALIA_APP_TRIAL_TAB` in a browser's tab beside that thread
+//! and says where its tabs are and what they ask, whenever that changed.
+//!
 //! In a build for the trial of the update ([`TRIAL`]) `update` presses the arrow once a version is
 //! ready. In every other build it does nothing.
 
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use talia_native_client::updater::signature::TRIAL;
 
@@ -28,6 +31,8 @@ const NAME: &str = "TALIA_APP_TRIAL";
 const PAGE: &str = "web-page";
 /// Its value that opens the thread with an app.
 const BOARD: &str = "mcp-app";
+/// Its value that opens a browser's tab.
+const TAB: &str = "browser-tab";
 
 /// Whether an update that is ready is installed without a press.
 pub(super) fn updates() -> bool {
@@ -43,7 +48,7 @@ impl Main {
         if !was_loaded && self.view.shell.loaded {
             let threads = self.view.shell.threads.len();
             eprintln!("talia: connected, {threads} threads listed");
-            if trial.starts_with("media-") || trial == PAGE {
+            if trial.starts_with("media-") || trial == PAGE || trial == TAB {
                 self.open_thread("media");
             }
             if trial == BOARD {
@@ -59,6 +64,9 @@ impl Main {
             if trial == PAGE {
                 self.open_surface(Surface::File("media/page/index.html".to_owned()));
             }
+            if trial == TAB {
+                self.new_browser_tab(std::env::var("TALIA_APP_TRIAL_TAB").ok());
+            }
         }
     }
 
@@ -71,6 +79,20 @@ impl Main {
             && SAID.set(()).is_ok()
         {
             eprintln!("talia: the web engine has the page");
+        }
+    }
+
+    /// Whenever the browser's tabs were looked at.
+    pub(super) fn trial_of_tab(&mut self) {
+        static SAID: Mutex<String> = Mutex::new(String::new());
+        if !std::env::var(NAME).is_ok_and(|trial| trial == TAB) {
+            return;
+        }
+        let now = self.pages_in_words();
+        let mut said = SAID.lock().unwrap_or_else(PoisonError::into_inner);
+        if *said != now {
+            eprintln!("talia: tabs\n{now}talia: that is all");
+            *said = now;
         }
     }
 
