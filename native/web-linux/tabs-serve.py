@@ -35,7 +35,8 @@ THERE = """<!doctype html><title>?</title><h1>From the server's computer</h1><sc
     s.onmessage = m => done(m.data); s.onerror = () => done('no') });
   const past = await fetch('http://' + 'local' + 'host:' + location.port + '/two').then(() => 'past', () => 'kept');
   const name = /^talia-[a-z2-7]{8}[.]local.ost$/.test(location.hostname);
-  document.title = ['there', own, name, heard, said, isSecureContext, past].join(' ');
+  const workers = navigator.serviceWorker ? 'workers' : 'alone';
+  document.title = ['there', own, name, heard, said, isSecureContext, past, workers].join(' ');
 })()</script>"""
 
 PAGES = {
@@ -98,8 +99,17 @@ class Site(http.server.BaseHTTPRequestHandler):
         elif self.path == "/there":
             self.answer(200, THERE.replace("PORT", str(self.server.server_port)).encode())
         elif self.path == "/leads":
-            to = f"http://localhost:{self.server.server_port}/two"
-            self.answer(200, f"<title>leads</title><a style='position:absolute;top:10px;left:10px' href='{to}'>there".encode())
+            to = f"localhost:{self.server.server_port}/two"
+            at = "style='position:absolute;left:10px;top:"
+            self.answer(200, f"<title>leads</title><a {at}10px' href='http://{to}'>there</a><a {at}50px' href='https://{to}'>"
+                             f"with TLS</a><a {at}90px' download href='/led'>file</a>".encode())
+        elif self.path == "/led":
+            print("led", flush=True)
+            self.answer(302, b"", Location=f"http://localhost:{self.server.server_port}/own")
+        elif self.path == "/own":
+            # Nothing leads here but this computer's own port.
+            print("own port asked", flush=True)
+            self.answer(200, b"own")
         elif self.path in PAGES:
             self.answer(200, PAGES[self.path].encode())
         else:

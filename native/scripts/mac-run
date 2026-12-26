@@ -407,13 +407,16 @@ SWIFT
   for what in press hold; do
     build "$what" || { error "tab: what presses was not built"; return; }
   done
-  : > "$log"
   appearance Light
-  within 60 open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=browser-tab --env "TALIA_APP_TRIAL_TAB=$at/" \
-    --stdout "$dir/tab.out" --stderr "$log" || { error "tab: the app could not be opened"; return; }
-  pid=
-  for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
-  [ -n "$pid" ] || { cat "$log"; error "tab: the app did not start"; return; }
+  starts() {
+    : > "$log"
+    within 60 open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=browser-tab --env "TALIA_APP_TRIAL_TAB=$at/" \
+      --stdout "$dir/tab.out" --stderr "$log" || { error "tab: the app could not be opened"; return 1; }
+    pid=
+    for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+    [ -n "$pid" ] || { cat "$log"; error "tab: the app did not start"; return 1; }
+  }
+  starts || return
   # The words that the app said last.
   last() { awk '/^talia: tabs$/ { all = ""; next } /^talia: that is all$/ { whole = all; next } { all = all $0 "\n" } END { printf "%s", whole }' "$log"; }
   shows() { # shows <what this proves> <pattern of a line>
@@ -488,13 +491,28 @@ SWIFT
   # server, and has another name in WebKit, which never asks a proxy for localhost.
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"http://localhost:$port/there\" & return"
-  shows "a page on localhost of the server comes through the tunnel" "http://localhost:$port/there \"there true true True True True True hello true kept\" loading=false"
+  # The rules for pages do not hold for service workers in every WebKit, and where they do not there are none.
+  local workers=alone webkit
+  webkit=$(defaults read /System/Library/Frameworks/WebKit.framework/Resources/Info CFBundleVersion); webkit=${webkit%%.*}
+  [ $((webkit % 1000)) -ge 624 ] && workers=workers
+  local there="http://localhost:$port/there \"there true true True True True True hello true kept $workers\" loading=false"
+  shows "a page on localhost of the server comes through the tunnel (WebKit $webkit)" "$there"
   picture tab-localhost
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"$at/leads\" & return"
   shows "another site is there again" '/leads "leads" loading=false'
   touch_ 25 20
   shows "a link of another site leads there" "http://localhost:$port/two \"Two\" loading=false back=true failure=None"
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/leads\" & return"
+  shows "and once more" '/leads "leads" loading=false'
+  touch_ 25 100; sleep 3
+  if ! grep -q "^led$" "$dir/site"; then error "tab: the download was not asked for"
+  elif grep -q "own port" "$dir/site"; then error "tab: a download was led to this computer's own port"; else note "ok      tab: a download is not led to this computer's own port"; fi
+  picture tab-localhost-download
+  touch_ 25 60
+  shows "a link with TLS is not followed" "https://localhost:$port/two .*failure=Some"
+  picture tab-localhost-tls
   keys 'keystroke "l" using command down'; sleep 1
   keys 'keystroke "http://localhost:1/" & return'
   shows "a port with nothing says so" "http://localhost:1/ .*failure=Some\\(-1002\\)"
@@ -512,6 +530,15 @@ SWIFT
   for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
   if kill -0 "$pid" 2>/dev/null; then picture tab-quit; error "tab: ⌘Q, held, did not end the app"; kill "$pid"; else note "ok      tab: ⌘Q, held, ends the app"; fi
   sleep 1; kill -9 "$pid" 2>/dev/null
+  # What WebKit keeps of the profile is there again, and is not to have the way of the time before.
+  starts || return
+  shows "the app starts again" "/ \"Home\" loading=false .*seen=true" || { picture tab-again; return; }
+  in_front; sleep 2
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"http://localhost:$port/there\" & return"
+  shows "and a page on localhost of the server comes again" "$there"
+  picture tab-again
+  kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null
 }
 
 if [ "$only" = tab ]; then

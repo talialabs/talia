@@ -484,16 +484,27 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
   page keeps is found again; in Incognito they are random. The person, the panel and the server see `localhost`.
   - `mac_tabs.rs` and the vendored `wry/src/wkwebview/far.rs`: whatever leads a tab to `localhost` is stopped and
     asked for again under the other name, with its method and body. The store's proxy counts for names below
-    `localhost` only, so other sites go their own way, and it has no way around: without a door it is a port where
-    nothing listens. A change of it breaks off no load, so a door goes at once.
+    `localhost` only, so other sites go their own way, and it has no way around: without a door it is a port of the
+    app's that hangs up. One that is only free would not do: on a Mac any program can listen on it, also below 1024. A
+    change breaks off no load, so a door goes ten seconds after its last use. A download from there is a use.
   - The door serves only the names of its own profile. In plain HTTP it puts `localhost` for the other name on
-    the way to the server, and back on the way from it: in heads, and in texts, which it asks for uncompressed. A
-    body of a request is changed up to 1 MB. WebSocket messages and TLS go through as they are.
-  - What stays as it is: names in WebSocket messages, in answers compressed all the same, and those a script puts
-    together. A script with a checksum that names `localhost` does not run. A page reads the other name in
-    `location.hostname`, and sites it loads from can learn it.
+    the way to the server, and back on the way from it: in heads, and in texts, which it asks for uncompressed.
+    Upstream's iOS app changes `localhost` alone; here `127.0.0.1`, `[::1]` and names below `localhost` are changed too,
+    since WebKit asks no proxy for them either.
+  - What a page sends has `localhost` again whatever kind it is, so that a file which it was given and saves is the
+    file that was there. Up to 32 MB are held for that, 64 MB for one door. More goes on in pieces
+    (`Transfer-Encoding: chunked`), which not every server takes; it then answers with an error. Compressed bodies and those
+    with lengths in them (protobuf, MessagePack) go as they are.
+  - What stays as it is: names in WebSocket messages, both ways, so a page that saves over a socket can save the
+    other name; in answers compressed all the same; and those a script puts together. A script with a checksum that names
+    `localhost` does not run. A page reads the other name in `location.hostname`, shows it where it shows an address, and
+    a link that is copied has it. Sites that it loads from can learn it. A `blob:` page in a tab of its own gets nothing
+    from the server.
   - Rules in the engine (`stand_in::rules`): no page gets anything from this computer's `localhost`, and only a page
     of the other name gets something from there. A page of another site can send the whole tab there, as on Linux.
+    WebKit before 624 (Safari 26.4) has no service workers in such a tab while the server is elsewhere, since the rules are
+    not known to hold for them: `lets_workers`, by a list of features that is not public. Without the list there is no
+    door. No rule holds for where a download is led, so `Load` asks: another site's never goes to `localhost`.
   - `https://localhost` has a certificate for `localhost` and not for the other name, and macOS 13 has no proxy for
     a store. An address of that kind that is typed opens in the server's browser; for one that a page leads to, the
     tab says so, with a button to go on there.

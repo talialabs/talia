@@ -4,17 +4,19 @@
 //! `localhost`.
 //!
 //! The page has the other name, the server hears its own: what goes through a [`Talk`] is changed
-//! both ways. Only plain HTTP is, and in it only the heads, and texts that nothing has packed. What
-//! goes over a WebSocket or with TLS stays as it is.
+//! both ways. Only plain HTTP is. On the way to the page that is the heads, and texts that nothing has
+//! packed; on the way to the server whatever is not packed, so that a page which saves what it was
+//! given saves what was there. What goes over a WebSocket or with TLS stays as it is.
 //!
-//! The name has a part that no page of another site can guess: before WebKit 26.2 the rules that keep
-//! such pages out ([`RULES`]) do not hold for their service workers.
+//! The name has a part that no page of another site can guess, for whatever the rules that keep such
+//! pages out ([`rules`]) should miss.
 
 use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use url::{Host, Url};
 
 use super::here::is_own;
@@ -26,14 +28,24 @@ const NAMES: [&[u8]; 3] = [LOCALHOST, b"127.0.0.1", b"[::1]"];
 const LONGEST_NAME: usize = 256;
 const LONGEST_REQUEST: usize = 64 * 1024;
 const LONGEST_ANSWER: usize = 256 * 1024;
-/// What a page sends is held until it is whole, since its length is said before it. More goes as it is.
-const LONGEST_SENT: u64 = 1024 * 1024;
+/// What a page sends is held until it is whole, since its length is said before it. More than this,
+/// or than there is [room](sent_room) for, goes on at once in pieces that say their own length. Not
+/// every server takes those.
+const LONGEST_SENT: u64 = 32 * 1024 * 1024;
+const PERMIT: u64 = 1024;
+/// As long as the other name with a number before it can be, and more.
+const HELD_BACK: usize = 64;
 /// Requests that wait for their answer on one connection. An engine sends one after the other.
 const MOST_ASKED: usize = 64;
 
 /// The name of one profile's `localhost`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StandIn(Arc<str>);
+
+/// For what all connections of a door hold together, in [`PERMIT`]s.
+pub(crate) fn sent_room() -> Arc<Semaphore> {
+    Arc::new(Semaphore::new(64 * 1024))
+}
 
 /// What the engine lets no page ask for: `localhost` of this computer by whatever name, and the
 /// server's, except for a page that is from there.
@@ -165,6 +177,27 @@ impl StandIn {
         done.into()
     }
 
+    /// How much of what a page sends can go on before more of it is there: no name is cut off, nor a
+    /// number that stands before one.
+    fn sure(&self, text: &[u8]) -> usize {
+        let to = text.len().saturating_sub(HELD_BACK);
+        let near = to.saturating_sub(HELD_BACK);
+        let name = [self.0.as_bytes(), b".", LOCALHOST].concat();
+        let mut from = near;
+        while let Some(at) = find(&text[from..], &name) {
+            let (start, end) = (from + at, from + at + name.len());
+            // With "ip-255-255-255-255." before it.
+            if start.saturating_sub(20) >= to {
+                break;
+            }
+            if end > to {
+                return end;
+            }
+            from = end;
+        }
+        to
+    }
+
     /// The part `from..to` of the server's `text` for the page. No name may be cut off at `to`.
     fn done(&self, text: &[u8], (from, to): (usize, usize), kind: Text) -> Vec<u8> {
         let mut done = Vec::with_capacity(to - from + 64);
@@ -202,9 +235,11 @@ impl StandIn {
                 .rev()
                 .take_while(|sign| is_of_name(sign))
                 .count();
-        // The two signs after a % are not of the name.
+        // The two signs after a % are not of the name, nor is what a script writes for "/".
         if start > 0 && text[start - 1] == b'%' {
             start = (start + 2).min(at);
+        } else if start > 0 && text[start - 1] == b'\\' && text[start..at].starts_with(b"u002") {
+            start = (start + 5).min(at);
         }
         if start < at {
             let before = &text[start..at];
@@ -218,11 +253,10 @@ impl StandIn {
             Text::Body => {
                 let before = &text[..start];
                 let is_escaped = || {
-                    let escape = before.len().checked_sub(3).map(|from| &before[from..]);
-                    escape.is_some_and(|escape| {
-                        [&b"%2F"[..], b"%40", b"%22", b"%27"]
-                            .iter()
-                            .any(|one| one.eq_ignore_ascii_case(escape))
+                    let all = [&b"%2F"[..], b"%40", b"%22", b"%27", br"\u002F"];
+                    all.iter().any(|one| {
+                        let from = before.len().checked_sub(one.len());
+                        from.is_some_and(|from| one.eq_ignore_ascii_case(&before[from..]))
                     })
                 };
                 matches!(before.last(), Some(b'/' | b'"' | b'\'' | b'`' | b'@')) || is_escaped()
@@ -294,6 +328,7 @@ pub(crate) struct Talk(Mutex<Both>);
 #[derive(Debug)]
 struct Both {
     names: StandIn,
+    room: Arc<Semaphore>,
     up: Up,
     down: Down,
     /// Of those that have no answer yet, whether it has no body.
@@ -305,8 +340,15 @@ struct Both {
 enum Up {
     Head(Vec<u8>),
     Body(Body),
-    /// A text that is not whole yet, its head and how much is missing.
-    Text(Vec<u8>, Vec<u8>, u64),
+    /// One that is not whole yet, and how much is missing.
+    Held {
+        head: Vec<u8>,
+        text: Vec<u8>,
+        left: u64,
+        _room: OwnedSemaphorePermit,
+    },
+    /// One whose names are changed on the way, in pieces. This much of it was not sent yet.
+    Changed(Body, Vec<u8>),
     /// Whatever it is, it goes as it is.
     Raw,
 }
@@ -448,15 +490,27 @@ fn piece(to: &mut Vec<u8>, data: &[u8]) {
     }
 }
 
+fn signs(head: &[u8]) -> String {
+    head.iter().map(|byte| char::from(*byte)).collect()
+}
+
+fn bytes(signs: &str) -> Vec<u8> {
+    { signs.chars() }
+        .map(|sign| u8::try_from(sign).unwrap_or(b'?'))
+        .collect()
+}
+
 /// The head of a request or an answer: its first line and the others.
+///
+/// Its signs are its bytes: nobody says how they are to be read, and not all are UTF-8.
 struct Head<'a> {
     first: &'a str,
     fields: Vec<(&'a str, &'a str)>,
 }
 
 impl<'a> Head<'a> {
-    fn read(head: &'a [u8]) -> Option<Self> {
-        let mut lines = std::str::from_utf8(head).ok()?.lines();
+    fn read(head: &'a str) -> Option<Self> {
+        let mut lines = head.lines();
         let first = lines.next()?;
         let mut fields = Vec::new();
         for line in lines.filter(|line| !line.is_empty()) {
@@ -465,7 +519,7 @@ impl<'a> Head<'a> {
             if name.is_empty() || name.contains(|sign: char| sign.is_ascii_whitespace()) {
                 return None;
             }
-            fields.push((name, value.trim()));
+            fields.push((name, value.trim_matches([' ', '\t', '\r'])));
         }
         Some(Self { first, fields })
     }
@@ -498,15 +552,28 @@ impl<'a> Head<'a> {
         }
     }
 
+    fn kind(&self) -> String {
+        let kind = self.field("content-type").unwrap_or_default();
+        let kind = kind.split(';').next().unwrap_or_default();
+        kind.trim().to_ascii_lowercase()
+    }
+
+    fn is_plain(&self) -> bool {
+        self.field("content-encoding")
+            .is_none_or(|how| how.is_empty() || how.eq_ignore_ascii_case("identity"))
+    }
+
+    /// Whether names in the body of a request can be changed. Not in what says how long each of its
+    /// strings is.
+    fn may_change(&self) -> bool {
+        let kind = self.kind();
+        let has_lengths = ["proto", "grpc", "msgpack", "cbor", "thrift", "avro"];
+        self.is_plain() && !has_lengths.iter().any(|one| kind.contains(one))
+    }
+
     /// Whether the body is a text that can be read as it is.
     fn has_text(&self) -> bool {
-        let kind = self.field("content-type").unwrap_or_default();
-        let kind = kind
-            .split(';')
-            .next()
-            .unwrap_or_default()
-            .trim()
-            .to_ascii_lowercase();
+        let kind = self.kind();
         let is_text = kind.starts_with("text/")
             || kind.strip_prefix("application/").is_some_and(|kind| {
                 [
@@ -520,11 +587,9 @@ impl<'a> Head<'a> {
                     || kind.ends_with("+json")
                     || kind.ends_with("+xml")
             });
-        let is_plain = { self.field("content-encoding") }
-            .is_none_or(|how| how.is_empty() || how.eq_ignore_ascii_case("identity"));
         let is_file = { self.field("content-disposition") }
             .is_some_and(|how| how.to_ascii_lowercase().starts_with("attachment"));
-        is_text && is_plain && !is_file
+        is_text && self.is_plain() && !is_file
     }
 
     /// It again, without the fields `but`, with those of `more`.
@@ -540,7 +605,7 @@ impl<'a> Head<'a> {
             head.push_str("\r\n");
         }
         head.push_str("\r\n");
-        head.into_bytes()
+        bytes(&head)
     }
 }
 
@@ -557,9 +622,10 @@ fn takes_head(head: &mut Vec<u8>, data: &mut &[u8]) -> bool {
 }
 
 impl Talk {
-    pub(crate) fn new(names: StandIn) -> Self {
+    pub(crate) fn new(names: StandIn, room: Arc<Semaphore>) -> Self {
         Self(Mutex::new(Both {
             names,
+            room,
             up: Up::Head(Vec::new()),
             down: Down::Head(Vec::new()),
             asked: VecDeque::new(),
@@ -647,7 +713,28 @@ impl Both {
                         Err(()) => self.is_raw(),
                     }
                 }
-                Up::Text(head, text, left) => {
+                Up::Changed(body, text) => {
+                    let taken = body.takes(&mut data, |part| text.extend_from_slice(part));
+                    let is_all = taken != Ok(false);
+                    let to = if is_all {
+                        text.len()
+                    } else {
+                        self.names.sure(text)
+                    };
+                    piece(&mut sent, &self.names.undone(&text[..to]));
+                    text.drain(..to);
+                    match taken {
+                        Ok(false) => {}
+                        Ok(true) => {
+                            sent.extend_from_slice(b"0\r\n\r\n");
+                            self.up = Up::Head(Vec::new());
+                        }
+                        Err(()) => self.is_raw(),
+                    }
+                }
+                Up::Held {
+                    head, text, left, ..
+                } => {
                     text.extend_from_slice(cut(&mut data, left));
                     if *left == 0 {
                         let (head, text) = (std::mem::take(head), std::mem::take(text));
@@ -662,7 +749,7 @@ impl Both {
     fn sends(&mut self, head: &[u8], text: &[u8], sent: &mut Vec<u8>) {
         let text = self.names.undone(text).into_owned();
         let length = format!("Content-Length: {}", text.len());
-        if let Some(head) = Head::read(head) {
+        if let Some(head) = Head::read(&signs(head)) {
             let written = head.written(head.first, &["content-length"], &[&length]);
             sent.extend_from_slice(&written);
         }
@@ -672,7 +759,8 @@ impl Both {
 
     fn asks(&mut self, whole: &[u8], sent: &mut Vec<u8>) {
         let undone = self.names.undone(whole).into_owned();
-        let head = Head::read(&undone);
+        let read = signs(&undone);
+        let head = Head::read(&read);
         let Some((head, Ok(body))) = head.and_then(|head| {
             let body = head.body();
             (self.asked.len() < MOST_ASKED).then_some((head, body))
@@ -685,9 +773,31 @@ impl Both {
         let is_other = matches!(self.down, Down::Raw) && head.field("upgrade").is_some();
         // An answer that is packed could not be read here.
         let head_only = head.written(head.first, &["accept-encoding"], &[]);
+        let room = |length: u64| {
+            let permits = u32::try_from(length / PERMIT + 1).ok()?;
+            Arc::clone(&self.room).try_acquire_many_owned(permits).ok()
+        };
         match body {
-            Some(Body::After(length @ 1..=LONGEST_SENT)) if head.has_text() => {
-                self.up = Up::Text(head_only, Vec::new(), length);
+            Some(body @ (Body::After(1..) | Body::InPieces(_))) if head.may_change() => {
+                let held = match body {
+                    Body::After(length @ ..=LONGEST_SENT) => {
+                        room(length).map(|room| (length, room))
+                    }
+                    _ => None,
+                };
+                if let Some((length, room)) = held {
+                    self.up = Up::Held {
+                        head: head_only,
+                        text: Vec::new(),
+                        left: length,
+                        _room: room,
+                    };
+                } else {
+                    let but = ["accept-encoding", "content-length", "transfer-encoding"];
+                    let more = ["Transfer-Encoding: chunked"];
+                    sent.extend_from_slice(&head.written(head.first, &but, &more));
+                    self.up = Up::Changed(body, Vec::new());
+                }
             }
             None | Some(Body::After(0)) => {
                 sent.extend_from_slice(&head_only);
@@ -768,7 +878,8 @@ impl Both {
 
     fn answers(&mut self, whole: &[u8], sent: &mut Vec<u8>) {
         let done = self.names.done(whole, (0, whole.len()), Text::Head);
-        let head = Head::read(&done).and_then(|head| {
+        let read = signs(&done);
+        let head = Head::read(&read).and_then(|head| {
             let code: u16 = head
                 .first
                 .strip_prefix("HTTP/1.")?
@@ -835,7 +946,7 @@ mod tests {
     }
 
     fn talks(up: &[&str], down: &[&str]) -> (String, String) {
-        let talk = Talk::new(names());
+        let talk = Talk::new(names(), sent_room());
         let text = |all: Vec<Vec<u8>>| String::from_utf8(all.concat()).expect("a text");
         let up = up
             .iter()
@@ -947,9 +1058,9 @@ mod tests {
                 sent.len()
             )
         );
-        // What is no text, or is packed, goes as it is.
+        // What is packed, or says how long its strings are, goes as it is.
         for kind in [
-            "Content-Type: image/png",
+            "Content-Type: application/grpc-web+proto",
             "Content-Type: text/plain\r\nContent-Encoding: gzip",
         ] {
             let ask = long(&format!(
@@ -964,6 +1075,145 @@ mod tests {
         );
     }
 
+    /// The bodies of a request that was sent in pieces.
+    fn sent(talk: &Talk, head: &str, body: &[u8], size: usize) -> Vec<u8> {
+        let mut all = talk.up(format!("POST / HTTP/1.1\r\n{head}\r\n\r\n").as_bytes());
+        for part in body.chunks(size) {
+            all.extend(talk.up(part));
+        }
+        let at = find(&all, b"\r\n\r\n").expect("a head") + 4;
+        let head = String::from_utf8(all[..at].to_vec()).expect("a text");
+        let mut rest = &all[at..];
+        if !head.contains("chunked") {
+            assert!(head.contains(&format!("Content-Length: {}\r\n", rest.len())));
+            return rest.to_vec();
+        }
+        assert!(!head.contains("Content-Length"));
+        let (mut body, mut heard) = (Body::InPieces(Pieces::Length(Vec::new())), Vec::new());
+        let ends = body.takes(&mut rest, |part| heard.extend_from_slice(part));
+        assert_eq!((ends, rest), (Ok(true), &b""[..]));
+        heard
+    }
+
+    /// A file that a page was given and saves is the file that was there.
+    #[test]
+    fn what_a_page_saves_is_what_was_there() {
+        let names = names();
+        let file = br#"{"\u00e9":"http://localhost:8888/","b":"http://127.0.0.1:1","c":"ws://app.localhost"}"#;
+        let given = names.done(file, (0, file.len()), Text::Body);
+        assert!(given.len() > file.len() + 40);
+        for kind in [
+            "application/json",
+            "multipart/form-data; boundary=x",
+            "application/octet-stream",
+            "application/x-ndjson",
+        ] {
+            let talk = Talk::new(names.clone(), sent_room());
+            let head = format!("Content-Type: {kind}\r\nContent-Length: {}", given.len());
+            assert_eq!(sent(&talk, &head, &given, 7), file, "{kind}");
+            // Where there is no room to hold it, and where it comes in pieces, however it is cut.
+            for size in 1..given.len() {
+                let full = Talk::new(names.clone(), Arc::new(Semaphore::new(0)));
+                assert_eq!(sent(&full, &head, &given, size), file, "{kind} {size}");
+            }
+        }
+        // More than is held.
+        let times = usize::try_from(LONGEST_SENT).expect("a length") / given.len() + 1;
+        let talk = Talk::new(names, sent_room());
+        let head = format!("Content-Length: {}", given.len() * times);
+        let heard = sent(&talk, &head, &given.repeat(times), 65_536);
+        assert!(heard == file.repeat(times));
+        // The next one on the same connection.
+        let next = talk.up(long("GET / HTTP/1.1\r\nHost: LO\r\n\r\n").as_bytes());
+        assert_eq!(next, b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    }
+
+    #[test]
+    fn a_head_need_not_be_utf_8() {
+        let talk = Talk::new(names(), sent_room());
+        let ask = [&b"GET / HTTP/1.1\r\nX-Name: \xe9\xa0\r\n\r\n"[..]].concat();
+        assert_eq!(talk.up(&ask), ask);
+        let next = long("GET / HTTP/1.1\r\nHost: LO\r\n\r\n");
+        assert_eq!(
+            talk.up(next.as_bytes()),
+            b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"
+        );
+        let answer = b"HTTP/1.1 200 \xe9\r\nX-Name: \xe9\r\nContent-Length: 0\r\n\r\n";
+        assert_eq!(talk.down(answer), answer);
+        let answer = talk.down(b"HTTP/1.1 302 x\r\nLocation: http://localhost/\r\n\r\n");
+        assert_eq!(
+            answer,
+            long("HTTP/1.1 302 x\r\nLocation: http://LO/\r\n\r\n").as_bytes()
+        );
+    }
+
+    /// As WebKit reads them: without regard to upper and lower case, the last that fits counts.
+    #[test]
+    fn no_page_but_one_of_there_gets_anything_from_localhost() {
+        let rules: serde_json::Value = serde_json::from_str(&rules()).expect("rules");
+        let fits = |pattern: &serde_json::Value, url: &str| {
+            let pattern = format!("(?i){}", pattern.as_str().expect("a pattern"));
+            regex::Regex::new(&pattern).expect(&pattern).is_match(url)
+        };
+        let is_let = |url: &str, page: &str| {
+            let mut is = true;
+            for rule in rules.as_array().expect("a list") {
+                let trigger = &rule["trigger"];
+                let top = trigger["if-top-url"].as_array();
+                if fits(&trigger["url-filter"], url)
+                    && top.is_none_or(|all| all.iter().any(|one| fits(one, page)))
+                {
+                    is = rule["action"]["type"] == "ignore-previous-rules";
+                }
+            }
+            is
+        };
+        let there = long("http://LO:3000/a");
+        let site = "https://example.com/?http://talia-aaaaaaaa.localhost/";
+        for own in [
+            "http://localhost/",
+            "http://LOCALHOST:3000/a",
+            "https://localhost./",
+            "http://me:word@localhost:1/",
+            "ws://app.localhost:3000/",
+            "http://app.localhost../",
+            "http://localhost.localdomain/",
+            "http://ip6-localhost/",
+            "http://127.0.0.1:3000/",
+            "http://127.1.2.3/",
+            "http://0.0.0.0:3000/",
+            "http://[::1]:3000/",
+            "http://[::]/",
+            "http://[::ffff:7f00:1]/",
+            "http://[::ffff:0:0]/",
+        ] {
+            assert!(!is_let(own, &there), "{own}");
+            assert!(!is_let(own, site), "{own}");
+        }
+        for other in [
+            "http://LO:3000/",
+            "ws://app.LO:1/",
+            "http://ip-127-0-0-1.LO/",
+        ] {
+            let other = long(other);
+            assert!(is_let(&other, &there), "{other}");
+            assert!(is_let(&other, &other), "{other}");
+            assert!(!is_let(&other, site), "{other}");
+            assert!(!is_let(&other, "http://localhost/"), "{other}");
+        }
+        for foreign in [
+            "https://example.com/",
+            "https://localhost.example.com/",
+            "https://mylocalhost/",
+            "https://example.com/?to=http://localhost/",
+            "https://example.com/@localhost/",
+            "http://128.0.0.1/",
+        ] {
+            assert!(is_let(foreign, site), "{foreign}");
+            assert!(is_let(foreign, &there), "{foreign}");
+        }
+    }
+
     const ASK: &str = "GET / HTTP/1.1\r\n\r\n";
 
     #[test]
@@ -971,12 +1221,12 @@ mod tests {
         let body = r#"<a href="http://localhost:3000/x">localhost:3000</a><script>
             const localhost = 'localhost', to = "ws://127.0.0.1:1", ip = `http:\/\/[::1]:2`;
             if (location.hostname === "localhost" || /mylocalhost/) x("http://app.localhost", "localhost.example.com",
-            "127.0.0.10", "?a=http%3A%2F%2Flocalhost%3A1", 'a@localhost.')</script>"#;
+            "127.0.0.10", "?a=http%3A%2F%2Flocalhost%3A1", 'a@localhost.', "http:\u002F\u002Flocalhost:3000")</script>"#;
         let expected = long(
             r#"<a href="http://LO:3000/x">localhost:3000</a><script>
             const localhost = 'LO', to = "ws://ip-127-0-0-1.LO:1", ip = `http:\/\/ip6.LO:2`;
             if (location.hostname === "LO" || /mylocalhost/) x("http://app.LO", "localhost.example.com",
-            "127.0.0.10", "?a=http%3A%2F%2FLO%3A1", 'a@LO.')</script>"#,
+            "127.0.0.10", "?a=http%3A%2F%2FLO%3A1", 'a@LO.', "http:\u002F\u002FLO:3000")</script>"#,
         );
         let head = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nLocation: http://localhost:3000/\r\n\
@@ -1016,7 +1266,7 @@ mod tests {
 
     #[test]
     fn nothing_waits_that_can_be_no_name() {
-        let talk = Talk::new(names());
+        let talk = Talk::new(names(), sent_room());
         talk.up(ASK.as_bytes());
         talk.down(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n");
         assert_eq!(talk.down(b"data: one l"), b"data: one l");
@@ -1059,7 +1309,7 @@ mod tests {
         );
         let up = "GET /ws HTTP/1.1\r\nHost: LO\r\nUpgrade: websocket\r\n\r\n";
         let taken = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n";
-        let talk = Talk::new(names());
+        let talk = Talk::new(names(), sent_room());
         talk.up(long(up).as_bytes());
         assert_eq!(
             talk.down(format!("{taken}\"localhost\"").as_bytes()),
@@ -1073,7 +1323,7 @@ mod tests {
         let two = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n\"localhost\"";
         assert_eq!(talks(&[ASK], &[two]).1, two);
         // A head without an end is not kept.
-        let talk = Talk::new(names());
+        let talk = Talk::new(names(), sent_room());
         let sent: usize = (0..100).map(|_| talk.up(&[b'A'; 1024]).len()).sum();
         assert_eq!(sent, 100 * 1024);
     }

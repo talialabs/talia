@@ -2,25 +2,29 @@
 //!
 //! WebKit never asks a proxy for `localhost` itself, and does for the names below it. So a page of
 //! that computer has such a name here ([`Names`]), and all that has one goes through a proxy that the
-//! app gives while a tab needs it: a door. Before, and after, it leads to a port where nothing can
-//! listen. Rules keep out what is not to go there: `localhost` of this computer for every page, and
+//! app gives while a tab needs it: a door. Before, and after, it leads to a port of this app that hangs
+//! up at once ([`nowhere`]). Rules keep out what is not to go there: `localhost` of this computer for every page, and
 //! the other's for all pages but its own. Nothing of this touches other sites.
 //!
 //! As in `tab.rs`: no block of WebKit's is called while one of the cells here is borrowed.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, CString, c_char, c_void};
+use std::net::{Ipv4Addr, TcpListener};
 use std::ptr::{NonNull, null_mut};
 use std::rc::{Rc, Weak};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2::{MainThreadMarker, available, msg_send};
-use objc2_foundation::{NSArray, NSError, NSString, NSTimer, ns_string};
+use objc2::runtime::NSObjectProtocol;
+use objc2::{ClassType, MainThreadMarker, available, msg_send, sel};
+use objc2_foundation::{NSArray, NSBundle, NSError, NSString, NSTimer, ns_string};
 use objc2_web_kit::{
-  WKContentRuleList, WKContentRuleListStore, WKNavigationActionPolicy, WKWebView, WKWebsiteDataStore,
+  WKContentRuleList, WKContentRuleListStore, WKNavigationActionPolicy, WKPreferences, WKWebView,
+  WKWebsiteDataStore,
 };
 
 use super::tab::{Said, State, View, timer};
@@ -28,8 +32,36 @@ use super::tab::{Said, State, View, timer};
 /// Seconds between two looks at whether the door is used, and for how long it stays after that.
 const LOOK: f64 = 2.0;
 const LINGER: Duration = Duration::from_secs(10);
-/// Nothing listens there, and only the system's own programs can.
-const NOWHERE: (&str, &str) = ("127.0.0.1", "1");
+/// The first WebKit whose rules were seen to hold for service workers too, as its framework counts.
+const RULES_HOLD_FOR_WORKERS: u32 = 624;
+
+/// The port that leads nowhere: ours for as long as the app runs, and whoever comes is hung up on. One
+/// that is only free would not do, since any program can listen there, also below 1024, and would get
+/// what a page still asks for after its door is gone.
+fn nowhere() -> String {
+  static PORT: OnceLock<u16> = OnceLock::new();
+  let opens = || {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).ok()?;
+    let port = listener.local_addr().ok()?.port();
+    let hangs_up = move || {
+      for came in listener.incoming() {
+        if came.is_err() {
+          // Out of files, for one: not in a busy circle.
+          std::thread::sleep(Duration::from_millis(100));
+        }
+      }
+    };
+    let thread = std::thread::Builder::new().name("nowhere".to_owned());
+    thread.spawn(hangs_up).ok()?;
+    Some(port)
+  };
+  let port = PORT.get().copied().or_else(|| {
+    let port = opens()?;
+    Some(*PORT.get_or_init(|| port))
+  });
+  // Nobody can listen on the port 0, nor connect to it.
+  port.unwrap_or_default().to_string()
+}
 
 /// What the app knows of addresses of that computer.
 pub trait Names {
@@ -106,6 +138,8 @@ pub(super) struct Far {
   held: RefCell<Vec<Held>>,
   used: Cell<Instant>,
   looks: RefCell<Option<Retained<NSTimer>>>,
+  /// Service workers cannot be kept from what the rules forbid: then there is no door.
+  is_open_to_workers: Cell<bool>,
   tabs: RefCell<Vec<There>>,
 }
 
@@ -247,10 +281,56 @@ fn goes_by(store: &WKWebsiteDataStore, proxy: Option<Retained<AnyObject>>) -> bo
   true
 }
 
+fn goes_nowhere(store: &WKWebsiteDataStore) {
+  goes_by(store, proxy(("127.0.0.1", &nowhere()), None));
+}
+
+/// The WebKit that this app runs with: 624 for "21624.5.1", which is that of Safari 26.4. An older macOS
+/// keeps its own for apps when it gets a newer Safari.
+fn webkit() -> u32 {
+  let version = unsafe { NSBundle::bundleForClass(WKWebView::class()) }
+    .objectForInfoDictionaryKey(ns_string!("CFBundleVersion"))
+    .and_then(|version| version.downcast::<NSString>().ok());
+  let version = version.map_or_else(String::new, |version| version.to_string());
+  let first = version.split('.').next().and_then(|first| first.parse::<u32>().ok());
+  first.unwrap_or_default() % 1000
+}
+
+/// Lets pages have service workers or not. They run on when their page is gone and ask for what they
+/// like, and in an older WebKit the rules do not hold for them. False when it cannot be said, which
+/// WebKit has no public way for.
+fn lets_workers(preferences: &WKPreferences, are: bool) -> bool {
+  if webkit() >= RULES_HOLD_FOR_WORKERS {
+    return true;
+  }
+  let class = WKPreferences::class();
+  if !class.responds_to(sel!(_features)) || !preferences.respondsToSelector(sel!(_setEnabled:forFeature:)) {
+    return false;
+  }
+  // SAFETY: as `WKPreferencesPrivate.h` has them: a list of `_WKFeature`, each with a `key`, and what
+  // sets one of them. Both are there, and this is the main thread, as for all of a view's.
+  unsafe {
+    let all: Option<Retained<NSArray<AnyObject>>> = msg_send![class, _features];
+    let Some(all) = all else { return false };
+    for one in all.iter() {
+      let responds: bool = msg_send![&*one, respondsToSelector: sel!(key)];
+      if !responds {
+        return false;
+      }
+      let key: Option<Retained<NSString>> = msg_send![&*one, key];
+      if key.is_some_and(|key| key.to_string() == "ServiceWorkersEnabled") {
+        let (): () = msg_send![preferences, _setEnabled: are, forFeature: &*one];
+        return true;
+      }
+    }
+  }
+  false
+}
+
 impl Far {
   pub(super) fn new(store: &WKWebsiteDataStore, names: Box<dyn Names>, rules: String, is_here: bool) -> Self {
     if !is_here {
-      goes_by(store, proxy(NOWHERE, None));
+      goes_nowhere(store);
     }
     Self {
       names,
@@ -262,6 +342,7 @@ impl Far {
       held: RefCell::default(),
       used: Cell::new(Instant::now()),
       looks: RefCell::default(),
+      is_open_to_workers: Cell::new(false),
       tabs: RefCell::default(),
     }
   }
@@ -297,6 +378,11 @@ impl Far {
     });
   }
 
+  /// Whether other sites are kept out.
+  fn is_guarded(&self) -> bool {
+    the_rules().is_some() && !self.is_open_to_workers.get()
+  }
+
   fn rules_hold(&self, view: &WKWebView) {
     let Some(list) = the_rules() else {
       return;
@@ -308,6 +394,9 @@ impl Far {
       of.removeContentRuleList(&list);
       if !self.is_here.get() {
         of.addContentRuleList(&list);
+      }
+      if !lets_workers(&view.configuration().preferences(), self.is_here.get()) {
+        self.is_open_to_workers.set(true);
       }
     }
   }
@@ -336,7 +425,7 @@ impl Far {
   fn shuts(&self, store: &WKWebsiteDataStore) {
     self.wishes.set(false);
     if self.way.replace(Way::Shut) == Way::Open {
-      goes_by(store, proxy(NOWHERE, None));
+      goes_nowhere(store);
     }
     if let Some(timer) = self.looks.take() {
       timer.invalidate();
@@ -383,7 +472,7 @@ impl Far {
     }
     state.say(Said::Local {
       wish: self.wish.get(),
-      is_guarded: the_rules().is_some(),
+      is_guarded: self.is_guarded(),
     });
   }
 
@@ -397,7 +486,7 @@ impl Far {
     }
     self.wishes.set(false);
     let there = address
-      .filter(|_| the_rules().is_some())
+      .filter(|_| self.is_guarded())
       .and_then(read)
       .and_then(|(at, who)| proxy(at, Some(who)));
     let is_open = there.is_some_and(|there| goes_by(store, Some(there)));
@@ -405,7 +494,7 @@ impl Far {
       self.way.set(Way::Open);
     } else if self.way.get() == Way::Open {
       self.way.set(Way::Lost);
-      goes_by(store, proxy(NOWHERE, None));
+      goes_nowhere(store);
     }
     self.used.set(Instant::now());
     let held = self.held.take();
@@ -437,7 +526,7 @@ impl Far {
     };
     !self.held.borrow().is_empty()
       || self.tabs.borrow().iter().any(|one| {
-        let is_left = one.state.upgrade().is_some_and(|state| state.is_there.get());
+        let is_left = (one.state.upgrade()).is_some_and(|state| state.is_there.get() || state.loads_there());
         is_left || one.view.load().is_some_and(|view| is_there(&view))
       })
   }
@@ -460,7 +549,7 @@ impl Far {
     }
     let views: Vec<_> = self.tabs.borrow().iter().filter_map(|one| one.view.load()).collect();
     if !is {
-      goes_by(store, proxy(NOWHERE, None));
+      goes_nowhere(store);
       for view in views {
         self.keeps(&view, || {});
       }

@@ -34,7 +34,7 @@ use objc2_foundation::{
   NSUUID, NSUndoManager, ns_string,
 };
 use objc2_web_kit::{
-  WKAudiovisualMediaTypes, WKContentWorld, WKDownload, WKDownloadDelegate, WKFindConfiguration,
+  WKAudiovisualMediaTypes, WKContentWorld, WKDownload, WKDownloadDelegate, WKDownloadRedirectPolicy, WKFindConfiguration,
   WKFindResult, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
   WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse, WKNavigationResponsePolicy,
   WKNavigationType, WKOpenPanelParameters, WKPermissionDecision, WKSecurityOrigin, WKUIDelegate,
@@ -401,6 +401,8 @@ impl Drop for New {
 
 struct Running {
   download: Retained<WKDownload>,
+  /// It comes from the other computer.
+  is_there: bool,
   /// WebKit does not keep it.
   _delegate: Retained<Load>,
 }
@@ -663,7 +665,9 @@ impl State {
 
   fn downloads_it(self: &Rc<Self>, download: &Retained<WKDownload>, mtm: MainThreadMarker) {
     let request = unsafe { download.originalRequest() };
-    let last = { request.and_then(|request| request.URL()) }.and_then(|url| url.lastPathComponent());
+    let url = request.and_then(|request| request.URL());
+    let from = address(url.clone());
+    let last = url.and_then(|url| url.lastPathComponent());
     let name = text(last, LONGEST_TITLE);
     let file = if self.ended.get() { None } else { self.downloads.file() };
     let Some(file) = file else {
@@ -675,8 +679,13 @@ impl State {
     unsafe { download.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
     self.running.borrow_mut().push(Running {
       download: download.clone(),
+      is_there: self.leads(&from) == Lead::There,
       _delegate: delegate,
     });
+  }
+
+  pub(super) fn loads_there(&self) -> bool {
+    self.running.borrow().iter().any(|one| one.is_there)
   }
 
   /// This download is over.
@@ -773,6 +782,30 @@ define_class!(
         }
         None => done.call((null_mut(),)),
       }
+    }
+
+    /// No rule and no question before a page goes on holds for this: a site could lead it to this
+    /// computer's `localhost`.
+    #[unsafe(method(download:willPerformHTTPRedirection:newRequest:decisionHandler:))]
+    fn is_led(
+      &self,
+      download: &WKDownload,
+      _response: &NSHTTPURLResponse,
+      request: &NSURLRequest,
+      done: &DynBlock<dyn Fn(WKDownloadRedirectPolicy)>,
+    ) {
+      let state = &self.ivars().state;
+      let first = unsafe { download.originalRequest() }.and_then(|request| request.URL());
+      let is_let = match state.leads(&address(request.URL())) {
+        Lead::Elsewhere => true,
+        Lead::There => state.leads(&address(first)) == Lead::There,
+        Lead::Under(_) | Lead::Nowhere => false,
+      };
+      done.call((if is_let {
+        WKDownloadRedirectPolicy::Allow
+      } else {
+        WKDownloadRedirectPolicy::Cancel
+      },));
     }
 
     #[unsafe(method(downloadDidFinish:))]

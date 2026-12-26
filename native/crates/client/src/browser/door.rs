@@ -27,7 +27,7 @@ use tokio::task::JoinSet;
 use url::Host;
 
 use super::here::{is_own, is_own_address};
-use super::stand_in::{StandIn, Talk};
+use super::stand_in::{StandIn, Talk, sent_room};
 use super::stream::Seen;
 use crate::details_card::forward::{carry, own_connection, stopped};
 use crate::keys::{Keys, Socket, Unopened};
@@ -111,6 +111,7 @@ pub struct Door {
     key: Arc<str>,
     told: Arc<Mutex<Told>>,
     names: Option<StandIn>,
+    room: Arc<Semaphore>,
 }
 
 impl fmt::Debug for Door {
@@ -127,6 +128,7 @@ impl Default for Door {
             key: crate::client::random_word().into(),
             told: Arc::default(),
             names: None,
+            room: sent_room(),
         }
     }
 }
@@ -340,7 +342,8 @@ impl Door {
                 Ok((socket, over)) => {
                     self.note(port, None);
                     answer(&mut connection, 0).await?;
-                    let talk = self.names.clone().map(Talk::new);
+                    let talk = { self.names.clone() }
+                        .map(|names| Talk::new(names, Arc::clone(&self.room)));
                     tokio::select! {
                         () = carry(connection, socket, talk.as_ref()) => {}
                         // Its sender is gone.
