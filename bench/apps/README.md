@@ -20,8 +20,9 @@ the change: a spinner or an empty page is not the end. A picture has the time at
 is exact to one picture of a 60 Hz display, 17 ms.
 
 - **The right thing has to be there.** At the end of a step macOS reads the window's text, and the words that belong
-  there must be in it, where they can be told from what was typed. If they are not (an error page is quick too), the round counts as failed and is left out, and the
-  table says so.
+  there must be in it, where they can be told from what was typed. If they are not (an error page is quick too), the round
+  counts as failed and is left out, and the table says so.
+- **The terminal** is timed until its last line stands there: what is printed line by line has no "nearly".
 - **Processor time and memory** are those of the app's programs, everything they started, and WebKit's processes that
   work for them; memory is macOS's own "footprint", which Activity Monitor shows. The stand-in for the agent is left out.
 - **Rounds** begin from the same copy of the data, with the apps in turn first. The table has the middle one and the range.
