@@ -151,6 +151,28 @@ impl<'a> Aside<'a> {
         Ok(())
     }
 
+    /// Reads every thread and names those with a record that cannot be read: a
+    /// newer app may write what talia does not know, also in what has ended.
+    pub async fn read_all(&mut self) -> Result<()> {
+        for id in self.store.read(|conn| ids(conn, SHOWN)).await? {
+            let id = ThreadId::new(id).map_err(park)?;
+            if self.has(&id) {
+                continue;
+            }
+            if let Some(records) = unreadable_records(&self.reads, &id).await {
+                tracing::warn!(thread_id = %id, %records, "a thread has a record that cannot be read");
+                let thread = Unreadable {
+                    title: self.title(&id).await?,
+                    id: id.to_string(),
+                    records,
+                    left_out: false,
+                };
+                self.threads.insert(id, thread);
+            }
+        }
+        Ok(())
+    }
+
     /// Leaves out what is not at rest, and what the thread list cannot show.
     pub async fn finish(mut self) -> Result<Vec<Unreadable>> {
         let mut at_work = self.reads.threads_to_recover().await.map_err(park)?;

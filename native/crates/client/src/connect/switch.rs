@@ -15,6 +15,7 @@ use super::account::SignIn;
 use super::link::{ELSEWHERE, Failure, Step};
 use super::place::origin;
 use super::saved::over_connect;
+use crate::ssh::Target;
 
 /// What the machine says of its link (`EnvironmentCloudLinkStateResult`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -257,6 +258,8 @@ pub struct Facts<'a> {
     pub this_computer: bool,
     /// What the app calls it, where it has a name.
     pub name: Option<&'a str>,
+    /// How the app gets there over SSH, where it does.
+    pub ssh: Option<&'a Target>,
 }
 
 /// What to run on the machine, where it cannot be switched from here.
@@ -381,17 +384,20 @@ impl Row {
         }
     }
 
-    /// It cannot be switched from here: what to run there. `why` ends where the command is named.
+    /// It cannot be switched from here: what to run there, or here where SSH leads there. `why` ends
+    /// where the command is named.
     fn on_host(facts: &Facts<'_>, why: &str, line: Option<&str>) -> Self {
-        let there = if facts.this_computer {
+        let ssh = facts.ssh.filter(|_| !facts.this_computer);
+        let there = if facts.this_computer || ssh.is_some() {
             "this computer"
         } else {
             facts.name.unwrap_or("that machine")
         };
         let row = Self::new(&format!("{why} on {there}:"), Control::Nothing);
+        let command = line.unwrap_or(USUAL);
         Self {
             command: Some(Command {
-                line: line.unwrap_or(USUAL).to_owned(),
+                line: ssh.map_or_else(|| command.to_owned(), |ssh| ssh.runs(command)),
                 otherwise: line.is_none().then_some(NOT_USUAL),
             }),
             ..row
@@ -626,6 +632,7 @@ pub(super) mod tests {
         own: bool,
         this_computer: bool,
         name: Option<&'static str>,
+        ssh: Option<Target>,
     }
 
     fn row(state: &Value, change: impl FnOnce(&mut Case)) -> Row {
@@ -639,6 +646,7 @@ pub(super) mod tests {
             own: true,
             this_computer: false,
             name: None,
+            ssh: None,
         };
         change(&mut case);
         Row::of(&Facts {
@@ -653,6 +661,7 @@ pub(super) mod tests {
             own: case.own,
             this_computer: case.this_computer,
             name: case.name,
+            ssh: case.ssh.as_ref(),
         })
     }
 
@@ -800,11 +809,22 @@ pub(super) mod tests {
             named.words.ends_with("in a terminal on Workshop:"),
             "{named:?}"
         );
+        // Where the app gets there over SSH it is one line, for this computer.
+        let target = Target::typed("workshop", "", "").expect("a target");
+        let over = row(&never, |case| {
+            (case.name, case.ssh) = (Some("Workshop"), Some(target.clone()));
+        });
+        assert!(over.words.ends_with("on this computer:"), "{over:?}");
+        let line = over.command.expect("a command").line;
+        assert_eq!(line, "ssh -t workshop '~/talia connect'");
         // Neither is of use over the account, and this computer's is looked after by itself.
         assert_eq!(row(&never, |case| case.own = false).note, None);
         let here = row(&never, |case| {
             (case.this_computer, case.name) = (true, Some("Workshop"));
+            case.ssh = Some(target);
         });
+        let line = &here.command.as_ref().expect("a command").line;
+        assert_eq!(line, "~/talia connect");
         assert!(here.words.ends_with("on this computer:"), "{here:?}");
         assert_eq!(here.note, None);
     }
@@ -856,6 +876,7 @@ pub(super) mod tests {
                 own: true,
                 this_computer: false,
                 name: None,
+                ssh: None,
             };
             change(&mut facts);
             Hold::of(&facts, wanted)

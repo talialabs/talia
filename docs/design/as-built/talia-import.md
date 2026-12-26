@@ -1,13 +1,15 @@
 # talia-import
 
-`talia import [--from ~/.t3] [--to ~/.talia] [--replace]`: a copy of another server's home, in which nothing
-goes on that the other server still does. For users: `docs/running.md`.
+Two ways in, one copy. `talia import [--from ~/.t3] [--to ~/.talia] [--replace]` makes a new talia of another server's
+home, in which nothing goes on that the other server still does. `merge/` brings what is not here yet from such a copy into
+a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: `docs/running.md`.
 
 | File | |
 |---|---|
 | `lib.rs` | the order of things: checks, copy into `userdata.importing-<time>`, migrate, park |
 | `place.rs` | the last step: old and new change places |
 | `source.rs` | reads the source; copies its database |
+| `newer.rs` | brings the copy of a newer T3 Code's database back to what talia knows |
 | `files.rs`, `settings.rs` | attachments, themes, keybindings, settings; what is left out |
 | `antigravity.rs` | the conversations of `agy`, without its login |
 | `park.rs` | stops all work in the copy |
@@ -17,13 +19,15 @@ goes on that the other server still does. For users: `docs/running.md`.
 | `sign_ins.rs` | the issue trackers to sign in to again |
 | `report.rs` | what the command prints |
 | `legacy/` | threads in T3 Code's old format, converted by the server (not by the command) |
+| `merge/` | the import into a talia in use: `mod.rs` the order of things, `look.rs` what would come, `rows.rs` the rule of each table, `files.rs`, `journal.rs` (`importing.json`), `report.rs`, `port.rs` (`dyn AppImport`) |
+| `access.rs`, `steps.rs` | linked machines, devices, sign-ins by name; what is left for a person after a merge |
 
 ## Works
 
 - **Source**: only read. SQLite's backup, in one step, from a read-only connection: `readonly_shm` while there is a
   write-ahead log, `immutable` when there is none (then the file must not have changed meanwhile, or it tries
   again). Opening a database the usual way would leave `-wal` and `-shm` beside it. A database of any migration up
-  to head is accepted and upgraded in the copy, a newer one refused. A home that only has the first
+  to head is accepted and upgraded in the copy. A home that only has the first
   generation's `state.sqlite` is copied to `statev2.sqlite` and upgraded there, as upstream does at its first
   start; its threads are converted by the server (below). Such a copy (any with `auto_vacuum` off) is then
   written anew beside itself and swapped in (`Store::rewrite_into`, `VACUUM INTO` as upstream): one more copy
@@ -32,6 +36,14 @@ goes on that the other server still does. For users: `docs/running.md`.
   read in the file. While it copies it says every five seconds how far it is, from the
   size the new file has: SQLite tells nothing during a backup in one step, and in several steps each write of the
   running app would start it over.
+- **A newer T3 Code** (`newer.rs`): the pin is a nightly, and the stable versions go past it. Migrations after
+  talia's head mostly add an index, a column or a table. So the copy is compared with an empty database at head
+  (`talia_store::empty_at_head`) and brought back to it: tables, columns, indexes and triggers that talia does not know go,
+  tables whose statement differs are made anew, and the ledger ends at head. What held something is
+  named in the report (`table.column`). A table or column of talia's that is gone or of another kind
+  refuses the import and is named; nothing is guessed. The threads of such a copy are all read once, also those at rest, because a
+  record may say something talia cannot read. It is the shape that decides, not a list of versions, so a new T3 Code
+  needs no new talia as long as it only adds.
 - **Space** (`space.rs`): the peak per disk, counted before anything is copied: attachments and conversations,
   plus the larger of what follows one another: the database one and a half times with the upgrade's sort files
   (upgrade and log), or, where it is written anew, the database and its live pages with a tenth more. The sort
@@ -124,6 +136,62 @@ goes on that the other server still does. For users: `docs/running.md`.
 The launchd agent has `KeepAlive`: macOS starts it again every five seconds, each time refused, and then for
 good once the import has ended. Not tried on a Mac.
 
+## Into a talia in use
+
+`Merger::look` says what would come and writes nothing; `Merger::merge` does it. The other home is copied, brought to head,
+parked and its old threads converted beside the state folder (`userdata.merging-<time>`), all as for a new talia. That
+copy is attached to the writer's connection as `stage`, and rows go from it into the tables here.
+
+- **Only adds.** `rows::TABLES` names every table of the database and what becomes of its rows; a test fails for one that a later
+  migration adds. A thread that is here stays as it is, also when it went on in T3 Code since (the report names those), and one that was
+  deleted here stays deleted. Rows are inserted, never replaced; a thread with a row whose id is taken is left out whole and named.
+- **What was removed here stays away.** `imported.json` keeps under `came` the settings, keybindings, files (themes, attachments,
+  workflow definitions) and rows (scheduled tasks, widgets, issue trackers, viewed files, workflow runs) that came, as nothing here says
+  later that they were there; of settings and keybindings also those that are others here, or the other app's would take the place of one
+  that somebody removes. The settings and keybindings of a plain `talia import` are not in it: one that somebody took back since comes
+  again. An import of before December 25, 2026 noted none of it: then whatever is older there than that import is taken to have come
+  (`Shared::unnoted`). If the file cannot be read, nothing is imported.
+- **Forks** show what was said before them from the rows of the thread that they go on from. T3 Code keeps those when it is deleted there, so
+  they come along, deleted as they are (`Thread::begins_in_deleted`). If that thread does not come, or is here without the turn (it came
+  before, and went on there), the fork does not come either. A side chat shows nothing of before, so there the turn does not matter.
+- **Workflow runs** come whole: not the steps of one that is here, nor of one that began for the same reason (`workflow`, `idempotency_key`).
+- **An old thread** whose transcript cannot all be converted is left out: `orchestration_v2_legacy_imports` says which.
+- **Not brought**: the saved numbers of the Usage page (the report says so). And a session of an agent that T3 Code itself had made a
+  thread of counts as here in the list of sessions, also when more was said in it since (its row of `provider_session_runtime` stays there).
+- **Ids stay.** That is how the next import knows what is here, and how a thread finds its agent's session.
+- **A session of an agent does not come twice.** Where threads here were made of all the sessions of a T3 Code thread
+  (`agentSessions.importChosen`; those of its subagents do not count), that thread is left out and named (`rows::made_here`), unless it may say
+  more (a session that never began, or messages of the old format, which are in no session) or one that comes goes on from it or worked for
+  it: then both are here and the report says so (`twice`). Rather twice than missing. The other way round the list of the sessions has it as here already.
+  The session that a thread had in the old format is only in `provider_session_runtime`, which a newer database keeps: `twice` and that
+  list read it there too.
+- **Each thread that came is told of** (`announce`), which writes its row once more from what talia knows of a thread: a field that only a newer
+  T3 Code has is gone then (`lastResultAt` of the nightly of December 26), and the column `updated_at` has the thread's own time.
+- **Projects** on the same folder are joined (also "No project"): the one here keeps its id, title and settings, and gets what it lacks
+  (scripts, model, icon, added folders). `imported.json` keeps which id there is which here (`projects`), for the next import and for one
+  whose folder changed. Where "Automatically pull" is on by default here, the new ones have it off before they are here
+  (`SettingsWriter::hold_pulls`), as T3 Code's agents work in the same folders.
+- **Settings and keybindings**: `talia-settings::take_in`, entry by entry; what is set here stays, and the report has both lists.
+  Settings that talia cannot read (one value of a newer T3 Code is enough) do not come at all, and the report says at which place.
+  Secrets are never read. Workflow definitions go to `workflows-imported`, where nothing runs them, but for `.env` files, which hold keys.
+  Scheduled tasks come switched off.
+- **The database is copied first**: `statev2.sqlite.before-import-<time>` (`talia-store`). The two newest stay. To go back: stop talia, and in
+  `~/.talia/userdata` remove `statev2.sqlite-wal` and `-shm` and put the copy in the place of `statev2.sqlite`. Settings, themes and
+  attachments that came stay, and do no harm.
+- **Cut off**: every thread is one transaction, so there are only whole ones. `importing.json` is there from the copy of the database until
+  the end; an import from the same home that finds it says that it goes on, and keeps and names the copy from before the first one (one entry
+  for each home). It also tells the apps of threads whose rows it finds without an event. The stage of an import that was
+  killed goes at the next start of the server or the next import. One import at a time in a server.
+- **The apps hear of it while it runs**: `ProjectActions::arrived` writes an event for each project, the merge one `thread.created` for each
+  thread (`cleanup`, so that it keeps its place in the list), `ScheduledTaskTools::arrived` has the tasks read again.
+- **Checked**: threads, messages, turns and timeline entries of what came are counted in the copy and here; the report says "NOT ALL OF IT IS
+  HERE" if they differ. The whole report is `userdata/imported-<time>.txt`; an agent gets at most twenty names of a kind.
+- **What is left** (`steps.rs`), in the order to do it in: agent accounts, keys, MCP servers, issue trackers, machines, devices,
+  T3 Connect, webhooks, drafts. Two only for somebody who moves for good: scheduled tasks and "Automatically pull".
+- **Not here, on purpose**: no key is copied, not even with a yes. `Report::secrets` has the names.
+
+Not copied and so not undone by the copy of the database: worktrees and branches, which both apps share.
+
 ## What both servers use
 
 `imported.json` lists the threads, Claude sessions and folders of the source at the time of the import. Others ask
@@ -181,6 +249,24 @@ note comes first, so a stop in between leaves a thread without a shell, which th
 
 ## Proof
 
+- **Released versions**: `tests/versions/homes` has a home for each of thirteen released T3 Codes (0.0.45, 0.1.0,
+  0.1.10 to 0.1.18 and the nightlies of December 24 and 26, 2026), made by that version's own server with a scripted agent and
+  made-up words, and what that server said of its projects and threads. `tests/it/versions.rs` imports each and
+  finds the same again: titles, order, messages, pictures, groups, pins, snoozed, settled, archived; and that no key came
+  along and no schedule is on. A new release: `scripts/heavy crates/talia-import/tests/versions/make 0.1.19`, or
+  `--recent` for all that are not there yet; then `git add` the two files. It downloads the release, compares its checksum,
+  and takes about a minute. What a release refuses (no groups before 0.1.16, no schedules in 0.0.45) is
+  noted in its `.json`. `.github/workflows/import-versions.yml` does this for all new releases, of Claude Code and Codex too;
+  its weekly clock is written and not switched on.
+- **Into a talia in use**: `tests/it/merge.rs`. Every released home into a talia with threads of its own: what was here is the same row for row,
+  what the release said it had is there. Again: nothing new. Killed (`abort`) at each of its steps in a process of its own and
+  imported again: before, whole threads only; afterwards the same database as without the kill, and the first copy still there. Also joined projects, deleted
+  ones, a thread that went on, ids that are taken. `talia-server`, `tests/it/first_turn/import_app.rs`: an agent asks, no, nothing; yes, everything, seen without
+  reloading.
+- By hand on December 25, 2026, in a browser on a made-up home of 0.1.17: a real Claude Code (2.1.353, Sonnet 4.6, asking for approval)
+  given the words of the app's button looked, said what would come, asked with the card, imported, told what came and what did not and
+  why, and began with the first step that is left.
+- `tests/it/newer.rs`: a database with more than talia knows, and one that lost something.
 - Old threads: `upstream/legacy.mjs` records what upstream's importer makes of the rows of `legacy-seed.mjs`,
   `tests/it/legacy.rs` compares talia's row for row. `talia-server`, `tests/it/legacy.rs`: import, open, write.
 - Rows and schema after an upgrade from older migrations are upstream's: `talia-store`, `tests/it/parity.rs`.
@@ -201,6 +287,9 @@ note comes first, so a stop in between leaves a thread without a shell, which th
 
 ## Not confirmed
 
+No real Codex has been asked to import; that its question reaches the person is tested with a scripted one. The run of
+`import-versions.yml` at GitHub has never been started.
+
 No real `agy` has reopened a copied conversation. From the text in the program of 1.6.1: it keeps an index of the
 conversations (`conversation_summaries.db`) and reconciles it with them, so the index is not copied. Whether a
 conversation needs anything outside the allow list is unknown.
@@ -214,5 +303,7 @@ conversation needs anything outside the allow list is unknown.
 - A worktree that the other server makes outside its home after the import is unknown here, and so not protected.
 - A link to a thread names its environment, so links to the old server do not open in the copy.
 - "Undo with files" is refused outside a worktree, by both servers.
+- The newest nightly keeps the time a thread moved last only in the column `updated_at`; `payload_json.updatedAt` stays behind by
+  milliseconds. `newer.rs` takes the column's where it is later.
 - A comparison that passes can compare nothing: the first `prove-daily` found the same refusals and empty answers on
   both sides. It prints the values for that reason.

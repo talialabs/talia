@@ -84,6 +84,8 @@ pub struct Roster {
     /// Of which sign-in ([`SignIn::In`]'s `id`). None before the first answer.
     pub sign_in: Option<String>,
     pub machines: Vec<Listed>,
+    /// How many tunnels the account may have. None until the service has said so.
+    pub tunnels: Option<usize>,
     pub asking: bool,
     /// Why the last question for the list failed. The machines are then those of before.
     pub problem: Option<Refusal>,
@@ -205,10 +207,24 @@ impl Account {
             });
             clean
         });
-        let clean = futures_util::future::join_all(asked).await;
+        let limit = async {
+            let said = self.tunnels().await;
+            let clean = said.is_ok();
+            // One that is not said leaves the one there is.
+            if let Ok(tunnels) = said {
+                inner.tells(turn, |kept| {
+                    let known = Arc::make_mut(&mut kept.shown).tunnels.replace(tunnels);
+                    known != Some(tunnels)
+                });
+            }
+            clean
+        };
+        let machines = futures_util::future::join_all(asked);
+        let (clean, limit) = futures_util::future::join(machines, limit).await;
+        let clean = limit && clean.iter().all(|clean| *clean);
         let now = inner.asker.world.now();
         inner.tells(turn, |kept| {
-            kept.clean_at = clean.iter().all(|clean| *clean).then_some(now);
+            kept.clean_at = clean.then_some(now);
             Arc::make_mut(&mut kept.shown).asking = false;
             true
         });

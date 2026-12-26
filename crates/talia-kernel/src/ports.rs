@@ -231,6 +231,57 @@ pub trait SettingsWriter: Send + Sync {
         let _ = (project, name, server);
         Err(crate::cause("these settings have no project servers"))
     }
+
+    /// Takes what the state folder of another server says in its settings and
+    /// keybindings and these do not: what somebody set here stays. `projects`
+    /// has the id here of each project there; the settings of others are left.
+    /// `before` has what came earlier, as [`SettingsTaken`] named it: where it
+    /// is not here, somebody removed it, and it does not come again. That folder
+    /// is a copy, which this may bring up to date.
+    async fn take_in(
+        &self,
+        state: &std::path::Path,
+        projects: &std::collections::BTreeMap<String, String>,
+        before: &std::collections::BTreeSet<String>,
+    ) -> Result<SettingsTaken, Cause> {
+        let _ = (state, projects, before);
+        Err(crate::cause("these settings take none of another server"))
+    }
+
+    /// Where "Automatically pull" is on for all projects, switches it off for
+    /// these, which another server pulls. Says whether it is on for all.
+    async fn hold_pulls(&self, projects: &[String]) -> Result<bool, Cause> {
+        let _ = projects;
+        Err(crate::cause("these settings pull nothing"))
+    }
+}
+
+/// What became of the settings of another server, each by its path in the
+/// settings, or by its command and keys.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SettingsTaken {
+    pub taken: Vec<String>,
+    /// Different here, so it stays as it is.
+    pub kept: Vec<String>,
+    /// Why no setting came: this server cannot read that file.
+    pub settings_failed: Option<String>,
+    pub keybindings_taken: Vec<String>,
+    pub keybindings_kept: Vec<String>,
+    /// Why not all keybindings came, where that failed.
+    pub keybindings_failed: Option<String>,
+    /// Both of the settings and the keybindings: those that were the same here.
+    pub on_both: Vec<String>,
+}
+
+impl SettingsTaken {
+    /// All that the other server had, whatever became of it. What of this is not
+    /// here later was removed here, also where it was another one.
+    pub fn seen(&self) -> impl Iterator<Item = &String> {
+        { self.taken.iter().chain(&self.kept) }
+            .chain(&self.keybindings_taken)
+            .chain(&self.keybindings_kept)
+            .chain(&self.on_both)
+    }
 }
 
 /// `machine` of `t3_environment_read`: how loaded this computer is. Always
@@ -267,6 +318,12 @@ pub trait SignInStore: Send + Sync {
 pub trait ImportedWork: Send + Sync {
     /// The thread was imported; the other server has it too.
     fn has_thread(&self, thread_id: &ThreadId) -> bool;
+    /// When this thread was imported, where that was later than the first
+    /// import; else as [`imported_at`](Self::imported_at).
+    fn thread_imported_at(&self, thread_id: &ThreadId) -> Option<talia_model::Timestamp> {
+        let _ = thread_id;
+        self.imported_at()
+    }
     /// When the import was made. What a thread did before then the other
     /// server did too; `None` when that is not known.
     fn imported_at(&self) -> Option<talia_model::Timestamp> {
@@ -282,6 +339,13 @@ pub trait ImportedWork: Send + Sync {
     /// it back in the folders there.
     fn home(&self) -> Option<std::path::PathBuf> {
         None
+    }
+    /// The sessions of the agents' programs that threads of the installed
+    /// upstream app hold as it is now, whether or not anything was imported:
+    /// they come along with that app's threads. Read from its database, so
+    /// this blocks. Empty where there is none, or none that can be read.
+    fn sessions_elsewhere(&self) -> std::collections::HashSet<String> {
+        std::collections::HashSet::new()
     }
 }
 
@@ -3156,6 +3220,8 @@ pub trait ScheduledTaskTools: Send + Sync {
     async fn delete_task(&self, task_id: &str) -> Result<(), String>;
     /// Runs on when the caller leaves.
     async fn run_task_now(&self, task_id: &str) -> Result<ScheduledTaskRan, String>;
+    /// An import wrote rows of tasks: tells the clients to read them again.
+    fn arrived(&self) {}
 }
 
 /// A request on a webhook URL, as it was received. SECURITY: the URL is open to
@@ -3644,6 +3710,45 @@ pub trait ProjectActions: Send + Sync {
     /// `createNamedProject`: the project, and why its first commit failed. The
     /// error is what the agent is told.
     async fn create_named(&self, title: &str) -> Result<(Project, Option<String>), String>;
+    /// An import wrote the rows of these projects: tells the clients of them.
+    async fn arrived(&self, project_ids: &[ProjectId]) -> Result<(), Cause> {
+        let _ = project_ids;
+        Ok(())
+    }
+}
+
+/// What an import from the other app would bring, in words for the agent that
+/// does it together with a person.
+#[derive(Clone, Debug)]
+pub struct AppImportLook {
+    /// Which home it is, by the path that all its names lead to: this is what
+    /// the person says yes to.
+    pub home: PathBuf,
+    pub report: String,
+    /// What the person is asked before it.
+    pub question: String,
+    /// Why it cannot be done now.
+    pub refused: Option<String>,
+}
+
+/// What came of it.
+#[derive(Clone, Debug)]
+pub struct AppImported {
+    pub report: String,
+    /// Whether all of what came was found here afterwards.
+    pub is_complete: bool,
+}
+
+/// The import of another app of this kind on this computer into this server,
+/// which upstream does not have. It only adds, and only reads the other app's
+/// data. Whether a person wants it is for the caller to ask.
+#[async_trait]
+pub trait AppImport: Send + Sync {
+    /// The home of the other app, where one is at its usual place.
+    fn usual(&self) -> Option<PathBuf>;
+    async fn look(&self, home: &Path) -> Result<AppImportLook, Cause>;
+    /// Goes on when the caller leaves.
+    async fn bring(&self, home: &Path) -> Result<AppImported, Cause>;
 }
 
 /// The repositories being cloned (`ProjectCloneTracker.get`).

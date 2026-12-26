@@ -5,10 +5,13 @@
 //! have in common afterwards (worktrees, the agents' own sessions) is written
 //! down, for the features that must be careful with it ([`shared`]).
 
+mod access;
 mod antigravity;
 mod error;
 mod files;
 mod legacy;
+mod merge;
+mod newer;
 mod no_project;
 mod park;
 mod place;
@@ -18,6 +21,7 @@ mod shared;
 mod sign_ins;
 mod source;
 mod space;
+mod steps;
 mod unreadable;
 
 use std::ffi::OsString;
@@ -30,15 +34,19 @@ use std::time::Duration;
 use talia_kernel::Env;
 use talia_store::{HEAD, OwnerLock, StateDir, Store};
 
+pub use access::{Access, Machine};
 pub use antigravity::Antigravity;
 pub use error::{Error, Result};
 pub use legacy::{Converted, Error as LegacyError, LegacyImporter};
+pub use merge::{LeftOut, Look, Merged, Merger, Parts};
+pub use newer::Newer;
 pub use park::{MovedThread, Stopped, SwitchedOff};
 pub use place::left_aside;
 pub use report::Report;
 pub use shared::ImportFeature;
 pub use sign_ins::SignIn;
 pub use space::Shortage;
+pub use steps::Step;
 pub use unreadable::Unreadable;
 
 use error::file;
@@ -73,18 +81,19 @@ pub async fn import(import: Import, env: &Env, progress: Progress) -> Result<Rep
         move || Plan::make(&import, &now)
     });
     let mut plan = joined(plan.await)?;
-    let made = plan.fill(env, now, &progress).await;
+    let making = &plan.making;
+    let made = making.fill(env, now, &progress).await;
     let result = made.and_then(|mut report| {
         let backup = plan.backup.as_deref();
         // Also what came into the folder while the import ran.
-        report.backup = place::put(&plan.staging, &plan.state, backup, &plan.spare)?;
+        report.backup = place::put(&making.staging, &making.state, backup, &plan.spare)?;
         Ok(report)
     });
     match result {
         Ok(_) => plan.claim.keep(),
         // The first error is the one to tell.
         Err(_) => {
-            let _ = fs::remove_dir_all(&plan.staging);
+            let _ = fs::remove_dir_all(&making.staging);
         }
     }
     result
@@ -275,17 +284,26 @@ fn is_unused(state: &Path) -> bool {
 
 struct Plan {
     claim: Claim,
-    source: Source,
-    target: PathBuf,
-    /// The target as it was named: a server names its folders so.
-    named: PathBuf,
-    state: PathBuf,
-    /// The new state folder while it is made, beside its place.
-    staging: PathBuf,
+    making: Making,
     /// Where the state folder that is there now goes.
     backup: Option<PathBuf>,
     /// Where it goes if there is something in it after all.
     spare: PathBuf,
+}
+
+/// A copy of a source that a talia can use, while it is made.
+struct Making {
+    source: Source,
+    target: PathBuf,
+    /// The target as it was named: a server names its folders so.
+    named: PathBuf,
+    /// The place of the copy, or of what goes from it into a talia in use.
+    state: PathBuf,
+    /// The new state folder while it is made, beside its place.
+    staging: PathBuf,
+    /// Its threads go into a talia in use ([`merge`]) and it is removed: each
+    /// is read first, and its file may be larger than it has to be.
+    is_stage: bool,
 }
 
 /// The path with the links of the part that exists resolved.
@@ -334,6 +352,14 @@ fn found_in(target: &Path) -> Result<Vec<OsString>> {
         fs::remove_dir_all(&path).map_err(file("remove", &path))?;
     }
     Ok(found)
+}
+
+/// A time in the name of a folder: `20261222T010203`.
+fn stamp(now: &str) -> String {
+    { now.chars() }
+        .filter(|c| c.is_ascii_digit() || *c == 'T')
+        .take("20261222T010203".len())
+        .collect()
 }
 
 fn megabytes(bytes: u64) -> String {
@@ -443,15 +469,13 @@ impl Plan {
         let written = space::Written {
             database: source.database_bytes(),
             live: before.live_bytes,
-            is_upgraded: before.migration < HEAD,
+            is_upgraded: before.migration != HEAD,
             is_written_anew: before.keeps_free_pages,
             files,
+            beside: 0,
         };
         space::check(&target, written)?;
-        let stamp: String = { now.chars() }
-            .filter(|c| c.is_ascii_digit() || *c == 'T')
-            .take("20261222T010203".len())
-            .collect();
+        let stamp = stamp(now);
         if state.is_dir() || state.symlink_metadata().is_err() {
             claim.own(&state, &target)?;
         }
@@ -464,19 +488,24 @@ impl Plan {
         // the home are registered in their repositories under their paths.
         let spare = target.join(format!("userdata.backup-{stamp}"));
         let backup = there.then(|| spare.clone());
-        let plan = Self {
-            claim,
+        let making = Making {
             staging: target.join(format!("{STAGING}{stamp}")),
             source,
             target,
             named,
             state,
+            is_stage: false,
+        };
+        Ok(Self {
+            claim,
+            making,
             backup,
             spare,
-        };
-        Ok(plan)
+        })
     }
+}
 
+impl Making {
     async fn fill(&self, env: &Env, now: String, progress: &Progress) -> Result<Report> {
         fs::create_dir(&self.staging).map_err(file("create", &self.staging))?;
         fs::set_permissions(&self.staging, fs::Permissions::from_mode(0o700))
@@ -492,6 +521,14 @@ impl Plan {
             from.map(|from| (attachments, from))
         })?;
 
+        let newer = if from > HEAD {
+            progress("Leaving out of the copy what only the newer app knows");
+            Some(tokio::task::block_in_place(|| {
+                self.fit(&state.database(), from)
+            })?)
+        } else {
+            None
+        };
         let mut options = talia_store::Options::new(state.clone());
         options.progress = Box::new(|step| {
             tracing::info!(
@@ -506,29 +543,39 @@ impl Plan {
         }
         let store = Store::open(options).await?;
         progress("Ending in the copy what was still running");
-        let parked = self.park(&store, env, now).await;
+        let access = access::of_rows(&store, now.clone()).await;
+        let read_all = self.is_stage || newer.is_some();
+        let parked = self.park(&store, env, now, read_all).await;
         let sign_ins = sign_ins::read(&store, self.source.state()).await;
         let older = self.only_older(&store).await;
         let anew = self.staging.join("rewritten.sqlite");
         let rewritten = match parked {
-            Ok(_) => write_anew(&store, &anew, progress).await,
-            Err(_) => Ok(false),
+            Ok(_) if !self.is_stage => write_anew(&store, &anew, progress).await,
+            _ => Ok(false),
         };
         store.close().await;
-        let (shared, parked, (threads, old)) = parked?;
+        let (mut shared, parked, (threads, old)) = parked?;
         let sign_ins = sign_ins?;
+        let access = access?;
         if rewritten? {
             take_place(&anew, &state.database())?;
         }
-        shared.write(&self.staging)?;
         self.remove_lock()?;
 
         progress("Copying attachments, conversations and settings");
         let copied = tokio::task::block_in_place(|| {
             let source = &self.source;
             let (home, state) = (source.home(), source.state());
-            files::copy(home, state, &self.staging, &self.state, &attachments)
+            let copied = files::copy(home, state, &self.staging, &self.state, &attachments)?;
+            shared.came.files = merge::file_names(&self.staging)?;
+            shared.write(&self.staging)?;
+            Ok::<_, Error>(copied)
         })?;
+        let access = access::Access {
+            machines: access.machines,
+            devices: access.devices,
+            ..copied.access
+        };
         let Parked {
             stopped,
             mut switched_off,
@@ -545,8 +592,9 @@ impl Plan {
         Ok(Report {
             source: self.source.home().to_owned(),
             target: self.target.clone(),
-            backup: self.backup.clone(),
+            backup: None,
             migrations: (from, HEAD),
+            newer,
             projects: projects.len(),
             threads: threads + old.listed,
             old_threads: old.listed,
@@ -557,6 +605,7 @@ impl Plan {
             only_older: older.as_ref().map_or(0, |count| *count),
             older_unread: older.is_err(),
             sign_ins,
+            access,
             attachments: copied.attachments,
             stopped,
             switched_off,
@@ -577,9 +626,10 @@ impl Plan {
         store: &Store,
         env: &Env,
         now: String,
+        read_all: bool,
     ) -> Result<(Shared, Parked, (i64, legacy::Counted))> {
         let shared = Shared::read_from(store, self.source.home().to_owned(), now).await?;
-        let parked = park::stop_all(store, env).await?;
+        let parked = park::stop_all(store, env, read_all).await?;
         no_project::take_over(store, self.source.home(), &self.named).await?;
         // Threads of the first generation are converted when the server first
         // starts on the copy, which leaves out what does not read.
@@ -592,6 +642,13 @@ impl Plan {
             Ok((threads, legacy::unconverted(conn, at)?))
         });
         Ok((shared, parked, threads.await?))
+    }
+
+    /// Brings the copy of a newer database back to what talia knows.
+    fn fit(&self, database: &Path, from: u32) -> Result<Newer> {
+        let opened = talia_store::rusqlite::Connection::open(database);
+        let mut conn = opened.map_err(talia_store::Error::from)?;
+        newer::fit(&mut conn).map_err(|unfit| self.source.too_new(from, unfit))
     }
 
     /// The threads that only the older database of the source has.

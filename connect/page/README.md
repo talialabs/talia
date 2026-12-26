@@ -70,7 +70,7 @@ The MIT notice of the app this is built from is served at `/LICENSE-upstream.txt
 
 ## What the page asks of the service
 
-Besides upstream's account routes: `GET /v1/client/t3chat-link` gives the page the number of machines an account may have. Answer `{"available": false, "link": null}` for upstream's default of 3, or add `"maxTunnelsOverride": <n>`. The page offers no plan to buy.
+Besides upstream's account routes: `GET /v1/client/t3chat-link` gives the page the number of machines an account may have. Our service always says it: `{"available": false, "link": null, "maxTunnelsOverride": 5}`. Without the last field the page takes upstream's default of 3. The page offers no plan to buy.
 
 ## Signing in on one machine, with the real Clerk
 

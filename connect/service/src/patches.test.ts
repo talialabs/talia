@@ -10,6 +10,7 @@ import * as ManagedEndpointProvider from "../src/environments/ManagedEndpointPro
 import {
   relayAccountDeletions,
   relayManagedEndpointAllocations,
+  relayManagedTunnelLimits,
 } from "../src/persistence/schema.ts";
 import * as RelayRuntime from "../src/runtime.ts";
 import * as Boundaries from "../testkit/story/Boundaries.ts";
@@ -108,11 +109,11 @@ const tryLink = (user: Story.UserRef, host: Story.HostRef) => [
 ];
 const refusedAsFull = Story.status(503, {
   code: "environment_link_unavailable",
-  provisioningStage: "Talia Connect is full, all 4 places are taken. Please try again later",
+  provisioningStage: "Talia Connect is full, all 6 places are taken. Please try again later",
 });
 const refusedAsTooMany = Story.status(403, {
   code: "environment_link_limit_exceeded",
-  maxTunnels: 3,
+  maxTunnels: 5,
 });
 const sweepLeftovers = Story.do("sweep what is left of unlinked machines", ({ ctx }) =>
   ctx.run(RelayRuntime.runRelayCronTunnelLeftovers).pipe(Effect.orDie),
@@ -148,51 +149,51 @@ describe("a place is taken as long as something of the machine is at Cloudflare"
   const story = Story.make({
     name: "places",
     startTime: "2026-08-25T12:00:00.000Z",
-    config: { maximumTunnels: 4 },
+    config: { maximumTunnels: 6 },
   });
   const alice = Story.User.ref("user_alice");
   const bob = Story.User.ref("user_bob");
-  const a = Array.from({ length: 5 }, (_, index) => Story.Host.ref(`env-alice-${index}`));
+  const a = Array.from({ length: 6 }, (_, index) => Story.Host.ref(`env-alice-${index}`));
   const b = Array.from({ length: 2 }, (_, index) => Story.Host.ref(`env-bob-${index}`));
 
   it.effect("so machines whose tunnels were cleaned up make no room, and come back", () =>
     story(
       a
-        .slice(0, 3)
+        .slice(0, 5)
         .flatMap((host) => [
           ...Story.User.link(alice, host),
           Story.Host.registerRecovery(host),
           Story.ok(),
           Story.Cloudflare.setConnections(host, 0),
         ]),
-      atCloudflare(3, 3),
+      atCloudflare(5, 5),
       Story.advance("2 hours"),
-      Story.reap({ deleted: 3 }),
-      atCloudflare(0, 3),
+      Story.reap({ deleted: 5 }),
+      atCloudflare(0, 5),
 
       // The names are still there, so neither the account nor the service has a place more.
-      tryLink(alice, a[3]!),
+      tryLink(alice, a[5]!),
       refusedAsTooMany,
       Story.User.link(bob, b[0]!),
       tryLink(bob, b[1]!),
       refusedAsFull,
-      atCloudflare(1, 4),
-      placesTaken(4),
+      atCloudflare(1, 6),
+      placesTaken(6),
 
       // A full service and a full account take back who has a place, and count nobody twice.
       Story.Host.recoverTunnel(a[0]!),
       Story.ok(),
       Story.User.link(alice, a[1]!),
-      atCloudflare(3, 4),
-      placesTaken(4),
+      atCloudflare(3, 6),
+      placesTaken(6),
       tryLink(bob, b[1]!),
       refusedAsFull,
 
       Story.User.unlink(alice, a[2]!),
       Story.ok({ ok: true }),
-      atCloudflare(3, 3),
+      atCloudflare(3, 5),
       Story.User.link(bob, b[1]!),
-      atCloudflare(4, 4),
+      atCloudflare(4, 6),
     ),
   );
 
@@ -215,29 +216,29 @@ describe("a place is taken as long as something of the machine is at Cloudflare"
     story(
       Story.Cloudflare.failTunnelOp("tunnel.disconnect"),
       a
-        .slice(0, 3)
+        .slice(0, 5)
         .flatMap((host) => [
           ...Story.User.link(alice, host),
           Story.Cloudflare.setConnections(host, 4),
           Story.User.unlink(alice, host),
           Story.status(500),
         ]),
-      tryLink(alice, a[3]!),
+      tryLink(alice, a[5]!),
       refusedAsTooMany,
       Story.User.link(bob, b[0]!),
       tryLink(bob, b[1]!),
       refusedAsFull,
-      placesTaken(4),
+      placesTaken(6),
 
       Story.advance("16 minutes"),
       sweepLeftovers,
-      placesTaken(4),
+      placesTaken(6),
       Story.Cloudflare.clearFailures(),
       sweepLeftovers,
       // Bob's machine is linked and stays.
       atCloudflare(1, 1),
       placesTaken(1),
-      Story.User.link(alice, a[3]!),
+      Story.User.link(alice, a[5]!),
     ),
   );
 
@@ -245,7 +246,7 @@ describe("a place is taken as long as something of the machine is at Cloudflare"
     "so an unlink while Cloudflare makes the tunnel leaves no tunnel that nobody knows of",
     () =>
       story(
-        [...a.slice(0, 3).map((host) => [alice, host] as const), [bob, b[0]!] as const].flatMap(
+        [...a.slice(0, 5).map((host) => [alice, host] as const), [bob, b[0]!] as const].flatMap(
           ([user, host]) => {
             const link = held("tunnel.create", Story.User.completeLink(user, host));
             return [
@@ -255,19 +256,19 @@ describe("a place is taken as long as something of the machine is at Cloudflare"
             ];
           },
         ),
-        atCloudflare(4, 0),
-        placesTaken(4),
-        tryLink(alice, a[3]!),
+        atCloudflare(6, 0),
+        placesTaken(6),
+        tryLink(alice, a[5]!),
         refusedAsTooMany,
         tryLink(bob, b[1]!),
         refusedAsFull,
 
         // The same machine may link again at once. It gets a tunnel of its own, not the one from before.
         Story.User.link(bob, b[0]!),
-        atCloudflare(4, 1),
+        atCloudflare(6, 1),
         Story.advance("14 minutes"),
         sweepLeftovers,
-        placesTaken(4),
+        placesTaken(6),
         Story.advance("2 minutes"),
         sweepLeftovers,
         atCloudflare(1, 1),
@@ -485,6 +486,33 @@ describe("the sign-in of the desktop app", () => {
       ...[sweep, placesTaken(0), deletions(1, 0)],
       Story.User.link(alice, host),
       ...[sweep, placesTaken(1), deletions(1, 0)],
+    ),
+  );
+});
+
+describe("the number of machines that an account may have", () => {
+  const alice = Story.User.ref("user_alice");
+  const says = (more: object) => [
+    Story.User.getT3ChatLink(alice),
+    Story.response("the whole answer", (answer) => {
+      expect(answer).toMatchObject({ status: 200 });
+      expect(answer.body).toEqual({ available: false, link: null, ...more });
+    }),
+  ];
+  const story = Story.make({ name: "number", config: { t3Chat: undefined } });
+
+  it.effect("is always said, and an account's own number goes first", () =>
+    story(
+      Story.User.exists(alice),
+      says({ maxTunnelsOverride: 5 }),
+      Story.do("alice gets 2", ({ ctx }) =>
+        Effect.promise(async () => {
+          const at = "2026-08-25T12:00:00.000Z";
+          const own = { userId: alice.userId, maxTunnels: 2, createdAt: at, updatedAt: at };
+          await ctx.db.insert(relayManagedTunnelLimits).values(own);
+        }),
+      ),
+      says({ maxTunnelsOverride: 2 }),
     ),
   );
 });
