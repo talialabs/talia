@@ -1,0 +1,82 @@
+# Builds the page of Talia Connect (connect/page) and looks at it in a headless browser: when a pull request changes it or the pin of T3, and
+# by hand. It puts nothing online and has no secret: it keeps the built page as an artifact, and the owner puts that up (connect/page/README.md).
+name: Connect page
+
+on:
+  pull_request:
+    paths:
+      - connect/page/**
+      # What the build reads outside of it: the logo, the pin, and where the settings below come from.
+      - docs/design/logo/**
+      - scripts/upstream-pin.sh
+      - scripts/upstream-env.sh
+      - scripts/setup-upstream.sh
+      - crates/talia-connect/src/place.rs
+      - native/crates/client/src/connect/place.rs
+      - .github/workflows/connect-page.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: connect-page-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # Talia's own, all of them public: they are in every page and every program.
+  TALIA_CONNECT_PAGE_URL: https://app.talialabs.dev
+  TALIA_CONNECT_RELAY_URL: https://relay.talialabs.dev
+  TALIA_CONNECT_CLERK_PUBLISHABLE_KEY: pk_test_Y29oZXJlbnQtaW5zZWN0LTMxNDQuY2xlcmsuYWNjb3VudHMuZGV2JA
+  TALIA_CONNECT_CLERK_JWT_TEMPLATE: talia-connect
+  TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID: aSdimmnruTIIkiJ6
+  TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID: 3Gnsnwm9Y8H1yJoW
+
+jobs:
+  page:
+    name: The page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: The settings are those of the command and the app
+        run: |
+          same() { grep -qF "\"$2\"" "$1" || { echo "::error::$2 is not in $1: the page would belong to another service"; exit 1; }; }
+          for value in "$TALIA_CONNECT_PAGE_URL" "$TALIA_CONNECT_RELAY_URL" "$TALIA_CONNECT_CLERK_PUBLISHABLE_KEY" "$TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID"; do
+            same crates/talia-connect/src/place.rs "$value"
+          done
+          same native/crates/client/src/connect/place.rs "$TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID"
+      - run: scripts/setup-upstream.sh
+      - name: Chromium
+        run: . scripts/upstream-env.sh && node "$TALIA_UPSTREAM/apps/web/node_modules/playwright/cli.js" install --only-shell chromium
+      - run: connect/page/build.sh
+      - run: . scripts/upstream-env.sh && node connect/page/look.mjs
+      # Before a server that another run built is started here.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: connect-page-${{ github.event.pull_request.head.sha && format('pull-request-{0}', github.event.pull_request.head.sha) || github.sha }}
+          path: connect/page/dist
+          if-no-files-found: error
+          retention-days: 5
+      # With the server that CI has built from the same sources. Building one only for this would take longer than all the rest.
+      - id: server
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if scripts/ci-kept get "server-$(scripts/ci-kept name)" "$RUNNER_TEMP/server"; then
+            tar --zstd -xf "$RUNNER_TEMP/server/server.tar.zst" -C "$RUNNER_TEMP/server" talia
+            echo "there=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The notices were not tried: no run has left a server of these sources"
+          fi
+      - if: steps.server.outputs.there == 'true'
+        run: connect/page/try-notices.sh "$RUNNER_TEMP/server/talia" connect/page/pictures/notices
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pictures
+          path: connect/page/pictures
+          if-no-files-found: ignore
+          retention-days: 3

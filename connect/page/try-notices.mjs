@@ -12,7 +12,8 @@
 //     [path of a thread on it] [built page]
 //
 // The pairing codes are three of `talia auth pairing create --json`, with commas between them, of a
-// talia with a home of its own.
+// talia with a home of its own. try-notices.sh starts one, and does all of this. TALIA_CONNECT_RELAY_URL is the
+// one that the page was built with.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer, request as ask } from "node:http";
@@ -76,7 +77,7 @@ const check = (what, right) => {
 };
 const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: ANDROID, ignoreHTTPSErrors: true };
-const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP studio.talia.invalid 127.0.0.1"] });
+const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP studio.talia.invalid 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] });
 const context = await browser.newContext(PHONE);
 
 // As much of Clerk's script as the page asks of it, with somebody signed in who can sign out.
@@ -117,11 +118,12 @@ await context.route(outside, (route) =>
     ? route.fulfill({ contentType: "text/javascript", body: CLERK })
     : route.abort());
 
-// The account service, with this one machine.
+// The account service, with this one machine. At the address that the page was built with.
+const SERVICE = new URL(process.env.TALIA_CONNECT_RELAY_URL ?? "https://relay.talia.invalid").hostname;
 const ANYWHERE = { "access-control-allow-origin": "*", "access-control-allow-headers": "*, authorization", "access-control-allow-methods": "*" };
 const endpoint = { httpBaseUrl: `${MACHINE}/`, wsBaseUrl: `${MACHINE.replace("https", "wss")}/`, providerKind: "cloudflare_tunnel" };
 const { environmentId: studio, label } = descriptor;
-await context.route((url) => url.hostname === "relay.talia.invalid", (route) => {
+await context.route((url) => url.hostname === SERVICE, (route) => {
   const request = route.request();
   const path = new URL(request.url()).pathname;
   const json = (body, status = 200) => route.fulfill({ status, headers: ANYWHERE, json: body });

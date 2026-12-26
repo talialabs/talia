@@ -1,6 +1,6 @@
 // Opens the built page in a headless browser, from a server on 127.0.0.1, at a phone's size and a
-// laptop's, and takes pictures. Nothing outside this machine is reached: the made-up Clerk and
-// service addresses are cut off, so what needs a sign-in is not seen. Only /connect is also opened with
+// laptop's, and takes pictures. Nothing outside this machine is reached: Clerk's and the
+// service's addresses, real or made up, are cut off, so what needs a sign-in is not seen. Only /connect is also opened with
 // a stand-in for Clerk's script that says somebody is signed in, to see where it sends whom.
 //
 //   . scripts/upstream-env.sh && node connect/page/look.mjs [built page] [folder for pictures]
@@ -69,10 +69,10 @@ const SIZES = [
   ["phone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent }],
   ["laptop", { viewport: { width: 1280, height: 800 } }],
 ];
-const expected = /clerk|talia\.invalid|ERR_FAILED|ERR_NAME_NOT_RESOLVED|failed_to_load_clerk/i;
+const expected = /clerk|talia\.invalid|relay\.talialabs\.dev|ERR_FAILED|ERR_NAME_NOT_RESOLVED|failed_to_load_clerk/i;
 
 mkdirSync(pictures, { recursive: true });
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] });
 const problems = [];
 for (const [size, device] of SIZES) {
   for (const [name, path] of PAGES) {
