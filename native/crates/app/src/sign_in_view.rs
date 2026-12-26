@@ -3,7 +3,7 @@
 //! message field.
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{ButtonVariant, Select, SelectOption, TextInput};
+use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::sign_in::{self, Account, Auth, Sign, Step, Subject, Way};
 use talia_native_client::usage;
 use talia_native_parts::button::{Button, Size, Variant};
@@ -62,17 +62,18 @@ fn in_pill(
     look: &Look,
     key: &str,
     label: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     press: impl Fn(&mut Main) + 'static,
 ) -> El {
-    rune_kit::Button::new(label)
+    Button::new(label)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(once_still(move |app: &mut App, _| {
             if let Some(main) = app.main_mut() {
                 press(main);
             }
         }))
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -1100,14 +1101,16 @@ pub(crate) fn notice(look: &Look, main: &Main) -> Option<Said> {
             look,
             "signed-out-set-up",
             &label,
-            ButtonVariant::Contrast,
+            Variant::Default,
             page,
         )),
         way => {
             actions.extend(way.map(|way| {
                 match way {
-                    Way::Terminal => rune_kit::Button::new("Open terminal")
-                        .variant(ButtonVariant::Ghost)
+                    Way::Terminal => Button::new("Open terminal")
+                        .variant(Variant::Ghost)
+                        .size(Size::Xs)
+                        .build(look.paint())
                         .on_press(once_still(|app: &mut App, tx: &mut Tx| {
                             if let Some(main) = app.main_mut()
                                 && let Some(tab) = main.open_terminal()
@@ -1118,13 +1121,12 @@ pub(crate) fn notice(look: &Look, main: &Main) -> Option<Said> {
                                 tx.focus_when_shown_in(main.keyboard_key(), screen, false);
                             }
                         }))
-                        .build(&look.kit)
                         .key("provider-terminal"),
                     _ => in_pill(
                         look,
                         "provider-setup",
                         "Provider setup",
-                        ButtonVariant::Ghost,
+                        Variant::Ghost,
                         page,
                     ),
                 }
@@ -1134,7 +1136,7 @@ pub(crate) fn notice(look: &Look, main: &Main) -> Option<Said> {
                 look,
                 "signed-out-refresh",
                 "Refresh",
-                ButtonVariant::Ghost,
+                Variant::Ghost,
                 move |main| main.refresh_provider(&instance),
             ));
         }

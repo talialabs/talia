@@ -55,9 +55,8 @@ The kit's are `Default` (its `Contrast` and `Submit`), `Secondary` (`Neutral`), 
 `Warning`, and `Destructive` or `DestructiveOutline` (`Danger`).
 
 - They are moved area by area; the small ones of the settings are done, 454 by hand are left in all.
-  The kit's are done in the settings, the dialogs, the cards in a thread and the pages of pull
-  requests and issues, but for the pill and "Open terminal" of the provider sign-in
-  (`From<ButtonVariant>` is for the places that still name its kinds).
+  The app makes none of the kit's itself any more, and `crates/app/tests/it/parts_only.rs` is red
+  when one comes back (`From<ButtonVariant>` is for the places that still name its kinds).
   `crates/app/tests/it/buttons_by_hand.txt` has the most each file may have; a test is red when
   one has more, never when it has fewer. `scripts/buttons-by-hand` lowers the numbers to what is
   there: run it when an area has moved over. A whole row or card that is pressed has no part yet:
