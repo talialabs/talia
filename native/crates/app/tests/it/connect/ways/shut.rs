@@ -300,6 +300,54 @@ fn one_refusal_is_not_followed_by_a_question_for_each_machine() {
             if environment_id == "environment-2")));
 }
 
+/// A machine with two addresses of its own and the way over the account.
+#[test]
+fn one_of_several_ways_without_its_token_leaves_the_others_and_offers_a_pairing_for_it_alone() {
+    let (stage, door, keychain) = locked_stage();
+    drop(with_both(&stage));
+    let second = Door::to(&stage.there.machine);
+    super::list::also_at(&stage, &second, TOKEN);
+    stage.store().settle().expect("settled");
+    keychain.refuses.store(true, Ordering::SeqCst);
+    // A refusal is not followed by a question for the next way.
+    let mut runtime = stage.app();
+    until(&mut runtime, "the way over the account", is_over_account);
+    some_frames(&mut runtime);
+    assert_eq!(keychain.refused.load(Ordering::SeqCst), 1);
+    page(&mut runtime, Page::Environments);
+    runtime.frame(FRAME);
+    runtime.click(&format!("machine-routes:{MACHINE}"));
+    runtime.frame(FRAME);
+    for one in [&door, &second] {
+        assert!(
+            runtime
+                .find(&format!("route-again:{}", one.origin))
+                .is_some()
+        );
+    }
+    drop(runtime);
+
+    // The token of the first is gone for good. The second is not touched by that.
+    keychain.refuses.store(false, Ordering::SeqCst);
+    let first = format!("{MACHINE} {}", door.origin);
+    { keychain.entries.lock().expect("entries") }.remove(&first);
+    second.opens();
+    let mut runtime = stage.app();
+    until(&mut runtime, "the second own way", |runtime| {
+        over(runtime).as_ref() == Some(&second.origin)
+    });
+    page(&mut runtime, Page::Environments);
+    runtime.frame(FRAME);
+    runtime.click(&format!("machine-routes:{MACHINE}"));
+    runtime.frame(FRAME);
+    let pair = |one: &Door| format!("route-pair:{}", one.origin);
+    assert!(runtime.find(&pair(&second)).is_none());
+    runtime.click(&pair(&door));
+    runtime.frame(FRAME);
+    assert!(matches!(&runtime.state.screen, Screen::Pairing(pairing)
+        if pairing.link.text.contains(&door.origin)));
+}
+
 /// The other end of SSH: a scripted `ssh`, and a folder whose record names the machine's port.
 struct Ssh {
     folder: TempDir,
