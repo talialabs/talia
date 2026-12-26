@@ -133,6 +133,13 @@ impl State {
         self.failed.as_deref()
     }
 
+    /// When to look, if the time for it has come: `later` than now.
+    pub fn put_overdue(&mut self, now: Millis, later: Millis) -> Option<Millis> {
+        self.due.filter(|due| *due <= now)?;
+        self.due = Some(now + later);
+        self.due
+    }
+
     fn ask(&mut self) {
         let (Some(this), Some(download)) = (&self.this, self.download) else {
             return;
@@ -174,7 +181,10 @@ impl App {
             // Nothing went wrong that a person could do something about.
             let is_put_off = !pressed && matches!(answer, Err(LookError::TooMany(_)));
             match answer {
-                Err(_) if is_put_off => self.updater.look_put_off(),
+                Err(_) if is_put_off => {
+                    state.failed = None;
+                    self.updater.look_put_off();
+                }
                 Ok(newer) => {
                     state.retried = false;
                     state.current = newer.is_none();
@@ -223,10 +233,7 @@ impl App {
     /// The computer woke up, or the window is seen again: a look that is over its time is done now,
     /// or `later`, when the network is there again.
     pub(crate) fn look_if_due(&mut self, later: Millis, tx: &mut Tx) {
-        let now = self.time();
-        if let Some(due) = self.releases.due.filter(|due| *due <= now) {
-            let due = due.max(now + later);
-            self.releases.due = Some(due);
+        if let Some(due) = self.releases.put_overdue(self.time(), later) {
             tx.wake_at_unix_key(WAKE, due);
         }
     }

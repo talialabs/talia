@@ -541,7 +541,7 @@ impl App {
                 if ready.is_some_and(|ready| releases::offered(&newer.version, ready)) {
                     // The release after it was taken back. What lies ready stays.
                     update.found_none();
-                } else {
+                } else if newer.folder.is_some() || !update.has_failed_with(&newer.version) {
                     update.found(&newer.version);
                 }
             }

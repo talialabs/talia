@@ -3921,7 +3921,7 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 
 - Only a build with `TALIA_RELEASE_VERSION` asks: 15 s after its start, then every ten minutes, a failed look once more after
   two minutes. The web app's desktop shell looks hourly. A look that is over its time is done when the window is seen
-  again, and 15 s after the computer woke up, when the network is there. The request carries `user-agent: talia` and nothing else of anybody.
+  again, and usually 15 s after the computer woke up, when the network is there (at once where something else of the system is heard first). The request carries `user-agent: talia` and nothing else of anybody.
 - GitHub answers 60 requests an hour to one address without a sign-in. An answer of "not changed" counts too (tried on December 26, 2026),
   so no `ETag` is sent. After a refusal for too many it waits as long as GitHub says, at most an hour by GitHub's clock
   (`x-ratelimit-reset`) or a day (`retry-after`), and says nothing; only a press says why. A look that finds nothing new draws nothing.

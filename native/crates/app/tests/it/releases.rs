@@ -12,6 +12,7 @@ use talia_native::menu;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 use talia_native_client::releases::Newer;
+use talia_native_client::updater::states::{Status, Update};
 
 use crate::{scene, settle};
 
@@ -200,6 +201,75 @@ fn a_look_that_finds_nothing_new_draws_nothing() {
     // The computer slept longer than that: once is enough.
     assert_eq!(app.releases_tick(9_000_000), (Some(9_600_000), false));
     assert_eq!(heard(app, 9_001_000), (Some(9_600_000), false));
+}
+
+/// A copy that the app can replace, whose sign and About page say more.
+#[test]
+fn a_look_of_a_copy_that_updates_itself_draws_only_what_is_new() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    let app = &mut runtime.state;
+    let list = serve(&[
+        ("200 OK", "[]"),
+        ("200 OK", "[]"),
+        ("500 Internal Server Error", ""),
+        ("429 Too Many Requests", ""),
+        ("200 OK", NEWER),
+    ]);
+    released(app, list);
+    app.updater.show(Update::new("0.1.0", true, true), None);
+    let status = |app: &App| app.updater.update().expect("an update").status;
+    app.releases_tick(0);
+    app.releases_tick(15_000);
+    assert_eq!(status(app), Status::Checking);
+    assert_eq!(heard(app, 15_000), (Some(615_000), true));
+    assert_eq!(status(app), Status::UpToDate);
+    app.releases_tick(615_000);
+    assert_eq!(status(app), Status::UpToDate, "nobody asked");
+    assert_eq!(heard(app, 615_000), (Some(1_215_000), false));
+
+    // What went wrong before GitHub refused is not said any more.
+    app.releases_tick(1_215_000);
+    assert_eq!(heard(app, 1_215_000), (Some(1_335_000), true));
+    assert!(app.releases.failed().is_some());
+    app.releases_tick(1_335_000);
+    assert_eq!(heard(app, 1_335_000), (Some(1_935_000), true));
+    assert_eq!(app.releases.failed(), None);
+    assert_eq!(status(app), Status::Idle);
+
+    // A version that could not be fetched is found again: that stays said.
+    let mut failed = Update::new("0.1.0", true, true);
+    failed.found("0.2.0");
+    failed.download_failed("Away.");
+    app.updater.show(failed.clone(), None);
+    app.releases_tick(1_935_000);
+    heard(app, 1_935_000);
+    assert_eq!(
+        app.updater.update().expect("an update").message,
+        failed.message
+    );
+}
+
+#[test]
+fn a_look_that_is_over_its_time_is_done_when_the_window_is_seen_again() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    let app = &mut runtime.state;
+    assert_eq!(app.releases.put_overdue(9_000, 0), None, "from source");
+    released(
+        app,
+        serve(&[("429 Too Many Requests\r\nretry-after: 5000", "")]),
+    );
+    app.releases_tick(0);
+    assert_eq!(app.releases.put_overdue(14_999, 0), None);
+    app.releases_tick(15_000);
+    assert_eq!(heard(app, 20_000).0, Some(5_020_000));
+    // GitHub wants none yet.
+    assert_eq!(app.releases.put_overdue(5_019_999, 0), None);
+    assert_eq!(app.releases.put_overdue(6_000_000, 15_000), Some(6_015_000));
+    assert_eq!(app.releases_tick(6_000_000), (Some(6_015_000), false));
+    assert!(!app.releases.asked(), "the network comes first");
+    assert_eq!(app.releases.put_overdue(6_020_000, 0), Some(6_020_000));
 }
 
 #[test]
