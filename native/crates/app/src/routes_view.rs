@@ -217,7 +217,7 @@ fn grip(look: &Look, id: &str, saved: &str, at: usize) -> El {
 
 fn question(look: &Look, id: &str, saved: &str, label: &str, address: Option<&str>) -> El {
     let (id, way) = (id.to_owned(), saved.to_owned());
-    col()
+    let question = col()
         .key("remove-route-question")
         .role("alertdialog")
         .label("Remove route")
@@ -262,5 +262,7 @@ fn question(look: &Look, id: &str, saved: &str, label: &str, address: Option<&st
                     )
                     .on_press(keys::meant(move |app, tx| app.remove_way(&id, &way, tx))),
                 ),
-        )
+        );
+    let stops = vec!["remove-route-cancel", "remove-route-confirm"];
+    keys::holds_tab(question, "remove-route-question", stops)
 }
