@@ -11,11 +11,23 @@
 //! The web's press to 0.97 is not here: refurnish took it away.
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, icon, row, text};
+use rune::{Color, Direction, El, Icon, Shortcut, icon, row, text};
 use rune_kit::{ButtonSkin, ButtonVariant, Spinner};
 
 use crate::Paint;
 use crate::values::{self, ButtonBox, ButtonSquare};
+
+/// How strong the keys behind the words are against the words: the kit's own share.
+const KEYS: f32 = 0.6;
+
+/// The keys as a menu of this system writes them.
+fn keycaps(keys: &str) -> String {
+    let between = if cfg!(target_os = "macos") { "" } else { "+" };
+    keys.parse::<Shortcut>().map_or_else(
+        |_| keys.to_owned(),
+        |keys| keys.menu_keycaps().join(between),
+    )
+}
 
 /// What a button is for.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -32,6 +44,8 @@ pub enum Variant {
     Destructive,
     /// As [`Variant::Secondary`], with the words of what destroys.
     DestructiveOutline,
+    /// Amber words on a little amber.
+    Warning,
     /// Nothing but its words until the pointer is there.
     Ghost,
     /// The same, muted until then.
@@ -43,9 +57,8 @@ impl From<ButtonVariant> for Variant {
     fn from(kit: ButtonVariant) -> Self {
         match kit {
             ButtonVariant::Contrast | ButtonVariant::Submit => Self::Default,
-            ButtonVariant::Neutral | ButtonVariant::Warning | ButtonVariant::Loading => {
-                Self::Secondary
-            }
+            ButtonVariant::Neutral | ButtonVariant::Loading => Self::Secondary,
+            ButtonVariant::Warning => Self::Warning,
             ButtonVariant::Danger => Self::DestructiveOutline,
             ButtonVariant::Outline => Self::Outline,
             ButtonVariant::Ghost => Self::Ghost,
@@ -171,17 +184,22 @@ impl Look {
     fn dress(self, paint: Paint) -> Dress {
         let kind = match self.variant {
             Variant::Default => ButtonVariant::Contrast,
-            Variant::Secondary | Variant::DestructiveOutline => ButtonVariant::Neutral,
+            Variant::Secondary | Variant::DestructiveOutline | Variant::Warning => {
+                ButtonVariant::Neutral
+            }
             Variant::Outline => ButtonVariant::Outline,
             Variant::Destructive => ButtonVariant::Danger,
             Variant::Ghost => ButtonVariant::Ghost,
             Variant::GhostMuted => ButtonVariant::GhostMuted,
         };
         let danger = paint.kit.c.danger.fg;
+        let warning = paint.kit.c.warning.fg;
         let mut skin = ButtonSkin::for_variant(paint.kit, kind);
         skin.disabled_opacity = values::DIMMED;
         if self.variant == Variant::DestructiveOutline {
             (skin.ink, skin.icon) = (danger, danger);
+        } else if self.variant == Variant::Warning {
+            (skin.ink, skin.icon) = (warning, warning);
         }
         if paint.styled {
             if self.on {
@@ -214,6 +232,19 @@ impl Look {
                 paint.red.alpha(values::RED_HOVER),
                 paint.red.alpha(values::RED_ACTIVE),
             ],
+            // The web's amber is a little brighter than its words, which are the only one here.
+            Variant::Warning => {
+                let [rest, held] = if paint.kit.dark {
+                    [values::WARNING_REST_DARK, values::WARNING_HOVER_DARK]
+                } else {
+                    [values::WARNING_REST, values::WARNING_HOVER]
+                };
+                [
+                    warning.alpha(rest),
+                    warning.alpha(held),
+                    warning.alpha(held),
+                ]
+            }
             Variant::Outline | Variant::Ghost | Variant::GhostMuted => [plain, over, held],
         };
         let (ink, sign) = match self.variant {
@@ -221,6 +252,7 @@ impl Look {
             Variant::Destructive => (Color::WHITE, Color::WHITE),
             Variant::Secondary => (paint.words, paint.words),
             Variant::DestructiveOutline => (danger, danger),
+            Variant::Warning => (warning, warning),
             Variant::Outline | Variant::Ghost => (paint.words, paint.muted),
             Variant::GhostMuted => (paint.muted, paint.muted),
         };
@@ -296,6 +328,15 @@ impl Look {
 /// The settings that both kinds have.
 macro_rules! shared {
     () => {
+        /// The words of its tooltip. What reads the screen aloud says them after the name, unless
+        /// they are the name. Not `help` of what is built: that is shown and never read, for the
+        /// kit says of every button that it has no description.
+        #[must_use]
+        pub fn help(mut self, words: impl Into<String>) -> Self {
+            self.help = Some(words.into());
+            self
+        }
+
         #[must_use]
         pub fn variant(mut self, variant: Variant) -> Self {
             self.look.variant = variant;
@@ -366,6 +407,9 @@ pub struct Button {
     size: Size,
     before: Option<&'static Icon>,
     after: Option<&'static Icon>,
+    keys: Option<&'static str>,
+    keys_seen: bool,
+    help: Option<String>,
     look: Look,
 }
 
@@ -377,6 +421,9 @@ impl Button {
             size: Size::default(),
             before: None,
             after: None,
+            keys: None,
+            keys_seen: false,
+            help: None,
             look: Look::new(Variant::Default),
         }
     }
@@ -406,6 +453,25 @@ impl Button {
         }
     }
 
+    /// The keys that do the same, as "cmd+enter": what reads the screen aloud and the tooltip say
+    /// them. The place listens for them itself.
+    #[must_use]
+    pub fn shortcut(self, keys: &'static str) -> Self {
+        Self {
+            keys: Some(keys),
+            ..self
+        }
+    }
+
+    /// The keys of [`Button::shortcut`] are seen behind the words too, fainter.
+    #[must_use]
+    pub fn show_shortcut(self) -> Self {
+        Self {
+            keys_seen: true,
+            ..self
+        }
+    }
+
     #[must_use]
     pub fn build(self, paint: Paint) -> El {
         let (bounds, look, kit) = (self.size.bounds(), self.look, paint.kit);
@@ -424,9 +490,27 @@ impl Button {
         } else {
             look.tinted(words.color(dress.skin.ink), &dress)
         };
+        // The kit draws the keys only behind words of its own. At work without an icon they are not
+        // seen either, and keep their room.
+        let words = match self.keys.filter(|_| self.keys_seen) {
+            Some(keys) => {
+                let ink = dress.skin.ink;
+                let faint = if instead { 0.0 } else { ink.a * KEYS };
+                let keys = text(keycaps(keys)).key("shortcut").font(font);
+                let keys = keys.color(ink.alpha(faint)).dir(Direction::Ltr);
+                row()
+                    .min_w(0.0)
+                    .shrink()
+                    .gap(bounds.gap)
+                    .child(words)
+                    .child(keys)
+            }
+            None => words,
+        };
         let pulled = |sign: El| sign.mx(-values::ICON_PULL);
         let spinner = || look.spinner(paint, bounds.icon, &dress);
         let before = { self.before }.map(|glyph| look.sign(paint, glyph, bounds.icon, &dress));
+        let twice = self.help.as_ref() == Some(&self.words);
         let mut button = rune_kit::Button::new(self.words)
             .disabled(look.disabled)
             .aria_disabled(look.unavailable || look.loading)
@@ -448,6 +532,12 @@ impl Button {
         if let Some(sign) = before {
             button = button.leading(pulled(sign));
         }
+        if let Some(keys) = self.keys {
+            button = button.shortcut(keys);
+        }
+        if let Some(help) = self.help {
+            button = button.help(help);
+        }
         let built = button
             .build(kit)
             .h(bounds.high)
@@ -455,8 +545,13 @@ impl Button {
             .px(bounds.pad)
             .gap(bounds.gap)
             .radius(bounds.corner);
-        look.finish(built, paint, &dress)
+        look.finish(once(built, twice), paint, &dress)
     }
+}
+
+/// Without a description where it would only say the name again.
+fn once(built: El, twice: bool) -> El {
+    if twice { built.description("") } else { built }
 }
 
 /// An icon alone, without what a press does.
@@ -465,6 +560,7 @@ pub struct IconButton {
     name: String,
     glyph: &'static Icon,
     size: Square,
+    help: Option<String>,
     look: Look,
 }
 
@@ -476,6 +572,7 @@ impl IconButton {
             name: name.into(),
             glyph,
             size: Square::default(),
+            help: None,
             look: Look::new(Variant::Ghost),
         }
     }
@@ -492,14 +589,19 @@ impl IconButton {
         let (bounds, look) = (self.size.bounds(), self.look);
         let dress = look.dress(paint);
         let sign = look.sign(paint, self.glyph, bounds.icon, &dress);
-        let built = rune_kit::IconButton::from_el(sign)
-            .label(self.name)
+        let twice = self.help.as_ref() == Some(&self.name);
+        let button = rune_kit::IconButton::from_el(sign).label(self.name);
+        let button = match self.help {
+            Some(help) => button.help(help),
+            None => button,
+        };
+        let built = button
             .disabled(look.disabled)
             .aria_disabled(look.unavailable || look.loading)
             .skin(dress.skin.clone())
             .side(bounds.high)
             .build(paint.kit)
             .radius(bounds.corner);
-        look.finish(built, paint, &dress)
+        look.finish(once(built, twice), paint, &dress)
     }
 }

@@ -1,5 +1,6 @@
 //! The issues page, one issue beside it or beside a thread, and the linked issues of the details
 //! card: the web app's `IssuesPage.tsx`, `IssueDetailPanel.tsx` and `ThreadDetailsIssueRows.tsx`.
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
 use crate::floats::Floats as _;
@@ -10,7 +11,7 @@ use crate::tables;
 use rune::{
     Color, El, Icon, Key, KeyEvent, ScrollSpec, Side, TextEdit, Tx, col, el, icon, row, text,
 };
-use rune_kit::{Button, ButtonVariant, ControlSize, SegmentedControl, TextArea, TextInput};
+use rune_kit::{SegmentedControl, TextArea, TextInput};
 use talia_native_client::issues::{
     self, Actor, Detail, Entry, Group, IssueState, Label, Order, Part, Reference, Status, Tone, Who,
 };
@@ -960,10 +961,10 @@ fn notice(look: &Look, title: &str, words: Option<&str>, action: Option<El>) -> 
 
 fn secondary(look: &Look, key: &str, words: &str, press: impl Fn(&mut Main) + 'static) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(move |app: &mut App| act(app, &press))
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -1202,11 +1203,11 @@ fn more(look: &Look, main: &Main, host: &str) -> El {
     let host = host.to_owned();
     let key = format!("issue-more:{host}");
     let button = Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
         .disabled(reading.is_some())
+        .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.more_issues(&host)))
-        .build(&look.kit)
         .key(key);
     col()
         .py(12.0)
@@ -1388,13 +1389,13 @@ fn unread(look: &Look, id: &str, opened: &Opened) -> El {
                     issues::provider_name(&opened.reference.tracker)
                 );
                 Button::new(words)
-                    .variant(ButtonVariant::Ghost)
-                    .control_size(ControlSize::Small)
+                    .variant(Variant::Ghost)
+                    .size(Size::Micro)
+                    .build(look.paint())
                     .on_press(move |_: &mut App, tx: &mut Tx| {
                         // A refusal has nowhere to be said before the issue is here.
                         let _ = tx.open_url(&url);
                     })
-                    .build(&look.kit)
                     .key("issue-open-host")
             });
             let buttons = row().gap(8.0).child(retry).children(open);
@@ -1879,20 +1880,20 @@ fn editor_buttons(look: &Look, id: &str, what: Wording, editor: &Rewriting, disa
     };
     let of = id.to_owned();
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Ghost)
+        .size(Size::Micro)
         .disabled(editor.saving)
+        .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.cancel_issue_text(&of, what)))
-        .build(&look.kit)
         .key(format!("{prefix}-cancel"));
     let of = id.to_owned();
     let words = if editor.saving { "Saving…" } else { "Save" };
     let save = Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
         .disabled(editor.saving || disabled)
+        .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.save_issue_text(&of, what)))
-        .build(&look.kit)
         .key(format!("{prefix}-save"));
     row()
         .key(format!("{prefix}-buttons"))
@@ -2194,11 +2195,11 @@ fn activity(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
         };
         row().child(
             Button::new(words)
-                .variant(ButtonVariant::Ghost)
-                .control_size(ControlSize::Small)
+                .variant(Variant::Ghost)
+                .size(Size::Micro)
                 .disabled(opened.loading_older)
+                .build(look.paint())
                 .on_press(move |app: &mut App| act(app, |main| main.older_issue_comments(&of)))
-                .build(&look.kit)
                 .key("issue-older"),
         )
     });
@@ -2303,16 +2304,16 @@ fn composer(look: &Look, main: &Main, id: &str, opened: &Opened, detail: &Detail
             .child(text(words).font(TINY_MEDIUM).color(look.muted))
     });
     let send = Button::new("Comment")
-        .variant(ButtonVariant::Contrast)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Default)
+        .size(Size::Micro)
         .shortcut(SUBMIT_KEYS)
         .show_shortcut()
         .disabled(locked || empty)
+        .build(look.paint())
         // It stands where the box was pressed that the field came for.
         .on_press(keys::meant(|app: &mut App, _: &mut Tx| {
             act(app, Main::post_comment)
         }))
-        .build(&look.kit)
         .key("issue-send");
     let form = col()
         .key("issue-composer")

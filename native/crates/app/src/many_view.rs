@@ -1,7 +1,7 @@
 //! What "Allow retry" asks before the same words may go to a model again: the web app's confirm.
 
 use rune::{Color, El, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::keys;
@@ -10,16 +10,17 @@ use crate::look::{Look, TITLE};
 const ASKED: &str = "The previous request may already be running. Check its thread first. Allow \
                      another send that could create a duplicate thread?";
 
-fn button(look: &Look, key: &str, label: &str, variant: ButtonVariant, press: fn(&mut Main)) -> El {
+fn button(look: &Look, key: &str, label: &str, variant: Variant, press: fn(&mut Main)) -> El {
     Button::new(label)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(keys::meant(move |app: &mut App, tx: &mut Tx| {
             let Some(main) = app.main_mut() else { return };
             if main.takes_retry_answer(tx.clock(), tx.double_click_interval()) {
                 press(main);
             }
         }))
-        .build(&look.kit)
         .key(key.to_owned())
         .press_on_return()
 }
@@ -61,7 +62,7 @@ pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                         look,
                         "retry-cancel",
                         "Cancel",
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                         Main::keep_guard,
                     )
                     .autofocus(),
@@ -70,7 +71,7 @@ pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     look,
                     "retry-confirm",
                     "Confirm",
-                    ButtonVariant::Contrast,
+                    Variant::Default,
                     Main::allow_retry,
                 )),
         );

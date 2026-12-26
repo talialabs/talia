@@ -91,6 +91,7 @@ mod kept_list;
 pub mod keyboard;
 mod label_times;
 pub mod layout_page;
+mod limits_clock;
 pub mod limits_panel;
 pub mod link;
 pub mod link_menu;
@@ -125,6 +126,7 @@ pub mod outbox;
 pub mod outside;
 pub mod own_page;
 mod own_sign_in;
+mod page_room;
 pub mod pages;
 pub mod palette;
 pub(crate) mod palette_rest;
@@ -238,6 +240,7 @@ pub mod tools;
 pub mod trackers;
 mod trial;
 pub mod turns;
+mod unencrypted;
 pub mod unsent;
 pub mod updater;
 pub mod updates;
@@ -447,6 +450,8 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    /// The details card was last drawn with the time of a reset in it (`limits_clock.rs`).
+    pub(crate) card_times: std::cell::Cell<bool>,
     pub(crate) kept_list: kept_list::Kept,
     ahead: load_ahead::Ahead,
     /// The window is covered or put away.
@@ -612,6 +617,8 @@ pub struct Main {
     pub save_again: bool,
     /// So was "Restart to update".
     pub update_asked: bool,
+    /// So was "Show", for the routes to this server.
+    pub(crate) shows_routes: Option<String>,
     /// And "Later" of the one that this app restarts by itself.
     pub restart_later: bool,
     /// Where the server is, for one that is connected to.
@@ -1013,6 +1020,7 @@ impl App {
             closing: closing::State::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            card_times: std::cell::Cell::new(false),
             kept_list: kept_list::Kept::default(),
             ahead: load_ahead::Ahead::default(),
             unseen: false,
@@ -1285,6 +1293,7 @@ impl App {
         main.set_picture_waker(self.waker.clone());
         main.set_pull_media_waker(self.waker.clone());
         main.set_page_waker(self.waker.clone());
+        main.load_page_heights(self.store.clone());
         if self.pages_here {
             main.draw_pages_here();
         }
@@ -1725,6 +1734,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_action_copies();
     changed |= app.tend_everywhere();
     changed |= app.tend_connect_devices(tx);
+    changed |= app.tend_unencrypted();
     changed |= app.tend_host_requests(tx);
     app.tend_own_sign_in();
     changed |= app.tend_connect_switch(tx);
@@ -1759,6 +1769,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tasks_tick(app.time(), tx);
     let now = app.time();
     changed |= app.usage_tick(now);
+    changed |= app.limits_tick(now, tx);
     changed |= app.ssh_tick(tx);
     let now = (app.clock)();
     changed |= app.each_on_window(|app| {
@@ -2030,6 +2041,9 @@ impl Main {
         });
         let (turned, due) = self.own_page_tick(now);
         wakes.at(own_page::WAKE, due);
+        let (unveiled, due) = self.page_room_tick(now);
+        changed |= unveiled;
+        wakes.at(own_page::WAKE, due);
         changed | synced | turned
     }
 }
@@ -2052,6 +2066,8 @@ impl Main {
             view: View {
                 retry_in: std::time::Duration::ZERO,
                 way: None,
+                found: Arc::default(),
+                unencrypted: Default::default(),
                 connection: Connection::START,
                 shell: Arc::default(),
                 thread: None,
@@ -2084,6 +2100,7 @@ impl Main {
             fresh: std::collections::HashSet::new(),
             save_again: false,
             update_asked: false,
+            shows_routes: None,
             restart_later: false,
             environment: String::new(),
             details_put: HashMap::new(),
@@ -2344,6 +2361,8 @@ impl Main {
             connection,
             retry_in,
             way,
+            found,
+            unencrypted,
             shell,
             thread,
             beside,
@@ -2363,6 +2382,8 @@ impl Main {
         *connection == before.connection
             && *retry_in == before.retry_in
             && *way == before.way
+            && *found == before.found
+            && *unencrypted == before.unencrypted
             && still(thread, &before.thread)
             && (Arc::ptr_eq(beside, &before.beside) || self.beside_draws_as(&before.beside))
             && *changes == before.changes

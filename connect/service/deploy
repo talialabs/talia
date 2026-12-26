@@ -7,7 +7,9 @@
 #                                      agreed on? Asks no account anything.
 #   connect/service/deploy prepare     once, at the very beginning: the place for the deployment's state
 #   connect/service/deploy plan        what would change, the tables too; changes nothing, and ends if `prepare` never ran
-#   connect/service/deploy deploy      change it (--yes: without asking, as on GitHub)
+#   connect/service/deploy deploy      change it (--yes: without asking. --small: without asking too, but
+#                                      only when `small` finds that nothing but the program and its settings
+#                                      change; else it ends with 3 and nothing was changed)
 #
 # Each of them begins with the check, and nothing is asked of an account when it fails.
 set -euo pipefail
@@ -16,10 +18,11 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 [ ! -x "$TALIA_NODE_DIR/bin/node" ] || export PATH="$TALIA_NODE_DIR/bin:$PATH"
 
 what=${1:-}
-yes=()
+yes=() small=
 case "$what:${2:-}" in
   check: | prepare: | plan: | deploy:) ;;
   deploy:--yes) yes=(--yes) ;;
+  deploy:--small) yes=(--yes) small=1 ;;
   *) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' "$0" >&2; exit 2 ;;
 esac
 
@@ -57,6 +60,9 @@ must CLERK_APP_OAUTH_CLIENT_ID '[A-Za-z0-9_-]+' "the client id of the desktop ap
 [ -z "${CLERK_APP_OAUTH_CLIENT_ID:-}" ] || [ "$CLERK_APP_OAUTH_CLIENT_ID" != "${CLERK_CLI_OAUTH_CLIENT_ID:-}" ] ||
   complain "CLERK_APP_OAUTH_CLIENT_ID must be another application than CLERK_CLI_OAUTH_CLIENT_ID: with the app's sign-in one gets into the machines"
 must CLERK_WEBHOOK_SIGNING_SECRET 'whsec_.+' "the signing secret of Clerk's webhook"
+# May be missing: then phones get no notices, and all else works. inspect.ts reads the whole key.
+[ -z "${CONNECT_PUSH_KEY:-}" ] ||
+  must CONNECT_PUSH_KEY '[A-Za-z0-9+/]{184}' "the key for phone notices, as connect/service/push-key makes it"
 publishable=${CLERK_PUBLISHABLE_KEY:-} secret=${CLERK_SECRET_KEY:-}
 [ "${publishable:3:5}" = "${secret:3:5}" ] || complain "CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY are of two different Clerk instances"
 [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ "$CLOUDFLARE_API_TOKEN" != "${RELAY_CLOUDFLARE_API_TOKEN:-}" ] ||
@@ -78,6 +84,8 @@ fi
   warn "these are the keys of a development instance of Clerk. That is enough for a first trial, and not for people who rely on it."
 # No application has this id, so no token fits. The service goes on cleaning up after the tokens of before.
 [ "$CLERK_APP_OAUTH_CLIENT_ID" != none ] || warn "CLERK_APP_OAUTH_CLIENT_ID is none, so nobody gets in with the desktop app."
+[ -n "${CONNECT_PUSH_KEY:-}" ] ||
+  warn "CONNECT_PUSH_KEY is missing, so no machine can send notices to phones (README.md, \"The key for phone notices\")."
 # The last two labels: a browser counts everything below a registered domain as one site. For an ending
 # such as .co.uk this warns once too often.
 site() { [[ $1 =~ [^./]+\.[^./]+$ ]] && echo "${BASH_REMATCH[0]}"; }
@@ -94,7 +102,7 @@ allowed=" PATH HOME TERM LANG TMPDIR CI TALIA_CONNECT_COPIES RELAY_API_ZONE_NAME
 RELAY_MAX_TUNNELS CONNECT_CLOSED CONNECT_PAGE_ORIGIN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN RELAY_CLOUDFLARE_API_TOKEN \
 DATABASE_URL ALCHEMY_STATE_PASSPHRASE \
 CLERK_PUBLISHABLE_KEY CLERK_SECRET_KEY CLERK_JWT_AUDIENCE CLERK_CLI_OAUTH_CLIENT_ID CLERK_APP_OAUTH_CLIENT_ID \
-CLERK_WEBHOOK_SIGNING_SECRET "
+CLERK_WEBHOOK_SIGNING_SECRET CONNECT_PUSH_KEY "
 while read -r setting; do [[ $allowed == *" $setting "* ]] || unset "$setting"; done < <(compgen -e)
 export RELAY_DOMAIN RELAY_MAX_TUNNELS TALIA_UPSTREAM TALIA_NODE_DIR
 export APNS_ENABLED=false RELAY_TUNNEL_CLEANUP_MODE=enabled RELAY_LEGACY_TUNNEL_CLEANUP_MODE=enabled
@@ -112,20 +120,29 @@ echo "deploy: the settings are complete and the order is as agreed; at most $REL
 cd "$("$here/copy")/infra/relay"
 # --env-file: a file .env must not be read either.
 alchemy() { node_modules/.bin/alchemy "$@" --env-file /dev/null; }
+# Without CI, alchemy makes a missing place for the state on the way, and does not ask.
+plan() {
+  CI=1 alchemy plan --stage prod "$@" && "$here/run-in-copy" tables.ts look
+}
 case "$what" in
   prepare) alchemy state bootstrap ;;
-  # Without CI, alchemy makes a missing place for the state on the way, and does not ask.
-  plan)
-    CI=1 alchemy plan --stage prod
-    "$here/run-in-copy" tables.ts look
-    ;;
+  plan) plan ;;
   deploy)
     # Before the service: a new one needs its new tables. T3's steps are such that the old one still runs with them.
     if [ "${#yes[@]}" = 0 ]; then
       read -rp "deploy: this changes the database first, and then asks about the service. Go on? (yes) " answer
       [ "$answer" = yes ] || exit 1
     fi
-    "$here/run-in-copy" tables.ts update
+    if [ -n "$small" ]; then
+      planned=$(plan --detailed 2>&1) && failed= || failed=1
+      # Without what each part is declared with, which names more than has to be in a public log. The reason of a
+      # failure also stands behind spaces, but without alchemy's time before it, and stays.
+      grep -vE '^\S+ INFO:   ' <<<"$planned" || true
+      [ -z "$failed" ] || exit 1
+      "$here/small" <<<"$planned" || { echo "deploy: nothing was changed; a person has to allow this one" >&2; exit 3; }
+    else
+      "$here/run-in-copy" tables.ts update
+    fi
     alchemy deploy --stage prod "${yes[@]}"
     # A new name needs a moment until its certificate is there.
     curl --fail --silent --show-error --retry 30 --retry-delay 10 --retry-all-errors --max-time 10 "https://$RELAY_DOMAIN/health"

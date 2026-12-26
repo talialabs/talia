@@ -2,9 +2,10 @@
 //! (`PullRequestThreadDialog`).
 
 use rune::{El, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::commits::Term;
 use talia_native_client::starts::pull::{self, Found};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use super::{dim, line, mark, over, words};
 use crate::app::starts::pull::Dialog;
@@ -200,16 +201,17 @@ pub(super) fn button(
     look: &Look,
     key: &str,
     words: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     disabled: bool,
     press: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> El {
     Button::new(words.to_owned())
         .variant(variant)
-        .on_press(press)
-        .build(&look.kit)
-        .key(key.to_owned())
+        .size(Size::Xs)
         .disabled(disabled)
+        .build(look.paint())
+        .on_press(press)
+        .key(key.to_owned())
         .press_on_return()
 }
 
@@ -254,7 +256,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     } else {
         "Worktree"
     };
-    let neutral = ButtonVariant::Neutral;
+    let neutral = Variant::Secondary;
     let buttons = row()
         .key("pull-buttons")
         .gap(8.0)
@@ -279,7 +281,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             look,
             "pull-worktree",
             worktree,
-            ButtonVariant::Contrast,
+            Variant::Default,
             waits,
             confirm(true),
         ));

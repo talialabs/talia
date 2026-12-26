@@ -2,10 +2,11 @@
 //! its dialog (`McpSignInDialog.tsx`). What is typed lives in `app/mcp_sign_in.rs`.
 
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::browser;
 use talia_native_client::mcp_sign_in::Asked;
 use talia_native_client::thread::Item;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::mcp_sign_in::{Card, Dialog, Quiet};
 use crate::app::{App, Main, PaneId, Screen};
@@ -68,10 +69,10 @@ pub(crate) fn action(
     let small = |words: &str, variant| {
         Button::new(words)
             .variant(variant)
-            .control_size(ControlSize::Small)
-            .build(&look.kit)
+            .size(Size::Micro)
+            .build(look.paint())
     };
-    let begin = small("Sign in", ButtonVariant::Neutral)
+    let begin = small("Sign in", Variant::Secondary)
         .key("mcp-begin")
         .label(format!("Sign in to {name}"))
         .on_press(press(Main::begin_mcp_sign_in));
@@ -83,7 +84,7 @@ pub(crate) fn action(
                 format!("Don't ask to sign in to {name} again"),
             ),
         };
-        small(words, ButtonVariant::Ghost)
+        small(words, Variant::Ghost)
             .key("mcp-quiet")
             .label(label)
             .on_press(press(Main::quiet_mcp_sign_in))
@@ -136,9 +137,9 @@ fn card(item: &str, name: &str, told: Option<&Card>, look: &Look) -> El {
         )
         .child(
             Button::new("Sign in")
-                .variant(ButtonVariant::Contrast)
-                .control_size(ControlSize::Small)
-                .build(&look.kit)
+                .variant(Variant::Default)
+                .size(Size::Micro)
+                .build(look.paint())
                 .key("begin")
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
@@ -204,18 +205,18 @@ fn page(look: &Look, open_dialog: &Dialog, link: &str) -> El {
                 .flex_wrap()
                 .child(
                     Button::new("Open sign-in page")
-                        .variant(ButtonVariant::Neutral)
-                        .control_size(ControlSize::Small)
-                        .build(&look.kit)
+                        .variant(Variant::Secondary)
+                        .size(Size::Micro)
+                        .build(look.paint())
                         .key("open")
                         .on_press(move |app: &mut App, tx: &mut Tx| open(app, tx, &opened)),
                 )
                 .child(
                     Button::new("Copy link")
-                        .variant(ButtonVariant::Ghost)
-                        .control_size(ControlSize::Small)
+                        .variant(Variant::Ghost)
+                        .size(Size::Micro)
                         .icon(copy)
-                        .build(&look.kit)
+                        .build(look.paint())
                         .key("copy")
                         .on_press(move |app: &mut App, tx: &mut Tx| {
                             tx.copy(copied.clone());
@@ -263,7 +264,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             look,
             "retry",
             "Try again",
-            ButtonVariant::Contrast,
+            Variant::Default,
             false,
             Main::restart_mcp_sign_in,
         )
@@ -272,7 +273,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             look,
             "finish",
             "Finish sign-in",
-            ButtonVariant::Contrast,
+            Variant::Default,
             !open_dialog.complete(),
             Main::finish_mcp_sign_in,
         )
@@ -307,7 +308,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     look,
                     "cancel",
                     "Cancel",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     false,
                     Main::close_agent_sign_in,
                 ))

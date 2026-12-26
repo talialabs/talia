@@ -9,6 +9,7 @@ import * as Path from "node:path";
 import { parseArgs } from "node:util";
 
 import type { Listener, Tls } from "./http.ts";
+import { makePushKey } from "./pushKey.ts";
 
 const { values: options } = parseArgs({
   options: {
@@ -162,6 +163,7 @@ const start = async () => {
         clerkAppClientId: APP_CLIENT_ID,
         clerkWebhookSecret: `whsec_${webhookKey.toString("base64")}`,
         pageOrigin: options["page-origin"],
+        pushKey: makePushKey(),
         domain: DOMAIN,
         namespace: NAMESPACE,
         switches,

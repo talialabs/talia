@@ -11,6 +11,7 @@ use talia_native_client::thread::{Kind, ThreadView};
 use talia_native_client::time::clock;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 
+use crate::double_press;
 use crate::threads::wait_out_a_double_click;
 use crate::window::{actions, main_of};
 use crate::{scene, scene_in, settle};
@@ -122,9 +123,10 @@ fn retry_takes_no_second_press_of_a_double_one_that_began_as_it_came_up() {
     let mut runtime = scene("run-failed");
     let sent = actions(&runtime).len();
     runtime.frame(0.3);
+    let first = double_press::now(&mut runtime);
     click(&mut runtime, "retry");
     // It has been there long enough now, and the window still takes this for a double press.
-    runtime.frame(0.6);
+    double_press::wait_until(&mut runtime, first + 0.6);
     click(&mut runtime, "retry");
     assert_eq!(called(&runtime, sent), Vec::<Value>::new());
     wait_out_a_double_click(&mut runtime);

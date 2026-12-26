@@ -4,13 +4,14 @@
 use std::sync::Arc;
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
+use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::glance::{self, Link, Mark};
 use talia_native_client::shell::ThreadRow;
 use talia_native_client::thread_groups::drag::Marker;
 use talia_native_client::thread_groups::{self, Group, Part};
 use talia_native_client::threads::actions::RowAction;
 use talia_native_client::threads::snooze::wake_label;
+use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::fold;
 
 use crate::app::one_list::Listed;
@@ -452,15 +453,16 @@ fn button(
     look: &Look,
     key: &str,
     label: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     usable: bool,
     press: fn(&mut App),
 ) -> El {
     Button::new(label)
         .variant(variant)
+        .size(Size::Xs)
         .disabled(!usable)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key(key.to_owned())
         .press_on_return()
 }
@@ -548,10 +550,11 @@ pub fn dialog(app: &App, main: &Main, dark: bool, height: f32, layer: &mut Vec<E
         let key = format!("thread-group-{}", group.id);
         let mark = group_icon_view::offered(look, group.icon.as_ref());
         let offer = Button::new(group.name.clone())
-            .variant(ButtonVariant::Ghost)
+            .variant(Variant::Ghost)
+            .size(Size::Xs)
             .disabled(busy)
+            .build(look.paint())
             .on_press(move |app: &mut App| app.apply_group(Some(group.clone())))
-            .build(&look.kit)
             .key(key.clone())
             .press_on_return();
         // By the left edge, as the web app has the names.
@@ -566,7 +569,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, height: f32, layer: &mut Vec<E
         look,
         "thread-group-cancel",
         "Cancel",
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         !busy,
         App::close_group_dialog,
     );
@@ -574,7 +577,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool, height: f32, layer: &mut Vec<E
         look,
         "thread-group-confirm",
         yes,
-        ButtonVariant::Submit,
+        Variant::Default,
         usable,
         App::submit_group,
     );

@@ -367,9 +367,9 @@ fn back_to(look: &Look, key: &str, name: &'static str, to: impl Fn(&mut Main) + 
     IconButton::new(&icons::RESET, name)
         .size(Square::Micro)
         .icon_size(12.0)
+        .help(name)
         .build(look.paint())
         .key(key.to_owned())
-        .help(name)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 to(main);

@@ -289,10 +289,10 @@ fn classic_button(look: &Look, classic: bool) -> El {
         .icon_size(14.0)
         .variant(Variant::GhostMuted)
         .on(classic)
+        .help(words)
         .build(look.paint())
         .key("theme-classic")
         .absolute(8.0, 8.0)
-        .help(words)
         .checked(classic)
         .on_press(App::toggle_classic_theme)
 }

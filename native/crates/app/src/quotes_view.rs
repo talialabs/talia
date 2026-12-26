@@ -7,9 +7,10 @@ use rune::{
     Align, Color, Cx, El, Key, KeyEvent, PointerEvent, SelectionChange, Side, Span, TextSelection,
     Tx, col, el, icon, row, text,
 };
-use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
+use rune_kit::TextArea;
 use talia_native_client::pictures::held;
 use talia_native_client::quotes::{self, Part, Quote};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::dictation_view;
@@ -301,11 +302,11 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
             .color(look.failed)
             .wrap()
     });
-    let button = |key: &str, words: &str, variant: ButtonVariant| {
+    let button = |key: &str, words: &str, variant: Variant| {
         Button::new(words.to_owned())
             .variant(variant)
-            .control_size(ControlSize::Small)
-            .build(&look.kit)
+            .size(Size::Micro)
+            .build(look.paint())
             .key(key.to_owned())
     };
     let footer = if editor.confirming {
@@ -313,9 +314,9 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
             .font(SMALL)
             .color(look.text)
             .grow(1.0);
-        let discard = button("citation-discard", "Discard", ButtonVariant::Danger)
+        let discard = button("citation-discard", "Discard", Variant::DestructiveOutline)
             .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| main.discard_comment()));
-        let keep = button("citation-keep", "Keep editing", ButtonVariant::Neutral).on_press(
+        let keep = button("citation-keep", "Keep editing", Variant::Secondary).on_press(
             |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.keep_comment();
@@ -330,26 +331,22 @@ pub fn popover(look: &Look, main: &Main) -> Vec<El> {
             .child(discard)
             .child(keep)
     } else {
-        let cancel = button("citation-cancel", "Cancel", ButtonVariant::Ghost)
+        let cancel = button("citation-cancel", "Cancel", Variant::Ghost)
             .on_press(|app: &mut App, tx: &mut Tx| act(app, tx, |main, _| main.cancel_comment()));
         let row = row().items_center().justify_end().gap(8.0);
         let row = row
             .children(dictation_view::comment_button(look, main))
             .child(cancel);
         if long {
-            let shorten = button(
-                "citation-shorten",
-                "Shorten comment",
-                ButtonVariant::Contrast,
-            );
+            let shorten = button("citation-shorten", "Shorten comment", Variant::Default);
             row.child(shorten.aria_disabled(true).opacity(0.45))
         } else {
-            let save = button("citation-save", "Save ↵", ButtonVariant::Contrast).on_press(
+            let save = button("citation-save", "Save ↵", Variant::Default).on_press(
                 |app: &mut App, tx: &mut Tx| {
                     act(app, tx, |main, tx| main.submit_comment(false, tx));
                 },
             );
-            let send = button("citation-send", SEND, ButtonVariant::Neutral).on_press(
+            let send = button("citation-send", SEND, Variant::Secondary).on_press(
                 |app: &mut App, tx: &mut Tx| {
                     act(app, tx, |main, tx| main.submit_comment(true, tx));
                 },

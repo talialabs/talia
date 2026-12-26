@@ -269,11 +269,12 @@ impl Services {
                 [of.as_str()],
                 |row| row.get(0),
             )?;
-            let projection = talia_timeline::read::projection(conn, &of)?;
-            Ok::<_, talia_timeline::Error>((
-                usize::try_from(runs).unwrap_or(0),
-                asked.page(projection.visible_turn_items),
-            ))
+            // The page is chosen without what the items hold, and only its own
+            // rows are read in full: a long thread is tens of megabytes.
+            let index = talia_timeline::read::history_projection(conn, &of)?;
+            let mut page = asked.page(index.visible_turn_items);
+            talia_timeline::hydrate(conn, &mut page.rows)?;
+            Ok::<_, talia_timeline::Error>((usize::try_from(runs).unwrap_or(0), page))
         });
         let (run_count, page) = read.await.map_err(failed)?;
         let messages = self.messages(&page.rows).await?;

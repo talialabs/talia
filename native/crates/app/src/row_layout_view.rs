@@ -665,9 +665,9 @@ fn machines(look: &Look, app: &App, main: &Main) -> El {
     let shuffle = IconButton::new(&icons::SHUFFLE, "Randomize")
         .size(Square::Xs)
         .icon_size(14.0)
+        .help("Randomize")
         .build(look.paint())
         .key("row-shuffle")
-        .help("Randomize")
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.shuffle_row_samples();

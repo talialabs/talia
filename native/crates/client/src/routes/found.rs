@@ -1,0 +1,197 @@
+//! The addresses that a machine tells itself ("found automatically"): its home network and Tailscale
+//! (`mergeLearnedRoutes` in upstream's `connection/routes.ts`). `tests/upstream/routes_found.mjs`
+//! runs that code.
+//!
+//! They are used with the person's account alone, each with a session of its own that the account
+//! opens, so they go with the way over it. Upstream also uses a paired token at other addresses than
+//! the one it was given for; here no token goes to another address. None of this is in the saved
+//! servers: what is lost is told again.
+
+use std::net::IpAddr;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use url::{Host, Url};
+
+use super::{Kind, same_address};
+use crate::connect::over_connect;
+use crate::transport::{Over, is_at_home, is_tailscales};
+
+/// So many different addresses of one machine are taken at most: each is one to try.
+pub(crate) const MOST: usize = 16;
+
+/// An address the machine told.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Found {
+    pub origin: String,
+    /// It is on the machine's Tailscale: the number alone does not say that.
+    #[serde(default)]
+    pub tailscale: bool,
+}
+
+impl Found {
+    #[must_use]
+    pub fn kind(&self) -> Kind {
+        match Kind::of(&self.origin) {
+            Kind::Loopback => Kind::Loopback,
+            _ if self.tailscale => Kind::Tailnet,
+            kind => kind,
+        }
+    }
+
+    fn is_plain(&self) -> bool {
+        !self.origin.starts_with("https:")
+    }
+
+    /// Where it lies as far as the address says. Tailscale has names and numbers of its own; the
+    /// number of an IPv4 address alone does not say that it is one. Any other name may be one at
+    /// home, which its numbers say at each connection. None: a number anywhere else.
+    fn lies(&self) -> Option<Over> {
+        let url = Url::parse(&self.origin).ok()?;
+        let ip: IpAddr = match url.host()? {
+            Host::Domain(name) if name.trim_end_matches('.').ends_with(".ts.net") => {
+                return Some(Over::Tailscale);
+            }
+            Host::Domain(_) => return Some(Over::Home),
+            Host::Ipv4(ip) => ip.into(),
+            Host::Ipv6(ip) => ip.into(),
+        };
+        let ip = ip.to_canonical();
+        if is_tailscales(ip) && (ip.is_ipv6() || self.tailscale) {
+            return Some(Over::Tailscale);
+        }
+        is_at_home(ip).then_some(Over::Home)
+    }
+
+    /// Whether the person is asked before it is used. Over plain HTTP whoever is in between reads
+    /// all of it, and can change it.
+    #[must_use]
+    pub fn asks(&self) -> bool {
+        self.is_plain() && self.lies() == Some(Over::Home)
+    }
+
+    /// Whether it is a name: only its numbers say whether it lies at home.
+    #[must_use]
+    pub fn is_name(&self) -> bool {
+        let url = Url::parse(&self.origin).ok();
+        url.is_some_and(|url| matches!(url.host(), Some(Host::Domain(_))))
+    }
+
+    /// Whether it is ever used by itself. What nothing encrypts is not, outside of the home network
+    /// and Tailscale, and the person is not asked either. They can pair it by hand.
+    pub(crate) fn is_used(&self) -> bool {
+        !self.is_plain() || self.lies().is_some()
+    }
+
+    /// Over what alone the connection may really go: another network may answer for the name or have
+    /// the number. None: over anything, as it is encrypted.
+    pub(crate) fn over(&self) -> Option<Over> {
+        self.is_plain().then(|| self.lies().unwrap_or(Over::Home))
+    }
+}
+
+/// What is known of a machine beside its saved ways.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct FoundWays {
+    /// The saved way over the account with which they are used. With another one they are nothing.
+    pub account: String,
+    pub found: Vec<Found>,
+}
+
+impl FoundWays {
+    /// The machine tells these now. What it does not tell any more goes. `opens`: it is connected
+    /// over the account, so that new ones are taken. False when nothing is different.
+    pub(crate) fn hear(&mut self, endpoints: &Value, account: &str, opens: bool) -> bool {
+        let before = self.clone();
+        let told = read(endpoints);
+        let known = match self.account == account {
+            true => std::mem::take(&mut self.found),
+            false => Vec::new(),
+        };
+        let now = |origin: &str| told.iter().find(|one| one.origin == origin).cloned();
+        let mut found: Vec<Found> = known.iter().filter_map(|one| now(&one.origin)).collect();
+        if opens {
+            for one in &told {
+                if !found.contains(one) {
+                    found.push(one.clone());
+                }
+            }
+        }
+        account.clone_into(&mut self.account);
+        self.found = found;
+        *self != before
+    }
+
+    /// The ways to the machine that are not saved, with the place of each in the whole list: behind
+    /// those of its kind and before what is farther (`insertRoute`). None while the way over the
+    /// account they are used with is not among the `saved` ones.
+    #[must_use]
+    pub fn among(&self, saved: &[String]) -> Vec<(usize, &Found)> {
+        if !saved.contains(&self.account) || !over_connect(&self.account) {
+            return Vec::new();
+        }
+        let mut kinds: Vec<Kind> = saved.iter().map(|one| Kind::of(one)).collect();
+        let mut among: Vec<(usize, &Found)> = Vec::new();
+        for one in &self.found {
+            // The person's own way to this address goes before.
+            if saved.iter().any(|way| same_address(way, &one.origin)) {
+                continue;
+            }
+            let kind = one.kind();
+            let farther = kinds.iter().position(|other| other.rank() > kind.rank());
+            let at = farther.unwrap_or(kinds.len());
+            kinds.insert(at, kind);
+            for (place, _) in &mut among {
+                *place += usize::from(*place >= at);
+            }
+            among.push((at, one));
+        }
+        among.sort_by_key(|(at, _)| *at);
+        among
+    }
+}
+
+/// The addresses in `directEndpoints` that this device ever uses, each once, and [`MOST`] of them.
+fn read(endpoints: &Value) -> Vec<Found> {
+    let mut told: Vec<Found> = Vec::new();
+    for one in endpoints.as_array().into_iter().flatten() {
+        let Some(url) = { one["httpBaseUrl"].as_str() }.and_then(|url| Url::parse(url).ok()) else {
+            continue;
+        };
+        if !matches!(url.scheme(), "http" | "https") {
+            continue;
+        }
+        let origin = url.origin().ascii_serialization();
+        // One such as 127.0.0.1 is whichever device opens it: it does not lead to the machine from
+        // anywhere else.
+        if Kind::of(&origin) == Kind::Loopback {
+            continue;
+        }
+        let tailscale = one["kind"] == "tailnet";
+        let is_full = told.len() >= MOST;
+        match told.iter_mut().find(|known| known.origin == origin) {
+            Some(known) => known.tailscale |= tailscale,
+            None if is_full => {}
+            None => {
+                // The machine may say later on that it is Tailscale's.
+                let at_best = Found {
+                    origin,
+                    tailscale: true,
+                };
+                if at_best.is_used() {
+                    told.push(Found {
+                        tailscale,
+                        ..at_best
+                    });
+                }
+            }
+        }
+    }
+    told.retain(Found::is_used);
+    told
+}
+
+#[cfg(test)]
+mod tests;

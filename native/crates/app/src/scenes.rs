@@ -424,6 +424,12 @@ const FIRST: &[(&str, Scene)] = &[
         usage_rest_scenes::prices(app, true)
     }),
     ("usage-limits", |app| usage_scenes::limits(app, false)),
+    ("usage-limits-one", |app| usage_scenes::one(app, false)),
+    ("usage-limits-one-dark", |app| usage_scenes::one(app, true)),
+    ("usage-limits-three", |app| usage_scenes::three(app, false)),
+    ("usage-limits-three-dark", |app| {
+        usage_scenes::three(app, true)
+    }),
     ("usage-limits-eight", |app| usage_scenes::eight(app, false)),
     ("usage-limits-eight-dark", |app| {
         usage_scenes::eight(app, true)
@@ -518,6 +524,10 @@ const FIRST: &[(&str, Scene)] = &[
     ("mcp-app-copier", mcp_frame_scenes::copier),
     ("mcp-app-dark", |app| mcp_frame_scenes::app(app, true)),
     ("mcp-app-asks", mcp_frame_scenes::asks),
+    ("mcp-app-may", |app| mcp_frame_scenes::may_send(app, false)),
+    ("mcp-app-may-dark", |app| {
+        mcp_frame_scenes::may_send(app, true)
+    }),
     ("mcp-app-full", mcp_frame_scenes::full),
     ("mcp-app-side", mcp_frame_scenes::side),
     ("pulls", |app| pulls_scenes::page(app, false)),
@@ -1299,6 +1309,8 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
     main.show_at_once(View {
         retry_in: std::time::Duration::ZERO,
         way: None,
+        found: Arc::default(),
+        unencrypted: Default::default(),
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(first)),
         thread: Some(Arc::new(thread)),

@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use rune::{Cycle, El, Span, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::Value;
 use talia_native_client::attached::{self, Attached};
 use talia_native_client::background::{PullNews, Wake};
@@ -17,6 +16,7 @@ use talia_native_client::file_link;
 use talia_native_client::model_switch;
 use talia_native_client::sent;
 use talia_native_client::thread::{Ending, Item, Kind, Status, Steer};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::conversation::Loaded;
 use crate::app::links::Said;
@@ -171,10 +171,10 @@ pub fn retriable(look: &Look, row: El, retry: Option<&(String, bool)>, pane: Pan
         return row;
     };
     let button = Button::new("Retry")
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
         .disabled(*asked)
-        .build(&look.kit)
+        .build(look.paint())
         .key("prepare-again")
         .label("Retry");
     let again = run.clone();
@@ -914,8 +914,9 @@ fn held(shown: &Shown, item: &str, context: &Value) -> Vec<El> {
                 about.unwrap_or_else(|| "No description is available for this skill.".to_owned());
             instructions = skill.and_then(|skill| skill.2.clone()).map(|path| {
                 let button = Button::new("View instructions")
-                    .variant(ButtonVariant::Neutral)
-                    .control_size(ControlSize::Small)
+                    .variant(Variant::Secondary)
+                    .size(Size::Micro)
+                    .build(look.paint())
                     .on_press(move |app: &mut App| {
                         if let Some(main) = app.main_mut()
                             && !main.open_link(&path)
@@ -923,7 +924,6 @@ fn held(shown: &Shown, item: &str, context: &Value) -> Vec<El> {
                             main.notify(Notice::error("Unable to open link").text(path.clone()));
                         }
                     })
-                    .build(&look.kit)
                     .key(format!("instructions:{index}"))
                     .label("View instructions");
                 rune::row().child(button)
@@ -1121,10 +1121,10 @@ pub fn created(look: &Look, item: &Item, card: bool, opens: bool) -> El {
     }
     let button = opens.then(|| {
         Button::new("Open chat")
-            .variant(ButtonVariant::Neutral)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Secondary)
+            .size(Size::Micro)
+            .build(look.paint())
             .on_press(open)
-            .build(&look.kit)
             .key("open-chat")
             .label(label)
     });

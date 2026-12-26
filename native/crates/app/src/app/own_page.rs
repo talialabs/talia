@@ -27,20 +27,28 @@ use talia_native_page::{
 use super::browser::{Pressed, page_key};
 use super::html::{Place, Spot};
 use super::live_html::PRESSED;
+use super::page_room::{Lane, Rooms};
 use super::{App, Main};
 use crate::page::host::{Lost, PATIENCE, Worker};
 use crate::page::wire::{Ask, STRIP, Said};
 use crate::pdf::host::{self, Stamp};
 
-pub(super) const WAKE: WakeKey = WakeKey::new(142);
+pub(crate) const WAKE: WakeKey = WakeKey::new(142);
 /// So many strips are painted of a page before any of it was on the screen.
 const FIRST: u32 = 2;
-/// The strips of so many pages that are not on the screen are kept.
-const KEPT: usize = 8;
-/// So many pages stay open that are not on the screen.
+/// The strips of pages that are not on the screen may take so many bytes, those seen last first.
+/// A page that comes back without them is painted anew in some milliseconds.
+const KEPT: usize = 16 * 1024 * 1024;
+/// So many strips are kept above and below those a page on the screen asks for.
+const NEAR: u32 = 1;
+/// So many pages stay open that are not on the screen, with what the person did in them.
 const MOST_OPEN: usize = 24;
+/// So many of them nobody did anything in: each takes the worker some megabytes.
+const MOST_IDLE: usize = 3;
 /// After so long without a page on the screen the worker is let go, and its memory with it.
-const REST: Millis = 120_000;
+const REST: Millis = 30_000;
+/// The same while a page is open that the person did something in, which is lost then.
+const LONG_REST: Millis = 120_000;
 /// A page that is not here by then says that it is coming.
 const PATIENT: Millis = 400;
 /// How long the mouse rests on something with a `title` before the page's words are shown.
@@ -116,6 +124,15 @@ pub struct Shown {
     wanted: Option<Millis>,
     pub is_slow: bool,
     used: u64,
+    /// It was opened or got another size, and is not laid out since.
+    is_new: bool,
+    /// The person did something in it since it was opened: it may be taller for that.
+    is_touched: bool,
+    /// The worker said of it that something is missing, since it was opened.
+    is_lacking: bool,
+    /// It was let go for want of room. It is painted when it is on the screen again, not when it is
+    /// only near: two such pages would take each other's room at each step of a scroll.
+    is_let_go: bool,
 }
 
 impl Shown {
@@ -139,6 +156,10 @@ impl Shown {
             wanted: Some(now),
             is_slow: false,
             used: 0,
+            is_new: false,
+            is_touched: false,
+            is_lacking: false,
+            is_let_go: false,
         }
     }
 
@@ -152,6 +173,27 @@ impl Shown {
     #[must_use]
     pub fn size(&self) -> Option<(f32, f32)> {
         self.laid.map(|size| self.points(size))
+    }
+
+    /// Whether the worker has it, with what the person did in it.
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        self.number.is_some()
+    }
+
+    /// Whether it was laid out as pages stand there now.
+    pub(super) fn stands(&self, lane: &Lane) -> bool {
+        self.laid.is_some() && !self.is_new && self.size == Some(lane.size) && self.looks_as(lane)
+    }
+
+    pub(super) fn looks_as(&self, lane: &Lane) -> bool {
+        self.look.as_ref() == Some(&lane.look)
+    }
+
+    /// Whether its place is on the screen, or was laid out for it and waits for its first picture.
+    #[must_use]
+    pub fn is_awaited(&self) -> bool {
+        self.size.is_some() && (self.wanted.is_some() || !self.visible.is_empty())
     }
 
     /// How many strips the page has.
@@ -189,12 +231,19 @@ impl Shown {
         self.screen / scale.max(0.01)
     }
 
+    /// How much memory what is painted of it takes.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        let pixels = |strip: &Strip| strip.size.0 as usize * strip.size.1 as usize * 4;
+        self.strips.values().map(pixels).sum()
+    }
+
     /// The strips it should have now. None of a page off the screen: it stands still there.
     fn wanted(&self) -> Range<u32> {
         let seen = self.visible.iter().min().zip(self.visible.iter().max());
         match seen {
             Some((first, last)) => first.saturating_sub(1)..last + 3,
-            None if self.strips.is_empty() => 0..FIRST,
+            None if self.strips.is_empty() && !self.is_let_go => 0..FIRST,
             None => 0..0,
         }
     }
@@ -305,8 +354,8 @@ pub struct State {
     strikes: HashMap<String, u32>,
     /// How often it was lost over none since one last painted something.
     losses: u32,
-    /// How tall pages were, by their width in points: what the place of one that is not open is.
-    heights: HashMap<(String, u32), f32>,
+    /// How tall pages are, for those that are not open.
+    pub(super) rooms: Rooms,
     /// The page that wants the clipboard's text.
     pasting: Option<Key>,
     number: u64,
@@ -335,7 +384,7 @@ impl Default for State {
             lacks: HashMap::new(),
             strikes: HashMap::new(),
             losses: 0,
-            heights: HashMap::new(),
+            rooms: Rooms::default(),
             pasting: None,
             number: 0,
             clock: 0,
@@ -343,16 +392,6 @@ impl Default for State {
             unseen: None,
         }
     }
-}
-
-/// A width in points as a part of a key.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "a window's width"
-)]
-fn whole(width: f32) -> u32 {
-    width.round().max(0.0) as u32
 }
 
 impl State {
@@ -374,11 +413,69 @@ impl State {
         self.pages.get(&(spot, attachment.to_owned()))
     }
 
-    /// How tall a page was when it was last this wide.
+    /// How wide pages are in this spot, or `column` while none was there, and how tall this one was
+    /// when it was last that wide.
     #[must_use]
-    pub fn height(&self, attachment: &str, width: f32) -> Option<f32> {
-        let of = (attachment.to_owned(), whole(width));
-        self.heights.get(&of).copied()
+    pub fn room(&self, spot: Spot, attachment: &str, column: f32) -> (f32, Option<f32>) {
+        let height = self.rooms.height(spot, attachment, column);
+        (self.rooms.width(spot, column), height)
+    }
+
+    /// Whether what a page says is here.
+    pub(super) fn has_text(&self, attachment: &str) -> bool {
+        self.texts.contains_key(attachment)
+    }
+
+    /// What of a page was not shown when it was last drawn, before this app was started.
+    pub(super) fn knows_lacks(&mut self, attachment: &str, why: &str) {
+        self.lacks.insert(attachment.to_owned(), why.to_owned());
+    }
+
+    /// Pages stand in another way in this spot: how tall those are that are closed is not known.
+    pub(super) fn forget_laid(&mut self, spot: Spot) {
+        let pages = self.pages.iter_mut().filter(|(key, _)| key.0 == spot);
+        for (_, one) in pages.filter(|(_, one)| one.number.is_none() && one.visible.is_empty()) {
+            one.laid = None;
+            one.strips.clear();
+        }
+    }
+
+    /// Tells the open pages that are not on the screen how wide they are now, so that they have
+    /// their height when the reader comes back to them.
+    pub(super) fn resize_unseen(&mut self, spot: Spot, lane: &Lane) {
+        let mut asks = Vec::new();
+        for (key, one) in &mut self.pages {
+            if let Some(page) = one.number
+                && key.0 == spot
+                && one.visible.is_empty()
+                && one.size != Some(lane.size)
+                && one.looks_as(lane)
+            {
+                one.size = Some(lane.size);
+                one.screen = lane.screen;
+                one.is_new = true;
+                let size = lane.size;
+                asks.push(Ask::Resize { page, size });
+            }
+        }
+        asks.into_iter().for_each(|ask| self.ask(ask));
+    }
+
+    /// The page is laid out ahead of the reader, who has not come to it.
+    fn is_ahead(&self, key: &Key) -> bool {
+        self.rooms.ahead.as_ref() == Some(key)
+    }
+
+    /// The reader came to a page that may be laid out ahead just now: it goes on as any other.
+    fn come_to(&mut self, key: &Key, now: Millis) {
+        // One that was let go is not painted yet: only its height is still wanted.
+        let is_let_go = |one: &Shown| one.is_let_go;
+        if self.is_ahead(key) && !self.pages.get(key).is_some_and(is_let_go) {
+            self.rooms.ahead = None;
+            if let Some(one) = self.pages.get_mut(key) {
+                one.wanted = Some(now);
+            }
+        }
     }
 
     fn ask(&self, ask: Ask) {
@@ -426,7 +523,24 @@ impl State {
             unseen.map(|(key, one)| (one.used, key.clone())).collect();
         unseen.sort_unstable_by_key(|(used, _)| std::cmp::Reverse(*used));
         let mut let_go = false;
+        let mut idle = 0;
+        let mut bytes = 0;
         for (at, (_, key)) in unseen.iter().enumerate() {
+            // A page that is open but was never seen keeps the little that was painted of it.
+            let is_new = |one: &Shown| one.number.is_some() && one.held == (0..FIRST);
+            let is_new = self.pages.get(key).is_some_and(is_new);
+            // One that is still on its way would be opened anew without end.
+            let is_idle =
+                |one: &Shown| one.number.is_some() && !one.is_touched && one.wanted.is_none();
+            if !self.is_ahead(key) && self.pages.get(key).is_some_and(is_idle) {
+                idle += 1;
+                if idle > MOST_IDLE {
+                    self.close(key);
+                    if let Some(one) = self.pages.get_mut(key) {
+                        one.is_let_go = true;
+                    }
+                }
+            }
             if at >= MOST_OPEN {
                 self.close(key);
                 self.forget_text(&key.1);
@@ -435,15 +549,22 @@ impl State {
                     one.wanted = None;
                 }
             }
-            if at >= KEPT
-                && let Some(one) = self.pages.get_mut(key)
-            {
-                // A page that is open but was never seen keeps the little that was painted of it.
-                let is_new = one.number.is_some() && one.held == (0..FIRST);
-                if !is_new && !one.strips.is_empty() {
-                    one.strips.clear();
-                    let_go = true;
-                }
+            let Some(one) = self.pages.get_mut(key) else {
+                continue;
+            };
+            let more = one.bytes();
+            if bytes + more <= KEPT || is_new || more == 0 {
+                bytes += more;
+                continue;
+            }
+            one.strips.clear();
+            one.is_let_go = true;
+            let_go = true;
+            // The worker paints them anew only when it was told that they are not here any more.
+            one.held = 0..0;
+            if let Some(page) = one.number {
+                let strips = 0..0;
+                self.ask(Ask::Hold { page, strips });
             }
         }
         let_go
@@ -464,6 +585,7 @@ impl State {
     /// Lets the worker go, and all that runs in it. What was painted stays.
     fn stop(&mut self) {
         self.worker = None;
+        self.rooms.ahead = None;
         for one in self.pages.values_mut() {
             one.number = None;
             one.held = 0..0;
@@ -521,6 +643,13 @@ impl Main {
         one.used = used;
         one.screen = screen;
         let before = one.size.replace(size);
+        if before != Some(size) {
+            one.is_new = true;
+            // It is not known how tall it is this wide, and nothing of it is shown.
+            if one.number.is_none() && one.strips.is_empty() && one.laid.take().is_some() {
+                self.html.version += 1;
+            }
+        }
         if one.look.as_ref() != Some(look) {
             one.look = Some(look.clone());
             // What was painted stays until it is painted anew.
@@ -530,6 +659,31 @@ impl Main {
         {
             own.ask(Ask::Resize { page, size });
         }
+        own.come_to(key, now);
+        // The conversation says itself how pages stand in it ([`Main::own_lane`]).
+        if key.0.place == Place::Side {
+            self.stand_pages(key.0, size, screen, look, now);
+        }
+        self.tend_own_page(key);
+    }
+
+    /// Lays out a page that the reader has not come to, for its height.
+    pub(super) fn own_page_ahead(&mut self, key: &Key, lane: &Lane) {
+        let own = &mut self.html.own;
+        own.clock += 1;
+        let used = own.clock;
+        let one = own
+            .pages
+            .entry(key.clone())
+            .or_insert_with(|| Shown::new(0));
+        one.used = used;
+        one.wanted = None;
+        one.screen = lane.screen;
+        one.size = Some(lane.size);
+        one.look = Some(lane.look.clone());
+        // One that is open has another look or size.
+        own.close(key);
+        own.rooms.ahead = Some(key.clone());
         self.tend_own_page(key);
     }
 
@@ -545,11 +699,15 @@ impl Main {
         one.used = used;
         if on {
             one.visible.insert(strip);
+            one.is_let_go = false;
             if one.laid.is_none() {
                 one.wanted.get_or_insert(now);
             }
         } else {
             one.visible.remove(&strip);
+        }
+        if on {
+            own.come_to(key, now);
         }
         self.tend_own_page(key);
     }
@@ -559,6 +717,7 @@ impl Main {
         let key = (spot, attachment.to_owned());
         self.html.own.close(&key);
         self.html.own.pages.remove(&key);
+        self.html.own.rooms.ahead.take_if(|ahead| *ahead == key);
     }
 
     /// Draws a file as the page it is, in the spot that has this name. `address` is where the
@@ -683,11 +842,13 @@ impl Main {
 
     /// Takes a page one step on: its text, then the worker, then the strips.
     fn tend_own_page(&mut self, key: &Key) {
+        let is_behind = self.is_behind_others(key);
         let own = &mut self.html.own;
         if self.aside || !own.on || own.failed(&key.1).is_some() {
             return;
         }
         let text = own.texts.get(&key.1).cloned();
+        let is_ahead = own.is_ahead(key);
         let Some(one) = own.pages.get_mut(key) else {
             return;
         };
@@ -701,12 +862,13 @@ impl Main {
             return;
         };
         let folder = own.folders.get(&key.1);
-        if folder.is_some_and(Folder::waits) {
+        if is_behind || folder.is_some_and(Folder::waits) {
             return;
         }
         let beside = folder.map(|folder| folder.beside.clone());
-        let wanted = one.wanted();
-        if one.number.is_none() && wanted.is_empty() {
+        // Only how tall it is is asked for.
+        let wanted = if is_ahead { 0..0 } else { one.wanted() };
+        if one.number.is_none() && wanted.is_empty() && !is_ahead {
             return;
         }
         if one.number.is_none() {
@@ -714,6 +876,9 @@ impl Main {
             let page = own.number;
             one.number = Some(page);
             one.held = 0..0;
+            one.is_new = true;
+            one.is_touched = false;
+            one.is_lacking = false;
             if !self.start_page_worker() {
                 return;
             }
@@ -736,7 +901,7 @@ impl Main {
             one.held = wanted.clone();
             // What is far from the screen in a page that is on it.
             if !one.visible.is_empty() {
-                let near = wanted.start.saturating_sub(4)..wanted.end + 4;
+                let near = wanted.start.saturating_sub(NEAR)..wanted.end + NEAR;
                 one.strips.retain(|strip, _| near.contains(strip));
             }
             own.ask(Ask::Hold {
@@ -851,6 +1016,7 @@ impl Main {
         for key in keys {
             own.close(&key);
             own.pages.remove(&key);
+            own.rooms.ahead.take_if(|ahead| *ahead == key);
         }
         self.html.version += 1;
     }
@@ -866,9 +1032,11 @@ impl Main {
     /// Goes on with the pages that waited: for a connection, for another worker, or for this
     /// computer to draw at all.
     pub(super) fn tend_own_pages(&mut self) {
-        let waits = |one: &Shown| one.wanted.is_some() || !one.visible.is_empty();
-        let pages = self.html.own.pages.iter();
-        let waiting = pages.filter(|(_, one)| waits(one));
+        let own = &self.html.own;
+        let waits = |key: &Key, one: &Shown| {
+            one.wanted.is_some() || !one.visible.is_empty() || own.is_ahead(key)
+        };
+        let waiting = own.pages.iter().filter(|(key, one)| waits(key, one));
         let keys: Vec<Key> = waiting.map(|(key, _)| key.clone()).collect();
         for key in keys {
             self.tend_own_page(&key);
@@ -914,14 +1082,32 @@ impl Main {
                 size, scrollers, ..
             } => {
                 one.scrollers = scrollers;
+                let (_, tall) = one.points(size);
+                // The answer to an earlier width may still have been on its way.
+                let of = one.size.filter(|of| of.pixels() == size.0);
+                if let Some(of) = of.filter(|_| one.is_new) {
+                    one.is_new = false;
+                    // It lacked something in a version before this one.
+                    if !one.is_lacking && own.lacks.remove(&key.1).is_some() {
+                        self.html.version += 1;
+                    }
+                    if !one.is_touched {
+                        let lacks = own.lacks.get(&key.1).map_or("", String::as_str);
+                        own.rooms.learn(&key, of, tall, lacks);
+                    }
+                }
                 if one.laid != Some(size) {
                     one.laid = Some(size);
                     let count = one.count();
                     one.visible.retain(|strip| *strip < count);
                     one.strips.retain(|strip, _| *strip < count);
-                    let (wide, tall) = one.points(size);
-                    own.heights.insert((key.1.clone(), whole(wide)), tall);
                     self.html.version += 1;
+                }
+                if own.is_ahead(&key) {
+                    own.rooms.ahead = None;
+                    own.close(&key);
+                    self.lay_out_ahead(now);
+                    return;
                 }
                 self.tend_own_page(&key);
             }
@@ -944,6 +1130,7 @@ impl Main {
             }
             Said::Told { told, .. } => self.own_page_told(&key, told, now),
             Said::Lacks { why, .. } => {
+                one.is_lacking = true;
                 own.lacks.insert(key.1, why);
                 self.html.version += 1;
             }
@@ -1065,10 +1252,13 @@ impl Main {
             }
         }
         if let Some(since) = own.unseen.filter(|_| own.worker.is_some()) {
-            if since + REST <= now {
+            let is_used = |one: &Shown| one.number.is_some() && one.is_touched;
+            let is_used = own.pages.values().any(is_used);
+            let end = since + if is_used { LONG_REST } else { REST };
+            if end <= now {
                 own.stop();
             } else {
-                soon(since + REST);
+                soon(end);
             }
         }
         self.html.version += u64::from(changed);
@@ -1139,6 +1329,7 @@ impl Main {
             one.mouse.buttons &= !bit;
         }
         one.pressed = Some(now);
+        one.is_touched = true;
         let hint = one.hint.take();
         let mouse = one.mouse;
         self.html.version += u64::from(hint.is_some_and(|hint| hint.shown.is_some()));
@@ -1164,7 +1355,7 @@ impl Main {
             return false;
         };
         let own = &mut self.html.own;
-        let Some(one) = own.pages.get(key) else {
+        let Some(one) = own.pages.get_mut(key) else {
             return false;
         };
         let is_turning = now - own.passed < TURNING;
@@ -1172,6 +1363,7 @@ impl Main {
             own.passed = now;
             return false;
         }
+        one.is_touched = true;
         let css = one.css_per_point();
         let by = (f64::from(by.0 * css), f64::from(by.1 * css));
         self.tell_own_page(key, Input::Wheel(mouse, by.0, by.1));
@@ -1238,6 +1430,7 @@ impl Main {
             return Pressed::No;
         };
         one.pressed = Some(now);
+        one.is_touched = true;
         let input = Input::Key {
             down,
             key: name,

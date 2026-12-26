@@ -36,7 +36,7 @@ pub use account::{Account, SignIn};
 pub(crate) use link::begin;
 pub use link::{Ask, Failure, Heard, Step as LinkStep, Told};
 pub use machine::Machine;
-pub(crate) use machine::Pass;
+pub(crate) use machine::{Pass, Yes};
 pub use place::Place;
 pub use refusal::{Kind, Refusal};
 pub use requests::{Decision, HostNotice, HostRequest, HostRequests, Noticed};
@@ -45,7 +45,9 @@ pub(crate) use saved::no_token;
 pub use saved::{is_of, over_connect, saved};
 pub use service::{Linked, Status, TUNNELS};
 pub use sign_in::Step;
-pub use switch::{Control, Facts, Hold, Known, LinkState, May, Reachability, Row};
+pub use switch::{
+    Control, Facts, Hold, Known, LinkState, May, Reachability, Row, looks_like_a_tunnel,
+};
 
 type Clock = dyn Fn() -> Millis + Send + Sync;
 type Dice = dyn Fn(&mut [u8]) + Send + Sync;

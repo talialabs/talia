@@ -1,6 +1,6 @@
 # The account service
 
-Talia Connect's account service is T3's own (`infra/relay` of T3 Code, MIT), with ten small patches
+Talia Connect's account service is T3's own (`infra/relay` of T3 Code, MIT), with eleven small patches
 on top of the commit in `scripts/upstream-pin.sh`. Its source is not in this repository: `copy` makes
 a private copy of it and puts the patches on it, and everything else here works in that copy.
 
@@ -10,8 +10,10 @@ a private copy of it and puts the patches on it, and everything else here works 
 | `round` | plays sign in (command line, page, desktop app), link, list, connect, unlink against it |
 | `test` | T3's own tests on the patched copy, ours, a rehearsed deployment, and the round |
 | `deploy` | puts it up at Cloudflare, with the tables of its database, or changes it |
-| `guard` | asks GitHub whether a person has to allow each run of `connect.yml` |
+| `small` | reads a plan: does nothing change but the service's program and its settings? Then nobody is asked |
+| `guard` | asks GitHub whether the two environments of `connect.yml` are protected |
 | `copy` | the private copy: makes it, tries the patches (`--check`), removes it (`--remove`) |
+| `push-key` | makes the key that signs notices to phones, without showing it |
 | `patches/` | what is different from T3's, each with its reason at the top |
 | `src/` | our own programs, which run inside the copy |
 
@@ -65,6 +67,21 @@ a private copy of it and puts the patches on it, and everything else here works 
    whose signed token still brings something in within two days is cleaned up again. With the same id for both
    applications, or none for the app, the app cannot sign in.
 
+11. **A signature for notices on phones**, and nothing of the notices themselves. A page on a phone gets its
+   notices from Apple, Google, Mozilla or Microsoft, who want each sender to sign with one key (VAPID, RFC 8292).
+   The key is here, as a phone's push address belongs to exactly one. A linked machine asks for a token with
+   `POST /v1/environments/<id>/web-push-signature`, encrypts the text itself and sends it itself: **titles and
+   push addresses never come here.** What the service sees is which push service a machine wants to send to, and when it
+   asked (some times a day, not at each notice). The routes, and what a machine may do with a token, are in
+   `docs/design/as-built/talia-connect.md`, "Notices on the phone".
+   - Only for the origins in `src/webPush/pushServices.ts` of the patch, a closed list with its sources.
+   - Good for 12 hours at most. All that ask within the same hour get the same token.
+   - Only with the machine's own credential, and 10 times a minute, counted by the machine's key.
+   - Without `CONNECT_PUSH_KEY` the answer is 503 "This Talia Connect has no key for phone notices", and everything
+     else works. So this can be deployed before the key is there and before any machine asks.
+
+   T3's own push, which sends the titles through its service, stays off.
+
 `src/inspect.ts` compares the order with what was agreed on before each deployment, and refuses any
 other kind or number of things. `src/rehearsal.ts` runs a whole deployment against made-up
 answers and looks at what is really sent.
@@ -111,6 +128,8 @@ and which can be `ended`: `revoked` or `expired`; `issuer` and `type`, the kind 
 `POST /connector {token, connected}` (a connector with this tunnel token came or went; the answer has
 the tunnel's rules), `POST /timers` (run the service's timers now), and
 `POST /switches {closed?, maximumTunnels?}`.
+
+It signs for phone notices with a key that it makes up at each start.
 
 `connect/service/round` plays a whole round against it.
 
@@ -195,7 +214,7 @@ uploaded at Cloudflare).
 
 To move to another Postgres: close the service (below), copy the data with `pg_dump -n public -n drizzle` (the second holds which
 steps the tables have taken) and `pg_restore`, change
-`DATABASE_URL`, run `deploy`.
+`DATABASE_URL`, run `deploy-large`.
 
 ### 3. Clerk
 
@@ -297,24 +316,50 @@ service takes those tokens too (`round` plays it), but with the real Clerk that 
 `ALCHEMY_STATE_PASSPHRASE`: at least 24 characters, for example `openssl rand -base64 32`. Keep it in a
 password manager. Without it the secrets in the deployment's state cannot be read any more.
 
+### The key for phone notices
+
+`CONNECT_PUSH_KEY`, a secret of the environment `connect` (step 5, which comes first). It is made and stored in one go, so that
+nobody sees it and no file has it:
+
+    connect/service/push-key --store talialabs/talia
+
+`gh`, which has to be signed in, encrypts it before it leaves the computer, and GitHub never shows it again. If the key could not
+be made, the one before stays. **Nobody keeps a copy.** Then
+run `check` of `connect.yml`: it names the *public* key, which anybody may know, or says what is wrong. `deploy` puts it into the Worker.
+
+- **If it is lost or got out**: the same command again, and `deploy`. Until a phone has subscribed anew it gets no
+  notices: Apple, Google and the others refuse the new key for an address of the old one. The page does that by
+  itself the next time it is opened on that phone; nobody has to press anything. Tokens of the old key end within 12 hours.
+- **What somebody with the key can do**: nothing alone. A notice needs the phone's push address and its keys as well, and those are
+  only on the phone and its machines. They could name themselves as us to a push service, and get the key blocked.
+- **To switch phone notices off for everybody**: delete the secret and run `deploy`. Machines can go on for up to 12
+  hours with what they have.
+
 ### 5. GitHub
 
 **Before the first run of `connect.yml`**, because a run that names an environment which is not there makes
-one without any protection. (The workflow looks at that first, with `guard`, and ends if a person would
-not be asked.) **Settings > Environments > New environment**, `connect`:
+one without any protection. (The workflow looks at that first, with `guard`, and ends if something is
+missing.) **Settings > Environments > New environment**, twice, both with **Deployment branches**: "Selected branches",
+only `main`, and "Allow administrators to bypass" off:
 
-- **Required reviewers**: the owner. "Prevent self-review" stays off, or the owner cannot allow a run
-  that they started.
-- **Deployment branches**: "Selected branches", only `main`. "Allow administrators to bypass" off.
+- `connect`, which has the secrets. No required reviewers.
+- `connect-approve`, which has nothing in it. **Required reviewers**: the owner. "Prevent self-review" stays off, or the
+  owner cannot allow a run that they started.
 
-This stops pull requests, other workflows and everybody else who may write to the repository. It does
-**not** stop whoever has a token with administration rights of the repository, or a token of the person
-who allows the runs: with it a run can be allowed through GitHub's API, or the rule taken away, and then
-the secrets below are within reach. That includes a program that works with such a token. The owner
-accepts that.
+The owner does not want to press a button for each update. So `check`, `plan` and `deploy` run without one, and `deploy`
+reads its own plan first (`small`): it goes on when nothing changes but the service's program, with the limits on how often something may be asked,
+and its settings, which are the variables and secrets below. A change of the service's address, of the machines' zone, of the way to the
+database, anything that would be made or taken away, or a step for the tables: then it changes nothing and ends
+red. Then read the plan, and start `deploy-large`, which waits for the owner, as `prepare` does. The plan names a setting with another value nowhere.
 
-Its **secrets**: `CLOUDFLARE_API_TOKEN`, `RELAY_CLOUDFLARE_API_TOKEN`, `DATABASE_URL`,
+This stops pull requests and branches, and a deployment that takes away more than somebody thought. It does **not** stop whoever may put
+something on `main`, a person or a program that works with their token: the program that is on `main` goes online, and a workflow
+there can reach the secrets below. Until 26 December 2026 the owner had to allow each run. That did not stop such a token either,
+as it can allow a run through GitHub's API, but one saw the question. The owner accepts that. To have it back: "Required reviewers" for `connect`; nothing else has to change.
+
+The **secrets** of `connect`: `CLOUDFLARE_API_TOKEN`, `RELAY_CLOUDFLARE_API_TOKEN`, `DATABASE_URL`,
 `ALCHEMY_STATE_PASSPHRASE`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SIGNING_SECRET`,
+`CONNECT_PUSH_KEY` (may be missing, then phones get no notices),
 and one that opens nothing but would otherwise stand in the public log of a run: `CLOUDFLARE_ACCOUNT_ID`
 (step 1).
 
@@ -333,7 +378,7 @@ Its **variables** (not secret):
 | `CONNECT_CLOSED` | `false`; `true` ends the service |
 | `RELAY_MAX_TUNNELS` | may be left out: 150 |
 
-`deploy` ends when any other is missing. As long as the machines' names lie under the page's domain it
+`deploy` ends when any other is missing, secrets too, but for `CONNECT_PUSH_KEY`. As long as the machines' names lie under the page's domain it
 prints a warning each time.
 
 The machines are called `prod-<hex digits>.<zone>` and the service `relay.<zone>`. Both are directly below the
@@ -341,16 +386,18 @@ zone, because the free certificate covers no deeper name; `deploy` refuses anoth
 
 ### 6. The first deployment
 
-**Actions > Connect > Run workflow**, on `main`, three times, each allowed by the owner ("Review
+**Actions > Connect > Run workflow**, on `main`, three times. The first and the last wait for the owner ("Review
 deployments", which appears after some minutes of rehearsal):
 
 1. `prepare`: makes the Worker `talia-connect-state`, where the state is kept. Only this once.
 2. `plan`: read it. It changes nothing, and ends if `prepare` never ran. It must want to create a Worker,
    its queues and one Hyperdrive, and must not name a zone, a DNS record or a token. The last line says which
    steps the tables need: at first all of them.
-3. `deploy`: ends when `https://relay.<zone>/health` answers.
+3. `deploy-large`: ends when `https://relay.<zone>/health` answers.
 
 Each begins with what `check` does alone: are the settings there and right?
+
+**Later**, after a change on `main`: `deploy`, alone.
 
 Cloudflare took about an hour until it ran the timers of a new Worker (seen on 25 December 2026). Until then
 nothing is cleaned up: the data of a deleted account, the tunnels of machines that are gone.
@@ -373,7 +420,7 @@ changes:
    one registered domain as one site: a page of a stranger's machine could use what the browser keeps
    for our page and for Clerk. `CONNECT_PAGE_ORIGIN` and Clerk's allowed subdomains stop the ways that we
    know, a separate domain all of them. A subdomain (`machines.talialabs.dev`) does **not** help.
-   - Unlink every machine first, then change the variable and run `deploy`, then link them again.
+   - Unlink every machine first, then change the variable and run `deploy-large`, then link them again.
      Otherwise they keep names that no longer work, and their DNS records stay in the old zone.
    - `RELAY_CLOUDFLARE_API_TOKEN` needs DNS Edit for the new zone and no longer for the old one, and
      `CLOUDFLARE_API_TOKEN` Zone Read for both. The new zone needs nothing else in it.
@@ -385,7 +432,7 @@ changes:
 4. **How many machines fit**: `RELAY_MAX_TUNNELS` against the DNS records of the new zone (step 1). An
    account has 3 places and holds them also while its machines are off, so 150 are 50 accounts that use
    all of theirs.
-5. **The tokens and the approval** (steps 1 and 5): other people's machines then depend on them. An
+5. **The tokens and the approval** (steps 1 and 5): other people's machines then depend on them, so a person should allow each run of `connect` again. An
    account at Cloudflare for this service alone keeps the owner's other Workers out of it.
 6. **A privacy policy and terms**, linked from Clerk's sign-in, and an address where somebody answers.
 7. Last, **Clerk's Restrictions** (step 3): "Restricted" off.
@@ -419,7 +466,7 @@ machines, unlinking and deleting an account still work, and the clean-up goes on
 4. **Clerk**: the webhook, the two OAuth applications and the JWT template, or the whole application, and with it
    the accounts. Then Clerk's DNS records in the zone.
 5. **The tokens** at Cloudflare, both. Then the domain of the machines, if there is a separate one.
-6. **GitHub**: the environment `connect`, with its secrets and variables.
+6. **GitHub**: the environments `connect`, with its secrets and variables, and `connect-approve`.
 7. **What costs**: go back to Workers Free, if no other Worker needs Paid. It does not end by itself.
 
 A lower `RELAY_MAX_TUNNELS` takes nobody's machine away, it only refuses new ones.
@@ -430,8 +477,18 @@ A lower `RELAY_MAX_TUNNELS` takes nobody's machine away, it only refuses new one
 **To go back to the version before**: revert its pull request on `main` and run `connect.yml` again; a run takes nothing but
 `main`.
 
+**When a machine was taken over** (or its disk copied): it has the push addresses of the phones that get notices from
+it, and with a signature, which is good for up to 12 hours, it can go on calling them. Any linked machine's signature fits, as all share one key.
+So, besides what the machine itself needs: take it out of the account, and then open the page once on each of those phones. The page then sees
+that a machine is gone and takes a new push address, and the old one is dead. (The page's part is not built yet:
+`docs/design/as-built/talia-connect.md`, "Notices on the phone".)
+
+**When a phone is lost**: end its session at Clerk first, then press "Revoke" for the phone on **each**
+machine. The machines do not hear of what ends at Clerk, and would go on sending titles to the phone, for 14 days
+after it was last connected at the most. In the other order the phone can come back in between, unless new devices have to be approved.
+
 **When a token of the deployment got out**: delete it where it was made (the database: reset its password), make a new one, put it
-into the environment, run `deploy`.
+into the environment, run `deploy`; for the database's password `deploy-large`, as `deploy` does not touch the way to the database.
 
 ## When the pin moves
 
@@ -459,6 +516,8 @@ The desktop app's sign-in with the real service, and through the real page. With
 December 2026, with an account that was thrown away: Clerk asks each time; the token is `at+jwt` with the application as
 `client_id`, Clerk's address in the publishable key as issuer, and a day to live; `/oauth/token/revoke` ends what the table above says.
 And at the real Clerk: an opaque token, and what it answers about one that was ended.
+
+The signature for phone notices at the real service and at a real push service.
 
 A second deployment over the first, `CONNECT_CLOSED`, and taking everything down. A production instance of
 Clerk: its allowed subdomains, and its sign-in on our own domain.

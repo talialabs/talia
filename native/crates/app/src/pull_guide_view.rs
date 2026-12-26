@@ -2,9 +2,9 @@
 //! `GuideRail`).
 
 use rune::{El, Icon, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_guide::{self, Answer, Guide, Stop};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::pull_code::Tab;
 use crate::app::pull_guide::Page;
@@ -30,15 +30,16 @@ fn button(
     look: &Look,
     key: &str,
     words: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     off: bool,
     run: impl Fn(&mut Main) + 'static,
 ) -> El {
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
         .disabled(off)
+        .build(look.paint())
         .on_press(move |app: &mut App| act(app, &run))
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -54,7 +55,7 @@ fn write(look: &Look, main: &Main, running: bool, words: &str) -> Option<El> {
             look,
             "pull-guide-write",
             words,
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             running,
             move |main| main.write_pull_guide(&page),
         );
@@ -737,18 +738,20 @@ fn one_stop(app: &App, dark: bool, main: &Main, shown: &Shown) -> El {
     let foot = match guide.stops.get(at + 1) {
         Some(after) => Some(
             Button::new(format!("Next: {}", after.title))
-                .variant(ButtonVariant::Contrast)
-                .trailing_with(|ink| icon(&icons::ARROW_RIGHT, 14.0).color(ink))
+                .variant(Variant::Default)
+                .size(Size::Xs)
+                .trailing(&icons::ARROW_RIGHT)
+                .build(look.paint())
                 .on_press(move |app: &mut App, tx: &mut Tx| go(app, tx, next))
-                .build(&look.kit)
                 .key("pull-stop-on"),
         ),
         None => may_review(main, detail).then(|| {
             Button::new("Finish review")
-                .variant(ButtonVariant::Contrast)
-                .leading_with(|ink| icon(&icons::MESSAGE_SQUARE, 14.0).color(ink))
+                .variant(Variant::Default)
+                .size(Size::Xs)
+                .icon(&icons::MESSAGE_SQUARE)
+                .build(look.paint())
                 .on_press(|app: &mut App| act(app, Main::finish_pull_guide))
-                .build(&look.kit)
                 .key("pull-stop-finish")
         }),
     };

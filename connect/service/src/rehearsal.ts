@@ -4,27 +4,40 @@
 // are used at all, which is what the token needs to be allowed. Not rehearsed: the database's tables
 // (`test` does that with a real Postgres), and the store of the deployment's state, only that a plan
 // does not make it.
+//
+//   run-in-copy rehearsal.ts [FILE]                    also writes what is deployed then into FILE
+//   run-in-copy rehearsal.ts again FILE [NAME=VALUE]   what `deploy plan --detailed` says when that is
+//                                                      there and one setting is another; changes nothing
 import * as Assert from "node:assert/strict";
+import * as FS from "node:fs";
 import * as Net from "node:net";
 import * as Zlib from "node:zlib";
 
 import * as Alchemy from "alchemy";
 import * as Apply from "alchemy/Apply";
+import { formatPlanLines } from "alchemy/Cli/LoggingCli";
 import { evalStack } from "alchemy/EvalStack";
 import * as Plan from "alchemy/Plan";
 import { inMemoryState } from "alchemy/State";
+import { encodeState, reviveState } from "alchemy/State/StateEncoding";
 import * as Effect from "effect/Effect";
 import * as Logger from "effect/Logger";
 
 import stack, { program } from "../alchemy.run.ts";
 import { ACCOUNT, useMadeUpSettings } from "./madeUp.ts";
 
-useMadeUpSettings();
+type Json = Record<string, any>;
+const args = process.argv.slice(2);
+const isAgain = args[0] === "again";
+const file = isAgain ? args[1]! : args[0];
+const before = isAgain ? (JSON.parse(FS.readFileSync(file!, "utf8"), reviveState) as Json) : {};
+const changed = isAgain ? args.slice(2).map((arg) => /^(\w+)=(.*)$/su.exec(arg)!.slice(1)) : [];
+useMadeUpSettings({ ...before["settings"], ...Object.fromEntries(changed) });
+const settings = { ...process.env };
 Net.Socket.prototype.connect = function () {
   throw new Error("the rehearsal wanted to reach something outside");
 };
 
-type Json = Record<string, any>;
 const ZONE = {
   id: "1".repeat(32),
   name: "example.test",
@@ -32,6 +45,8 @@ const ZONE = {
   type: "full",
   account: { id: ACCOUNT },
 };
+
+const ZONES = [ZONE, { ...ZONE, id: "2".repeat(32), name: "machines.test" }];
 
 /** Everything that was sent, without the ids: "PUT cloudflare /accounts/…/workers/domains". */
 const calls = new Set<string>();
@@ -41,10 +56,10 @@ const send = (kind: string, what: Json) => (sent[kind] ??= []).push(what);
 
 let count = 0;
 const newId = () => String((count += 1)).padStart(32, "0");
-const queues: Array<Json> = [];
-const consumers: Array<Json> = [];
-const hyperdrives: Array<Json> = [];
-let worker: Json | undefined;
+const queues: Array<Json> = before["queues"] ?? [];
+const consumers: Array<Json> = before["consumers"] ?? [];
+const hyperdrives: Array<Json> = before["hyperdrives"] ?? [];
+let worker: Json | undefined = before["worker"];
 
 const page = (items: ReadonlyArray<Json>) => ({ items });
 const NOT_FOUND = Symbol("not found");
@@ -54,9 +69,10 @@ const cloudflare = async (method: string, path: string, request: Request): Promi
   const body = async () => (await request.json()) as Json;
   const [, area, id, sub, subId] = path.split("/");
   if (path === "/zones" && method === "GET") {
-    return new URL(request.url).searchParams.get("name") === ZONE.name ? page([ZONE]) : page([]);
+    const name = new URL(request.url).searchParams.get("name");
+    return page(ZONES.filter((zone) => zone.name === name));
   }
-  if (path === `/zones/${ZONE.id}` && method === "GET") return ZONE;
+  if (area === "zones" && !sub && method === "GET") return ZONES.find((zone) => zone.id === id);
   if (area === "queues") {
     const queue = queues.find((entry) => entry["queue_id"] === id);
     if (!id && method === "GET") return page(queues);
@@ -173,7 +189,8 @@ setTimeout(() => {
   process.exit(1);
 }, 120_000).unref();
 
-const state = inMemoryState();
+const resources: Record<string, Record<string, Record<string, any>>> = before["resources"] ?? {};
+const state = inMemoryState(resources);
 const run = <A>(use: (plan: Plan.Plan) => Effect.Effect<A, unknown, any>) =>
   Effect.runPromise(
     evalStack(
@@ -186,6 +203,13 @@ const run = <A>(use: (plan: Plan.Plan) => Effect.Effect<A, unknown, any>) =>
       { stage: "prod" },
     ).pipe(Effect.provide(Logger.layer([]))) as Effect.Effect<A>,
   );
+
+if (isAgain) {
+  const lines = await run((plan) => Effect.succeed(formatPlanLines(plan, { detailed: true })));
+  console.log(lines.join("\n"));
+  for (const call of calls) Assert.ok(call.startsWith("GET "), `a plan sent ${call}`);
+  process.exit(0);
+}
 
 // `deploy plan` before there is a place for the state: with CI set, alchemy says so and makes nothing.
 const planned = await Effect.runPromise(
@@ -235,6 +259,21 @@ for (const { type, name, text } of upload!["bindings"] as Array<Json>) {
   // The database's password is Hyperdrive's alone.
   Assert.doesNotMatch(`${name} ${text}`, /DATABASE_URL|made-up-p/u);
 }
+// The key for phone notices is a secret of the Worker and stands nowhere else.
+const pushKeys = (upload!["bindings"] as Array<Json>).filter(({ name }) => /PUSH_KEY/u.test(name));
+Assert.deepEqual(
+  pushKeys.map(({ type, name }) => [type, name]),
+  [["secret_text", "CONNECT_PUSH_KEY"]],
+);
+Assert.equal(
+  JSON.stringify(sent).split(process.env["CONNECT_PUSH_KEY"]!).length - 1,
+  1,
+  "the key for phone notices was sent more than once",
+);
+// T3's own push to phones, which reads the titles, stays off.
+for (const { name } of upload!["bindings"] as Array<Json>) {
+  Assert.doesNotMatch(name, /^(?:APNS_(?:TEAM|KEY|BUNDLE|PRIVATE)|FCM_SERVICE)/u);
+}
 // Which application is which: with the app's sign-in one gets into the machines, with the other not.
 const applications = (upload!["bindings"] as Array<Json>)
   .filter(({ name }) => name.endsWith("_OAUTH_CLIENT_ID"))
@@ -252,5 +291,9 @@ Assert.deepEqual(
   again.map(([name]) => name),
   [],
 );
+if (file) {
+  const there = { settings, queues, consumers, hyperdrives, worker, resources };
+  FS.writeFileSync(file, JSON.stringify(encodeState(there)));
+}
 console.log("the rehearsal went through");
 process.exit(0);

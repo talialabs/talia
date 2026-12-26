@@ -3,9 +3,9 @@
 //! `DesktopUpdateStatusIcon.tsx`, `UpdateEverythingDialog.tsx` and `SidebarUpdateCapsule.tsx`).
 
 use rune::{Color, El, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::updater::states::Update;
 use talia_native_client::updates::Stage;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::App;
 use crate::app::everything::{Own, OwnStep, Part, Plan, Row, Run, Sign, Step};
@@ -282,13 +282,14 @@ fn button(
     look: &Look,
     key: &'static str,
     words: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     press: fn(&mut App),
 ) -> El {
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key(key)
         .press_on_return()
 }
@@ -352,7 +353,7 @@ fn before(app: &App, look: &Look, plan: &Plan) -> (String, Vec<El>, Vec<El>) {
             look,
             "updates-wait-no-more",
             "Do not wait",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             App::wait_no_more,
         ));
     } else {
@@ -361,7 +362,7 @@ fn before(app: &App, look: &Look, plan: &Plan) -> (String, Vec<El>, Vec<El>) {
             look,
             "updates-close",
             words,
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             App::close_updates,
         );
         buttons.push(cancel);
@@ -370,7 +371,7 @@ fn before(app: &App, look: &Look, plan: &Plan) -> (String, Vec<El>, Vec<El>) {
                 look,
                 "updates-when-done",
                 "When they are done",
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 App::update_everything_when_done,
             ));
         }
@@ -380,7 +381,7 @@ fn before(app: &App, look: &Look, plan: &Plan) -> (String, Vec<El>, Vec<El>) {
             look,
             "updates-go",
             "Update",
-            ButtonVariant::Contrast,
+            Variant::Default,
             App::update_everything,
         );
         buttons.push(update.autofocus());
@@ -412,8 +413,8 @@ fn during(app: &App, look: &Look, run: &Run) -> (String, Vec<El>, Vec<El>) {
         // What is not updated is not hidden behind what is.
         body.extend(skipped(app, look, &app.everything()));
     }
-    let quiet = |key, words, press| button(look, key, words, ButtonVariant::Neutral, press);
-    let strong = |key, words, press| button(look, key, words, ButtonVariant::Contrast, press);
+    let quiet = |key, words, press| button(look, key, words, Variant::Secondary, press);
+    let strong = |key, words, press| button(look, key, words, Variant::Default, press);
     let mut buttons: Vec<El> = Vec::new();
     if failed || asks {
         // What still goes on is not put away with this app's restart.

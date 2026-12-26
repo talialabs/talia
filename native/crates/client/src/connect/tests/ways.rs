@@ -11,6 +11,8 @@ use crate::connection::WayOut;
 use crate::keys::Shut;
 use crate::store::Session;
 
+mod found;
+
 const PAIRED: &str = "made-up token of the pairing";
 /// The address over the account, as it is saved.
 const ACCOUNT: &str = "https://0123456789abcdef.connect.invalid";

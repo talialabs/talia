@@ -121,9 +121,9 @@ fn reset(look: &Look) -> El {
     IconButton::new(&icons::RESET, "Reset snooze options to default")
         .size(Square::Micro)
         .icon_size(12.0)
+        .help("Reset snooze options to default")
         .build(look.paint())
         .key(format!("reset-{ID}"))
-        .help("Reset snooze options to default")
         .on_press(|app: &mut App| {
             let now = app.now;
             if let Some(main) = app.main_mut() {
@@ -142,9 +142,9 @@ fn small(
     IconButton::new(sign, label.clone())
         .size(Square::Xs)
         .icon_size(14.0)
+        .help(label)
         .build(look.paint())
         .key(key)
-        .help(label)
         .on_press(move |app: &mut App| {
             let now = app.now;
             if let Some(main) = app.main_mut() {

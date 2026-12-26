@@ -128,6 +128,7 @@ pub mod offline;
 pub mod other_tools;
 pub mod output;
 pub mod outside;
+pub mod page_heights;
 pub mod pages;
 pub mod pairing;
 pub mod palette;
@@ -256,7 +257,7 @@ pub mod writing;
 
 pub use client::{
     Action, Beside, Call, Client, Event, Follow, InUse, NOT_CONNECTED, NOT_REACHED, News, RunView,
-    STALLED, Script, View, Wake, new_id,
+    STALLED, Script, Unencrypted, View, Wake, new_id,
 };
 pub use keys::{Route, Shut};
 pub use pairing::Pairing;

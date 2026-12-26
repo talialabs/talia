@@ -4,7 +4,7 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextArea, TextInput};
+use rune_kit::{TextArea, TextInput};
 use serde_json::{Value, json};
 use talia_native_client::browser::{self, LocalServer};
 use talia_native_client::places::actions::{self, Draft, ICONS, Offered, address, visible};
@@ -12,6 +12,7 @@ use talia_native_client::shell::ProjectAction;
 use talia_native_client::{
     Action, Call, NOT_CONNECTED, NOT_REACHED, Refusal, RunView, Script, file_link,
 };
+use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::action_copies::{ActionChange, There};
@@ -1071,25 +1072,22 @@ pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
             .key(key.to_owned())
     };
     // Small: the card is narrow, and three of them stand side by side.
-    let button = |words: &str, variant: ButtonVariant| {
-        Button::new(words)
-            .variant(variant)
-            .control_size(ControlSize::Small)
-    };
+    let button =
+        |words: &str, variant: Variant| Button::new(words).variant(variant).size(Size::Micro);
     let title = if typed.editing.is_some() {
         "Edit action"
     } else {
         "Add action"
     };
     let delete = typed.editing.is_some().then(|| {
-        button("Delete", ButtonVariant::Danger)
+        button("Delete", Variant::DestructiveOutline)
             .disabled(saving)
+            .build(look.paint())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.ask_delete_action();
                 }
             })
-            .build(&look.kit)
             .key("delete-action")
     });
     let save_words = match (typed.saving, typed.editing.is_some()) {
@@ -1185,20 +1183,20 @@ pub(crate) fn form(look: &Look, main: &Main, typed: &Form) -> El {
                 .children(delete)
                 .child(el().grow(1.0))
                 .child(
-                    button("Cancel", ButtonVariant::Ghost)
+                    button("Cancel", Variant::Ghost)
+                        .build(look.paint())
                         .on_press(|app: &mut App| {
                             if let Some(main) = app.main_mut() {
                                 main.action_form = None;
                             }
                         })
-                        .build(&look.kit)
                         .key("cancel-action"),
                 )
                 .child(
-                    button(save_words, ButtonVariant::Contrast)
+                    button(save_words, Variant::Default)
                         .disabled(saving)
+                        .build(look.paint())
                         .on_press(save.clone())
-                        .build(&look.kit)
                         .key("save-action"),
                 ),
         )
@@ -1285,11 +1283,13 @@ fn answer(
     look: &Look,
     key: &str,
     words: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     press: impl Fn(&mut Main) + 'static,
 ) -> El {
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let (now, double_click) = (tx.clock(), tx.double_click_interval());
             let Some(main) = app.main_mut() else { return };
@@ -1298,7 +1298,6 @@ fn answer(
                 press(main);
             }
         })
-        .build(&look.kit)
         .key(key.to_owned())
         .press_on_return()
 }
@@ -1357,7 +1356,7 @@ pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                         look,
                         "keep-action",
                         "Cancel",
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                         Main::keep_action,
                     )
                     .autofocus(),
@@ -1366,7 +1365,7 @@ pub fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     look,
                     "confirm-delete-action",
                     "Delete action",
-                    ButtonVariant::Danger,
+                    Variant::DestructiveOutline,
                     move |main| main.delete_action(targets.clone()),
                 )),
         );

@@ -342,42 +342,43 @@ fn link_row(look: &Look, main: &Main, link: &Link) -> El {
         )
 }
 
-/// The link, its QR code and its code alone.
-fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
-    let Some(address) = main.link_address() else {
-        return col();
-    };
-    let Some(url) = access::pairing_url(&address, code) else {
-        return col().child(words(
-            look,
-            "Copy the token and pair from another client using this backend\u{2019}s reachable host.",
-        ));
-    };
-    let addresses = main.link_addresses();
-    let choice = (addresses.len() > 1).then(|| {
-        let options = addresses.iter().enumerate().map(|(index, one)| {
-            let on = *one == address;
-            let chosen = one.clone();
+/// "Reach this machine via": the addresses the link with this id can name. Talia Connect's is the
+/// last, and is never the chosen one by itself.
+fn address_choice(look: &Look, main: &Main, id: &str, address: Option<&str>) -> Option<El> {
+    let mut addresses: Vec<(String, String)> = { main.link_addresses().into_iter() }
+        .map(|one| (one.clone(), one))
+        .collect();
+    let connect = main.link_connect_address(id);
+    if connect.is_none() && addresses.len() < 2 {
+        return None;
+    }
+    addresses.extend(connect.map(|one| (format!("Talia Connect: {one}"), one)));
+    let options = addresses
+        .into_iter()
+        .enumerate()
+        .map(|(index, (said, one))| {
+            let on = address == Some(one.as_str());
+            let id = id.to_owned();
             let entry = row()
                 .key(format!("address-{index}"))
                 .role("radio")
                 .checked(on)
                 .focusable(true)
-                .label(one.clone())
+                .label(said.clone())
                 .h(28.0)
                 .px(10.0)
                 .radius(8.0)
                 .border(1.0, if on { look.link } else { look.line })
                 .items_center()
                 .child(
-                    text(one.clone())
+                    text(said)
                         .font(TINY)
                         .color(if on { look.text } else { look.muted })
                         .truncate(),
                 )
                 .on_press(move |app: &mut App| {
                     if let Some(main) = app.main_mut() {
-                        main.choose_address(&chosen);
+                        main.choose_link_address(&id, &one);
                     }
                 });
             if on {
@@ -386,14 +387,50 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
                 entry.hover_fill(look.hover)
             }
         });
+    Some(
         col()
             .key("addresses")
             .role("radiogroup")
             .label("Endpoint the pairing QR code and URL use")
             .gap(4.0)
             .child(text("Reach this machine via").font(TINY).color(look.faint))
-            .children(options.collect::<Vec<_>>())
-    });
+            .children(options.collect::<Vec<_>>()),
+    )
+}
+
+/// The link, its QR code and its code alone. Without an address it is built the same, so that the
+/// choice and the buttons stay the same controls when the link comes or goes.
+fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
+    let address = main.link_address(id);
+    let choice = address_choice(look, main, id, address.as_deref());
+    let url = { address.as_deref() }.and_then(|address| access::pairing_url(address, code));
+    let code_only = copy(
+        look,
+        main,
+        &format!("copy-code-{id}"),
+        "Copy code only",
+        &format!("code-{id}"),
+        code.clone(),
+    );
+    let code_only = row().key("code-only").child(code_only);
+    let chooses = choice.is_some();
+    let left = col().grow(1.0).min_w(0.0).gap(8.0).children(choice);
+    let panel = |left: El, right: Option<El>| {
+        col()
+            .pt(10.0)
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .child(row().gap(14.0).child(left).children(right))
+    };
+    let (Some(address), Some(url)) = (address, url) else {
+        let how = if chooses {
+            "Choose the address for the link."
+        } else {
+            "Copy the token and pair from another client using this backend\u{2019}s reachable host."
+        };
+        let how = words(look, how).key("no-address");
+        return panel(left.child(how).child(code_only), None);
+    };
+    let anywhere = main.link_from_anywhere(id);
     let what = format!("link-{id}");
     let shown = row()
         .key("url")
@@ -424,28 +461,23 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
             &what,
             url.clone(),
         ));
-    let code_only = copy(
-        look,
-        main,
-        &format!("copy-code-{id}"),
-        "Copy code only",
-        &format!("code-{id}"),
-        code.clone(),
-    );
-    let left = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(8.0)
-        .children(choice)
+    let left = left
         .child(shown)
-        .children(main.link_audience().map(|said| {
+        .children(anywhere.then(|| {
+            text(access::FROM_ANYWHERE)
+                .key("from-anywhere")
+                .font(SMALL.lh(18.0))
+                .color(look.waiting)
+                .wrap()
+        }))
+        .children(main.link_audience(id).map(|said| {
             text(said)
                 .key("audience")
                 .font(TINY)
                 .color(look.faint)
                 .wrap()
         }))
-        .child(row().key("code-only").child(code_only));
+        .child(code_only);
     let right = if access::loopback(&address) {
         col()
             .key("no-qr")
@@ -469,17 +501,14 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
             .gap(6.0)
             .items_center()
             .child(qr(&url))
-            .child(
+            .children((!anywhere).then(|| {
                 text("The other device must be able to reach this address.")
                     .font(TINY)
                     .color(look.faint)
-                    .wrap(),
-            )
+                    .wrap()
+            }))
     };
-    col()
-        .pt(10.0)
-        .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-        .child(row().gap(14.0).child(left).child(right))
+    panel(left, Some(right))
 }
 
 pub(crate) fn copy(

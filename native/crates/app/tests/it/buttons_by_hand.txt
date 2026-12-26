@@ -4,7 +4,7 @@ actions.rs 5
 add_project.rs 1
 answer.rs 1
 appearance_view.rs 1
-approval.rs 3
+approval.rs 1
 ask.rs 5
 attached_view.rs 2
 attachments.rs 5

@@ -64,6 +64,8 @@ pub struct StandIn {
     pub unapproved: AtomicBool,
     /// What the machine says that it is, when not [`MACHINE`].
     pub claims: Mutex<Option<String>>,
+    /// The version that the machine says it speaks at these addresses (`host`), when not its own.
+    pub versions: Mutex<BTreeMap<String, i64>>,
     /// What the machine calls the kind of its token, when not `DPoP`.
     pub kind: Mutex<Option<String>>,
     /// Answers of the account service instead of its own, by path.
@@ -81,8 +83,10 @@ pub struct StandIn {
     pub waiting: Mutex<Vec<Value>>,
     /// A real server instead of the machine here, and the code that opens it.
     pub real: Mutex<Option<Real>>,
+    /// What the machine tells of its addresses in its configuration, while it tells any.
+    pub endpoints: Arc<Mutex<Option<Value>>>,
     /// The token of a device that was paired with the machine. It is good at any address but the
-    /// one the account gives.
+    /// one the account gives, where a session of the account is good as well.
     pub paired: Mutex<Option<String>>,
     /// What the machine was sent to be let in with, and at which address (`host`).
     pub signed: Mutex<Vec<(String, String)>>,
@@ -361,21 +365,29 @@ impl StandIn {
         if asked.path == "/oauth/token/revoke" && self.deaf.load(Ordering::SeqCst) {
             return std::future::pending().await;
         }
+        // A machine is at every address at which it was asked, and believes no proof for another.
+        let here = format!("http://{}", asked.header("host"));
+        let origin = if origin == self.machine {
+            &*here
+        } else {
+            origin
+        };
         let is_socket = asked.path.starts_with("/ws") || asked.path == "/api/preview/tunnel";
-        if origin == self.machine && is_socket {
+        if origin != self.service && is_socket {
             return Ok(match self.socket(origin, &asked) {
                 Ok(()) => {
                     let upgrading =
                         hyper::upgrade::on(Request::from_parts(parts, Full::<Bytes>::default()));
                     // Open until the app lets go.
                     let is_main = asked.path == "/ws";
+                    let endpoints = Arc::clone(&self.endpoints);
                     tokio::spawn(async move {
                         let Ok(open) = upgrading.await else {
                             return;
                         };
                         let mut open = TokioIo::new(open);
                         if is_main {
-                            stays_up(open).await;
+                            stays_up(open, &endpoints).await;
                         } else {
                             let _ = tokio::io::copy(&mut open, &mut tokio::io::sink()).await;
                         }
@@ -727,7 +739,7 @@ impl StandIn {
         let own = format!("http://{host}") != self.machine;
         let sent = asked.header("authorization").to_owned();
         self.signed.lock().expect("signed").push((host, sent));
-        if own {
+        if own && !asked.header("authorization").starts_with("DPoP ") {
             let paired = self.paired.lock().expect("the token").clone();
             let is_paired = paired.as_deref() == Some(asked.token("Bearer "));
             return is_paired.then(String::new).ok_or("not paired".to_owned());
@@ -764,7 +776,9 @@ impl StandIn {
             assert!(asked.headers.get(AUTHORIZATION).is_none());
             let id = self.claims.lock().expect("the claim").clone();
             let id = id.unwrap_or_else(|| MACHINE.to_owned());
-            let body = json!({"environmentId": id, "label": "A  machine", "orchestrationProtocolVersion": 2});
+            let versions = self.versions.lock().expect("the versions");
+            let version = versions.get(asked.header("host")).copied().unwrap_or(2);
+            let body = json!({"environmentId": id, "label": "A  machine", "orchestrationProtocolVersion": version});
             return (200, body);
         }
         if asked.path == "/oauth/token" {
@@ -850,7 +864,7 @@ fn reply((status, body): Said) -> Response<Full<Bytes>> {
 
 /// The socket of a client: it answers what keeps a connection up and what every window says of
 /// itself, and leaves everything else open.
-async fn stays_up(open: TokioIo<hyper::upgrade::Upgraded>) {
+async fn stays_up(open: TokioIo<hyper::upgrade::Upgraded>, endpoints: &Mutex<Option<Value>>) {
     let mut socket = WebSocketStream::from_raw_socket(open, Role::Server, None).await;
     while let Some(Ok(frame)) = socket.next().await {
         let Frame::Text(text) = frame else {
@@ -861,6 +875,12 @@ async fn stays_up(open: TokioIo<hyper::upgrade::Upgraded>) {
             json!({"_tag": "Pong"})
         } else if asked["tag"] == "server.reportClientActivity" {
             json!({"_tag": "Exit", "requestId": asked["id"], "exit": {"_tag": "Success"}})
+        } else if asked["tag"] == "subscribeServerConfig" {
+            let Some(told) = endpoints.lock().expect("the addresses").clone() else {
+                continue;
+            };
+            let config = json!({"type": "snapshot", "config": {"directEndpoints": told}});
+            json!({"_tag": "Chunk", "requestId": asked["id"], "values": [config]})
         } else {
             continue;
         };

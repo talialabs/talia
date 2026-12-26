@@ -1,10 +1,11 @@
 //! The conversation of a pull request's page and the composer under it.
 
 use rune::{Color, El, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, TextArea};
+use rune_kit::TextArea;
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_talk::{self, Item, Remark};
 use talia_native_client::reactions::Reaction;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::comment_help::Field;
 use crate::app::commits::pulls::Page;
@@ -76,19 +77,21 @@ pub(crate) fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::Te
         "Save"
     };
     let save = Button::new(words)
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .disabled(busy || field.text.trim().is_empty())
+        .build(look.paint())
         .on_press(save_with())
-        .build(&look.kit)
         .key("pull-comment-save");
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
         .disabled(busy)
+        .build(look.paint())
         .on_press({
             let (page, id) = (main.pull_key().unwrap_or_default(), one.id.clone());
             move |app: &mut App| act(app, |main| main.cancel_pull_rewrite(&page, &id))
         })
-        .build(&look.kit)
         .key("pull-comment-cancel");
     let other = main.pull_rewrite_changed().map(|now| {
         let said = "Somebody changed it on the host since you began. It now reads:";
@@ -124,9 +127,10 @@ pub(crate) fn gone(look: &Look, main: &Main) -> Option<El> {
         .on_edit(move |app: &mut App| app.field_of(pane, |main| main.pull_gone_mut(pane)));
     let input = comment_help_view::field(look, main, Field::Gone, "pull-comment-gone-field", input);
     let discard = Button::new("Discard")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.cancel_pull_rewrite(&page, &id)))
-        .build(&look.kit)
         .key("pull-comment-discard");
     let said = "The comment you were editing is gone from the host. Your words are still here.";
     let block = col()
@@ -288,7 +292,8 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
     } else {
         "Submit review"
     })
-    .variant(ButtonVariant::Contrast)
+    .variant(Variant::Default)
+    .size(Size::Xs)
     .shortcut(SUBMIT_KEYS)
     .show_shortcut()
     .disabled(
@@ -300,8 +305,8 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             })
             || (!plain && (main.pull_review_held_back() || main.pull_approving(&page))),
     )
+    .build(look.paint())
     .on_press(send_with())
-    .build(&look.kit)
     .key("pull-send");
     let also = pull_talk::follow_up(detail)
         .filter(|_| plain)
@@ -314,12 +319,14 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
             };
             let page = page.clone();
             Button::new(words)
-                .variant(ButtonVariant::Neutral)
+                .variant(Variant::Secondary)
+                .size(Size::Xs)
                 .disabled(
                     busy || preparing
                         || (!dictated && main.pull_draft().text.trim().is_empty())
                         || main.pull_stack_held(),
                 )
+                .build(look.paint())
                 .on_press(keys::confirms(
                     Main::closing_asked,
                     move |app: &mut App, _: &mut Tx| {
@@ -327,7 +334,6 @@ pub(crate) fn composer(look: &Look, main: &Main, detail: &Detail) -> Option<El> 
                         act(app, |main| main.comment_and(&page, action, now));
                     },
                 ))
-                .build(&look.kit)
                 // Both labels as wide, so that the confirming press lands on the button.
                 .min_w(170.0)
                 .key(format!("pull-comment-{action}"))

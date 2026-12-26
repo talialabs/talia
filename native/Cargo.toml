@@ -76,6 +76,8 @@ security-framework = "3"
 # limits the PDF worker puts on itself, and swapping the app for its next version in one step (MIT
 # or Apache-2.0). Already compiled for the terminal.
 rustix = { version = "1.1.7", features = ["event", "fs", "process"] }
+# Which network interface has a number, to know Tailscale's (MIT). As the server has it.
+nix = { version = "0.32.0", default-features = false, features = ["net"] }
 # A Wayland display inside the app, for the web engine of a Linux system (MIT). In Rust alone:
 # no library of the system's.
 wayland-protocols = { version = "0.32.13", features = ["server"] }

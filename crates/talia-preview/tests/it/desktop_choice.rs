@@ -651,3 +651,58 @@ async fn a_page_that_did_not_load_is_none() -> anyhow::Result<()> {
     assert_eq!(status["loadError"]["code"], -102);
     Ok(())
 }
+
+/// Two wait for the page of one tab, and it cannot be made: both hear so, and
+/// no second one is begun behind their backs. The next who asks gets one.
+#[tokio::test]
+async fn who_waits_for_a_page_that_fails_is_told_the_same() -> anyhow::Result<()> {
+    let world = World::start("shared", None)?;
+    let (line, mut messages) = world.desktop.connect().expect("the only app");
+    let tab = world.open()?;
+    world.settle().await;
+    let find = || {
+        let (server, tab) = (Arc::clone(&world.server), tab.clone());
+        tokio::spawn(async move { server.find("thread-1", &tab).await.map(drop) })
+    };
+    let waiting = [find(), find()];
+    assert!(line.hear(&attached(&tab).to_string()));
+    let refused = async {
+        loop {
+            let text = messages.recv().await.expect("the server asks");
+            let mut message: Value = serde_json::from_str(&text).expect("JSON");
+            let Some(asked) = message["message"].as_str() else {
+                continue;
+            };
+            let asked: Value = serde_json::from_str(asked).expect("JSON");
+            assert_eq!(asked["method"], "Target.getTargets");
+            let none = json!({ "id": asked["id"], "result": { "targetInfos": [] } });
+            message["message"] = none.to_string().into();
+            assert!(line.hear(&message.to_string()));
+            return;
+        }
+    };
+    tokio::time::timeout(PATIENCE, refused).await?;
+    for waiting in waiting {
+        let told = tokio::time::timeout(PATIENCE, waiting).await??;
+        let told = told.expect_err("no page").to_string();
+        assert!(told.contains("has no page"), "{told}");
+    }
+    world.settle().await;
+    while let Ok(text) = messages.try_recv() {
+        assert!(!text.contains("getTargets"), "a second try: {text}");
+    }
+
+    let again = find();
+    let answering = async {
+        loop {
+            let size = up_to_the_size(&line, &mut messages).await;
+            assert!(line.hear(&size.to_string()));
+        }
+    };
+    tokio::select! {
+        found = tokio::time::timeout(PATIENCE, again) => found???,
+        () = answering => unreachable!(),
+    }
+    assert!(world.server.existing("thread-1", &tab).is_some());
+    Ok(())
+}

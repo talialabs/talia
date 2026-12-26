@@ -18,6 +18,10 @@ use crate::connect::over_connect;
 use crate::machines_map::way;
 use crate::ssh::over_ssh;
 
+mod found;
+pub(crate) use found::MOST as MOST_FOUND;
+pub use found::{Found, FoundWays};
+
 /// How a machine is reached, the nearest first (`ROUTE_KIND_RANK`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -65,7 +69,13 @@ impl Kind {
 /// host.
 #[must_use]
 pub fn label(saved: &str) -> String {
-    match Kind::of(saved) {
+    label_as(saved, Kind::of(saved))
+}
+
+/// [`label`] of an address that is known to be of this kind.
+#[must_use]
+pub fn label_as(saved: &str, kind: Kind) -> String {
+    match kind {
         Kind::Connect => "Talia Connect".to_owned(),
         Kind::Loopback => "This device".to_owned(),
         Kind::Lan => "LAN".to_owned(),

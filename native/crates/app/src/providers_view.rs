@@ -152,9 +152,9 @@ fn sign(
     IconButton::new(sign, name.clone())
         .size(Square::Xs)
         .icon_size(13.0)
+        .help(name)
         .build(look.paint())
         .key(key)
-        .help(name)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
@@ -790,10 +790,10 @@ fn variable_row(
         .size(Square::Xs)
         .icon_size(13.0)
         .unavailable(saved_secret)
+        .help(words)
         .build(look.paint())
         .key(format!("provider-var-sensitive-{id}"))
         .checked(sensitive)
-        .help(words)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle_sensitive(id);

@@ -5,9 +5,10 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, SegmentedControl, TextInput};
+use rune_kit::{SegmentedControl, TextInput};
 use serde_json::Value;
 use talia_native_client::group_icon::{self, Draft, Kind, picker};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::App;
 use crate::app::group_icon::IconEdit;
@@ -286,9 +287,10 @@ pub(crate) fn editor(look: &Look, edit: &IconEdit, name: &str, count: usize, roo
     let chosen = edit.chosen().flatten();
     let remove = chosen.is_some().then(|| {
         Button::new("Remove icon")
-            .variant(ButtonVariant::Ghost)
+            .variant(Variant::Ghost)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(App::remove_group_icon)
-            .build(&look.kit)
             .key("group-icon-remove")
             .press_on_return()
     });

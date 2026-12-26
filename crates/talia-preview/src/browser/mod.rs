@@ -29,7 +29,7 @@ use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -139,6 +139,9 @@ enum Home {
 #[derive(Default)]
 struct Slot {
     tab: OnceCell<(Arc<Tab>, Home)>,
+    /// Why it got no page. Whoever waited for it is told so too: a second try in
+    /// a slot that is in no map any more would leave its page behind.
+    failed: OnceLock<TabError>,
     /// Set by whoever closes the page, so that it is closed once.
     ending: AtomicBool,
 }
@@ -665,7 +668,17 @@ impl ServerBrowser {
     async fn make_tab(&self, snapshot: &Snapshot) -> Result<Arc<Tab>, TabError> {
         let key = (snapshot.thread_id.clone(), snapshot.tab_id.clone());
         let slot = Arc::clone(self.tabs().entry(key.clone()).or_default());
-        let made = slot.tab.get_or_try_init(|| self.create(snapshot)).await;
+        let make = || async {
+            if let Some(error) = slot.failed.get() {
+                return Err(error.clone());
+            }
+            let made = self.create(snapshot).await;
+            if let Err(error) = &made {
+                let _ = slot.failed.set(error.clone());
+            }
+            made
+        };
+        let made = slot.tab.get_or_try_init(make).await;
         let tab = match made {
             Ok((tab, _)) => Arc::clone(tab),
             Err(error) => {

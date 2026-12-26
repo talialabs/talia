@@ -9,7 +9,7 @@ use crate::app::access::Choice;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::scenes::Scene;
-use crate::settings_scenes;
+use crate::{connect_switch_scenes, settings_scenes};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("access", |app| {
@@ -23,6 +23,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("access-this-machine-dark", |app| {
         page(app, true, "http://127.0.0.1:4773");
+    }),
+    ("access-anywhere", |app| anywhere(app, false, true)),
+    ("access-anywhere-dark", |app| anywhere(app, true, true)),
+    ("access-anywhere-offered", |app| anywhere(app, false, false)),
+    ("access-anywhere-offered-dark", |app| {
+        anywhere(app, true, false);
     }),
     ("access-network", |app| network(app, false)),
     ("access-network-dark", |app| network(app, true)),
@@ -163,6 +169,24 @@ pub(crate) fn page(app: &mut App, dark: bool, origin: &str) {
             "id": "made", "label": "Living room iPad", "scopes": ["orchestration:read"],
             "subject": "one-time-token", "createdAt": "2026-12-21T12:00:00.000Z",
             "expiresAt": "2026-12-21T12:04:59.000Z"}}));
+    }
+}
+
+/// A link just made on a machine whose Talia Connect tunnel is open, with that address or before it
+/// was chosen.
+fn anywhere(app: &mut App, dark: bool, chosen: bool) {
+    page(app, dark, "http://192.0.2.10:4773");
+    app.connect.shows(connect_switch_scenes::signed_in());
+    let now = app.time();
+    if let Some(main) = app.main_mut() {
+        main.ask_connect_state(now);
+        connect_switch_scenes::says(main, &connect_switch_scenes::linked_open());
+        if chosen {
+            main.choose_link_address(
+                "made",
+                &format!("https://{}", connect_switch_scenes::ANYWHERE),
+            );
+        }
     }
 }
 

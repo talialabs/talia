@@ -43,6 +43,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 struct Stage {
     there: Arc<StandIn>,
     folder: TempDir,
+    trust: Trust,
 }
 
 /// Listens on a port of this computer.
@@ -58,6 +59,7 @@ impl Stage {
         Self {
             there: StandIn::start().await,
             folder: tempfile::tempdir().expect("a folder"),
+            trust: Trust::default(),
         }
     }
 
@@ -94,7 +96,7 @@ impl Stage {
         };
         let asker = Asker {
             place,
-            trust: Trust::default(),
+            trust: self.trust.clone(),
             world,
             ports: ports.to_vec(),
         };

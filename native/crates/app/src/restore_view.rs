@@ -20,13 +20,13 @@ pub(crate) fn button(look: &Look, app: &App, main: &Main, sign: bool) -> El {
             .size(Square::Sm)
             .icon_size(14.0)
             .disabled(none)
-            .build(look.paint())
-            .key("restore-defaults")
             .help(if none {
                 "Device settings already use their defaults."
             } else {
                 "Restore device defaults"
-            });
+            })
+            .build(look.paint())
+            .key("restore-defaults");
         return button.on_press(|app: &mut App| app.ask_to_restore());
     }
     Button::new("Restore device defaults")
@@ -35,12 +35,12 @@ pub(crate) fn button(look: &Look, app: &App, main: &Main, sign: bool) -> El {
         .icon(&icons::RESET)
         .icon_size(14.0)
         .disabled(none)
-        .build(look.paint())
         .help(if none {
             "Device settings already use their defaults."
         } else {
             "Restore device defaults"
         })
+        .build(look.paint())
         .on_press(|app: &mut App| app.ask_to_restore())
         .key("restore-defaults")
 }
