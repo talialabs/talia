@@ -2,7 +2,7 @@
 //! account's page (`HostRequests.tsx` of the web app). What a machine says of itself can be anything:
 //! the code is what counts, so it is drawn largest, and a machine without one cannot be added.
 
-use rune::{Color, El, Tx, col, el, icon, row, text};
+use rune::{Color, El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::connect::requests::{COMPARE, CONNECTING, HEADING, NO_MATCH, TITLE};
 use talia_native_client::connect::{Decision, HostRequest};
@@ -15,21 +15,22 @@ use crate::keys::{comes, meant, meant_here};
 use crate::look::{self, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::settings_page::{card, heading};
 
+fn small(look: &Look, words: String) -> El {
+    text(words).data(Mask::Private).font(TINY).color(look.muted)
+}
+
+/// In one line whatever is in it: the second line of a machine's words could pass for the app's own.
 fn line(look: &Look, words: String) -> El {
-    text(words)
-        .data(Mask::Private)
-        .font(TINY)
-        .color(look.muted)
-        .wrap_anywhere()
+    small(look, words).truncate()
 }
 
 /// What the machine says of itself, and where the service saw it.
 fn details(look: &Look, request: &HostRequest) -> Vec<El> {
     let runs = (!request.runs.is_empty()).then(|| format!("Reported: {}", request.runs));
     let seen = { request.seen_from.as_ref() }.map(|seen| format!("Seen from {seen}"));
-    { runs.into_iter().chain(seen) }
-        .map(|words| line(look, words))
-        .collect()
+    let runs = runs.map(|words| line(look, words));
+    let seen = seen.map(|words| small(look, words).wrap_anywhere());
+    runs.into_iter().chain(seen).collect()
 }
 
 fn no_match(look: &Look) -> El {
@@ -147,8 +148,9 @@ pub(crate) fn question(app: &App, dark: bool) -> Option<El> {
     )
 }
 
-/// "Machines waiting to join". None when there are none.
-pub(crate) fn section(look: &Look, app: &App) -> Option<El> {
+/// "Machines waiting to join". None when there are none. Where `most` is given the rows are no higher
+/// than that and scroll: anybody can ask, and must not push away what else is there.
+pub(crate) fn section(look: &Look, app: &App, most: Option<f32>) -> Option<El> {
     let known = &app.connect_requests.list;
     if known.all.is_empty() && known.problem.is_none() {
         return None;
@@ -182,12 +184,19 @@ pub(crate) fn section(look: &Look, app: &App) -> Option<El> {
     let now = app.time();
     let rows = known.all.iter().map(|one| waiting(look, app, one, now));
     let rows: Vec<El> = problem.into_iter().chain(rows).collect();
+    let rows = card(look, rows).key("join-rows");
+    let rows = match most {
+        Some(most) => rows.max_h(most).scroll(ScrollSpec {
+            stick_bottom: false,
+        }),
+        None => rows,
+    };
     Some(
         col()
             .key("join-requests")
             .gap(12.0)
             .child(heading(look, HEADING))
-            .child(card(look, rows).key("join-rows")),
+            .child(rows),
     )
 }
 

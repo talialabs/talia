@@ -3,8 +3,10 @@
 //! `hostRequestNotice.ts`; their own answers are in `tests/upstream/expected/connect_requests.json`.
 //!
 //! Anybody who knows the address can ask, under any name. So what a person goes by is the code that
-//! the machine shows. It is computed here from the machine's key, and an approval names that key: the
-//! service can neither choose the code nor put another key behind it.
+//! the machine shows. It is computed here from the machine's key and the request's id, and an approval
+//! names that key, so nobody can put another key behind it. Whoever asks cannot choose the code: the
+//! service gives the id only once the key is fixed. The service itself could, were it dishonest: about
+//! 2^40 ids tried give a key of its own the code that another machine shows.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -120,6 +122,14 @@ fn code_of(id: &str, key: &str) -> String {
     code
 }
 
+/// A word of the machine about its system, by the letters that such words have. With others, and with
+/// spaces above all, it could pass for a line of the app's own: "Seen from" says where the service saw
+/// the machine. The service does the same with the name (`sanitizeReported`), and not with these.
+fn word(said: &str) -> Option<String> {
+    let fits = |one: &char| one.is_ascii_alphanumeric() || "._+-".contains(*one);
+    claimed(&said.chars().filter(fits).collect::<String>())
+}
+
 impl HostRequest {
     /// None for one that has no time: nobody could say when it is over.
     fn of(said: Said) -> Option<Self> {
@@ -133,8 +143,9 @@ impl HostRequest {
             arch,
             version,
         } = &said.reported;
-        let system = named(vec![Some(platform), Some(arch)], " ");
-        let version = claimed(version).map(|version| format!("talia {version}"));
+        let system = { [platform, arch].into_iter() }.filter_map(|said| word(said));
+        let system = system.collect::<Vec<_>>().join(" ");
+        let version = word(version).map(|version| format!("talia {version}"));
         let runs = [Some(system).filter(|system| !system.is_empty()), version];
         let seen = said.observed.unwrap_or_default();
         let place = named(vec![seen.city.as_deref(), seen.country.as_deref()], ", ");
@@ -456,6 +467,20 @@ mod tests {
         said["reported"]["hostName"] = "\u{200b}".into();
         let read = HostRequest::read(&said).expect("a request");
         assert_eq!(read.host, "Unnamed machine");
+    }
+
+    #[test]
+    fn what_a_machine_runs_cannot_pass_for_words_of_the_app() {
+        let mut said = upstream()["requests"][0]["request"].clone();
+        said["reported"]["platform"] = "linux\nSeen from Berlin, DE".into();
+        said["reported"]["arch"] = "x86_64 \u{b7} \u{421}ode compared: OK".into();
+        said["reported"]["version"] = "1.2.3-nightly.4+a1b2 (safe)".into();
+        let read = HostRequest::read(&said).expect("a request");
+        let runs = "linuxSeenfromBerlinDE x86_64odecomparedOK, talia 1.2.3-nightly.4+a1b2safe";
+        assert_eq!(read.runs, runs);
+        said["reported"] =
+            json!({"hostName": "studio", "platform": " ", "arch": ":", "version": ""});
+        assert_eq!(HostRequest::read(&said).expect("a request").runs, "");
     }
 
     #[test]

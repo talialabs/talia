@@ -5,13 +5,14 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
+use talia_native::{LEAST_SIZE, SIZE};
 use talia_native_client::connect::Decision;
 use talia_native_client::connect::requests::{COMPARE, CONNECTING, HEADING, TITLE};
 
 use crate::connect::{Stage, at_the_machine, signed_in, some_frames};
 use crate::double_press::wait;
 use crate::server::until;
-use crate::{scene, settle};
+use crate::{scene, scene_in, settle};
 
 const LIST: &str = "/v1/client/host-requests";
 
@@ -315,4 +316,149 @@ fn a_machine_whose_key_does_not_match_cannot_be_added() {
     let all = runtime.elements().into_iter().filter_map(|one| one.key);
     let adds = all.filter(|key| key.starts_with("join-add:"));
     assert_eq!(adds.count(), 1, "the one that waits, with its code");
+}
+
+fn focused(runtime: &Runtime<App>) -> Option<String> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| one.focused).and_then(|one| one.key)
+}
+
+/// The keyboard is on "Reject" of one that then goes by itself. It is not on "Add machine" of the one
+/// above after that, and a Return lets nothing in.
+fn the_keyboard_goes_with_its_request(stage: &Stage, runtime: &mut Runtime<App>) {
+    until(runtime, "the rows", |runtime| {
+        shows(runtime, "shed") && shows(runtime, "cellar")
+    });
+    let reject = key_of(runtime, "join-reject:hr_shed");
+    runtime.update(|_, tx| tx.focus(reject.as_str(), true));
+    some_frames(runtime);
+    assert_eq!(focused(runtime), Some(reject));
+    { stage.there.waiting.lock().expect("who waits") }.truncate(1);
+    asked_again(stage, runtime);
+    until(runtime, "the row to go", |runtime| !shows(runtime, "shed"));
+    key_of(runtime, "join-add:hr_cellar");
+    assert_eq!(focused(runtime), None);
+    wait(runtime, 1.1);
+    runtime.key(KeyEvent::from(Key::Enter));
+    some_frames(runtime);
+    assert_eq!(answers(stage), []);
+}
+
+#[test]
+fn return_does_not_add_another_machine_when_one_has_gone_from_the_first_screen() {
+    let stage = Stage::new();
+    { &stage.there.unlinked }.store(true, std::sync::atomic::Ordering::SeqCst);
+    stage.there.asks("cellar");
+    stage.there.asks("shed");
+    let mut runtime = signed_in(&stage);
+    the_keyboard_goes_with_its_request(&stage, &mut runtime);
+    // Nor does it go to another button with the last one.
+    let reject = key_of(&runtime, "join-reject:hr_cellar");
+    runtime.update(|_, tx| tx.focus(reject.as_str(), true));
+    some_frames(&mut runtime);
+    { stage.there.waiting.lock().expect("who waits") }.clear();
+    asked_again(&stage, &mut runtime);
+    until(&mut runtime, "the rows to go", |runtime| {
+        !has(runtime, "join-requests")
+    });
+    assert_eq!(focused(&runtime), None);
+}
+
+#[test]
+fn return_does_not_add_another_machine_when_one_has_gone_from_the_accounts_page() {
+    let stage = Stage::new();
+    stage.there.asks("cellar");
+    stage.there.asks("shed");
+    let mut runtime = at_the_machine(&stage);
+    let main = runtime.state.main_mut().expect("its screen");
+    main.open_settings(Page::Connect);
+    the_keyboard_goes_with_its_request(&stage, &mut runtime);
+}
+
+#[test]
+fn many_that_ask_do_not_push_the_pairing_link_away() {
+    let place = |runtime: &Runtime<App>, key: &str| {
+        let mut all = runtime.elements().into_iter();
+        let one = all.find(|one| one.key.as_deref() == Some(key));
+        one.unwrap_or_else(|| panic!("no {key}")).rect
+    };
+    for size in [SIZE, (900.0, 640.0), (640.0, 480.0), LEAST_SIZE] {
+        let runtime = scene_in("join-first-many", size, || talia_native::scenes::NOW);
+        assert_eq!(runtime.state.host_requests().all.len(), 10);
+        let [.., high] = place(&runtime, "join-rows");
+        assert!((100.0..=320.0).contains(&high), "{size:?}: {high}");
+        for key in ["link", "code", "connect"] {
+            let [_, y, _, high] = place(&runtime, key);
+            assert!(y >= 0.0 && y + high <= size.1, "{size:?}: {key} at {y}");
+        }
+    }
+}
+
+/// Only the service's word for where a machine is begins a line so.
+#[test]
+fn a_machine_cannot_say_where_it_was_seen() {
+    let runtime = scene("join-first-many");
+    let all = runtime.elements();
+    let texts = || all.iter().filter_map(|one| Some((one.text.as_ref()?, one)));
+    let one_line = { texts() }.find(|(text, _)| text.starts_with("Requested "));
+    let one_line = one_line.expect("when it asked").1.rect[3];
+    let mut said = texts().filter(|(text, _)| text.starts_with("Reported: "));
+    let (words, line) = said.next().expect("what it runs");
+    assert!(words.contains("talia 0.4.0SeenfromBerlin"), "{words}");
+    assert!((line.rect[3] - one_line).abs() < 0.5, "{:?}", line.rect);
+    let seen = texts().filter(|(text, _)| text.contains("Seen from "));
+    let seen: Vec<_> = seen.map(|(text, _)| text.clone()).collect();
+    assert_eq!(seen, vec!["Seen from Berlin, DE \u{b7} Example Net"; 10]);
+}
+
+/// The service has taken the yes, but what it said was lost.
+#[test]
+fn a_yes_without_an_answer_is_not_called_a_failure() {
+    let stage = Stage::new();
+    let mut runtime = reviewed(&stage);
+    let id = runtime.state.host_requests().all[0].id.clone();
+    { stage.there.cut.lock().expect("the cuts") }.insert(format!("{LIST}/{id}/approve"));
+    wait(&mut runtime, 1.1);
+    runtime.click("join-add");
+    until(&mut runtime, "the message", |runtime| {
+        shows(runtime, "The machine may have been added")
+    });
+    assert!(!shows(&runtime, "Could not add machine"));
+    // The list is asked for anew, and shows that it was.
+    until(&mut runtime, "the end of the question", |runtime| {
+        !has(runtime, "join-question")
+    });
+    assert!(!runtime.state.host_requests().all[0].waits);
+}
+
+/// The question went by itself while the page with the other rows lies under it.
+#[test]
+fn return_does_not_add_another_machine_when_the_question_has_gone() {
+    let stage = Stage::new();
+    stage.there.asks("cellar");
+    stage.there.asks("shed");
+    let mut runtime = at_the_machine(&stage);
+    let main = runtime.state.main_mut().expect("its screen");
+    main.open_settings(Page::Connect);
+    until(&mut runtime, "the rows and the message", |runtime| {
+        has(runtime, "join-requests") && shows(runtime, TITLE)
+    });
+    let add = key_of(&runtime, "join-add:hr_shed");
+    runtime.update(|_, tx| tx.focus(add.as_str(), true));
+    some_frames(&mut runtime);
+    on_message(&mut runtime, "action");
+    until(&mut runtime, "the question", |runtime| {
+        has(runtime, "join-question")
+    });
+    wait(&mut runtime, 1.1);
+    { stage.there.waiting.lock().expect("who waits") }.remove(0);
+    asked_again(&stage, &mut runtime);
+    until(&mut runtime, "the end of the question", |runtime| {
+        !has(runtime, "join-question")
+    });
+    assert_eq!(focused(&runtime), None);
+    wait(&mut runtime, 1.1);
+    runtime.key(KeyEvent::from(Key::Enter));
+    some_frames(&mut runtime);
+    assert_eq!(answers(&stage), []);
 }

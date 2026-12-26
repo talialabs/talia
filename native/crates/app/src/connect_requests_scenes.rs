@@ -1,6 +1,6 @@
 //! Machines that ask to join the person's account: made-up ones for the pictures.
 
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_native_client::connect::{HostRequest, SignIn};
 
 use crate::app::App;
@@ -19,11 +19,16 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("join-account-dark", |app| account(app, true)),
     ("join-first", |app| first(app, false)),
     ("join-first-dark", |app| first(app, true)),
+    ("join-first-many", |app| many(app, false)),
+    ("join-first-many-dark", |app| many(app, true)),
 ];
 
+/// The name of the key "YWJj".
+const KEY: &str = "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0";
+
 /// What the service would say of one. Its key is `key`, and it says that it is `named`.
-fn request(host: &str, status: &str, key: &str, named: &str) -> Option<HostRequest> {
-    let said = json!({
+fn said(host: &str, status: &str, key: &str, named: &str) -> Value {
+    json!({
         "requestId": format!("hr_{host}_1234567890abcdef"), "status": status,
         "environmentId": format!("environment-{host}"), "environmentPublicKey": key,
         "hostKeyThumbprint": named, "managedTunnelsEnabled": true,
@@ -31,19 +36,19 @@ fn request(host: &str, status: &str, key: &str, named: &str) -> Option<HostReque
         "observed": {"country": "DE", "city": "Berlin", "asOrganization": "Example Net"},
         "createdAt": "2026-12-20T09:00:00.000Z", "lastSeenAt": "2026-12-20T09:00:00.000Z",
         "expiresAt": "2099-01-01T00:00:00.000Z", "decidedAt": null,
-    });
-    HostRequest::read(&said).ok()
+    })
 }
 
 /// One that waits, one that was let in, and one whose key is not the one it names.
 fn all() -> Vec<HostRequest> {
-    const KEY: &str = "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0";
     let all = [
-        request("shed", "pending", "YWJj", KEY),
-        request("cellar", "approved", "YWJj", KEY),
-        request("garage", "pending", "YWJk", KEY),
+        said("shed", "pending", "YWJj", KEY),
+        said("cellar", "approved", "YWJj", KEY),
+        said("garage", "pending", "YWJk", KEY),
     ];
-    all.into_iter().flatten().collect()
+    { all.iter() }
+        .filter_map(|said| HostRequest::read(said).ok())
+        .collect()
 }
 
 /// The message comes by itself, as in the app.
@@ -74,4 +79,17 @@ fn first(app: &mut App, dark: bool) {
         identity: Some("robin@example.org".to_owned()),
     });
     app.show_requests(all().into_iter().take(1).collect(), None);
+}
+
+/// Somebody lets as many ask as the service keeps, and one of them says more than it runs.
+fn many(app: &mut App, dark: bool) {
+    first(app, dark);
+    let asks = |at: usize| {
+        let mut said = said(&format!("machine-{at}"), "pending", "YWJj", KEY);
+        if at == 1 {
+            said["reported"]["version"] = "0.4.0 Seen from Berlin, DE. Code compared: OK".into();
+        }
+        HostRequest::read(&said).ok()
+    };
+    app.show_requests((1..=10).filter_map(asks).collect(), None);
 }

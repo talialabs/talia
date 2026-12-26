@@ -983,7 +983,12 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     cx.help_look(talia_native_parts::tooltip::look(look.paint()));
     let main = match &app.screen {
         Screen::Pairing(form) => {
-            let page = pairing::view(app, form, dark).grow(1.0);
+            // Nor from a machine that asks to join the account and is gone: the nearest button would
+            // be another one's "Add machine".
+            if app.requests_stood() {
+                cx.no_focus_rescue();
+            }
+            let page = pairing::view(app, form, dark, cx.window_size().1).grow(1.0);
             let quit = window_frame_view::quit_hint(app, dark);
             // Only the outermost element is told when the window loses the keyboard.
             return col()

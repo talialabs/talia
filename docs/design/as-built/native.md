@@ -5000,7 +5000,12 @@ Anybody who knows the address can ask under any name, so what counts is the code
   service's word for it is not taken. A key that
   does not have the thumbprint the request names gives no code, and such a request can only be
   rejected. The yes names the thumbprint, and the service compares it again.
-- What a machine says of itself loses control characters and those that turn or hide text.
+- The service gives the id once the key is fixed, so whoever asks cannot look for a key with a certain
+  code. A dishonest service could look for an id (about 2^40 tries).
+- What a machine says of itself loses control characters and those that turn or hide text. Of its
+  system and version, which the service passes on as they came, only letters, digits and `._+-` are
+  kept, and each of its lines is cut at the end and never wraps: no second line can pass for "Seen
+  from", which is the service's word.
 - The app's part is `app/connect_requests.rs`, the drawing `connect_requests_view.rs`. The question
   opens by "Review" alone. A press carries the request it was drawn for and counts only while the
   list has that one with that code, and not within a double click of when the question or the rows
@@ -5009,7 +5014,12 @@ Anybody who knows the address can ask under any name, so what counts is the code
   `preferences.json`. "Talia Connect join requests" in the settings ends it for good. The rows on the
   account's page stand all the same.
 - With no server yet there is no screen for a message: the rows stand on the first screen, beside
-  the pairing link.
+  the pairing link, at most 320 points high with a scroll of their own, and the page scrolls where the
+  window is too small, so that ten requests do not push the pairing fields away. While they stand
+  there, and in the frame after, Rune does not hand on the keyboard (`requests_stood`): from the
+  button of a request that is gone it would go to another one's "Add machine".
+- A yes whose answer was lost is not called a failure as upstream does: the notice says that the machine
+  may have been added, and the list is asked for anew.
 - Asked every 10 seconds while the rows or the question show or a machine that was let in is
   awaited, else every minute, and only while the window is visible.
 

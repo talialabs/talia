@@ -229,11 +229,11 @@ fn offer(look: &Look, app: &App) -> Option<El> {
 }
 
 /// On the first screen, for whoever has no pairing link and a machine in their account, or one that
-/// asks to be let into it.
-pub(crate) fn beside_pairing(look: &Look, app: &App) -> Option<El> {
+/// asks to be let into it. Those are at most `most` high.
+pub(crate) fn beside_pairing(look: &Look, app: &App, most: f32) -> Option<El> {
     let offer = offer(look, app);
     let offer = offer.map(|offer| card(look, vec![offer]).key("connect-beside-pairing"));
-    offer.or_else(|| connect_requests_view::section(look, app))
+    offer.or_else(|| connect_requests_view::section(look, app, Some(most)))
 }
 
 /// Under the saved servers: signing in, or the machines of the account that are not among them.
@@ -452,7 +452,7 @@ pub(crate) fn page(look: &Look, app: &App) -> El {
         });
     }
     let account = col().child(account).children(asked);
-    let requests = connect_requests_view::section(look, app);
+    let requests = connect_requests_view::section(look, app, None);
     let page = page.child(card(look, vec![account])).children(requests);
     page.child(
         col()

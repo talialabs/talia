@@ -7,6 +7,7 @@
 //! request it was drawn for and counts only while the list has that one with that key and code, and
 //! what has only just come or moved takes no press.
 
+use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -14,7 +15,7 @@ use rune::{Tx, WakeKey};
 use serde_json::json;
 use talia_native_client::connect::requests::{MUTES, OFTEN, TITLE};
 use talia_native_client::connect::{
-    Decision, HostNotice, HostRequest, HostRequests, Noticed, Refusal, SignIn,
+    Decision, HostNotice, HostRequest, HostRequests, Kind, Noticed, Refusal, SignIn,
 };
 use talia_native_client::time::Millis;
 
@@ -24,6 +25,9 @@ use super::{App, Main, Screen};
 use crate::keys::settled;
 
 const WAKE: WakeKey = WakeKey::new(291);
+/// Said when nothing is known of what became of a yes.
+const MAYBE_ADDED: &str = "The machine may have been added";
+const MAYBE_ADDED_MORE: &str = " The list of your account shows whether it was.";
 
 /// Under which the web app keeps until when nothing is said, by the account.
 fn mute_key(user: &str) -> String {
@@ -75,6 +79,8 @@ pub struct State {
     stands: Vec<String>,
     /// When that changed last, by the window's clock.
     changed: f64,
+    /// Some stood on the first screen when that was last drawn.
+    drawn: Cell<bool>,
 }
 
 impl Main {
@@ -142,6 +148,7 @@ impl App {
             list: Arc::clone(&state.list),
             answering: state.answering.take(),
             answers: state.answers.take(),
+            drawn: state.drawn.clone(),
             ..State::default()
         };
         true
@@ -291,6 +298,13 @@ impl App {
         &self.connect_requests.list
     }
 
+    /// Whether some stand on the first screen, which is being drawn, or have just gone from it.
+    pub(crate) fn requests_stood(&self) -> bool {
+        let state = &self.connect_requests;
+        let stand = !state.list.all.is_empty() || state.list.problem.is_some();
+        state.drawn.replace(stand) || stand
+    }
+
     pub fn ask_host_requests(&self) {
         if let Some(account) = self.connect_account() {
             account.ask_host_requests();
@@ -397,11 +411,14 @@ impl App {
                 }
             }
             (Err(refusal), decision) => {
-                let title = match decision {
-                    Decision::Approve => "Could not add machine",
-                    Decision::Reject => "Could not reject machine",
+                // Unlike upstream, which says that it could not: only the answer may have been lost.
+                let unknown = refusal.kind() == Kind::Later;
+                let (title, more) = match decision {
+                    Decision::Approve if unknown => (MAYBE_ADDED, MAYBE_ADDED_MORE),
+                    Decision::Approve => ("Could not add machine", ""),
+                    Decision::Reject => ("Could not reject machine", ""),
                 };
-                let why = refusal.short();
+                let why = format!("{}{more}", refusal.short());
                 match self.main_mut() {
                     Some(main) => {
                         main.notify(Notice::error(title).text(why));
