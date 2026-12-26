@@ -1,0 +1,280 @@
+//! A session with one machine that the account opens. [`crate::keys`] sends with it as it does with
+//! the token of a paired server; nobody else is given it. Upstream:
+//! `client-runtime/src/authorization/service.ts`.
+//!
+//! The session is bound to this device's key, lasts an hour, is only in memory, and is had anew
+//! ahead of its end: an open socket goes on with the next session of the same key.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use hyper::Method;
+use serde::Deserialize;
+
+use super::World;
+use super::account::{Account, SignIn, lock};
+use super::proof::{BadKey, Key, device_code};
+use super::refusal::{Kind, Refusal};
+use super::service::Linked;
+use super::web::{By, NoAnswer, Sent, ask};
+use crate::keys::OTHER_SERVER;
+use crate::store::Token;
+use crate::time::Millis;
+use crate::wire::Environment;
+
+/// A session this close to its end is had anew first (`DPOP_ACCESS_TOKEN_REFRESH_SKEW_MS`).
+const EARLY: Millis = 60 * 1000;
+/// `DPOP_AUTHORIZATION_TIMEOUT_MS`.
+const PATIENCE: Duration = Duration::from_secs(30);
+/// Between two tries to renew, at least.
+const PAUSE: Duration = Duration::from_secs(5);
+/// A computer that slept notices a session's end this much later at most: a pause does not count
+/// the time asleep.
+const LONGEST_PAUSE: Duration = Duration::from_secs(60);
+/// One that is turned down this soon after it was given is not asked for again.
+const YOUNG: Millis = 10 * 1000;
+
+/// A machine of the account, as somebody who is signed in uses it. Every clone is the same one.
+#[derive(Clone)]
+pub struct Machine(Arc<Of>);
+
+struct Of {
+    account: Account,
+    /// The sign-in it is used under. Once that is over, so is this.
+    turn: u64,
+    environment_id: String,
+    /// Where it was last.
+    origin: Mutex<String>,
+    pass: Mutex<Option<Pass>>,
+    /// Held while a session is asked for: once at a time.
+    asking: tokio::sync::Mutex<()>,
+}
+
+/// What opens the machine now: an address, and what is good there and nowhere else.
+#[derive(Clone)]
+pub(crate) struct Pass {
+    pub(crate) origin: String,
+    pub(crate) token: Token,
+    key: Arc<Key>,
+    world: World,
+    given_at: Millis,
+    expires_at: Millis,
+}
+
+impl Pass {
+    /// For one request, with `token` for the session or a ticket.
+    pub(crate) fn prove(&self, method: &str, path: &str, token: &str) -> Result<String, BadKey> {
+        let address = format!("{}{path}", self.origin);
+        self.key
+            .prove(method, &address, Some(token), &self.world.once())
+    }
+}
+
+#[derive(Deserialize)]
+struct Given {
+    access_token: String,
+    token_type: String,
+    expires_in: i64,
+}
+
+/// Names the machine and not what opens it.
+impl std::fmt::Debug for Machine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Machine")
+            .field("environment_id", &self.0.environment_id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Account {
+    /// A machine of the account, to connect to with [`crate::Client::start_over_connect`]. None when
+    /// nobody is signed in.
+    #[must_use]
+    pub fn machine(&self, linked: &Linked) -> Option<Machine> {
+        let turn = self.inner().turn();
+        matches!(self.sign_in_state(), SignIn::In { .. }).then(|| {
+            Machine(Arc::new(Of {
+                account: self.clone(),
+                turn,
+                environment_id: linked.environment_id.clone(),
+                origin: Mutex::new(linked.origin.clone()),
+                pass: Mutex::default(),
+                asking: tokio::sync::Mutex::default(),
+            }))
+        })
+    }
+}
+
+impl Machine {
+    #[must_use]
+    pub fn environment_id(&self) -> &str {
+        &self.0.environment_id
+    }
+
+    /// Its address, which is no secret.
+    pub(crate) fn origin(&self) -> String {
+        lock(&self.0.origin).clone()
+    }
+
+    fn now(&self) -> Millis {
+        self.0.account.inner().asker.world.now()
+    }
+
+    fn signed_in(&self) -> Result<(), Refusal> {
+        self.0.account.inner().same(self.0.turn)
+    }
+
+    /// The session, if there is one that is good for a while. None is given once the person has
+    /// signed out.
+    fn held(&self) -> Result<Option<Pass>, Refusal> {
+        let mut pass = lock(&self.0.pass);
+        self.signed_in().inspect_err(|_| *pass = None)?;
+        let now = self.now();
+        Ok(pass.clone().filter(|pass| pass.expires_at - EARLY > now))
+    }
+
+    /// What opens the machine: the session there is, or a new one.
+    pub(crate) async fn pass(&self) -> Result<Pass, Refusal> {
+        if let Some(pass) = self.held()? {
+            return Ok(pass);
+        }
+        let _one = self.0.asking.lock().await;
+        // Whoever was first got one for all.
+        if let Some(pass) = self.held()? {
+            return Ok(pass);
+        }
+        let asked = tokio::time::timeout(PATIENCE, self.ask()).await;
+        let silent = || Refusal::machine_away("Timed out renewing the environment credential.");
+        let given = asked.unwrap_or_else(|_| Err(silent()));
+        let mut pass = lock(&self.0.pass);
+        self.signed_in().inspect_err(|_| *pass = None)?;
+        let given = given?;
+        lock(&self.0.origin).clone_from(&given.origin);
+        *pass = Some(given.clone());
+        Ok(given)
+    }
+
+    /// Lets go of a session that did not work, unless there is another one by now.
+    pub(crate) fn drop_pass(&self, bad: &Pass) {
+        let mut pass = lock(&self.0.pass);
+        if pass.as_ref().is_some_and(|pass| pass.token == bad.token) {
+            *pass = None;
+        }
+    }
+
+    /// Whether asking again would give the same.
+    pub(crate) fn is_new(&self, pass: &Pass) -> bool {
+        self.now() - pass.given_at < YOUNG
+    }
+
+    /// Another session after the machine turned `refused` down. None when that one was new: then
+    /// the next would be turned down as well.
+    pub(crate) async fn another(&self, refused: &Pass) -> Option<Result<Pass, Refusal>> {
+        if self.is_new(refused) {
+            return None;
+        }
+        self.drop_pass(refused);
+        Some(self.pass().await)
+    }
+
+    /// Asks the service for a way to the machine, and the machine for a session.
+    async fn ask(&self) -> Result<Pass, Refusal> {
+        let (inner, id) = (self.0.account.inner(), &self.0.environment_id);
+        let (trust, world) = (&inner.asker.trust, &inner.asker.world);
+        let way = inner.way(self.0.turn, id).await?;
+        let origin = way.origin;
+        let address = format!("{origin}/.well-known/t3/environment");
+        let answer = ask(trust, Method::GET, &address, By::Nobody, Sent::Nothing);
+        let answer = answer.await.map_err(NoAnswer::of_machine)?;
+        if !answer.is_yes() {
+            return Err(Refusal::of_machine(answer.status, &answer.body));
+        }
+        let there: Environment = answer.json().ok_or_else(|| {
+            Refusal::new(
+                Kind::Later,
+                "The machine gave an answer that cannot be read.",
+            )
+        })?;
+        if there.environment_id != *id {
+            return Err(Refusal::new(Kind::Blocked, OTHER_SERVER));
+        }
+        let key = inner.key().await?;
+        let address = format!("{origin}/oauth/token");
+        let proof = key.prove("POST", &address, None, &world.once());
+        let proof = proof.map_err(|bad| Refusal::new(Kind::Blocked, bad.to_string()))?;
+        let fields = [
+            (
+                "grant_type",
+                "urn:ietf:params:oauth:grant-type:token-exchange",
+            ),
+            ("subject_token", way.credential.as_str()),
+            (
+                "subject_token_type",
+                "urn:t3:params:oauth:token-type:environment-bootstrap",
+            ),
+            (
+                "requested_token_type",
+                "urn:ietf:params:oauth:token-type:access_token",
+            ),
+            ("client_label", "talia desktop"),
+            ("client_device_type", "desktop"),
+        ];
+        self.signed_in()?;
+        let by = By::Key {
+            proof: &proof,
+            token: None,
+        };
+        let answer = ask(trust, Method::POST, &address, by, Sent::Form(&fields)).await;
+        let answer = answer.map_err(NoAnswer::of_machine)?;
+        if !answer.is_yes() {
+            let refusal = Refusal::of_machine(answer.status, &answer.body);
+            return Err(if refusal.kind() == Kind::Unapproved {
+                let host = crate::one_line(&there.label);
+                Refusal::unapproved(&host, &device_code(key.thumbprint()))
+            } else {
+                refusal
+            });
+        }
+        let given: Given = answer
+            .json()
+            .filter(|given: &Given| given.token_type == "DPoP")
+            // One that is not bound to the key would open the machine for whoever has it.
+            .ok_or_else(|| {
+                Refusal::new(
+                    Kind::Blocked,
+                    "The machine gave no session for this device's key.",
+                )
+            })?;
+        let given_at = world.now();
+        Ok(Pass {
+            origin,
+            token: given.access_token.into(),
+            key,
+            world: world.clone(),
+            given_at,
+            expires_at: given_at.saturating_add(given.expires_in.saturating_mul(1000)),
+        })
+    }
+
+    /// Waits until the person has signed out, or somebody else has signed in.
+    pub(crate) async fn over(&self) {
+        let mut turns = self.0.account.inner().turns();
+        // The account is held here: its sender does not go.
+        let _ = turns.wait_for(|turn| *turn != self.0.turn).await;
+    }
+
+    /// Has a new session ahead of the end of each, while a socket is open
+    /// (`renewDpopBeforeExpiry`). Ends when that cannot be until somebody does something.
+    pub(crate) async fn keep_fresh(&self) {
+        loop {
+            let ends = lock(&self.0.pass).as_ref().map(|pass| pass.expires_at);
+            let left = ends.map_or(0, |ends| ends - EARLY - self.now());
+            let left = Duration::from_millis(u64::try_from(left).unwrap_or(0));
+            tokio::time::sleep(left.clamp(PAUSE, LONGEST_PAUSE)).await;
+            match self.pass().await {
+                Err(refusal) if refusal.kind() != Kind::Later => return,
+                _ => {}
+            }
+        }
+    }
+}

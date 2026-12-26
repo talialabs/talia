@@ -5,6 +5,7 @@ mod asked;
 mod broadcast;
 mod comment_help;
 mod composer_tokens;
+mod connect;
 mod device_settings;
 mod dictation;
 mod first_run;

@@ -10,6 +10,11 @@
 //! What this does not stop: the server's id is public, so a server that copies it still gets the
 //! token, and over plain `http` anybody on the way can read and change what is sent. `https` is
 //! the answer to both. Pairing sends the code of the link, never a token.
+//!
+//! A machine of a Talia Connect account ([`Machine`]) is one more kind of session ([`Way`]): its
+//! token is had from the account when it is needed and is bound to this device's key, so each
+//! request also carries a proof made for it alone. Who asks for something is not concerned: files,
+//! uploads, pictures and streams go over either kind.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,9 +22,9 @@ use std::time::Duration;
 use http_body_util::{BodyExt as _, Full, Limited};
 use hyper::body::{Bytes, Incoming};
 use hyper::client::conn::http1::SendRequest;
-use hyper::header::{self, HeaderValue};
+use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::http::request::Builder;
-use hyper::{Request, Response, StatusCode};
+use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use tokio::sync::watch;
 use tokio_tungstenite::WebSocketStream;
@@ -29,6 +34,7 @@ use tokio_tungstenite::tungstenite::protocol::Role;
 use url::Url;
 
 use crate::client::NOT_CONNECTED;
+use crate::connect::{Kind, Machine, Pass, Refusal};
 use crate::http::{HttpError, PROTOCOL};
 use crate::rpc::socket_url;
 use crate::store::Session;
@@ -38,6 +44,9 @@ use crate::wire::{Capabilities, Environment};
 /// Said when something else answers at the saved address.
 pub(crate) const OTHER_SERVER: &str = "Another server answers at this address now.";
 
+/// Said when a machine does not take the session the account gave.
+const NOT_TAKEN: &str = "The machine does not accept this device's Talia Connect session.";
+
 /// The client's side: it holds the session and says when the connection is up.
 pub(crate) struct Gate {
     keys: Keys,
@@ -46,9 +55,18 @@ pub(crate) struct Gate {
 
 impl Gate {
     pub(crate) fn new(session: Session, trust: Trust) -> Self {
+        Self::by(Way::Paired(Arc::new(session)), trust)
+    }
+
+    /// Over the person's account.
+    pub(crate) fn over_connect(machine: Machine, trust: Trust) -> Self {
+        Self::by(Way::Connect(machine), trust)
+    }
+
+    fn by(way: Way, trust: Trust) -> Self {
         let (up, seen) = watch::channel(false);
         let keys = Keys {
-            session: Arc::new(session),
+            way,
             trust,
             up: seen,
         };
@@ -72,11 +90,61 @@ impl Gate {
     ) -> impl Future<Output = Result<(Socket, Capabilities), Unopened>> + use<> {
         let keys = self.keys();
         async move {
-            let address = socket_url(&keys.session.origin);
+            // Before the time for the socket begins: it may take a word of the account service.
+            let pass = keys.pass().await?;
+            let address = socket_url(pass.origin());
             let opening = keys.upgrade(&address, true, Some(PROTOCOL));
-            tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opening)
+            let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opening)
                 .await
-                .unwrap_or_else(|_| Err(Unopened::Failed("The server did not answer.".to_owned())))
+                .unwrap_or_else(|_| Err(Unopened::Failed("The server did not answer.".to_owned())));
+            let Way::Connect(machine) = &keys.way else {
+                return opened;
+            };
+            opened.map_err(|why| {
+                // The machine may have another address by now, which the next try asks for.
+                let Opens::Connect(pass) = &pass else {
+                    return why;
+                };
+                machine.drop_pass(pass);
+                // Pairing it anew is not the way out.
+                match why {
+                    Unopened::SignIn => Unopened::Blocked(NOT_TAKEN.to_owned()),
+                    Unopened::OtherServer if machine.is_new(pass) => {
+                        Unopened::Blocked(OTHER_SERVER.to_owned())
+                    }
+                    Unopened::OtherServer => Unopened::Failed(OTHER_SERVER.to_owned()),
+                    why => why,
+                }
+            })
+        }
+    }
+
+    /// Keeps the session good while the connection is up. Dropped, it stops.
+    pub(crate) fn keep_fresh(&self) -> Fresh {
+        let Way::Connect(machine) = &self.keys.way else {
+            return Fresh(None);
+        };
+        let machine = machine.clone();
+        let task = tokio::spawn(async move { machine.keep_fresh().await });
+        Fresh(Some(task))
+    }
+
+    /// Waits until what the session came from is over: the person has signed out of the account.
+    pub(crate) async fn over(&self) {
+        match &self.keys.way {
+            Way::Paired(_) => std::future::pending().await,
+            Way::Connect(machine) => machine.over().await,
+        }
+    }
+}
+
+/// See [`Gate::keep_fresh`].
+pub(crate) struct Fresh(Option<tokio::task::JoinHandle<()>>);
+
+impl Drop for Fresh {
+    fn drop(&mut self) {
+        if let Some(task) = &self.0 {
+            task.abort();
         }
     }
 }
@@ -92,12 +160,26 @@ pub(crate) enum Unopened {
     OtherVersion,
     /// The server was reached and nothing listens on the port that the tunnel names.
     NothingThere,
+    /// Trying again would fail again: why, in words.
+    Blocked(String),
+    /// Its owner has to approve this device: what to do, in words.
+    Unapproved(String),
+}
+
+impl From<Refusal> for Unopened {
+    fn from(refusal: Refusal) -> Self {
+        match refusal.kind() {
+            Kind::Later => Self::Failed(refusal.to_string()),
+            Kind::Blocked | Kind::SignedOut => Self::Blocked(refusal.to_string()),
+            Kind::Unapproved => Self::Unapproved(refusal.to_string()),
+        }
+    }
 }
 
 impl Unopened {
     pub(crate) fn words(self) -> String {
         match self {
-            Self::Failed(why) => why,
+            Self::Failed(why) | Self::Blocked(why) | Self::Unapproved(why) => why,
             Self::SignIn => "The server does not accept this sign-in any more.".to_owned(),
             Self::OtherServer => OTHER_SERVER.to_owned(),
             Self::OtherVersion => "This server speaks another version.".to_owned(),
@@ -138,10 +220,71 @@ enum Unsent {
 #[derive(Debug)]
 pub(crate) struct Gone;
 
+/// Which kind of session it is.
+#[derive(Clone)]
+enum Way {
+    /// A token that pairing gave.
+    Paired(Arc<Session>),
+    /// Whatever the account gives for its machine now.
+    Connect(Machine),
+}
+
+/// A header that nothing logs.
+fn secret(text: &str) -> Result<HeaderValue, String> {
+    let value = HeaderValue::from_str(text);
+    let mut value = value.map_err(|_| "The session cannot be sent.".to_owned())?;
+    value.set_sensitive(true);
+    Ok(value)
+}
+
+/// The session as it is good for one request.
+enum Opens {
+    Paired(Arc<Session>),
+    Connect(Pass),
+}
+
+impl Opens {
+    fn origin(&self) -> &str {
+        match self {
+            Self::Paired(session) => &session.origin,
+            Self::Connect(pass) => &pass.origin,
+        }
+    }
+
+    /// Signs a request to `path` of this session's address.
+    fn sign(&self, headers: &mut HeaderMap, method: &Method, path: &str) -> Result<(), String> {
+        let token = match self {
+            Self::Paired(session) => format!("Bearer {}", session.token.0),
+            Self::Connect(pass) => {
+                let token = &pass.token.0;
+                let proof = pass.prove(method.as_str(), path, token);
+                headers.insert("dpop", secret(&proof.map_err(|bad| bad.to_string())?)?);
+                format!("DPoP {token}")
+            }
+        };
+        headers.insert(header::AUTHORIZATION, secret(&token)?);
+        Ok(())
+    }
+
+    /// Proves a ticket in `path`: one that a session bound to a key was given is bound as well.
+    fn prove_ticket(&self, headers: &mut HeaderMap, path: &str) -> Result<(), String> {
+        let Self::Connect(pass) = self else {
+            return Ok(());
+        };
+        let query = path.split_once('?').map_or("", |(_, query)| query);
+        let mut pairs = url::form_urlencoded::parse(query.as_bytes());
+        if let Some((_, ticket)) = pairs.find(|(name, _)| name == "wsTicket") {
+            let proof = pass.prove("GET", path, &ticket);
+            headers.insert("dpop", secret(&proof.map_err(|bad| bad.to_string())?)?);
+        }
+        Ok(())
+    }
+}
+
 /// What a task beside the client's connection has of the session.
 #[derive(Clone)]
 pub(crate) struct Keys {
-    session: Arc<Session>,
+    way: Way,
     trust: Trust,
     up: watch::Receiver<bool>,
 }
@@ -153,8 +296,36 @@ impl Keys {
     }
 
     /// The address, which is no secret.
-    pub(crate) fn origin(&self) -> &str {
-        &self.session.origin
+    pub(crate) fn origin(&self) -> String {
+        match &self.way {
+            Way::Paired(session) => session.origin.clone(),
+            Way::Connect(machine) => machine.origin(),
+        }
+    }
+
+    fn environment_id(&self) -> &str {
+        match &self.way {
+            Way::Paired(session) => &session.environment_id,
+            Way::Connect(machine) => machine.environment_id(),
+        }
+    }
+
+    /// The session as it is good now.
+    async fn pass(&self) -> Result<Opens, Unopened> {
+        match &self.way {
+            Way::Paired(session) => Ok(Opens::Paired(Arc::clone(session))),
+            Way::Connect(machine) => Ok(Opens::Connect(machine.pass().await?)),
+        }
+    }
+
+    /// Another session after the server turned this one down. None where there is no other: then
+    /// the refusal stands.
+    async fn another(&self, refused: &Opens) -> Option<Result<Opens, Unopened>> {
+        let (Way::Connect(machine), Opens::Connect(pass)) = (&self.way, refused) else {
+            return None;
+        };
+        let another = machine.another(pass).await?;
+        Some(another.map(Opens::Connect).map_err(Unopened::from))
     }
 
     fn up(&self) -> Result<(), String> {
@@ -166,10 +337,12 @@ impl Keys {
     }
 
     /// A new connection on which the server has just said that it is the one of this session.
-    async fn checked(&self) -> Result<(SendRequest<Full<Bytes>>, Environment), Unopened> {
-        let origin = &self.session.origin;
+    async fn checked(
+        &self,
+        origin: &str,
+    ) -> Result<(SendRequest<Full<Bytes>>, Environment), Unopened> {
         let failed = |error: &dyn std::fmt::Display| {
-            let error = HttpError::Unreachable(origin.clone(), error.to_string());
+            let error = HttpError::Unreachable(origin.to_owned(), error.to_string());
             Unopened::Failed(error.to_string())
         };
         let url = Url::parse(origin).map_err(|error| failed(&error))?;
@@ -206,7 +379,7 @@ impl Keys {
             let environment: Environment = serde_json::from_slice(&body).map_err(|error| {
                 Unopened::Failed(HttpError::Unreadable(error.to_string()).to_string())
             })?;
-            if environment.environment_id != self.session.environment_id {
+            if environment.environment_id != self.environment_id() {
                 return Err(Unopened::OtherServer);
             }
             Ok((sender, environment))
@@ -220,6 +393,7 @@ impl Keys {
     /// must be up, which it cannot be for the one that opens it.
     async fn on_checked(
         &self,
+        origin: &str,
         mut request: Request<Full<Bytes>>,
         version: Option<i64>,
         while_up: bool,
@@ -228,7 +402,7 @@ impl Keys {
             if while_up {
                 self.up().map_err(Unsent::Words)?;
             }
-            let (mut sender, environment) = self.checked().await.map_err(Unsent::Unopened)?;
+            let (mut sender, environment) = self.checked(origin).await.map_err(Unsent::Unopened)?;
             if version.is_some() && environment.orchestration_protocol_version != version {
                 return Err(Unsent::Unopened(Unopened::OtherVersion));
             }
@@ -261,17 +435,50 @@ impl Keys {
         body: Bytes,
         signed: bool,
     ) -> Result<Response<Incoming>, Unanswered> {
-        let origin = &self.session.origin;
+        // Before a session is asked for.
+        self.up().map_err(Unanswered::NotSent)?;
+        let mut request = request
+            .body(Full::new(body))
+            .map_err(|error| Unanswered::NotSent(error.to_string()))?;
+        let mut pass = self.pass().await;
+        loop {
+            let opens = pass.map_err(|why| Unanswered::NotSent(why.words()))?;
+            self.address(&opens, &mut request, signed)?;
+            // Kept only where there may be another session to send it with.
+            let kept = (signed && matches!(opens, Opens::Connect(_))).then(|| request.clone());
+            let answer = match self.on_checked(opens.origin(), request, None, true).await {
+                Ok((answer, _)) => answer,
+                Err(Unsent::Words(why)) => return Err(Unanswered::NotSent(why)),
+                Err(Unsent::Unopened(why)) => return Err(Unanswered::NotSent(why.words())),
+                Err(Unsent::Lost(why)) => return Err(Unanswered::Lost(why)),
+            };
+            let Some(again) = kept.filter(|_| answer.status() == StatusCode::UNAUTHORIZED) else {
+                return Ok(answer);
+            };
+            // Turned down before anything was done. Once: the next session is a new one.
+            let Some(Ok(another)) = self.another(&opens).await else {
+                return Ok(answer);
+            };
+            (pass, request) = (Ok(another), again);
+        }
+    }
+
+    /// Writes on a request where it goes and who sends it.
+    fn address(
+        &self,
+        opens: &Opens,
+        request: &mut Request<Full<Bytes>>,
+        signed: bool,
+    ) -> Result<(), Unanswered> {
+        let origin = opens.origin();
         let not_sent = |error: &dyn std::fmt::Display| {
-            let error = HttpError::Unreachable(origin.clone(), error.to_string());
+            let error = HttpError::Unreachable(origin.to_owned(), error.to_string());
             Unanswered::NotSent(error.to_string())
         };
         let url = Url::parse(origin).map_err(|error| not_sent(&error))?;
-        let mut request = request
-            .body(Full::new(body))
-            .map_err(|error| not_sent(&error))?;
-        let headers = request.headers_mut();
         let host = url.authority().parse().map_err(|error| not_sent(&error))?;
+        let (method, path) = (request.method().clone(), request.uri().to_string());
+        let headers = request.headers_mut();
         headers.insert(header::HOST, host);
         headers.insert(
             header::USER_AGENT,
@@ -279,15 +486,10 @@ impl Keys {
         );
         headers.insert("x-t3-orchestration-protocol", HeaderValue::from(PROTOCOL));
         if signed {
-            let token = self.bearer().map_err(|error| not_sent(&error))?;
-            headers.insert(header::AUTHORIZATION, token);
+            let signing = opens.sign(headers, &method, &path);
+            signing.map_err(|error| not_sent(&error))?;
         }
-        match self.on_checked(request, None, true).await {
-            Ok((answer, _)) => Ok(answer),
-            Err(Unsent::Words(why)) => Err(Unanswered::NotSent(why)),
-            Err(Unsent::Unopened(why)) => Err(Unanswered::NotSent(why.words())),
-            Err(Unsent::Lost(why)) => Err(Unanswered::Lost(why)),
-        }
+        Ok(())
     }
 
     /// [`Keys::request`] with the whole answer, whatever its status. No redirect is followed.
@@ -302,7 +504,7 @@ impl Keys {
             let answer = self.request(request, body, signed).await;
             let answer = answer.map_err(|error| match error {
                 Unanswered::NotSent(why) => HttpError::NotSent(why),
-                Unanswered::Lost(why) => HttpError::Unreachable(self.session.origin.clone(), why),
+                Unanswered::Lost(why) => HttpError::Unreachable(self.origin(), why),
             })?;
             let status = answer.status();
             let body = Limited::new(answer.into_body(), LARGEST_ANSWER)
@@ -322,7 +524,7 @@ impl Keys {
     pub(crate) async fn socket(&self, path: &str, signed: bool) -> Result<Socket, Unopened> {
         self.up().map_err(Unopened::Failed)?;
         // `http` to `ws`, `https` to `wss`.
-        let address = format!("{}{path}", self.session.origin.replacen("http", "ws", 1));
+        let address = format!("{}{path}", self.origin().replacen("http", "ws", 1));
         let (socket, _) = self.upgrade_while(&address, signed, None, true).await?;
         Ok(socket)
     }
@@ -351,18 +553,39 @@ impl Keys {
         // The connection is the server's already: the request names only the path.
         let path = parts.uri.path_and_query().map_or("/", |path| path.as_str());
         parts.uri = path.parse().map_err(|error| failed(&error))?;
-        if signed {
-            let token = self.bearer().map_err(|error| failed(&error))?;
-            parts.headers.insert(header::AUTHORIZATION, token);
-        }
         let key = parts.headers.get(header::SEC_WEBSOCKET_KEY);
         let accept = derive_accept_key(key.map_or(&[][..], HeaderValue::as_bytes));
-        let request = Request::from_parts(parts, Full::default());
-        let answered = self.on_checked(request, version, while_up).await;
-        let (mut answer, environment) = answered.map_err(|error| match error {
-            Unsent::Words(why) | Unsent::Lost(why) => Unopened::Failed(why),
-            Unsent::Unopened(why) => why,
-        })?;
+        let path = parts.uri.to_string();
+        let request = Request::from_parts(parts, Full::<Bytes>::default());
+        let mut opens = self.pass().await?;
+        let (mut answer, environment) = loop {
+            let mut request = request.clone();
+            let headers = request.headers_mut();
+            // The session may have another address than when `address` was written.
+            let host = Url::parse(opens.origin()).map_err(|error| failed(&error))?;
+            let host = host.authority().parse().map_err(|error| failed(&error))?;
+            headers.insert(header::HOST, host);
+            let signing = if signed {
+                opens.sign(headers, &Method::GET, &path)
+            } else {
+                opens.prove_ticket(headers, &path)
+            };
+            signing.map_err(Unopened::Failed)?;
+            let origin = opens.origin();
+            let answered = self.on_checked(origin, request, version, while_up).await;
+            let (answer, environment) = answered.map_err(|error| match error {
+                Unsent::Words(why) | Unsent::Lost(why) => Unopened::Failed(why),
+                Unsent::Unopened(why) => why,
+            })?;
+            if signed
+                && answer.status() == StatusCode::UNAUTHORIZED
+                && let Some(another) = self.another(&opens).await
+            {
+                opens = another?;
+                continue;
+            }
+            break (answer, environment);
+        };
         match answer.status() {
             StatusCode::SWITCHING_PROTOCOLS => {}
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => return Err(Unopened::SignIn),
@@ -383,13 +606,7 @@ impl Keys {
 
     /// Whether the server can be had now, and is the one of this session. Sends nothing of it.
     pub(crate) async fn reachable(&self) -> bool {
-        self.up().is_ok() && self.checked().await.is_ok()
-    }
-
-    fn bearer(&self) -> Result<HeaderValue, header::InvalidHeaderValue> {
-        let mut token = HeaderValue::from_str(&format!("Bearer {}", self.session.token.0))?;
-        token.set_sensitive(true);
-        Ok(token)
+        self.up().is_ok() && self.checked(&self.origin()).await.is_ok()
     }
 
     /// For a test that has no client. The client's own connection counts as up.
@@ -455,8 +672,9 @@ mod tests {
                     .to_string();
                 let text = std::fs::read_to_string(&path).unwrap_or_default();
                 let header = text.contains("AUTHORIZATION") || text.contains("\"authorization\"");
+                // The second one is asked with the account's token, and opens nothing itself.
                 assert!(
-                    !header || name == "store/keys.rs",
+                    !header || name == "store/keys.rs" || name == "connect/web.rs",
                     "{name} writes the header itself"
                 );
                 if text.contains("transport::open(") {

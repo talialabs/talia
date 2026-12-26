@@ -44,6 +44,7 @@ use crate::attached::{Decoder, File, Source};
 use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Catalog};
 use crate::commands;
+use crate::connect::Machine;
 use crate::connection::{self, Effect, State, step};
 use crate::details_card::forward::{self, Forward};
 use crate::devices::screen::{self, Screen};
@@ -392,6 +393,18 @@ impl Client {
         Self::launch(session, Trust::default(), None, wake)
     }
 
+    /// [`Client::start`] with a machine of the person's Talia Connect account. It ends with their
+    /// sign-in. Nothing of it is kept on this computer.
+    ///
+    /// # Errors
+    /// As [`Client::start`].
+    pub fn start_over_connect(
+        machine: Machine,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Self> {
+        Self::launch_by(Gate::over_connect(machine, Trust::default()), None, wake)
+    }
+
     /// [`Client::start`], keeping a copy of the list and the opened threads beside the sessions of
     /// `store`, which is shown until the server has spoken. See [`crate::offline`].
     ///
@@ -425,6 +438,14 @@ impl Client {
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
         let kept = store.map(|store| Keeper::new(store, &session));
+        Self::launch_by(Gate::new(session, trust), kept, wake)
+    }
+
+    fn launch_by(
+        gate: Gate,
+        kept: Option<Keeper>,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
@@ -444,7 +465,7 @@ impl Client {
         });
         let (outbox, events) = mpsc::unbounded_channel();
         let worker = Worker {
-            gate: Gate::new(session, trust),
+            gate,
             wake: Arc::new(wake),
             inbox,
             publisher,
@@ -466,6 +487,7 @@ impl Client {
             watches: Watches::default(),
             wakes: Wakes::default(),
             hurried: false,
+            unapproved: 0,
         };
         // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
         // drops the client may be the thread that draws.
@@ -622,6 +644,8 @@ struct Worker {
     wakes: Wakes,
     /// The last failed attempt was followed by a short wait because of a wake.
     hurried: bool,
+    /// How often in a row its owner had not approved this device yet.
+    unapproved: u32,
 }
 
 /// The app is gone.
@@ -947,6 +971,9 @@ impl Worker {
         // Not twice in a row, or wakes would undo the longer waits.
         let hurry = woken && !self.hurried && matches!(opened, Err(Unopened::Failed(_)));
         self.hurried = hurry;
+        if !matches!(opened, Err(Unopened::Unapproved(_))) {
+            self.unapproved = 0;
+        }
         let (socket, capabilities) = match opened {
             Ok(opened) => opened,
             Err(Unopened::Failed(reason)) if hurry => {
@@ -955,6 +982,14 @@ impl Worker {
             Err(Unopened::Failed(reason)) => return Ok(failed(reason)),
             Err(Unopened::SignIn) => {
                 return Ok(refused(crate::offline::SIGN_IN, true));
+            }
+            Err(Unopened::Blocked(reason)) => return Ok(refused(&reason, false)),
+            Err(Unopened::Unapproved(reason)) => {
+                self.unapproved = self.unapproved.saturating_add(1);
+                return Ok(connection::Event::Unapproved {
+                    reason,
+                    waits: self.unapproved,
+                });
             }
             Err(Unopened::OtherServer) => {
                 return Ok(refused(crate::keys::OTHER_SERVER, true));
@@ -968,6 +1003,7 @@ impl Worker {
         let since = Instant::now();
         step(&mut self.state, connection::Event::Opened, 0.0);
         self.gate.set(true);
+        let fresh = self.gate.keep_fresh();
         self.publish_connection(Duration::ZERO);
         let (pages, mut incoming) = mpsc::unbounded_channel();
         let conversation = Conversation::new(capabilities.ws_ack_window);
@@ -975,6 +1011,7 @@ impl Worker {
         link.follows_output = capabilities.command_output_streaming == Some(true);
         let ended = self.converse(&mut link, &mut incoming).await;
         self.gate.set(false);
+        drop(fresh);
         if let Some(kept) = &mut self.kept {
             kept.flush();
         }
@@ -1058,6 +1095,8 @@ impl Worker {
                         Err(Ended::Lost("The server stopped answering.".to_owned()))
                     }
                 }
+                // The next try says so.
+                () = self.gate.over() => Err(Ended::Stale),
                 () = at(deadline) => {
                     self.expire();
                     Ok(())

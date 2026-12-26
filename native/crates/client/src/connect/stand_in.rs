@@ -1,0 +1,584 @@
+//! For tests alone: the sign-in service, the account service and a machine, on ports of this
+//! computer. It takes only what the real ones take: each proof is verified and good once, each
+//! renewing token and each way to the machine is good once.
+
+use std::collections::{BTreeMap, HashSet};
+use std::convert::Infallible;
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use http_body_util::{BodyExt as _, Full};
+use hyper::body::{Bytes, Incoming};
+use hyper::header::{AUTHORIZATION, CONNECTION, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, UPGRADE};
+use hyper::service::service_fn;
+use hyper::{HeaderMap, Method, Request, Response, StatusCode};
+use hyper_util::rt::TokioIo;
+use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
+use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
+use tokio::net::TcpListener;
+use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
+use url::form_urlencoded;
+
+pub const MACHINE: &str = "environment-1";
+const HOUR: i64 = 60 * 60;
+
+/// What a test changes, and what it looks at.
+#[derive(Default)]
+pub struct StandIn {
+    /// The account service with the sign-in behind it, and the machine.
+    pub service: String,
+    pub machine: String,
+    /// Milliseconds: the time of the app and of all of these.
+    pub now: AtomicI64,
+    /// Requests by what they were, in turn.
+    pub heard: Mutex<Vec<String>>,
+    /// Every secret that was given out.
+    pub given: Mutex<Vec<String>>,
+    /// The user that signs in.
+    pub user: Mutex<String>,
+    /// What the browser was sent with.
+    pub challenge: Mutex<String>,
+    /// How often a typed code is still waited for.
+    pub pending: AtomicUsize,
+    /// What the sign-in service says to a renewal instead of granting it.
+    pub renewal: Mutex<Option<(u16, Value)>>,
+    /// The machine asks its owner first.
+    pub unapproved: AtomicBool,
+    /// What the machine says that it is, when not [`MACHINE`].
+    pub claims: Mutex<Option<String>>,
+    /// What the machine calls the kind of its token, when not `DPoP`.
+    pub kind: Mutex<Option<String>>,
+    /// Answers of the account service instead of its own, by path.
+    pub instead: Mutex<BTreeMap<String, (u16, Value)>>,
+    /// A real server instead of the machine here, and the code that opens it.
+    pub real: Mutex<Option<Real>>,
+    /// What is good now.
+    good: Mutex<Good>,
+}
+
+/// A server that is not a stand-in.
+#[derive(Clone)]
+pub struct Real {
+    pub environment_id: String,
+    pub origin: String,
+    pub code: String,
+}
+
+#[derive(Default)]
+struct Good {
+    number: usize,
+    access: HashSet<String>,
+    refresh: HashSet<String>,
+    /// With the key each is bound to.
+    bound: BTreeMap<String, String>,
+    ways: BTreeMap<String, String>,
+    sessions: BTreeMap<String, String>,
+    tickets: BTreeMap<String, String>,
+    proofs: HashSet<String>,
+}
+
+struct Asked {
+    method: Method,
+    path: String,
+    query: BTreeMap<String, String>,
+    headers: HeaderMap,
+    body: Bytes,
+}
+
+impl Asked {
+    fn form(&self) -> BTreeMap<String, String> {
+        form_urlencoded::parse(&self.body).into_owned().collect()
+    }
+
+    fn header(&self, name: &str) -> &str {
+        let value = self.headers.get(name);
+        value.and_then(|value| value.to_str().ok()).unwrap_or("")
+    }
+
+    fn token<'a>(&'a self, scheme: &str) -> &'a str {
+        let value = self.header("authorization").strip_prefix(scheme);
+        value.map_or("", str::trim)
+    }
+}
+
+type Said = (u16, Value);
+
+fn hashed(text: &str) -> String {
+    URL_SAFE_NO_PAD.encode(Sha256::digest(text))
+}
+
+/// Whether something listens; the callers' `now` begins here.
+pub const START: i64 = 1_798_027_200_000;
+
+impl StandIn {
+    pub async fn start() -> Arc<Self> {
+        let (mut listeners, mut origins) = (Vec::new(), Vec::new());
+        for _ in 0..2 {
+            let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+            let port = listener.local_addr().expect("an address").port();
+            origins.push(format!("http://127.0.0.1:{port}"));
+            listeners.push(listener);
+        }
+        let this = Arc::new(Self {
+            service: origins[0].clone(),
+            machine: origins[1].clone(),
+            now: AtomicI64::new(START),
+            user: Mutex::new("user_1".to_owned()),
+            ..Self::default()
+        });
+        for (listener, origin) in listeners.into_iter().zip(origins) {
+            let this = Arc::clone(&this);
+            tokio::spawn(async move {
+                while let Ok((stream, _)) = listener.accept().await {
+                    let (this, origin) = (Arc::clone(&this), origin.clone());
+                    let service = service_fn(move |request| {
+                        let (this, origin) = (Arc::clone(&this), origin.clone());
+                        async move { Ok::<_, Infallible>(this.answer(&origin, request).await) }
+                    });
+                    let serving = hyper::server::conn::http1::Builder::new()
+                        .serve_connection(TokioIo::new(stream), service)
+                        .with_upgrades();
+                    tokio::spawn(serving);
+                }
+            });
+        }
+        this
+    }
+
+    /// The four variables that name it.
+    pub fn variable(&self, name: &str) -> Option<String> {
+        let host = self.service.strip_prefix("http://").expect("plain");
+        let key = base64::engine::general_purpose::STANDARD.encode(format!("{host}$"));
+        match name {
+            "TALIA_CONNECT_URL" | "TALIA_CONNECT_PAGE_URL" => Some(self.service.clone()),
+            "TALIA_CONNECT_CLERK_KEY" => Some(format!("pk_test_{key}")),
+            "TALIA_CONNECT_CLI_CLIENT_ID" => Some("client-1".to_owned()),
+            _ => None,
+        }
+    }
+
+    pub fn later(&self, seconds: i64) {
+        self.now.fetch_add(seconds * 1000, Ordering::SeqCst);
+    }
+
+    /// How often this was asked.
+    pub fn count(&self, what: &str) -> usize {
+        let heard = self.heard.lock().expect("heard");
+        heard.iter().filter(|one| *one == what).count()
+    }
+
+    /// Takes every session of the machine back.
+    pub fn end_sessions(&self) {
+        self.good.lock().expect("good").sessions.clear();
+    }
+
+    /// Takes every token for a device's key back.
+    pub fn end_bound(&self) {
+        self.good.lock().expect("good").bound.clear();
+    }
+
+    /// The browser of a person who says yes: it goes to the way back that `address` names.
+    pub fn came_back(&self, address: &str) -> String {
+        let (page, asked) = address
+            .split_once('#')
+            .expect("nothing is sent to the page");
+        assert_eq!(page, format!("{}/connect", self.service));
+        let asked: BTreeMap<String, String> = form_urlencoded::parse(asked.as_bytes())
+            .into_owned()
+            .collect();
+        self.challenge
+            .lock()
+            .expect("the challenge")
+            .clone_from(&asked["challenge"]);
+        format!(
+            "http://127.0.0.1:{}/callback?code=code-1&state={}",
+            asked["port"], asked["state"]
+        )
+    }
+
+    fn make(&self, kind: &str) -> String {
+        let mut good = self.good.lock().expect("good");
+        good.number += 1;
+        let made = format!("made-up-{kind}-{}", good.number);
+        self.given.lock().expect("given").push(made.clone());
+        made
+    }
+
+    fn granted(&self) -> Said {
+        let (access, refresh) = (self.make("access"), self.make("refresh"));
+        let mut good = self.good.lock().expect("good");
+        good.access.insert(access.clone());
+        good.refresh.insert(refresh.clone());
+        let user = self.user.lock().expect("the user").clone();
+        let claims = json!({"sub": user, "email": format!("{user}@example.org")});
+        let claims = URL_SAFE_NO_PAD.encode(talia_json::stringify(&claims));
+        let answer = json!({
+            "access_token": access, "refresh_token": refresh, "id_token": format!("x.{claims}.x"),
+            "token_type": "Bearer", "expires_in": HOUR,
+        });
+        (200, answer)
+    }
+
+    /// The key that proves this request, and with `token` that one.
+    fn proven(&self, origin: &str, asked: &Asked, token: Option<&str>) -> Result<String, String> {
+        let proof = asked.header("dpop");
+        let mut parts = proof.split('.');
+        let mut part = || URL_SAFE_NO_PAD.decode(parts.next().unwrap_or_default());
+        let (header, says, signature) = (part(), part(), part());
+        let read = |part: Result<Vec<u8>, _>| -> Result<Value, String> {
+            let part = part.map_err(|_| "no base64url")?;
+            serde_json::from_slice(&part).map_err(|_| "no JSON".to_owned())
+        };
+        let (header, says) = (read(header)?, read(says)?);
+        let jwk = &header["jwk"];
+        let number = |name: &str| {
+            let number = jwk[name].as_str().unwrap_or_default();
+            URL_SAFE_NO_PAD.decode(number).unwrap_or_default()
+        };
+        let point = [vec![4], number("x"), number("y")].concat();
+        let signed = proof.rsplit_once('.').ok_or("no signature")?.0;
+        let public = UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, point);
+        public
+            .verify(signed.as_bytes(), &signature.map_err(|_| "no base64url")?)
+            .map_err(|_| "a wrong signature")?;
+        let now = self.now.load(Ordering::SeqCst) / 1000;
+        let looks = [
+            header["typ"] == "dpop+jwt" && header["alg"] == "ES256" && jwk["d"].is_null(),
+            says["htm"] == asked.method.as_str(),
+            says["htu"] == format!("{origin}{}", asked.path),
+            // A server that is none of these looks at the real time.
+            says["iat"]
+                .as_i64()
+                .is_some_and(|made| (made - now).abs() < 30),
+            says["ath"].as_str().map(str::to_owned) == token.map(hashed),
+        ];
+        if looks.contains(&false) {
+            return Err(format!("{looks:?}: {says}"));
+        }
+        let once = says["jti"].as_str().unwrap_or_default().to_owned();
+        let mut good = self.good.lock().expect("good");
+        if once.len() != 36 || !good.proofs.insert(once) {
+            return Err("a proof of before".to_owned());
+        }
+        let named = json!({"crv": jwk["crv"], "kty": jwk["kty"], "x": jwk["x"], "y": jwk["y"]});
+        Ok(hashed(&talia_json::stringify(&named)))
+    }
+
+    async fn answer(&self, origin: &str, request: Request<Incoming>) -> Response<Full<Bytes>> {
+        let (parts, body) = request.into_parts();
+        let body = body.collect().await.map(|body| body.to_bytes());
+        let query = parts.uri.query().unwrap_or_default().as_bytes();
+        let asked = Asked {
+            method: parts.method.clone(),
+            path: parts.uri.path().to_owned(),
+            query: form_urlencoded::parse(query).into_owned().collect(),
+            headers: parts.headers.clone(),
+            body: body.unwrap_or_default(),
+        };
+        let (what, instead) = if origin == self.service {
+            (asked.path.clone(), {
+                let instead = self.instead.lock().expect("instead");
+                instead.get(&asked.path).cloned()
+            })
+        } else {
+            (format!("machine{}", asked.path), None)
+        };
+        let what = match asked.form().get("grant_type") {
+            Some(grant) if origin == self.service && asked.path == "/oauth/token" => {
+                format!("{what} {grant}")
+            }
+            _ => what,
+        };
+        self.heard.lock().expect("heard").push(what);
+        if origin == self.machine && asked.path.starts_with("/ws") {
+            return match self.socket(origin, &asked) {
+                Ok(()) => {
+                    let upgrading =
+                        hyper::upgrade::on(Request::from_parts(parts, Full::<Bytes>::default()));
+                    // Open until the app lets go, and silent.
+                    tokio::spawn(async move {
+                        if let Ok(open) = upgrading.await {
+                            let mut open = TokioIo::new(open);
+                            let _ = tokio::io::copy(&mut open, &mut tokio::io::sink()).await;
+                        }
+                    });
+                    let key = asked.headers.get(SEC_WEBSOCKET_KEY).expect("a key");
+                    Response::builder()
+                        .status(StatusCode::SWITCHING_PROTOCOLS)
+                        .header(CONNECTION, "Upgrade")
+                        .header(UPGRADE, "websocket")
+                        .header(SEC_WEBSOCKET_ACCEPT, derive_accept_key(key.as_bytes()))
+                        .body(Full::default())
+                        .expect("an answer")
+                }
+                Err(why) => reply(refused(&why)),
+            };
+        }
+        let said = instead.unwrap_or_else(|| {
+            if origin == self.service {
+                self.service(origin, &asked)
+            } else {
+                self.machine(origin, &asked)
+            }
+        });
+        reply(said)
+    }
+
+    fn service(&self, origin: &str, asked: &Asked) -> Said {
+        let (form, id) = (asked.form(), self.id());
+        let field = |name: &str| form.get(name).map_or("", String::as_str);
+        let no = |error: &str| (400, json!({ "error": error }));
+        let auth = |reason: &str| {
+            let tag = "RelayAuthInvalidError";
+            let body =
+                json!({"_tag": tag, "code": "auth_invalid", "reason": reason, "traceId": "t"});
+            (401, body)
+        };
+        let account = || {
+            let good = self.good.lock().expect("good");
+            good.access.contains(asked.token("Bearer "))
+        };
+        match (asked.method.as_str(), asked.path.as_str()) {
+            ("POST", "/oauth/token") => match field("grant_type") {
+                "authorization_code" => {
+                    let challenge = self.challenge.lock().expect("the challenge").clone();
+                    let right = field("code") == "code-1"
+                        && hashed(field("code_verifier")) == challenge
+                        && field("client_id") == "client-1"
+                        && field("redirect_uri").starts_with("http://127.0.0.1:");
+                    if right {
+                        self.granted()
+                    } else {
+                        no("invalid_grant")
+                    }
+                }
+                "refresh_token" => {
+                    if let Some(said) = self.renewal.lock().expect("the renewal").clone() {
+                        return said;
+                    }
+                    let spent = {
+                        let mut good = self.good.lock().expect("good");
+                        !good.refresh.remove(field("refresh_token"))
+                    };
+                    if spent {
+                        no("invalid_grant")
+                    } else {
+                        self.granted()
+                    }
+                }
+                "urn:ietf:params:oauth:grant-type:device_code" => {
+                    let left = self.pending.load(Ordering::SeqCst);
+                    if left > 0 {
+                        self.pending.store(left - 1, Ordering::SeqCst);
+                        return no("authorization_pending");
+                    }
+                    if field("device_code") == "device-1" {
+                        self.granted()
+                    } else {
+                        no("odd")
+                    }
+                }
+                _ => no("unsupported_grant_type"),
+            },
+            ("POST", "/oauth/device_authorization") => {
+                assert_eq!(field("scope"), "openid profile email offline_access");
+                let body = json!({
+                    "device_code": "device-1", "user_code": "ABCD-EFGH",
+                    "verification_uri": format!("{origin}/device"), "expires_in": 600, "interval": 0,
+                });
+                (200, body)
+            }
+            ("POST", "/v1/client/dpop-token") => {
+                let key = match self.proven(origin, asked, None) {
+                    Ok(key) => key,
+                    Err(_) => return auth("invalid_dpop"),
+                };
+                let known = { self.good.lock().expect("good") }
+                    .access
+                    .contains(field("subject_token"));
+                let token_type = "urn:ietf:params:oauth:token-type:access_token";
+                let right = field("grant_type")
+                    == "urn:ietf:params:oauth:grant-type:token-exchange"
+                    && field("subject_token_type") == "urn:ietf:params:oauth:token-type:jwt"
+                    && field("requested_token_type") == token_type
+                    && field("resource") == origin
+                    && field("client_id") == "t3-web";
+                if !known || !right {
+                    return auth("invalid_bearer");
+                }
+                let token = self.make("bound");
+                let mut good = self.good.lock().expect("good");
+                good.bound.insert(token.clone(), key);
+                let body = json!({
+                    "access_token": token, "issued_token_type": token_type, "token_type": "DPoP",
+                    "expires_in": HOUR, "scope": field("scope"),
+                });
+                (200, body)
+            }
+            ("GET", "/v1/environments") if account() => {
+                let record = |id: &str, at: &str| {
+                    json!({
+                        "environmentId": id, "label": "A machine", "linkedAt": "2026-12-26T10:00:00.000Z",
+                        "endpoint": {"httpBaseUrl": at, "wsBaseUrl": at, "providerKind": "x"},
+                    })
+                };
+                let machine = record(&id, &format!("{}/", self.at()));
+                let odd = record("environment-2", "http://machine.example.org/");
+                (200, json!({ "environments": [machine, odd] }))
+            }
+            ("DELETE", path) if account() && path.ends_with(&id) => (200, json!({"ok": true})),
+            ("GET" | "DELETE", _) => auth("invalid_bearer"),
+            ("POST", path) => {
+                let token = asked.token("DPoP ").to_owned();
+                let key = { self.good.lock().expect("good") }
+                    .bound
+                    .get(&token)
+                    .cloned();
+                let Some(key) = key else {
+                    return auth("invalid_bearer");
+                };
+                if self.proven(origin, asked, Some(&token)) != Ok(key.clone()) {
+                    return auth("invalid_dpop");
+                }
+                let endpoint =
+                    json!({"httpBaseUrl": self.at(), "wsBaseUrl": self.at(), "providerKind": "x"});
+                if path == format!("/v1/environments/{id}/status") {
+                    let descriptor = json!({"environmentId": id, "label": "Renamed"});
+                    let body = json!({
+                        "environmentId": id, "endpoint": endpoint, "status": "online",
+                        "checkedAt": "2026-12-26T10:00:00.000Z", "descriptor": descriptor,
+                    });
+                    return (200, body);
+                }
+                assert_eq!(path, format!("/v1/environments/{id}/connect"));
+                let body: Value = serde_json::from_slice(&asked.body).expect("JSON");
+                assert_eq!(body["clientKeyThumbprint"], key);
+                let real = self.real.lock().expect("a server").clone();
+                let way = real.map_or_else(|| self.make("way"), |real| real.code);
+                self.good
+                    .lock()
+                    .expect("good")
+                    .ways
+                    .insert(way.clone(), key);
+                let body = json!({
+                    "environmentId": id, "endpoint": endpoint, "credential": way,
+                    "expiresAt": "2026-12-26T10:05:00.000Z",
+                });
+                (200, body)
+            }
+            _ => (404, json!({})),
+        }
+    }
+
+    fn at(&self) -> String {
+        let real = self.real.lock().expect("a server").clone();
+        real.map_or_else(|| self.machine.clone(), |real| real.origin)
+    }
+
+    fn id(&self) -> String {
+        let real = self.real.lock().expect("a server").clone();
+        real.map_or_else(|| MACHINE.to_owned(), |real| real.environment_id)
+    }
+
+    /// Whether the session is good, and the proof of the key it is bound to.
+    fn session(&self, origin: &str, asked: &Asked) -> Result<String, String> {
+        let token = asked.token("DPoP ").to_owned();
+        let key = { self.good.lock().expect("good") }
+            .sessions
+            .get(&token)
+            .cloned();
+        let key = key.ok_or("no session")?;
+        let proven = self.proven(origin, asked, Some(&token))?;
+        if proven == key {
+            Ok(key)
+        } else {
+            Err("another key".to_owned())
+        }
+    }
+
+    fn socket(&self, origin: &str, asked: &Asked) -> Result<(), String> {
+        let Some(ticket) = asked.query.get("wsTicket") else {
+            return self.session(origin, asked).map(drop);
+        };
+        let key = { self.good.lock().expect("good") }.tickets.remove(ticket);
+        let proven = self.proven(origin, asked, Some(ticket))?;
+        if Some(proven) == key {
+            Ok(())
+        } else {
+            Err("another key".to_owned())
+        }
+    }
+
+    fn machine(&self, origin: &str, asked: &Asked) -> Said {
+        if asked.path == "/.well-known/t3/environment" {
+            assert!(asked.headers.get(AUTHORIZATION).is_none());
+            let id = self.claims.lock().expect("the claim").clone();
+            let id = id.unwrap_or_else(|| MACHINE.to_owned());
+            let body = json!({"environmentId": id, "label": "A  machine", "orchestrationProtocolVersion": 2});
+            return (200, body);
+        }
+        if asked.path == "/oauth/token" {
+            let form = asked.form();
+            let way = { self.good.lock().expect("good") }
+                .ways
+                .remove(form.get("subject_token").map_or("", String::as_str));
+            let proven = self.proven(origin, asked, None);
+            if way.is_none() || proven.as_ref().ok() != way.as_ref() {
+                return refused("another key");
+            }
+            if self.unapproved.load(Ordering::SeqCst) {
+                let tag = "EnvironmentConnectApprovalPendingError";
+                return (
+                    403,
+                    json!({"_tag": tag, "code": "connect_approval_pending", "traceId": "t"}),
+                );
+            }
+            let token = self.make("session");
+            let key = proven.expect("a key");
+            { self.good.lock().expect("good") }
+                .sessions
+                .insert(token.clone(), key);
+            let kind = self.kind.lock().expect("the kind").clone();
+            let body = json!({
+                "access_token": token, "token_type": kind.unwrap_or_else(|| "DPoP".to_owned()),
+                "expires_in": HOUR, "scope": "x",
+            });
+            return (200, body);
+        }
+        // An address that says itself who may have it.
+        if asked.path == "/open" {
+            return (
+                200,
+                json!({"signed": asked.headers.contains_key(AUTHORIZATION)}),
+            );
+        }
+        match self.session(origin, asked) {
+            Err(why) => refused(&why),
+            Ok(key) if asked.path == "/api/auth/websocket-ticket/media" => {
+                let ticket = self.make("ticket");
+                { self.good.lock().expect("good") }
+                    .tickets
+                    .insert(ticket.clone(), key);
+                (200, json!({ "ticket": ticket }))
+            }
+            Ok(_) => (200, json!({"body": String::from_utf8_lossy(&asked.body)})),
+        }
+    }
+}
+
+fn refused(why: &str) -> Said {
+    let body = json!({
+        "_tag": "EnvironmentAuthInvalidError", "code": "auth_invalid", "reason": "invalid_credential",
+        "traceId": "t", "why": why,
+    });
+    (401, body)
+}
+
+fn reply((status, body): Said) -> Response<Full<Bytes>> {
+    let mut answer = Response::new(Full::from(talia_json::stringify(&body)));
+    *answer.status_mut() = StatusCode::from_u16(status).expect("a status");
+    answer
+}

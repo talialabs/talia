@@ -1,0 +1,79 @@
+//! Talia Connect in this app: a person signs in once, and every machine of their account can be
+//! reached from here without a pairing link.
+//!
+//! - [`sign_in`] gets the account's tokens, by the browser of this computer or by a code typed in on
+//!   any other device; [`Account`] keeps and renews them.
+//! - [`proof`] is this app's own key. What the service and the machines give is bound to it.
+//! - [`service`] asks the account service: which machines there are, how they are, a way to one.
+//! - [`machine`] is a session with one machine that this account opens, for [`crate::keys`].
+//! - The files are the store's ([`crate::store`]), as every other secret of this app.
+
+mod account;
+mod machine;
+mod place;
+mod proof;
+mod refusal;
+mod service;
+mod sign_in;
+#[cfg(test)]
+mod tests;
+mod web;
+
+use std::sync::Arc;
+
+use crate::time::Millis;
+
+pub use account::{Account, SignIn};
+pub use machine::Machine;
+pub(crate) use machine::Pass;
+pub use place::Place;
+pub use refusal::{Kind, Refusal};
+pub use service::{Linked, Status};
+pub use sign_in::Step;
+
+/// Where the time and what nobody may guess come from.
+#[derive(Clone)]
+pub(crate) struct World {
+    now: Arc<dyn Fn() -> Millis + Send + Sync>,
+    random: Arc<dyn Fn(&mut [u8]) + Send + Sync>,
+}
+
+impl World {
+    /// This computer's.
+    pub(crate) fn real() -> Self {
+        Self {
+            now: Arc::new(|| jiff::Timestamp::now().as_millisecond()),
+            random: Arc::new(|bytes| {
+                // Without randomness anybody could guess a sign-in's way back.
+                #[expect(clippy::expect_used, reason = "no system this runs on is without it")]
+                getrandom::fill(bytes).expect("the system's random numbers");
+            }),
+        }
+    }
+
+    pub(crate) fn now(&self) -> Millis {
+        (self.now)()
+    }
+
+    /// `bytes` random bytes in base64url.
+    fn word(&self, bytes: usize) -> String {
+        use base64::Engine as _;
+        let mut word = vec![0; bytes];
+        (self.random)(&mut word);
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(word)
+    }
+
+    /// For one proof. Its id is a random UUID, as upstream's.
+    pub(crate) fn once(&self) -> proof::Once {
+        let mut bytes = [0; 16];
+        (self.random)(&mut bytes);
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        let (a, b, c, d) = (&hex[..8], &hex[8..12], &hex[12..16], &hex[16..20]);
+        proof::Once {
+            id: format!("{a}-{b}-{c}-{d}-{}", &hex[20..]),
+            now: self.now(),
+        }
+    }
+}

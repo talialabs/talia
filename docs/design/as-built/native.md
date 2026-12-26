@@ -4811,6 +4811,37 @@ and what a folder says are recorded from the web app's own code
 - Cancelling a dictation still forgets the recording, also while it is being
   written down. Keeping it needs a place and a button for it: not built.
 
+## Talia Connect: the client library (`client/src/connect/`)
+
+Signing in to the account in this app, and machines that are reached through it. Nothing of it is
+seen yet: the app does not call it.
+
+- `Account` lives as long as the app, on a thread of its own: a renewing token is good once, so no
+  window or connection that ends may take a renewal with it. `Account::finish` is what an app that
+  closes waits for. Two running apps take turns by `connect.lock`, and each looks at the file before
+  it uses its token, so that one hears when the other signed out.
+- `connect.json` beside `sessions.json`: this device's key and the sign-in, for each service apart.
+  With a Keychain the two secrets are there. They are not in `keychain-entries`: an older version of
+  the app removes every entry there that no session names. The key stays after signing out, as
+  upstream's does, so a machine that approved this device knows it again.
+- The sign-in is the server's (`talia-connect/src/sign_in.rs`), at the same port 34338. When the port
+  is taken or there is no browser it goes on with a code. Only `invalid_grant` ends a sign-in; after
+  any other refusal of a renewal the app tries again.
+- The kind of a session is a property in `store/keys.rs` (`Way`), so everything that sends through
+  `Keys` works over Connect. A request has `Authorization: DPoP` and a proof of its own; a ticket in
+  a path is proven as well. A 401 is answered with one new session and the request again.
+- The socket is opened with the same two headers on `/ws`, as upstream's mobile app does
+  (`directWebSocketHeaders`), not with a ticket and a proof in the address as its web app does: one
+  round trip less, and no secret in an address.
+- Unlike upstream, the machines' sessions are only in memory, and a machine that gives a token
+  which is not bound to the key is refused.
+- Everything holds the number of the sign-in it began under (`turn`). Signing out changes it, so a
+  late answer is dropped, an open socket closes, and a machine of before is not connected to again.
+- Compared with upstream's code by `tests/upstream/connect.mjs`: proofs, device codes, refusals.
+  `connect/stand_in.rs` is the service of the tests; `tests/it/connect.rs` puts a real server behind
+  it.
+- Not built: the copy for a start without the server (`offline`), and the list of machines on disk.
+
 ## An app of an MCP server in the answer
 
 `client/src/mcp_frame.rs` is the web's host (`mcpApps/host.ts`) ported message by message and held

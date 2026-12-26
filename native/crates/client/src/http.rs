@@ -108,7 +108,7 @@ pub(crate) async fn public(
 }
 
 /// One request on a connection of its own, and its whole answer.
-async fn send_one(
+pub(crate) async fn send_one(
     patience: Duration,
     origin: &str,
     url: &Url,
@@ -504,8 +504,8 @@ pub(crate) async fn history(
     cursor: &str,
 ) -> Result<HistoryPage, HttpError> {
     let origin = keys.origin();
-    let mut url = Url::parse(origin)
-        .map_err(|error| HttpError::Unreachable(origin.to_owned(), error.to_string()))?;
+    let mut url = Url::parse(&origin)
+        .map_err(|error| HttpError::Unreachable(origin.clone(), error.to_string()))?;
     if let Ok(mut path) = url.path_segments_mut() {
         path.clear()
             .extend(["api", "orchestration", "threads", thread, "history"]);
