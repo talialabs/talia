@@ -721,6 +721,9 @@ impl Shares {
     /// One item as the owner's opened row loads it, without the text of files.
     pub(crate) async fn item(&self, session: &str, item_id: &str) -> Result<Value, Refusal> {
         let (_, mut item) = self.thread_item(session, item_id).await?;
+        if talia_timeline::is_expired(&item) {
+            return Err(Refusal::Unavailable);
+        }
         strip_file_text(&mut item);
         Ok(json!({ "item": talia_timeline::detail(item) }))
     }

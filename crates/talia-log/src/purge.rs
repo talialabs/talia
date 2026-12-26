@@ -17,6 +17,7 @@ use tokio_util::sync::CancellationToken;
 use crate::Log;
 use crate::error::Failure;
 use crate::maintain::{Pace, Report};
+use crate::steps::EXPIRED_OUTPUT;
 
 /// Titles default to the first message, so a tombstone cannot keep the real one.
 const DELETED_TITLE: &str = "Deleted thread";
@@ -63,6 +64,29 @@ const FORK_SOURCE: &str = "CASE WHEN json_valid(fork.payload_json)
     FROM orchestration_v2_projection_context_transfers AS transfer
     WHERE transfer.type = 'fork' AND transfer.target_thread_id = fork.thread_id) END";
 
+/// The threads whose history a live run fork, or a fork of it, still shows, or
+/// that a waiting merge-back still reads: `shown(thread_id)`, for a recursive
+/// `WITH`.
+pub(crate) fn shown_threads() -> String {
+    format!(
+        "shown(thread_id) AS (
+            SELECT {FORK_SOURCE}
+            FROM orchestration_v2_projection_threads AS fork WHERE fork.deleted_at IS NULL
+            UNION
+            SELECT transfer.source_thread_id
+            FROM orchestration_v2_projection_context_transfers AS transfer
+            JOIN orchestration_v2_projection_threads AS target
+              ON target.thread_id = transfer.target_thread_id
+            WHERE transfer.type = 'merge_back' AND transfer.status = 'pending'
+              AND target.deleted_at IS NULL
+            UNION
+            SELECT {FORK_SOURCE}
+            FROM shown
+            JOIN orchestration_v2_projection_threads AS fork ON fork.thread_id = shown.thread_id
+          )"
+    )
+}
+
 /// `purgeableThreads`: the deleted threads whose content nothing still reads.
 /// With a thread, that one and the deleted sources it may have been the last to
 /// show; without, every one that has something left.
@@ -88,23 +112,8 @@ fn purgeable(conn: &Connection, only: Option<&str>) -> Result<Vec<String>, Failu
         Some(_) => "1 = 1".to_owned(),
         None => left_over(),
     };
-    // Live run forks and waiting merge-backs still read their sources.
     let sql = format!(
-        "WITH RECURSIVE shown(thread_id) AS (
-            SELECT {FORK_SOURCE}
-            FROM orchestration_v2_projection_threads AS fork WHERE fork.deleted_at IS NULL
-            UNION
-            SELECT transfer.source_thread_id
-            FROM orchestration_v2_projection_context_transfers AS transfer
-            JOIN orchestration_v2_projection_threads AS target
-              ON target.thread_id = transfer.target_thread_id
-            WHERE transfer.type = 'merge_back' AND transfer.status = 'pending'
-              AND target.deleted_at IS NULL
-            UNION
-            SELECT {FORK_SOURCE}
-            FROM shown
-            JOIN orchestration_v2_projection_threads AS fork ON fork.thread_id = shown.thread_id
-          ),
+        "WITH RECURSIVE {shown},
           candidate(thread_id) AS ({candidates})
           SELECT thread.thread_id
           FROM candidate
@@ -130,7 +139,8 @@ fn purgeable(conn: &Connection, only: Option<&str>) -> Result<Vec<String>, Failu
                 AND task.status IN ('idle', 'pending', 'running', 'waiting')
                 AND parent.deleted_at IS NULL
             )
-            AND {left}"
+            AND {left}",
+        shown = shown_threads()
     );
     let mut statement = conn.prepare(&sql)?;
     let id = |row: &talia_store::rusqlite::Row<'_>| row.get::<_, String>(0);
@@ -321,6 +331,13 @@ impl Log {
                     );
                     Ok(tx.execute(&sql, params![&*id, at])?)
                 })
+            })
+            .await?;
+            pace.write(|| {
+                run(format!(
+                    "DELETE FROM orchestration_v2_projection_metadata
+                WHERE projection_name = '{EXPIRED_OUTPUT}' || ?1 AND {STILL_DELETED}"
+                ))
             })
             .await?;
             // Last, because the new title is what marks the purge as done.

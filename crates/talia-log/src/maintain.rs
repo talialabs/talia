@@ -311,6 +311,7 @@ impl Log {
     async fn pass(&self) -> Result<(), Failure> {
         let mut pace = Pace::slow(self.0.env.get(), self.store());
         self.prune_with(&mut pace).await?;
+        self.prune_steps_of_a_large_database(&mut pace).await?;
         if let Some(file) = self.last_pass_file().await? {
             let at = self.0.now().epoch_millis().to_string();
             if let Err(error) = tokio::fs::write(file, at).await {

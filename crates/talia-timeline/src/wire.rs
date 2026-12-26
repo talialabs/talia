@@ -205,7 +205,7 @@ fn without_bulk(item: &TurnItem) -> Option<TurnItem> {
             if let Some(input) = input {
                 projected.input = input;
             }
-            if raw.is_some_and(has_value) {
+            if raw.is_some_and(has_value) || crate::is_expired(item) {
                 projected.output_omitted = Some(Some(true));
             }
             Some(TurnItem::DynamicTool(projected))
