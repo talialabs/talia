@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, NSObject, ProtocolObject};
-use objc2::{DefinedClass, MainThreadOnly, Message, available, define_class, msg_send};
+use objc2::{DefinedClass, MainThreadOnly, Message, available, define_class, msg_send, sel};
 use objc2_app_kit::{
   NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
   NSAutoresizingMaskOptions, NSEvent, NSEventModifierFlags, NSEventType, NSMenu,
@@ -27,7 +27,7 @@ use objc2_app_kit::{
 use objc2_foundation::{
   MainThreadMarker, NSArray, NSDate, NSDictionary, NSError, NSHTTPURLResponse, NSInteger,
   NSKeyValueChangeKey, NSKeyValueObservingOptions, NSMutableSet, NSObjectNSKeyValueObserverRegistration,
-  NSObjectProtocol, NSPoint, NSRect, NSSet, NSSize, NSString, NSTimer, NSURL,
+  NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSet, NSSize, NSString, NSTimer, NSURL,
   NSURLAuthenticationChallenge, NSURLAuthenticationMethodDefault, NSURLAuthenticationMethodHTTPBasic,
   NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM, NSURLCredential,
   NSURLCredentialPersistence, NSURLRequest, NSURLResponse, NSURLSessionAuthChallengeDisposition,
@@ -50,6 +50,8 @@ const MOST_OPENED: u32 = 4;
 const MOST_DOWNLOADS: usize = 20;
 const LARGEST_DOWNLOAD: u64 = 1024 * 1024 * 1024;
 const MOST_NEWS: usize = 100;
+/// Seconds from one word on where a tab is to the next.
+const PACE: f64 = 0.05;
 /// How often a running download is measured, in seconds.
 const MEASURES: f64 = 0.25;
 /// Signs of a title, an address or a question that are passed on.
@@ -76,6 +78,12 @@ pub enum Clears {
 }
 
 impl Store {
+  /// Whether macOS keeps any here ([`Store::kept`]).
+  #[must_use]
+  pub fn is_kept() -> bool {
+    available!(macos = 14.0)
+  }
+
   /// The one that macOS keeps under this number. None before macOS 14, which has no such.
   #[must_use]
   pub fn kept(number: [u8; 16]) -> Option<Self> {
@@ -126,25 +134,63 @@ impl Store {
     }
   }
 
-  /// Throws away the one that macOS keeps under this number, and all in it.
-  pub fn forget(number: [u8; 16]) {
-    let Some(mtm) = MainThreadMarker::new() else {
-      return;
-    };
-    // What a tab has still is only emptied: macOS refuses to take it away then.
-    if let Some(there) = Self::kept(number) {
-      there.clear(Clears::All);
-      drop(there);
-      let id = NSUUID::from_bytes(number);
-      unsafe {
-        WKWebsiteDataStore::removeDataStoreForIdentifier_completionHandler(
-          &id,
-          &RcBlock::new(|_: *mut NSError| {}),
-          mtm,
-        );
-      }
+  /// Takes away the one that macOS keeps under this number, and says so. macOS refuses while a tab has
+  /// it, or did a moment ago: `tries` says after how many seconds it is asked again, each time only
+  /// when it is `wanted` still.
+  pub fn forget(
+    number: [u8; 16],
+    tries: &'static [f64],
+    wanted: impl Fn() -> bool + 'static,
+    gone: impl Fn() + 'static,
+  ) {
+    if available!(macos = 14.0) && number != [0; 16] {
+      forgets(number, tries, Rc::new(wanted), Rc::new(gone));
     }
   }
+}
+
+fn forgets(
+  number: [u8; 16],
+  tries: &'static [f64],
+  wanted: Rc<dyn Fn() -> bool>,
+  gone: Rc<dyn Fn()>,
+) {
+  let Some((&after, rest)) = tries.split_first() else {
+    return;
+  };
+  let _ = once(after, move || {
+    let Some(mtm) = MainThreadMarker::new().filter(|_| wanted()) else {
+      return;
+    };
+    let (wanted, gone) = (Rc::clone(&wanted), Rc::clone(&gone));
+    let done = RcBlock::new(move |error: *mut NSError| {
+      if error.is_null() {
+        gone();
+      } else {
+        forgets(number, rest, Rc::clone(&wanted), Rc::clone(&gone));
+      }
+    });
+    let id = NSUUID::from_bytes(number);
+    // SAFETY: `once` is only for macOS 14 here, which has it; WebKit calls the block on this thread.
+    unsafe {
+      WKWebsiteDataStore::removeDataStoreForIdentifier_completionHandler(&id, &done, mtm);
+    }
+  });
+}
+
+/// A timer that also runs while a menu is open or the window is made larger.
+fn timer(every: f64, repeats: bool, does: impl Fn() + 'static) -> Retained<NSTimer> {
+  let does = RcBlock::new(move |_: NonNull<NSTimer>| does());
+  // SAFETY: it is of the main thread's loop, and so is all that the block has.
+  unsafe {
+    let timer = NSTimer::timerWithTimeInterval_repeats_block(every, repeats, &does);
+    NSRunLoop::mainRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes);
+    timer
+  }
+}
+
+fn once(after: f64, does: impl Fn() + 'static) -> Retained<NSTimer> {
+  timer(after, false, does)
 }
 
 /// The folder that downloads come into, each under a number of ours.
@@ -311,8 +357,9 @@ struct State {
   downloads: Rc<Downloads>,
   wakes: Rc<dyn Fn()>,
   said: RefCell<Vec<Said>>,
-  /// Where it is has changed since it was asked.
+  /// Where it is has changed since it was asked, and that is said soon.
   moved: Cell<bool>,
+  waits: Cell<bool>,
   begun: Cell<u32>,
   question: RefCell<Option<Question>>,
   sign_in: RefCell<Option<SignsIn>>,
@@ -365,6 +412,7 @@ impl State {
       wakes: Rc::clone(wakes),
       said: RefCell::default(),
       moved: Cell::new(false),
+      waits: Cell::new(false),
       begun: Cell::new(0),
       question: RefCell::default(),
       sign_in: RefCell::default(),
@@ -403,10 +451,21 @@ impl State {
     (self.wakes)();
   }
 
-  fn moves(&self) {
-    if !self.ended.get() && !self.moved.replace(true) {
-      (self.wakes)();
+  /// A page may change its title without an end: it is told at the pace of ours.
+  fn moves(self: &Rc<Self>) {
+    self.moved.set(true);
+    if self.ended.get() || self.waits.replace(true) {
+      return;
     }
+    let state = Rc::downgrade(self);
+    let _ = once(PACE, move || {
+      if let Some(state) = state.upgrade() {
+        state.waits.set(false);
+        if !state.ended.get() {
+          (state.wakes)();
+        }
+      }
+    });
   }
 
   /// A question of the page, or of a server for it, waits. What is typed then is not meant for the
@@ -496,6 +555,7 @@ impl State {
     if is_none {
       return;
     }
+    self.signs_in(None);
     let url = error
       .userInfo()
       .objectForKey(ns_string!("NSErrorFailingURLStringKey"))
@@ -608,7 +668,7 @@ impl Load {
     let this: Retained<Self> = unsafe { msg_send![super(this), init] };
     let weak = objc2::rc::Weak::from_retained(&this);
     // Pages say how large a file is, or do not. What is on the disk counts.
-    let measures = RcBlock::new(move |_: NonNull<NSTimer>| {
+    let measures = timer(MEASURES, true, move || {
       if let Some(load) = weak.load() {
         let size = load.ivars().file.borrow().as_ref().map_or(0, File::size);
         if size > LARGEST_DOWNLOAD {
@@ -616,9 +676,7 @@ impl Load {
         }
       }
     });
-    let timer =
-      unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(MEASURES, true, &measures) };
-    let _ = this.ivars().measures.set(timer);
+    let _ = this.ivars().measures.set(measures);
     this
   }
 
@@ -653,6 +711,7 @@ struct Chord {
   cmd: bool,
   ctrl: bool,
   alt: bool,
+  shift: bool,
 }
 
 impl Chord {
@@ -665,12 +724,28 @@ impl Chord {
       cmd: flags.contains(NSEventModifierFlags::Command),
       ctrl: flags.contains(NSEventModifierFlags::Control),
       alt: flags.contains(NSEventModifierFlags::Option),
+      shift: flags.contains(NSEventModifierFlags::Shift),
     }
   }
 
-  /// Quit, Hide, Minimize and Settings are the menu bar's, whatever a page would do with them.
+  /// Quit, Hide, Hide Others, Minimize, Settings and the next window are the menu bar's, whatever a
+  /// page would do with them.
   fn is_menus(&self) -> bool {
-    self.cmd && !self.ctrl && matches!(self.sign, 'q' | 'h' | 'm' | ',' | '`')
+    self.cmd
+      && !self.ctrl
+      && !self.shift
+      && (matches!(self.sign, 'q' | 'h') || !self.alt && matches!(self.sign, 'm' | ',' | '`'))
+  }
+
+  /// The tab's and the window's, wherever the app thinks the keyboard is.
+  fn is_apps(&self) -> bool {
+    let is_sign = if self.alt { self.sign == 'b' } else { matches!(self.sign, 'w' | 'n' | 'j') };
+    self.cmd && !self.ctrl && !self.shift && is_sign
+  }
+
+  /// "Paste" for a text without its looks. The system has no such key for a web page.
+  fn pastes_words(&self) -> bool {
+    self.cmd && !self.ctrl && !self.alt && self.shift && self.sign == 'v'
   }
 
   /// What edits a text, and the way through one.
@@ -678,6 +753,7 @@ impl Chord {
     self.cmd
       && !self.ctrl
       && !self.alt
+      && (!self.shift || self.sign == 'z')
       && matches!(
         self.sign,
         'c' | 'v' | 'x' | 'a' | 'z' | '\r' | '\u{3}' | '\u{7f}' | '\u{8}' | '\u{f700}'..='\u{f703}' | '\u{f728}'
@@ -720,10 +796,17 @@ define_class!(
       if chord.is_menus() {
         return Bool::NO;
       }
-      if state.has_keys.get() && !chord.is_texts() && self.offers(event) {
+      let is_asked = chord.is_apps() || state.has_keys.get() && !chord.is_texts();
+      if is_asked && self.offers(event) {
         return Bool::YES;
       }
       if state.holds() {
+        return Bool::YES;
+      }
+      // Return on a link, with ⌘, is a press on it.
+      state.pressed.set(Some(Instant::now()));
+      if chord.pastes_words() && self.respondsToSelector(sel!(pasteAsPlainText:)) {
+        let (): () = unsafe { msg_send![self, pasteAsPlainText: None::<&AnyObject>] };
         return Bool::YES;
       }
       self.gives(event);
@@ -871,7 +954,9 @@ define_class!(
         }
         WKNavigationActionPolicy::Cancel
       } else {
-        WKNavigationActionPolicy::Allow
+        // `_WKNavigationActionPolicyAllowWithoutTryingAppLink`: a link to a site whose program is on this
+        // computer opens here, and not that program.
+        WKNavigationActionPolicy(WKNavigationActionPolicy::Allow.0 + 2)
       };
       done.call((policy,));
     }
@@ -911,6 +996,8 @@ define_class!(
     #[unsafe(method(webView:didStartProvisionalNavigation:))]
     fn begins(&self, _view: &WKWebView, _navigation: Option<&WKNavigation>) {
       let state = self.ivars();
+      // WebKit does not say that what a server asked for the page before is over.
+      state.signs_in(None);
       state.begun.set(state.begun.get().wrapping_add(1));
       state.moves();
     }
@@ -1222,6 +1309,7 @@ impl Tab {
   }
 
   pub fn stop(&self) {
+    self.state.signs_in(None);
     unsafe { self.view.stopLoading() };
   }
 

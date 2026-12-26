@@ -97,6 +97,8 @@ pub trait Engine {
     fn forget(&self, server: &Path) -> io::Result<()> {
         tab::remove(server)
     }
+    /// At the start of the app: what is left in here of servers that were removed before.
+    fn sweep(&self, _profiles: &Path) {}
 }
 
 /// The system's, where there is one.
@@ -208,6 +210,10 @@ mod system {
 
         fn forget(&self, server: &std::path::Path) -> std::io::Result<()> {
             self.browsers.forget(server)
+        }
+
+        fn sweep(&self, profiles: &std::path::Path) {
+            mac_tabs::sweep(profiles);
         }
     }
 

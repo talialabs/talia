@@ -224,6 +224,13 @@ fn profiles_in(store: &Store) -> PathBuf {
 }
 
 impl App {
+    /// What could not go when its server was removed goes now.
+    pub(crate) fn sweep_pages(&self) {
+        if let Some(engine) = &self.web_engine {
+            engine.sweep(&profiles_in(&self.store));
+        }
+    }
+
     /// A server was removed: what its pages kept on this computer goes too.
     pub(in crate::app) fn forgets_pages_of(&mut self, environment: &str) {
         let folder = Profile::folder_of(&profiles_in(&self.store), environment);

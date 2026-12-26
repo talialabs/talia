@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fmt;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 
 use rune::{El, Key, KeyEvent, NativeView, Tx};
@@ -14,30 +14,37 @@ use talia_native_client::browser_extras::Scheme;
 use wry::tab::{Clears, Downloads, Said, Store, Tab as View};
 
 use super::tab::{
-    Clear, Does, Downloaded, Failed, Found, News, Opened, Place, Profile, Question, Tab, failure,
-    remove,
+    Clear, Does, Downloaded, Failed, Found, News, Opened, Place, Profile, Question, Tab, all_gone,
+    failure, is_gone, mark_gone, remove_profile,
 };
 use super::{Lost, Web};
 use crate::app::App;
+
+/// The seconds after which macOS is asked to take a profile away, one after the other. The tabs that
+/// had it are gone from the window by the first.
+const TRIES: [f64; 4] = [1.0, 5.0, 20.0, 60.0];
 
 /// What the profiles have.
 #[derive(Default)]
 pub(super) struct Browsers {
     stores: RefCell<HashMap<Profile, Keeps>>,
-    downloads: RefCell<Option<Rc<Downloads>>>,
+    /// Counts the folders for downloads: every profile has its own.
+    count: Cell<u32>,
 }
 
+type Has = (Rc<Store>, Rc<Downloads>);
+
 enum Keeps {
-    On(Rc<Store>),
+    On(Has),
     /// Incognito, which ends with its last tab.
-    WithTabs(Weak<Store>),
+    WithTabs(Weak<Store>, Weak<Downloads>),
 }
 
 impl Keeps {
-    fn store(&self) -> Option<Rc<Store>> {
+    fn has(&self) -> Option<Has> {
         match self {
-            Self::On(store) => Some(Rc::clone(store)),
-            Self::WithTabs(store) => store.upgrade(),
+            Self::On((store, downloads)) => Some((Rc::clone(store), Rc::clone(downloads))),
+            Self::WithTabs(store, downloads) => store.upgrade().zip(downloads.upgrade()),
         }
     }
 }
@@ -47,39 +54,52 @@ fn not_started() -> Lost {
 }
 
 impl Browsers {
-    fn store(&self, profile: &Profile) -> Result<Rc<Store>, Lost> {
+    fn has(&self, opened: &Opened) -> Result<Has, Lost> {
+        let failed = |error: io::Error| Lost::Engine(error.to_string());
         let mut stores = self.stores.borrow_mut();
-        if let Some(there) = stores.get(profile).and_then(Keeps::store) {
+        if let Some(there) = stores.get(&opened.profile).and_then(Keeps::has) {
             return Ok(there);
         }
-        let store = match profile {
-            // Before macOS 14 a profile is kept only as long as the app runs.
+        let store = match &opened.profile {
             Profile::Kept(folder, number) => {
-                std::fs::create_dir_all(folder).map_err(|error| Lost::Engine(error.to_string()))?;
-                Store::kept(number.to_be_bytes()).or_else(Store::passing)
+                // Its server was removed and is there again.
+                let was_gone = is_gone(folder);
+                if was_gone {
+                    remove_profile(folder).map_err(failed)?;
+                }
+                std::fs::create_dir_all(folder).map_err(failed)?;
+                // Before macOS 14 a profile is kept only as long as the app runs.
+                let store = Store::kept(number.to_be_bytes()).or_else(Store::passing);
+                store.inspect(|store| {
+                    if was_gone {
+                        store.clear(Clears::All);
+                    }
+                })
             }
             Profile::Incognito(_) => Store::passing(),
         };
         let store = Rc::new(store.ok_or_else(not_started)?);
-        let keeps = match profile {
-            Profile::Kept(..) => Keeps::On(Rc::clone(&store)),
-            Profile::Incognito(_) => Keeps::WithTabs(Rc::downgrade(&store)),
+        let number = self.count.replace(self.count.get() + 1);
+        let downloads = opened.downloads.join(number.to_string());
+        std::fs::create_dir_all(&downloads).map_err(failed)?;
+        let has = (store, Downloads::new(&downloads));
+        let keeps = match &opened.profile {
+            Profile::Kept(..) => Keeps::On(has.clone()),
+            Profile::Incognito(_) => Keeps::WithTabs(Rc::downgrade(&has.0), Rc::downgrade(&has.1)),
         };
-        stores.insert(profile.clone(), keeps);
-        Ok(store)
+        stores.insert(opened.profile.clone(), keeps);
+        Ok(has)
     }
 
     pub(super) fn open(&self, opened: &Opened) -> Result<Rc<dyn Tab>, Lost> {
-        let store = self.store(&opened.profile)?;
-        let mut downloads = self.downloads.borrow_mut();
-        let downloads = downloads.get_or_insert_with(|| Downloads::new(&opened.downloads));
+        let (store, downloads) = self.has(opened)?;
         let waker = opened.waker.clone();
         let wakes: Rc<dyn Fn()> = Rc::new(move || {
             if let Some(waker) = &waker {
                 waker();
             }
         });
-        let view = View::open(&opened.address, &store, downloads, &wakes);
+        let view = View::open(&opened.address, &store, &downloads, &wakes);
         Ok(Page::with(view.ok_or_else(not_started)?))
     }
 
@@ -89,11 +109,13 @@ impl Browsers {
             Clear::Cache => Clears::Cache,
             Clear::All => Clears::All,
         };
-        let stores = self.stores.borrow();
-        let there = stores.get(profile).and_then(Keeps::store);
-        let there = there.or_else(|| match profile {
-            Profile::Kept(_, number) => Store::kept(number.to_be_bytes()).map(Rc::new),
-            Profile::Incognito(_) => None,
+        let there = self.stores.borrow().get(profile).and_then(Keeps::has);
+        let there = there.map(|(store, _)| store).or_else(|| match profile {
+            // One that was never used here has nothing.
+            Profile::Kept(folder, number) if folder.exists() => {
+                Store::kept(number.to_be_bytes()).map(Rc::new)
+            }
+            _ => None,
         });
         if let Some(store) = there {
             store.clear(what);
@@ -101,33 +123,48 @@ impl Browsers {
     }
 
     pub(super) fn forget(&self, server: &Path) -> io::Result<()> {
-        let of = |profile: &Profile| match profile {
-            Profile::Kept(folder, _) => folder.starts_with(server),
-            Profile::Incognito(_) => false,
-        };
-        // What a tab has open still is at least emptied.
-        for (_, keeps) in self
-            .stores
-            .borrow_mut()
-            .extract_if(|profile, _| of(profile))
-        {
-            if let Some(store) = keeps.store() {
+        let mut stores = self.stores.borrow_mut();
+        for folder in mark_gone(server)? {
+            let of = |profile: &Profile| matches!(profile, Profile::Kept(of, _) if *of == folder);
+            // A tab has it still, or had: it is emptied now, and goes when macOS lets it.
+            let had = stores.extract_if(|profile, _| of(profile)).next();
+            if let Some((store, _)) = had.and_then(|(_, keeps)| keeps.has()) {
                 store.clear(Clears::All);
             }
+            goes(folder);
         }
-        let all = match std::fs::read_dir(server) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-            all => all?,
-        };
-        for profile in all {
-            let name = profile?.file_name();
-            if let Some(number) =
-                { name.to_str() }.and_then(|name| u128::from_str_radix(name, 16).ok())
-            {
-                Store::forget(number.to_be_bytes());
-            }
+        Ok(())
+    }
+}
+
+pub(super) fn sweep(profiles: &Path) {
+    all_gone(profiles).into_iter().for_each(goes);
+}
+
+/// Has macOS take away what it keeps for a profile that is marked as gone, and then the folder: that
+/// says what is still to be done at the next start of the app.
+fn goes(folder: PathBuf) {
+    let name = folder.file_name().and_then(|name| name.to_str());
+    let Some(number) = name.and_then(|name| u128::from_str_radix(name, 16).ok()) else {
+        return;
+    };
+    let wanted = folder.clone();
+    let removed = move || {
+        if is_gone(&folder)
+            && let Err(error) = remove_profile(&folder)
+        {
+            eprintln!("talia: the folder of a browser's profile is not removed: {error}");
         }
-        remove(server)
+    };
+    if Store::is_kept() {
+        Store::forget(
+            number.to_be_bytes(),
+            &TRIES,
+            move || is_gone(&wanted),
+            removed,
+        );
+    } else {
+        removed();
     }
 }
 

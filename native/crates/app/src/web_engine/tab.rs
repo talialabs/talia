@@ -61,6 +61,49 @@ impl Profile {
     }
 }
 
+/// In the folder of a profile whose server was removed, until all of it is gone: the engine may have it
+/// open still, and the app can end before it lets go.
+const GONE: &str = "gone";
+
+/// Marks all profiles in this folder of a server so, and gives their folders.
+pub(crate) fn mark_gone(server: &Path) -> io::Result<Vec<PathBuf>> {
+    let all = match std::fs::read_dir(server) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        all => all?,
+    };
+    all.map(|profile| {
+        let profile = profile?.path();
+        std::fs::write(profile.join(GONE), "")?;
+        Ok(profile)
+    })
+    .collect()
+}
+
+pub(crate) fn is_gone(profile: &Path) -> bool {
+    profile.join(GONE).exists()
+}
+
+/// Those that are marked, of all servers.
+pub(crate) fn all_gone(profiles: &Path) -> Vec<PathBuf> {
+    let inside = |folder: &Path| {
+        let there = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        there.map(|one| one.path()).collect::<Vec<_>>()
+    };
+    let servers = inside(profiles);
+    let all = servers.iter().flat_map(|server| inside(server));
+    all.filter(|profile| is_gone(profile)).collect()
+}
+
+/// Takes away the folder of a profile, and its server's with the last one.
+pub(crate) fn remove_profile(profile: &Path) -> io::Result<()> {
+    remove(profile)?;
+    if let Some(server) = profile.parent() {
+        // Not while another is in it.
+        let _ = std::fs::remove_dir(server);
+    }
+    Ok(())
+}
+
 /// Takes away the folder and all in it, where no program has it open.
 pub(crate) fn remove(folder: &Path) -> io::Result<()> {
     match std::fs::remove_dir_all(folder) {
@@ -284,6 +327,27 @@ mod tests {
         assert_eq!(path, server.join(format!("{number:032x}")));
         assert_ne!(server, Profile::folder_of(folder, "server-2"));
         assert!(matches!(others[3], Profile::Incognito(_)));
+    }
+
+    #[test]
+    fn what_is_marked_as_gone_is_found_again() {
+        let there = tempfile::tempdir().expect("a folder");
+        let folders = ["one", "two"].map(|id| {
+            let Profile::Kept(folder, _) = Profile::new(there.path(), "server-1", id) else {
+                panic!("kept")
+            };
+            std::fs::create_dir_all(folder.join("data")).expect("a folder");
+            folder
+        });
+        let server = Profile::folder_of(there.path(), "server-1");
+        assert!(all_gone(there.path()).is_empty());
+        assert_eq!(mark_gone(&server).expect("marked").len(), 2);
+        assert_eq!(all_gone(there.path()).len(), 2);
+        remove_profile(&folders[0]).expect("removed");
+        assert!(server.exists() && !folders[0].exists());
+        remove_profile(&folders[1]).expect("removed");
+        assert!(!server.exists() && all_gone(there.path()).is_empty());
+        assert!(mark_gone(&server).expect("none").is_empty());
     }
 
     #[test]

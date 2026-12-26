@@ -20,8 +20,8 @@ use talia_native_display::program::{self, Does as Runs};
 use talia_native_display::{Heard, Screen, Size, Tell};
 
 use super::super::tab::{
-    Clear, Does, Downloaded, Failed, Found, News, Opened, Place, Profile, Question, Tab, failure,
-    remove,
+    Clear, Does, Downloaded, Failed, Found, News, Opened, Place, Profile, Question, Tab, all_gone,
+    failure, is_gone, mark_gone, remove_profile,
 };
 use super::super::{Lost, Web, is_web};
 use super::{Focus, cursor, lock, not_started, sized, takes_input, wake, writer};
@@ -89,22 +89,17 @@ impl Browsers {
     }
 
     pub(super) fn forget(&self, server: &Path) -> io::Result<()> {
-        let of = |profile: &Profile| match profile {
-            Profile::Kept(folder, _) => folder.starts_with(server),
-            Profile::Incognito(_) => false,
-        };
-        let there: Vec<_> = { self.0.borrow_mut() }
-            .extract_if(|profile, _| of(profile))
-            .filter_map(|(_, runs)| runs.browser())
-            .collect();
-        if there.is_empty() {
-            return remove(server);
-        }
-        // A program writes into its folder until it has ended. The last one takes them all away.
-        let gone = Arc::new(Forgotten(server.to_owned()));
-        for browser in there {
-            browser.say("clear", 0, [word(Clear::All)]);
-            browser.forgotten.replace(Some(Arc::clone(&gone)));
+        let mut all = self.0.borrow_mut();
+        for folder in mark_gone(server)? {
+            let of = |profile: &Profile| matches!(profile, Profile::Kept(of, _) if *of == folder);
+            let runs = all.extract_if(|profile, _| of(profile)).next();
+            if let Some(browser) = runs.and_then(|(_, runs)| runs.browser()) {
+                // It writes into its folder until it has ended.
+                browser.say("clear", 0, [word(Clear::All)]);
+                browser.forgotten.replace(Some(folder));
+            } else {
+                remove_profile(&folder)?;
+            }
         }
         Ok(())
     }
@@ -213,15 +208,6 @@ struct Told {
     is_gone: bool,
 }
 
-/// The profiles of a server that was removed. They go with the last program that has one open.
-struct Forgotten(PathBuf);
-
-impl Drop for Forgotten {
-    fn drop(&mut self) {
-        report(remove(&self.0), &self.0);
-    }
-}
-
 struct Browser {
     screen: Screen,
     lines: Sender<String>,
@@ -229,7 +215,8 @@ struct Browser {
     downloads: PathBuf,
     next: Cell<u32>,
     told: Arc<Mutex<Told>>,
-    forgotten: RefCell<Option<Arc<Forgotten>>>,
+    /// Its folder, when the server of the profile was removed.
+    forgotten: RefCell<Option<PathBuf>>,
 }
 
 impl Drop for Browser {
@@ -239,9 +226,31 @@ impl Drop for Browser {
         if let Some(mut child) = self.child.take() {
             let _ = thread::Builder::new().spawn(move || {
                 let _ = child.wait();
-                drop(forgotten);
+                // The same server can be there again, with a new folder.
+                if let Some(folder) = forgotten.filter(|folder| is_gone(folder)) {
+                    report(remove_profile(&folder), &folder);
+                }
             });
         }
+    }
+}
+
+pub(super) fn sweep(profiles: &Path) {
+    for folder in all_gone(profiles) {
+        report(remove_profile(&folder), &folder);
+    }
+}
+
+/// The first version had no folder for each server.
+fn bring_over(folder: &Path) {
+    let mut above = folder.ancestors().skip(1);
+    if let (Some(server), Some(profiles), Some(name)) =
+        (above.next(), above.next(), folder.file_name())
+        && !folder.exists()
+        && profiles.join(name).exists()
+        && private(server).is_ok()
+    {
+        let _ = std::fs::rename(profiles.join(name), folder);
     }
 }
 
@@ -263,6 +272,10 @@ impl Browser {
             Profile::Incognito(_) => None,
         };
         if let Some(folder) = folder {
+            if is_gone(folder) {
+                remove_profile(folder)?;
+            }
+            bring_over(folder);
             private(folder)?;
         }
         let told = Arc::new(Mutex::new(Told::default()));

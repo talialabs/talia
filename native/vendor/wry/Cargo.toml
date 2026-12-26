@@ -258,6 +258,7 @@ features = [
     "NSURLResponse",
     "NSArray",
     "NSError",
+    "NSObjCRuntime",
     "NSGeometry",
     "NSSet",
     "NSTimer",

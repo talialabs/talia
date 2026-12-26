@@ -82,6 +82,10 @@ impl Engine for System {
     fn forget(&self, server: &Path) -> io::Result<()> {
         self.browsers.forget(server)
     }
+
+    fn sweep(&self, profiles: &Path) {
+        tabs::sweep(profiles);
+    }
 }
 
 /// What came from the program since it was looked at.
