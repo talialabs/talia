@@ -18,9 +18,15 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
   program of a process.
 - `lib.rs`: the commands and what they say.
 - `up.rs`: `talia up` and `talia status` (upstream's `cli/up.ts`): whether other devices can reach the
-  service. The choice is `--lan` in the unit, and `up` installs again with that alone changed. `status
+  service. One way is `--lan` in the unit, and `up` installs again with that alone changed. The other is Talia
+  Connect, behind the trait `Link` (`talia-server/src/connect.rs` has it from `talia-connect`): it is turned on and
+  off without a restart. Every question comes before the sign-in, which reads the terminal by itself. `status
   --json` has upstream's keys, with `connect: null` as in its builds without T3 Connect. While a server
   runs, its own record says who can reach it, not the unit; a server started by hand is named.
+- `ensure.rs`: a server in the background for `talia connect`. It installs the service with the usual options
+  when there is none (on the next free port when 4773 is taken), and starts one that is down as it is: it never
+  writes a unit that is there, whatever version or options that has, so it need not ask. `Failed` and `Stuck`
+  differ by the unit file: with one for the same data nobody should be told to run another server.
 - `protect.rs`: `talia service protect [--undo] [--yes]` (upstream's `cloud/serviceProtection.ts`): settings for
   the user's slice and manager as root, and for the service as the user, in files `90-talia-protect.conf`. Those
   of T3 Code have another name, and neither touches the other's. The files and the root script are compared with
@@ -358,8 +364,11 @@ What launchd answers was measured on GitHub's Mac (macOS 15, Intel), because its
 - Upstream's service prints its pairing link into its log.
 - `install` takes all options from its command line; upstream's come from `service.env` and flags of `up`.
   So a `T3CODE_LAN` or `T3CODE_HOST` in `service.env` changes nothing, and `status` does not look for it.
-- `up` asks one question with yes or no; upstream shows a list to tick, with T3 Connect in it. On a new
-  machine `up --yes` installs nothing, as upstream's does without T3 Connect.
+- `up` asks upstream's question as lines with numbers to type, not as a list with keys. A version that waits for
+  a restart is not a reason to ask when only Talia Connect changes.
+- `up` refuses what `install` would refuse at once (files, update, data folder, port) before the sign-in. When a
+  later step fails it turns Talia Connect off again if it had turned it on, also on a new machine, where
+  upstream leaves the link. A no to Talia Connect also ends an open request; upstream's leaves that.
 - `up` without a terminal on a machine that has a service changes nothing that is not named, but starts a
   service that is down, as upstream's. It does not restart a server for a newer version alone, which
   upstream does: that version may not start, and nobody is there.

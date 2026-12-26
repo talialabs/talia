@@ -103,7 +103,8 @@ async fn shows(client: &mut Client, list: &str, wanted: Option<&str>) {
 async fn opens(bench: &Bench, server: &Server) {
     let end = tokio::time::Instant::now() + PATIENCE;
     loop {
-        let (_, status) = bench.talia(&["connect", "status", "--json"], &[]).await;
+        let status = ["connect", "status", "--json"];
+        let (_, status, _) = bench.talia_apart(&status, &[]).await;
         if talia_json::parse(&status).is_ok_and(|status| status["state"] == "open") {
             return;
         }

@@ -3,6 +3,7 @@
 use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt as _;
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
@@ -82,7 +83,25 @@ esac
 "#;
 
 /// Ends a server that the script started and a test left.
-struct Started(std::path::PathBuf);
+pub struct Started(std::path::PathBuf);
+
+/// Puts a systemd that is a script into `bin`, and an installed talia into the
+/// home `user`.
+pub fn stand_in(bin: &Path, user: &Path) -> Started {
+    let app = user.join(".local/share/talia-app");
+    for folder in [&app, bin] {
+        std::fs::create_dir_all(folder).expect("a folder");
+    }
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_talia"), app.join("talia")).expect("a link");
+    let linger = "#!/bin/sh\necho Linger=yes\n";
+    for (name, script) in [("systemctl", SYSTEMCTL), ("loginctl", linger)] {
+        let program = bin.join(name);
+        std::fs::write(&program, script).expect("a script");
+        let runs = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(&program, runs).expect("it runs");
+    }
+    Started(bin.join("pid"))
+}
 
 impl Drop for Started {
     fn drop(&mut self) {
@@ -100,21 +119,9 @@ impl Drop for Started {
 async fn the_command_that_an_install_names_gives_a_way_in() {
     let home = Home::new();
     let user = home.path().join("home");
-    let app = user.join(".local/share/talia-app");
     let bin = home.path().join("bin");
-    for folder in [&app, &bin] {
-        std::fs::create_dir_all(folder).expect("a folder");
-    }
-    let talia = app.join("talia");
-    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_talia"), &talia).expect("a link");
-    let linger = "#!/bin/sh\necho Linger=yes\n";
-    for (name, script) in [("systemctl", SYSTEMCTL), ("loginctl", linger)] {
-        let program = bin.join(name);
-        std::fs::write(&program, script).expect("a script");
-        let runs = std::fs::Permissions::from_mode(0o755);
-        std::fs::set_permissions(&program, runs).expect("it runs");
-    }
-    let _started = Started(bin.join("pid"));
+    let _started = stand_in(&bin, &user);
+    let talia = user.join(".local/share/talia-app/talia");
     let shell = |line: &str| {
         let output = Command::new("/bin/sh")
             .args(["-c", line])

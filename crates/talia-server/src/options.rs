@@ -15,6 +15,7 @@ use url::Url;
 use talia_prims::SystemClock;
 
 use crate::bootstrap;
+use crate::help;
 use crate::tracefile::Recorder;
 
 /// Not upstream's 3773: a talia beside an installed T3 Code would take the port
@@ -41,7 +42,8 @@ Usage: talia [start|serve] [options] [cwd]
        talia auth pairing create|list|revoke
        talia auth session issue|list|revoke
        talia auth connect-device list|approve|revoke
-       talia <command> --help   for project, thread, browser, trace, mcp, theme,
+       talia <command> --help   for connect, up, status, service, project,
+                                thread, browser, trace, mcp, theme,
                                 environment, usage and doctor
        talia import [--from <dir>] [--to <dir>] [--replace]
        talia methods [--missing] [--placeholder]
@@ -51,7 +53,8 @@ Usage: talia [start|serve] [options] [cwd]
        talia service status|restart|stop|uninstall
        talia service update <package>
        talia service protect [--undo] [--yes]
-       talia up [--lan|--no-lan] [--yes] [--base-dir <dir>]
+       talia up [--connect|--no-connect] [--lan|--no-lan] [--yes] [--headless]
+                [--base-dir <dir>]
        talia status [--json] [--base-dir <dir>]
        talia update [--channel <channel>] [--allow-downgrade] [--yes]
                     [--github-token <token>] [--base-dir <dir>]
@@ -59,7 +62,7 @@ Usage: talia [start|serve] [options] [cwd]
        talia uninstall [--yes]
        talia tunnel setup --token-file <file> --address https://<host>
        talia tunnel status|remove
-       talia connect [login] [--headless|--browser] [--base-dir <dir>]
+       talia connect [login] [--headless|--browser] [--yes] [--base-dir <dir>]
        talia connect --for <email> [--json] [--base-dir <dir>]
        talia connect request status|cancel [--json]
        talia connect status [--json] | unlink | logout
@@ -126,9 +129,13 @@ Usage: talia [start|serve] [options] [cwd]
   machine's: it shows what it adds to systemd's settings, asks, and uses sudo;
   --undo removes that, --yes asks nothing.
 
-  up lets the devices of the local network and the tailnet reach the service, or
-  no longer; it installs the service if there is none and asks what is not said.
-    --yes            ask nothing, and keep what is not named
+  up sets how your other devices reach this machine: with your account through
+  Talia Connect, or in the local network and the tailnet with a pairing code. It
+  installs the service if there is none, and asks when no way is named.
+    --connect, --lan  open that way; --no-connect and --no-lan close it. The one
+                     that is not named stays as it is
+    --yes            ask nothing; a new machine gets Talia Connect
+    --headless       sign in with a code on any device
   status shows the service and who can reach it; --json is for scripts.
 
   update fetches the newest release of talia from GitHub, checks it, installs it
@@ -164,9 +171,10 @@ Usage: talia [start|serve] [options] [cwd]
     --base-dir <dir>     as above
 
   connect lets you reach this machine from anywhere with an account of Talia
-  Connect: it signs you in and links the machine, which then has an address and a
-  tunnel of its own. login only signs in, status says how it is, unlink ends the
-  link, and logout signs out as well. Both also end a request.
+  Connect: it signs you in, runs talia in the background when it does not run, and
+  links the machine, which then has an address and a tunnel of its own. login
+  only signs in, status says how it is, unlink ends the link, and logout signs
+  out as well. Both also end a request.
     --for <email>    without a sign-in on this machine: ask to add it to the
                      account with this address. Somebody signed in to that
                      account compares the code and approves it on another
@@ -237,7 +245,8 @@ pub enum Command {
     Tunnel(talia_tunnel::command::Command, PathBuf),
     /// As above.
     Connect(talia_connect::command::Command, PathBuf),
-    Help,
+    /// This text.
+    Help(&'static str),
     Version,
 }
 
@@ -592,7 +601,7 @@ fn import(
                 replace = true;
                 continue;
             }
-            "-h" | "--help" => return Ok(Command::Help),
+            "-h" | "--help" => return Ok(Command::Help(USAGE)),
             _ => return Err(UsageError(format!("import does not take {argument}"))),
         };
         let value = inline.or_else(|| arguments.next());
@@ -638,7 +647,7 @@ fn service(
         "take-over" => return take_over(&arguments),
         "finish-left" => return finish_left(&arguments, around),
         "protect" => return protect(&arguments),
-        "" | "-h" | "--help" => return Ok(Command::Help),
+        "" | "-h" | "--help" => return Ok(Command::Help(help::SERVICE)),
         "start" => {
             return Err(UsageError(
                 "service has no start: `talia service restart` also starts it when it is stopped"
@@ -649,7 +658,7 @@ fn service(
     };
     let flags = Flags::read(arguments.iter().cloned())?;
     if flags.help {
-        return Ok(Command::Help);
+        return Ok(Command::Help(help::SERVICE));
     }
     let unknown = flags.values.iter().find(|(name, _)| match command {
         Some(_) => true,
@@ -680,7 +689,7 @@ fn protect(arguments: &[OsString]) -> Result<Command, UsageError> {
         match argument.to_string_lossy().as_ref() {
             "--undo" => protect.undo = true,
             "--yes" => protect.yes = true,
-            "-h" | "--help" => return Ok(Command::Help),
+            "-h" | "--help" => return Ok(Command::Help(help::SERVICE)),
             other => {
                 return Err(UsageError(format!("service protect does not take {other}")));
             }
@@ -782,7 +791,7 @@ fn update(arguments: &[OsString], around: &Surroundings<'_>) -> Result<Command, 
              makes one, in target/package. `talia update` fetches the newest release"
                 .to_owned(),
         )),
-        [word] if ["-h", "--help"].contains(&word.as_ref()) => Ok(Command::Help),
+        [word] if ["-h", "--help"].contains(&word.as_ref()) => Ok(Command::Help(help::SERVICE)),
         [option, ..] if option.starts_with('-') => {
             Err(UsageError(format!("service update does not take {option}")))
         }
@@ -813,7 +822,7 @@ fn fetch(
             None => (argument.as_str(), None),
         };
         match (name, &inline) {
-            ("-h" | "--help", None) => return Ok(Command::Help),
+            ("-h" | "--help", None) => return Ok(Command::Help(USAGE)),
             ("--yes" | "-y", None) => fetch.yes = true,
             ("--allow-downgrade", None) => fetch.allow_downgrade = true,
             ("--channel" | "--github-token" | "--base-dir", _) => {
@@ -896,14 +905,22 @@ fn access(
     arguments: impl Iterator<Item = OsString>,
     around: &Surroundings<'_>,
 ) -> Result<Command, UsageError> {
-    let (what, own, taken): (_, _, &[&str]) = match up {
-        true => ("up", "--yes", &["base-dir", "lan"]),
-        false => ("status", "--json", &["base-dir"]),
+    let what = if up { "up" } else { "status" };
+    let own: &[&str] = match up {
+        true => &["--yes", "-y", "--headless", "--connect", "--no-connect"],
+        false => &["--json"],
     };
-    let (own, arguments): (Vec<_>, Vec<_>) = arguments.partition(|argument| argument == own);
+    let taken: &[&str] = if up {
+        &["base-dir", "lan"]
+    } else {
+        &["base-dir"]
+    };
+    let (own, arguments): (Vec<_>, Vec<_>) =
+        arguments.partition(|argument| argument.to_str().is_some_and(|it| own.contains(&it)));
+    let has = |name: &str| own.iter().any(|argument| argument == name);
     let flags = Flags::read(arguments)?;
     if flags.help {
-        return Ok(Command::Help);
+        return Ok(Command::Help(if up { help::UP } else { help::STATUS }));
     }
     if let Some((name, _)) = flags.values.iter().find(|(name, _)| !taken.contains(name)) {
         return Err(UsageError(format!("{what} does not take --{name}")));
@@ -911,11 +928,17 @@ fn access(
     if let Some(argument) = flags.command.iter().chain(&flags.cwd).next() {
         return Err(UsageError(format!("unexpected argument {argument}")));
     }
+    let connect = match (has("--connect"), has("--no-connect")) {
+        (true, true) => {
+            return Err(UsageError("up takes --connect or --no-connect".to_owned()));
+        }
+        (false, false) => None,
+        (connect, _) => Some(connect),
+    };
     // Not the choice, which `lan` below says.
     let folder = flags.get("base-dir").into_iter();
     let folder = folder.flat_map(|folder| ["--base-dir".into(), folder.into()]);
     let fresh = install_options(folder.collect(), &flags, around)?;
-    let said = !own.is_empty();
     Ok(Command::Service(match up {
         true => talia_service::Command::Up(talia_service::Up {
             fresh,
@@ -923,11 +946,13 @@ fn access(
                 .get("lan")
                 .map(|value| boolean("--lan", value))
                 .transpose()?,
-            yes: said,
+            connect,
+            yes: has("--yes") || has("-y"),
+            headless: has("--headless"),
         }),
         false => talia_service::Command::Overview {
             base_dir: fresh.base_dir,
-            json: said,
+            json: has("--json"),
         },
     }))
 }
@@ -954,7 +979,7 @@ fn tunnel(
             "--name" => &mut called,
             "--api-token-file" => &mut api_token,
             "--base-dir" => &mut base_dir,
-            "-h" | "--help" => return Ok(Command::Help),
+            "-h" | "--help" => return Ok(Command::Help(USAGE)),
             "setup" | "status" | "remove" if what.is_none() => {
                 what = Some(argument);
                 continue;
@@ -1037,16 +1062,18 @@ fn connect(
 
     let refused = |why: String| Err(UsageError(why));
     let (mut what, mut browser, mut json, mut base_dir) = (None, None, false, None);
-    let (mut address, mut act) = (None, None);
+    let (mut address, mut act, mut yes) = (None, None, false);
     while let Some(argument) = arguments.next() {
         let argument = argument.to_string_lossy().into_owned();
         match argument.as_str() {
-            "-h" | "--help" => return Ok(Command::Help),
+            "-h" | "--help" => return Ok(Command::Help(help::CONNECT)),
             "--json" => json = true,
             "--headless" | "--browser" if browser.is_some() => {
                 return refused("connect takes --headless or --browser".to_owned());
             }
             "--headless" => browser = Some(Browser::Elsewhere),
+            // Nothing is asked now. It may stand in a script.
+            "--yes" | "-y" => yes = true,
             "--browser" => browser = Some(Browser::Here),
             "--base-dir" => {
                 let given = arguments.next().and_then(|value| value.into_string().ok());
@@ -1110,6 +1137,9 @@ fn connect(
     if browser.is_some() && !matches!(command, Connect::Link(_) | Connect::Login(_)) {
         return refused("--headless and --browser are for signing in".to_owned());
     }
+    if yes && !matches!(command, Connect::Link(_) | Connect::Ask { .. }) {
+        return refused("--yes is for connect alone and with --for".to_owned());
+    }
     let base_dir = around.base_dir(base_dir.as_deref())?;
     Ok(Command::Connect(command, base_dir.join("userdata")))
 }
@@ -1131,7 +1161,7 @@ pub fn parse(
     if arguments.next_if(|first| first == "install").is_some() {
         return match arguments.next() {
             None => Ok(Command::Service(talia_service::Command::AddCommand)),
-            Some(help) if help == "-h" || help == "--help" => Ok(Command::Help),
+            Some(help) if help == "-h" || help == "--help" => Ok(Command::Help(USAGE)),
             Some(other) => Err(UsageError(format!(
                 "install does not take {}: it makes the command `talia` for the installed \
                  version. `scripts/install <package>` installs one",
@@ -1144,7 +1174,7 @@ pub fn parse(
         for argument in arguments {
             match argument.to_string_lossy().as_ref() {
                 "--yes" | "-y" => yes = true,
-                "-h" | "--help" => return Ok(Command::Help),
+                "-h" | "--help" => return Ok(Command::Help(USAGE)),
                 other => return Err(UsageError(format!("uninstall does not take {other}"))),
             }
         }
@@ -1161,11 +1191,11 @@ pub fn parse(
     }
     if arguments.next_if(|first| first == "methods").is_some() {
         let show = crate::listing::flags(arguments).map_err(UsageError)?;
-        return Ok(show.map_or(Command::Help, Command::Methods));
+        return Ok(show.map_or(Command::Help(USAGE), Command::Methods));
     }
     let flags = Flags::read(arguments)?;
     if flags.help {
-        return Ok(Command::Help);
+        return Ok(Command::Help(USAGE));
     }
     if flags.version {
         return Ok(Command::Version);
@@ -1396,7 +1426,7 @@ mod tests {
         };
         match parse(arguments.split_whitespace().map(OsString::from), &around) {
             Ok(Command::Run(options)) => Ok(*options),
-            Ok(Command::Help) => Err("help".to_owned()),
+            Ok(Command::Help(_)) => Err("help".to_owned()),
             Ok(Command::Version) => Err("version".to_owned()),
             Ok(Command::Import(_)) => Err("import".to_owned()),
             Ok(Command::Methods(_)) => Err("methods".to_owned()),
@@ -1827,6 +1857,7 @@ mod tests {
                 "connect request cancel --json",
                 Connect::RequestCancel { json: true },
             ),
+            ("connect --yes", Connect::Link(None)),
             ("connect unlink", Connect::Unlink),
             ("connect logout", Connect::Logout),
         ] {
@@ -1846,6 +1877,7 @@ mod tests {
             ("connect --json", "for connect status"),
             ("connect --headless --browser", "--headless or --browser"),
             ("connect logout --headless", "for signing in"),
+            ("connect status --yes", "for connect alone"),
             ("connect --base-dir", "needs a value"),
             ("connect --for", "needs a value"),
             ("connect --for me", "Enter a valid email address."),
@@ -2193,8 +2225,10 @@ mod tests {
         let up = |lan, yes| {
             Ok(talia_service::Command::Up(talia_service::Up {
                 fresh: plain.clone(),
+                connect: None,
                 lan,
                 yes,
+                headless: false,
             }))
         };
         assert_eq!(
@@ -2252,6 +2286,17 @@ mod tests {
         assert_eq!(read("up"), up(None, false));
         assert_eq!(read("up --yes --lan"), up(Some(true), true));
         assert_eq!(read("up --no-lan"), up(Some(false), false));
+        let named = |connect, headless| {
+            Ok(talia_service::Command::Up(talia_service::Up {
+                fresh: plain.clone(),
+                connect: Some(connect),
+                lan: None,
+                yes: false,
+                headless,
+            }))
+        };
+        assert_eq!(read("up --connect --headless"), named(true, true));
+        assert_eq!(read("up --no-connect"), named(false, false));
         assert_eq!(
             read("status --json --base-dir ~/other"),
             Ok(talia_service::Command::Overview {
@@ -2277,6 +2322,8 @@ mod tests {
             ("update --port 5", "update does not take --port"),
             ("update --base-dir ~/.t3", "is the data of T3 Code"),
             ("up --port 5", "up does not take --port"),
+            ("up --connect --no-connect", "--connect or --no-connect"),
+            ("up --json", "unknown option --json"),
             ("status --yes", "unknown option --yes"),
             ("status here", "unexpected argument here"),
             ("service install --port 0", "needs one port"),

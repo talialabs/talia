@@ -8,11 +8,12 @@ use std::time::Duration;
 
 use talia_prims::SystemClock;
 use talia_service::{
-    Answer, Around, Command, Connect, Interrupted, SelfUpdateFeature, Serves, Start, Terminal,
+    Answer, Around, Choice, Command, Connect, Interrupted, Picked, SelfUpdateFeature, Serves,
+    Start, Terminal,
 };
 use tokio::signal::unix::{SignalKind, signal};
 
-use crate::{access, version};
+use crate::{access, connect, version};
 
 /// Asks in the terminal, until the answer is one.
 fn ask(question: &str, usual: bool) -> Answer {
@@ -34,6 +35,52 @@ fn ask(question: &str, usual: bool) -> Answer {
             "y" | "yes" => return Answer::Said(true),
             "n" | "no" => return Answer::Said(false),
             _ => {}
+        }
+    }
+}
+
+/// The ways that a line names by their numbers. None: it names something else.
+fn picked(line: &str, choices: &[Choice]) -> Option<Vec<bool>> {
+    let mut chosen = vec![false; choices.len()];
+    let mut numbers = line
+        .split(|ch: char| ch.is_whitespace() || ch == ',')
+        .filter(|word| !word.is_empty())
+        .peekable();
+    if numbers.peek().is_none() {
+        return Some(choices.iter().map(|choice| choice.chosen).collect());
+    }
+    for number in numbers {
+        match number.parse::<usize>().ok()? {
+            0 => {}
+            number => *chosen.get_mut(number - 1)? = true,
+        }
+    }
+    // None of them, and one of them?
+    let none = line.split([',', ' ', '\t']).any(|word| word.trim() == "0");
+    (!none || !chosen.contains(&true)).then_some(chosen)
+}
+
+/// Asks by lines, not by keys: that works in every terminal.
+fn choose(question: &str, choices: &[Choice]) -> Picked {
+    let input = std::io::stdin();
+    if !input.is_terminal() || !std::io::stderr().is_terminal() {
+        return Picked::Nobody;
+    }
+    eprintln!("{question}");
+    for (number, choice) in choices.iter().enumerate() {
+        let mark = if choice.chosen { "x" } else { " " };
+        let (title, description) = (choice.title, choice.description);
+        eprintln!("  {} [{mark}] {title} – {description}", number + 1);
+    }
+    loop {
+        eprint!("Numbers, as in \"1 2\", or 0 for none. Enter takes what is marked: ");
+        let mut line = String::new();
+        if !input.lock().read_line(&mut line).is_ok_and(|read| read > 0) {
+            eprintln!();
+            return Picked::Left;
+        }
+        if let Some(chosen) = picked(&line, choices) {
+            return Picked::These(chosen);
         }
     }
 }
@@ -70,17 +117,19 @@ fn interrupted() -> Interrupted {
     }))
 }
 
-fn connect(base_dir: &Path) -> Connect {
+fn standing(base_dir: &Path) -> Connect {
     let files = talia_connect::Files::of(&base_dir.join("userdata"));
     let link = files.standing();
     Connect {
         enabled: link.enabled,
         revoked: link.revoked,
+        wished: link.wished,
+        asks: link.asks,
     }
 }
 
 /// What this process sees of the machine. `program` is its file, links resolved.
-fn around(home: PathBuf, program: Option<PathBuf>) -> Around {
+pub(crate) fn around(home: PathBuf, program: Option<PathBuf>) -> Around {
     let folder = |name: &str| {
         let folder = std::env::var_os(name).map(PathBuf::from);
         folder.filter(|folder| folder.is_absolute())
@@ -113,11 +162,13 @@ fn around(home: PathBuf, program: Option<PathBuf>) -> Around {
         proxy_by_option: std::env::var("NODE_OPTIONS")
             .is_ok_and(|options| talia_net::asked_by_option(&options)),
         version_of: |program: &Path| version::of(Some(program)),
-        connect: |base_dir| Some(connect(base_dir)),
+        connect: |base_dir| Some(standing(base_dir)),
+        link: Arc::new(connect::Account),
         address: |host, port, lan| access::address(Some(host), port, lan),
         exposure: access::exposure,
         progress: |what| eprintln!("{what}"),
         ask,
+        choose,
         machine: (std::env::consts::OS, std::env::consts::ARCH),
         own: version::of(program.as_deref()),
         program_file: program,
@@ -168,6 +219,7 @@ pub fn self_update(serves: Serves) -> SelfUpdateFeature {
         // Nobody is at a terminal: it goes to the log.
         progress: |what| tracing::info!("{what}"),
         ask: |_, _| Answer::Left,
+        choose: |_, _| Picked::Left,
         write: |_| {},
         terminal: None,
         ..around(home.unwrap_or_default(), program.ok())
@@ -206,6 +258,33 @@ pub fn run(command: Command, program: Option<PathBuf>) -> ExitCode {
         Err(refused) => {
             eprintln!("{refused}");
             ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_names_the_ways_by_their_numbers() {
+        let choice = |chosen| Choice {
+            title: "",
+            description: "",
+            chosen,
+        };
+        let choices = [choice(true), choice(false)];
+        for (line, both) in [
+            ("\n", Some([true, false])),
+            ("0\n", Some([false, false])),
+            (" 2\n", Some([false, true])),
+            ("1 2", Some([true, true])),
+            ("2,1", Some([true, true])),
+            ("3", None),
+            ("0 1", None),
+            ("yes", None),
+        ] {
+            assert_eq!(picked(line, &choices), both.map(Vec::from), "{line}");
         }
     }
 }

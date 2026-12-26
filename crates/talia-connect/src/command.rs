@@ -1,11 +1,12 @@
 //! `talia connect`: signs this machine in, has it linked, says how that is, and
 //! lets it go. Upstream: `cli/connect.ts`. The link itself is made by the server,
-//! now if it runs, or else when it starts. Without a sign-in here this machine
-//! can ask an account to add it (`requests.rs`).
+//! which is started in the background when none runs ([`Host`]). Without a
+//! sign-in here this machine can ask an account to add it (`requests.rs`).
 
 mod requests;
 
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -106,11 +107,46 @@ pub enum Refused {
          Let it go first with `talia tunnel remove`."
     )]
     OwnTunnel(String),
+    /// No server runs for the link, and the service that would be it is there.
+    #[error(
+        "Service setup failed: {0}\nTalia Connect is on, so this machine is linked as soon as \
+         talia runs; `talia connect unlink` turns it off. Repair that, then run `talia connect` \
+         again."
+    )]
+    Stuck(String),
     #[error("{0}")]
     Failed(String),
 }
 
+pub type Doing<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// What the commands have done on this machine, outside of its data.
+pub trait Host: Send + Sync {
+    /// Whether whoever runs this may have a server of their own started. Asked
+    /// before anything is done for one. The error is for a person.
+    fn may_run(&self) -> Result<(), String>;
+    /// Has a server run in the background for this data, where none runs.
+    fn background(&self) -> Doing<'_, Background>;
+    /// Has the program there that holds the tunnel. The error is for a person.
+    fn tunnel_program(&self) -> Doing<'_, Result<(), String>>;
+}
+
+/// What came of starting a server in the background.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Background {
+    /// It runs, or is about to; with what was done for that, in a line.
+    Runs(String),
+    /// This machine has nothing that would run one.
+    Unavailable,
+    /// Why there is none, and nothing is left that would run one for this data.
+    Failed(String),
+    /// Why it does not run, although the service for this data is there: it may
+    /// still come up by itself, so nobody should start another one beside it.
+    Stuck(String),
+}
+
 pub struct Around<'a> {
+    pub host: &'a dyn Host,
     pub state_dir: PathBuf,
     pub env: Env,
     pub random: Arc<dyn Random>,
@@ -147,6 +183,14 @@ impl Running {
 }
 
 impl Around<'_> {
+    /// A killed talia cannot close its tunnel, and nothing that is said or done
+    /// here would be true with it.
+    async fn end_leftover(&self) {
+        if matches!(self.running(), Ok(None)) {
+            talia_tunnel::end_leftover(&self.state_dir, Arc::clone(&self.env.clock)).await;
+        }
+    }
+
     fn running(&self) -> Result<Option<Running>, Refused> {
         // There is no server where there is no folder, and none is made here.
         if !self.state_dir.is_dir() || !is_owner_lock_held(&StateDir::new(&self.state_dir))? {
@@ -201,11 +245,10 @@ impl Around<'_> {
 /// # Errors
 /// What stood in the way.
 pub async fn run(command: Command, around: &mut Around<'_>) -> Result<String, Refused> {
-    // A killed talia cannot close its tunnel, and nothing that is said or done
-    // here would be true with it.
-    if matches!(around.running(), Ok(None)) {
-        talia_tunnel::end_leftover(&around.state_dir, Arc::clone(&around.env.clock)).await;
+    if matches!(command, Command::Link(_) | Command::Ask { .. }) {
+        around.host.may_run().map_err(Refused::Failed)?;
     }
+    around.end_leftover().await;
     match command {
         Command::Login(browser) => {
             let place = Place::read(around.variable)?;
@@ -218,13 +261,37 @@ pub async fn run(command: Command, around: &mut Around<'_>) -> Result<String, Re
             }
             Ok(said)
         }
-        Command::Link(browser) => link(around, browser.unwrap_or(around.browser)).await,
+        Command::Link(browser) => {
+            let had_wish = around.files().standing().wished;
+            want(around, browser).await?;
+            match arrive(around).await {
+                Err(Refused::Stuck(why)) if !had_wish => Err(taken_back(around, &why).await),
+                arrived => arrived,
+            }
+        }
         Command::Ask { address, json } => requests::ask(around, &address, json).await,
         Command::RequestStatus { json } => requests::status(around, json),
         Command::RequestCancel { json } => requests::cancel(around, json).await,
         Command::Status { json } => status(around, json),
         Command::Unlink => leave(around, false).await,
         Command::Logout => leave(around, true).await,
+    }
+}
+
+/// After [`want`], where no server came: this machine would be linked at a time
+/// that nobody expects.
+async fn taken_back(around: &Around<'_>, why: &str) -> Refused {
+    match leave(around, false).await {
+        Ok(said) => Refused::Failed(format!(
+            "Service setup failed: {why}\nTalia Connect was turned on for this, and is off again. \
+             The sign-in stays.\n{said}Repair that, then run `talia connect` again."
+        )),
+        Err(still) if around.files().standing().wished => {
+            (around.screen.say)(&still.to_string());
+            Refused::Stuck(why.to_owned())
+        }
+        // The wish is gone, and what is left of the link is in `still`.
+        Err(still) => Refused::Failed(format!("Service setup failed: {why}\n{still}")),
     }
 }
 
@@ -268,7 +335,14 @@ async fn sign_in(
     Ok(signed_in?)
 }
 
-async fn link(around: &mut Around<'_>, browser: Browser) -> Result<String, Refused> {
+/// The first half of [`Command::Link`]: signs in and writes down that this
+/// machine is to be linked.
+///
+/// # Errors
+/// What stood in the way.
+pub async fn want(around: &mut Around<'_>, browser: Option<Browser>) -> Result<(), Refused> {
+    around.end_leftover().await;
+    let browser = browser.unwrap_or(around.browser);
     let place = Place::read(around.variable)?;
     let own = talia_tunnel::Files::of(&around.state_dir).chosen()?;
     if let Some(own) = own {
@@ -301,20 +375,48 @@ async fn link(around: &mut Around<'_>, browser: Browser) -> Result<String, Refus
         let _one = files.lock_to_end(around.env.clock.as_ref()).await;
         files.set_wish(&wish)?;
     }
-    let signed = format!("✓ Signed in{}", by(&signed_in));
+    (around.screen.say)(&format!("✓ Signed in{}", by(&signed_in)));
+    Ok(())
+}
+
+/// The other half: has a server run that links it, and waits until it can be
+/// reached.
+///
+/// # Errors
+/// What stood in the way.
+pub async fn arrive(around: &mut Around<'_>) -> Result<String, Refused> {
+    let files = around.files();
+    let Some(wish) = files.wish()? else {
+        return Err(Refused::Failed(ENDED_MEANWHILE.to_owned()));
+    };
+    let place = match &wish.place {
+        Some(place) => place.clone(),
+        None => Place::read(around.variable)?,
+    };
     match around.running()? {
         None => {
-            return Ok(format!(
-                "{signed}\nThis machine is linked when talia starts. `talia connect status` says \
-                 how it goes.\n"
-            ));
+            let missing = match around.host.background().await {
+                Background::Runs(how) => {
+                    (around.screen.say)(&how);
+                    None
+                }
+                Background::Unavailable => Some("Background service unavailable.".to_owned()),
+                Background::Failed(why) => Some(format!("Service setup failed: {why}")),
+                Background::Stuck(why) => return Err(Refused::Stuck(why)),
+            };
+            if let Some(why) = missing {
+                return Ok(format!(
+                    "{why}\nKeep this command running: `talia serve`\nThis machine is linked \
+                     when talia starts. `talia connect status` says how it goes.\n"
+                ));
+            }
         }
         Some(Running {
             test_session: true, ..
-        }) => return Ok(format!("{signed}\n{TEST_SESSION}\n")),
+        }) => return Ok(format!("{TEST_SESSION}\n")),
         Some(_) => {}
     }
-    (around.screen.say)(&format!("{signed}\nLinking this machine ..."));
+    (around.screen.say)("Linking this machine ...");
     let told = around.wait(OPENS, || {
         let ours = |told: &Told| told.wish.as_ref() == Some(&wish.since);
         let told = files.told().filter(ours)?;
@@ -341,6 +443,7 @@ async fn link(around: &mut Around<'_>, browser: Browser) -> Result<String, Refus
     }
 }
 
+const ENDED_MEANWHILE: &str = "The link of this machine was ended meanwhile.";
 const TEST_SESSION: &str = "The talia that runs has a test session instead of a sign-in, so it is \
     not linked. One without it is.";
 const NOT_BEGUN: &str = "talia has not begun; it may be a version without Talia Connect";

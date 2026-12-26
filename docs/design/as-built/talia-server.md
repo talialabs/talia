@@ -219,6 +219,9 @@ the user's setup turns up. It lets through the server's own MCP server and one r
 for a thread's title. That one asks for `claude-haiku-4-5`; the CLI uses the walk's model
 beside it.
 
+`TALIA_TEST_FIRST_PORT=<port>` is where `talia connect` begins to look for a port for
+a new service, for the tests on a machine whose talia is in use.
+
 `TALIA_TEST_SESSION=<secret>` replaces sign-in for whoever sends
 `Authorization: Bearer <secret>` or `?wsTicket=<secret>`; loopback only.
 
