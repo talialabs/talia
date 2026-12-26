@@ -90,13 +90,15 @@ fn times(list: &Value) -> Vec<u64> {
 /// Until the only thing that goes on is the wait for the next look. A check
 /// reads the link in another thread.
 async fn idle(clock: &ManualClock) {
-    loop {
+    let waiting = async {
         clock.advance(Duration::ZERO).await;
-        if clock.sleepers() == 1 {
-            return;
+        while clock.sleepers() != 1 {
+            tokio::task::yield_now().await;
+            clock.advance(Duration::ZERO).await;
         }
-        tokio::time::sleep(Duration::from_millis(1)).await;
-    }
+    };
+    let waited = tokio::time::timeout(Duration::from_secs(20), waiting).await;
+    assert!(waited.is_ok(), "{} sleeps", clock.sleepers());
 }
 
 async fn plays(host: &str, scenario: &Value) {

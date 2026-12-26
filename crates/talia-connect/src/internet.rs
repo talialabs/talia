@@ -5,8 +5,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use http_body_util::Full;
+use hyper::body::Bytes;
+use hyper_util::client::legacy;
+use hyper_util::rt::TokioExecutor;
+use talia_net::{Client, Connector};
 use talia_prims::{Clock, timeout};
-use tokio::net::{TcpStream, lookup_host};
+use tokio::net::TcpStream;
 use url::Url;
 
 use crate::reach::{EDGE_PORT, Endpoint, Outside};
@@ -32,26 +37,37 @@ pub(crate) struct Internet {
 }
 
 impl Internet {
-    pub(crate) fn new(web: Web, clock: Arc<dyn Clock>) -> Self {
-        Self {
-            web,
+    pub(crate) fn new(clock: Arc<dyn Clock>) -> Result<Self, NoAnswer> {
+        let trusted = talia_tls::client_config().map_err(|_| NoAnswer::NoCertificates)?;
+        let client = afresh(talia_net::connector(trusted));
+        Ok(Self {
+            web: Web::with(client, Arc::clone(&clock)),
             clock,
             dns: PUBLIC_DNS.to_owned(),
             port: HTTPS,
-        }
+        })
     }
 
-    /// Why there was no answer from `host`.
-    async fn without_answer(&self, host: &str) -> Endpoint {
-        let name = lookup_host((host, self.port));
-        match timeout(self.clock.as_ref(), PATIENCE, name).await {
-            Some(Err(error)) if is_no_such_name(&error) => {
-                Endpoint::NoName(self.has_name(host).await)
+    /// What it means that `host` gave no answer.
+    async fn without_answer(&self, host: &str, why: NoAnswer) -> Endpoint {
+        match why {
+            NoAnswer::Late => Endpoint::Late,
+            NoAnswer::NoNetwork => Endpoint::NoNetwork,
+            NoAnswer::NoSuchName => Endpoint::NoName(self.has_name(host).await),
+            NoAnswer::NoLookup => Endpoint::NoName(None),
+            NoAnswer::NoCertificates | NoAnswer::Request | NoAnswer::Unreachable(_) => {
+                Endpoint::Failed
             }
-            Some(Err(_)) => Endpoint::NoName(None),
-            _ => Endpoint::Failed,
         }
     }
+}
+
+/// Connects for each request: a connection that is kept can be dead after the
+/// network changed, and leads to the same server of Cloudflare as before.
+fn afresh(connector: Connector) -> Client<Full<Bytes>> {
+    let mut builder = legacy::Client::builder(TokioExecutor::new());
+    builder.pool_max_idle_per_host(0);
+    talia_net::client_with(&builder, connector)
 }
 
 /// `error_code` of Cloudflare's page, as JSON or as text.
@@ -83,9 +99,7 @@ impl Outside for Internet {
         // A redirect is the answer: it is not followed.
         let answer = match self.web.begin(&address, PATIENCE).await {
             Ok(answer) => answer,
-            Err(NoAnswer::Late) => return Endpoint::Late,
-            Err(NoAnswer::NoNetwork) => return Endpoint::NoNetwork,
-            Err(_) => return self.without_answer(host).await,
+            Err(why) => return self.without_answer(host, why).await,
         };
         let status = answer.status().as_u16();
         let mut cloudflare = None;
@@ -122,30 +136,16 @@ impl Outside for Internet {
     }
 }
 
-/// The resolver said that there is no such name, and not that it cannot tell.
-/// The words are those of the C library; there is no kind for it. Behind
-/// systemd-resolved it can say "busy" instead.
-fn is_no_such_name(error: &std::io::Error) -> bool {
-    if error.kind() == std::io::ErrorKind::ResourceBusy {
-        return true;
-    }
-    let said = error.to_string();
-    ["not known", "No address associated"]
-        .iter()
-        .any(|words| said.contains(words))
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use http_body_util::Full;
-    use hyper::body::Bytes;
     use talia_prims::ManualClock;
     use talia_prims::clock::Sleep;
     use talia_tls::Extra;
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-    use tokio::net::TcpListener;
+    use tokio::net::{TcpListener, TcpSocket};
     use tokio::sync::mpsc;
     use tokio_rustls::TlsAcceptor;
     use tokio_rustls::rustls::ServerConfig;
@@ -184,13 +184,15 @@ mod tests {
         internet: Arc<Internet>,
         clock: ManualClock,
         sleeps: Arc<Mutex<Vec<Duration>>>,
+        connections: Arc<AtomicUsize>,
         /// The head of each request, in small letters.
         heard: mpsc::UnboundedReceiver<String>,
     }
 
     impl Site {
         /// An HTTPS server on this machine that answers each request with
-        /// `answer`, and then hangs up unless it `holds` the connection. The
+        /// `answer`, and then hangs up unless it `holds` the connection for
+        /// more requests. The
         /// real [`Internet`] asks it, as Cloudflare and as the public DNS.
         #[allow(deprecated, reason = "ring, as the client uses")]
         async fn open(answer: &str, holds: bool) -> Self {
@@ -206,28 +208,36 @@ mod tests {
             let port = listener.local_addr().unwrap().port();
             let (hears, heard) = mpsc::unbounded_channel();
             let answer = answer.to_owned();
+            let connections = Arc::new(AtomicUsize::new(0));
+            let count = Arc::clone(&connections);
             tokio::spawn(async move {
-                let mut held = Vec::new();
                 while let Ok((socket, _)) = listener.accept().await {
+                    count.fetch_add(1, Ordering::Relaxed);
                     let mut socket = acceptor.accept(socket).await.unwrap();
-                    let mut head = Vec::new();
-                    while !head.ends_with(b"\r\n\r\n") {
-                        head.push(socket.read_u8().await.unwrap());
-                    }
-                    let _ = hears.send(String::from_utf8(head).unwrap().to_lowercase());
-                    socket.write_all(answer.as_bytes()).await.unwrap();
-                    socket.flush().await.unwrap();
-                    if holds {
-                        held.push(socket);
-                    } else {
-                        let _ = socket.shutdown().await;
-                    }
+                    let (hears, answer) = (hears.clone(), answer.clone());
+                    tokio::spawn(async move {
+                        let mut head = Vec::new();
+                        while let Ok(byte) = socket.read_u8().await {
+                            head.push(byte);
+                            if !head.ends_with(b"\r\n\r\n") {
+                                continue;
+                            }
+                            let head = String::from_utf8(std::mem::take(&mut head)).unwrap();
+                            let _ = hears.send(head.to_lowercase());
+                            socket.write_all(answer.as_bytes()).await.unwrap();
+                            socket.flush().await.unwrap();
+                            if !holds {
+                                let _ = socket.shutdown().await;
+                                return;
+                            }
+                        }
+                    });
                 }
             });
 
             let authority = CertificateDer::from_pem_slice(AUTHORITY).unwrap();
             let trusted = talia_tls::trusting(vec![authority], Extra::default());
-            let client = talia_net::client::<Full<Bytes>, _>(talia_net::connector(trusted));
+            let client = afresh(talia_net::connector(trusted));
             let (clock, sleeps) = (ManualClock::at(0), Arc::default());
             let noting: Arc<dyn Clock> = Arc::new(Noting {
                 clock: clock.clone(),
@@ -243,6 +253,7 @@ mod tests {
                 internet,
                 clock,
                 sleeps,
+                connections,
                 heard,
             }
         }
@@ -305,9 +316,13 @@ mod tests {
         let page = "HTTP/1.1 530 X\r\nContent-Length: 99\r\n\r\nerror";
         let site = Site::open(page, true).await;
         let asked = site.asks();
-        while site.sleeps.lock().unwrap().last() != Some(&PAGE_PATIENCE) {
-            tokio::task::yield_now().await;
-        }
+        let begins = async {
+            while site.sleeps.lock().unwrap().last() != Some(&PAGE_PATIENCE) {
+                tokio::task::yield_now().await;
+            }
+        };
+        let begins = tokio::time::timeout(Duration::from_secs(20), begins).await;
+        assert!(begins.is_ok(), "the page is not waited for");
         site.clock.advance(PAGE_PATIENCE).await;
         assert_eq!(asked.await.unwrap(), status(530, None));
     }
@@ -328,9 +343,10 @@ mod tests {
     #[tokio::test]
     async fn an_address_that_refuses_is_not_without_a_name() {
         let mut site = Site::answering("200", "").await;
-        let free = TcpListener::bind((HERE, 0)).await.unwrap();
-        let port = free.local_addr().unwrap().port();
-        drop(free);
+        // Nobody else gets the port, and nobody listens there.
+        let taken = TcpSocket::new_v4().unwrap();
+        taken.bind(format!("{HERE}:0").parse().unwrap()).unwrap();
+        let port = taken.local_addr().unwrap().port();
         Arc::get_mut(&mut site.internet).unwrap().port = port;
         assert_eq!(site.internet.endpoint(HERE).await, Endpoint::Failed);
     }
@@ -353,10 +369,23 @@ mod tests {
                 head.contains("\r\naccept: application/dns-json\r\n"),
                 "{head}"
             );
-            // Too long for a name, so no resolver is asked for it.
-            let none = format!("{}.example", "a".repeat(64));
-            let found = site.internet.endpoint(&none).await;
-            assert_eq!(found, Endpoint::NoName(known), "{body}");
+            // Only asked when this machine's resolver says that there is none.
+            let found = |why| site.internet.without_answer(host, why);
+            let none = found(NoAnswer::NoSuchName).await;
+            assert_eq!(none, Endpoint::NoName(known), "{body}");
+            assert_eq!(found(NoAnswer::NoLookup).await, Endpoint::NoName(None));
+            assert_eq!(site.connections.load(Ordering::Relaxed), 2);
+        }
+    }
+
+    /// The server would take the second request on the first connection.
+    #[tokio::test]
+    async fn each_look_makes_a_connection_of_its_own() {
+        let answer = "HTTP/1.1 200 X\r\nContent-Length: 2\r\n\r\n{}";
+        let site = Site::open(answer, true).await;
+        for looks in 1..=2 {
+            assert_eq!(site.internet.endpoint(HERE).await, status(200, None));
+            assert_eq!(site.connections.load(Ordering::Relaxed), looks);
         }
     }
 

@@ -171,6 +171,8 @@ seconds after the tunnel changed, and every five minutes. What was found is told
 with the link's state as long as it is about the program that runs now.
 `internet.rs` is what asks for real; its tests run it against an HTTPS server on
 127.0.0.1, as a stand-in once hid that it never sent anything.
+Each request connects anew: after the network changed a kept connection can be
+dead, and that would look like an address that does not answer.
 
 It looks once more after 15 seconds when Cloudflare had no live connection (530
 with 1033) or there was no network. A program that reports connections while

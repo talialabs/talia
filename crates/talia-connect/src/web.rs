@@ -25,6 +25,10 @@ pub enum NoAnswer {
     Request,
     #[error("it could not be reached ({0})")]
     Unreachable(String),
+    #[error("it could not be reached (its name does not exist)")]
+    NoSuchName,
+    #[error("it could not be reached (its name could not be looked up)")]
+    NoLookup,
     #[error("it did not answer in time")]
     Late,
     #[error("this machine has no network")]
@@ -69,12 +73,36 @@ impl Answer {
     }
 }
 
+/// What the resolver said, if `error` is from there. There is no kind for it, and
+/// the words are Rust's and those of the C library.
+fn unresolved(error: &std::io::Error) -> Option<NoAnswer> {
+    // systemd-resolved can say "busy" of a name that does not exist.
+    if error.kind() == ErrorKind::ResourceBusy {
+        return Some(NoAnswer::NoSuchName);
+    }
+    let said = error.to_string();
+    if !said.contains("failed to lookup address information") {
+        return None;
+    }
+    let none = ["not known", "No address associated"];
+    let is_none = none.iter().any(|words| said.contains(words));
+    Some(if is_none {
+        NoAnswer::NoSuchName
+    } else {
+        NoAnswer::NoLookup
+    })
+}
+
 fn unreachable(error: &talia_net::RequestError) -> NoAnswer {
     let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(error);
     while let Some(one) = cause {
-        let io = one.downcast_ref::<std::io::Error>();
-        if io.is_some_and(|io| io.kind() == ErrorKind::NetworkUnreachable) {
-            return NoAnswer::NoNetwork;
+        if let Some(io) = one.downcast_ref::<std::io::Error>() {
+            if io.kind() == ErrorKind::NetworkUnreachable {
+                return NoAnswer::NoNetwork;
+            }
+            if let Some(unresolved) = unresolved(io) {
+                return unresolved;
+            }
         }
         cause = one.source();
     }
@@ -200,4 +228,40 @@ pub(crate) async fn read(body: Incoming) -> Result<Bytes, NoAnswer> {
     let body = Limited::new(body, LARGEST_ANSWER).collect().await;
     let body = body.map_err(|error| NoAnswer::Unreachable(error.to_string()))?;
     Ok(body.to_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::ToSocketAddrs as _;
+
+    use talia_tls::Extra;
+
+    use super::*;
+
+    /// What a request to a name says when the resolver gives `error`.
+    async fn said(error: fn() -> std::io::Error) -> NoAnswer {
+        let lookup: talia_net::Lookup = Arc::new(move |_| Box::pin(async move { Err(error()) }));
+        let tls = talia_tls::trusting(Vec::new(), Extra::default());
+        let client = talia_net::direct_client::<Full<Bytes>>(tls, lookup);
+        let request = Request::get("https://prod-0123456789.connect.example/");
+        let request = request.body(Full::default()).unwrap();
+        unreachable(&client.request(request).await.unwrap_err())
+    }
+
+    #[tokio::test]
+    async fn a_name_that_does_not_exist_is_told_from_one_that_cannot_be_looked_up() {
+        // The C library's own answer. The name is too long for it to ask anybody.
+        let none = said(|| {
+            let long = "a".repeat(64) + ".example";
+            (long.as_str(), 443).to_socket_addrs().unwrap_err()
+        });
+        assert!(matches!(none.await, NoAnswer::NoSuchName));
+        let busy = said(|| ErrorKind::ResourceBusy.into());
+        assert!(matches!(busy.await, NoAnswer::NoSuchName));
+        let words = "failed to lookup address information: Temporary failure in name resolution";
+        let away = std::io::Error::other(words);
+        assert!(matches!(unresolved(&away), Some(NoAnswer::NoLookup)));
+        let refused = said(|| ErrorKind::ConnectionRefused.into());
+        assert!(matches!(refused.await, NoAnswer::Unreachable(_)));
+    }
 }

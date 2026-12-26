@@ -97,10 +97,10 @@ fn clients(
 ) -> Result<Clients, NoAnswer> {
     let web = Web::new(Arc::clone(&asked.env.clock))?;
     let here = outside.is_some();
-    let outside = outside.unwrap_or_else(|| {
-        let clock = Arc::clone(&asked.env.clock);
-        Arc::new(Internet::new(web.clone(), clock))
-    });
+    let outside = match outside {
+        Some(outside) => outside,
+        None => Arc::new(Internet::new(Arc::clone(&asked.env.clock))?),
+    };
     Ok(Clients {
         asked: Arc::clone(asked),
         auth,
