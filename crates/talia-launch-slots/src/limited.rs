@@ -6,10 +6,30 @@
 use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_kernel::StoredLimit;
 use talia_model::{Thread, ThreadId, Timestamp, TurnItem};
-use talia_store::rusqlite::{Connection, params};
+use talia_store::rusqlite::{Connection, Error as Sqlite, params};
 use talia_store::{Error, Json};
 
 const LIMITED: &str = include_str!("sql/limited.sql");
+
+/// As [`limited`]. A record that is no JSON at all fails the whole statement;
+/// then the server starts without these limits, and learns each again from the
+/// first task that meets it.
+///
+/// # Errors
+///
+/// The database cannot be read.
+pub fn limited_at_start(
+    conn: &Connection,
+    now: Timestamp,
+) -> Result<Vec<(ThreadId, StoredLimit)>, Error> {
+    match limited(conn, now) {
+        Err(Error::Sqlite(Sqlite::SqliteFailure(_, Some(text)))) if text == "malformed JSON" => {
+            tracing::warn!("a damaged record hides which usage limits still hold");
+            Ok(Vec::new())
+        }
+        found => found,
+    }
+}
 
 /// Each thread whose latest run ended at a limit, with that limit: one whose
 /// reset is still to come, or one without a reset of the last seven days.
@@ -18,8 +38,18 @@ pub fn limited(conn: &Connection, now: Timestamp) -> Result<Vec<(ThreadId, Store
     let mut rows = statement.query(params![now.to_string()])?;
     let mut found = Vec::new();
     while let Some(row) = rows.next()? {
-        let thread = row.get::<_, Json<Thread>>("payload_json")?.0;
-        let item = row.get::<_, Json<TurnItem>>("failure_payload_json")?.0;
+        let thread = row.get::<_, Json<Thread>>("payload_json");
+        let item = row.get::<_, Json<TurnItem>>("failure_payload_json");
+        let (Json(thread), Json(item)) = match (thread, item) {
+            (Ok(thread), Ok(item)) => (thread, item),
+            // One that cannot be read must not keep the server from starting
+            // (upstream 3be75cfbc).
+            (Err(error), _) | (_, Err(error)) => {
+                let run: String = row.get("run_id")?;
+                tracing::warn!(%run, %error, "a thread at a usage limit cannot be read");
+                continue;
+            }
+        };
         let session_error: Option<String> = row.get("last_error")?;
         let failure = match &item {
             TurnItem::Error(item) => Some(&item.failure),

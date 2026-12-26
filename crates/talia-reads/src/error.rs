@@ -27,6 +27,7 @@ impl Failure {
         match error {
             Sqlite::FromSqlConversionFailure(..)
             | Sqlite::InvalidColumnType(..)
+            | Sqlite::Utf8Error(..)
             | Sqlite::IntegralValueOutOfRange(..) => true,
             // What SQLite's own JSON functions say.
             Sqlite::SqliteFailure(_, Some(text)) => text == "malformed JSON",
