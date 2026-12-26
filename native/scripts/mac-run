@@ -409,6 +409,8 @@ SWIFT
   done
   appearance Light
   starts() {
+    # What the app said before it was started again.
+    [ ! -s "$log" ] || mv "$log" "$out/tab-first.log"
     : > "$log"
     within 60 open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=browser-tab --env "TALIA_APP_TRIAL_TAB=$at/" \
       --stdout "$dir/tab.out" --stderr "$log" || { error "tab: the app could not be opened"; return 1; }

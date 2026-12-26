@@ -1497,6 +1497,15 @@ impl Main {
             })
             .collect();
         lines.sort();
+        for doorway in self.browser.here.doors.values() {
+            lines.push(format!(
+                "door {} listens={} given={} why={:?}\n",
+                doorway.wish,
+                doorway.door.address().is_some(),
+                doorway.is_given,
+                doorway.why
+            ));
+        }
         for offered in &self.browser_extras.offered {
             let (name, size) = (&offered.download.name, offered.download.size);
             lines.push(format!("download {name:?} {size}\n"));

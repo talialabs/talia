@@ -306,7 +306,10 @@ fn lets_workers(preferences: &WKPreferences, are: bool) -> bool {
     return true;
   }
   let class = WKPreferences::class();
-  if !class.responds_to(sel!(_features)) || !preferences.respondsToSelector(sel!(_setEnabled:forFeature:)) {
+  // The first is the class's own, which only its metaclass says.
+  if !class.metaclass().responds_to(sel!(_features))
+    || !preferences.respondsToSelector(sel!(_setEnabled:forFeature:))
+  {
     return false;
   }
   // SAFETY: as `WKPreferencesPrivate.h` has them: a list of `_WKFeature`, each with a `key`, and what
@@ -404,8 +407,10 @@ impl Far {
       if !self.is_here.get() {
         of.addContentRuleList(&list);
       }
-      if !lets_workers(&view.configuration().preferences(), self.is_here.get()) {
-        self.is_open_to_workers.set(true);
+      if !lets_workers(&view.configuration().preferences(), self.is_here.get())
+        && !self.is_open_to_workers.replace(true)
+      {
+        eprintln!("talia: no way to localhost: WebKit {} does not say how to have no service workers", webkit());
       }
     }
   }
@@ -499,6 +504,10 @@ impl Far {
       .and_then(read)
       .and_then(|(at, who)| proxy(at, Some(who)));
     let is_open = there.is_some_and(|there| goes_by(store, Some(there)));
+    if !is_open && address.is_some() {
+      let guarded = self.is_guarded();
+      eprintln!("talia: no way to localhost: other sites are kept out {guarded}, a proxy is taken {}", takes_proxy());
+    }
     if is_open {
       self.way.set(Way::Open);
     } else if self.way.get() == Way::Open {
