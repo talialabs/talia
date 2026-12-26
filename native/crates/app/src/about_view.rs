@@ -5,14 +5,14 @@
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::about_licenses::{self as licenses, Entry};
-use talia_native_client::command_link::{State as Command, Status};
+use talia_native_client::command_link::{PathLine, State as Command, Status};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::settings_page::{card, heading, setting};
+use crate::settings_page::{card, heading, setting, setting_noted};
 
 const SEARCH: &str = "licenses-search";
 const REPOSITORY: &str = "https://github.com/talialabs/talia";
@@ -32,8 +32,8 @@ fn small(look: &Look, key: &str, words: &str, on: bool, press: fn(&mut App)) -> 
 fn said(status: &Status) -> String {
     let at = status.link.display();
     if status.temporary {
-        return "talia runs from a temporary copy that macOS made. Move talia to Applications and \
-            open it again to install its command."
+        return "talia runs from a disk image or a temporary copy that macOS made. Move talia to \
+            Applications and open it again to install its command."
             .to_owned();
     }
     if let Some(other) = &status.shadowed_by {
@@ -43,18 +43,13 @@ fn said(status: &Status) -> String {
         );
     }
     match status.state {
-        Command::Missing => "Run talia's CLI as `talia` from any terminal.".to_owned(),
-        Command::Installed | Command::Itself if status.on_path => {
+        Command::Missing => format!(
+            "Run talia's CLI as `talia` from any terminal. Install makes a link at {at} to the one \
+             this app uses."
+        ),
+        Command::Installed | Command::Itself => {
             format!("Installed at {at}. Open a new terminal to use it.")
         }
-        Command::Installed | Command::Itself => format!(
-            "Installed at {at}. If a new terminal does not find `talia`, add {} to your PATH.",
-            status
-                .link
-                .parent()
-                .map(|folder| folder.display().to_string())
-                .unwrap_or_default()
-        ),
         Command::Stale => {
             format!("{at} leads to a talia that is gone. Install puts this one there.")
         }
@@ -66,6 +61,67 @@ fn said(status: &Status) -> String {
             format!("{at} is something else's. Remove it yourself to install talia's command.")
         }
     }
+}
+
+/// The line for a terminal that does not find the command, with a button that copies it. The app's
+/// own `PATH` may lack what a terminal's has, so it is said as a condition.
+fn path_help(look: &Look, app: &App) -> Option<El> {
+    let status = app.about.command.as_ref()?;
+    let there = matches!(status.state, Command::Installed | Command::Itself);
+    if !there || status.on_path || status.shadowed_by.is_some() {
+        return None;
+    }
+    let (words, line) = match app.path_line()? {
+        PathLine::Run(line) => (
+            "If a new terminal does not find `talia`, run this in it once:",
+            line,
+        ),
+        PathLine::Write(line) => (
+            "If a new terminal does not find `talia`, add this line to your shell's startup file:",
+            line,
+        ),
+    };
+    let label = if app.about.path_copied {
+        "Copied"
+    } else {
+        "Copy"
+    };
+    let copied = line.clone();
+    let copy = Button::new(label)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
+        .on_press(move |_: &mut App, tx: &mut Tx| {
+            tx.copy_then(copied.clone(), |app: &mut App, said, _| {
+                app.about.path_copied = said.is_ok();
+            });
+        })
+        .key("command-path-copy")
+        .press_on_return();
+    let line = row()
+        .gap(8.0)
+        .px(10.0)
+        .py(6.0)
+        .radius(8.0)
+        .fill(look.code)
+        .items_center()
+        .child(
+            col().grow(1.0).min_w(0.0).child(
+                text(line)
+                    .font(TINY.mono())
+                    .color(look.text)
+                    .wrap_anywhere()
+                    .key("command-path-line"),
+            ),
+        )
+        .child(copy);
+    Some(
+        col()
+            .mt(4.0)
+            .gap(6.0)
+            .child(text(words).font(SMALL.lh(18.0)).color(look.muted).wrap())
+            .child(line),
+    )
 }
 
 /// The row of the command, for an app that knows a program of talia.
@@ -83,10 +139,11 @@ pub(crate) fn command_row(look: &Look, app: &App) -> Option<El> {
         small(look, "command-press", words, on, App::press_command)
     });
     Some(
-        setting(
+        setting_noted(
             look,
             "talia command",
             &said(status),
+            path_help(look, app),
             None,
             control.into_iter().collect(),
         )

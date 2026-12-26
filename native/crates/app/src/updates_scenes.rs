@@ -2,10 +2,12 @@
 
 use serde_json::{Value, json};
 use talia_native_client::attached::File;
+use talia_native_client::command_link;
 use talia_native_client::updater::states::Update;
 use talia_native_client::updates::{self as update, install};
 use talia_native_client::{Action, Event, News, Refusal};
 
+use crate::app::about::Computer;
 use crate::app::everything::{Own, OwnStep, Part, Run, Step};
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
@@ -117,6 +119,15 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         if let Some(main) = app.main_mut() {
             main.open_settings(Page::About);
         }
+    }),
+    ("about-command", |app| {
+        command(app, false, command_link::State::Missing);
+    }),
+    ("about-command-installed", |app| {
+        command(app, false, command_link::State::Installed);
+    }),
+    ("about-command-installed-dark", |app| {
+        command(app, true, command_link::State::Installed);
     }),
     ("update-providers", |app| providers(app, false, None)),
     ("update-providers-dark", |app| providers(app, true, None)),
@@ -348,6 +359,28 @@ fn stream(main: &mut Main, method: &str, news: News) {
     });
     if let Some(number) = asked {
         main.heard(Event::Streamed { number, news });
+    }
+}
+
+/// The About page of a Mac that nobody has: how the command stands is said, never read.
+fn command(app: &mut App, dark: bool, state: command_link::State) {
+    offered(app, dark, "respawn");
+    let home = std::path::PathBuf::from("/Users/you");
+    app.about.command = Some(command_link::Status {
+        link: command_link::link_of(&home),
+        state,
+        shadowed_by: None,
+        on_path: false,
+        temporary: false,
+    });
+    app.about.computer = Some(Computer {
+        home,
+        program: "/Applications/talia.app/Contents/MacOS/talia".into(),
+        path: None,
+        shell: Some("/bin/zsh".to_owned()),
+    });
+    if let Some(main) = app.main_mut() {
+        main.open_settings(Page::About);
     }
 }
 

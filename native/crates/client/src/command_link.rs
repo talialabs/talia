@@ -34,8 +34,36 @@ pub struct Status {
     pub shadowed_by: Option<PathBuf>,
     /// The folder of the link is in the `PATH` this app has, which may not be a terminal's.
     pub on_path: bool,
-    /// The program is a Mac's passing copy of the app: a link to it would soon lead nowhere.
+    /// The app runs from a disk image or from macOS's passing copy of it: a link to it would soon
+    /// lead nowhere.
     pub temporary: bool,
+}
+
+/// The line that puts the command's folder on the `PATH` of new terminals.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PathLine {
+    /// To run once in a terminal: it adds itself to the file of this shell.
+    Run(String),
+    /// To write into the file of a shell, which file nobody can say here.
+    Write(String),
+}
+
+/// The line for the shell of `$SHELL`, as `talia install` says it (`talia-service`'s
+/// `path_command`). Without one on a Mac it is zsh, which every new account there has.
+#[must_use]
+pub fn path_line(shell: Option<&str>, mac: bool) -> PathLine {
+    let name = shell.and_then(|shell| Path::new(shell).file_name()?.to_str());
+    let export = "export PATH=\"$PATH:$HOME/.local/bin\"";
+    let run = |file: &str| PathLine::Run(format!("printf '\\n%s\\n' '{export}' >> {file}"));
+    match name {
+        Some("zsh") => run("~/.zshrc"),
+        None if mac => run("~/.zshrc"),
+        // A Mac's bash reads one of three files.
+        Some("bash") if !mac => run("~/.bashrc"),
+        // Fish keeps it itself.
+        Some("fish") => PathLine::Run("fish_add_path --append ~/.local/bin".to_owned()),
+        _ => PathLine::Write(export.to_owned()),
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -46,7 +74,9 @@ pub enum CommandError {
     NotOurs(String),
     #[error("There is no program at {0} for a link to lead to.")]
     NoProgram(String),
-    #[error("talia runs from a temporary copy. Move it to Applications and open it again.")]
+    #[error(
+        "talia runs from a disk image or a temporary copy. Move it to Applications and open it again."
+    )]
     Temporary,
     #[error("{0}")]
     Files(#[from] io::Error),
@@ -59,7 +89,8 @@ pub fn link_of(home: &Path) -> PathBuf {
 }
 
 /// Whether a link to `target` is one that an installation of talia made: a program named `talia`
-/// of a package (`talia-app`, `talia-apps/…`) or of a Mac app (`talia.app/Contents/MacOS`).
+/// of a package (`talia-app`, `talia-apps/…`) or of a Mac app (`talia.app/Contents/MacOS`), also of
+/// one that was renamed: it has the app's own program beside it.
 fn of_talia(target: &Path) -> bool {
     let parts: Vec<&str> = (target.components())
         .filter_map(|part| match part {
@@ -73,7 +104,9 @@ fn of_talia(target: &Path) -> bool {
     let in_bundle = parts
         .windows(3)
         .any(|three| three == ["talia.app", "Contents", "MacOS"]);
-    parts.last() == Some(&"talia") && (in_package || in_bundle)
+    let renamed =
+        target.ends_with("Contents/MacOS/talia") && target.with_file_name("talia-native").is_file();
+    parts.last() == Some(&"talia") && (in_package || in_bundle || renamed)
 }
 
 /// The program that is meant. An app that runs from the folder of the command finds the command
@@ -91,8 +124,22 @@ pub fn behind(link: &Path, program: &Path) -> PathBuf {
     }
 }
 
-fn temporary(program: &Path) -> bool {
+/// `read_only`: whether the disk of a program cannot be written to. A disk image is such a one, and
+/// macOS has it below `/Volumes`; another disk that is there may well hold the person's apps.
+fn temporary(program: &Path, read_only: impl Fn(&Path) -> bool) -> bool {
     (program.components()).any(|part| part.as_os_str() == "AppTranslocation")
+        || (program.starts_with("/Volumes") && read_only(program))
+}
+
+#[cfg(unix)]
+fn on_read_only_disk(program: &Path) -> bool {
+    use rustix::fs::{StatVfsMountFlags, statvfs};
+    statvfs(program).is_ok_and(|disk| disk.f_flag.contains(StatVfsMountFlags::RDONLY))
+}
+
+#[cfg(not(unix))]
+fn on_read_only_disk(_: &Path) -> bool {
+    false
 }
 
 /// Whether `file` is what `talia install` writes (`talia-service`'s `launcher`).
@@ -159,7 +206,7 @@ pub fn status(home: &Path, program: &Path, path: Option<&str>) -> Status {
         link,
         shadowed_by,
         on_path,
-        temporary: temporary(program),
+        temporary: temporary(program, on_read_only_disk),
     }
 }
 
@@ -176,7 +223,7 @@ pub fn install(home: &Path, program: &Path) -> Result<(), CommandError> {
         }
         State::Missing => false,
     };
-    if temporary(program) {
+    if temporary(program, on_read_only_disk) {
         return Err(CommandError::Temporary);
     }
     if *program == link || !program.is_file() {
@@ -347,6 +394,88 @@ mod tests {
             Err(CommandError::Temporary)
         ));
         assert!(link_of(home).symlink_metadata().is_err());
+    }
+
+    #[test]
+    fn an_app_on_a_disk_image_is_not_linked_to_and_one_on_another_disk_is() {
+        let program = Path::new("/Volumes/talia/talia.app/Contents/MacOS/talia");
+        assert!(temporary(program, |_| true));
+        assert!(!temporary(program, |_| false));
+        let program = Path::new("/Applications/talia.app/Contents/MacOS/talia");
+        assert!(!temporary(program, |_| true));
+    }
+
+    #[test]
+    fn an_app_that_was_moved_gets_its_link_again() {
+        let home = tempfile::tempdir().expect("a home");
+        let home = home.path();
+        let before = made(home, "Downloads/talia.app/Contents/MacOS/talia");
+        install(home, &before).expect("installed");
+        let moved = home.join("Applications");
+        fs::create_dir_all(&moved).expect("made");
+        fs::rename(home.join("Downloads/talia.app"), moved.join("talia.app")).expect("moved");
+        let program = moved.join("talia.app/Contents/MacOS/talia");
+        assert_eq!(status(home, &program, None).state, State::Stale);
+        install(home, &program).expect("replaced");
+        assert_eq!(fs::read_link(link_of(home)).expect("a link"), program);
+        // An update puts another program at the same place.
+        fs::remove_file(&program).expect("gone");
+        fs::write(&program, "the next talia").expect("written");
+        assert_eq!(status(home, &program, None).state, State::Installed);
+    }
+
+    #[test]
+    fn a_renamed_app_is_talias_and_another_app_is_not() {
+        let home = tempfile::tempdir().expect("a home");
+        let home = home.path();
+        let program = made(home, "Applications/talia.app/Contents/MacOS/talia");
+        let other = made(home, "Applications/old.app/Contents/MacOS/talia");
+        fs::create_dir_all(home.join(".local/bin")).expect("made");
+        symlink(&other, link_of(home)).expect("linked");
+        assert_eq!(status(home, &program, None).state, State::Taken);
+        made(home, "Applications/old.app/Contents/MacOS/talia-native");
+        assert_eq!(status(home, &program, None).state, State::Other);
+    }
+
+    /// The line does what it says, in the shell it is for.
+    #[test]
+    fn the_line_for_the_path_works_in_a_shell() {
+        let PathLine::Run(line) = path_line(Some("/bin/bash"), false) else {
+            panic!("a line to run");
+        };
+        let home = tempfile::tempdir().expect("a home");
+        let home = home.path();
+        let program = made(home, ".local/share/talia-app/talia");
+        fs::write(&program, "#!/bin/sh\necho it runs\n").expect("written");
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        fs::set_permissions(&program, mode).expect("a program");
+        install(home, &program).expect("installed");
+        let sh = |words: &str| {
+            std::process::Command::new("/bin/sh")
+                .args(["-c", words])
+                .env_clear()
+                .env("HOME", home)
+                .env("PATH", "/usr/bin:/bin")
+                .output()
+                .expect("ran")
+        };
+        assert!(sh(&line).status.success());
+        let said = sh(". ~/.bashrc; talia");
+        assert_eq!(String::from_utf8_lossy(&said.stdout), "it runs\n");
+    }
+
+    #[test]
+    fn the_line_for_the_path_is_the_shells() {
+        let zsh = path_line(Some("/bin/zsh"), true);
+        assert!(matches!(&zsh, PathLine::Run(line) if line.ends_with(">> ~/.zshrc")));
+        assert_eq!(path_line(None, true), zsh);
+        assert!(matches!(path_line(None, false), PathLine::Write(_)));
+        assert!(matches!(
+            path_line(Some("/bin/bash"), true),
+            PathLine::Write(_)
+        ));
+        let fish = path_line(Some("/usr/bin/fish"), false);
+        assert!(matches!(&fish, PathLine::Run(line) if line.starts_with("fish_add_path")));
     }
 
     #[test]

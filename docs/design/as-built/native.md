@@ -4312,8 +4312,17 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - `app/about.rs`, `about_view.rs`, `client/{command_link,about_licenses}.rs`. The command is a link
   `~/.local/bin/talia` to the program the app uses. A link or file of something else is never
   touched; a link of an older installation is replaced. Only the running app has a computer to
-  install on (`About::computer`): a test says its own. No "Add to PATH" (it would write a shell's
-  files); the row says which folder to add. Not on Windows.
+  install on (`About::computer`): a test says its own. Not on Windows. The palette's "Install the talia
+  command in your terminal" opens the page and presses nothing.
+- No folder of a new Mac's `PATH` (`/etc/paths`) can be written to without a password, so the link is in
+  `~/.local/bin` there too. No "Add to PATH" (it would write a shell's files): the row has the line to
+  copy, as `talia install` says it. It is a condition ("if a new terminal does not find it") as an app that
+  Finder starts has not the `PATH` of a terminal.
+- An app on a disk image (a read-only disk below `/Volumes`) or translocated by macOS makes no link: its
+  path ends with it. An update of the app puts the next one at the same path, so the link stays good;
+  after a move the row says that the link leads nowhere, and Install puts it right.
+- The app's server has its data in `~/.talia` (`serve --service --base-dir`), where the command looks by
+  itself: `talia connect` finds the running one by its lock, and a second `talia serve` ends with 78.
 - The licences are `client/data/licenses.json.gz`, made by `native/scripts/licenses` from both lock
   files, Rune's notices and the server's compiled-in files. Run it after a dependency changes; a
   test fails on an entry whose version is in no lock file. The JavaScript libraries of the web app
