@@ -11,6 +11,10 @@ use crate::{
     banners_view, clone_banner, failed, handoff_view, limits_panel_view, offline_view, sign_in_view,
 };
 
+/// In a narrower field than this what a notice says stands under its title. The web app hides it
+/// there (`@max-[400px]:sr-only`) and shows it behind a button.
+const ONE_LINE: f32 = 400.0;
+
 /// One notice, wherever in the pill it stands.
 pub(crate) struct Said {
     pub key: &'static str,
@@ -55,8 +59,9 @@ impl Said {
             .size(1.0, 1.0)
     }
 
-    /// Its line in the closed pill, or under what is `open` above it.
-    pub(crate) fn line(&mut self, look: &Look, open: bool) -> El {
+    /// Its line in the closed pill, or under what is `open` above it. `room`: how wide the message
+    /// field is.
+    pub(crate) fn line(&mut self, look: &Look, open: bool, room: f32) -> El {
         let more = self.more.as_ref().filter(|_| !open).map(|more| {
             text(more.as_str())
                 .font(TINY)
@@ -66,20 +71,23 @@ impl Said {
                 .truncate()
                 .help(more.as_str())
         });
+        let title = text(self.title.as_str())
+            .font(TINY_MEDIUM)
+            .color(look.text)
+            .min_w(0.0)
+            .truncate()
+            .help(self.title.as_str());
         let words = row()
             .gap(8.0)
             .items_center()
-            .min_w(0.0)
-            .child(icon(self.sign, 14.0).color(self.ink).shrink_by(0.0))
-            .child(
-                text(self.title.as_str())
-                    .font(TINY_MEDIUM)
-                    .color(look.text)
-                    .min_w(0.0)
-                    .truncate()
-                    .help(self.title.as_str()),
-            )
-            .children(more);
+            .shrink()
+            .child(icon(self.sign, 14.0).color(self.ink).shrink_by(0.0));
+        // Not a line that wraps by itself: Rune takes one inside another for as high as one line.
+        let words = if room < ONE_LINE {
+            words.child(col().shrink().child(title).children(more))
+        } else {
+            words.child(title).children(more)
+        };
         let ends = std::mem::take(&mut self.ends);
         self.named(
             row()
@@ -93,7 +101,8 @@ impl Said {
                 .flex_wrap(),
         )
         .child(words)
-        .children(ends)
+        // One that is wider than all of the pane shortens its own words.
+        .children(ends.into_iter().map(El::shrink))
     }
 
     /// All its words, above its line.
