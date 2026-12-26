@@ -62,8 +62,8 @@ address in a new, shown tab of a thread's browser, as upstream's does. It always
 ## Tabs the app on this computer draws
 
 The app can take over a `server` tab: the page is then in the app's own engine, and the server
-drives it there, for agents as well (`desktop.rs`). **No app does so yet**: talia's comes with the
-next step, and until then every tab is as it was.
+drives it there, for agents as well (`desktop.rs`). talia's does so with "Open pages on this
+computer" on; its half is in `native.md`, "An agent in a tab on this computer".
 
 Upstream's app starts its server and hands it two file descriptors. talia's server runs on its own
 and the app comes and goes, so the app has to show two things (`app_socket.rs`):
@@ -100,7 +100,9 @@ Differs from upstream, because the app is not there from start to end:
 - A viewer's size is taken back when the last viewer leaves, not already when it lets go. While
   others stay, the size of the one that left stays too; upstream goes back to the newest of theirs.
 
-Not there yet, and coming with the app's side: `turn` and `pointer` are not sent, a file picker is
+- A page of the server's own, which no person is to see and no agent opened, is not told to the app.
+
+Not there yet: `turn` is not sent, a file picker is
 held as in the server's browser, a page is not given time to unload when its tab closes, a resize
 does not wait until the app has drawn it, a window that a page opens becomes no tab by itself, and
 downloads and recordings of such a tab are not looked at.

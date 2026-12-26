@@ -565,8 +565,36 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen; `tabs-door.py` is the
   door, the server's page and this computer's port, which must hear nothing. On a Mac
   `scripts/mac-run <app> <server> <folder> tab` does so in the app itself, with keys and presses.
-- Against the server's tab it lacks: agents, drawing on the page, marking, recording, and touch for the sizes
+- Against the server's tab it lacks: drawing on the page, marking, recording, and touch for the sizes
   of phones. It has a find bar, sound and the system's scrolling.
+
+**An agent in a tab on this computer.** With the server on this computer the app is to it what
+upstream's desktop app is to its server, and new tabs are the server's own (`runtime: "server"`): the person
+and the agent have the same page, with the profile's sign-ins, and nobody is asked. The page of a server elsewhere is
+never an agent's; its agents have that server's Chromium, as upstream.
+
+- `client/src/browser/host.rs` finds the server's socket in the state directory this app knows itself, looks
+  that the server in it is the one it is signed in to, and holds the line. An order is for one tab; one for
+  a tab that this app did not say it has is dropped.
+- The server speaks Chromium's DevTools protocol. `browser/driver.rs` turns what the server uses of it into a
+  dozen things an engine can do (`Order`) and what the engine says back into its events; anything
+  else is answered with an error. `driver/page.js` does in each frame what is done in a page, in a script world that the page does
+  not reach. A page has one question to the app open at all times, and its answer is what to do next: neither
+  engine lets the app call into a frame it chooses.
+- An agent's own script runs in the page's world as the body of a function, since a page may forbid making code of words
+  (CSP). So `let` and `const` at its top are gone with the next call.
+- A script that does not end is ended by ending the page's process, and the page is loaded again.
+- An unseen tab that is worked in goes on being drawn, and for a minute after: on Linux its window stays mapped, on
+  a Mac the page moves into a window of its own far from every screen (`vendor/wry/src/wkwebview/drive.rs`), which claims to have the keyboard:
+  WebKit gives no page of another window the movements of the pointer. A tab nobody has seen is 1280 by 800.
+- On a Mac a key that a page has no use for comes back to the app as a whole, which would type it into the message field, or
+  take ⌘Q for the person's. A monitor takes out the agent's (tried on macOS 15 and 26). A field that an agent presses does not
+  take the keyboard from where the person types.
+- The person may press and type at any time. As in upstream's desktop app nobody "takes control": the only mark is the agent's pointer.
+- Still the server's Chromium: a tab while no app is connected, or with the switch off; the tabs of another computer's
+  server; a tab the app did not take within ten seconds.
+- Not there yet: a window that a page opens while an agent works is the person's and not the agent's; downloads, files for a page and
+  recordings; a viewer in a web browser or on a phone sees no picture of such a tab.
 
 **The page over the chat** (`browser_float*`). A button beside the address, or
 putting the panel away with a page in front, leaves it as a small player in the
