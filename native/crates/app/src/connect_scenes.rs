@@ -253,6 +253,7 @@ fn two_found(account: &str) -> FoundWays {
     FoundWays {
         account: account.to_owned(),
         found: vec![one(LAN, false), one("http://100.80.1.2:3773", true)],
+        ..FoundWays::default()
     }
 }
 

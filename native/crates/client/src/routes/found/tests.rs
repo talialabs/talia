@@ -106,6 +106,82 @@ fn behind_talia_connect_where_it_was_put_first() {
     }
 }
 
+/// Upstream has them all in one list, which a person puts in order (`reorderRoutes`).
+#[test]
+fn where_a_person_put_them_they_stay() {
+    const LAN: &str = "http://192.168.1.10:3773";
+    const PUBLIC: &str = "https://desk.example.com";
+    const NEAR: &str = "http://10.0.0.7:3773";
+    const OTHER: &str = "http://10.0.0.8:3773";
+    const TAILSCALE: &str = "https://desk.tail1234.ts.net";
+    let one = |origin: &str| Found {
+        origin: origin.to_owned(),
+        tailscale: origin == TAILSCALE,
+    };
+    let names = |all: &[&str]| -> Vec<String> { all.iter().map(|&one| one.to_owned()).collect() };
+    let now = |found: &[&str], order: &[&str], own: &[&str]| -> Vec<String> {
+        let ways = FoundWays {
+            account: CONNECT.to_owned(),
+            found: found.iter().map(|&origin| one(origin)).collect(),
+            order: names(order),
+        };
+        { listed(&names(own), &ways).into_iter() }
+            .map(|(address, ..)| address)
+            .collect()
+    };
+    let order = [NEAR, CONNECT, TAILSCALE, LAN];
+    for (found, order, own, all) in [
+        (
+            &[TAILSCALE, NEAR][..],
+            &order[..],
+            &[CONNECT, LAN][..],
+            &order[..],
+        ),
+        // The account alone, on either side of it.
+        (
+            &[NEAR, TAILSCALE],
+            &[TAILSCALE, CONNECT, NEAR],
+            &[CONNECT],
+            &[TAILSCALE, CONNECT, NEAR],
+        ),
+        // Another copy of the app put the saved ones in order: each stays by the one before it.
+        (
+            &[NEAR, TAILSCALE],
+            &order,
+            &[LAN, CONNECT],
+            &[LAN, NEAR, CONNECT, TAILSCALE],
+        ),
+        // One is not told now, one is new, and one of the saved is not known yet.
+        (
+            &[TAILSCALE],
+            &order,
+            &[CONNECT, LAN],
+            &[CONNECT, TAILSCALE, LAN],
+        ),
+        (
+            &[OTHER, TAILSCALE],
+            &[LAN, CONNECT, TAILSCALE],
+            &[LAN, CONNECT],
+            &[LAN, OTHER, CONNECT, TAILSCALE],
+        ),
+        (
+            &[NEAR],
+            &[LAN, CONNECT, PUBLIC, NEAR],
+            &[LAN, CONNECT],
+            &[LAN, CONNECT, NEAR],
+        ),
+        // Nothing of the order is there any more.
+        (
+            &[NEAR],
+            &[NEAR, PUBLIC],
+            &[LAN, CONNECT],
+            &[LAN, NEAR, CONNECT],
+        ),
+    ] {
+        assert_eq!(now(found, order, own), all, "{order:?} {own:?}");
+    }
+}
+
 #[test]
 fn over_another_way_one_goes_and_none_comes() {
     let (one, two) = ("http://192.168.1.10:3773", "http://10.0.0.7:3773");

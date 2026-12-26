@@ -5314,9 +5314,12 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
       middle, when Tailscale goes off and an ordinary route leads to that number. So there the connection is held to the
       interface that was found (`hold_to`, `SO_BINDTODEVICE`), before anything is sent; if that fails, it is not used.
       A normal user may do that since Linux 5.7; on an older one a plain address of Tailscale is never used by itself.
-      A Mac is not held: by Apple's published source it takes a number only from the interface it sends by
-      (`ip6_select_src_strong_end`), and sends nothing more once the connection's number is gone (`tcp_output.c`). That
-      was read and not tried on a Mac.
+      A Mac is not held, by Apple's published source (xnu), which was read and not tried on a Mac. It takes a number only
+      from the interface it sends by (`ip6_select_src_strong_end`). Once the number is gone, the connection sends nothing
+      more (`tcp_output.c`). Where the number stays and its route goes, each packet is sent by the interface that has the
+      number all the same: `in_selectsrcif` for IPv4, `selectroute` for IPv6. One exception for IPv4: where the Mac
+      forwards for others (`ipforwarding`, as with Internet Sharing) and the machine's number is directly on an ordinary
+      link, which takes an ordinary network in `100.64.0.0/10`, it leaves by that link.
     - The yes is of the machine's id and this device, in `unencrypted.json`, for all such addresses that it tells later.
       "Stop using it" takes it back: everything that goes there ends at once, also forwarded ports and pages, which
       hold on to the address they began at, and nothing that waits is sent there any more (`Yes` in
@@ -5333,7 +5336,15 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
     account: the machine ends it by its time.
   - At most 16 different addresses of a machine are taken (`MOST`).
   - Where the person put Talia Connect before another way, they stand behind it: whoever wants the account first gets
-    it first. Upstream puts them before it all the same. Not built: their place cannot be changed.
+    it first. Upstream puts them before it all the same.
+  - The person can put them in any place among the saved ones, as upstream. The saved servers keep the order of the
+    saved ways alone, so an app from before reads them as it did; the order of all is in `found.json` (`FoundWays::order`),
+    which the client keeps (`Action::NewOrder`). Where the two do not agree (another copy of the app changed the saved
+    ones), each found way stays next to the one it was put behind (`FoundWays::beside`). One that is not told for a while
+    gets its place back. The order goes with the copy of the server on the disk, after which they stand as new ones do.
+  - Where the order was changed by an app from before, and the token of a way behind Talia Connect is not read yet
+    (a question of the Keychain is open), the client does not know that way, takes Talia Connect for the last, and has
+    the found ones before it for that long. After a move with this version the order of all says where the known ones go.
 - `checkHttpOrigin` is no
   check of a pairing link: upstream asks by it whether the HTTP address still answers after an upload or a picture failed.
 

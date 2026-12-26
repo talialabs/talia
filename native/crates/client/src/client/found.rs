@@ -91,6 +91,18 @@ impl Worker {
         self.change_ways(self.own_ways())
     }
 
+    /// The person's order, in which the saved ones may be told of a moment later. Whether that changes
+    /// what an attempt does.
+    pub(super) fn put_in_order(&mut self, order: Vec<String>) -> bool {
+        self.forget_way();
+        if self.ways.told.order != order {
+            let mut told = FoundWays::clone(&self.ways.told);
+            told.order = order;
+            self.keep_told(told);
+        }
+        self.change_ways(self.own_ways())
+    }
+
     /// Those the app gave, without the one that waits behind itself with its token of before, which
     /// [`Gate::change`] keeps there by itself.
     pub(super) fn own_ways(&self) -> Vec<Route> {
