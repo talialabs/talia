@@ -122,7 +122,10 @@ impl App {
     /// not begin a second time.
     pub(super) fn close_later_page(&mut self) -> Option<Welcome> {
         let main = self.main_mut()?;
-        let welcome = main.first_run.welcome.take_if(|one| one.place != Place::Agents)?;
+        let welcome = main
+            .first_run
+            .welcome
+            .take_if(|one| one.place != Place::Agents)?;
         self.forget_page();
         self.tell_menu_bar();
         Some(welcome)
@@ -154,5 +157,98 @@ impl App {
         if !self.store.device().value(KEPT).is_null() {
             let _ = self.store.change_device(KEPT, |_| Value::Null);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::sync::Arc;
+
+    use talia_native_client::Store;
+    use talia_native_client::connect::SignIn;
+    use talia_native_client::connection::State as Connection;
+
+    use super::*;
+
+    /// On a server that `finds` T3 Code, where nobody is signed in to Talia Connect.
+    fn app(home: &Path, finds: bool) -> App {
+        let mut app = App::new(Store::in_home(home), || 0);
+        crate::settings_scenes::limits(&mut app, true, 46);
+        app.machines.current = Some("here".into());
+        app.connect.shows(SignIn::Out { why: None });
+        let main = app.main_mut().expect("a server is shown");
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["appImport"] = json!(finds);
+        main.set_config(&config);
+        main.view.connection = Connection::Connected { failures: 0 };
+        Arc::make_mut(&mut main.view.shell).loaded = true;
+        app
+    }
+
+    /// The same at the end of the agents and projects of its first start.
+    fn past_the_agents(home: &Path) -> App {
+        let mut app = app(home, true);
+        let main = app.main_mut().expect("a server is shown");
+        main.first_run.welcome = Some(Welcome::default());
+        assert!(app.welcome_goes_on(None));
+        assert_eq!(shown(&app), Some((Place::OtherApp, false)));
+        app
+    }
+
+    /// The page, and whether the import was chosen.
+    fn shown(app: &App) -> Option<(Place, bool)> {
+        let welcome = app.main()?.first_run.welcome.as_ref()?;
+        Some((welcome.place, welcome.imports))
+    }
+
+    #[test]
+    fn an_app_that_is_closed_goes_on_at_its_page_and_only_once() {
+        let home = tempfile::tempdir().unwrap();
+        past_the_agents(home.path()).answer_other_app(true);
+
+        let mut again = app(home.path(), true);
+        again.tend_welcome();
+        assert_eq!(shown(&again), Some((Place::Connect, true)));
+        again.leave_welcome_question();
+        assert_eq!(shown(&again), None);
+
+        // Nor does the import begin a second time.
+        let mut last = app(home.path(), true);
+        last.tend_welcome();
+        assert_eq!(shown(&last), None);
+        assert!(last.kept_page().is_none());
+    }
+
+    #[test]
+    fn a_t3_code_that_is_gone_is_passed_over() {
+        let home = tempfile::tempdir().unwrap();
+        drop(past_the_agents(home.path()));
+        let mut again = app(home.path(), false);
+        again.tend_welcome();
+        assert_eq!(shown(&again), Some((Place::Connect, false)));
+    }
+
+    #[test]
+    fn nobody_has_to_sign_in() {
+        let home = tempfile::tempdir().unwrap();
+        let mut app = past_the_agents(home.path());
+        app.answer_other_app(false);
+        assert_eq!(shown(&app), Some((Place::Connect, false)));
+        let why = Some("This account cannot use Talia Connect.".to_owned());
+        app.connect.shows(SignIn::Out { why });
+        app.leave_welcome_question();
+        assert_eq!(shown(&app), None);
+
+        // Whoever is signed in is not asked.
+        let home = tempfile::tempdir().unwrap();
+        let mut app = past_the_agents(home.path());
+        app.connect.shows(SignIn::In {
+            id: "1".into(),
+            user: None,
+            identity: None,
+        });
+        app.answer_other_app(false);
+        assert_eq!(shown(&app), None);
     }
 }

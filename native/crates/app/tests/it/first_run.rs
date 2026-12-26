@@ -749,6 +749,22 @@ fn the_first_start_ends_with_the_import_from_t3_code() {
     assert!(runtime.find("agents").is_some());
 }
 
+/// Its thread would be covered by the page that comes after the choice.
+#[test]
+fn the_import_from_t3_code_begins_after_talia_connect() {
+    let launches = |runtime: &Runtime<App>| asked(runtime, "orchestration.launchThread").len();
+    let mut runtime = scene("welcome-other-app");
+    press(&mut runtime, "other-app-import");
+    assert!(says(
+        &runtime,
+        "The import from T3 Code starts after this page."
+    ));
+    assert_eq!(launches(&runtime), 0);
+    press(&mut runtime, "welcome-skip");
+    assert!(runtime.find("welcome").is_none());
+    assert_eq!(launches(&runtime), 1);
+}
+
 /// The first start with what its import came to, on a server that found T3 Code.
 fn past_the_import(unanswered: usize) -> Runtime<App> {
     let mut runtime = scene("import-sessions-result");

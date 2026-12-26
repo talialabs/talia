@@ -432,8 +432,9 @@ fn devices_step(look: &Look, app: &App) -> El {
         .children(left_out)
 }
 
-/// The last page of the first start: what an account is for, and that it is not needed.
-pub(crate) fn last_page(look: &Look, app: &App) -> El {
+/// The last page of the first start: what an account is for, and that it is not needed. `imports`:
+/// the import from T3 Code was chosen before.
+pub(crate) fn last_page(look: &Look, app: &App, imports: bool) -> El {
     let sign_in = app.connect_sign_in();
     let under_way = matches!(sign_in, Some(SignIn::Under(_)));
     let signed_in = matches!(sign_in, Some(SignIn::In { .. }));
@@ -498,4 +499,5 @@ pub(crate) fn last_page(look: &Look, app: &App) -> El {
                 .children(under(look, app, "welcome-connect")),
         )
         .child(skip)
+        .children(imports.then(|| words("The import from T3 Code starts after this page.")))
 }

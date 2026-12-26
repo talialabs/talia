@@ -68,7 +68,7 @@ pub(crate) fn welcome(
     let later = match welcome.place {
         Place::Agents => None,
         Place::OtherApp => Some(other_app_page(look, config)),
-        Place::Connect => Some(connect_setup_view::last_page(look, app)),
+        Place::Connect => Some(connect_setup_view::last_page(look, app, welcome.imports)),
     };
     if let Some(page) = later {
         return frame(app, main, dark, window, page, questions);
@@ -669,7 +669,9 @@ fn other_app_page(look: &Look, config: &Value) -> El {
         .variant(Variant::Ghost)
         .size(Size::Xs)
         .build(look.paint())
-        .on_press(meant(|app: &mut App, _: &mut Tx| app.answer_other_app(false)))
+        .on_press(meant(|app: &mut App, _: &mut Tx| {
+            app.answer_other_app(false)
+        }))
         .key("other-app-skip")
         .press_on_return();
     col()
