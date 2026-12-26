@@ -71,6 +71,7 @@ fn every_row_drawn_here_is_found_and_gone_to() {
                 "preview-tunnel",
             ],
         ),
+        ("access-connect", &["connect-device-approval"]),
         (
             "spread-settings",
             &[
@@ -197,6 +198,7 @@ fn the_search_answers_for_sharing_and_about() {
     for (typed, id) in [
         ("Network access", "network-access"),
         ("Preview tunnel", "preview-tunnel"),
+        ("approval for new devices", "connect-device-approval"),
         ("pairing", "connections-environment"),
         ("Licenses", "open-source-licenses"),
     ] {
