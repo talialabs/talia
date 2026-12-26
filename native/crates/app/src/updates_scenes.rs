@@ -1,6 +1,7 @@
 //! Updating a server and the agents' programs: made-up data for its pictures.
 
 use serde_json::{Value, json};
+use talia_native_client::access::{Ask, Reply};
 use talia_native_client::attached::File;
 use talia_native_client::command_link;
 use talia_native_client::connection::State as Connection;
@@ -155,6 +156,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
             main.update_server();
         }
     }),
+    ("machine-menu", |app| row_menu(app, false)),
+    ("machine-menu-dark", |app| row_menu(app, true)),
+    ("machine-permissions", |app| permissions(app, false)),
+    ("machine-permissions-dark", |app| permissions(app, true)),
     ("access-behind", |app| {
         offered(app, false, "respawn");
         if let Some(main) = app.main_mut() {
@@ -333,6 +338,48 @@ fn in_rows(app: &mut App, dark: bool) {
     }
     if let Some(main) = app.main_mut() {
         main.open_settings(Page::Environments);
+    }
+}
+
+/// The menu of "Harbour", with its signs.
+fn row_menu(app: &mut App, dark: bool) {
+    in_rows(app, dark);
+    app.toggle_machine_menu("harbour");
+    may(app, "harbour", &["orchestration:read", "settings:write"]);
+    app.show_machine_signs(true);
+}
+
+/// What this app may do at "Harbour".
+fn permissions(app: &mut App, dark: bool) {
+    in_rows(app, dark);
+    app.toggle_machine_permissions("harbour");
+    let some = [
+        "orchestration:read",
+        "orchestration:operate",
+        "preview:operate",
+    ];
+    may(app, "harbour", &some);
+}
+
+/// The machine says what the session may do there.
+pub fn may(app: &mut App, id: &str, scopes: &[&str]) {
+    let Some(main) = app.server_mut(id) else {
+        return;
+    };
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked = actions.iter().rev().find_map(|action| match action {
+        Action::Access { number, ask } if matches!(ask, Ask::Session) => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        let scopes = scopes.iter().map(|one| (*one).to_owned()).collect();
+        let answer = Ok(Reply::Session {
+            scopes,
+            policy: None,
+        });
+        main.heard(Event::Access { number, answer });
     }
 }
 

@@ -10,6 +10,7 @@ use talia_native_client::offline::details::advice;
 use talia_native_client::offline::{awaiting, headline};
 use talia_native_parts::button::{Button, Size, Variant};
 
+use crate::access_view::granted;
 use crate::app::connect::is_of_account;
 use crate::app::{App, Main, pins};
 use crate::connection_details_view::{At, panel, toggle};
@@ -17,12 +18,12 @@ use crate::environments::{self, connection_of};
 use crate::glance_view::machine_sign;
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
-use crate::machines_map_view;
 use crate::pin_view::pin;
 use crate::preferences_view::around;
 use crate::routes_view;
 use crate::settings_page::{card, heading, switch};
 use crate::updates_view::{self, InRow};
+use crate::{machine_menu_view, machines_map_view};
 
 /// `column`: how wide the page is.
 pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32) -> El {
@@ -221,6 +222,53 @@ fn said_why(look: &Look, screen: &Main, id: &str, why: &Failure, refused: bool) 
         .children(open.then(|| panel(look, screen, why, At::Row(id), !refused)))
 }
 
+/// "Permissions", which shows and hides them.
+fn permissions_toggle(look: &Look, app: &App, id: &str, label: &str) -> El {
+    let open = app.machines.row.lists_permissions(id);
+    let of = id.to_owned();
+    Button::new("Permissions")
+        .variant(Variant::GhostMuted)
+        .size(Size::Micro)
+        .trailing(if open {
+            &icons::CHEVRON_UP
+        } else {
+            &icons::CHEVRON_DOWN
+        })
+        .build(look.paint())
+        .key(format!("machine-permissions:{id}"))
+        .label(format!("Permissions at {label}"))
+        .expanded(open)
+        .on_press(move |app: &mut App| app.toggle_machine_permissions(&of))
+        .press_on_return()
+}
+
+/// What this app may do at a machine. `screen`: it is connected.
+fn permissions(look: &Look, id: &str, screen: Option<&Main>) -> El {
+    let line = |words: &str| text(words.to_owned()).font(TINY).color(look.muted).wrap();
+    let block = col()
+        .key(format!("machine-permissions-list:{id}"))
+        .max_w(448.0)
+        .gap(6.0)
+        .pt(8.0)
+        .border_sides([1.0, 0.0, 0.0, 0.0], look.line);
+    let Some(screen) = screen else {
+        let words = "Connect to this environment to view this session\u{2019}s permissions.";
+        return block.child(line(words));
+    };
+    match screen.session_scopes() {
+        Some(scopes) => block
+            .child(line(
+                "These permissions apply to your active route. Other routes may have different \
+                 permissions.",
+            ))
+            .children(granted(look, scopes)),
+        None => {
+            let why = screen.session_unverified();
+            block.child(line(why.unwrap_or("Checking permissions…")))
+        }
+    }
+}
+
 /// `details`: it is alone on the map, with all that there is to it.
 fn entry(
     look: &Look,
@@ -343,11 +391,13 @@ fn entry(
                 .opacity(dim),
         )
         .child(about)
-        .children((has_routes && !details).then(|| {
+        .child(
             row()
-                .child(routes_view::toggle(look, app, machine))
-                .child(el().grow(1.0))
-        }));
+                .gap(4.0)
+                .children((has_routes && !details).then(|| routes_view::toggle(look, app, machine)))
+                .child(permissions_toggle(look, app, id, label))
+                .child(el().grow(1.0)),
+        );
     let pair_again = || {
         let id = id.to_owned();
         of_row(
@@ -413,7 +463,10 @@ fn entry(
                 format!("Remove {label}…"),
             )
             .on_press(move |app: &mut App| app.ask_to_remove(Some(&asked))),
-        );
+        )
+        .child(machine_menu_view::trigger(look, app, machine, label));
+    let permissions = { app.machines.row.lists_permissions(id) }
+        .then(|| permissions(look, id, screen.filter(|_| connected)));
     col()
         .key(format!("machine:{id}"))
         .role("listitem")
@@ -431,6 +484,7 @@ fn entry(
         )
         .children(update.below)
         .children(routes)
+        .children(permissions)
         .children(why.map(|(screen, why)| said_why(look, screen, id, why, refused)))
         .children(shut.map(|own| {
             let try_again = || {

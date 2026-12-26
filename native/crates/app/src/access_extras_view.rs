@@ -22,7 +22,7 @@ const ABOUT_TUNNEL: &str = "Lets other devices open this machine's local servers
     loaded on the device, Open on this device, and port forwarding. Off: browser tabs stream from \
     this machine.";
 
-fn label(kind: Machine) -> &'static str {
+pub(crate) fn label(kind: Machine) -> &'static str {
     match kind {
         Machine::Server => "Server",
         Machine::Cloud => "Cloud VM",
@@ -33,6 +33,8 @@ fn label(kind: Machine) -> &'static str {
         Machine::MacStudio => "Workstation",
     }
 }
+
+pub(crate) const NO_RIGHT: &str = "Your session on this environment cannot change its settings.";
 
 fn icon_row(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     let shown = main.server_config().machine();
@@ -45,7 +47,7 @@ fn icon_row(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     // Until the server has said what this session may do, nothing is claimed about it.
     let may = main.may("settings:write");
     let words = match may {
-        Some(false) => "Your session on this environment cannot change its settings.",
+        Some(false) => NO_RIGHT,
         _ => (main.session_unverified()).unwrap_or("The sign other apps show for this machine."),
     };
     let control = match may != Some(true) {

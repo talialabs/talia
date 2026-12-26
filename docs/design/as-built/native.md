@@ -5558,6 +5558,14 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - The question before a desktop app restarts is drawn for whichever machine asks it.
 - "Version" on "Sharing & access" is the row of the About page.
 
+### The menu and the permissions of a machine's row (`app/machine_menu.rs`, `machine_menu_view.rs`)
+
+- "…" has the machine's sign and "Copy MCP URL". "Rename…", "Remove…" and the pin stay buttons of the row, where the
+  web app has them in the menu.
+- What the session may do at a machine is read when its menu or "Permissions" is opened, and again after a new
+  connection. The page "Sharing & access" reads its own, and forgets it when it closes.
+- The menu is drawn over the window, only while the page is open: the row has the button alone.
+
 ### Linking a machine (`connect/link.rs`)
 
 The service gives a challenge, the machine signs it, the service makes the tunnel, the machine takes

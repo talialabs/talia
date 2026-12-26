@@ -131,6 +131,23 @@ fn section(look: &Look, key: &str, title: &str, action: Option<El>) -> El {
         .children(action)
 }
 
+/// Every right there is, and whether these scopes have it.
+pub(crate) fn granted(look: &Look, scopes: &[String]) -> Vec<El> {
+    let list = SCOPES.iter().map(|option| {
+        let granted = scopes.iter().any(|scope| scope == option.scope);
+        row()
+            .key(format!("permission-{}", option.scope))
+            .gap(8.0)
+            .child(text(option.title).font(SMALL).color(look.text).grow(1.0))
+            .child(
+                text(if granted { "Allowed" } else { "Not granted" })
+                    .font(SMALL)
+                    .color(look.muted),
+            )
+    });
+    list.collect()
+}
+
 /// What this connection may do, folded away.
 fn permissions(look: &Look, main: &Main) -> El {
     let open = main.permissions_open();
@@ -170,18 +187,6 @@ fn permissions(look: &Look, main: &Main) -> El {
                 .pb(12.0)
                 .child(words(look, "Checking permissions\u{2026}"));
         };
-        let list = SCOPES.iter().map(|option| {
-            let granted = scopes.iter().any(|scope| scope == option.scope);
-            row()
-                .key(format!("permission-{}", option.scope))
-                .gap(8.0)
-                .child(text(option.title).font(SMALL).color(look.text).grow(1.0))
-                .child(
-                    text(if granted { "Allowed" } else { "Not granted" })
-                        .font(SMALL)
-                        .color(look.muted),
-                )
-        });
         col()
             .px(16.0)
             .pb(12.0)
@@ -190,7 +195,7 @@ fn permissions(look: &Look, main: &Main) -> El {
                 look,
                 "These permissions apply to this client\u{2019}s current connection.",
             ))
-            .children(list.collect::<Vec<_>>())
+            .children(granted(look, scopes))
     });
     col()
         .key("permissions-card")
