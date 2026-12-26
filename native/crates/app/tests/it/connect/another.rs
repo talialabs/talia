@@ -15,9 +15,10 @@ fn opens(runtime: &mut Runtime<App>, key: &str) {
     shows(runtime, key);
 }
 
+/// Not what a press has taken away, which fades for a moment.
 fn says(runtime: &Runtime<App>, words: &str) -> bool {
     let mut all = runtime.elements().into_iter();
-    all.any(|one| one.text.as_deref() == Some(words))
+    all.any(|one| !one.exiting && one.text.as_deref() == Some(words))
 }
 
 fn user(runtime: &Runtime<App>) -> Option<String> {
@@ -68,9 +69,17 @@ fn whoever_gives_up_the_other_account_is_told_that_nobody_is_signed_in() {
 
     // Once more, from there.
     runtime.click("connect-another-here");
+    // From the press on, in every frame: nobody is told of an end before there is one.
+    until(&mut runtime, "the way to the browser", |runtime| {
+        assert!(!says(runtime, NO_OTHER), "it is under way");
+        runtime.find("connect-here-copy").is_some()
+    });
     let page = the_page(&mut runtime);
     assert!(is_choice(&page), "{page}");
-    assert!(!says(&runtime, NO_OTHER), "it is under way");
+    until(&mut runtime, "the end of the words", |runtime| {
+        let mut all = runtime.elements().into_iter();
+        all.all(|one| one.text.as_deref() != Some(NO_OTHER))
+    });
     shows(&mut runtime, "connect-here-cancel");
     runtime.click("connect-here-cancel");
     shows(&mut runtime, "connect-here-no-other");
@@ -78,7 +87,8 @@ fn whoever_gives_up_the_other_account_is_told_that_nobody_is_signed_in() {
     // It is not there for good.
     let main = runtime.state.main_mut().expect("the workshop's");
     main.open_settings(Page::Environments);
-    some_frames(&mut runtime);
+    // It draws: nothing else tells the window of a page that no press has opened.
+    crate::settle(&mut runtime);
     opens(&mut runtime, "connect-another-here");
     assert!(!says(&runtime, NO_OTHER));
 
