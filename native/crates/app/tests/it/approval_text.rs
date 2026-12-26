@@ -179,7 +179,7 @@ fn the_diff_beside_approve_is_drawn_to_its_last_line() {
     }
 }
 
-/// Declining comes first and approving second, as large as each other in the pill, and what the
+/// Declining comes first and approving second, as wide as each other in the pill, and what the
 /// agent's program warns of is read aloud with the answer it is about.
 #[test]
 fn the_answers_stand_in_order_and_the_warning_is_read_aloud() {

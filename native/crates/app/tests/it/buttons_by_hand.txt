@@ -66,6 +66,7 @@ linked_view.rs 3
 linked_view/rows.rs 4
 low_limits_view.rs 1
 machines_map_view.rs 8
+mcp_frame_view.rs 1
 media.rs 9
 model_picker_view.rs 5
 motion_preview.rs 1

@@ -36,7 +36,21 @@ fn variables(look: &Look) -> Value {
     })
 }
 
-fn button(key: &str, label: &str, variant: Variant, look: &Look) -> El {
+fn button(key: &str, label: &str, look: &Look) -> El {
+    el().key(key.to_owned())
+        .px(10.0)
+        .py(4.0)
+        .radius(6.0)
+        .border(1.0, look.line)
+        .role("button")
+        .focusable(true)
+        .hover_fill(look.hover)
+        .label(label.to_owned())
+        .child(text(label.to_owned()).font(SMALL).color(look.text))
+}
+
+/// What lets the app do what it asks for, or does not.
+fn answers(key: &str, label: &str, variant: Variant, look: &Look) -> El {
     let button = Button::new(label).variant(variant);
     button.build(look.paint()).key(key.to_owned())
 }
@@ -93,14 +107,12 @@ fn question(look: &Look, number: u64, left: u32, asked: &Question) -> El {
         card = card.child(detail);
     }
     if cut {
-        let all = button("show-all", "Show all", Variant::Secondary, look).on_press(
-            move |app: &mut App| {
-                let now = app.time();
-                if let Some(main) = app.main_mut() {
-                    main.app_question_all(number, token, now);
-                }
-            },
-        );
+        let all = button("show-all", "Show all", look).on_press(move |app: &mut App| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.app_question_all(number, token, now);
+            }
+        });
         let more = "More follows. Look at all of it before you allow it.";
         card = card.child(
             col()
@@ -113,12 +125,12 @@ fn question(look: &Look, number: u64, left: u32, asked: &Question) -> El {
     let mut buttons = row().key("answers").gap(8.0);
     if !cut {
         buttons = buttons.child(
-            button("allow", "Allow", Variant::Default, look).on_press(keys::answers(answer(true))),
+            answers("allow", "Allow", Variant::Default, look).on_press(keys::answers(answer(true))),
         );
     }
     card.child(
         buttons.child(
-            button("decline", "Decline", Variant::Secondary, look)
+            answers("decline", "Decline", Variant::Secondary, look)
                 .on_press(keys::answers(answer(false))),
         ),
     )

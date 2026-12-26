@@ -6,7 +6,6 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::tok::TextStyle;
 use rune::{
     Color, El, Icon, Key, KeyEvent, Mods, ScrollSpec, Span, TextSelection, Tx, col, el, icon, row,
     text,
@@ -574,9 +573,10 @@ pub fn diff(look: &Look, words: &str) -> El {
         .selectable(true)
 }
 
-/// Whether a button's words may be cut off: more than the buttons say of their own.
+/// Whether a button's words may be cut off: as many as the longest of those the buttons say of
+/// their own, or more.
 fn long(label: &str) -> bool {
-    label.chars().count() > "Always allow in this project".len()
+    label.chars().count() >= "Always allow in this project".len()
 }
 
 /// The two answers, and the menu of the others.
@@ -601,12 +601,14 @@ fn actions(approval: &Approval, drawn: &Drawn) -> El {
             .variant(variant)
             .size(Size::Default)
             .disabled(off);
-        let button = match warning {
-            Some(_) => button
+        // On the filled one the amber could hardly be seen: there the sign is as its words.
+        let button = match (&warning, variant) {
+            (Some(_), Variant::Default) => button.icon(&icons::WARNING).icon_size(13.0),
+            (Some(_), _) => button
                 .icon(&icons::WARNING)
                 .icon_size(13.0)
                 .icon_color(look.waiting),
-            None => button,
+            (None, _) => button,
         };
         let button = match help {
             Some(help) => button.help(help),
