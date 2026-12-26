@@ -44,7 +44,8 @@ use crate::attached::{Decoder, File, Source};
 use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Catalog};
 use crate::commands;
-use crate::connection::{self, Effect, State, step};
+use crate::connect::Machine;
+use crate::connection::{self, Effect, State, WayOut, step};
 use crate::details_card::forward::{self, Forward};
 use crate::devices::screen::{self, Screen};
 use crate::dictation;
@@ -395,6 +396,18 @@ impl Client {
         Self::launch(session, Trust::default(), None, wake)
     }
 
+    /// [`Client::start`] with a machine of the person's Talia Connect account. It ends with their
+    /// sign-in. Nothing of it is kept on this computer.
+    ///
+    /// # Errors
+    /// As [`Client::start`].
+    pub fn start_over_connect(
+        machine: Machine,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Self> {
+        Self::launch_by(Gate::over_connect(machine, Trust::default()), None, wake)
+    }
+
     /// [`Client::start`], keeping a copy of the list and the opened threads beside the sessions of
     /// `store`, which is shown until the server has spoken. See [`crate::offline`].
     ///
@@ -428,6 +441,14 @@ impl Client {
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
         let kept = store.map(|store| Keeper::new(store, &session));
+        Self::launch_by(Gate::new(session, trust), kept, wake)
+    }
+
+    fn launch_by(
+        gate: Gate,
+        kept: Option<Keeper>,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
@@ -447,7 +468,7 @@ impl Client {
         });
         let (outbox, events) = mpsc::unbounded_channel();
         let worker = Worker {
-            gate: Gate::new(session, trust),
+            gate,
             wake: Arc::new(wake),
             inbox,
             publisher,
@@ -470,6 +491,7 @@ impl Client {
             watches: Watches::default(),
             wakes: Wakes::default(),
             hurried: false,
+            unapproved: 0,
         };
         // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
         // drops the client may be the thread that draws.
@@ -628,6 +650,8 @@ struct Worker {
     wakes: Wakes,
     /// The last failed attempt was followed by a short wait because of a wake.
     hurried: bool,
+    /// How often in a row its owner had not approved this device yet.
+    unapproved: u32,
 }
 
 /// The app is gone.
@@ -853,9 +877,9 @@ impl Worker {
     /// Connects and stays until the socket ends; the event says why it did.
     async fn attempt(&mut self) -> Result<connection::Event, Closed> {
         let failed = |reason: String| connection::Event::Failed { reason, held: None };
-        let refused = |reason: &str, pair_again| connection::Event::Refused {
+        let refused = |reason: &str, way_out| connection::Event::Refused {
             reason: reason.to_owned(),
-            pair_again,
+            way_out,
         };
         let opened = self.gate.connect();
         tokio::pin!(opened);
@@ -961,6 +985,9 @@ impl Worker {
         // Not twice in a row, or wakes would undo the longer waits.
         let hurry = woken && !self.hurried && matches!(opened, Err(Unopened::Failed(_)));
         self.hurried = hurry;
+        if !matches!(opened, Err(Unopened::Unapproved(_))) {
+            self.unapproved = 0;
+        }
         let (socket, capabilities) = match opened {
             Ok(opened) => opened,
             Err(Unopened::Failed(reason)) if hurry => {
@@ -968,13 +995,21 @@ impl Worker {
             }
             Err(Unopened::Failed(reason)) => return Ok(failed(reason)),
             Err(Unopened::SignIn) => {
-                return Ok(refused(crate::offline::SIGN_IN, true));
+                return Ok(refused(crate::offline::SIGN_IN, WayOut::Pair));
+            }
+            Err(Unopened::Blocked(reason, way_out)) => return Ok(refused(&reason, way_out)),
+            Err(Unopened::Unapproved(reason)) => {
+                self.unapproved = self.unapproved.saturating_add(1);
+                return Ok(connection::Event::Unapproved {
+                    reason,
+                    waits: self.unapproved,
+                });
             }
             Err(Unopened::OtherServer) => {
-                return Ok(refused(crate::keys::OTHER_SERVER, true));
+                return Ok(refused(crate::keys::OTHER_SERVER, WayOut::Pair));
             }
             Err(Unopened::OtherVersion) => {
-                return Ok(refused("This server speaks another version.", false));
+                return Ok(refused("This server speaks another version.", WayOut::None));
             }
             // Only a tunnel is told that; the client opens none.
             Err(error @ Unopened::NothingThere) => return Ok(failed(error.words())),
@@ -982,6 +1017,7 @@ impl Worker {
         let since = Instant::now();
         step(&mut self.state, connection::Event::Opened, 0.0);
         self.gate.set(true);
+        let fresh = self.gate.keep_fresh();
         self.publish_connection(Duration::ZERO);
         let (pages, mut incoming) = mpsc::unbounded_channel();
         let conversation = Conversation::new(capabilities.ws_ack_window);
@@ -989,6 +1025,7 @@ impl Worker {
         link.follows_output = capabilities.command_output_streaming == Some(true);
         let ended = self.converse(&mut link, &mut incoming).await;
         self.gate.set(false);
+        drop(fresh);
         if let Some(kept) = &mut self.kept {
             kept.flush();
         }
@@ -1072,6 +1109,8 @@ impl Worker {
                         Err(Ended::Lost("The server stopped answering.".to_owned()))
                     }
                 }
+                // The next try says so.
+                () = self.gate.over() => Err(Ended::Stale),
                 () = at(deadline) => {
                     self.expire();
                     Ok(())

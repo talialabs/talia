@@ -74,6 +74,7 @@ pub(in crate::client) fn worker() -> (
         kept: None,
         wakes: Default::default(),
         hurried: false,
+        unapproved: 0,
     };
     (worker, actions, said)
 }

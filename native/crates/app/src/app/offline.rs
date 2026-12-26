@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use talia_native_client::View;
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::offline::{countdown, headline};
 use talia_native_client::time::Millis;
 
@@ -184,7 +184,7 @@ impl Main {
             Connection::Connecting { .. } | Connection::Waiting { .. } if quick => return None,
             Connection::Connecting { failures } => (false, false, *failures == 0),
             Connection::Waiting { .. } => (false, true, false),
-            Connection::Blocked { pair_again, .. } => (true, *pair_again, false),
+            Connection::Blocked { way_out, .. } => (true, *way_out == WayOut::Pair, false),
         };
         let host = self.environment.as_str();
         let reason = match state {

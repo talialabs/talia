@@ -42,6 +42,7 @@ pub mod commands;
 pub mod comment_help;
 pub mod commits;
 pub mod composer_tokens;
+pub mod connect;
 pub mod connection;
 pub mod context_handoff;
 #[cfg(test)]

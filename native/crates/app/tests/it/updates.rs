@@ -12,7 +12,7 @@ use talia_native::updates_scenes::{config, installation};
 use talia_native::usage_scenes::sessions_asked;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::attached::{File, Source};
-use talia_native_client::connection::State;
+use talia_native_client::connection::{State, WayOut};
 use talia_native_client::updates::install;
 use talia_native_client::updates::{
     UPDATE_PROVIDER, UPDATE_SERVER, UPDATE_SERVER_PROGRESS, may_maintain, provider_payload,
@@ -514,7 +514,7 @@ fn a_server_of_another_protocol_ends_the_wait_at_once() {
         let main = app.main_mut().expect("main");
         main.view.connection = State::Blocked {
             reason: why.to_owned(),
-            pair_again: false,
+            way_out: WayOut::None,
         };
     });
     pass(&mut runtime, 0);
