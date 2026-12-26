@@ -114,7 +114,7 @@ index 095ad1f7e6..740a6b37dc 100644
    deactivateManagedRelayAuthentication();
  });
 diff --git a/apps/web/src/cloud/managedAuth.tsx b/apps/web/src/cloud/managedAuth.tsx
-index c78ee4e513..406f94bc35 100644
+index c78ee4e513..0c97199cc5 100644
 --- a/apps/web/src/cloud/managedAuth.tsx
 +++ b/apps/web/src/cloud/managedAuth.tsx
 @@ -15,6 +15,7 @@ import { useEffect, type ReactNode } from "react";
@@ -125,28 +125,17 @@ index c78ee4e513..406f94bc35 100644
  import { appAtomRegistry } from "../rpc/atomRegistry";
  import { resolveRelayClerkTokenOptions } from "./publicConfig";
  
-@@ -40,7 +41,9 @@ function clerkTokenReader(clerk: ClerkInstance): () => Promise<string | null> {
- }
+@@ -41,6 +42,8 @@ function clerkTokenReader(clerk: ClerkInstance): () => Promise<string | null> {
  
  // A failed route removal fails the switch, so the next account never activates over the old routes.
--async function cleanUpManagedRelayAccount(): Promise<void> {
-+async function cleanUpManagedRelayAccount(accountId: string | null): Promise<void> {
+ async function cleanUpManagedRelayAccount(): Promise<void> {
 +  // While the machines are still here to be told.
-+  await endPhoneNoticesOfAccount(accountId);
++  await endPhoneNoticesOfAccount();
    const [removal, tokenReset] = await Promise.all([
      runAtomCommand(appAtomRegistry, environmentCatalog.removeRelayEnvironments, undefined, {
        reportFailure: false,
-@@ -59,7 +62,7 @@ async function cleanUpManagedRelayAccount(): Promise<void> {
- const managedRelayAccountService = createCloudAccountService<ClerkInstance>({
-   deactivate: deactivateManagedRelayAuthentication,
-   detach: deactivateManagedRelayAuthentication,
--  cleanUp: cleanUpManagedRelayAccount,
-+  cleanUp: ({ accountId }) => cleanUpManagedRelayAccount(accountId),
-   activate: ({ source, accountId }) =>
-     activateManagedRelayAuthentication(accountId, clerkTokenReader(source)),
- });
 diff --git a/apps/web/src/components/ThreadRouteView.tsx b/apps/web/src/components/ThreadRouteView.tsx
-index 1e5ac2c2b3..956a7bd20b 100644
+index 1e5ac2c2b3..78e299889e 100644
 --- a/apps/web/src/components/ThreadRouteView.tsx
 +++ b/apps/web/src/components/ThreadRouteView.tsx
 @@ -1,3 +1,4 @@
@@ -154,8 +143,12 @@ index 1e5ac2c2b3..956a7bd20b 100644
  import { useAtomValue } from "@effect/atom-react";
  import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
  import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-@@ -9,10 +10,12 @@ import {
- import type { ScopedThreadRef } from "@t3tools/contracts";
+@@ -6,13 +7,15 @@ import {
+   type ThreadSyncError,
+   visibilityParentKey,
+ } from "@t3tools/client-runtime/state/threads";
+-import type { ScopedThreadRef } from "@t3tools/contracts";
++import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
  import * as Option from "effect/Option";
  import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
 -import { T, useMessages } from "gt-react";
@@ -168,12 +161,33 @@ index 1e5ac2c2b3..956a7bd20b 100644
  import { PoppedOutThreadState } from "./ThreadPopoutHost";
  import { WorkspacePageHeader } from "./WorkspacePageHeader";
  import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
-@@ -304,6 +307,32 @@ function ThreadLoadFailedState({ error }: { error: ThreadSyncError }) {
+@@ -24,6 +27,7 @@ import { isElectron } from "../env";
+ import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
+ import { useThreadPopout } from "../threadPopoutStore";
+ import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
++import { useEnvironment } from "../state/environments";
+ import { environmentUnreachableAtom } from "../state/presentation";
+ import { appAtomRegistry } from "../rpc/atomRegistry";
+ import { useEnvironmentShellStatus } from "../state/shell";
+@@ -250,7 +254,7 @@ export function ThreadRouteView({
+       redirect = <Navigate to="/" replace />;
+     }
+   } else if (renderState === "unreachable") {
+-    view = <UnreachableEnvironmentState />;
++    view = <UnreachableEnvironmentState environmentId={serverThreadRef?.environmentId ?? null} />;
+   } else if (hiddenByTagFilter) {
+     redirect = <Navigate to="/" replace />;
+   } else if (loadFailure !== null) {
+@@ -303,7 +307,35 @@ function ThreadLoadFailedState({ error }: { error: ThreadSyncError }) {
+   );
  }
  
- function UnreachableEnvironmentState() {
+-function UnreachableEnvironmentState() {
++function UnreachableEnvironmentState({ environmentId }: { environmentId: EnvironmentId | null }) {
++  // A machine that is known here is switched off or away, and signing in does not change that.
++  const known = useEnvironment(environmentId) !== null;
 +  // Clerk's hooks need its provider, which is there only with an account service.
-+  return hasCloudPublicConfig() ? <SignInToThread /> : <UnreachableEnvironment />;
++  return !known && hasCloudPublicConfig() ? <SignInToThread /> : <UnreachableEnvironment />;
 +}
 +
 +/** A tapped notice or a link opens a thread also here: the address stays, and it opens after this. */
@@ -243,10 +257,10 @@ index e847fbcc0c..93fd3c0b96 100644
      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
 diff --git a/apps/web/src/components/settings/PhoneNoticesSettings.tsx b/apps/web/src/components/settings/PhoneNoticesSettings.tsx
 new file mode 100644
-index 0000000000..945df77c8a
+index 0000000000..6ce79092af
 --- /dev/null
 +++ b/apps/web/src/components/settings/PhoneNoticesSettings.tsx
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,137 @@
 +import { useGT } from "gt-react";
 +
 +import { phoneNotices, usePhoneNotices } from "../../phoneNotices";
@@ -265,6 +279,8 @@ index 0000000000..945df77c8a
 +      return gt`Needs an update of T3 Code first.`;
 +    case "not-linked":
 +      return gt`Is not connected to T3 Connect.`;
++    case "not-in-account":
++      return gt`Is not in your T3 Connect account.`;
 +    case "service":
 +      return gt`Cannot send notices right now. Look here again later.`;
 +    case "too-many":
@@ -308,9 +324,11 @@ index 0000000000..945df77c8a
 +          ? gt`Notices from this page are blocked. Allow them in the settings of your phone, then switch this on again.`
 +          : problem === "no-machine"
 +            ? gt`None of your machines can send notices right now.`
-+            : problem === "browser"
-+              ? gt`Your browser could not set this up. Check your connection and try again.`
-+              : null;
++            : problem === "not-in-account"
++              ? gt`Only machines in your T3 Connect account can send notices to a phone. Sign in to it here, and connect your machine to it.`
++              : problem === "browser"
++                ? gt`Your browser could not set this up. Check your connection and try again.`
++                : null;
 +  const sending = environments.filter((one) => machines[one.environmentId] === "sends");
 +  const failing = environments.flatMap((one) => {
 +    const how = machines[one.environmentId];
@@ -472,11 +490,10 @@ index 5e1fe7fab6..639a37a6d1 100644
          !["mobile-app", "privacy-policy", "publish-agent-activity"].includes(item.id)) &&
 diff --git a/apps/web/src/phoneNotices/index.ts b/apps/web/src/phoneNotices/index.ts
 new file mode 100644
-index 0000000000..449eef44b2
+index 0000000000..ae2548c950
 --- /dev/null
 +++ b/apps/web/src/phoneNotices/index.ts
-@@ -0,0 +1,213 @@
-+import { hasRelayRoute } from "@t3tools/client-runtime/connection";
+@@ -0,0 +1,225 @@
 +import { Discovery } from "@t3tools/client-runtime/relay";
 +import {
 +  createPhoneNoticesCommand,
@@ -513,9 +530,11 @@ index 0000000000..449eef44b2
 +const MEMORY_KEY = "talia:phone-notices:v1";
 +const Memory = Schema.Struct({
 +  on: Schema.Boolean,
-+  given: Schema.Record(Schema.String, Schema.Struct({ inAccount: Schema.Boolean })),
++  given: Schema.Array(Schema.String),
 +  renew: Schema.Boolean,
 +});
++
++const LIST_TIMEOUT_MS = 3_000;
 +
 +const askMachine = createPhoneNoticesCommand(connectionAtomRuntime);
 +const farewell = createPhoneNoticesFarewell(connectionAtomRuntime);
@@ -527,19 +546,15 @@ index 0000000000..449eef44b2
 +  const discovery = get(relayEnvironmentDiscovery.stateValueAtom);
 +  return [...get(environmentPresentations.presentationsAtom)].map(([id, machine]) => {
 +    const registration = Discovery.relayEnvironmentRegistration(discovery, id);
-+    const listed = registration === "unknown" ? null : registration === "registered";
-+    const relay = hasRelayRoute(machine.entry);
 +    return {
 +      id,
 +      label: machine.entry.target.label,
-+      // Its configuration says what it can do, and arrives a moment after the connection. One that
-+      // was taken out of the account may stay connected for a while, and gets no new address.
-+      connected:
-+        machine.connection.phase === "connected" &&
-+        machine.serverConfig !== null &&
-+        !(relay && listed === false),
++      // Its configuration says what it can do, and arrives a moment after the connection.
++      connected: machine.connection.phase === "connected" && machine.serverConfig !== null,
 +      capable: machine.serverConfig?.environment.capabilities.phoneNotices === true,
-+      inAccount: listed ?? (relay ? true : null),
++      // Being reached through the account is not enough: one that was taken out of it may stay
++      // connected for a while.
++      inAccount: registration === "unknown" ? null : registration === "registered",
 +    };
 +  });
 +}).pipe(Atom.withLabel("web-phone-notices-machines"));
@@ -563,6 +578,20 @@ index 0000000000..449eef44b2
 +      writeLocalStorageValue(MEMORY_KEY, memory, NOTHING_KEPT, Memory, { keepRejected: true }),
 +  },
 +  machines: () => appAtomRegistry.get(machinesAtom),
++  listed: () =>
++    new Promise((resolve) => {
++      const isListed = () => appAtomRegistry.get(relayEnvironmentDiscovery.stateValueAtom).listed;
++      if (isListed()) return resolve();
++      const done = () => {
++        clearTimeout(timer);
++        stop();
++        resolve();
++      };
++      const timer = setTimeout(done, LIST_TIMEOUT_MS);
++      const stop = appAtomRegistry.subscribe(relayEnvironmentDiscovery.stateValueAtom, () => {
++        if (isListed()) done();
++      });
++    }),
 +  onlyWhenNeeded: () => getClientSettings().notificationsOnlyWhenNeeded,
 +  alone: (work) =>
 +    navigator.locks === undefined ? work() : navigator.locks.request(MEMORY_KEY, () => work()),
@@ -572,11 +601,12 @@ index 0000000000..449eef44b2
 +  useSyncExternalStore(phoneNotices.subscribe, phoneNotices.getState);
 +
 +/**
-+ * Has this phone get no more notices, when the account is signed out or changed. Waits only for
-+ * what the requests need; they go out by themselves while the page lets go of the machines.
++ * Has this phone get no more notices, when the account is signed out or changed. Often that is in
++ * a new page: Clerk loads the page anew when somebody signs out. Waits only for what the requests
++ * need; they go out by themselves while the page lets go of the machines.
 + */
-+export async function endPhoneNoticesOfAccount(accountId: string | null): Promise<void> {
-+  const given = phoneNotices.signOut(accountId !== null);
++export async function endPhoneNoticesOfAccount(): Promise<void> {
++  const given = phoneNotices.signOut();
 +  if (given.length === 0) return;
 +  const held = await runAtomCommand(
 +    appAtomRegistry,
@@ -890,10 +920,10 @@ index 0000000000..98b47da38a
 +});
 diff --git a/apps/web/src/phoneNotices/phoneNotices.logic.ts b/apps/web/src/phoneNotices/phoneNotices.logic.ts
 new file mode 100644
-index 0000000000..c152dd2e03
+index 0000000000..516119ad62
 --- /dev/null
 +++ b/apps/web/src/phoneNotices/phoneNotices.logic.ts
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,109 @@
 +export type PhoneSupport =
 +  | "ready"
 +  /** An iPhone or iPad gives notices only to a page that was put on its home screen. */
@@ -950,6 +980,7 @@ index 0000000000..c152dd2e03
 +export type Trouble =
 +  | "needs-update"
 +  | "not-linked"
++  | "not-in-account"
 +  | "service"
 +  | "too-many"
 +  | "disk"
@@ -1004,10 +1035,10 @@ index 0000000000..c152dd2e03
 +}
 diff --git a/apps/web/src/phoneNotices/phoneNotices.test.ts b/apps/web/src/phoneNotices/phoneNotices.test.ts
 new file mode 100644
-index 0000000000..5d5211c1d3
+index 0000000000..70e38283d1
 --- /dev/null
 +++ b/apps/web/src/phoneNotices/phoneNotices.test.ts
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,356 @@
 +import { describe, expect, it, vi } from "vite-plus/test";
 +
 +import {
@@ -1030,6 +1061,11 @@ index 0000000000..5d5211c1d3
 +    permission: "granted" as NotificationPermission,
 +    onlyWhenNeeded: false,
 +    subscribeFails: false,
++    unsubscribeFails: false,
++    /** How often shown notices were taken away. */
++    cleared: 0,
++    /** What the account says while the page waits for its list. */
++    onListed: () => {},
 +    machines: ids.map((id): NoticesMachine => ({
 +      id,
 +      label: id,
@@ -1062,7 +1098,9 @@ index 0000000000..5d5211c1d3
 +        mine = { publicKey, address: `address-${made}`, keys: { p256dh: "p", auth: "a" } };
 +        return mine;
 +      },
++      clearShown: async () => void (world.cleared += 1),
 +      unsubscribe: async () => {
++        if (world.unsubscribeFails) throw new Error("offline");
 +        if (mine !== null) ended.push(mine.address);
 +        mine = null;
 +      },
@@ -1091,6 +1129,7 @@ index 0000000000..5d5211c1d3
 +    },
 +    memory: { read: () => kept, write: (next) => void (kept = next) },
 +    machines: () => world.machines,
++    listed: async () => world.onListed(),
 +    onlyWhenNeeded: () => world.onlyWhenNeeded,
 +  };
 +  return world;
@@ -1168,7 +1207,7 @@ index 0000000000..5d5211c1d3
 +
 +    expect(world.ended).toEqual(["address-1"]);
 +    expect(world.has.get("a")?.address).toBe("address-2");
-+    expect(Object.keys(world.kept().given)).toEqual(["a"]);
++    expect(world.kept().given).toEqual(["a"]);
 +  });
 +
 +  it("the same for one that was removed here, also when the new address fails at first", async () => {
@@ -1192,25 +1231,62 @@ index 0000000000..5d5211c1d3
 +    await world.open().turnOn();
 +    world.machines = null;
 +    await world.open().sync();
-+    expect([world.ended, Object.keys(world.kept().given)]).toEqual([[], ["a"]]);
++    expect([world.ended, world.kept().given]).toEqual([[], ["a"]]);
 +  });
 +
-+  it("one that is only paired, and never was in the account, keeps the address", async () => {
++  it("a machine that is only paired gets no address, and the page says why", async () => {
 +    const world = phoneWith("paired");
 +    world.change("paired", { inAccount: false });
-+    await world.open().turnOn();
-+    await world.open().sync();
-+    expect(world.ended).toEqual([]);
++    const notices = world.open();
++    await notices.turnOn();
 +
-+    expect(world.open().signOut(false)).toEqual([]);
-+    expect(world.kept().on).toBe(true);
++    expect(notices.getState()).toMatchObject({
++      on: false,
++      problem: "not-in-account",
++      machines: { paired: "not-in-account" },
++    });
++    expect(world.asked).toEqual([]);
++  });
++
++  it("one that left the account and is still paired is told off, and never gets the new address", async () => {
++    const world = phoneWith("a", "left");
++    await world.open().turnOn();
++    world.change("left", { inAccount: false });
++    await world.open().sync();
++    await world.open().sync();
++
++    expect([world.has.has("left"), world.has.get("a")?.address]).toEqual([false, "address-2"]);
++    expect(world.asked.filter((one) => one === "left POST")).toHaveLength(1);
++    expect(world.asked).toContain("left POST/off");
++    expect(world.kept().given).toEqual(["a"]);
++  });
++
++  it("while the account has not said whose a machine is, it gets nothing and loses nothing", async () => {
++    const world = phoneWith("a", "b");
++    await world.open().turnOn();
++    const before = world.asked.length;
++    world.change("a", { inAccount: null });
++    world.change("b", { inAccount: null });
++    const notices = world.open();
++    await notices.sync();
++    expect([world.asked.length, world.has.size, world.ended]).toEqual([before, 2, []]);
++    expect(notices.getState().machines).toEqual({});
++  });
++
++  it("a tap right after the opening waits for the account's list", async () => {
++    const world = phoneWith("a");
++    world.change("a", { inAccount: null });
++    world.onListed = () => world.change("a", { inAccount: true });
++    const notices = world.open();
++    await notices.turnOn();
++    expect(notices.getState()).toMatchObject({ on: true, machines: { a: "sends" } });
 +  });
 +
 +  it("signed out: the whole phone is off, and the caller hears whom to tell", async () => {
 +    const world = phoneWith("a", "b");
 +    const notices = world.open();
 +    await notices.turnOn();
-+    expect(notices.signOut(true)).toEqual(["a", "b"]);
++    expect(notices.signOut()).toEqual(["a", "b"]);
 +    await notices.sync();
 +
 +    expect(notices.getState().on).toBe(false);
@@ -1219,6 +1295,47 @@ index 0000000000..5d5211c1d3
 +      ["address-1"],
 +      NOTHING_KEPT,
 +    ]);
++    expect(world.cleared).toBeGreaterThan(0);
++  });
++
++  it("signed out with the page loaded anew: the new page knows whom to tell", async () => {
++    const world = phoneWith("a");
++    await world.open().turnOn();
++    // The new page has read neither its machines nor the account's.
++    world.machines = null;
++    const next = world.open();
++    expect(next.signOut()).toEqual(["a"]);
++    await next.sync();
++    expect([world.address(), next.signOut()]).toEqual([null, []]);
++  });
++
++  it.each(["signOut", "turnOff"] as const)(
++    "%s without the push service: the address ends at a later opening",
++    async (how) => {
++      const world = phoneWith("a");
++      const notices = world.open();
++      await notices.turnOn();
++      world.unsubscribeFails = true;
++      await notices[how]();
++      await notices.sync();
++      expect([world.kept().on, world.address()]).toEqual([false, "address-1"]);
++
++      // Nobody is signed in, and the page has not read its machines.
++      world.unsubscribeFails = false;
++      world.machines = null;
++      const cleared = world.cleared;
++      await world.open().sync();
++      expect(world.address()).toBeNull();
++      expect(world.cleared).toBeGreaterThan(cleared);
++    },
++  );
++
++  it("a question that was closed without an answer is no refusal", async () => {
++    const world = phoneWith("a");
++    world.permission = "default";
++    const notices = world.open();
++    await notices.turnOn();
++    expect(notices.getState()).toMatchObject({ on: false, busy: false, problem: null });
 +  });
 +
 +  it("another key that all machines name: a new address by itself", async () => {
@@ -1266,10 +1383,12 @@ index 0000000000..5d5211c1d3
 +        current: async () => null,
 +        subscribe: async () => Promise.reject(new Error("not asked")),
 +        unsubscribe: async () => {},
++        clearShown: async () => {},
 +      },
 +      ask: async () => OK,
 +      memory: { read: () => world.kept(), write: () => {} },
 +      machines: () => [],
++      listed: async () => {},
 +      onlyWhenNeeded: () => false,
 +    });
 +    void notices.turnOn();
@@ -1278,10 +1397,10 @@ index 0000000000..5d5211c1d3
 +});
 diff --git a/apps/web/src/phoneNotices/phoneNotices.ts b/apps/web/src/phoneNotices/phoneNotices.ts
 new file mode 100644
-index 0000000000..dc9a856525
+index 0000000000..f31c0b5b38
 --- /dev/null
 +++ b/apps/web/src/phoneNotices/phoneNotices.ts
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,351 @@
 +import {
 +  keyToUse,
 +  readMachineNotices,
@@ -1307,6 +1426,8 @@ index 0000000000..dc9a856525
 +  readonly subscribe: (publicKey: string) => Promise<PushAddress>;
 +  /** Ends the address at its push service: whoever has it can send nothing any more. */
 +  readonly unsubscribe: () => Promise<void>;
++  /** Takes the notices away that are still shown. */
++  readonly clearShown: () => Promise<void>;
 +}
 +
 +export interface NoticesMachine {
@@ -1315,7 +1436,10 @@ index 0000000000..dc9a856525
 +  readonly connected: boolean;
 +  /** It has the routes for this at all. */
 +  readonly capable: boolean;
-+  /** Whether the account lists it; null while the account has not said. */
++  /**
++   * Whether the account lists it; null while the account has not said. Only a machine that is
++   * listed gets the address: any other may be somebody else's by now.
++   */
 +  readonly inAccount: boolean | null;
 +}
 +
@@ -1329,18 +1453,18 @@ index 0000000000..dc9a856525
 +/** Kept in the browser. */
 +export interface PhoneNoticesMemory {
 +  readonly on: boolean;
-+  /** Machines that may have the address, and whether they were in the account then. */
-+  readonly given: Readonly<Record<string, { readonly inAccount: boolean }>>;
++  /** Machines that may have the address. */
++  readonly given: ReadonlyArray<string>;
 +  /** A machine that has the address is gone, so the address has to go too. */
 +  readonly renew: boolean;
 +}
 +
-+export const NOTHING_KEPT: PhoneNoticesMemory = { on: false, given: {}, renew: false };
++export const NOTHING_KEPT: PhoneNoticesMemory = { on: false, given: [], renew: false };
 +
 +export interface PhoneNoticesState {
 +  readonly on: boolean;
 +  readonly busy: boolean;
-+  readonly problem: "blocked" | "browser" | "no-machine" | null;
++  readonly problem: "blocked" | "browser" | "no-machine" | "not-in-account" | null;
 +  readonly machines: Readonly<Record<string, "sends" | Trouble>>;
 +  readonly test: "sent" | Trouble | null;
 +}
@@ -1354,6 +1478,8 @@ index 0000000000..dc9a856525
 +  };
 +  /** Null until this page knows its machines: none yet is not the same as none any more. */
 +  readonly machines: () => ReadonlyArray<NoticesMachine> | null;
++  /** Resolves when the account has said which machines it has, or takes too long. */
++  readonly listed: () => Promise<void>;
 +  readonly onlyWhenNeeded: () => boolean;
 +  /** One tab at a time. */
 +  readonly alone?: <T>(work: () => Promise<T>) => Promise<T>;
@@ -1381,9 +1507,10 @@ index 0000000000..dc9a856525
 +    for (const listener of listeners) listener();
 +  };
 +  const keep = (patch: Partial<PhoneNoticesMemory>) => memory.write({ ...memory.read(), ...patch });
-+  const keepGiven = (id: string, entry: { readonly inAccount: boolean } | null) => {
-+    const { [id]: _before, ...others } = memory.read().given;
-+    keep({ given: entry === null ? others : { ...others, [id]: entry } });
++  const isGiven = (id: string) => memory.read().given.includes(id);
++  const keepGiven = (id: string, has: boolean) => {
++    const others = memory.read().given.filter((one) => one !== id);
++    keep({ given: has ? [...others, id] : others });
 +  };
 +  /** Steps run one after another: each reads what the one before it left. */
 +  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
@@ -1395,53 +1522,60 @@ index 0000000000..dc9a856525
 +    ask(id, route, body).catch(() => ({ status: 0, body: null }));
 +
 +  async function tellOff(machines: ReadonlyArray<NoticesMachine>) {
-+    const { given } = memory.read();
 +    await Promise.all(
 +      machines
-+        .filter((machine) => machine.connected && given[machine.id] !== undefined)
++        .filter((machine) => machine.connected && isGiven(machine.id))
 +        .map(async ({ id }) => {
 +          // One that is not reached now is told when it is back. Until then it has a dead address.
-+          if (worked(await askQuietly(id, "/off", {}))) keepGiven(id, null);
++          if (worked(await askQuietly(id, "/off", {}))) keepGiven(id, false);
 +        }),
 +    );
 +  }
++
++  /** While it is off no address may be left, also when an earlier try to end it failed. */
++  const endLeftOver = () =>
++    Promise.allSettled([browser.unsubscribe(), browser.clearShown()]).then(() => undefined);
 +
 +  async function endHere(patch: Partial<PhoneNoticesState> = {}) {
 +    keep({ on: false, renew: false });
 +    told.clear();
 +    show({ on: false, machines: {}, test: null, ...patch });
-+    await browser.unsubscribe();
++    await Promise.all([browser.unsubscribe(), browser.clearShown().catch(() => undefined)]);
 +  }
 +
-+  /** Whether the address was given to a machine that this person no longer has. */
-+  function forgetGone(machines: ReadonlyArray<NoticesMachine>) {
++  /** A machine that has the address and is no longer this person's: the address has to go. */
++  async function forgetGone(machines: ReadonlyArray<NoticesMachine>) {
 +    const byId = new Map(machines.map((machine) => [machine.id, machine]));
-+    for (const [id, { inAccount }] of Object.entries(memory.read().given)) {
-+      const machine = byId.get(id);
-+      if (machine !== undefined && !(inAccount && machine.inAccount === false)) continue;
-+      keepGiven(id, null);
-+      keep({ renew: true });
-+    }
++    const gone = memory
++      .read()
++      .given.filter((id) => !byId.has(id) || byId.get(id)?.inAccount === false);
++    if (gone.length === 0) return;
++    // Written down first: the page may be closed while the machines are told.
++    keep({ renew: true });
++    await tellOff(machines.filter((machine) => gone.includes(machine.id)));
++    for (const id of gone) keepGiven(id, false);
 +  }
 +
 +  async function bringUpToDate(): Promise<void> {
++    if (browser.support() !== "ready") return;
++    if (!memory.read().on) await endLeftOver();
 +    const machines = deps.machines();
-+    if (machines === null || browser.support() !== "ready") return;
++    if (machines === null) return;
 +    if (!memory.read().on) {
 +      // Another tab may have turned it off.
 +      if (state.on) show({ on: false, machines: {}, test: null });
 +      const known = new Set(machines.map((machine) => machine.id));
-+      for (const id of Object.keys(memory.read().given)) if (!known.has(id)) keepGiven(id, null);
++      for (const id of memory.read().given) if (!known.has(id)) keepGiven(id, false);
 +      await tellOff(machines);
 +      return;
 +    }
 +    if (browser.permission() !== "granted") {
-+      await endHere({ problem: "blocked" });
++      await endHere({ problem: browser.permission() === "denied" ? "blocked" : null });
 +      await tellOff(machines);
 +      return;
 +    }
 +    let mine = await browser.current();
-+    forgetGone(machines);
++    await forgetGone(machines);
 +    if (memory.read().renew) {
 +      const publicKey = mine?.publicKey;
 +      await browser.unsubscribe();
@@ -1455,6 +1589,16 @@ index 0000000000..dc9a856525
 +      machines
 +        .filter((machine) => machine.connected)
 +        .map(async (machine) => {
++          if (machine.inAccount === null) {
++            // Nothing new for it until the account has said; what is known stays shown.
++            const before = state.machines[machine.id];
++            if (before !== undefined) troubles[machine.id] = before;
++            return [];
++          }
++          if (!machine.inAccount) {
++            troubles[machine.id] = "not-in-account";
++            return [];
++          }
 +          if (!machine.capable) {
 +            troubles[machine.id] = "needs-update";
 +            return [];
@@ -1492,15 +1636,13 @@ index 0000000000..dc9a856525
 +            notices.onlyWhenNeeded === onlyWhenNeeded;
 +          if (!upToDate) {
 +            // Written down first: an answer that is lost may still have been a yes.
-+            keepGiven(machine.id, { inAccount: machine.inAccount === true });
++            keepGiven(machine.id, true);
 +            const answer = await askQuietly(machine.id, "", { ...address, onlyWhenNeeded });
 +            if (!worked(answer)) {
 +              if (answer.status !== 0) troubles[machine.id] = troubleOf(answer);
 +              return;
 +            }
 +            told.set(machine.id, wanted);
-+          } else if (machine.inAccount === true) {
-+            keepGiven(machine.id, { inAccount: true });
 +          }
 +          troubles[machine.id] = "sends";
 +        }),
@@ -1532,15 +1674,20 @@ index 0000000000..dc9a856525
 +      const permission = browser.askPermission();
 +      show({ busy: true, problem: null, test: null });
 +      try {
-+        if ((await permission) !== "granted") {
-+          show({ problem: "blocked" });
++        const answer = await permission;
++        if (answer !== "granted") {
++          // Closing the question without an answer is no refusal: the next tap asks again.
++          show({ problem: answer === "denied" ? "blocked" : null });
 +          return;
 +        }
++        await deps.listed();
 +        keep({ on: true });
 +        await sync();
 +        if (state.problem === null && !Object.values(state.machines).includes("sends")) {
 +          const { machines } = state;
-+          await inTurn(() => endHere({ problem: "no-machine", machines }));
++          const some = deps.machines()?.some((machine) => machine.inAccount === true);
++          const problem = some ? "no-machine" : "not-in-account";
++          await inTurn(() => endHere({ problem, machines }));
 +        } else if (state.problem === "browser") {
 +          await inTurn(() => endHere({ problem: "browser" })).catch(() => undefined);
 +        }
@@ -1581,21 +1728,20 @@ index 0000000000..dc9a856525
 +
 +    /** Before this person lets go of a machine that is still reachable. */
 +    async leave(id: string): Promise<void> {
-+      if (memory.read().given[id] === undefined) return;
++      if (!isGiven(id)) return;
 +      // It stays written down, so the next step makes a new address in any case.
 +      await askQuietly(id, "/off", {});
 +    },
 +
 +    /**
-+     * Signing out ends it for the whole phone. The caller tells the machines, since the page
-+     * lets go of them at the same time; returned are those that have the address. When nobody was
-+     * signed in (`byPerson` false, at an opening), machines that were only paired keep it.
++     * Signing out ends it for the whole phone. The page lets go of the machines at the same time,
++     * so the caller tells them: returned are those that have the address.
 +     */
-+    signOut(byPerson: boolean): ReadonlyArray<string> {
-+      const { given: entries } = memory.read();
-+      if (!byPerson && !Object.values(entries).some((entry) => entry.inAccount)) return [];
-+      const given = Object.keys(entries);
++    signOut(): ReadonlyArray<string> {
++      const { on, given } = memory.read();
++      if (!on && given.length === 0) return [];
 +      memory.write(NOTHING_KEPT);
++      // What fails here is tried again while it is off, see `endLeftOver`.
 +      void inTurn(() => endHere({ problem: null })).catch(() => undefined);
 +      return given;
 +    },
@@ -1608,10 +1754,10 @@ index 0000000000..dc9a856525
 +}
 diff --git a/apps/web/src/phoneNotices/pushBrowser.ts b/apps/web/src/phoneNotices/pushBrowser.ts
 new file mode 100644
-index 0000000000..832bbda2ca
+index 0000000000..96a4456852
 --- /dev/null
 +++ b/apps/web/src/phoneNotices/pushBrowser.ts
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,82 @@
 +import type { PhoneBrowser, PushAddress } from "./phoneNotices";
 +import { phoneSupport } from "./phoneNotices.logic";
 +
@@ -1634,11 +1780,24 @@ index 0000000000..832bbda2ca
 +  };
 +}
 +
-+/** Registering again is how a new version of the worker is looked for, past any cache. */
++let lookedForNewer = false;
++
 +async function pushManager(): Promise<PushManager> {
-+  await navigator.serviceWorker.register(WORKER, { scope: "/", updateViaCache: "none" });
++  const registration = await navigator.serviceWorker.register(WORKER, {
++    scope: "/",
++    updateViaCache: "none",
++  });
++  // Registering the same address again does not look for a newer worker by itself.
++  if (!lookedForNewer) {
++    lookedForNewer = true;
++    void registration.update().catch(() => undefined);
++  }
 +  return (await navigator.serviceWorker.ready).pushManager;
 +}
++
++/** The worker as far as there is one: turning off never makes one. */
++const existing = async () =>
++  "serviceWorker" in navigator ? navigator.serviceWorker.getRegistration("/") : undefined;
 +
 +const isStandalone = () =>
 +  window.matchMedia("(display-mode: standalone)").matches ||
@@ -1669,9 +1828,12 @@ index 0000000000..832bbda2ca
 +        await pushManager()
 +      ).subscribe({ userVisibleOnly: true, applicationServerKey: publicKey }),
 +    ),
++  clearShown: async () => {
++    const registration = await existing();
++    for (const notice of (await registration?.getNotifications?.()) ?? []) notice.close();
++  },
 +  unsubscribe: async () => {
-+    if (!("serviceWorker" in navigator)) return;
-+    const registration = await navigator.serviceWorker.getRegistration("/");
++    const registration = await existing();
 +    const subscription = await registration?.pushManager?.getSubscription();
 +    if (subscription && !(await subscription.unsubscribe())) {
 +      throw new Error("The browser kept its push address.");
@@ -1693,12 +1855,114 @@ index 2263c20a06..0761c09a58 100644
      "./state/resume-thread": {
        "types": "./src/state/resumeThread.ts",
        "default": "./src/state/resumeThread.ts"
+diff --git a/packages/client-runtime/src/state/phoneNotices.test.ts b/packages/client-runtime/src/state/phoneNotices.test.ts
+new file mode 100644
+index 0000000000..5672610e6b
+--- /dev/null
++++ b/packages/client-runtime/src/state/phoneNotices.test.ts
+@@ -0,0 +1,96 @@
++import { describe, expect, it } from "@effect/vitest";
++import { EnvironmentId } from "@t3tools/contracts";
++import * as Effect from "effect/Effect";
++import * as Option from "effect/Option";
++import * as HttpClient from "effect/http/HttpClient";
++import type * as HttpClientRequest from "effect/http/HttpClientRequest";
++import * as HttpClientResponse from "effect/http/HttpClientResponse";
++
++import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
++import * as TokenStore from "../authorization/tokenStore.ts";
++import * as EnvironmentRegistry from "../connection/registry.ts";
++import * as ManagedRelay from "../relay/managedRelay.ts";
++import { holdConnections, sayFarewell } from "./phoneNotices.ts";
++
++const STUDIO = EnvironmentId.make("studio");
++const NEVER_REACHED = EnvironmentId.make("never-reached");
++
++/** A page that was just loaded, with nobody signed in: no connection, only what is stored. */
++const inNewPage = <A, E, R>(
++  sent: HttpClientRequest.HttpClientRequest[],
++  effect: Effect.Effect<A, E, R>,
++) => {
++  const stored = new Map([
++    [
++      STUDIO,
++      new TokenStore.RemoteDpopAccessToken({
++        environmentId: STUDIO,
++        accountId: "user_1",
++        label: "Studio Mac",
++        endpoint: {
++          httpBaseUrl: "https://studio.invalid/",
++          wsBaseUrl: "wss://studio.invalid/",
++          providerKind: "cloudflare_tunnel",
++        },
++        accessToken: "made-up-token",
++        expiresAtEpochMs: 1,
++        dpopThumbprint: "made-up-thumbprint",
++      }),
++    ],
++  ]);
++  return {
++    stored,
++    run: effect.pipe(
++      Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, {
++        run: () => Effect.fail(new Error("not connected")),
++      } as never),
++      Effect.provideService(
++        TokenStore.RemoteDpopAccessTokenStore,
++        TokenStore.make({
++          get: (id) => Effect.sync(() => Option.fromNullishOr(stored.get(id))),
++          put: () => Effect.void,
++          remove: () => Effect.void,
++        }),
++      ),
++      Effect.provideService(ManagedRelay.ManagedRelayDpopSigner, {
++        thumbprint: Effect.succeed("made-up-thumbprint"),
++        createProof: ({ method, url }: { method: string; url: string }) =>
++          Effect.succeed(`proof ${method} ${url}`),
++      } as never),
++      Effect.provideService(RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization, {
++        authorizeDpopHttp: () => Effect.die("nobody is signed in"),
++      } as never),
++      Effect.provideService(
++        HttpClient.HttpClient,
++        HttpClient.make((request) => {
++          sent.push(request);
++          return Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({ ok: true })));
++        }),
++      ),
++    ),
++  };
++};
++
++describe("the farewell to the machines of an account", () => {
++  it.effect("reaches one that this page was never connected to, with the stored token", () => {
++    const sent: HttpClientRequest.HttpClientRequest[] = [];
++    const page = inNewPage(
++      sent,
++      Effect.gen(function* () {
++        const held = yield* holdConnections([STUDIO, NEVER_REACHED]);
++        // The page lets go of the machines, and of their tokens, before it is sent.
++        page.stored.clear();
++        yield* sayFarewell(held);
++      }),
++    );
++    return Effect.gen(function* () {
++      yield* page.run;
++      expect(sent.map(({ method, url, headers }) => [method, url, headers.authorization])).toEqual([
++        ["POST", "https://studio.invalid/api/connect/notices/off", "DPoP made-up-token"],
++      ]);
++      expect(sent[0]?.headers.dpop).toBe(
++        "proof POST https://studio.invalid/api/connect/notices/off",
++      );
++    });
++  });
++});
 diff --git a/packages/client-runtime/src/state/phoneNotices.ts b/packages/client-runtime/src/state/phoneNotices.ts
 new file mode 100644
-index 0000000000..1c637a3572
+index 0000000000..b68721f5a2
 --- /dev/null
 +++ b/packages/client-runtime/src/state/phoneNotices.ts
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,189 @@
 +/**
 + * Notices on a phone (Web Push): a machine with the capability `phoneNotices` answers below
 + * `/api/connect/notices`. The page gives it the browser's push address there, with the session
@@ -1714,7 +1978,7 @@ index 0000000000..1c637a3572
 +
 +import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 +import * as TokenStore from "../authorization/tokenStore.ts";
-+import type { PreparedConnection } from "../connection/model.ts";
++import { type PreparedConnection, RelayConnectionTarget } from "../connection/model.ts";
 +import * as EnvironmentRegistry from "../connection/registry.ts";
 +import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 +import { environmentEndpointUrl } from "../environment/endpoint.ts";
@@ -1775,44 +2039,66 @@ index 0000000000..1c637a3572
 +  });
 +}
 +
-+/** The connections of `environmentIds` with a token each, which is good without the account. */
-+const holdConnections = Effect.fn("clientRuntime.state.holdPhoneNoticesConnections")(function* (
-+  environmentIds: ReadonlyArray<EnvironmentId>,
-+) {
-+  const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
-+  const tokens = yield* Effect.serviceOption(TokenStore.RemoteDpopAccessTokenStore);
-+  const held = yield* Effect.forEach(
-+    environmentIds,
-+    Effect.fnUntraced(function* (environmentId) {
-+      const prepared = yield* registry
-+        .run(
++/**
++ * What a request to each of `environmentIds` needs, with a token that is good without the account.
++ * Clerk loads the page anew when somebody signs out, so this often runs in a page that was never
++ * connected to a machine of the account: the token that is still stored says where it is, too.
++ */
++export const holdConnections = Effect.fn("clientRuntime.state.holdPhoneNoticesConnections")(
++  function* (environmentIds: ReadonlyArray<EnvironmentId>) {
++    const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
++    const tokens = yield* Effect.serviceOption(TokenStore.RemoteDpopAccessTokenStore);
++    const held = yield* Effect.forEach(
++      environmentIds,
++      Effect.fnUntraced(function* (environmentId) {
++        const prepared = yield* registry
++          .run(
++            environmentId,
++            EnvironmentSupervisor.EnvironmentSupervisor.pipe(
++              Effect.flatMap((supervisor) => SubscriptionRef.get(supervisor.prepared)),
++            ),
++          )
++          .pipe(Effect.orElseSucceed(() => Option.none<PreparedConnection>()));
++        const current = Option.getOrNull(prepared);
++        const authorization = current?.httpAuthorization ?? null;
++        // Paired without the account: it is good for as long as the pairing is.
++        if (
++          current !== null &&
++          (authorization?._tag !== "Dpop" || authorization.directConnection !== undefined)
++        ) {
++          return [current];
++        }
++        const token = Option.isNone(tokens)
++          ? null
++          : Option.getOrNull(
++              yield* tokens.value
++                .get(environmentId)
++                .pipe(Effect.orElseSucceed(() => Option.none<TokenStore.RemoteDpopAccessToken>())),
++            );
++        if (token === null) return current === null ? [] : [current];
++        const { label, endpoint, accessToken, expiresAtEpochMs } = token;
++        const connection = current ?? {
 +          environmentId,
-+          EnvironmentSupervisor.EnvironmentSupervisor.pipe(
-+            Effect.flatMap((supervisor) => SubscriptionRef.get(supervisor.prepared)),
-+          ),
-+        )
-+        .pipe(Effect.orElseSucceed(() => Option.none<PreparedConnection>()));
-+      if (Option.isNone(prepared)) return [];
-+      const authorization = prepared.value.httpAuthorization;
-+      if (authorization?._tag !== "Dpop" || Option.isNone(tokens)) return [prepared.value];
-+      // The connection's own token is the one it began with, and ends after an hour.
-+      const newest = yield* tokens.value
-+        .get(environmentId)
-+        .pipe(Effect.orElseSucceed(() => Option.none<TokenStore.RemoteDpopAccessToken>()));
-+      if (Option.isNone(newest)) return [prepared.value];
-+      return [
-+        {
-+          ...prepared.value,
-+          httpAuthorization: { ...authorization, accessToken: newest.value.accessToken },
-+        },
-+      ];
-+    }),
-+    { concurrency: "unbounded" },
-+  );
-+  return held.flat();
-+});
++          label,
++          httpBaseUrl: endpoint.httpBaseUrl,
++          socketUrl: endpoint.wsBaseUrl,
++          target: new RelayConnectionTarget({ environmentId, label }),
++        };
++        // A connection's own token is the one it began with, and ends after an hour.
++        return [
++          {
++            ...connection,
++            httpAuthorization: { _tag: "Dpop", accessToken, expiresAtEpochMs } as const,
++          },
++        ];
++      }),
++      { concurrency: "unbounded" },
++    );
++    return held.flat();
++  },
++);
 +
-+const sayFarewell = Effect.fn("clientRuntime.state.phoneNoticesFarewell")(function* (
++export const sayFarewell = Effect.fn("clientRuntime.state.phoneNoticesFarewell")(function* (
 +  connections: ReadonlyArray<PreparedConnection>,
 +) {
 +  const signer = yield* Effect.serviceOption(ManagedRelay.ManagedRelayDpopSigner);

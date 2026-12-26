@@ -61,10 +61,10 @@ After the pin moves, run the build. It stops at a patch that no longer applies, 
 "Notify me on this phone" in Settings, Notifications (`patches/07`); what goes over and to whom is in `docs/design/as-built/talia-connect.md`, "Notices on the phone".
 
 - `apps/web/src/phoneNotices/`: `phoneNotices.ts` decides (on, off, a machine that is gone, a new key), `pushBrowser.ts` is the browser's side, `index.ts` ties both to the app. The row is `PhoneNoticesSettings.tsx`, only on a phone or tablet.
-- `public/notices-worker.js` is the service worker. It shows notices and opens threads. It has no `fetch` handler and no cache, and must not get one here: then an old page could outlive a deployment. The page registers it only once somebody has switched the notices on, and looks for a newer one, past any cache, at each opening. A worker of an older deployment has to understand the messages of a newer machine, and the other way round: `v` in the message is for that.
+- `public/notices-worker.js` is the service worker. It shows notices and opens threads. It has no `fetch` handler and no cache, and must not get one here: then an old page could outlive a deployment. The page registers it only once somebody has switched the notices on, and asks for a newer one (`update()`), past any cache, at each opening. A worker of an older deployment has to understand the messages of a newer machine, and the other way round: `v` in the message is for that.
 - Never rename or remove `/notices-worker.js`: phones that have it ask for that address, and would keep the last one.
 
-`try-notices.mjs` tries it in a headless browser against a talia on this machine, and takes pictures. A headless browser has no push service, so its address is made up; that a notice arrives on a real phone is tried by hand.
+`try-notices.mjs` tries it in a headless browser against a talia on this machine, and takes pictures. That talia is reached as a machine of an account is: a made-up account service lists it, and its real sign-in checks every request. A headless browser has no push service, so its address is made up; that a notice arrives on a real phone is tried by hand.
 
 ## Put it online
 
