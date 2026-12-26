@@ -61,6 +61,31 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
             back(app, id);
         }
     }),
+    ("updates-machines-published", |app| {
+        machines_run(app, OLD);
+        let stage = json!({"type": "progress", "stage": "downloading", "updateId": "lighthouse",
+            "note": "Its files are being published…"});
+        if let Some(main) = app.server_mut("lighthouse") {
+            let news = News::Values(vec![stage]);
+            stream(main, update::UPDATE_SERVER_PROGRESS, news);
+        }
+    }),
+    // Every server is done, and this app is about to restart, as the window and the message say.
+    ("updates-machines-later", all_back),
+    ("updates-machines-later-window", |app| {
+        all_back(app);
+        app.everything.open = true;
+    }),
+    ("updates-machines-app-failed", |app| {
+        machines_run(app, OLD);
+        let mut update = Update::new(OLD, true, true);
+        update.found(NEW);
+        update.download_failed("The connection to GitHub was lost.");
+        app.updater.show(update, None);
+        for id in ["lighthouse", "harbour", "attic"] {
+            back(app, id);
+        }
+    }),
     ("updates-machines-offline", |app| {
         offered_talia(app, false, (NEW, NEW), &[]);
         app.updater.show(Update::new(NEW, true, true), None);
@@ -278,6 +303,14 @@ fn back(app: &mut App, id: &str) {
         "fromVersion": update::APP_VERSION, "targetVersion": update::APP_VERSION}}});
     stream(main, update::LIFECYCLE, News::Values(vec![ready]));
     main.set_config(&config);
+}
+
+fn all_back(app: &mut App) {
+    machines_run(app, OLD);
+    for id in ["lighthouse", "harbour", "attic"] {
+        back(app, id);
+    }
+    app.everything_tick(app.time());
 }
 
 /// One is done, one is not, and one still restarts: the person says when this app does.

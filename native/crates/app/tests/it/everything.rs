@@ -11,7 +11,6 @@ use talia_native::updates_scenes::{NEW, config, session, talia, updates_to_newes
 use talia_native::{SIZE, scenes};
 use talia_native_client::releases::Newer;
 use talia_native_client::updater::LINUX;
-use talia_native_client::updater::states::Update;
 use talia_native_client::updates::kept;
 use talia_native_client::updates::{LIFECYCLE, UPDATE_PROVIDER, UPDATE_SERVER_PROGRESS};
 use talia_native_client::{Action, Event, News, Refusal, Store};
@@ -387,39 +386,16 @@ fn a_server_that_waits_for_the_files_of_a_release_says_so() {
 
 #[test]
 fn a_run_in_which_this_app_failed_says_so() {
-    let mut runtime = scene("updates-machines-running");
-    runtime.update(|app, _| {
-        let mut update = Update::new("0.1.0-rehearsal.34", true, true);
-        update.found(NEW);
-        update.download_failed("The network is down.");
-        app.updater.show(update, None);
-    });
-    for (id, label) in [("harbour", "Harbour"), ("attic", "Attic")] {
-        let complete = json!({"type": "complete", "result": {"targetVersion": "0.1.17",
-            "method": "boot-service", "updateId": id}});
-        let news = News::Values(vec![complete]);
-        aside_says(&mut runtime, id, UPDATE_SERVER_PROGRESS, news);
-        let ready = json!({"type": "ready", "payload": {"at": "new",
-            "environment": {"serverVersion": "0.1.17"}, "updateOutcome": {"id": id,
-            "status": "committed", "fromVersion": "0.1.17", "targetVersion": "0.1.17"}}});
-        aside_says(&mut runtime, id, LIFECYCLE, News::Values(vec![ready]));
-        aside_is(&mut runtime, id, label, NEW);
-    }
-    let complete = json!({"type": "complete", "result": {"targetVersion": "0.1.17",
-        "method": "boot-service", "updateId": "lighthouse"}});
-    says_to(&mut runtime, UPDATE_SERVER_PROGRESS, complete);
-    let ready = json!({"type": "ready", "payload": {"at": "new",
-        "environment": {"serverVersion": "0.1.17"}, "updateOutcome": {"id": "lighthouse",
-        "status": "committed", "fromVersion": "0.1.17", "targetVersion": "0.1.17"}}});
-    says_to(&mut runtime, LIFECYCLE, ready);
+    let runtime = scene("updates-machines-app-failed");
     let all = steps(&runtime);
     assert!(all.iter().all(|(_, part)| *part == Part::Done), "{all:?}");
     assert_eq!(
         label(&runtime, "updates-card").as_deref(),
         Some("Not everything was updated")
     );
-    assert!(says(&runtime, "The network is down."));
+    assert!(says(&runtime, "The connection to GitHub was lost."));
     assert!(says(&runtime, "3 of 4 updated"));
+    assert!(has(&runtime, "updates-go"));
 }
 
 /// The app that runs alone, whose files are in `folder`.
