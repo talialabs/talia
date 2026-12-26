@@ -111,7 +111,7 @@ a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: 
   which only a person's answer acts on. A departed thread's page leads to the other machine, so its history
   opens in talia only once that machine is linked again; the report says so. Open runs of deleted threads end
   too: recovery passes over them and the host counts them as work.
-- **A record that cannot be read** in a thread at work: recovery stops at the first such thread and names it.
+- **A record that cannot be read** in a thread at work: `recover_all` stops at the first such thread and names it.
   The import then ends that thread by its rows (every status, in the column and in the JSON) and starts
   recovery again. Left out (deleted in the copy) is one that still counts as at work afterwards, or that the thread list
   (`talia-shell`) cannot show: a row it cannot read empties the whole list. So the import reads the list

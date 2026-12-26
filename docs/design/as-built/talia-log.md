@@ -154,6 +154,10 @@ thread whose message has no id ("accepted without a durable run"). None sends tw
 - Where a row's JSON or date cannot be read, upstream's pass fails and deletes
   nothing older. Here the pass goes on and the row stays. If it is one that may
   borrow a prompt, every old event of its thread stays, older and newer.
+- The purge of deleted threads passes over a damaged row since upstream's 8af222f42, after the pin: the other
+  threads are purged, and a deleted thread whose own row is damaged stays whole. One thing more than upstream:
+  a live fork whose row is damaged still keeps the deleted thread that it shows, by the transfer that made
+  it. Upstream looks there only for the deleted forks in between, and would delete that thread's messages.
 - The pace above.
 
 ## What surprised us

@@ -59,3 +59,51 @@ async fn the_limits_that_still_hold_are_upstreams() {
         assert_eq!(json!(found), answer["limits"], "at {now}");
     }
 }
+
+async fn damage(store: &Store, sql: &'static str, thread: &str) {
+    let thread = thread.to_owned();
+    let write = store.write(move |tx| Ok::<_, Error>(tx.execute(sql, [thread])?));
+    assert!(write.await.unwrap() > 0);
+}
+
+/// Upstream 3be75cfbc.
+#[tokio::test]
+async fn a_thread_that_cannot_be_read_does_not_hide_the_others() {
+    let recorded: Value = serde_json::from_str(include_str!("../fixtures/limited.json")).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let state = Options::new(StateDir::new(folder.path()));
+    let store = Store::open(state).await.unwrap();
+    load(&store, recorded["tables"].clone()).await;
+    let answers = recorded["answers"].as_array().unwrap();
+    let limits = |answer: &Value| answer["limits"].as_array().unwrap().len();
+    let answer = answers.iter().max_by_key(|answer| limits(answer)).unwrap();
+    assert!(limits(answer) > 1);
+    let now = Timestamp::from_epoch_millis(answer["now"].as_i64().unwrap()).unwrap();
+    let read = || async {
+        let found = store.read(move |conn| limited::limited(conn, now)).await?;
+        let threads = found.into_iter().map(|(thread, _)| thread.to_string());
+        Ok::<Vec<String>, Error>(threads.collect())
+    };
+    let mut all = read().await.unwrap();
+
+    let sql = "UPDATE orchestration_v2_projection_threads
+        SET payload_json = json_set(payload_json, '$.settledOverride', 'from-a-newer-build')
+        WHERE thread_id = ?1";
+    let damaged = all.remove(0);
+    damage(&store, sql, &damaged).await;
+    assert_eq!(read().await.unwrap(), all);
+
+    // A value beside the thread's own that is not what it should be.
+    let sql = "UPDATE orchestration_v2_projection_runs
+        SET payload_json = json_remove(payload_json, '$.modelSelection') WHERE thread_id = ?1";
+    let damaged = all.remove(0);
+    damage(&store, sql, &damaged).await;
+    assert_eq!(read().await.unwrap(), all);
+
+    // No JSON at all: nothing is found, and that does not stop the start.
+    let sql = "UPDATE orchestration_v2_projection_runs SET payload_json = '' WHERE thread_id = ?1";
+    damage(&store, sql, &damaged).await;
+    read().await.unwrap_err();
+    let found = store.read(move |conn| limited::limited_at_start(conn, now));
+    assert!(found.await.unwrap().is_empty());
+}

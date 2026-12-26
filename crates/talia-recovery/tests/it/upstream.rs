@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use talia_kernel::EffectStatus;
+use talia_kernel::{Cause, EffectStatus, Unreadable, cause};
 use talia_model::*;
 use talia_recovery::{Summary, Trigger};
 
@@ -228,6 +228,42 @@ async fn a_second_start_changes_nothing() {
             assert!(written.is_empty(), "{at}: upstream's");
         }
     }
+}
+
+/// Upstream 3be75cfbc. A database that fails still stops the start, and an import,
+/// which has to settle every thread, still hears of the one.
+#[tokio::test]
+async fn a_thread_that_cannot_be_read_does_not_keep_the_others() {
+    let mut ended = 0;
+    for (name, case) in cases() {
+        let before = &case["startup"]["before"];
+        let ids: Vec<ThreadId> = read(&before["toRecover"]);
+        for id in &ids {
+            let world = |why: Cause| {
+                let world = Arc::new(World::of(&case, before));
+                world.state().fails.insert(id.clone(), why);
+                world
+            };
+            let unreadable = || cause(Unreadable(cause("no JSON")));
+
+            let skips = world(unreadable());
+            skips.recovery().recover().await.expect("recovers");
+            let written = skips.take_writes();
+            let of = |id: &ThreadId| {
+                { written.iter().flat_map(|write| &write.events) }
+                    .filter(|event| event.thread_id == *id)
+                    .count()
+            };
+            assert_eq!(of(id), 0, "{name}: {id}");
+            ended += { ids.iter() }.filter(|other| of(other) > 0).count();
+
+            let reports = world(unreadable()).recovery().recover_all().await;
+            assert_eq!(reports.unwrap_err().thread_id.as_ref(), Some(id), "{name}");
+            let broken = world(cause("disk I/O error")).recovery().recover().await;
+            assert_eq!(broken.unwrap_err().thread_id.as_ref(), Some(id), "{name}");
+        }
+    }
+    assert!(ended > 0);
 }
 
 /// Upstream's own answer to the point of it all, so that a case which leaves a

@@ -38,9 +38,12 @@ const CONTENT_TABLES: [&str; 11] = [
     "projection_thread_messages",
 ];
 
-/// Events a purged thread keeps besides the last one.
+/// Events a purged thread keeps besides the last one. One read of a payload that
+/// is no JSON fails the whole statement, and with it the purge of every thread
+/// after it; only `CASE` is sure to look first (upstream 8af222f42).
 const KEPT_EVENTS: &str = "event_type IN ('thread.created', 'thread.deleted')
-  OR (event_type = 'run.updated' AND json_extract(payload_json, '$.status') = 'running')";
+  OR (event_type = 'run.updated' AND (CASE WHEN json_valid(payload_json)
+    THEN json_extract(payload_json, '$.status') END) IS 'running')";
 
 /// `?1` is the thread; each statement commits on its own, and a thread that an
 /// import brought back in between is left alone.
@@ -49,6 +52,16 @@ const STILL_DELETED: &str = "EXISTS (SELECT 1 FROM orchestration_v2_projection_t
 
 const TOMBSTONE: &str = "(SELECT json_remove(json_set(payload_json, '$.title', 'Deleted thread'),
   '$.guestShare') FROM orchestration_v2_projection_threads WHERE thread_id = ?1)";
+
+/// The thread whose history `fork` shows. A damaged row no longer names it, but
+/// the transfer that made the fork does. Upstream asks that only of the deleted
+/// forks in between; of a live one it would delete what the fork still shows.
+const FORK_SOURCE: &str = "CASE WHEN json_valid(fork.payload_json)
+  THEN CASE WHEN json_extract(fork.payload_json, '$.forkedFrom.type') = 'run'
+    THEN json_extract(fork.payload_json, '$.forkedFrom.threadId') END
+  ELSE (SELECT transfer.source_thread_id
+    FROM orchestration_v2_projection_context_transfers AS transfer
+    WHERE transfer.type = 'fork' AND transfer.target_thread_id = fork.thread_id) END";
 
 /// `purgeableThreads`: the deleted threads whose content nothing still reads.
 /// With a thread, that one and the deleted sources it may have been the last to
@@ -60,11 +73,13 @@ fn purgeable(conn: &Connection, only: Option<&str>) -> Result<Vec<String>, Failu
             .to_owned(),
         Some(_) => "SELECT ?1
               UNION
-              SELECT json_extract(fork.payload_json, '$.forkedFrom.threadId')
+              SELECT CASE WHEN json_valid(fork.payload_json)
+                THEN json_extract(fork.payload_json, '$.forkedFrom.threadId') END
               FROM candidate
               JOIN orchestration_v2_projection_threads AS fork
                 ON fork.thread_id = candidate.thread_id
-              WHERE json_extract(fork.payload_json, '$.forkedFrom.type') = 'run'"
+              WHERE (CASE WHEN json_valid(fork.payload_json)
+                THEN json_extract(fork.payload_json, '$.forkedFrom.type') END) = 'run'"
             .to_owned(),
     };
     // A delete's own purge always runs; the sweep only takes threads with
@@ -76,12 +91,8 @@ fn purgeable(conn: &Connection, only: Option<&str>) -> Result<Vec<String>, Failu
     // Live run forks and waiting merge-backs still read their sources.
     let sql = format!(
         "WITH RECURSIVE shown(thread_id) AS (
-            SELECT CASE WHEN json_valid(payload_json)
-              THEN json_extract(payload_json, '$.forkedFrom.threadId') END
-            FROM orchestration_v2_projection_threads
-            WHERE deleted_at IS NULL
-              AND (CASE WHEN json_valid(payload_json)
-                THEN json_extract(payload_json, '$.forkedFrom.type') END) = 'run'
+            SELECT {FORK_SOURCE}
+            FROM orchestration_v2_projection_threads AS fork WHERE fork.deleted_at IS NULL
             UNION
             SELECT transfer.source_thread_id
             FROM orchestration_v2_projection_context_transfers AS transfer
@@ -90,10 +101,9 @@ fn purgeable(conn: &Connection, only: Option<&str>) -> Result<Vec<String>, Failu
             WHERE transfer.type = 'merge_back' AND transfer.status = 'pending'
               AND target.deleted_at IS NULL
             UNION
-            SELECT json_extract(fork.payload_json, '$.forkedFrom.threadId')
+            SELECT {FORK_SOURCE}
             FROM shown
             JOIN orchestration_v2_projection_threads AS fork ON fork.thread_id = shown.thread_id
-            WHERE json_extract(fork.payload_json, '$.forkedFrom.type') = 'run'
           ),
           candidate(thread_id) AS ({candidates})
           SELECT thread.thread_id
@@ -101,6 +111,8 @@ fn purgeable(conn: &Connection, only: Option<&str>) -> Result<Vec<String>, Failu
           JOIN orchestration_v2_projection_threads AS thread
             ON thread.thread_id = candidate.thread_id
           WHERE thread.deleted_at IS NOT NULL
+            -- A damaged row has no tombstone to leave, so its thread stays as it is.
+            AND json_valid(thread.payload_json)
             AND thread.thread_id NOT IN (SELECT thread_id FROM shown WHERE thread_id IS NOT NULL)
             -- Earlier effects still read the thread; a later purge or sweep takes it.
             AND NOT EXISTS (
@@ -147,13 +159,13 @@ fn left_over() -> String {
           -- A thread renamed to the placeholder still has its first title in thread.created.
           OR EXISTS (SELECT 1 {stream}
             AND event_type IN ('thread.created', 'thread.deleted')
-            AND json_extract(payload_json, '$.title') IS NOT '{DELETED_TITLE}')
-          OR json_type(thread.payload_json, '$.guestShare') IS NOT NULL
+            AND CASE WHEN json_valid(payload_json)
+              THEN json_extract(payload_json, '$.title') IS NOT '{DELETED_TITLE}' END)
+          OR (CASE WHEN json_valid(thread.payload_json)
+            THEN json_type(thread.payload_json, '$.guestShare') END) IS NOT NULL
           -- An interrupted pass leaves events the purge does not keep.
           OR EXISTS (SELECT 1 {stream}
-            AND event_type NOT IN ('thread.created', 'thread.deleted')
-            AND NOT (event_type = 'run.updated'
-              AND json_extract(payload_json, '$.status') = 'running'))
+            AND NOT ({KEPT_EVENTS}))
           OR EXISTS (SELECT 1 FROM orchestration_v2_effect_outbox AS effect
             WHERE effect.thread_id = thread.thread_id
               AND effect.effect_type <> 'thread-content.purge'
@@ -211,6 +223,7 @@ impl Log {
                 WHERE application_event_version = 2 AND aggregate_kind = 'thread'
                   AND stream_id = ?1
                   AND event_type IN ('thread.created', 'thread.deleted')
+                  AND json_valid(payload_json)
                   AND {STILL_DELETED}"
                 ))
             })
@@ -287,6 +300,7 @@ impl Log {
                 run(format!(
                     "UPDATE orchestration_v2_effect_outbox
                 SET payload_json = CASE
+                    WHEN NOT json_valid(payload_json) THEN payload_json
                     WHEN json_type(payload_json, '$.title') = 'text'
                       THEN json_set(payload_json, '$.title', '{DELETED_TITLE}')
                     ELSE json_remove(payload_json, '$.feedback', '$.answers')
