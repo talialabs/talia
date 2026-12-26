@@ -230,6 +230,9 @@ fn rows_are_woken_and_taken_back_by_a_pull_too() {
             }
             for id in ["t26", "t25", "t24"] {
                 put(shell, id, Section::Settled);
+                // The short list goes by this.
+                let row = shell.threads.iter_mut().find(|row| row.id == id);
+                std::sync::Arc::make_mut(row.expect("the thread")).settled = true;
             }
         });
         settle(&mut runtime);
