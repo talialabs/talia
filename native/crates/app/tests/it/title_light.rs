@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 use rune::{ElementInfo, Runtime};
 use talia_native::app::App;
+use talia_native::app::row_layout::Edit;
+use talia_native_client::row_layout::Line;
 use talia_native_client::shell::Section;
 
 use crate::list_motion::{put, told};
@@ -85,6 +87,67 @@ fn a_light_runs_over_a_title_that_is_written_anew_and_its_words_stay() {
         retitles(&mut runtime, false);
         assert_eq!(light(&runtime), None, "{what}");
     }
+}
+
+/// With a spacer behind it the title has no room of its own, only what the others leave.
+#[test]
+fn a_long_title_ends_where_it_did_while_it_is_written_anew() {
+    for spaced in [false, true] {
+        let mut runtime = scene("several");
+        full_list(&mut runtime, &[]);
+        if spaced {
+            runtime.update(|app, _| {
+                app.edit_rows(&Edit::Move("time".into(), Line::Middle, 1));
+                app.edit_rows(&Edit::Spacer(Line::Middle, 1));
+            });
+        }
+        let name = "Tide table of every harbour between the two lighthouses";
+        told(&mut runtime, |shell| {
+            let row = { shell.threads.iter_mut() }.find(|row| row.id == "t29");
+            name.clone_into(&mut Arc::make_mut(row.expect("the thread")).title);
+        });
+        settle(&mut runtime);
+        let ends = |runtime: &Runtime<App>| -> Vec<f32> {
+            let mut all = runtime.elements();
+            all.retain(|one| one.path.contains("t29/card") && one.text.as_deref() == Some(name));
+            all.iter().map(|one| one.rect[0] + one.rect[2]).collect()
+        };
+        let before = ends(&runtime);
+        assert_eq!(before.len(), 1, "spaced: {spaced}");
+        retitles(&mut runtime, true);
+        let now = ends(&runtime);
+        assert_eq!(now.len(), 2, "spaced: {spaced}");
+        for end in now {
+            assert!(
+                (end - before[0]).abs() < 0.6,
+                "spaced: {spaced}: {end} {before:?}"
+            );
+        }
+    }
+}
+
+/// The server it was asked of may be gone for good.
+#[test]
+fn the_light_ends_by_itself_when_no_title_comes() {
+    let mut runtime = scene("several");
+    full_list(&mut runtime, &[]);
+    retitles(&mut runtime, true);
+    for _ in 0..17 {
+        runtime.frame(10.0);
+    }
+    let at = |runtime: &Runtime<App>| light(runtime).expect("the light")[0];
+    let before = at(&runtime);
+    runtime.frame(0.44);
+    assert_ne!(at(&runtime), before, "it still runs after 170 seconds");
+    runtime.frame(10.0);
+    runtime.frame(10.0);
+    let before = at(&runtime);
+    runtime.frame(0.44);
+    assert_eq!(at(&runtime), before);
+    assert_eq!(
+        runtime.loop_step_checked_headless(0.1).err(),
+        Some("no loop")
+    );
 }
 
 #[test]

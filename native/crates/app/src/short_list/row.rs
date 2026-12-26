@@ -423,7 +423,7 @@ impl It<'_> {
                 .truncate()
                 .shrink();
             let words = if self.thread.retitling {
-                title_light::over(look, words.color(look.section)).shrink()
+                title_light::over(look, words.color(look.section))
             } else if hovered {
                 words
                     .group_color(over)

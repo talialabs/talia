@@ -81,4 +81,5 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 3. Dragging: the cards give way to the row on the pointer, with the badge (done, third pull request).
 4. A thread loads before it is opened (done, fourth pull request).
 5. Settle, un-settle and wake by pulling over rows.
-6. The light over a title that is written anew; the project icon and other small things under the pointer.
+6. The light over a title that is written anew (done, sixth pull request).
+7. The project icon and other small things under the pointer.
