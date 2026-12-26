@@ -508,16 +508,21 @@ SWIFT
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"$at/leads\" & return"
   shows "and once more" '/leads "leads" loading=false'
-  touch_ 25 100; sleep 3
-  if ! grep -q "^led$" "$dir/site"; then error "tab: the download was not asked for"
-  elif grep -q "own port" "$dir/site"; then error "tab: a download was led to this computer's own port"; else note "ok      tab: a download is not led to this computer's own port"; fi
+  # WebKit makes a link of a download that is led to another site.
+  touch_ 25 100
+  shows "a download that is led there is a page of there" "http://localhost:$port/own \"tunnel /own\" loading=false"
+  grep -q "^led$" "$dir/site" || error "tab: the download was not asked for"
   picture tab-localhost-download
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/leads\" & return"
+  shows "and once more again" '/leads "leads" loading=false'
   touch_ 25 60
   shows "a link with TLS is not followed" "https://localhost:$port/two .*failure=Some"
   picture tab-localhost-tls
   keys 'keystroke "l" using command down'; sleep 1
-  keys "keystroke \"$at/long\" & return"; sleep 5
-  if grep -q "own port" "$dir/site"; then error "tab: a long address led to this computer's own port"; else note "ok      tab: a long address does not lead to this computer's own port"; fi
+  keys "keystroke \"$at/long\" & return"
+  shows "a very long address leads there too" '"tunnel /own-long" loading=false'
+  if grep -q "own port" "$dir/site"; then error "tab: this computer's own port was asked"; else note "ok      tab: this computer's own port was not asked"; fi
   picture tab-localhost-long
   keys 'keystroke "l" using command down'; sleep 1
   keys 'keystroke "http://localhost:1/" & return'

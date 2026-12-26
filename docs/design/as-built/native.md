@@ -506,6 +506,8 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     WebKit before 624 (Safari 26.4) has no service workers in such a tab while the server is elsewhere, since the rules are
     not known to hold for them: `lets_workers`, by a list of features that is not public. Without the list there is no
     door. No rule holds for where a download is led, so `Load` asks: another site's never goes to `localhost`.
+    WebKit asks that only within a site, and makes an ordinary link of a download that leads to another one. It connects
+    to where a link leads before it asks whether it may, also to this computer's port, and sends nothing then.
     Where an address leads is judged by all of it, and only what the app is told is cut: a page can put the host behind
     any number of signs.
   - `https://localhost` has a certificate for `localhost` and not for the other name, and macOS 13 has no proxy for

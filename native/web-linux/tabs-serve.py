@@ -111,14 +111,11 @@ class Site(http.server.BaseHTTPRequestHandler):
             to = f"http://{'a' * 16400}@localhost:{self.server.server_port}/own-long"
             self.answer(200, f"<title>long</title><a id=to download href='{to}'>file</a>"
                              "<script>document.querySelector('#to').click()</script>".encode())
-        elif self.path == "/own-long":
+        elif self.path in ("/own", "/own-long"):
             # What comes through the app asks for nothing packed.
-            print("own port asked" if self.headers.get("Accept-Encoding") else "tunnel asked", flush=True)
-            self.answer(200, b"<title>own</title>")
-        elif self.path == "/own":
-            # Nothing leads here but this computer's own port.
-            print("own port asked", flush=True)
-            self.answer(200, b"own")
+            is_own = "Accept-Encoding" in self.headers
+            print("own port asked" if is_own else "tunnel asked", flush=True)
+            self.answer(200, f"<title>{'own' if is_own else 'tunnel'} {self.path}</title>".encode())
         elif self.path in PAGES:
             self.answer(200, PAGES[self.path].encode())
         else:
