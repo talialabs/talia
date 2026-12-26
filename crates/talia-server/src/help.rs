@@ -32,8 +32,9 @@ Examples:
       End the link. `logout` signs out as well.
 
   --for <email>    ask that account to add this machine
-  --headless       sign in with a code on any device. By itself over SSH and
-                   without a terminal
+  --headless       sign in with a code on any device. By itself over SSH,
+                   without a terminal, without a screen, and in a terminal
+                   of talia or T3 Code
   --browser        sign in with a browser that comes back to 127.0.0.1:34338
                    here, over SSH with `ssh -L 34338:127.0.0.1:34338`
   --yes            ask nothing

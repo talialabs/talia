@@ -33,7 +33,13 @@ the server does it, at once if it runs, or else when it starts.
 
 **The sign-in** (`sign_in.rs`) is OAuth with PKCE at Clerk: a browser on this
 machine comes back to `127.0.0.1:34338`, or a code is typed in on any device
-(`--headless`, and by itself over SSH). It is kept after linking, as upstream
+(`--headless`, and by itself where nobody is likely to sit at this machine:
+`Browser::at_hand`). On purpose that is more often than upstream's
+`headlessSessionConfig`, which knows only SSH and a missing terminal: also without
+a screen on Linux, and in the terminal of a talia or T3 Code server
+(`TERM_PROGRAM=t3code`, `T3CODE_THREAD_ID`), which may be looked at from
+another computer. There the address would end on a page that cannot be reached,
+after the approval. It is kept after linking, as upstream
 does, so that `unlink` and a new link need no other sign-in.
 
 **The keeper** (`keeper.rs`) looks at the files every two seconds and does one

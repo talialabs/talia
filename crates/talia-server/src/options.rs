@@ -179,8 +179,9 @@ Usage: talia [start|serve] [options] [cwd]
                      account with this address. Somebody signed in to that
                      account compares the code and approves it on another
                      device. request status says how that stands
-    --headless       sign in with a code on any device. By itself over SSH and
-                     without a terminal
+    --headless       sign in with a code on any device. By itself over SSH,
+                     without a terminal, without a screen, and in a terminal
+                     of talia or T3 Code
     --browser        sign in with a browser that comes back to 127.0.0.1:34338
                      here, over SSH with `ssh -L 34338:127.0.0.1:34338`
     --json           the answer for scripts, of status and of what is about a
