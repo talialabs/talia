@@ -17,7 +17,7 @@ use talia_git::{Done, Invoke};
 use crate::git::Git;
 use crate::search::blocking;
 
-/// The answer with the icon waits for this. A history that takes longer has no time.
+/// The answer with the icon waits for this, for each of two commands. A history that takes longer has no time.
 const PATIENCE: Duration = Duration::from_secs(3);
 
 /// Milliseconds since the epoch, never after `now`: a clock that is wrong wins no comparison for
@@ -31,6 +31,8 @@ pub(super) async fn changed_at(git: &Git, file: &str, now: i64) -> Option<i64> {
         // A partial clone would get what is missing over the network.
         let invoke = Invoke::new("ProjectFaviconResolver.changedAt", folder, args)
             .var("GIT_NO_LAZY_FETCH", "1")
+            // Nobody asked for this: a commit in the checkout must not find its index locked.
+            .var("GIT_OPTIONAL_LOCKS", "0")
             .timeout(PATIENCE);
         git.attempt(invoke).await
     };

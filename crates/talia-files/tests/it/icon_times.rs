@@ -238,3 +238,18 @@ async fn git_is_not_asked_again_while_the_icon_is_kept() {
     place.touch("app/favicon.svg", NOW * 2);
     assert_eq!(place.changed("app").await, Some(NOW + 10 * 60));
 }
+
+/// `git status` writes what it saw of a touched file into the index, and locks it for that: a commit
+/// at that moment would fail.
+#[tokio::test]
+async fn the_checkouts_index_is_left_alone() {
+    let place = Place::with(&[("app", None)]).await;
+    place.write("app/favicon.svg", "<svg/>");
+    place.git("app", FIRST, &["init", "-q"]);
+    place.commit("app", FIRST);
+    place.touch("app/favicon.svg", LATER);
+    let index = || fs::read(place.path("app/.git/index")).expect("the index");
+    let before = index();
+    assert_eq!(place.changed("app").await, Some(FIRST));
+    assert!(before == index(), "the index was written");
+}

@@ -130,6 +130,19 @@ fn drawn(runtime: &mut Runtime<App>) -> [String; 2] {
     [whose(&of[0].0), whose(&of[1].0)]
 }
 
+/// This field of every change of a project that was sent to the server.
+fn given(runtime: &mut Runtime<App>, server: &str, field: &str) -> Vec<Value> {
+    on(runtime, server, |main| {
+        let sent = actions(main).iter().filter_map(|action| match action {
+            Action::Call { call, .. } if call.method == "projects.mutate" => {
+                Some(call.payload[field].clone())
+            }
+            _ => None,
+        });
+        sent.collect()
+    })
+}
+
 fn both(icon: &str) -> [String; 2] {
     [icon.to_owned(), icon.to_owned()]
 }
@@ -267,15 +280,30 @@ fn the_button_gives_the_icon_that_is_shown() {
     });
     tick(&mut runtime);
     for server in [DESK, TOWER] {
-        let sent: Vec<Value> = on(&mut runtime, server, |main| {
-            let sent = actions(main).iter().filter_map(|action| match action {
-                Action::Call { call, .. } if call.method == "projects.mutate" => {
-                    Some(call.payload["projectIcon"].clone())
-                }
-                _ => None,
-            });
-            sent.collect()
-        });
+        let sent = given(&mut runtime, server, "projectIcon");
         assert_eq!(sent, std::slice::from_ref(&fish), "{server}");
+    }
+}
+
+/// The file was moved in the repository: the newest found icon is shown, and the choice is kept.
+#[test]
+fn the_button_keeps_a_chosen_file_that_no_checkout_has() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = open(folder.path());
+    for server in [DESK, TOWER] {
+        let file = Some("art/mark.svg".to_owned());
+        change(&mut runtime, server, |one| one.favicon_path = file);
+    }
+    found(&mut runtime, DESK, OLD, "favicon.svg", Some(100));
+    found(&mut runtime, TOWER, NEW, "favicon.svg", Some(200));
+    assert_eq!(drawn(&mut runtime), both(NEW));
+    on(&mut runtime, DESK, |main| {
+        main.set_up_project("desk-light");
+        main.use_icon_everywhere();
+    });
+    tick(&mut runtime);
+    for server in [DESK, TOWER] {
+        let sent = given(&mut runtime, server, "faviconPath");
+        assert_eq!(sent, [json!("art/mark.svg")], "{server}");
     }
 }

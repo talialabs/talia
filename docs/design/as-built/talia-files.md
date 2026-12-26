@@ -55,7 +55,7 @@ for a hit while the file is there, 1 for a miss. When the file last changed
   changed, in milliseconds. Upstream's web app drops it (its schema does not have it); the native app draws all copies
   of a project with the newest. It is the committer time of the last commit that touched the file, in the repository the
   file is in (a submodule's own); the file's own time where it is changed or not committed; missing where git ignores
-  the file, outside a repository, for a picture outside the project, and when git needs more than three seconds. In a
+  the file, outside a repository, for a picture outside the project, and when a git command needs more than three seconds. In a
   shallow clone it can be the time where the history ends, which is still right to compare by: the clone has the file as
   it was then. It is never in the future.
 - `projects.writeFile` takes `expected`, the SHA-256 in hex of the contents as `projects.readFile`

@@ -295,11 +295,13 @@ impl Main {
     }
 
     /// The picture's path or what was chosen instead, here or for the copy whose icon is shown;
-    /// neither where nobody chose.
+    /// neither where nobody chose. A chosen file that no checkout has is still what was chosen.
     pub(crate) fn icon_choice(&self, project: &wire::Project) -> (Option<String>, Option<Value>) {
         match self.lent_icon(project) {
-            Some(lent) => (lent.picture.clone(), lent.icon.clone()),
-            None => (project.favicon_path.clone(), project.project_icon.clone()),
+            Some(lent) if lent.picture.is_some() || lent.icon.is_some() => {
+                (lent.picture.clone(), lent.icon.clone())
+            }
+            _ => (project.favicon_path.clone(), project.project_icon.clone()),
         }
     }
 }
