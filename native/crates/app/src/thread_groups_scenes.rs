@@ -48,12 +48,13 @@ fn add(app: &mut App, dark: bool) {
     }]));
 }
 
-fn edit(app: &mut App, dark: bool) {
+/// `icon`: the group has one of its own, which can be removed.
+fn edit(app: &mut App, dark: bool, icon: bool) {
     grouped(app, dark);
     app.ask_group(Asks::Rename(Group {
         id: "g-lamps".to_owned(),
         name: "Lamps".to_owned(),
-        icon: None,
+        icon: icon.then(|| json!({"kind": "lucide", "name": "kanban", "color": "rose"})),
     }));
 }
 
@@ -64,6 +65,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("thread-group-menu-dark", |app| menu(app, true)),
     ("thread-group-add", |app| add(app, false)),
     ("thread-group-add-dark", |app| add(app, true)),
-    ("thread-group-edit", |app| edit(app, false)),
-    ("thread-group-edit-dark", |app| edit(app, true)),
+    ("thread-group-edit", |app| edit(app, false, false)),
+    ("thread-group-edit-dark", |app| edit(app, true, false)),
+    ("thread-group-icon", |app| edit(app, false, true)),
+    ("thread-group-icon-dark", |app| edit(app, true, true)),
 ];
