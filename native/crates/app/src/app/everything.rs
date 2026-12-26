@@ -713,6 +713,10 @@ impl App {
         };
         let before = run.clone();
         for step in run.steps.iter_mut().filter(|step| step.is_open()) {
+            // The app has just started, and its screens come one after the other.
+            let comes = step.left
+                && { step.handed.as_ref() }.is_some_and(|handed| now < handed.until)
+                && { self.machines.known.iter() }.any(|one| one.environment_id == step.server);
             match self.server_mut(&step.server) {
                 Some(main) => {
                     if std::mem::take(&mut step.left)
@@ -722,11 +726,7 @@ impl App {
                     }
                     main.go_on_with(step, now);
                 }
-                // The app has just started, and its screens come one after the other.
-                None if step.left
-                    && { step.handed.as_ref() }.is_some_and(|handed| now < handed.until)
-                    && { self.machines.known.iter() }
-                        .any(|known| known.environment_id == step.server) => {}
+                None if comes => {}
                 None => {
                     let gone = || Part::Failed("The machine was removed.".to_owned());
                     for part in [&mut step.programs, &mut step.itself] {
