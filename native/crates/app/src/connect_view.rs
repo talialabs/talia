@@ -516,7 +516,7 @@ fn signing_out(look: &Look, loses: &[String]) -> El {
             .color(look.failed)
             .wrap_anywhere()
     };
-    col()
+    let question = col()
         .key("connect-sign-out-question")
         .role("alertdialog")
         .label("Sign out of Talia Connect")
@@ -542,7 +542,9 @@ fn signing_out(look: &Look, loses: &[String]) -> El {
                 // It has the keyboard, so that a second press of the key that asked says no.
                 .child(opened(cancel, "connect-sign-out-cancel"))
                 .child(confirm),
-        )
+        );
+    let stops = vec!["connect-sign-out-cancel", "connect-sign-out-confirm"];
+    crate::keys::holds_tab(question, "connect-sign-out-question", stops)
 }
 
 fn nothing(look: &Look, title: &str, words: &str) -> El {
@@ -655,7 +657,7 @@ fn question(look: &Look, id: &str, label: &str, going: bool) -> El {
         .build(&look.kit)
         .key("connect-deregister-cancel")
         .press_on_return();
-    col()
+    let question = col()
         .key("connect-deregister-question")
         .role("alertdialog")
         .label("Deregister server")
@@ -684,5 +686,7 @@ fn question(look: &Look, id: &str, label: &str, going: bool) -> El {
                 // It has the keyboard, so that a second press of the key that asked says no.
                 .child(opened(cancel, "connect-deregister-cancel"))
                 .child(confirm),
-        )
+        );
+    let stops = vec!["connect-deregister-cancel", "connect-deregister-confirm"];
+    crate::keys::holds_tab(question, "connect-deregister-question", stops)
 }
