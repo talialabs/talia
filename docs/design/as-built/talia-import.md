@@ -190,9 +190,12 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
   T3 Connect, webhooks, drafts. Two only for somebody who moves for good: scheduled tasks and "Automatically pull".
 - **Not here, on purpose**: no key is copied, not even with a yes. `Report::secrets` has the names. The other app keeps a variable or a
   header that nobody marked as a secret in `settings.json` in clear. `settings.rs` tells those that hold one by the name (a part that ends
-  in KEY, TOKEN, SECRET, PASSWORD and the like) or by how the value begins (`sk-`, `ghp_`, `Bearer ` …), empties and names them, and marks
-  them, so that what is entered again goes to the secret files. An absolute path to something that exists is none. A key inside of a
-  command, its arguments or an address is not looked for: cut out, the entry would not work or not even be read. The question says so.
+  in KEY, TOKEN, SECRET, PASSWORD and the like) or by a key in the value (`sk-`, `ghp_`, `Bearer ` …), empties and names them, and marks
+  them, so that what is entered again goes to the secret files. It is a list and not complete, and the question says so. None of them:
+  numbers and switches (not under the name of a password), a path, and `${NAME}` alone or after a scheme, which a server fills in when a
+  session starts. A server that was pasted in as other agents write one (`env` and `headers` as `{NAME: value}`) is read before the
+  settings are, so its variables are listed first. A key inside of a command, its arguments, an address or a file of a workflow is not
+  looked for: cut out, the entry would not work or not even be read.
 
 Not copied and so not undone by the copy of the database: worktrees and branches, which both apps share.
 

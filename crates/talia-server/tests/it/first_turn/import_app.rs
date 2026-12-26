@@ -112,6 +112,9 @@ async fn an_agent_imports_the_other_app_once_the_person_agrees() {
     let account = &mut open["providerInstances"]["claude_work"]["environment"];
     let key = json!({"name": "WORK_API_KEY", "value": IN_CLEAR, "sensitive": false});
     account.as_array_mut().expect("variables").push(key);
+    // Another as other agents write one.
+    let pasted = json!({"command": "pasted", "env": {"PASTED_TOKEN": IN_CLEAR}});
+    open["mcpServers"]["pasted"] = pasted;
     std::fs::write(&theirs, talia_json::stringify(&open)).expect("the settings");
     // An import that ended with an earlier server left its copy.
     let left = home.state_dir().with_file_name("userdata.merging-earlier");
@@ -139,6 +142,7 @@ async fn an_agent_imports_the_other_app_once_the_person_agrees() {
     let words = format!("{} threads", threads.len());
     assert!(card.contains("Import from T3 Code"), "{card}");
     assert!(card.contains(&words), "{card}");
+    assert!(card.contains("Keys and sign-ins do not come"), "{card}");
     assert!(declined.contains("Nothing was imported"), "{declined}");
     assert_eq!(kept(&home), (0, 1));
     assert!(!left.exists());
@@ -163,8 +167,12 @@ async fn an_agent_imports_the_other_app_once_the_person_agrees() {
     let account = &settings["providerInstances"]["claude_work"];
     assert_eq!(account["displayName"], "Work", "{settings}");
     assert!(report.contains("claude_work"), "{report}");
-    let named = "providerInstances.claude_work.environment.WORK_API_KEY";
-    assert!(report.contains(named), "{report}");
+    for named in [
+        "providerInstances.claude_work.environment.WORK_API_KEY",
+        "mcpServers.pasted.env.PASTED_TOKEN",
+    ] {
+        assert!(report.contains(named), "{report}");
+    }
     let secrets = other_secrets(&home);
     assert!(secrets.len() > 2, "{secrets:?}");
     let base = home.state_dir().with_file_name("");

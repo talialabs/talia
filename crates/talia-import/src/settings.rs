@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 /// A saved secret as upstream writes it into the file (`SECRET_REDACTED`).
 const REDACTED: &str = "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
@@ -29,16 +29,22 @@ const SPEECH: &str = "cloudSpeechCredentials";
 /// Where nobody marked it as one, its value is in the file in clear.
 const SECRET_NAMES: &[&str] = &[
     "KEY",
+    "KEYS",
     "TOKEN",
+    "TOKENS",
     "SECRET",
-    "PASSWORD",
-    "PASSWD",
-    "PASSPHRASE",
+    "SECRETS",
     "CREDENTIAL",
     "CREDENTIALS",
+    "CREDS",
     "AUTHORIZATION",
     "COOKIE",
+    "COOKIES",
 ];
+/// The same, for what is a number at times.
+const PASSWORD_NAMES: &[&str] = &["PASSWORD", "PASSWORDS", "PASSWD", "PASSPHRASE"];
+/// Parts that say it only when they stand alone: `BYPASS` and `PATH` do not.
+const SECRET_PARTS: &[&str] = &["PASS", "PWD", "PAT", "HEADERS"];
 /// How the keys begin that say themselves what they are, whatever holds them.
 const SECRET_VALUES: &[&str] = &[
     "sk-",
@@ -51,16 +57,23 @@ const SECRET_VALUES: &[&str] = &[
     "glpat-",
     "xoxb-",
     "xoxp-",
+    "xapp-",
     "xai-",
     "gsk_",
     "hf_",
     "AIza",
     "AKIA",
+    "ASIA",
     "eyJ",
-    "Bearer ",
-    "Basic ",
-    "-----BEGIN",
+    "npm_",
+    "pypi-",
+    "lin_api_",
+    "ntn_",
 ];
+/// None of them is shorter. `sk_SK.UTF-8` is a language.
+const SHORTEST_KEY: usize = 20;
+/// What stands before a key in a header.
+const SCHEMES: &[&str] = &["bearer", "basic", "token"];
 
 /// Settings that go back to their default, and why.
 const RESET: &[(&str, &str)] = &[
@@ -223,14 +236,93 @@ fn is_reference(value: &Value) -> bool {
     value.get("provider").is_some() && value.get("reference").is_some()
 }
 
-/// Whether a variable or a header holds a secret, marked as one or not. One that
-/// only says where a secret is, as `GOOGLE_APPLICATION_CREDENTIALS` does, is none.
+/// Whether a variable or a header holds a secret that nobody marked as one. One
+/// that only says where a secret is, as `GOOGLE_APPLICATION_CREDENTIALS` does, is
+/// none.
 fn is_secret(name: &str, value: &str) -> bool {
+    let file = Path::new(value);
+    let is_path = value.starts_with("~/") || (file.is_absolute() && file.exists());
+    if value.is_empty() || is_path {
+        return false;
+    }
+    holds_key(value) || is_named_secret(name, value)
+}
+
+fn is_named_secret(name: &str, value: &str) -> bool {
     let name = name.to_ascii_uppercase();
-    let mut parts = name.split(|c: char| !c.is_ascii_alphanumeric());
-    let is_named = parts.any(|part| SECRET_NAMES.iter().any(|end| part.ends_with(end)));
-    let is_one = is_named || SECRET_VALUES.iter().any(|it| value.starts_with(it));
-    is_one && !(Path::new(value).is_absolute() && Path::new(value).exists())
+    // `OPENAI_API_KEY_2` and `GITHUB_TOKEN2` are two of the same.
+    let parts: Vec<&str> = { name.split(|c: char| !c.is_ascii_alphanumeric()) }
+        .map(|part| part.trim_end_matches(|c: char| c.is_ascii_digit()))
+        .filter(|part| !part.is_empty())
+        .collect();
+    let ends =
+        |ends: &[&str]| { parts.iter() }.any(|part| ends.iter().any(|it| part.ends_with(it)));
+    // A limit or a switch: `MAX_OUTPUT_TOKENS`.
+    let is_number = value.len() < 12 && value.bytes().all(|byte| byte.is_ascii_digit());
+    let is_plain = is_number || ["true", "false"].contains(&value);
+    // It names a setting of git, whose value is in another variable.
+    let of_git = name.starts_with("GIT_CONFIG_KEY_");
+    ends(PASSWORD_NAMES)
+        || parts.iter().any(|part| SECRET_PARTS.contains(part))
+        // `NPM_AUTH`, and not `AUTH_METHOD`.
+        || parts.last() == Some(&"AUTH") && !is_plain
+        || ends(SECRET_NAMES) && !is_plain && !of_git
+}
+
+/// Whether a key that says itself what it is stands anywhere in a value, also as
+/// one of the headers that a variable lists or as what `${NAME:-…}` falls back to.
+fn holds_key(value: &str) -> bool {
+    let is_key = |word: &str| {
+        let word = word.trim_start_matches('-');
+        word.len() >= SHORTEST_KEY && SECRET_VALUES.iter().any(|it| word.starts_with(it))
+    };
+    let has_scheme = |entry: &str| {
+        let words: Vec<&str> = entry.split_whitespace().collect();
+        matches!(words[..], [scheme, _] if SCHEMES.contains(&&*scheme.to_ascii_lowercase()))
+    };
+    let mut entries = value.split([':', '=', ',', ';', '"', '\'', '{', '}', '\n']);
+    value.contains("-----BEGIN")
+        || entries.any(|entry| has_scheme(entry) || entry.split_whitespace().any(is_key))
+}
+
+/// Whether a value is nothing but the name of a variable to fill in, alone or
+/// after a scheme (`REFERENCE` of `AgentMcpServers.ts`). A fallback beside the
+/// name may be a key.
+fn is_filled_in(value: &str) -> bool {
+    let name = match value.split_once(' ') {
+        Some(("Bearer" | "Basic" | "Token", name)) => name,
+        _ => value,
+    };
+    let name = name.strip_prefix("${").and_then(|it| it.strip_suffix('}'));
+    name.is_some_and(|name| {
+        let name = name.strip_prefix("env:").unwrap_or(name);
+        let mut letters = name.bytes();
+        letters
+            .next()
+            .is_some_and(|it| it == b'_' || it.is_ascii_alphabetic())
+            && letters.all(|it| it == b'_' || it.is_ascii_alphanumeric())
+    })
+}
+
+/// The variables of an MCP server that is written as other agents write one, as
+/// `{NAME: value}`, in the form that a server gives them (`readMcpServerSnippet`):
+/// each header is a secret.
+fn list_variables(place: &str, key: &str, value: &mut Value) {
+    let is_of_server = place.starts_with("mcpServers.")
+        || (place.starts_with("projectSettingsOverrides.") && place.contains(".mcpServers."));
+    if !is_of_server || !["env", "headers"].contains(&key) {
+        return;
+    }
+    let Value::Object(entries) = value else {
+        return;
+    };
+    let entries = std::mem::take(entries).into_iter();
+    *value = entries
+        .map(|(name, value)| match key {
+            "headers" => json!({ "name": name, "value": value, "sensitive": true }),
+            _ => json!({ "name": name, "value": value }),
+        })
+        .collect();
 }
 
 fn join(place: &str, key: &str) -> String {
@@ -245,14 +337,17 @@ fn blank_within(object: &mut Map<String, Value>, place: &str, changes: &mut Chan
     // A variable or header: `{name, value, sensitive, valueRedacted}`.
     let flagged = |key: &str| object.get(key).and_then(Value::as_bool) == Some(true);
     let text = |key: &str| object.get(key).and_then(Value::as_str);
+    let filled_in = text("value").is_some_and(is_filled_in);
     let unmarked = !flagged("sensitive")
+        && !filled_in
         && matches!((text("name"), text("value")), (Some(name), Some(value)) if is_secret(name, value));
     let (sensitive, redacted) = (flagged("sensitive") || unmarked, flagged("valueRedacted"));
     if unmarked {
         // What is entered again is kept as a secret.
         object.insert("sensitive".to_owned(), Value::from(true));
     }
-    if (sensitive || redacted) && object.get("value").is_none_or(Value::is_string) {
+    let is_text = object.get("value").is_none_or(Value::is_string);
+    if (sensitive || redacted) && is_text && !filled_in {
         let was = object.insert("value".to_owned(), Value::from(""));
         let had = redacted || was.is_some_and(|was| was != "");
         object.shift_remove("valueRedacted");
@@ -263,6 +358,7 @@ fn blank_within(object: &mut Map<String, Value>, place: &str, changes: &mut Chan
     }
     for (key, value) in object {
         let at = join(place, key);
+        list_variables(place, key, value);
         if SECRET_FIELDS.contains(&key.as_str()) || place == SPEECH {
             blank_all(value, &at, changes);
         } else {
@@ -317,8 +413,6 @@ fn blank_all(value: &mut Value, place: &str, changes: &mut Changes) {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     #[test]
@@ -396,7 +490,7 @@ mod tests {
                 {"name": "OPENAI_API_KEY", "value": "typed-secret", "sensitive": false},
                 of("OPENAI_API_KEY_2", "typed-secret"),
                 of("proxyPassword", "typed-secret"),
-                of("PLAIN", "sk-typed-secret"),
+                of("PLAIN", "sk-typed-secret-made-up"),
                 of("KEY_FILE", there),
                 of("MAX_OUTPUT_TOKENS", "4096"),
                 of("OPENAI_BASE_URL", "https://one.example"),
@@ -429,7 +523,7 @@ mod tests {
                 of("KEY_FILE", there),
                 of("MAX_OUTPUT_TOKENS", "4096"),
                 of("OPENAI_BASE_URL", "https://one.example"),
-                marked("EMPTY_TOKEN"),
+                of("EMPTY_TOKEN", ""),
             ])
         );
         let headers = &settings["mcpServers"]["tracker"]["transport"]["headers"];
@@ -439,6 +533,118 @@ mod tests {
         );
         // Neither does what names them have a value.
         assert!(!format!("{settings}{changes:?}").contains("typed-secret"));
+    }
+
+    /// Other agents write the variables of a server as `{NAME: value}`.
+    #[test]
+    fn a_secret_of_a_server_that_was_pasted_in_goes_too() {
+        let mut settings = json!({
+            "mcpServers": {
+                "local": {"command": "tracker", "args": ["serve"], "env": {
+                    "TRACKER_TOKEN": "typed-secret", "TRACKER_TEAM": "shown",
+                    "OTHER_TOKEN": "${env:OTHER_TOKEN}", "THIRD_TOKEN": "${THIRD:-typed-secret}",
+                }},
+                // Its name is no list of variables.
+                "env": {"url": "https://one.example", "headers": {
+                    "Authorization": "Bearer ${TRACKER_TOKEN}", "X-Any": "typed-secret",
+                }},
+            },
+            "projectSettingsOverrides": {"p": {"mcpServers": {
+                "pasted": {"serverUrl": "https://two.example", "headers": {"X-Any": "typed-secret"}},
+                "ours": {"transport": {"url": "https://three.example", "headers": [
+                    {"name": "X-Auth", "value": "typed-secret"},
+                    {"name": "Authorization", "value": "Bearer ${TRACKER_TOKEN}"},
+                ]}},
+            }}},
+        });
+        let changes = separate(&mut settings);
+        assert_eq!(
+            changes.secrets,
+            [
+                "mcpServers.local.env.TRACKER_TOKEN",
+                "mcpServers.local.env.THIRD_TOKEN",
+                "mcpServers.env.headers.X-Any",
+                "projectSettingsOverrides.p.mcpServers.pasted.headers.X-Any",
+                "projectSettingsOverrides.p.mcpServers.ours.transport.headers.X-Auth",
+            ]
+        );
+        let marked = |name: &str| json!({"name": name, "value": "", "sensitive": true});
+        let filled = "Bearer ${TRACKER_TOKEN}";
+        let servers = &settings["mcpServers"];
+        assert_eq!(
+            servers["local"]["env"],
+            json!([
+                marked("TRACKER_TOKEN"),
+                {"name": "TRACKER_TEAM", "value": "shown"},
+                {"name": "OTHER_TOKEN", "value": "${env:OTHER_TOKEN}"},
+                marked("THIRD_TOKEN"),
+            ])
+        );
+        assert_eq!(
+            servers["env"]["headers"],
+            json!([
+                {"name": "Authorization", "value": filled, "sensitive": true},
+                marked("X-Any"),
+            ])
+        );
+        let own = &settings["projectSettingsOverrides"]["p"]["mcpServers"];
+        assert_eq!(own["pasted"]["headers"], json!([marked("X-Any")]));
+        assert_eq!(
+            own["ours"]["transport"]["headers"],
+            json!([marked("X-Auth"), {"name": "Authorization", "value": filled}])
+        );
+        assert!(!format!("{settings}{changes:?}").contains("typed-secret"));
+    }
+
+    #[test]
+    fn a_secret_is_told_by_its_name_or_by_itself() {
+        for (name, value) in [
+            ("GEMINI_API_KEYS", "one,two"),
+            ("GITHUB_TOKEN2", "one"),
+            ("X-Api-Key", "one"),
+            ("DB_PASS", "one"),
+            ("MYSQL_PWD", "1234"),
+            ("LOGIN_PASSWORD", "true"),
+            ("AZURE_DEVOPS_EXT_PAT", "one"),
+            ("NPM_AUTH", "one"),
+            ("ANTHROPIC_CUSTOM_HEADERS", "x-one: two"),
+            ("ANY", "bearer one"),
+            ("ANY", "Token one"),
+            ("GIT_CONFIG_VALUE_0", "Authorization: Basic one"),
+            ("ANY", "x-one: sk-made-up-made-up-made-up"),
+            ("ANY", "${ONE:-sk-made-up-made-up-made-up}"),
+            ("ANY", "-----BEGIN ONE-----"),
+        ] {
+            assert!(is_secret(name, value), "{name}={value} stays");
+        }
+        for (name, value) in [
+            ("LANG", "sk_SK.UTF-8"),
+            ("CLAUDE_CODE_API_KEY_HELPER_TTL_MS", "3600000"),
+            ("CLAUDE_CODE_SKIP_AUTH", "true"),
+            ("CODEX_AUTH_METHOD", "chatgpt"),
+            ("GIT_CONFIG_KEY_0", "http.proxy"),
+            ("SSH_KEY_FILE", "~/keys/one"),
+            ("BYPASS", "one"),
+            ("CLASSPATH", "one"),
+            ("ANTHROPIC_MODEL", "claude-made-up-1-20250101"),
+            ("ANY", "the basic one of them"),
+        ] {
+            assert!(!is_secret(name, value), "{name}={value} goes");
+        }
+        for value in ["${ONE}", "${env:_one1}", "Token ${ONE}"] {
+            assert!(is_filled_in(value), "{value} goes");
+        }
+        for value in [
+            "",
+            "ONE",
+            "${}",
+            "${1}",
+            "${ONE:-one}",
+            "x ${ONE}",
+            "${ONE} ",
+        ] {
+            assert!(!is_filled_in(value), "{value} stays");
+        }
     }
 
     #[test]

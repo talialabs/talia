@@ -45,8 +45,8 @@ fn question(look: &Look) -> String {
     format!(
         "Import from T3 Code ({}) into talia: {}, and the settings that are not set here?{goes_on} \
          talia's database is copied first. Nothing that is here is changed, and T3 Code keeps \
-         everything. Keys and sign-ins do not come, unless one is written into a chat, a command \
-         or an address.",
+         everything. Keys and sign-ins do not come, unless one is written into a chat, a command, \
+         an address or a workflow, or into a variable that does not look like a key.",
         look.home.display(),
         comes.join(", "),
     )
