@@ -656,3 +656,40 @@ fn the_real_ssh_asks_about_the_key_and_the_phrase_and_leads_to_the_server() {
     });
     assert!(refused.is_err());
 }
+
+/// The shell here takes the line apart as it was meant, and gives the command on as it is.
+#[test]
+fn a_command_there_is_one_line_here() {
+    let line = |host, user, port, command| {
+        let target = Target::typed(host, user, port).expect("a target");
+        target.runs(command)
+    };
+    let usual = "~/.local/share/talia-app/talia connect";
+    assert_eq!(
+        line("box", "", "", usual),
+        format!("ssh -t box '{usual}'"),
+        "no user and no port that nobody gave"
+    );
+    let odd = "'/srv/it'\\''s here/talia' connect --base-dir \"$HOME/x\"";
+    // Nothing in a name becomes a second command, and one that reads as an option is no name.
+    for (host, user) in [
+        ("box;id", "me"),
+        ("$(id)", "`id`"),
+        ("box'id'", "me&&id"),
+        ("box|id", "me>out"),
+        ("~box", "$HOME"),
+        ("[*]", "\\me\""),
+    ] {
+        let line = line(host, user, "2222", odd);
+        let shell = std::process::Command::new("sh")
+            .args(["-c", &format!("ssh() {{ printf '%s\\n' \"$@\"; }}; {line}")])
+            .output()
+            .expect("a shell");
+        assert!(shell.stderr.is_empty(), "{line}: {shell:?}");
+        let words = String::from_utf8(shell.stdout).expect("text");
+        let words: Vec<&str> = words.lines().collect();
+        let name = Target::typed(host, user, "").expect("a target");
+        let to = name.destination();
+        assert_eq!(words, ["-t", "-p", "2222", &to, odd], "{line}");
+    }
+}

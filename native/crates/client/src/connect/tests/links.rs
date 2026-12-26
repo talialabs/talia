@@ -725,6 +725,26 @@ async fn a_paired_sign_in_is_given_the_right_at_the_press() {
     assert_eq!(stage.times(RIGHT), 1);
 }
 
+/// Another way there goes by another sign-in, which was given nothing.
+#[tokio::test]
+async fn the_sign_in_that_was_given_the_right_does_all_that_needs_it() {
+    let (stage, account) = paired_only("press").await;
+    let session = stage.session();
+    let first = Route::paired(&session.origin, session.clone());
+    let token = Token::from("made-up-other".to_owned());
+    let other = Route::paired("http://other.invalid", Session { token, ..session });
+    let mut there = Gate::by(first.clone(), vec![other.clone()], Trust::default());
+    there.open(first);
+    let held = stage.hold(CHALLENGES);
+    let press = Stage::press_with(there.keys(), &account, true);
+    heard(&stage, CHALLENGES).await;
+    there.open(other);
+    held.add_permits(1);
+    assert_eq!(press.end().await.1, Ok(None));
+    assert_eq!((stage.times(PROOF), stage.times(CONFIG)), (1, 1));
+    assert_eq!(stage.state()["linked"], true);
+}
+
 #[tokio::test]
 async fn a_machine_that_does_not_give_the_right_is_not_linked() {
     let (stage, account) = paired_only("press").await;

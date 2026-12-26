@@ -26,7 +26,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use super::{SshError, Target};
+use super::{SshError, Target, quoted};
 use crate::wire::Environment;
 
 const SCRIPT: &str = include_str!("remote.sh");
@@ -118,11 +118,6 @@ impl Drop for Folder {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
-}
-
-/// A word of a shell, whatever is in it.
-fn quoted(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "'\\''"))
 }
 
 fn askpass(folder: &Path, app: u32) -> Option<String> {
