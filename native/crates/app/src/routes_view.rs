@@ -64,11 +64,30 @@ pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El
         let asks = asked == Some(&*way.saved) && count > 1;
         one(look, &machine.environment_id, way, (at, count), asks)
     });
-    col()
+    let list = col()
         .key(format!("routes:{}", machine.environment_id))
         .role("list")
         .label(format!("Routes to {label}, preferred first"))
-        .children(rows)
+        .children(rows);
+    col().gap(4.0).items_start().child(list.w_full()).child(add(
+        look,
+        &machine.environment_id,
+        label,
+    ))
+}
+
+/// "Add route": the pairing page, for one more way to this machine.
+fn add(look: &Look, id: &str, label: &str) -> El {
+    let to = id.to_owned();
+    Button::new("Add route")
+        .variant(Variant::GhostMuted)
+        .size(Size::Xs)
+        .icon(&icons::PLUS)
+        .build(look.paint())
+        .key(format!("add-route:{id}"))
+        .label(format!("Add a route to {label}"))
+        .on_press(move |app: &mut App| app.add_route(&to))
+        .press_on_return()
 }
 
 fn badge(words: &str, ink: rune::Color) -> El {

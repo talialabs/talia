@@ -5,6 +5,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::ssh::{From as Source, Kind};
 
 use crate::app::App;
+use crate::app::add_way::OVER_SSH;
 use crate::app::ssh::{Form, HOST, answer_key};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::sign_in_view::{alert, strong, words};
@@ -14,6 +15,14 @@ const KEPT: &str = "The answer goes to ssh and is not kept: after a break you ar
 
 /// Under the pairing link: the button that opens the form, or the form.
 pub fn form(app: &App, look: &Look) -> El {
+    let route = app.adds_route_to();
+    if route.is_some_and(|id| app.has_way_over_ssh(id)) {
+        return text(OVER_SSH)
+            .font(TINY)
+            .color(look.muted)
+            .wrap()
+            .key("ssh-known");
+    }
     let Some(form) = &app.ssh.form else {
         return Button::new("Connect over SSH…")
             .variant(ButtonVariant::Ghost)
@@ -124,7 +133,12 @@ pub fn form(app: &App, look: &Look) -> El {
         }))
         .children(form.problem.as_deref().map(|problem| alert(look, problem)))
         .child(
-            Button::new(if adding { "Connecting…" } else { "Add environment" })
+            Button::new(match (adding, route.is_some()) {
+                (true, true) => "Adding…",
+                (true, false) => "Connecting…",
+                (false, true) => "Add route",
+                (false, false) => "Add environment",
+            })
                 .variant(ButtonVariant::Contrast)
                 .disabled(adding)
                 .on_press(|app: &mut App| app.ssh_add())

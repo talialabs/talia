@@ -67,7 +67,7 @@ pub struct State {
     /// Those that could not be saved or opened: not tried again by themselves.
     unsaved: HashSet<String>,
     /// Those whose sign-in is over and whose screen stays, for what is on it alone.
-    held: HashSet<String>,
+    pub(super) held: HashSet<String>,
     /// Those that the person let go of when they signed out, with what was on their screens.
     let_go: HashSet<String>,
     /// What signing out would lose, while that waits to be confirmed: a line for each machine.

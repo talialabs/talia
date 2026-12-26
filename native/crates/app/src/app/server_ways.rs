@@ -71,6 +71,14 @@ impl Told {
         self.ways.iter().any(|way| over_connect(way))
     }
 
+    /// Another way, or a known one that is begun differently: that is not seen by its address.
+    fn learns(&mut self, own: Own) {
+        self.own
+            .retain(|one| one.route.saved() != own.route.saved());
+        self.own.push(own);
+        self.ways.clear();
+    }
+
     fn own(&self, saved: &str) -> Option<&Own> {
         self.own.iter().find(|own| own.route.saved() == saved)
     }
@@ -326,6 +334,46 @@ impl App {
         }
     }
 
+    /// A way of a server's own was saved beside the others. Its screen stays, with the connection it
+    /// has, and its client is told of the new way with the token that was just given: the vault, which
+    /// may ask the person, is not asked for it.
+    pub(super) fn begin_added_way(&mut self, session: Session) {
+        let id = session.environment_id.clone();
+        if !self.has_screen(&id) {
+            return self.connect_aside(session);
+        }
+        let saved = session.origin.clone();
+        let (_, own) = self.own_way(session);
+        let target = self.ssh.target(&id);
+        if let Some(main) = self.screen_of_mut(&id) {
+            main.told.learns(own);
+            main.open_in.ssh = target;
+            // Until now it was reached over the account alone, and it is a server of its own now.
+            if main.over_connect() {
+                main.sharing.saved = Some(saved);
+            }
+        }
+        self.connect.held.remove(&id);
+        self.tell_ways(&id);
+    }
+
+    /// The place of the way over SSH among those of a server.
+    pub(super) fn place_of_ssh(&self, environment_id: &str) -> Option<usize> {
+        let ways = self.machines.ways.get(environment_id)?;
+        ways.iter().position(|way| over_ssh(way))
+    }
+
+    /// Whether a server is connected over a way that comes before the one over SSH.
+    pub(super) fn is_before_ssh(&self, environment_id: &str) -> bool {
+        let mut known = self.machines.known.iter();
+        let machine = known.find(|one| one.environment_id == environment_id);
+        let used = machine.and_then(|machine| self.way_in_use(machine));
+        let ways = self.machines.ways.get(environment_id);
+        let used =
+            { ways.zip(used) }.and_then(|(ways, used)| ways.iter().position(|way| way == used));
+        used.is_some_and(|used| Some(used) < self.place_of_ssh(environment_id))
+    }
+
     /// The way to a server over the account. None also when nobody is signed in by now.
     fn account_route(&self, environment_id: &str) -> Option<Route> {
         let saved = self.wanted_account_way(environment_id)?;
@@ -530,11 +578,7 @@ impl App {
                 for session in sessions {
                     let (_, own) = app.own_way(session);
                     if let Some(main) = app.screen_of_mut(&id) {
-                        let all = &mut main.told.own;
-                        all.retain(|one| one.route.saved() != own.route.saved());
-                        all.push(own);
-                        // That it is another one is not seen by its address.
-                        main.told.ways.clear();
+                        main.told.learns(own);
                     }
                 }
                 // The list may still name one that is not in the file any more. It is not asked for
@@ -584,13 +628,9 @@ impl App {
 
     /// "Add route" went well.
     pub(super) fn say_way_added(&mut self, environment_id: &str) {
-        let mut known = self.machines.known.iter();
-        let Some(saved) = known.find(|one| one.environment_id == environment_id) else {
+        let Some(label) = self.name_of(environment_id) else {
             return;
         };
-        // A screen hears of a new name before the list is read again.
-        let screen = self.screen_of(environment_id);
-        let label = screen.map_or(&saved.label, |main| &main.environment);
         let words =
             format!("{label} falls back to Talia Connect when its other routes are unreachable.");
         self.notify_shown(Notice::success("Talia Connect route added").text(words));

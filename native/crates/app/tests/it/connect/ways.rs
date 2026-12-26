@@ -10,6 +10,8 @@ use talia_native_client::first_run::Marker;
 
 use super::*;
 
+#[cfg(unix)]
+mod add;
 mod list;
 #[cfg(unix)]
 mod shut;

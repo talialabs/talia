@@ -9,6 +9,7 @@ mod access_extras;
 pub mod acp_registry;
 pub(crate) mod action_copies;
 pub mod activity;
+pub(crate) mod add_way;
 pub(crate) mod adding;
 pub mod alerts;
 pub mod appearance;
@@ -520,6 +521,9 @@ pub struct Pairing {
     pub expected: Option<(String, String)>,
     /// "Pair again" was pressed at this way to this machine: another address takes its place.
     pub(crate) again: Option<(String, String)>,
+    /// "Add route" of the machine that is `expected`: what is paired is one more way to it, and takes
+    /// the place of none.
+    pub(crate) adds_route: bool,
     /// The request this page waits for, by its number in `machines.asking`.
     asked: Option<u64>,
 }
@@ -1361,7 +1365,13 @@ impl App {
         }
         let read =
             talia_native_client::Pairing::from_fields(&pairing.link.text, &pairing.code.text);
+        // Said before the code is used up: a way that works is not paired anew by this.
+        let known = |link: &talia_native_client::Pairing| {
+            let of = { pairing.expected.as_ref() }.filter(|_| pairing.adds_route);
+            of.is_some_and(|(id, _)| self.machines.has_way_at(id, &link.origin))
+        };
         pairing.phase = match read {
+            Ok(link) if known(&link) => Phase::Refused(add_way::KNOWN.to_owned()),
             Ok(link) => {
                 let answer = Latest::default();
                 if let Some(waker) = waker {
@@ -1375,7 +1385,7 @@ impl App {
                     };
                     paired.map_err(|error| error.to_string())
                 });
-                pairing.asked = Some(self.machines.ask(answer));
+                pairing.asked = Some(self.machines.ask(answer, pairing.adds_route));
                 Phase::Asking
             }
             Err(error) => Phase::Refused(error.to_string()),
@@ -1443,18 +1453,19 @@ impl App {
 
     fn take_pairing(&mut self) -> bool {
         let mut any = false;
-        while let Some((number, answer)) = self.machines.answered_pairing() {
+        while let Some(answered) = self.machines.answered_pairing() {
             any = true;
             let pairing = match &mut self.screen {
-                Screen::Pairing(pairing) if pairing.asked == Some(number) => pairing,
+                Screen::Pairing(pairing) if pairing.asked == Some(answered.number) => pairing,
                 _ => {
-                    self.keep_left_pairing(number, answer);
+                    self.keep_left_pairing(answered);
                     continue;
                 }
             };
             pairing.asked = None;
-            match answer {
+            match answered.answer {
                 Err(reason) => pairing.phase = Phase::Refused(reason),
+                Ok(session) if answered.adds_route => self.take_way(session, None),
                 // Whoever answers can claim to be a saved server: it gets no place unasked.
                 Ok(session) => match server_ways::gives_way(&self.store, pairing, &session) {
                     Some(was) => {

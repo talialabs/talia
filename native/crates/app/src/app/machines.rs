@@ -60,7 +60,7 @@ pub struct State {
     pub(crate) said: Option<String>,
     /// The pairing requests under way, by number. Each one's answer is taken, whether or not the
     /// page that sent it is still there.
-    asking: Vec<(u64, Latest<Result<Session, String>>)>,
+    asking: Vec<Request>,
     /// How many were sent since the start.
     asks: u64,
     /// The servers removed since the start, each with how many requests had been sent by then: the
@@ -87,6 +87,20 @@ pub struct State {
     pub(super) opened_row: Option<(String, String, Option<Section>, bool)>,
 }
 
+struct Request {
+    number: u64,
+    answer: Latest<Result<Session, String>>,
+    /// Of "Add route": what is paired becomes one more way to its server.
+    adds_route: bool,
+}
+
+/// A pairing request that is answered.
+pub(super) struct Answered {
+    pub(super) number: u64,
+    pub(super) answer: Result<Session, String>,
+    pub(super) adds_route: bool,
+}
+
 struct Unkept {
     session: Session,
     /// The way that it takes the place of, where that was asked.
@@ -99,18 +113,30 @@ struct Unkept {
 
 impl State {
     /// Keeps a pairing request until its answer comes, and gives its number.
-    pub(super) fn ask(&mut self, answer: Latest<Result<Session, String>>) -> u64 {
+    pub(super) fn ask(&mut self, answer: Latest<Result<Session, String>>, adds_route: bool) -> u64 {
         self.asks += 1;
-        self.asking.push((self.asks, answer));
-        self.asks
+        let number = self.asks;
+        self.asking.push(Request {
+            number,
+            answer,
+            adds_route,
+        });
+        number
     }
 
     /// A pairing request that is answered, which is then forgotten.
-    pub(super) fn answered_pairing(&mut self) -> Option<(u64, Result<Session, String>)> {
-        let answered = self.asking.iter_mut().enumerate();
+    pub(super) fn answered_pairing(&mut self) -> Option<Answered> {
+        let mut asking = self.asking.iter_mut().enumerate();
         let (at, answer) =
-            { answered }.find_map(|(at, (_, answer))| answer.take().map(|answer| (at, answer)))?;
-        Some((self.asking.remove(at).0, answer))
+            asking.find_map(|(at, one)| one.answer.take().map(|answer| (at, answer)))?;
+        let Request {
+            number, adds_route, ..
+        } = self.asking.remove(at);
+        Some(Answered {
+            number,
+            answer,
+            adds_route,
+        })
     }
 
     /// How many pairing requests are not answered yet, for a test.
@@ -695,17 +721,21 @@ impl App {
         }
     }
 
-    /// What came of pairing request `asked`, whose page is gone. Its code is used up and the
+    /// What came of a pairing request whose page is gone. Its code is used up and the
     /// server has a client for this app, so the session is kept, as the web app keeps it after its
     /// dialog was closed. What is shown stays.
-    pub(super) fn keep_left_pairing(&mut self, asked: u64, answer: Result<Session, String>) {
+    pub(super) fn keep_left_pairing(&mut self, answered: Answered) {
+        let asked = answered.number;
         // A refusal left nothing behind, and nobody waits for its words.
-        let Ok(session) = answer else {
+        let Ok(session) = answered.answer else {
             return;
         };
         let removed = self.machines.removed.get(&session.environment_id);
         if removed.is_some_and(|&sent| asked <= sent) {
             return;
+        }
+        if answered.adds_route {
+            return self.take_way(session, None);
         }
         // A saved server at another address gets no place unasked, and the page that asks is gone.
         if let Some(was) = self.store.elsewhere(&session) {

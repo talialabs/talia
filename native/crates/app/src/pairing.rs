@@ -1,6 +1,6 @@
 //! The first screen: the link a server prints when it starts.
 
-use rune::{El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, text};
+use rune::{El, Key, KeyEvent, Mods, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, TextInput};
 
 use crate::app::{App, Pairing, Phase, Screen};
@@ -34,14 +34,20 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
     let asking = pairing.phase == Phase::Asking;
     // With a server already paired this is where another one is added.
     let more = app.can_go_back();
-    let (title, words) = if more {
+    let route = { pairing.expected.as_ref() }.filter(|_| pairing.adds_route);
+    let (title, words) = if let Some((_, name)) = route {
         (
-            "Add environment",
+            format!("Add a route to {name}"),
+            "Pair this machine again over another address, such as its Tailscale name. It joins the existing routes instead of adding a second machine.",
+        )
+    } else if more {
+        (
+            "Add environment".to_owned(),
             "Pair another environment to this client. Start it with “talia serve” and paste the link after “Pairing URL:”.",
         )
     } else {
         (
-            "Connect to your server",
+            "Connect to your server".to_owned(),
             "Start it with “talia serve” and paste the link after “Pairing URL:”.",
         )
     };
@@ -81,7 +87,8 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
                 .wrap(),
         )
         .child(code);
-    let wanted = pairing.expected.as_ref().map(|(_, name)| {
+    let wanted = { pairing.expected.as_ref() }.filter(|_| route.is_none());
+    let wanted = wanted.map(|(_, name)| {
         text(format!(
             "Give the code of {name}. Another server is refused."
         ))
@@ -126,8 +133,13 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
         let origin = talia_native_client::Pairing::from_fields(typed.0, typed.1)
             .ok()?
             .origin;
+        let press = if route.is_some() {
+            "“Add route”"
+        } else {
+            "Connect"
+        };
         let words = format!(
-            "A link filled this in. Connect pairs this app with {origin}; press it only if you \
+            "A link filled this in. {press} pairs this app with {origin}; press it only if you \
              asked for that."
         );
         Some(alert(look, &words))
@@ -152,7 +164,13 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
         _ => None,
     };
     let connect = question.is_none().then(|| {
-        Button::new(if asking { "Connecting…" } else { "Connect" })
+        let words = match (route.is_some(), asking) {
+            (true, true) => "Adding…",
+            (true, false) => "Add route",
+            (false, true) => "Connecting…",
+            (false, false) => "Connect",
+        };
+        Button::new(words)
             .variant(ButtonVariant::Contrast)
             .disabled(asking)
             .on_press(|app: &mut App| app.pair())
@@ -195,6 +213,9 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
             )
             .child(text(words).font(SMALL.lh(19.0)).color(look.muted).wrap())
             .children(saved)
+            .children(
+                { connect_shown && !asking && app.offers_account_way() }.then(|| account(look)),
+            )
             .children(said)
             .children(unsaved)
             .children(wanted)
@@ -242,6 +263,31 @@ fn shown_by_tab(key: &'static str) -> El {
                 tx.scroll_into_view(key);
             }
         })
+}
+
+/// The machine is in the account too: its way there needs no code.
+fn account(look: &Look) -> El {
+    row()
+        .key("route-of-account")
+        .padding(12.0)
+        .gap(12.0)
+        .items_center()
+        .radius(10.0)
+        .border(1.0, look.line)
+        .child(
+            text("This machine is on your Talia Connect account. Use it as a fallback route.")
+                .font(SMALL.lh(19.0))
+                .color(look.muted)
+                .grow(1.0)
+                .min_w(0.0)
+                .wrap(),
+        )
+        .child(
+            Button::new("Add Talia Connect")
+                .on_press(|app: &mut App, tx: &mut Tx| app.add_account_way(tx))
+                .build(&look.kit)
+                .key("add-route-of-account"),
+        )
 }
 
 fn alert(look: &Look, words: &str) -> El {
