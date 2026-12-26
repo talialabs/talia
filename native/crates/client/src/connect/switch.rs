@@ -64,6 +64,12 @@ impl LinkState {
         !self.link_revoked && self.managed_tunnel_active.unwrap_or(self.linked)
     }
 
+    /// `cloudChangeReplacesLink` for turning it on. Also of one whose link is gone and whose tunnel
+    /// is not yet.
+    pub(super) fn needs_link(&self) -> bool {
+        !self.linked || !self.is_on()
+    }
+
     /// Whether it is on for another account than `user`'s.
     #[must_use]
     pub fn is_anothers(&self, user: Option<&str>) -> bool {
@@ -318,8 +324,7 @@ pub(super) mod tests {
             let state = read(made["state"].clone());
             assert_eq!(state.is_on(), made["on"] == true, "{made}");
             assert_eq!(state.linkable_here(), made["here"] == true, "{made}");
-            // What is not on is what a press links, and nothing else.
-            assert_eq!(!state.is_on(), made["links"] == true, "{made}");
+            assert_eq!(state.needs_link(), made["links"] == true, "{made}");
         }
         for made in list("looks") {
             let look: Reachability = serde_json::from_value(made["look"].clone()).expect("a look");

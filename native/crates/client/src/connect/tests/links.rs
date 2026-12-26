@@ -367,6 +367,10 @@ async fn how_a_machine_stands_is_read_or_not_known() {
         why,
         "Could not read environment cloud link state: talia broke."
     );
+    let refusal = json!({"_tag": "EnvironmentScopeRequiredError", "requiredPermission": "relay:read"});
+    stage.instead(STATE, 403, refusal);
+    let refused = link::state(&stage.paired()).await;
+    assert!(matches!(&refused, Known::Failed(why) if why.contains("view and manage")));
     for (status, body) in [(404, json!({})), (405, json!(null))] {
         stage.instead(STATE, status, body);
         assert_eq!(link::state(&stage.paired()).await, Known::Old);

@@ -182,6 +182,8 @@ struct Refused {
     tag: String,
     #[serde(default)]
     message: String,
+    #[serde(default, rename = "requiredPermission")]
+    permission: Option<String>,
 }
 
 /// What a machine's refusal says, with this product's name: a server of T3 Code says its own.
@@ -190,7 +192,11 @@ fn words_of(status: StatusCode, body: &[u8]) -> String {
         return format!("The server answered with {status}.");
     };
     if refused.tag == "EnvironmentScopeRequiredError" {
-        return NO_CONFIGURE.to_owned();
+        let words = match refused.permission.as_deref() {
+            Some("relay:configure") => NO_CONFIGURE,
+            _ => "This connection needs permission to view and manage Talia Connect settings.",
+        };
+        return words.to_owned();
     }
     let words: String = { refused.message.chars() }
         .filter(|letter| !letter.is_control())
@@ -445,7 +451,7 @@ impl Inner {
         match state(keys).await {
             Known::Read(state) if state.is_anothers(user) => return Err(Failure::new(ANOTHERS)),
             // Somebody else was faster.
-            Known::Read(state) if state.is_on() => return Ok(()),
+            Known::Read(state) if !state.needs_link() => return Ok(()),
             Known::Read(state) if !state.linkable_here() => return Err(Failure::new(NO_CONFIGURE)),
             Known::Read(_) => {}
             Known::Failed(why) => return Err(Failure::new(why)),
@@ -547,8 +553,7 @@ impl Inner {
         };
         // The answer was lost on its way, or the machine goes on by itself.
         let has_it = !matches!(not, Not::Sent(_))
-            && matches!(state(keys).await, Known::Read(state) if state.linked
-                && state.is_on()
+            && matches!(state(keys).await, Known::Read(state) if !state.needs_link()
                 && state.cloud_user_id.as_deref() == Some(link.cloud_user_id.as_str()));
         if has_it && matches!(not, Not::Heard(_)) {
             return Ok(());

@@ -159,11 +159,7 @@ fn why_it_failed_stands_in_the_row() {
     end(&mut runtime, Told::Done(Err(no_place())), &unlinked());
     assert_eq!(switch(&runtime), OFF);
     assert_eq!(titles(&mut runtime)[0], "Could not update Talia Connect");
-    let note = runtime.find("talia-connect-note").expect("the reason");
-    assert!(
-        note.text
-            .is_some_and(|text| text.contains("its 3 machines"))
-    );
+    assert!(shows(&runtime, "its 3 machines, which"));
     // It stays for as long as the machine stands so, and goes when somebody linked it elsewhere.
     state_is(&mut runtime, &unlinked());
     assert!(runtime.find("talia-connect-note").is_some());
@@ -200,16 +196,17 @@ fn without_a_sign_in_the_switch_leads_there_and_goes_on() {
     let mut runtime = without(&stage, &unlinked());
     assert_eq!(switch(&runtime), None);
     press(&mut runtime, "connect-sign-in");
-    until(&mut runtime, "the page", |runtime| {
-        !runtime.take_url_requests().is_empty()
+    until(&mut runtime, "the way out", |runtime| {
+        runtime.find("connect-sign-in-cancel").is_some()
     });
-    settle(&mut runtime);
     // Given up: nothing is linked, now or later.
     press(&mut runtime, "connect-sign-in-cancel");
     until(&mut runtime, "the end", |runtime| {
         runtime.find("connect-sign-in").is_some()
     });
     assert_eq!(presses(&mut runtime), Vec::<bool>::new());
+    // Its page, if it was opened by then.
+    runtime.take_url_requests();
 
     press(&mut runtime, "connect-sign-in");
     stage.say_yes(&mut runtime);
