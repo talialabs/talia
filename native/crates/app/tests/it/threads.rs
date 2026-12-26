@@ -294,7 +294,7 @@ fn a_new_threads_message_stays_while_another_thread_is_open() {
         cmd: true,
         ..Mods::NONE
     };
-    runtime.update(|app, _| app.main_mut().expect("the main screen").go(true));
+    runtime.update(|app, _| app.main_mut().expect("the main screen").open_thread(&id));
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).thread_id(), Some(id.as_str()));
     assert_eq!(&*main_of(&runtime).draft.text, "Half");

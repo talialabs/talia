@@ -106,10 +106,9 @@ fn the_window_does_not_come_back_with_its_thread() {
     main.open_thread("t1");
     main.open_background_work(false);
     assert!(main.background_open(false));
-    // Back and forward are ways that choose no thread.
-    for (back, thread) in [(true, other.as_str()), (false, "t1")] {
+    for thread in [other.as_str(), "t1"] {
         let main = runtime.state.main_mut().expect("the main screen");
-        main.go(back);
+        main.open_thread(thread);
         assert_eq!(main.thread_id(), Some(thread));
         assert!(!main.background_open(false));
         settle(&mut runtime);

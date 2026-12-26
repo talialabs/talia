@@ -1903,9 +1903,10 @@ the sidebar and the palette show all projects.
   `note_page` writes it, `take_chosen` reads it), so it is there after a restart, when the
   closed tab is opened again, and on the way back. A tab opened anew chooses nothing, but
   workflows go on as they were left: a file may be half written.
-- Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed. The
-  row of places (`Trail`) is the window's and each place has its server: one of another server
-  shows that server first (`Ask::Travel`). The panel's tabs are still each server's own.
+- Unlike the web app there is no Back and Forward through what was open: no buttons, and
+  `navigation.back` and `navigation.forward` are no commands here, whatever keys the server sends
+  for them (`shortcuts::left_out`). The settings and the usage have a cross and Escape, a page has
+  "Back" at the foot of the list, which goes to the thread left last (`app/going.rs`, `Trail`).
 - Picking another server on the workflows page closes that tab
   here and opens it there; a server that is removed takes its tabs along.
 - A tab of a kind that cannot be read is left out, not the whole layout as in the web app.
@@ -4835,10 +4836,9 @@ on this device (`sidebarThreadList`) and holds at once.
 - A wake by the clock and results that no longer count as unread move rows without any news from a
   server; here the shift guard takes both for news.
 - Whole groups are pinned on this device, not on the servers.
-- The first row has search, the project filter and a new thread beside the ways (`short_list/top.rs`), in a
-  list of 256 and wider; a narrower one has the two rows of the cards. The mark stands there
-  only where there is room, so not at 256.
-- A difference from the fork: in a list under 318 the open field takes the place of Hide, Back and Forward
+- The first row has search, the project filter and a new thread beside "Hide sidebar" (`short_list/top.rs`),
+  in a list of any width. The mark stands there from 230, and the logo from 296.
+- A difference from the fork: in a list under 262 the open field takes the place of "Hide sidebar"
   too, until it closes. That is so at 256, the default width. The fork leaves them there, and at 256 its
   field then shows one letter of what is typed, or none.
 - The results of a search and the project folders are those of the cards.
@@ -6005,10 +6005,10 @@ in the conversation (`rune::Cycle`, still at 0.7 with reduced motion).
 `app/src/logo.rs` draws the files of `docs/design/logo` themselves (`include_str!`), so a changed file changes the app.
 
 - **Where:** the drawn name with タリア under it (`name-ja.svg`), one picture called "talia", at the top of the list, on the
-  first pairing screen, the welcome and About. In a list narrower than 255 there is no room for it: the mark, the t, stands
-  there instead; the web app keeps its name in sight too, by not letting the list get narrower than it.
-- **The mark's cut is open** while a thread of the list works or starts, on any server in the list; so only a narrow list
-  shows that. It is one drawing in place of the other: nothing moves, so there is nothing to redraw and nothing for reduced
+  first pairing screen, the welcome and About. The cards' list has room for it at every width. The short list has it from
+  296; a narrower one has the mark, the t, and one under 230 neither.
+- **The mark's cut is open** while a thread of the list works or starts, on any server in the list; so only a narrow
+  short list shows that. It is one drawing in place of the other: nothing moves, so there is nothing to redraw and nothing for reduced
   motion to stop. The opening and the blink of `mark-opens.gif` are not built.
 - **Colours** are the files' own, by whether the look is dark, also under a theme of the user's.
 - **Linux:** the app gives its windows the icon that `native/scripts/mac-icon` drew. The package has the desktop entry

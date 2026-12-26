@@ -165,12 +165,13 @@ fn the_buttons_at_the_top_say_what_they_are_and_their_keys() {
     let sidebar = format!("Toggle main sidebar ({})", said(false, "B"));
     for (key, words) in [
         ("hide-sidebar", sidebar.clone()),
-        ("back", format!("Back ({})", said(false, "["))),
-        ("forward", format!("Forward ({})", said(false, "]"))),
         ("project-list", "Projects".to_owned()),
         ("new-thread", format!("New thread ({})", said(true, "O"))),
     ] {
         assert_eq!(help(&runtime, key), Some(words));
+    }
+    for key in ["back", "forward"] {
+        assert!(runtime.find(key).is_none(), "{key}");
     }
     runtime.click("hide-sidebar");
     settle(&mut runtime);

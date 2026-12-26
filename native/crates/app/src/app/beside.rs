@@ -38,7 +38,7 @@ pub struct Window {
     pub(super) lender: Option<String>,
     /// How wide it was last laid out.
     pub(super) width: Option<f32>,
-    /// Where the user has been, on every server.
+    /// The threads that were left, on every server.
     pub(super) trail: going::Trail,
 }
 
@@ -70,8 +70,6 @@ pub(crate) struct Beside {
 pub(crate) enum Ask {
     /// These tabs show something beside a thread of another server, which alone can close them.
     Close(Vec<String>),
-    /// The place to go back or forward to is of another server.
-    Travel { back: bool },
 }
 
 /// Who draws a pane of the window.
@@ -436,7 +434,7 @@ impl App {
     }
 
     /// Does what the servers on the window asked of it. True when one did.
-    pub(crate) fn window_asks(&mut self, tx: &mut Tx) -> bool {
+    pub(crate) fn window_asks(&mut self) -> bool {
         // Not while something is done in a pane: this moves the servers.
         if self.window.lender.is_some() {
             return false;
@@ -452,10 +450,8 @@ impl App {
             .collect();
         let asked = !asks.is_empty();
         for (ask, id) in asks {
-            match ask {
-                Ask::Close(tabs) => self.close_elsewhere(&id, tabs),
-                Ask::Travel { back } => self.travel(back, tx),
-            }
+            let Ask::Close(tabs) = ask;
+            self.close_elsewhere(&id, tabs);
         }
         asked
     }

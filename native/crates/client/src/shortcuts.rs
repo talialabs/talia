@@ -538,10 +538,27 @@ fn retired(rule: &Rule) -> bool {
     })
 }
 
-/// The rules in effect: what the server sent, over the defaults of the commands it says nothing of
-/// (`mergeWithDefaultKeybindings`).
+/// The commands of the web app that this app does not have. Their keys, also those that the server
+/// sends, are free here.
+const LEFT_OUT: [&str; 2] = ["navigation.back", "navigation.forward"];
+
+/// Whether this app does without the command and its keys.
+#[must_use]
+pub fn left_out(command: &str) -> bool {
+    LEFT_OUT.contains(&command)
+}
+
+/// The rules in effect here.
 #[must_use]
 pub fn rules(sent: &Value) -> Vec<Rule> {
+    let mut rules = merged(sent);
+    rules.retain(|rule| !left_out(&rule.command));
+    rules
+}
+
+/// The rules in effect in the web app: what the server sent, over the defaults of the commands it
+/// says nothing of (`mergeWithDefaultKeybindings`).
+fn merged(sent: &Value) -> Vec<Rule> {
     let custom: Vec<Rule> = sent
         .as_array()
         .into_iter()
@@ -575,7 +592,7 @@ mod tests {
         let mut wrong = Vec::new();
         let mut asked = 0;
         for (set, one) in list(&recorded["sets"]).iter().enumerate() {
-            let rules = rules(&one["custom"]);
+            let rules = merged(&one["custom"]);
             for (mac, of_platform) in [false, true].into_iter().zip(list(&one["answers"])) {
                 for (context, answers) in contexts.iter().zip(list(&of_platform)) {
                     for (event, answer) in events.iter().zip(list(&answers)) {
@@ -630,12 +647,41 @@ mod tests {
             json!({"key": key, "metaKey": false, "ctrlKey": false, "shiftKey": shift,
                 "altKey": false, "modKey": true})
         };
-        let rules = rules(&json!([
+        let rules = merged(&json!([
             {"command": "chat.new", "shortcut": shortcut("x", false), "whenAst": {"type": "maybe"}},
             {"command": "composer.previousWorktree", "shortcut": shortcut("l", true),
                 "whenAst": {"type": "not", "node": {"type": "identifier", "name": "terminalFocus"}}},
         ]));
         assert_eq!(rules, defaults());
+    }
+
+    #[test]
+    fn back_and_forward_have_no_keys_and_leave_theirs_to_others() {
+        let bound = |command: &str, key: &str| {
+            json!({"command": command, "shortcut": {"key": key, "metaKey": false,
+                "ctrlKey": false, "shiftKey": false, "altKey": false, "modKey": true}})
+        };
+        let press = Stroke {
+            key: "[",
+            code: Some("BracketLeft"),
+            meta: true,
+            ..Stroke::default()
+        };
+        let context = Context {
+            mac: true,
+            ..Context::default()
+        };
+        let sent = json!([bound("diff.toggle", "["), bound("navigation.back", "[")]);
+        assert_eq!(
+            command(&merged(&sent), press, context),
+            Some("navigation.back")
+        );
+        assert_eq!(command(&rules(&sent), press, context), Some("diff.toggle"));
+        assert_eq!(command(&rules(&Value::Null), press, context), None);
+        let rules = rules(&sent);
+        assert!(rules.iter().all(|rule| !left_out(&rule.command)));
+        let offered = page::options(&rules);
+        assert!(offered.iter().all(|command| !left_out(command)));
     }
 
     #[test]
