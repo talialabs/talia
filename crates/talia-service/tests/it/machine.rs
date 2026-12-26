@@ -220,7 +220,10 @@ fn free_port() -> u16 {
 }
 
 /// An account that does what it is asked, and notes it.
-pub struct Account;
+pub struct Account {
+    /// Why it cannot end a link.
+    pub holds: Option<&'static str>,
+}
 
 impl Account {
     fn does<'a>(what: String, said: &str) -> Doing<'a, Result<String, String>> {
@@ -241,7 +244,9 @@ impl Link for Account {
     }
 
     fn end<'a>(&'a self, _: &'a Path) -> Doing<'a, Result<String, String>> {
-        Self::does("end".to_owned(), "It is no longer linked.\n")
+        let ended = Self::does("end".to_owned(), "It is no longer linked.\n");
+        let holds = self.holds.map(str::to_owned);
+        Box::pin(async { holds.map_or(ended.await, Err) })
     }
 }
 
@@ -305,7 +310,7 @@ impl Machine {
                 proxy_by_option: false,
                 version_of,
                 connect: |_| None,
-                link: Arc::new(Account),
+                link: Arc::new(Account { holds: None }),
                 address: |host, port, _| match host {
                     "0.0.0.0" => format!("http://this-machine:{port}"),
                     host => format!("http://{host}:{port}"),

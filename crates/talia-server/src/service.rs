@@ -122,6 +122,8 @@ fn standing(base_dir: &Path) -> Connect {
     Connect {
         enabled: link.enabled,
         revoked: link.revoked,
+        wished: link.wished,
+        asks: link.asks,
     }
 }
 

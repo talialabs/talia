@@ -84,6 +84,13 @@ impl Now {
     fn is_linked(&self) -> bool {
         self.connect.is_some_and(|connect| connect.enabled)
     }
+
+    /// Whether `chosen` ends something of Talia Connect. An account that was asked
+    /// to add this machine could still do so after a no.
+    fn ends_with(&self, chosen: &Chosen) -> bool {
+        let ends = |it: Connect| it.enabled || it.revoked || (it.asks && chosen.refuses_connect);
+        !chosen.connect && self.connect.is_some_and(ends)
+    }
 }
 
 /// The ways that are to be open.
@@ -113,6 +120,8 @@ fn plan(
 /// What somebody chose.
 struct Chosen {
     connect: bool,
+    /// Somebody said no to it, and it is not only off as before.
+    refuses_connect: bool,
     lan: bool,
     /// The choice of `lan` as far as somebody made one.
     named: Option<bool>,
@@ -135,6 +144,38 @@ impl Turned {
             true => Err(Refused(said.trim_end().to_owned())),
             false => Ok(said),
         }
+    }
+
+    /// The end when a later step failed for the reason `why`. Talia Connect goes
+    /// off again if it is on because of this command: nobody would expect a
+    /// machine that can be reached after an error.
+    async fn undone(self, up: &Up, around: &Around, now: &Now, why: Refused) -> Refused {
+        let said = self.said;
+        if !self.on {
+            return Refused(format!("{said}{why}"));
+        }
+        let base_dir = &up.fresh.base_dir;
+        // Without a tunnel an app had linked it, and that link would go as well.
+        let ended = match now.connect.is_some_and(|connect| connect.wished) {
+            true => Err("An app had linked this machine before.".to_owned()),
+            false => around.link.end(base_dir).await,
+        };
+        Refused(match ended {
+            Ok(ended) => format!(
+                "{said}{why}\n\nTalia Connect was turned on for this, and is off again. The sign-in \
+                 stays.\n{}",
+                ended.trim_end()
+            ),
+            Err(still) => {
+                let folder = around.folder_words(&up.fresh);
+                format!(
+                    "{said}{why}\n\nTalia Connect is on, so this machine can be reached with your \
+                     account whenever talia runs. {}\nTo turn it off: `{}`.",
+                    still.trim_end(),
+                    around.command(&format!("connect unlink{folder}"))
+                )
+            }
+        })
     }
 }
 
@@ -166,6 +207,7 @@ impl Up {
         }
         let (mut routes, asks) = plan(installed, connect, now.lan, (self.connect, self.lan));
         let mut named = self.lan;
+        let mut refuses_connect = self.connect == Some(false);
         if asks && !self.yes {
             let mut choices = vec![Choice {
                 title: "Local network",
@@ -188,6 +230,7 @@ impl Up {
                         lan,
                     };
                     named = Some(lan);
+                    refuses_connect = !routes.connect;
                 }
                 Picked::Left => return Ok(None),
                 Picked::Nobody if !installed => {
@@ -206,6 +249,7 @@ impl Up {
         }
         Ok(Some(Chosen {
             connect: routes.connect,
+            refuses_connect,
             lan: routes.lan,
             named,
         }))
@@ -223,11 +267,7 @@ async fn turn(up: &Up, around: &Around, now: &Now, chosen: &Chosen) -> Result<Tu
     if turned.on {
         let wanted = around.link.want(base_dir, up.headless).await;
         wanted.map_err(Refused)?;
-    } else if !chosen.connect
-        && now
-            .connect
-            .is_some_and(|connect| connect.enabled || connect.revoked)
-    {
+    } else if now.ends_with(chosen) {
         let ended = around.link.end(base_dir).await;
         turned.failed = ended.is_err();
         let (Ok(said) | Err(said)) = ended;
@@ -285,6 +325,12 @@ pub struct Connect {
     pub enabled: bool,
     /// The machine was taken out of the account.
     pub revoked: bool,
+    /// It is linked, or is to be, with a tunnel or without.
+    #[serde(skip)]
+    pub wished: bool,
+    /// It asked an account to add it, which can still say yes.
+    #[serde(skip)]
+    pub asks: bool,
 }
 
 #[derive(Serialize)]
@@ -560,8 +606,8 @@ impl Service<'_> {
         {
             return beside(up, around, now, chosen, &running).await;
         }
-        let turned = turn(up, around, now, chosen).await?;
         if !chosen.connect && !chosen.lan {
+            let turned = turn(up, around, now, chosen).await?;
             let folder = around.folder_words(&up.fresh);
             return turned.told(format!(
                 "Remote access is off. Run `{}` to use talia here. To run it in the background on \
@@ -577,10 +623,30 @@ impl Service<'_> {
                 false => up.fresh.host.clone(),
             },
             ..up.fresh.clone()
+        }
+        .on_a_free_port();
+        self.check_first(chosen, &options, None).await?;
+        let turned = turn(up, around, now, chosen).await?;
+        let said = match self.install(&options, true).await {
+            Ok(said) => said,
+            Err(why) => return Err(turned.undone(up, around, now, why).await),
         };
-        let said = self.install(&options, true).await?;
         let said = arrive(up, around, &turned, said).await?;
         turned.told(said)
+    }
+
+    /// Nobody signs in for what is refused anyway. Turning Talia Connect off waits
+    /// for no such check.
+    async fn check_first(
+        &self,
+        chosen: &Chosen,
+        options: &Install,
+        before: Option<&Install>,
+    ) -> Result<(), Refused> {
+        match chosen.connect {
+            true => self.check(options, before).await,
+            false => Ok(()),
+        }
     }
 
     async fn up_again(
@@ -629,25 +695,31 @@ impl Service<'_> {
             .filter(|record| Self::of_service(&state, record))
             .is_none_or(|record| record.serves(&options));
         let same = *before == options && is_served;
-        let revoked = now.connect.is_some_and(|connect| connect.revoked);
-        let turns = chosen.connect != now.is_linked() || (revoked && !chosen.connect);
+        let turns = (chosen.connect && !now.is_linked()) || now.ends_with(chosen);
         // It follows Talia Connect as it is, also when another version waits.
         if runs && same && (turns || versions.is_none()) {
             let turned = turn(up, around, now, chosen).await?;
             let nothing = if turns { "" } else { NOTHING };
             let mut said = arrive(up, around, &turned, format!("{nothing}{still}")).await?;
             if !turned.on {
-                let now = self.overview(&options.base_dir, false).await?;
-                said = format!("{said}\n{now}");
+                match self.overview(&options.base_dir, false).await {
+                    Ok(now) => said = format!("{said}\n{now}"),
+                    Err(why) => return Err(Refused(format!("{}{said}{why}", turned.said))),
+                }
             }
             return turned.told(said);
         }
         if !runs {
+            self.check_first(chosen, &options, Some(before)).await?;
             let turned = turn(up, around, now, chosen).await?;
             // What nobody changes is started as it is.
-            let said = match *before == options {
-                true => self.restart().await?,
-                false => self.install(&options, true).await?,
+            let started = match *before == options {
+                true => self.restart().await,
+                false => self.install(&options, true).await,
+            };
+            let said = match started {
+                Ok(said) => said,
+                Err(why) => return Err(turned.undone(up, around, now, why).await),
             };
             let said = arrive(up, around, &turned, said + &still).await?;
             return turned.told(said);
@@ -686,8 +758,12 @@ impl Service<'_> {
                 }
             }
         }
+        self.check_first(chosen, &options, Some(before)).await?;
         let turned = turn(up, around, now, chosen).await?;
-        let said = self.install(&options, false).await?;
+        let said = match self.install(&options, false).await {
+            Ok(said) => said,
+            Err(why) => return Err(turned.undone(up, around, now, why).await),
+        };
         let said = arrive(up, around, &turned, said + &still).await?;
         turned.told(said)
     }

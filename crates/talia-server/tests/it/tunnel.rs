@@ -172,8 +172,13 @@ impl Bench {
         command.stdout(Stdio::piped());
         let server = Server::spawn(command).await;
         let to = server.origin.strip_prefix("http://").unwrap().to_owned();
-        *self.service.lock().unwrap() = format!("http://{to}");
+        self.lead_to(&to);
         (server, Tunnel { to })
+    }
+
+    /// Has Cloudflare send what comes for `HOST` to this address.
+    pub fn lead_to(&self, address: &str) {
+        *self.service.lock().unwrap() = format!("http://{address}");
     }
 
     /// `talia tunnel …`: whether it went well, and all that it said.

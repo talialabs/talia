@@ -242,7 +242,11 @@ impl Around {
         format!("{program} {words}")
     }
 
-    fn refuse_root(&self) -> Result<(), Refused> {
+    /// Whether this is not `sudo`.
+    ///
+    /// # Errors
+    /// When it is: every command here refuses that.
+    pub fn refuse_root(&self) -> Result<(), Refused> {
         match self.sudo {
             false => Ok(()),
             true => Err(Refused(
@@ -640,6 +644,15 @@ impl Service<'_> {
                 options.host, options.port
             ))),
         }
+    }
+
+    /// Refuses what [`Self::install`] or a start would refuse at once. `before` is
+    /// what is installed.
+    async fn check(&self, options: &Install, before: Option<&Install>) -> Result<(), Refused> {
+        self.check_files(options)?;
+        self.check_update(options).await?;
+        let state = self.manager.state().await?;
+        self.check_free(options, &state, before.filter(|_| state.is_up()))
     }
 
     fn write_unit(&self, text: &str) -> Result<(), Refused> {

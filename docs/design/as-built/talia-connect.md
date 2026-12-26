@@ -358,7 +358,14 @@ Decided on the way, and not in the task:
   `talia-service`). `--for` starts it after the account was asked, and fetches
   `cloudflared` at the same time; upstream fetches it before it asks. A server
   that runs is never restarted: it sees the wish by itself, upstream's only when
-  it starts. While the user has a tunnel of their own `--for` refuses, and an approval that comes then waits until that is gone.
+  it starts. Both refuse `sudo` before anything else (`Host::may_run`). While the
+  user has a tunnel of their own `--for` refuses, and an approval that comes then
+  waits until that is gone.
+- `talia serve` is only advised where no service for this data is there
+  (`Background::Failed`). One that is there and does not start (`Stuck`) may
+  still come up by itself: then `connect` ends with 1 and takes back the wish it
+  made, as upstream's `restoreServiceEnv`; a link from before stays. A request
+  stays too, because it waits for a yes anyway.
 - That the service is away for a moment is logged and not shown in `request
   status`, as upstream; talia then also keeps to the time in `retry-after`.
 

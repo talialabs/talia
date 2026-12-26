@@ -200,10 +200,16 @@ async fn asking_starts_talia_in_the_background() {
     let user = bench.home.path().join("home");
     let _started = crate::service::stand_in(&bench.managers(), &user);
     let service = Service::open(&state.join("environment-id")).await;
-    let variables = service.variables();
-    let variables = variables
-        .each_ref()
-        .map(|(name, value)| (*name, value.as_str()));
+    let of_service = service.variables();
+    let mut variables: Vec<_> = of_service
+        .iter()
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect();
+    // The usual port may be that of a talia which is in use.
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let first = free.local_addr().unwrap().port().to_string();
+    drop(free);
+    variables.push(("TALIA_TEST_FIRST_PORT", &first));
     let (well, said) = bench.talia(&["connect", "--for", PERSON], &variables).await;
     assert!(well, "{said}");
     for part in [
@@ -214,6 +220,11 @@ async fn asking_starts_talia_in_the_background() {
         assert!(said.contains(part), "{part}: {said}");
     }
     service.hears("poll").await;
+    let record = std::fs::read(state.join("server-runtime.json")).unwrap();
+    let record: Value = serde_json::from_slice(&record).unwrap();
+    let port = record["port"].as_u64().unwrap();
+    assert!(port >= first.parse().unwrap(), "{port}, from {first} on");
+    bench.lead_to(&format!("127.0.0.1:{port}"));
     let pid = || std::fs::read_to_string(bench.managers().join("pid")).unwrap();
     let server = pid();
     *service.status.lock().unwrap() = "approved";

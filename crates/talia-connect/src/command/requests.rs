@@ -182,6 +182,13 @@ pub(super) async fn ask(
         let _ = asker.cancel(&before).await;
     }
 
+    // Said at once: what follows can take minutes, and whoever runs this may not
+    // wait for the answer.
+    (around.screen.say)(&format!(
+        "Asked the account for {}. Verification code: {}\nMaking sure that talia runs here ...",
+        request.masked_address,
+        request.code()
+    ));
     let (program, runs) = tokio::join!(
         around.host.tunnel_program(),
         served(around, &files, &request.id)
@@ -234,6 +241,10 @@ async fn served(around: &Around<'_>, files: &Files, id: &str) -> Result<String, 
                 .to_owned(),
             Background::Failed(why) => format!(
                 "Background service not ready: {why} Start `talia serve` to finish linking."
+            ),
+            Background::Stuck(why) => format!(
+                "Background service not ready: {why} This machine is linked once the service \
+                 runs: `talia service status` says how it is."
             ),
         },
     })

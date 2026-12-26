@@ -21,27 +21,44 @@ struct Machine {
     base_dir: PathBuf,
 }
 
+/// The first port that a new service is tried on, for the tests alone: the usual
+/// one may be that of a talia which is in use.
+const FIRST_PORT: &str = "TALIA_TEST_FIRST_PORT";
+
+/// What the commands of the service see. None without a home.
+fn seen() -> Option<talia_service::Around> {
+    let home = std::env::home_dir().filter(|home| home.is_absolute())?;
+    let program = std::env::current_exe().and_then(|program| program.canonicalize());
+    Some(service::around(home, program.ok()))
+}
+
 impl Host for Machine {
+    fn may_run(&self) -> Result<(), String> {
+        let refused = seen().map_or(Ok(()), |around| around.refuse_root());
+        refused.map_err(|why| why.to_string())
+    }
+
     fn background(&self) -> Doing<'_, Background> {
         Box::pin(async {
-            let Some(home) = std::env::home_dir().filter(|home| home.is_absolute()) else {
+            let Some(around) = seen() else {
                 return Background::Unavailable;
             };
-            let program = std::env::current_exe().and_then(|program| program.canonicalize());
+            let first = std::env::var(FIRST_PORT).ok();
+            let first = first.and_then(|port| port.parse().ok());
             // As upstream's: only this machine reaches it otherwise.
             let fresh = Install {
                 base_dir: self.base_dir.clone(),
                 host: Ipv4Addr::LOCALHOST.to_string(),
                 lan: false,
-                port: DEFAULT_PORT,
+                port: first.unwrap_or(DEFAULT_PORT),
                 static_dir: None,
                 log_level: None,
             };
-            let around = service::around(home, program.ok());
             match talia_service::ensure(&fresh, &around).await {
                 Ensured::Runs(how) => Background::Runs(how),
                 Ensured::Unavailable => Background::Unavailable,
                 Ensured::Failed(why) => Background::Failed(why),
+                Ensured::Stuck(why) => Background::Stuck(why),
             }
         })
     }

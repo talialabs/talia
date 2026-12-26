@@ -758,8 +758,15 @@ async fn whoever_asks_has_a_server_that_goes_on() {
     let person = |comes: Background, no_program| {
         let kept = kept.clone();
         let mut person = Person::default();
+        let heard = person.clone();
         person.background = Some(Arc::new(move || {
             assert!(kept.exists(), "asked first");
+            // Who does not wait for the rest has the code.
+            let heard = heard.said();
+            assert!(
+                heard.contains("t***@example.com. Verification code: "),
+                "{heard}"
+            );
             comes.clone()
         }));
         person.no_program = no_program;
@@ -791,7 +798,14 @@ async fn whoever_asks_has_a_server_that_goes_on() {
         (&said["status"], &said["service"]),
         (&json!("pending"), &json!(installed))
     );
-    assert_eq!(runs.said(), "");
+    let code = said["code"].as_str().unwrap();
+    assert!(runs.said().contains(code), "{}", runs.said());
+    assert!(!runs.said().contains("theo"), "{}", runs.said());
+
+    let stuck = person(Background::Stuck("It is broken.".to_owned()), None);
+    let said = asks(&stuck, false).await;
+    let expected = "\nBackground service not ready: It is broken. This machine is linked once";
+    assert!(said.contains(expected) && !said.contains("serve"), "{said}");
 
     let failed = person(
         Background::Failed("It is full.".to_owned()),

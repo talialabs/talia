@@ -38,11 +38,17 @@ pub struct Person {
     meanwhile: Option<Arc<dyn Fn() + Send + Sync>>,
     /// What comes of starting a server in the background: none can be, usually.
     pub background: Option<Arc<dyn Fn() -> Background + Send + Sync>>,
+    /// Why this person gets no server.
+    refused: Option<&'static str>,
     /// Why there is no program for the tunnel.
     pub no_program: Option<&'static str>,
 }
 
 impl Host for Person {
+    fn may_run(&self) -> Result<(), String> {
+        self.refused.map_or(Ok(()), |why| Err(why.to_owned()))
+    }
+
     fn background(&self) -> Doing<'_, Background> {
         let started = self.background.as_ref().map(|starts| starts());
         let started = started.unwrap_or(Background::Unavailable);
@@ -465,6 +471,68 @@ async fn a_server_is_started_in_the_background_for_the_link() {
         "✓ Signed in as me@example.org\nService installed · talia 1 · Log: /x\nLinking this \
          machine ...\n"
     );
+}
+
+/// As with `sudo`, whose server would be root's: no sign-in, no wish, no request.
+#[tokio::test]
+async fn whoever_may_not_run_a_server_changes_nothing() {
+    let machine = Machine::new().await;
+    machine.signed_in(Duration::from_secs(3600));
+    let person = Person {
+        refused: Some("Run this as yourself."),
+        ..Person::default()
+    };
+    let ask = Command::Ask {
+        address: "theo@example.com".parse().unwrap(),
+        json: false,
+    };
+    for command in [Command::Link(None), ask] {
+        let run = machine.run_as(person.clone(), command, nothing_typed());
+        assert_eq!(run.await.unwrap_err(), "Run this as yourself.");
+    }
+    assert_eq!(machine.service.count(), 0);
+    assert_eq!(person.said(), "");
+    assert!(!machine.path("connect/wanted.json").exists());
+    assert!(!machine.path("secrets/connect-request.bin").exists());
+    // What starts nothing is for everybody.
+    let status = Command::Status { json: false };
+    let status = machine.run_as(person, status, nothing_typed()).await;
+    assert!(status.is_ok(), "{status:?}");
+}
+
+/// The service that is there may start by itself: two servers would want the
+/// same data.
+#[tokio::test]
+async fn nobody_is_told_to_run_a_server_beside_a_service_that_does_not_start() {
+    let machine = Machine::new().await;
+    machine.signed_in(Duration::from_secs(3600));
+    let person = Person {
+        background: Some(Arc::new(|| Background::Stuck("It is broken.".to_owned()))),
+        ..Person::default()
+    };
+    let link = || machine.run_as(person.clone(), Command::Link(None), nothing_typed());
+    let not_there = json!({ "body": { "ok": false } });
+    machine.service.answers([not_there]);
+    let said = link().await.unwrap_err();
+    assert!(
+        said.starts_with("Service setup failed: It is broken.\nTalia Connect was turned on"),
+        "{said}"
+    );
+    assert!(said.contains("is off again"), "{said}");
+    assert!(said.ends_with("then run `talia connect` again."), "{said}");
+    assert!(!said.contains("serve"), "{said}");
+    assert!(!machine.path("connect/wanted.json").exists());
+
+    // What was wanted before that stays, and is named.
+    machine.run(Command::Link(None)).await.unwrap();
+    let said = link().await.unwrap_err();
+    assert!(said.contains("Talia Connect is on"), "{said}");
+    assert!(
+        said.contains("`talia connect unlink` turns it off"),
+        "{said}"
+    );
+    assert!(!said.contains("serve"), "{said}");
+    assert!(machine.path("connect/wanted.json").exists());
 }
 
 #[tokio::test]

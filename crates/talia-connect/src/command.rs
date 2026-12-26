@@ -107,6 +107,13 @@ pub enum Refused {
          Let it go first with `talia tunnel remove`."
     )]
     OwnTunnel(String),
+    /// No server runs for the link, and the service that would be it is there.
+    #[error(
+        "Service setup failed: {0}\nTalia Connect is on, so this machine is linked as soon as \
+         talia runs; `talia connect unlink` turns it off. Repair that, then run `talia connect` \
+         again."
+    )]
+    Stuck(String),
     #[error("{0}")]
     Failed(String),
 }
@@ -115,6 +122,9 @@ pub type Doing<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// What the commands have done on this machine, outside of its data.
 pub trait Host: Send + Sync {
+    /// Whether whoever runs this may have a server of their own started. Asked
+    /// before anything is done for one. The error is for a person.
+    fn may_run(&self) -> Result<(), String>;
     /// Has a server run in the background for this data, where none runs.
     fn background(&self) -> Doing<'_, Background>;
     /// Has the program there that holds the tunnel. The error is for a person.
@@ -128,7 +138,11 @@ pub enum Background {
     Runs(String),
     /// This machine has nothing that would run one.
     Unavailable,
+    /// Why there is none, and nothing is left that would run one for this data.
     Failed(String),
+    /// Why it does not run, although the service for this data is there: it may
+    /// still come up by itself, so nobody should start another one beside it.
+    Stuck(String),
 }
 
 pub struct Around<'a> {
@@ -231,6 +245,9 @@ impl Around<'_> {
 /// # Errors
 /// What stood in the way.
 pub async fn run(command: Command, around: &mut Around<'_>) -> Result<String, Refused> {
+    if matches!(command, Command::Link(_) | Command::Ask { .. }) {
+        around.host.may_run().map_err(Refused::Failed)?;
+    }
     around.end_leftover().await;
     match command {
         Command::Login(browser) => {
@@ -245,8 +262,12 @@ pub async fn run(command: Command, around: &mut Around<'_>) -> Result<String, Re
             Ok(said)
         }
         Command::Link(browser) => {
+            let had_wish = around.files().standing().wished;
             want(around, browser).await?;
-            arrive(around).await
+            match arrive(around).await {
+                Err(Refused::Stuck(why)) if !had_wish => Err(taken_back(around, &why).await),
+                arrived => arrived,
+            }
         }
         Command::Ask { address, json } => requests::ask(around, &address, json).await,
         Command::RequestStatus { json } => requests::status(around, json),
@@ -254,6 +275,21 @@ pub async fn run(command: Command, around: &mut Around<'_>) -> Result<String, Re
         Command::Status { json } => status(around, json),
         Command::Unlink => leave(around, false).await,
         Command::Logout => leave(around, true).await,
+    }
+}
+
+/// After [`want`], where no server came: this machine would be linked at a time
+/// that nobody expects.
+async fn taken_back(around: &Around<'_>, why: &str) -> Refused {
+    match leave(around, false).await {
+        Ok(said) => Refused::Failed(format!(
+            "Service setup failed: {why}\nTalia Connect was turned on for this, and is off again. \
+             The sign-in stays.\n{said}Repair that, then run `talia connect` again."
+        )),
+        Err(still) => {
+            (around.screen.say)(&still.to_string());
+            Refused::Stuck(why.to_owned())
+        }
     }
 }
 
@@ -303,6 +339,7 @@ async fn sign_in(
 /// # Errors
 /// What stood in the way.
 pub async fn want(around: &mut Around<'_>, browser: Option<Browser>) -> Result<(), Refused> {
+    around.end_leftover().await;
     let browser = browser.unwrap_or(around.browser);
     let place = Place::read(around.variable)?;
     let own = talia_tunnel::Files::of(&around.state_dir).chosen()?;
@@ -363,6 +400,7 @@ pub async fn arrive(around: &mut Around<'_>) -> Result<String, Refused> {
                 }
                 Background::Unavailable => Some("Background service unavailable.".to_owned()),
                 Background::Failed(why) => Some(format!("Service setup failed: {why}")),
+                Background::Stuck(why) => return Err(Refused::Stuck(why)),
             };
             if let Some(why) = missing {
                 return Ok(format!(

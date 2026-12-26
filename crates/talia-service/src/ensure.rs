@@ -3,9 +3,12 @@
 //! service that is down is started, and none is written anew.
 
 use std::net::TcpListener;
+use std::path::Path;
 
-use crate::manager::Manager;
-use crate::{Around, Install, PATIENCE, Refused, Service, Started, indented, release, server};
+use crate::manager::{self, Manager};
+use crate::{
+    Around, Install, PATIENCE, Refused, Service, Started, indented, release, server, unit,
+};
 
 /// What came of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,7 +17,30 @@ pub enum Ensured {
     Runs(String),
     /// This machine has no manager of services that talia knows.
     Unavailable,
+    /// Why not, and no service for this data is there.
     Failed(String),
+    /// Why not, although one is there, which may still start by itself.
+    Stuck(String),
+}
+
+impl Install {
+    /// The same on the first free port from its own on, where nobody named one.
+    pub(crate) fn on_a_free_port(self) -> Self {
+        let is_free = |port: &u16| TcpListener::bind((self.host.as_str(), *port)).is_ok();
+        let port = (self.port..=self.port.saturating_add(20)).find(is_free);
+        Self {
+            port: port.unwrap_or(self.port),
+            ..self
+        }
+    }
+}
+
+/// Whether the file at `unit` is that of a service for `base_dir`, or may be.
+fn is_there(unit: &Path, base_dir: &Path) -> bool {
+    match std::fs::read_to_string(unit) {
+        Ok(text) => unit::read(&text).is_none_or(|it| it.base_dir == base_dir),
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 
 /// Has the service run for the data of `fresh`, which is what one is installed
@@ -23,26 +49,27 @@ pub async fn ensure(fresh: &Install, around: &Around) -> Ensured {
     if let Err(why) = around.refuse_root() {
         return Ensured::Failed(why.to_string());
     }
-    let done = match Manager::reach_or_wake(around, true).await {
-        Ok(manager) => Service::new(around, manager).await.ensure(fresh).await,
+    let (done, unit) = match Manager::reach_or_wake(around, true).await {
+        Ok(manager) => {
+            let service = Service::new(around, manager).await;
+            (service.ensure(fresh).await, service.manager.unit())
+        }
         Err(why) if !why.has_manager => return Ensured::Unavailable,
-        Err(why) => Err(why.why),
+        Err(why) => (Err(why.why), manager::usual_unit(around)),
     };
-    done.map_or_else(|why| Ensured::Failed(why.to_string()), Ensured::Runs)
+    match done {
+        Ok(how) => Ensured::Runs(how),
+        // Looked at only now: what was installed here may not start.
+        Err(why) if is_there(&unit, &fresh.base_dir) => Ensured::Stuck(why.to_string()),
+        Err(why) => Ensured::Failed(why.to_string()),
+    }
 }
 
 impl Service<'_> {
     async fn ensure(&self, fresh: &Install) -> Result<String, Refused> {
         self.refuse_other_home()?;
         let Some(there) = self.installed()? else {
-            // Nobody named the port, so the next one is as good.
-            let is_free = |port: &u16| TcpListener::bind((fresh.host.as_str(), *port)).is_ok();
-            let port = (fresh.port..=fresh.port.saturating_add(20)).find(is_free);
-            let options = Install {
-                port: port.unwrap_or(fresh.port),
-                ..fresh.clone()
-            };
-            self.install(&options, false).await?;
+            self.install(&fresh.clone().on_a_free_port(), false).await?;
             let version = self.program().canonicalize();
             let version = version.map(|program| (self.around.version_of)(&program));
             let version = version.unwrap_or_default();

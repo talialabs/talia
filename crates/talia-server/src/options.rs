@@ -172,8 +172,9 @@ Usage: talia [start|serve] [options] [cwd]
 
   connect lets you reach this machine from anywhere with an account of Talia
   Connect: it signs you in, runs talia in the background when it does not run, and
-  links the machine, which then has an address and a tunnel of its own. login only signs in, status says how it is, unlink ends the
-  link, and logout signs out as well. Both also end a request.
+  links the machine, which then has an address and a tunnel of its own. login
+  only signs in, status says how it is, unlink ends the link, and logout signs
+  out as well. Both also end a request.
     --for <email>    without a sign-in on this machine: ask to add it to the
                      account with this address. Somebody signed in to that
                      account compares the code and approves it on another
