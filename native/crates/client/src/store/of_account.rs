@@ -117,6 +117,24 @@ impl Store {
         let _ = self.keep_project_scope(environment_id, &[]);
         Ok(Left::Machine)
     }
+
+    /// Takes away the way over the account that is saved at `origin`, as the machine is not in that
+    /// account any more. One that has no other way stays as it is.
+    ///
+    /// # Errors
+    /// When the file cannot be read or written.
+    pub fn leave_account(&self, environment_id: &str, origin: &str) -> io::Result<Left> {
+        let _lock = self.lock()?;
+        let mut all = self.read()?;
+        let Some(known) = all.of_mut(environment_id) else {
+            return Ok(Left::Machine);
+        };
+        if known.over_account() != Some(origin) || !known.leave_account() {
+            return Ok(Left::Nothing);
+        }
+        self.write(&mut all, true)?;
+        Ok(Left::Way)
+    }
 }
 
 #[cfg(test)]

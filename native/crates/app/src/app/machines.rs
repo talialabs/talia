@@ -32,6 +32,8 @@ pub(crate) type Place = (Option<String>, Option<String>);
 pub struct State {
     /// Every paired server, without its token. Read from the store when it changes.
     pub known: Vec<Machine>,
+    /// The ways to each of them, read with them.
+    pub(super) ways: super::server_ways::Ways,
     /// Of the settings page "Environments".
     pub map: super::machines_map::State,
     /// The environment whose removal waits to be confirmed.
@@ -232,7 +234,7 @@ impl State {
 
 impl App {
     pub(super) fn read_machines(&mut self) {
-        let mut known = self.store.machines();
+        let (mut known, ways) = self.store.machines_by_way();
         // It is listed also while the store does not have it.
         if let Some(Unkept { session, .. }) = &self.machines.unkept
             && !{ known.iter() }.any(|one| one.environment_id == session.environment_id)
@@ -245,6 +247,7 @@ impl App {
             });
         }
         self.machines.known = known;
+        self.machines.ways = ways;
     }
 
     /// Connects every saved server that has no screen yet: its list is followed while another one

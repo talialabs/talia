@@ -119,10 +119,7 @@ impl Worker {
     /// The way over the account is this one now. Whether that changes what an attempt does.
     pub(super) fn change_account(&mut self, way: Option<Route>) -> bool {
         let own = |route: &&Route| !crate::connect::over_connect(route.saved());
-        let mut routes: Vec<Route> = { self.gate.routes().iter() }
-            .filter(own)
-            .cloned()
-            .collect();
+        let mut routes: Vec<Route> = { self.gate.routes().iter() }.filter(own).cloned().collect();
         if let Some(way) = way {
             let at = crate::routes::place(routes.iter().map(Route::saved), way.saved());
             routes.insert(at, way);

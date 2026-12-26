@@ -386,10 +386,15 @@ impl App {
         Ok(())
     }
 
-    /// The addresses of the paired servers and of the one shown.
+    /// The addresses of the paired servers, also where the account has them, and of the one shown.
     fn origins(&self) -> Vec<String> {
-        let machines = self.store.machines().into_iter();
-        let mut origins: Vec<String> = machines.map(|machine| machine.origin).collect();
+        let machines = self.store.machines();
+        let of_account = { machines.iter() }
+            .filter_map(|one| self.connect.origin_of(&one.environment_id))
+            .map(str::to_owned);
+        let of_account: Vec<_> = of_account.collect();
+        let mut origins: Vec<String> = machines.into_iter().map(|one| one.origin).collect();
+        origins.extend(of_account);
         let shown = self.main().map(|main| main.origin.clone());
         origins.extend(shown.filter(|origin| !origin.is_empty()));
         origins
