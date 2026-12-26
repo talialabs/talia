@@ -65,6 +65,9 @@ pub struct Look {
 struct Thread {
     id: String,
     project: String,
+    /// The one whose subagent it is, and the one that it goes on from.
+    parent: Option<String>,
+    begins_in: Option<String>,
 }
 
 struct Schedule {
@@ -117,6 +120,8 @@ fn there(conn: &Connection, now: &str) -> rusqlite::Result<There> {
             Ok(Thread {
                 id: row.get(0)?,
                 project: row.get(1)?,
+                parent: row.get(2)?,
+                begins_in: row.get(3)?,
             })
         })?;
         for thread in rows {
@@ -128,8 +133,14 @@ fn there(conn: &Connection, now: &str) -> rusqlite::Result<There> {
     let is_second = has(conn, "orchestration_v2_projection_threads")?;
     if is_second {
         add(
-            "SELECT thread_id, project_id FROM orchestration_v2_projection_threads
-             WHERE deleted_at IS NULL",
+            "SELECT thread_id, project_id,
+                    CASE WHEN json_valid(payload_json)
+                      AND payload_json ->> '$.lineage.relationshipToParent' = 'subagent'
+                      THEN payload_json ->> '$.lineage.parentThreadId' END,
+                    CASE WHEN json_valid(payload_json)
+                      AND payload_json ->> '$.forkedFrom.type' = 'run'
+                      THEN payload_json ->> '$.forkedFrom.threadId' END
+             FROM orchestration_v2_projection_threads WHERE deleted_at IS NULL",
             "SELECT count(*) FROM orchestration_v2_projection_messages
              JOIN orchestration_v2_projection_threads AS thread USING (thread_id)
              WHERE thread.deleted_at IS NULL",
@@ -146,7 +157,9 @@ fn there(conn: &Connection, now: &str) -> rusqlite::Result<There> {
             false => "deleted_at IS NULL",
         };
         add(
-            &format!("SELECT thread_id, project_id FROM projection_threads WHERE {old}"),
+            &format!(
+                "SELECT thread_id, project_id, NULL, NULL FROM projection_threads WHERE {old}"
+            ),
             &format!(
                 "SELECT count(*) FROM projection_thread_messages WHERE thread_id IN (
                    SELECT thread_id FROM projection_threads WHERE {old})"
@@ -299,8 +312,14 @@ pub(super) async fn look(
             let is_so = move |thread: &&Thread| mine.get(&thread.id).copied() == state;
             there.threads.iter().filter(is_so)
         };
-        // The import still brings one of these where another thread needs it.
+        let coming: Vec<(&str, Vec<&str>)> = { state_of(None) }
+            .map(|thread| {
+                let needs = thread.parent.iter().chain(&thread.begins_in);
+                (&*thread.id, needs.map(String::as_str).collect())
+            })
+            .collect();
         let made_here = rows::made_of(&here.sessions, &there.sessions);
+        let made_here = rows::without_needed(made_here, &coming);
         let made_here = |thread: &&Thread| made_here.contains(&thread.id);
         let as_session = state_of(None).filter(made_here).count();
         let comes = |thread: &&Thread| open.contains(&thread.project) && !made_here(thread);

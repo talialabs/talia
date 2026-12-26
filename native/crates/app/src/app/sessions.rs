@@ -10,7 +10,7 @@ use talia_native_client::first_run::sessions::{self, Came, Folder, List, Which};
 use talia_native_client::first_run::welcome;
 use talia_native_client::{NOT_REACHED, News, Refusal};
 
-use super::first_run::{Scanned, Welcome};
+use super::first_run::Scanned;
 use super::notices::Notice;
 use super::{App, Main};
 

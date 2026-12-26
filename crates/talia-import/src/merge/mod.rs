@@ -210,26 +210,21 @@ impl<'a> Refusals<'a> {
         projects: &'a rows::Projects,
         report: &'a Report,
         half: BTreeSet<String>,
-        mut made_here: HashSet<String>,
+        made_here: HashSet<String>,
     ) -> Self {
-        // One that comes for another may need one itself.
-        loop {
-            let needed: Vec<&String> = { threads.iter() }
-                .filter(|thread| thread.here.is_none() && !made_here.contains(&thread.id))
-                .flat_map(|thread| {
-                    { thread.parent.iter() }
-                        .chain(&thread.begins_in)
-                        .chain(&thread.begins_in_deleted)
-                })
-                .filter(|id| made_here.contains(*id))
-                .collect();
-            if needed.is_empty() {
-                break;
-            }
-            for id in needed {
-                made_here.remove(id);
-            }
-        }
+        let does_not_come = |thread: &rows::Thread| {
+            half.contains(&thread.id) || report.unreadable.iter().any(|one| one.id == thread.id)
+        };
+        let coming: Vec<(&str, Vec<&str>)> = { threads.iter() }
+            .filter(|thread| thread.here.is_none() && !does_not_come(thread))
+            .map(|thread| {
+                let needs = { thread.parent.iter() }
+                    .chain(&thread.begins_in)
+                    .chain(&thread.begins_in_deleted);
+                (&*thread.id, needs.map(String::as_str).collect())
+            })
+            .collect();
+        let made_here = rows::without_needed(made_here, &coming);
         let mut refusals = Self {
             projects,
             unreadable: { report.unreadable.iter() }
@@ -272,7 +267,8 @@ impl<'a> Refusals<'a> {
         let why = if self.half.contains(&thread.id) {
             "its old transcript cannot be read. The other app still has it"
         } else if self.made_here.contains(&thread.id) {
-            "it is here already, as a thread made of the same session of its agent"
+            "it is here already, as a thread made of the same session of its agent. What was said \
+             since comes with \"Import projects and their threads\""
         } else if thread.parent.as_ref().and_then(absent).is_some() {
             "the thread it worked for did not come"
         } else if self.projects.deleted_here.contains(&thread.project) {

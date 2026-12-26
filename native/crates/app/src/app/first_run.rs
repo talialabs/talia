@@ -961,7 +961,8 @@ impl App {
             }
         }
         let land = run.with_history.or(run.complete);
-        // The last page is for when everything before it is through.
+        // The last page is for when everything before it is through. What was picked in a list that
+        // is hidden for want of an agent does not wait for that: it stays in the settings.
         let stays = goes_on && !left && self.other_app_page(land.clone());
         let Some(main) = self.main_mut() else {
             return;

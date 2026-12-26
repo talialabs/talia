@@ -854,8 +854,10 @@ async fn a_session_that_is_here_does_not_come_twice() {
     let left: Vec<(&str, &str)> = { merged.left_out.iter() }
         .map(|one| (one.title.as_str(), one.why.as_str()))
         .collect();
-    let why = "it is here already, as a thread made of the same session of its agent";
-    assert_eq!(left, [("Put away", why)]);
+    let [("Put away", why)] = left[..] else {
+        panic!("{left:?}");
+    };
+    assert!(why.starts_with("it is here already, as a thread made of the same session"));
     assert_eq!((merged.threads, merged.twice.len()), (6, 0));
 
     // Once that thread is deleted here, the other app's comes with the next import.
@@ -870,22 +872,30 @@ async fn a_session_that_is_here_does_not_come_twice() {
 /// does one that another needs.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_stays_there_only_when_all_of_it_is_here() {
-    // The thread also goes on in, or its subagent has, a session that is not here.
-    let another = |owner: &str| {
+    // The thread also goes on in, or its subagent has, another session.
+    let another = |owner: &str, session: &str| {
         format!(
             "INSERT INTO orchestration_v2_projection_provider_threads
                (provider_thread_id, thread_id, owner_node_id, provider, status, updated_at,
                 payload_json)
              VALUES ('another', 'made-archived', {owner}, 'codex', 'idle',
                '2026-12-02T00:00:00.000Z', json_object('id', 'another', 'nativeThreadRef',
-                 json_object('nativeId', 'not here')));"
+                 json_object('nativeId', {session})));"
         )
     };
     let archived = of_session("made-archived");
     let both = [&*archived, &of_session("made-settled")].concat();
+    // What it said in the old format is in no session.
+    let old = "INSERT INTO orchestration_v2_legacy_imports
+           (thread_id, source_updated_at, shell_imported_at, transcript_imported_at)
+         VALUES ('made-archived', '2026-06-01T00:00:00.000Z', '2026-07-01T00:00:00.000Z',
+           '2026-07-01T00:00:00.000Z');";
     let cases = [
-        (another("NULL"), 7, vec![]),
-        (another("'node'"), 6, vec!["Put away"]),
+        (another("NULL", "'not here'"), 7, vec![]),
+        // It did not begin, or waits.
+        (another("NULL", "NULL"), 7, vec![]),
+        (another("'node'", "'not here'"), 6, vec!["Put away"]),
+        (old.to_owned(), 7, vec![]),
         (forks("made-tree", "made-archived"), 7, vec![]),
         // Nobody needs the one that only another one needs that is here.
         (
@@ -906,7 +916,16 @@ async fn a_thread_stays_there_only_when_all_of_it_is_here() {
             .unwrap();
         let talia = Talia::of(&home).await;
         talia.sql(MADE_OF_ONE).await;
+        let looked = talia.merger.look(&home.from()).await.unwrap();
+        let expected = (came, stays.len());
+        assert_eq!(
+            (looked.threads_new, looked.threads_here),
+            expected,
+            "case {at}"
+        );
         let merged = talia.merge(&home).await;
+        // Whatever is here twice then is named.
+        assert_eq!(merged.twice.is_empty(), came < 7, "case {at}");
         let mut left: Vec<&str> = { merged.left_out.iter() }
             .map(|one| one.title.as_str())
             .collect();

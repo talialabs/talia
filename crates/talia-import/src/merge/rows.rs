@@ -559,26 +559,31 @@ const OF_SESSION: &str = "import:";
 
 /// The threads of `database` that are not deleted, and the sessions of its
 /// agents that each goes on in: only those made of a session, or only the
-/// others. A session of a subagent is not the thread's.
+/// others. A session of a subagent is not the thread's. A thread of the old
+/// format has messages that are in no session.
 pub(super) fn sessions(
     conn: &Connection,
     database: &str,
     made_of_one: bool,
 ) -> rusqlite::Result<Vec<Holder>> {
     let mut statement = conn.prepare(&format!(
-        "SELECT thread.thread_id, thread.title, session.payload_json ->> '$.nativeThreadRef.nativeId'
+        "SELECT thread.thread_id, thread.title,
+                CASE WHEN json_valid(session.payload_json) THEN
+                  CASE WHEN json_type(session.payload_json, '$.nativeThreadRef.nativeId') = 'text'
+                    THEN session.payload_json ->> '$.nativeThreadRef.nativeId' END END,
+                EXISTS (SELECT 1 FROM {database}.orchestration_v2_legacy_imports AS old
+                        WHERE old.thread_id = thread.thread_id)
          FROM {database}.orchestration_v2_projection_provider_threads AS session
          JOIN {database}.{THREADS} AS thread USING (thread_id)
          WHERE (substr(thread_id, 1, length(?1)) = ?1) = ?2 AND thread.deleted_at IS NULL
-           AND session.owner_node_id IS NULL
-           AND json_valid(session.payload_json)
-           AND json_type(session.payload_json, '$.nativeThreadRef.nativeId') = 'text'"
+           AND session.owner_node_id IS NULL"
     ))?;
     let rows = statement.query_map(params![OF_SESSION, made_of_one], |row| {
         Ok(Holder {
             thread: row.get(0)?,
             title: row.get(1)?,
             session: row.get(2)?,
+            is_old: row.get(3)?,
         })
     })?;
     rows.collect()
@@ -587,17 +592,24 @@ pub(super) fn sessions(
 pub(super) struct Holder {
     thread: String,
     title: String,
-    session: String,
+    /// None where it did not begin, or nobody knows.
+    session: Option<String>,
+    is_old: bool,
 }
 
 /// The threads of `there` that are here as threads made of sessions, `here`
 /// (`agentSessions.importChosen`): with them these would be here twice. One that
-/// also has a session that is not here is not among them: it says more.
+/// may say more than those sessions is not among them.
 pub(super) fn made_of(here: &[Holder], there: &[Holder]) -> HashSet<String> {
-    let here: HashSet<&str> = here.iter().map(|one| &*one.session).collect();
-    let (known, new): (Vec<&Holder>, _) =
-        { there.iter() }.partition(|one| here.contains(&*one.session));
-    let new: HashSet<&str> = { new.iter() }.map(|one: &&Holder| &*one.thread).collect();
+    let here: HashSet<&str> = { here.iter() }
+        .filter_map(|one| one.session.as_deref())
+        .collect();
+    let is_here = |one: &&Holder| {
+        let session = one.session.as_deref();
+        !one.is_old && session.is_some_and(|session| here.contains(session))
+    };
+    let (known, new): (Vec<&Holder>, Vec<&Holder>) = there.iter().partition(is_here);
+    let new: HashSet<&str> = new.iter().map(|one| &*one.thread).collect();
     { known.into_iter() }
         .filter(|one| !new.contains(&*one.thread))
         .map(|one| one.thread.clone())
@@ -610,16 +622,38 @@ pub(super) fn made_here(conn: &Connection) -> Result<HashSet<String>, Error> {
     Ok(made_of(&here, &sessions(conn, "stage", false)?))
 }
 
+/// `made_here` without those that another thread needs which comes: that one
+/// would not come either. `threads` are not here, each with what it needs.
+pub(super) fn without_needed(
+    mut made_here: HashSet<String>,
+    threads: &[(&str, Vec<&str>)],
+) -> HashSet<String> {
+    loop {
+        let before = made_here.len();
+        // One that comes for another may need one itself.
+        let needed: Vec<&str> = { threads.iter() }
+            .filter(|(id, _)| !made_here.contains(*id))
+            .flat_map(|(_, needs)| needs.iter().copied())
+            .collect();
+        for id in needed {
+            made_here.remove(id);
+        }
+        if made_here.len() == before {
+            return made_here;
+        }
+    }
+}
+
 /// Threads here that were made of an agent's own session and are now here a
 /// second time, as one of `ids`: the titles of those.
 pub(super) fn twins(conn: &Connection, ids: &[String]) -> Result<Vec<String>, Error> {
     let ids: HashSet<&String> = ids.iter().collect();
     let new: HashSet<String> = { sessions(conn, "main", false)?.into_iter() }
         .filter(|one| ids.contains(&one.thread))
-        .map(|one| one.session)
+        .filter_map(|one| one.session)
         .collect();
     let mut titles: Vec<String> = { sessions(conn, "main", true)?.into_iter() }
-        .filter(|one| new.contains(&one.session))
+        .filter(|one| { one.session.as_ref() }.is_some_and(|session| new.contains(session)))
         .map(|one| one.title)
         .collect();
     titles.sort();
