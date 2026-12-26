@@ -503,3 +503,38 @@ async fn projects_that_came_are_not_pulled_here_too() {
     let held = json!({"mine": {"defaultAutoPull": true}, "came": {"defaultAutoPull": false}});
     assert_eq!(own().await, held);
 }
+
+/// A project's row keeps what was set before the settings had it. Where talia
+/// has no project yet, nothing may be read from the rows that an import brings.
+#[tokio::test]
+async fn old_settings_in_the_rows_of_projects_that_come_are_not_read() {
+    let (mine, theirs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let there = json!({"projectSettingsFolded": true,
+        "projectSettingsOverrides": {"p": {"branchNamePrefix": "me"}}});
+    fs::write(theirs.path().join("settings.json"), there.to_string()).unwrap();
+    let store = Store::open(Options::new(StateDir::new(theirs.path()))).await;
+    store.unwrap().close().await;
+    let store = Store::open(Options::new(StateDir::new(mine.path()))).await;
+    let store = Arc::new(store.unwrap());
+    let started = Started::with_store(mine.path(), Some(Arc::clone(&store))).await;
+    let writer = started.server.writer.lock().unwrap().clone().unwrap();
+
+    let came = writer.get().hold_pulls(&["p".to_owned()]).await;
+    assert!(!came.unwrap());
+    let row = "INSERT INTO projection_projects (project_id, title, workspace_root, scripts_json,
+            created_at, updated_at, default_thread_env_mode, auto_pull)
+        VALUES ('p', 'P', '/p', '[]', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z',
+            'worktree', 1)";
+    let wrote = store.write(|tx| Ok::<_, talia_store::Error>(tx.execute(row, [])?));
+    assert_eq!(wrote.await.unwrap(), 1);
+
+    let (ids, nothing) = ([("p".to_owned(), "p".to_owned())].into(), BTreeSet::new());
+    let taken = writer.get().take_in(theirs.path(), &ids, &nothing).await;
+    let taken = taken.unwrap();
+    assert_eq!(taken.taken, ["projectSettingsOverrides.p.branchNamePrefix"]);
+    assert_eq!(taken.kept, [""; 0]);
+    let settings = started.call("server.getSettings", json!({})).await.unwrap();
+    let own = &settings["projectSettingsOverrides"]["p"];
+    assert_eq!(own, &json!({"branchNamePrefix": "me"}));
+    store.close().await;
+}

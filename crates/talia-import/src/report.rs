@@ -123,7 +123,7 @@ impl Stopped {
             (self.guest_links, "guest links"),
             (
                 self.limit_notes,
-                "notes that a thread had reached its usage limit",
+                "notes about a reached usage limit, after which only the other app may go on by itself",
             ),
         ];
         { ended.iter().filter(|(count, _)| *count > 0) }

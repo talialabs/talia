@@ -1,6 +1,7 @@
 //! What another server's settings say and these do not: for an import into a
 //! server that has settings of its own, which stay.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -24,6 +25,9 @@ const PULL: &str = "defaultAutoPull";
 /// Whether the settings of projects have moved here from their rows. It has to
 /// come, or a start would read those of the other app from the rows again.
 const FOLDED: &str = "projectSettingsFolded";
+/// An import before December 27, 2026 noted `idleCompaction` as one that was
+/// here, though nobody had set it. It noted this too, which none does since.
+const OF_AN_OLD_IMPORT: &str = "providerDisplayNamesMigrated";
 /// These repeat other settings for older clients: a merge makes them anew.
 const REPEATED: [&str; 4] = [
     "compactIdleThreads",
@@ -157,9 +161,13 @@ pub(crate) fn merged(
 ) -> Result<(Value, Sorted<String>), schema::Failed> {
     let defaults = untouched()?;
     let whole = whole_keys(&defaults);
+    let mut before = Cow::Borrowed(before);
+    if before.contains(OF_AN_OLD_IMPORT) {
+        before.to_mut().remove("idleCompaction");
+    }
     let mut merge = Merge {
         whole: &whole,
-        before,
+        before: &before,
         sorted: Sorted::default(),
     };
     let mut next = mine.clone();
@@ -269,6 +277,12 @@ impl SettingsService {
             let mut next = current.clone();
             let is_on = next.get(PULL) == Some(&Value::Bool(true));
             let _ = told.send(is_on);
+            // The load before this has moved what the rows of the projects here
+            // say. The rows that are about to come may be older than the settings
+            // that come after them, and nothing is to be read from them.
+            if !projects.is_empty() {
+                set(&mut next, FOLDED, Value::Bool(true));
+            }
             let writes = is_on && !projects.is_empty();
             if let Some(settings) = next.as_object_mut().filter(|_| writes) {
                 let entries = settings
@@ -328,6 +342,14 @@ mod tests {
             (theirs.clone(), vec!["idleCompaction".to_owned()])
         );
         assert_eq!((sorted.kept, sorted.same), (vec![], vec![]));
+
+        // A note of it counts, but not one from when it could not come.
+        let mut before = BTreeSet::from(["idleCompaction".to_owned()]);
+        let again = merged(&fresh, &theirs, &before).unwrap().1;
+        assert_eq!((again.taken.len(), again.kept.len()), (0, 1));
+        before.insert(OF_AN_OLD_IMPORT.to_owned());
+        let again = merged(&fresh, &theirs, &before).unwrap().1;
+        assert_eq!((again.taken.len(), again.kept.len()), (1, 0));
 
         let mine = with("off");
         let (next, sorted) = merged(&mine, &theirs, &nothing).unwrap();
