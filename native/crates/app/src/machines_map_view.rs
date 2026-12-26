@@ -144,7 +144,7 @@ fn way_words(state: RouteState) -> &'static str {
 fn dot(look: &Look, phase: Phase) -> Color {
     match phase {
         Phase::Connected => look.done,
-        Phase::Connecting | Phase::Reconnecting => look.waiting,
+        Phase::Connecting | Phase::Reconnecting | Phase::Unapproved => look.waiting,
         Phase::Offline => look.muted.alpha(0.5),
     }
 }
@@ -1181,6 +1181,7 @@ fn phase_words(phase: Phase) -> &'static str {
         Phase::Connected => "Connected",
         Phase::Connecting => "Connecting…",
         Phase::Reconnecting => "Reconnecting…",
+        Phase::Unapproved => "Waiting for approval",
         Phase::Offline => "Offline",
     }
 }

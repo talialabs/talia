@@ -88,6 +88,7 @@ impl Refusal {
             Kind::SignedOut,
             "Your Talia Connect sign-in changed. Sign in again to connect to this machine.",
         )
+        .at(Stop::at(Hop::Device).class(Class::Authentication))
     }
 
     /// The service was not reached. What the system said of it names no secret, but nothing a

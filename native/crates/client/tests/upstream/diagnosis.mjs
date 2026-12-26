@@ -10,16 +10,24 @@ const upstream = process.env.TALIA_UPSTREAM;
 const file = (path) => import(pathToFileURL(join(upstream, path)).href);
 
 await file("packages/shared/src/testing/i18n.ts");
-const { presentConnectionDiagnosis } = await file("packages/client-runtime/src/connection/diagnosis.ts");
+const { presentConnectionDiagnosis, connectionDiagnosisText } = await file("packages/client-runtime/src/connection/diagnosis.ts");
 const errors = await file("packages/client-runtime/src/connection/errors.ts");
 const model = await file("packages/client-runtime/src/connection/model.ts");
 const relay = await file("packages/contracts/src/relay.ts");
 
 const host = "Workshop";
-const headline = (lastFailure, via = "relay") => {
-  const state = { ...model.AVAILABLE_CONNECTION_STATE, network: "online", phase: "backoff", attempt: 2, lastFailure };
-  return presentConnectionDiagnosis({ hostLabel: host, state, via }).headline;
+const presented = (lastFailure, via = "relay", more = {}) => {
+  const state = {
+    ...model.AVAILABLE_CONNECTION_STATE,
+    network: "online",
+    phase: "backoff",
+    attempt: 2,
+    lastFailure,
+    ...more.state,
+  };
+  return presentConnectionDiagnosis({ hostLabel: host, state, via, ...more.input });
 };
+const headline = (lastFailure, via) => presented(lastFailure, via).headline;
 const told = (failure, via) => ({
   hop: failure.hop ?? null,
   cause: failure.failureCause ?? null,
@@ -101,15 +109,20 @@ const unanswered = {
 const TRANSIENT = ["network", "timeout", "transport", "endpoint-unavailable", "relay-unavailable", "remote-unavailable"];
 const BLOCKED = ["authentication", "configuration", "permission", "unsupported"];
 const headlines = [];
-const add = (hop, cause, reason, via) => {
+const labels = {};
+const add = (hop, cause, reason, via, more) => {
   const failure = {
     _tag: BLOCKED.includes(reason) ? "ConnectionBlockedError" : "ConnectionTransientError",
     reason,
     detail: "",
     ...(hop ? { hop } : {}),
     ...(cause === "outdated" ? { serverUpdateRequired: true } : cause ? { failureCause: cause } : {}),
+    ...more,
   };
-  headlines.push({ hop, cause, reason, via, headline: headline(failure, via) });
+  const { headline, hops, steps } = presented(failure, via);
+  for (const { hop, label } of hops) labels[hop] = label;
+  const stages = Object.fromEntries(hops.map(({ hop, result }) => [hop, result]));
+  headlines.push({ hop, cause, reason, via, ...more, headline, stages, steps });
 };
 for (const hop of [null, ...model.ConnectionHop.literals]) {
   for (const reason of [...TRANSIENT, ...BLOCKED]) {
@@ -117,15 +130,40 @@ for (const hop of [null, ...model.ConnectionHop.literals]) {
   }
 }
 for (const hop of model.ConnectionHop.literals) {
-  for (const cause of model.ConnectionFailureCause.literals) add(hop, cause, "endpoint-unavailable", "relay");
+  for (const cause of model.ConnectionFailureCause.literals) {
+    for (const via of ["relay", "direct"]) add(hop, cause, "endpoint-unavailable", via);
+  }
 }
 add("server", "outdated", "unsupported", "relay");
 add("server", "outdated", "unsupported", "direct");
+add("server", "approval_pending", "remote-unavailable", "relay", { verificationCode: "K7QX-29MD" });
+
+// What "Copy diagnostics" copies.
+const copied = connectionDiagnosisText(
+  host,
+  presented(
+    {
+      _tag: "ConnectionTransientError",
+      reason: "endpoint-unavailable",
+      detail: "Relay could not reach the environment endpoint (endpoint_request_failed).",
+      hop: "tunnel",
+      failureCause: "tunnel_down",
+      httpStatus: 530,
+      traceId,
+    },
+    "relay",
+    { state: { retryAt: Date.UTC(2026, 0, 2, 3, 4, 5) }, input: { clientVersion: "1.2.3", serverVersion: "1.2.2" } },
+  ),
+);
 
 // The title over the message field is written in the component itself.
 const banners = readFileSync(join(upstream, "apps/web/src/components/chat/useSystemComposerBanners.tsx"), "utf8");
 const [, awaits] = banners.match(/awaitingApproval\s*\? gt`\$\{\{ environment: [\w.]+ \}\}( [^`$]+)`/);
 
-const answers = { host, awaiting: `${host}${awaits}`, service, statuses, machine, unanswered, headlines };
+const LINES = "each in one line";
+const lines = headlines.map((one) => JSON.stringify(one)).join(",\n  ");
+const awaiting = `${host}${awaits}`;
+const answers = { host, awaiting, service, statuses, machine, unanswered, headlines: LINES, labels, copied };
+const written = JSON.stringify(answers, null, 1).replace(`"${LINES}"`, () => `[\n  ${lines}\n ]`);
 mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
-writeFileSync(new URL("expected/diagnosis.json", import.meta.url), `${JSON.stringify(answers, null, 1)}\n`);
+writeFileSync(new URL("expected/diagnosis.json", import.meta.url), `${written}\n`);

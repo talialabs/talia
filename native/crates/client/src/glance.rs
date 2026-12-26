@@ -169,16 +169,21 @@ impl Glance {
 pub enum Link {
     Connecting,
     Reconnecting,
+    /// It waits for a person to approve this device.
+    Unapproved,
     Offline,
 }
 
 impl Link {
+    /// Without [`Link::Unapproved`] while it is asked once more: who knows why the last attempt
+    /// failed says that.
     #[must_use]
     pub fn of(state: &connection::State) -> Option<Self> {
         use connection::State;
         match state {
             State::Connected { .. } => None,
             State::Connecting { failures: 0 } => Some(Self::Connecting),
+            State::Waiting { reason, .. } if reason.awaits_approval() => Some(Self::Unapproved),
             State::Connecting { .. } | State::Waiting { .. } => Some(Self::Reconnecting),
             State::Blocked { .. } => Some(Self::Offline),
         }
@@ -190,6 +195,8 @@ impl Link {
 pub enum Mark {
     Connecting,
     Reconnecting,
+    /// The web app says "Reconnecting" here.
+    Unapproved,
     Offline,
     SettingUp,
     Goal,
@@ -212,6 +219,7 @@ impl Mark {
         match self {
             Self::Connecting => "Connecting",
             Self::Reconnecting => "Reconnecting",
+            Self::Unapproved => "Waiting for approval",
             Self::Offline => "Offline",
             Self::SettingUp => "Setting up",
             Self::Goal => "Goal",
@@ -234,6 +242,7 @@ impl Mark {
         match self {
             Self::Connecting | Self::SettingUp => "connecting",
             Self::Reconnecting => "reconnecting",
+            Self::Unapproved => "its machine is waiting to approve this device",
             Self::Offline => "offline",
             Self::Goal => "working on a goal",
             Self::Working => "working",
@@ -307,6 +316,7 @@ pub fn shown(row: &ThreadRow, link: Option<Link>) -> Shown {
         _ if follows && link.is_some() => link.map(|link| match link {
             Link::Connecting => Mark::Connecting,
             Link::Reconnecting => Mark::Reconnecting,
+            Link::Unapproved => Mark::Unapproved,
             Link::Offline => Mark::Offline,
         }),
         Status::Preparing => Some(Mark::SettingUp),
@@ -329,7 +339,7 @@ pub fn shown(row: &ThreadRow, link: Option<Link>) -> Shown {
     let recedes = match status {
         _ if matches!(
             mark,
-            Some(Mark::Connecting | Mark::Reconnecting | Mark::Offline)
+            Some(Mark::Connecting | Mark::Reconnecting | Mark::Unapproved | Mark::Offline)
         ) =>
         {
             false

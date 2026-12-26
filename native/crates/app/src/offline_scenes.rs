@@ -123,6 +123,22 @@ fn unapproved(host: &str) -> Connection {
     }
 }
 
+/// With "Details" open: `there` is the server that is not reached, none for the shown one.
+fn with_details(app: &mut App, there: Option<&str>) {
+    let main = match there {
+        Some(id) => app.screen_of_mut(id),
+        None => app.main_mut(),
+    };
+    if let Some(main) = main {
+        main.toggle_details();
+    }
+}
+
+fn row_details(app: &mut App, connection: Connection) {
+    not_reached(app, connection);
+    with_details(app, Some("env-tower"));
+}
+
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("offline-banner", |app| away(app, false, waiting())),
     ("offline-banner-dark", |app| away(app, true, waiting())),
@@ -146,5 +162,38 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("offline-row-expired", |app| not_reached(app, expired())),
     ("offline-row-unapproved", |app| {
         not_reached(app, unapproved("Tower"));
+    }),
+    ("offline-map-unapproved", |app| {
+        not_reached(app, unapproved("Tower"));
+        app.machines.map.as_list = false;
+    }),
+    ("offline-details", |app| {
+        away(app, false, tunnel_down());
+        with_details(app, None);
+    }),
+    ("offline-details-dark", |app| {
+        away(app, true, tunnel_down());
+        with_details(app, None);
+    }),
+    ("offline-details-banner", |app| {
+        away(app, false, waiting());
+        with_details(app, None);
+    }),
+    ("offline-details-expired", |app| {
+        away(app, false, expired());
+        with_details(app, None);
+    }),
+    ("offline-details-unapproved", |app| {
+        away(app, false, unapproved("Workshop"));
+        with_details(app, None);
+    }),
+    ("offline-row-details", |app| {
+        row_details(app, tunnel_down());
+    }),
+    ("offline-row-details-banner", |app| {
+        row_details(app, waiting());
+    }),
+    ("offline-row-details-unapproved", |app| {
+        row_details(app, unapproved("Tower"));
     }),
 ];

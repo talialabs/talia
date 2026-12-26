@@ -114,6 +114,7 @@ impl App {
                     // Over the account, say, while the connection by SSH is made.
                     Some(Connection::Connected { .. }) => Phase::Connected,
                     _ if self.ssh.connecting(id) => Phase::Connecting,
+                    _ if screen.is_some_and(Main::awaits_approval) => Phase::Unapproved,
                     Some(Connection::Connecting { failures: 0 }) => Phase::Connecting,
                     Some(Connection::Connecting { .. } | Connection::Waiting { .. }) => {
                         Phase::Reconnecting

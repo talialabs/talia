@@ -3130,7 +3130,17 @@ thread and the width of the list stay.
   - Where Talia Connect answers no without a known cause, it "returned an error". The web app says that
     it cannot be reached.
 - The code that a device shows while it waits for approval is a field of its own (`Failure::code`). It is
-  in no `Debug`, and does not belong into anything that is copied.
+  in no `Debug`, and in nothing that is copied.
+- "Details" (`offline/details.rs`, `connection_details_view.rs`) stands in the notice and in the
+  machine's row, and is open in both or in neither. Other than the web app's:
+  - Where nobody named the part that failed, the likely one says "Probably failed" with a "?". The ✕ is
+    for what was seen to fail. A machine that waits for approval has neither.
+  - Under the headline stands the first of "What to try", not the raw sentence: that is in the details.
+    Only a connection that was given up shows the failure's own words, if they name no part of the way.
+  - What is copied leaves out words that another program wrote (`Failure::foreign`), and goes over the
+    rest word by word: it hides rather too much. It has no steps, as they may hold the code.
+- A machine that waits for approval says so in the list of threads and on the map (`Main::link`), where the
+  web app says "Reconnecting".
 - Written as seldom as the web app writes (list 10 s, open thread 2 min and at
   leaving it), and also at the end of a turn and when the app closes, which
   waits half a second for it.

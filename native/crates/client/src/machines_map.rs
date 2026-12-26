@@ -47,6 +47,8 @@ pub enum Phase {
     Connecting,
     /// It was not reached, and the next attempt starts by itself.
     Reconnecting,
+    /// It waits for a person to approve this device.
+    Unapproved,
     Offline,
 }
 
@@ -192,7 +194,7 @@ fn route_state(machine: &Machine, route: &str) -> RouteState {
         Phase::Connected if machine.active.as_deref() == Some(route) => RouteState::InUse,
         Phase::Connected => RouteState::Standby,
         Phase::Connecting => RouteState::Trying,
-        Phase::Reconnecting | Phase::Offline => RouteState::Down,
+        Phase::Reconnecting | Phase::Unapproved | Phase::Offline => RouteState::Down,
     }
 }
 

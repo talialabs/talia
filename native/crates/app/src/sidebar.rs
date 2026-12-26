@@ -13,7 +13,7 @@ use rune::{
 };
 use rune_kit::TextInput;
 use serde_json::Value;
-use talia_native_client::glance::{self, Link, Mark, Shown};
+use talia_native_client::glance::{self, Mark, Shown};
 use talia_native_client::row_layout::{Item, Layout};
 use talia_native_client::settings::Machine;
 use talia_native_client::shell::short_drag::Verb;
@@ -647,7 +647,7 @@ fn cards(
         let (thread, server) = (&it.row, &it.server);
         let look = app.look(dark);
         let chosen = !it.there && main.thread_id() == Some(&thread.id);
-        let mut shown = glance::shown(thread, Link::of(&main.view.connection));
+        let mut shown = glance::shown(thread, main.link());
         shown.recedes &= !main.is_picked(server, &thread.id);
         // How long the word of the row has been so.
         let counted = shown.since.map(|since| working(app.now - since));
@@ -1307,7 +1307,7 @@ pub(crate) fn carried_row(app: &App, server: &Arc<str>, thread: &str, dark: bool
     let row = Row {
         thread,
         server,
-        shown: glance::shown(thread, Link::of(&main.view.connection)),
+        shown: glance::shown(thread, main.link()),
         chosen: **server == *app.shown_server() && main.thread_id() == Some(thread.id.as_str()),
         hint: None,
         draft: false,

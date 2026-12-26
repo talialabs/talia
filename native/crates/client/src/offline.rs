@@ -10,6 +10,7 @@
 //! - It is written as seldom as the web app writes its own, on a thread of its own.
 
 mod config;
+pub mod details;
 mod diagnosis;
 mod disk;
 pub(crate) use disk::digest;
@@ -24,7 +25,7 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
-pub use diagnosis::{SIGN_IN, awaiting, countdown, headline};
+pub use diagnosis::{SIGN_IN, awaiting, countdown, headline, in_short};
 pub use disk::{sweep, sweep_later};
 
 use crate::routes::FoundWays;
