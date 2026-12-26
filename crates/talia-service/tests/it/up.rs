@@ -323,12 +323,13 @@ async fn talia_connect_is_turned_on_and_off_without_a_restart() {
         let said = machine.run(up_connect(&machine, true)).await.unwrap();
         assert_eq!(said, "It can be reached.\n");
         machine.around.connect = |_| ON;
-        told();
-        let said = machine
-            .run(up_connect(&machine, true))
-            .await
-            .unwrap_or_default();
-        assert!(!told().contains("account:"), "{said}");
+        // On already: nothing to do, unless another version waits for its restart.
+        if same {
+            told();
+            let said = machine.run(up_connect(&machine, true)).await.unwrap();
+            assert!(said.starts_with("Nothing changed.\n"), "{said}");
+            assert!(!told().contains("account:"), "{said}");
+        }
         let said = machine.run(up_connect(&machine, false)).await;
         let said = said.unwrap();
         assert!(said.starts_with("It is no longer linked.\n"), "{said}");
