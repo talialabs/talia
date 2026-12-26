@@ -173,6 +173,11 @@ impl Store {
     pub(super) fn tidy_direct(&self, saved: &Sessions) -> io::Result<()> {
         // What an interrupted write left has tokens too, whatever becomes of the rest.
         remove(&beside(&self.direct_file(), "new"))?;
+        if { saved.sessions.iter() }.all(|one| one.over_account().is_none()) {
+            // Nothing of it is of use to anybody, so it goes also where it cannot be read: after a
+            // sign-out nothing comes by here again.
+            return remove(&self.direct_file());
+        }
         let mut all = self.all_direct()?;
         all.retain(|id, one| is_of_account(saved, id, &one.account));
         self.write_direct(&mut all)
@@ -341,6 +346,36 @@ mod tests {
         // The saved servers are written all the same.
         store.save(&session("b", ACCOUNT)).expect("saved");
         assert_eq!(store.machines().len(), 2);
+    }
+
+    /// To whoever may read every file (root) this one is as any other, and the same has to come of it.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_cannot_be_read_goes_with_the_last_way_over_the_account() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let near = way("http://192.168.7.2:3773", "one", 1);
+        for id in ["a", "b"] {
+            store.save(&session(id, ACCOUNT)).expect("saved");
+            store
+                .save(&session(id, "http://127.0.0.1:1"))
+                .expect("saved");
+            assert!(store.keep_direct(id, ACCOUNT, &near).expect("written"));
+        }
+        let may = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(store.direct_file(), mode).expect("the file");
+        };
+        // The other machine is still reached over the account, and keeps what it was given.
+        may(0o000);
+        assert!(store.remove_way("a", ACCOUNT).expect("written"));
+        may(0o600);
+        assert_eq!((at(&store, "a"), at(&store, "b")), (vec![], vec![near]));
+        may(0o000);
+        assert!(store.remove_way("b", ACCOUNT).expect("written"));
+        assert!(!store.direct_file().exists());
     }
 
     #[test]

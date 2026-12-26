@@ -485,7 +485,8 @@ impl Store {
     /// Writes the servers down, and lets go of what was theirs beside them.
     fn write(&self, all: &mut Sessions, set_aside: bool) -> io::Result<()> {
         self.write_servers(all, set_aside)?;
-        // One left behind is not used ([`Store::direct_ways`]), and goes at the next change.
+        // One left behind is not used ([`Store::direct_ways`]), and goes at the next change. With the
+        // last way over the account all of them go, read or not.
         let _ = self.tidy_direct(all);
         Ok(())
     }
