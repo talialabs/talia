@@ -505,7 +505,7 @@ fn paren_at(s: &[u8], i: usize, end: usize) -> Result<Option<usize>, usize> {
     Err(j.min(end))
 }
 
-/// `\[…\]` at `i`, on one line and not empty: its end. `Err(stop)` when no `\]` follows before
+/// `\[…\]` at `i`, on one line and with more in it than numbers: its end. `Err(stop)` when no `\]` follows before
 /// the line or `end` does, `stop` being where the search ended. A later `\[` at `k` with
 /// `k + 2 <= stop` has none either: this search passes through `k + 2` (it steps onto the `\` or
 /// over it as an escaped character, then onto the `[`), so a search from there sees the same bytes.
@@ -520,7 +520,9 @@ fn bracket_at(s: &[u8], i: usize, end: usize) -> Result<Option<usize>, usize> {
             b'\n' => return Err(j),
             b'\\' if j + 1 < end && s[j + 1] == b'\n' => return Err(j + 1),
             b'\\' if j + 1 < end && s[j + 1] == b']' => {
-                return Ok(s[i + 2..j].iter().any(|c| !c.is_ascii_whitespace()).then_some(j + 2));
+                // `\[1\]` and `\[1, 2\]` are escaped brackets round a citation's number.
+                let says = |c: &u8| !c.is_ascii_whitespace() && !c.is_ascii_digit() && !matches!(c, b',' | b'\\');
+                return Ok(s[i + 2..j].iter().any(says).then_some(j + 2));
             }
             b'\\' => j += 2,
             _ => j += 1,

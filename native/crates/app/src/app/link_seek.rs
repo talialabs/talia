@@ -6,18 +6,24 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use talia_native_client::file_by_name::{self, Seek, Step};
-use talia_native_client::file_link;
-use talia_native_client::thread::{Kind, ThreadView};
+use talia_native_client::file_link::{self, Target};
+use talia_native_client::file_tools;
+use talia_native_client::thread::Kind;
 
 use super::Main;
+use super::links::Said;
+
+pub(super) fn same_folder(one: &str, other: &str) -> bool {
+    one.trim_end_matches('/') == other.trim_end_matches('/')
+}
 
 type Then = Rc<dyn Fn(&mut Main, Option<String>)>;
 
 impl Main {
     /// Opens the file a link of a message names, once it is known where it is. False when it
     /// names none.
-    pub(super) fn seek_link(&mut self, item: Option<&str>, href: &str) -> bool {
-        let Some(cwd) = self.folder() else {
+    pub(super) fn seek_link(&mut self, said: Said<'_>, href: &str) -> bool {
+        let Some(cwd) = self.link_folder(said.beside) else {
             return false;
         };
         let Some(target) = file_link::target(href, &cwd) else {
@@ -28,7 +34,7 @@ impl Main {
         self.links.sought = seek;
         let thread = self.thread_id().map(str::to_owned);
         let shown = self.surfaces_shown();
-        self.seek(item, href, &cwd.clone(), move |main, found| {
+        self.seek(said, href, &cwd.clone(), move |main, found| {
             // What the user opened meanwhile stays, as does another thread.
             if main.links.sought != seek
                 || main.thread_id() != thread.as_deref()
@@ -40,22 +46,31 @@ impl Main {
             if let Some(found) = found {
                 target.path = found;
             }
-            main.open_file(cwd.clone(), target);
+            main.open_from(&cwd, target);
         });
         true
     }
 
+    /// The folder that links are read from: a side chat or subagent can have one of its own.
+    pub(crate) fn link_folder(&self, beside: Option<&str>) -> Option<String> {
+        self.folder_of(beside).or_else(|| self.folder())
+    }
+
+    /// Shows a file of the folder `cwd`. The panel reads from the open thread's folder, so one of
+    /// another folder is named in full (`resolvePanelFilePath`).
+    pub(super) fn open_from(&mut self, cwd: &str, mut target: Target) {
+        let panel = self.folder().unwrap_or_else(|| cwd.to_owned());
+        if !same_folder(cwd, &panel) {
+            target.path = file_tools::absolute(cwd, &target.path);
+        }
+        self.open_file(panel, target);
+    }
+
     /// The same for the link whose menu has just opened: its entries are of the file that is found.
-    pub(super) fn seek_for_menu(&mut self, item: Option<&str>, href: &str) {
-        let Some(cwd) = self.folder() else {
-            return;
-        };
+    pub(super) fn seek_for_menu(&mut self, said: Said<'_>, href: &str, cwd: &str) {
         let seek = self.links.seeks;
-        self.seek(item, href, &cwd, move |main, found| {
-            let menu = main.links.menu.as_mut();
-            if let Some(open) = menu.filter(|open| open.seek == seek) {
-                open.found = found;
-            }
+        self.seek(said, href, cwd, move |main, found| {
+            main.menu_file_found(seek, found);
         });
     }
 
@@ -63,18 +78,20 @@ impl Main {
     /// is to be taken as it is written.
     fn seek(
         &mut self,
-        item: Option<&str>,
+        said: Said<'_>,
         href: &str,
         cwd: &str,
         then: impl Fn(&mut Self, Option<String>) + 'static,
     ) {
         let path = file_link::written(href).unwrap_or_default();
-        let own = self.current_project();
+        let row = said.beside.and_then(|chat| self.view.shell.thread(chat));
+        let own = row.map(|row| &*row.project_id);
+        let own = own.or_else(|| self.current_project());
         let others = (self.view.shell.projects.iter())
             .filter(|project| Some(&*project.id) != own && project.workspace_root != cwd)
             .map(|project| project.workspace_root.clone())
             .collect();
-        let (seek, step) = Seek::new(&path, cwd, others, self.agent_folders(item, cwd));
+        let (seek, step) = Seek::new(&path, cwd, others, self.agent_folders(said, cwd));
         let within = cwd.to_owned();
         let then = move |main: &mut Self, found: Option<String>| {
             let found = found.map(|path| file_link::from_folder(&path, &within).to_owned());
@@ -99,31 +116,17 @@ impl Main {
         }
     }
 
-    /// Where the agent that wrote the answer `item` worked, of the open thread or of a side chat or
-    /// subagent beside it.
-    fn agent_folders(&self, item: Option<&str>, cwd: &str) -> Vec<Vec<String>> {
-        let Some(id) = item else {
+    /// Where the agent that wrote an answer worked besides `cwd`; nowhere for any other message.
+    fn agent_folders(&self, said: Said<'_>, cwd: &str) -> Vec<Vec<String>> {
+        let Some((view, id)) = self.view_of(said.beside).zip(said.item) else {
             return Vec::new();
         };
-        let wrote = |view: &&ThreadView| {
-            { view.items.iter() }
-                .any(|one| one.id == id && matches!(one.kind, Kind::Assistant { .. }))
-        };
-        let mut views = self.thread().into_iter().chain(self.side_views());
-        let Some(view) = views.find(wrote) else {
+        let wrote = { view.items.iter() }
+            .any(|one| one.id == id && matches!(one.kind, Kind::Assistant { .. }));
+        if !wrote {
             return Vec::new();
-        };
-        let source = view.origins.inherited.get(id).unwrap_or(&view.id);
-        let shell = &self.view.shell;
-        // A subagent may have a worktree of its own.
-        let home = { shell.thread(&view.id) }
-            .map(|row| &*row.cwd)
-            .filter(|home| !home.is_empty())
-            .unwrap_or(cwd);
-        let mut groups = file_by_name::agent_folders(&view.items, id, source, home, &shell.threads);
-        if home != cwd {
-            groups.insert(0, vec![home.to_owned()]);
         }
-        groups
+        let source = view.origins.inherited.get(id).unwrap_or(&view.id);
+        file_by_name::agent_folders(&view.items, id, source, cwd, &self.view.shell.threads)
     }
 }

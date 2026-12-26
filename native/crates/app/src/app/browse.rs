@@ -799,9 +799,13 @@ impl Main {
 
     /// Saves a file of the project into `folder`, as a browser's download does.
     pub fn download_file(&mut self, folder: PathBuf, path: &str) {
-        let Some(cwd) = self.project_folder() else {
-            return;
-        };
+        if let Some(cwd) = self.project_folder() {
+            self.download_from(&cwd, folder, path);
+        }
+    }
+
+    /// The same for a file named from the folder `cwd`.
+    pub(super) fn download_from(&mut self, cwd: &str, folder: PathBuf, path: &str) {
         let resource = json!({"_tag": "draft-workspace-file", "cwd": cwd, "path": path,
             "disposition": "attachment"});
         let call = Call::read("assets.createUrl", json!({ "resource": resource }));

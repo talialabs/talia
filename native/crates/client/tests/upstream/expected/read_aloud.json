@@ -77,6 +77,11 @@
    "After the picture."
   ],
   [
+   "As \\[1\\] says, and \\[2, 3\\] too.",
+   "As [1] says, and [2, 3] too.",
+   "As [1] says, and [2, 3] too."
+  ],
+  [
    "",
    "",
    ""

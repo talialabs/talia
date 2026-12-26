@@ -405,7 +405,7 @@ fn conversation(
         main,
         revision
             .wrapping_mul(1_000_003)
-            .wrapping_add(main.viewer_version()),
+            .wrapping_add(main.viewer_version(Some(thread))),
     ));
     let rows = col()
         .key("rows")
@@ -537,7 +537,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
     let drawn = (
         main.code_blocks.version(),
         (
-            main.viewer_version(),
+            main.viewer_version(Some(of_row)),
             media::may_play(line).then(|| main.players_version()),
         ),
         main.html.version,

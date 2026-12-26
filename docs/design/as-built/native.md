@@ -324,10 +324,11 @@ for it before it opens anything, in the web app's order: the thread's folder, th
 projects, where the agent's commands went, its subagents' worktrees (`client/src/file_by_name.rs`,
 answers recorded by `tests/upstream/file_by_name.mjs`; `app/src/app/link_seek.rs` asks). What the
 user opens meanwhile stays. The link's menu searches when it opens, and an entry taken before the
-answer is here is of the path as it is written. A path in inline code is
-looked for too; one that leaves the folder with `..` never is. A chip in a message of the user opens
-as written. Unlike the web app, a link in a side chat or subagent begins at the open thread's folder,
-and its own, where that is another, is the first of its agent's folders.
+answer is here waits for it (`links::State::taken`); only "Open diff" does not. A failed search leaves
+the path as it is written. A path in inline code is looked for too; one that leaves the folder with
+`..` never is. A chip in a message of the user opens as written, a file link in one is looked for. A
+link in a side chat or subagent begins at that chat's own folder (`Main::link_folder`); the panel reads
+from the open thread's, so a file of another folder is opened by its full path.
 
 ## A sent message's words
 
@@ -4614,7 +4615,7 @@ Math: `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and ```` ```math ```` are typeset
 math" is on (off by default, kept on the device; Appearance). `Look::typeset` must wrap every `Markdown`:
 Rune typesets on its own since its `math` feature is on. The rows' memo keys on `rune_kit::math::version`.
 What counts as math is Rune's parser, held against the web app's in `tests/it/math.rs`; it differs on a `$`
-right after a letter or digit, `$$…$$` inside a line, and `\(…\)` starting a paragraph. With the setting off
+right after a letter or digit, `$$…$$` and `\[…\]` inside a line, and `\(…\)` starting a paragraph. With the setting off
 an equation alone on its lines shows as a code block (the web app leaves the words). Rune runs RaTeX (wasm in
 `wasmi`), not KaTeX. Cost: release binary +2.4 MB (91.9 to 94.4), eight crates more, build time about the same.
 

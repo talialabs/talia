@@ -2199,6 +2199,9 @@ impl Main {
         if let Some(copied) = self.take_browser_copy() {
             tx.copy(copied);
         }
+        if let Some(copied) = self.take_link_copy() {
+            tx.copy(copied);
+        }
         self.apply_pages(tx);
         for url in self.take_forwarded_urls() {
             if tx.open_url(&url).is_err() {
