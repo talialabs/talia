@@ -509,7 +509,12 @@ fn a_thread_that_opens_leaves_the_conversation_beside_it_where_it_is() {
             let now = place(&runtime, right, "ask-0")[1];
             assert!((now - reads).abs() < 1.0, "ahead {ahead}: {reads}, {now}");
             // The other one is at its end.
-            place(&runtime, left, "answer-39");
+            let ([_, top, _, height], last) = (
+                place(&runtime, left, "timeline"),
+                place(&runtime, left, "answer-39"),
+            );
+            let room = top + height - (last[1] + last[3]);
+            assert!((0.0..80.0).contains(&room), "ahead {ahead}: {room}");
             drawn(&mut runtime);
         }
     }
