@@ -3,11 +3,11 @@
 //! (`PullRequestReadinessCard`). The merge button under them is `git_actions::pull`'s.
 
 use rune::{Align, El, Side, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::{Check, Detail, method_words};
 use talia_native_client::pull_branch;
 use talia_native_client::pull_checks;
 use talia_native_client::pull_reviews::Reviewer;
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
@@ -128,15 +128,16 @@ fn fix(look: &Look, main: &Main, page: &str, index: usize, check: &Check) -> Opt
     let words = if here { "Fix in this thread" } else { "Fix" };
     let (page, run) = (page.to_owned(), Run::of(check));
     let button = Button::new(words)
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
         .disabled(!here && main.pull_fix_off())
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.fix_pull_check(&page, &run);
             }
             app.hand_over(tx);
         })
-        .build(&look.kit)
         .key(format!("pull-fix:{index}"))
         .label(format!("{words}: {}", check.name));
     Some(button)
@@ -208,13 +209,14 @@ fn checks(look: &Look, main: &Main, key: &str, page: &Page, detail: &Detail) -> 
     part(look, key, open, shown, || {
         if stale {
             let refresh = Button::new("Refresh")
-                .variant(ButtonVariant::Ghost)
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(|app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.refresh_pull();
                     }
                 })
-                .build(&look.kit)
                 .key("pull-checks-refresh");
             return row()
                 .gap(8.0)
@@ -413,18 +415,17 @@ const WAYS: &str = "pull-methods";
 pub(crate) fn methods_button(look: &Look, main: &Main, chosen: &str, merging: bool) -> El {
     let page = main.pull_key().unwrap_or_default();
     let said = format!("Merge method: {}", method_words(chosen));
-    let button = Button::new("")
-        .variant(ButtonVariant::Neutral)
-        .icon(&icons::CHEVRON_DOWN)
+    let button = IconButton::new(&icons::CHEVRON_DOWN, said)
+        .variant(Variant::Secondary)
+        .size(Square::Xs)
         .disabled(merging)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.toggle_pull_methods(&page);
             }
         })
-        .build(&look.kit)
         .key(WAYS)
-        .label(said)
         .opens_list(
             main.pull_methods_open(),
             "pull-methods-menu",

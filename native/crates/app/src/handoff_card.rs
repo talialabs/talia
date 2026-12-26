@@ -2,12 +2,13 @@
 //! answered (the web app's `HandoffRequestCard.tsx`). What is picked lives in `app/handoff.rs`.
 
 use rune::{El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Select, SelectOption};
+use rune_kit::{Select, SelectOption};
 use talia_native_client::approval_text;
 use talia_native_client::handoff::{Known, Target};
 use talia_native_client::handoff_request::{Asked, State, line as line_of};
 use talia_native_client::store::Machine;
 use talia_native_client::thread::Item;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::handoff_request::{Around, Form, Held, List, around};
 use crate::app::second_machine::Then;
@@ -160,7 +161,9 @@ fn add_button(ask: (&str, &Asked), form: &Form, around: &Around, look: &Look) ->
     let (item, thread) = (ask.0.to_owned(), ask.1.thread.clone());
     let key = format!("handoff-add-project:{item}:{environment}");
     let button = Button::new("Add project and move")
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             let Some(main) = app.main() else { return };
             let project = { main.view.shell.thread(&thread) }.map(|row| row.project_id.clone());
@@ -172,7 +175,7 @@ fn add_button(ask: (&str, &Asked), form: &Form, around: &Around, look: &Look) ->
                 app.ask_add_project(&project, Some(&environment), Some(then));
             }
         });
-    Some(button.build(&look.kit).key(key))
+    Some(button.key(key))
 }
 
 fn card(
@@ -245,16 +248,9 @@ fn card(
     };
     let retry = again.map(|again| {
         let item = item.to_owned();
-        button(
-            look,
-            "retry",
-            again,
-            ButtonVariant::Ghost,
-            false,
-            move |main| {
-                main.retry_handoff(&item);
-            },
-        )
+        button(look, "retry", again, Variant::Ghost, false, move |main| {
+            main.retry_handoff(&item);
+        })
     });
     let declining = item.to_owned();
     let first = handoff_link_view::button(item, form, off, look)
@@ -270,7 +266,7 @@ fn card(
                 Some(Held::Adding) => "Adding the project…",
                 _ => "Move",
             },
-            ButtonVariant::Contrast,
+            Variant::Default,
             nowhere,
             move |main| main.move_thread(&item, &known),
         )
@@ -286,7 +282,7 @@ fn card(
             look,
             "not-now",
             "Not now",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             off,
             move |main| main.decline_handoff(&declining),
         ));

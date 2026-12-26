@@ -6,11 +6,12 @@ use rune::{
     Align, Color, Cursor, Drag, El, Icon, Key, KeyEvent, Mods, Phase, PointerButton, PointerEvent,
     ScrollSpec, SurfaceFit, Tx, WheelEvent, col, el, icon, row, text,
 };
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::browser::history::{self, Visit};
 use talia_native_client::browser::stream::{GONE, SET_UP_THE_HOST, UNAVAILABLE, host_setup};
 use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab, modifiers};
 use talia_native_client::places::actions::address;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed, VIEW};
 use crate::app::notices::Notice;
@@ -590,9 +591,10 @@ pub(crate) fn title(look: &Look, words: impl Into<String>) -> El {
 
 pub(crate) fn again(look: &Look, words: &'static str, press: impl Fn(&mut App) + 'static) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key("browser-again")
 }
 
@@ -679,9 +681,10 @@ fn notice(look: &Look, tab: &Tab, live: Option<&Live>) -> Option<El> {
         children.extend(tries.map(|one| line(look, format!("• {one}"))));
         let url = tab.url.clone();
         let outside = Button::new("Open in system browser")
-            .variant(ButtonVariant::Neutral)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| open_outside(app, tx, &url))
-            .build(&look.kit)
             .key("browser-unreachable-outside");
         let retry = again(look, "Retry", sends(Input::Reload));
         children.push(row().gap(8.0).child(outside).child(retry));
@@ -952,8 +955,9 @@ fn dialog(look: &Look, main: &Main, live: &Live) -> Option<El> {
     let answer = |words: &'static str, variant, accept: bool| {
         Button::new(words)
             .variant(variant)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(move |app: &mut App| answers(app, accept))
-            .build(&look.kit)
             .key(format!("browser-dialog:{words}"))
     };
     let pane = main.pane();
@@ -971,11 +975,10 @@ fn dialog(look: &Look, main: &Main, live: &Live) -> Option<El> {
             .key("browser-dialog-answer")
     });
     let buttons = if control.yours() {
-        let dismiss =
-            (dialog.kind != "alert").then(|| answer("Dismiss", ButtonVariant::Ghost, false));
+        let dismiss = (dialog.kind != "alert").then(|| answer("Dismiss", Variant::Ghost, false));
         let row = row().key("browser-dialog-buttons").gap(8.0).justify_end();
         row.children(dismiss)
-            .child(answer("Accept", ButtonVariant::Contrast, true))
+            .child(answer("Accept", Variant::Default, true))
     } else {
         let words = line(look, "Take control to respond.");
         row().key("browser-dialog-buttons").child(words)

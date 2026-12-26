@@ -44,6 +44,8 @@ pub struct State {
     scroll: Option<Scroll>,
     /// The thread has just been opened and its rows have not been seen.
     opening: bool,
+    /// The pages of the thread, and whether it waits for them.
+    pub(super) opened: super::page_room::Opened,
     /// It was there already as it was opened, say loaded ahead: no news of it will bring the
     /// conversation from where the thread before it stood to this one's end.
     was_there: bool,
@@ -185,6 +187,7 @@ impl Main {
             self.navigate.place = None;
             self.navigate.sought = 0;
             self.navigate.opening = true;
+            self.navigate.opened = super::page_room::Opened::new();
             self.navigate.was_there = self.thread().is_some();
             self.navigate.rested = None;
             self.navigate.earlier = Earlier::default();
@@ -213,6 +216,7 @@ impl Main {
             }
         });
         self.navigate.turns = turns.into();
+        self.navigate.opened.is_whole = false;
         self.navigate.approvals = approvals;
         self.open_in_place();
         self.find_place();
@@ -406,6 +410,7 @@ impl Main {
             return;
         }
         self.navigate.opening = false;
+        self.veil_pages();
         // What a search has asked for goes before it.
         if self.find.jump.is_some() || self.find.target.is_some() {
             return;

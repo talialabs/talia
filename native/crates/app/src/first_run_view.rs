@@ -1,12 +1,12 @@
 //! The first start: what is drawn of the server on this computer.
 
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use serde_json::Value;
 use talia_native_client::first_run::Status;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Scan, State};
 use talia_native_client::time::{self, Millis};
 use talia_native_parts::button;
+use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::first_run::{Pick, Scanned, Welcome};
@@ -30,17 +30,12 @@ fn on_main(change: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App) + 'static 
     }
 }
 
-fn small(
-    look: &Look,
-    words: &str,
-    variant: ButtonVariant,
-    press: impl Fn(&mut App) + 'static,
-) -> El {
+fn small(look: &Look, words: &str, variant: Variant, press: impl Fn(&mut App) + 'static) -> El {
     Button::new(words)
         .variant(variant)
-        .control_size(ControlSize::Small)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key(words.to_owned())
 }
 
@@ -94,15 +89,9 @@ pub(crate) fn welcome(
         } else {
             "Add more agents"
         };
-        row().key("add").child(
-            small(
-                look,
-                words,
-                ButtonVariant::Ghost,
-                on_main(Main::welcome_more),
-            )
-            .key("more"),
-        )
+        row()
+            .key("add")
+            .child(small(look, words, Variant::Ghost, on_main(Main::welcome_more)).key("more"))
     });
     let shown = (first.iter()).chain((others.iter()).filter(|one| welcome.more || found(one)));
     let page = col()
@@ -205,11 +194,11 @@ fn agents_head(look: &Look, welcome: &Welcome, config: &Value) -> El {
     let queued = (all.iter()).all(|one| welcome.setup.contains(&one.instance));
     let set_up = (all.len() > 1).then(|| {
         Button::new("Set up all")
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Ghost)
+            .size(Size::Micro)
             .disabled(queued)
+            .build(look.paint())
             .on_press(on_main(Main::welcome_set_up_all))
-            .build(&look.kit)
             .key("set-up-all")
     });
     row()
@@ -236,7 +225,7 @@ fn agent(look: &Look, main: &Main, one: &Agent, config: &Value) -> El {
             small(
                 look,
                 "Check again",
-                ButtonVariant::Ghost,
+                Variant::Ghost,
                 on_main(move |main| main.refresh_provider(&id)),
             )
         }
@@ -248,16 +237,16 @@ fn agent(look: &Look, main: &Main, one: &Agent, config: &Value) -> El {
                 main.open_settings(Page::Providers);
                 main.show_provider(&id);
             });
-            Some(small(look, "Update", ButtonVariant::Outline, press))
+            Some(small(look, "Update", Variant::Outline, press))
         }
         State::Off => {
             let agent = one.clone();
             let press = on_main(move |main| main.welcome_turn_on(&agent));
-            Some(small(look, "Turn on", ButtonVariant::Outline, press))
+            Some(small(look, "Turn on", Variant::Outline, press))
         }
         State::SignIn if one.signs_in => {
             let press = on_main(move |main| main.open_sign_in(&id, false));
-            Some(small(look, "Sign in", ButtonVariant::Contrast, press))
+            Some(small(look, "Sign in", Variant::Default, press))
         }
         State::SignIn | State::Install | State::Attention => Some(check()),
         State::Checking | State::Ready => None,
@@ -355,7 +344,7 @@ fn projects(app: &App, look: &Look, main: &Main, welcome: &Welcome, sources: &st
                     .child(row().child(small(
                         look,
                         "Find my projects",
-                        ButtonVariant::Outline,
+                        Variant::Outline,
                         on_main(Main::find_projects),
                     )))
                     .child(
@@ -380,7 +369,7 @@ fn projects(app: &App, look: &Look, main: &Main, welcome: &Welcome, sources: &st
             .child(row().child(small(
                 look,
                 "Retry",
-                ButtonVariant::Outline,
+                Variant::Outline,
                 on_main(Main::find_projects),
             ))),
         Scanned::Found(scan) => part
@@ -441,23 +430,15 @@ fn found(app: &App, look: &Look, main: &Main, welcome: &Welcome, scan: &Scan, so
                 .child(over)
                 .child(muted(look, format!("From your {sources} history"))),
         )
-        .child(
-            small(
-                look,
-                &review,
-                ButtonVariant::Ghost,
-                on_main(Main::welcome_all),
-            )
-            .key("review"),
-        );
+        .child(small(look, &review, Variant::Ghost, on_main(Main::welcome_all)).key("review"));
     let list = welcome.all.then(|| {
         let pick = |words: &'static str, which: Pick, done: bool| {
             Button::new(words)
-                .variant(ButtonVariant::Ghost)
-                .control_size(ControlSize::Small)
+                .variant(Variant::Ghost)
+                .size(Size::Micro)
                 .disabled(done)
+                .build(look.paint())
                 .on_press(on_main(move |main| main.welcome_pick_all(which, now)))
-                .build(&look.kit)
                 .key(words)
         };
         let bar = row()
@@ -521,22 +502,22 @@ fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) 
     // "Back": it was opened from the settings, and leaves without importing.
     let back = welcome.review.then(|| {
         Button::new("Back")
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Ghost)
+            .size(Size::Micro)
             .disabled(welcome.importing)
+            .build(look.paint())
             .on_press(|app: &mut App| {
                 app.leave_welcome();
             })
-            .build(&look.kit)
             .key("Back")
     });
     let without = (ready == 0).then(|| {
         Button::new("Start without an agent")
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Ghost)
+            .size(Size::Micro)
             .disabled(welcome.importing)
+            .build(look.paint())
             .on_press(|app: &mut App| app.start_welcome())
-            .build(&look.kit)
             .key("Start without an agent")
     });
     let waiting = (ready == 0 && !welcome.review)
@@ -565,10 +546,11 @@ fn footer(app: &App, main: &Main, look: &Look, welcome: &Welcome, ready: usize) 
     };
     part.child(
         Button::new(words)
-            .variant(ButtonVariant::Contrast)
+            .variant(Variant::Default)
+            .size(Size::Xs)
             .disabled(ready == 0 || welcome.importing)
+            .build(look.paint())
             .on_press(|app: &mut App, _: &mut Tx| app.start_welcome())
-            .build(&look.kit)
             .key("start"),
     )
 }
@@ -606,9 +588,10 @@ pub(crate) fn pairing(app: &App, look: &Look) -> Option<El> {
             part.child(said("This app does not run a server on this computer."))
                 .child(
                     Button::new("Turn it on")
-                        .variant(ButtonVariant::Contrast)
+                        .variant(Variant::Default)
+                        .size(Size::Xs)
+                        .build(look.paint())
                         .on_press(|app: &mut App| app.set_local_environment(true))
-                        .build(&look.kit)
                         .key("here-turn-on"),
                 ),
         );
@@ -633,17 +616,19 @@ pub(crate) fn pairing(app: &App, look: &Look) -> Option<El> {
             }))
             .child(
                 Button::new("Try again")
-                    .variant(ButtonVariant::Contrast)
+                    .variant(Variant::Default)
+                    .size(Size::Xs)
+                    .build(look.paint())
                     .on_press(|app: &mut App| app.retry_here())
-                    .build(&look.kit)
                     .key("here-retry"),
             ),
         // Signed in, and the sign-in is gone: the server was removed here.
         Some(Status::Ready { .. }) => part.child(
             Button::new("Connect to this computer")
-                .variant(ButtonVariant::Contrast)
+                .variant(Variant::Default)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(|app: &mut App| app.connect_here())
-                .build(&look.kit)
                 .key("here-connect"),
         ),
     })

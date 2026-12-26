@@ -3,7 +3,6 @@
 //! the code is what counts, so it is drawn largest, and a machine without one cannot be added.
 
 use rune::{Color, El, ElementInfo, Tx, col, el, icon, row, text};
-use rune_kit::{Button as KitButton, ButtonVariant};
 use talia_native_client::connect::requests::{COMPARE, CONNECTING, HEADING, NO_MATCH, TITLE};
 use talia_native_client::connect::{Decision, HostRequest};
 use talia_native_client::issues;
@@ -49,27 +48,29 @@ pub(crate) fn question(app: &App, dark: bool) -> Option<El> {
     let busy = app.answers_a_request();
     let answer = |key: &str, words: &str, variant, decision: Decision| {
         let request = request.clone();
-        KitButton::new(words)
+        Button::new(words)
             .variant(variant)
+            .size(Size::Xs)
             .disabled(busy)
+            .build(look.paint())
             .on_press(meant(move |app: &mut App, tx: &mut Tx| {
                 if app.takes_request_answer(tx) {
                     app.answer_host_request(&request, decision);
                 }
             }))
-            .build(&look.kit)
             .key(key.to_owned())
             .press_on_return()
     };
-    let later = KitButton::new("Not now")
-        .variant(ButtonVariant::Ghost)
+    let later = Button::new("Not now")
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
         .disabled(busy)
+        .build(look.paint())
         .on_press(meant(|app: &mut App, tx: &mut Tx| {
             if app.takes_request_answer(tx) {
                 app.leave_request_question();
             }
         }))
-        .build(&look.kit)
         .key("join-later")
         .press_on_return()
         // It has the keyboard when the question opens, so that Return lets nothing in.
@@ -91,12 +92,7 @@ pub(crate) fn question(app: &App, dark: bool) -> Option<El> {
         } else {
             "Add machine"
         };
-        answer(
-            "join-add",
-            words,
-            ButtonVariant::Contrast,
-            Decision::Approve,
-        )
+        answer("join-add", words, Variant::Default, Decision::Approve)
     });
     let card = col()
         // Another request is another card, which takes no press at first.
@@ -130,7 +126,7 @@ pub(crate) fn question(app: &App, dark: bool) -> Option<El> {
                 .child(answer(
                     "join-reject",
                     "Reject",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     Decision::Reject,
                 ))
                 .children(add),

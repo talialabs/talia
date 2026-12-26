@@ -8,6 +8,7 @@ use talia_native_client::details_card::tasks::{Progress, Step};
 use talia_native_client::requests::Decision;
 use talia_native_client::thread::task_line::TaskLine;
 use talia_native_client::thread::{Item, Kind, RunStatus, Status, ToolKind};
+use talia_native_client::wire::ApprovalOption;
 
 use crate::app::App;
 use crate::app::pill::About;
@@ -23,6 +24,12 @@ pub const ALL: &[(&str, Scene)] = &[
     ("pill-question-below", |app| question_below(app, false)),
     ("pill-question-below-dark", |app| question_below(app, true)),
     ("pill-approval-others", others),
+    ("approval-warning", |app| warned(app, false)),
+    ("approval-warning-dark", |app| warned(app, true)),
+    ("approval-warning-card", |app| warned_on_a_card(app, false)),
+    ("approval-warning-card-dark", |app| {
+        warned_on_a_card(app, true)
+    }),
     ("pill-approved", |app| approved(app)),
 ];
 
@@ -104,6 +111,56 @@ fn others(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.card("delete", |card| card.more = true);
     }
+}
+
+/// An approval whose answers come from the agent's program, which warns of letting it through.
+fn warned(app: &mut App, dark: bool) {
+    crate::scenes::approval(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let option = |decision: &str, label: &str, warning: Option<&str>| ApprovalOption {
+        decision: decision.into(),
+        label: label.into(),
+        warning: warning.map(Into::into),
+        scope: None,
+    };
+    let every = "Every later command of this kind runs without a question.";
+    let options = vec![
+        option("decline", "Deny", None),
+        option("accept", "Allow", Some("This deletes files for good.")),
+        option("acceptForSession", "Allow for this session", Some(every)),
+    ];
+    let mut view = main.view.clone();
+    let Some(thread) = view.thread.as_deref() else {
+        return;
+    };
+    let mut thread = thread.clone();
+    let mut items = thread.items.to_vec();
+    for item in &mut items {
+        if let Kind::Approval(approval) = &mut Arc::make_mut(item).kind
+            && approval.waiting.pending
+        {
+            approval.options = Some(options.clone());
+        }
+    }
+    thread.items = items.into();
+    view.thread = Some(Arc::new(thread));
+    main.show_at_once(view);
+}
+
+/// The same in the thread of a subagent that takes no messages: on a card, for there is no pill.
+fn warned_on_a_card(app: &mut App, dark: bool) {
+    warned(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut view = main.view.clone();
+    let shell = Arc::make_mut(&mut view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+        Arc::make_mut(row).runs_under = Some("t2".into());
+    }
+    main.show_at_once(view);
 }
 
 /// The first of two approvals was answered a moment ago.

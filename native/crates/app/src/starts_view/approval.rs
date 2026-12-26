@@ -1,8 +1,9 @@
 //! The dialog that shows a project's worktree commands before they are approved.
 
 use rune::{El, ScrollSpec, Tx, col, row, text};
-use rune_kit::{ButtonVariant, ScrollBar, ScrollBarStyle};
+use rune_kit::{ScrollBar, ScrollBarStyle};
 use talia_native_client::starts::approval::{self, Command};
+use talia_native_parts::button::Variant;
 
 use super::over;
 use super::pull::button;
@@ -82,7 +83,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, high: f32, layer: &mut 
         look,
         &format!("layout-cancel:{number}"),
         "Cancel",
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         false,
         move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -95,7 +96,7 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, high: f32, layer: &mut 
         look,
         &format!("layout-approve:{number}"),
         "Approve and continue",
-        ButtonVariant::Contrast,
+        Variant::Default,
         false,
         move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {

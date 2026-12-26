@@ -2,9 +2,9 @@
 //! time while the pointer or the keyboard is on the row (`PullRequestNeedAction`).
 
 use rune::{El, Tx, row};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::pull_list::Entry;
 use talia_native_client::pull_need::Need;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::keys;
@@ -56,18 +56,19 @@ fn button(look: &Look, main: &Main, one: &Entry, need: Need, asking: bool) -> El
             "Open"
         };
         return Button::new(words)
-            .variant(ButtonVariant::Neutral)
-            .control_size(ControlSize::Mini)
+            .variant(Variant::Secondary)
+            .size(Size::Micro)
+            .build(look.paint())
             .on_press(move |app: &mut App| act(app, |main| main.select_pull(&entry)))
-            .build(&look.kit)
             .key(key)
             .label(format!("{words} #{number}"));
     }
     let of = one.key();
     let words = if asking { "Confirm merge?" } else { "Merge" };
     let button = Button::new(words)
-        .variant(ButtonVariant::Contrast)
-        .control_size(ControlSize::Mini)
+        .variant(Variant::Default)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(keys::confirms(
             move |main| main.row_merge_asked(&of),
             move |app: &mut App, _: &mut Tx| {
@@ -75,7 +76,6 @@ fn button(look: &Look, main: &Main, one: &Entry, need: Need, asking: bool) -> El
                 act(app, |main| main.merge_row(&entry, now));
             },
         ))
-        .build(&look.kit)
         .key(key)
         .label(if asking {
             format!("Confirm merge #{number}?")

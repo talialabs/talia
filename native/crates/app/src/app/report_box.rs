@@ -13,7 +13,7 @@ use rune::{TextEdit, Tx, WakeKey};
 use serde_json::{Value, json};
 use talia_native_client::commits::refusal_words;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::fault_reports::{Public, sent};
+use talia_native_client::fault_reports::{Public, asks_to_pair, refused, sent};
 use talia_native_client::report_box::{
     self as rules, Answer, Around, Checked, THREAD, TITLE, WRITING,
 };
@@ -246,10 +246,11 @@ impl Report {
         })
     }
 
-    fn take_checked(&mut self, answer: Result<Value, Refusal>) {
+    /// `machine` is where it was asked.
+    fn take_checked(&mut self, answer: Result<Value, Refusal>, machine: &str) {
         self.checked = Some(match answer {
             Ok(answer) => rules::checked(&answer),
-            Err(refusal) => Err(refusal_words(&refusal)),
+            Err(refusal) => Err(refused(&refusal, machine)),
         });
     }
 
@@ -475,7 +476,10 @@ impl Main {
                 main.report_box.too_old = true;
                 main.report_failed(&message, OLD_SERVER.to_owned());
             }
-            Err(refusal) => main.report_failed(&message, refusal_words(&refusal)),
+            Err(refusal) => {
+                let why = refused(&refusal, &main.environment);
+                main.report_failed(&message, why);
+            }
         });
     }
 
@@ -856,12 +860,13 @@ impl Main {
         let call = rules::check(thread, &shown);
         let thread = thread.to_owned();
         self.call(call, move |main, answer| {
+            let machine = main.environment.clone();
             let Some(one) = main.report_mut(&thread) else {
                 return;
             };
             one.checking = false;
             one.looked_at = Some(shown);
-            one.take_checked(answer);
+            one.take_checked(answer, &machine);
             if one.stale {
                 main.check_report(&thread);
             }
@@ -870,10 +875,11 @@ impl Main {
 
     /// For scenes and tests: what the server says of the text as it is.
     pub fn show_checked(&mut self, thread: &str, answer: Result<Value, Refusal>) {
+        let machine = self.environment.clone();
         if let Some(one) = self.report_mut(thread) {
             (one.checking, one.due) = (false, None);
             one.looked_at = Some(one.public());
-            one.take_checked(answer);
+            one.take_checked(answer, &machine);
         }
     }
 
@@ -910,6 +916,7 @@ impl Main {
         let call = rules::send(thread, &one.public());
         let thread = thread.to_owned();
         self.call(call, move |main, answer| {
+            let machine = main.environment.clone();
             let Some(one) = main.report_mut(&thread) else {
                 return;
             };
@@ -922,7 +929,7 @@ impl Main {
                     }
                     Err(failed) => Some(failed),
                 },
-                Err(refusal) => Some((refusal_words(&refusal), None)),
+                Err(refusal) => Some((refused(&refusal, &machine), None)),
             };
             one.failure = failed.map(|(why, page)| Failure {
                 id: thread.clone(),
@@ -1000,7 +1007,10 @@ impl Main {
             (one.checking, one.stale, one.filing) = (false, false, false);
             // The new connection is asked about it.
             one.looked_at = None;
+            one.failure.take_if(|failure| asks_to_pair(&failure.why));
         }
+        // It may be the pairing that was asked for.
+        self.report_box.error.take_if(|why| asks_to_pair(why));
         for message in std::mem::take(&mut self.report_box.starting) {
             let why = "The connection was replaced before the server answered.";
             self.report_failed(&message, why.to_owned());

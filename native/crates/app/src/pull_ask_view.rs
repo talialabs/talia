@@ -1,11 +1,11 @@
 //! On a pull request's page: the buttons that take a remark on it into a thread.
 
 use rune::{El, row};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_ask;
 use talia_native_client::pull_talk::{Item, Thread};
 use talia_native_client::review::Record;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::look::Look;
@@ -23,12 +23,13 @@ fn chat_button(look: &Look, main: &Main, id: &str, record: Record) -> Option<El>
     }
     let page = main.pull_key()?;
     let button = Button::new("Add to chat")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             let record = record.clone();
             act(app, |main| main.add_remark_to_chat(&page, record));
         })
-        .build(&look.kit)
         .key(format!("pull-chat:{id}"));
     Some(row().key("pull-chat-row").child(button))
 }

@@ -2,11 +2,11 @@
 //! `/usage-limits` (`ComposerUsageLimits.tsx`).
 
 use rune::{El, Tx, col, el, hex, icon, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::limits::{self, Window};
 use talia_native_client::time::Millis;
 use talia_native_client::usage::pools::Choice;
 use talia_native_client::usage::pools::panel::{Account, Report};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM};
@@ -173,12 +173,13 @@ impl<'a> Shown<'a> {
             .child(self.small(one.summary.as_str()).grow(1.0))
             .child(
                 Button::new(one.action)
-                    .variant(ButtonVariant::Outline)
+                    .variant(Variant::Outline)
+                    .size(Size::Xs)
+                    .build(self.look.paint())
                     .on_press(once_still(move |app: &mut App, _| {
                         crate::limits::open_limits(app);
                         app.wish_credit(input.clone());
                     }))
-                    .build(&self.look.kit)
                     .key(format!("{}:credit:{at}:{index}", self.named)),
             )
     }

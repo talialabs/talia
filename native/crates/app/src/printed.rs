@@ -3,7 +3,6 @@
 
 use rune::{Color, El, ScrollSpec, Span, TextStyle, Tx, col, el, hex, row, text};
 use rune_kit::syntax::{Highlighter, lang_for_path};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::approval_text;
 use talia_native_client::background::command_language;
 use talia_native_client::file_read::Excerpt;
@@ -13,6 +12,7 @@ use talia_native_client::sign_in;
 use talia_native_client::thread::cut_short;
 use talia_native_client::thread::{Item, Status, Tool, ToolKind};
 use talia_native_client::work;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Aside};
 use crate::look::{Look, TINY, TINY_MEDIUM};
@@ -482,14 +482,14 @@ fn changed(
     let open = thread.map(|thread| {
         let (thread, id) = (thread.to_owned(), item.id.clone());
         Button::new("Open diff")
-            .variant(ButtonVariant::Neutral)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Secondary)
+            .size(Size::Micro)
+            .build(look.paint())
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.open_call_diff(&thread, &id);
                 }
             })
-            .build(&look.kit)
             .key("open-diff")
     });
     let refused = (item.status == Status::Failed && !tool.output.trim().is_empty()).then(|| {

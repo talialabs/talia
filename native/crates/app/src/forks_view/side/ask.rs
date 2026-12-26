@@ -1,8 +1,8 @@
 //! The question of a side chat, above its field (`ComposerPendingUserInputPanel`).
 
 use rune::{El, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::requests::{self, Reply};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::pasted::Place;
 use crate::app::{App, Main};
@@ -54,7 +54,7 @@ pub fn card(look: &Look, main: &Main, thread: &str, in_field: bool) -> Option<El
     let place = Place::side(thread);
     let (saving, blocked) = (main.is_saving_at(&place), main.keys_block_at(&place));
     let unanswered = requests::answer_of(question, &answer).is_none();
-    let button = |label: &str, key: &str, what: fn(&mut Main, &str), variant: ButtonVariant| {
+    let button = |label: &str, key: &str, what: fn(&mut Main, &str), variant: Variant| {
         let thread = thread.to_owned();
         // While a key waits in the field, the answer does not go and the field stays.
         let held = match key {
@@ -64,14 +64,14 @@ pub fn card(look: &Look, main: &Main, thread: &str, in_field: bool) -> Option<El
         };
         let button = Button::new(label)
             .variant(variant)
-            .control_size(ControlSize::Small)
+            .size(Size::Micro)
             .disabled(off || held)
+            .build(look.paint())
             .on_press(keys::answers_question(side.clone(), move |app, _| {
                 if let Some(main) = app.main_mut() {
                     what(main, &thread);
                 }
             }))
-            .build(&look.kit)
             .key(key)
             .press_on_return()
             // As in the thread: the caret stays in the field while there is an answer to type.
@@ -106,27 +106,22 @@ pub fn card(look: &Look, main: &Main, thread: &str, in_field: bool) -> Option<El
             .color(look.muted)
             .grow(1.0),
         )
-        .children(dismissible.then(|| {
-            button(
-                "Skip",
-                "side-skip",
-                Main::side_dismiss,
-                ButtonVariant::Ghost,
-            )
-        }))
+        .children(
+            dismissible.then(|| button("Skip", "side-skip", Main::side_dismiss, Variant::Ghost)),
+        )
         .children((ask.index > 0).then(|| {
             button(
                 "Previous",
                 "side-previous",
                 Main::side_previous,
-                ButtonVariant::Neutral,
+                Variant::Secondary,
             )
         }))
         .child(button(
             next,
             "side-answer",
             Main::side_advance,
-            ButtonVariant::Contrast,
+            Variant::Default,
         ));
     let error = ask.error.as_ref().map(|error| {
         col()

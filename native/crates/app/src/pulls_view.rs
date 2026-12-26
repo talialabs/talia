@@ -4,11 +4,12 @@
 use rune::{
     Color, El, Icon, Key, KeyEvent, PointerPress, Side, TextEdit, Tx, col, el, icon, row, text,
 };
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::issues::ago;
 use talia_native_client::pull_list::{Entry, Group, GroupKey, Involvement, Label, ListState, Sort};
 use talia_native_client::pull_list_stack::Item;
 use talia_native_client::pull_query::Filters;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::pages::Page;
 use crate::app::pulls::{Dropdown, PullViews, Sub, WAKE};
@@ -642,10 +643,10 @@ fn notice(look: &Look, title: &str, words: Option<&str>, action: Option<El>) -> 
 
 fn secondary(look: &Look, key: &str, words: &str, press: fn(&mut Main)) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(move |app: &mut App| act(app, press))
-        .build(&look.kit)
         .key(key.to_owned())
 }
 

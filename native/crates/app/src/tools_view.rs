@@ -215,9 +215,9 @@ fn sign(look: &Look, drawn: &'static Icon, key: &str, name: String) -> El {
     IconButton::new(drawn, name.clone())
         .size(Square::Xs)
         .icon_size(13.0)
+        .help(name)
         .build(look.paint())
         .key(key)
-        .help(name)
 }
 
 fn naming(look: &Look, drawn: &'static Icon, name: &str, about: &str, dimmed: bool) -> El {

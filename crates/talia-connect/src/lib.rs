@@ -34,7 +34,7 @@ mod sign_in;
 mod waker;
 mod web;
 
-pub use feature::ConnectFeature;
+pub use feature::{ConnectFeature, Names};
 pub use files::{FileError, Files, Link, Preferences, Standing, Tunnel, Wish};
 pub use place::{NoPlace, Place};
 pub use reach::{Endpoint, Outside};

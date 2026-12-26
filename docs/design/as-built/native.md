@@ -1994,8 +1994,11 @@ counted from its lines, not measured (scene `usage-pointed`).
   (`SEGMENT_LABEL_MIN_WIDTH`). Refurnish's bar is at most 472 wide, so eight accounts never have words there;
   ours is up to 720, where eight parts of 86 have room for a share but not for a name. So the names of a
   bar stand only where all of them fit (measured; none asks for more than 99, refurnish's 9em), and the
-  banked credits and the time of the reset only in the room that is left. The mark of the pace is two
-  notches at the edges, as a line across lay over the words.
+  banked credits only in the room that is left. The mark of the pace is two notches at the edges, as a line
+  across lay over the words.
+  Unlike refurnish and T3, every account's reset is told without a pointer (`Resets`): in the parts where all of
+  a bar's fit there, else each under its part, and where the parts have no words (or one is narrower than its
+  time) in a list under the bar with names and shares. A window that has not begun has no time, and nothing is said of it.
 - The thread list has a row at its foot while the lowest limit of all paired servers is at a fifth or
   less (`app/low_limits.rs`, `low_limits_view.rs`; what counts is `limits::tightest`, recorded by
   `tests/upstream/details_limits.mjs`): "Claude session", the share and the time until the reset. It
@@ -3919,8 +3922,12 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 `client/src/releases.rs` reads the list of releases, `app/src/app/releases.rs` says when and what was found,
 `app/src/release_view.rs` draws it. Scenes `release` and `release-about*`.
 
-- Only a build with `TALIA_RELEASE_VERSION` asks: 15 s after its start, then hourly, a failed look once more after
-  two minutes, as the web app's desktop shell. The request carries `user-agent: talia` and nothing else of anybody.
+- Only a build with `TALIA_RELEASE_VERSION` asks: 15 s after its start, then every ten minutes, a failed look once more after
+  two minutes. The web app's desktop shell looks hourly. A look that is over its time is done when the window is seen
+  again, and usually 15 s after the computer woke up, when the network is there (at once where something else of the system is heard first). The request carries `user-agent: talia` and nothing else of anybody.
+- GitHub answers 60 requests an hour to one address without a sign-in. An answer of "not changed" counts too (tried on December 26, 2026),
+  so no `ETag` is sent. After a refusal for too many it waits as long as GitHub says, at most an hour by GitHub's clock
+  (`x-ratelimit-reset`) or a day (`retry-after`), and says nothing; only a press says why. A look that finds nothing new draws nothing.
 - Drafts and releases without this computer's app (`talia-mac-app-arm64.zip`, `talia-desktop-linux-x64.tar.gz`) do
   not count; a version with a suffix is offered only to a build that has one. The page opened is made from the
   checked version, never taken from the answer.
@@ -6325,3 +6332,6 @@ points on, else the list. The choice of the list is not kept over a start.
   wrote and the person changed is kept by the thread's id. A start that fails puts words and pictures back.
 - The button shows the reports of one server: where a report waits or is on its way, else the one with the keyboard. Words on a
   server that is too old for reports do not count.
+- **A server that takes no reports from this sign-in** (`ReportsForbiddenError`: a session that is not the desktop app's, as
+  `talia auth session issue` makes one) is answered with what to do (`fault_reports::refused`), here and in Settings,
+  Reports, and everything typed stays. The app renews no sign-in for it: pairing itself always gives a good one.

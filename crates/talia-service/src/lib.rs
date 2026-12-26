@@ -10,6 +10,7 @@
 
 mod ahead;
 mod by_hand;
+mod called;
 mod command;
 mod feature;
 mod fetch;
@@ -41,6 +42,7 @@ use talia_prims::{Clock, DateTimeUtc};
 
 pub use crate::ahead::SPEAKS;
 pub use crate::by_hand::{Process, Serves, Start, TakeOver};
+pub use crate::called::Called;
 pub use crate::command::misplaced;
 pub use crate::feature::SelfUpdateFeature;
 pub use crate::fetch::Fetch;
@@ -241,9 +243,12 @@ impl Around {
         self.home.join(APP).join("talia")
     }
 
-    /// A command of the installed talia, as somebody would type it.
+    /// A command of the installed talia, or of this one where none is, as
+    /// somebody would type it. `words` has the data folder where that is needed.
     fn command(&self, words: &str) -> String {
-        format!("{} {words}", shown(&self.home, &self.program()))
+        let path = command::search_path(self);
+        let program = called::installed_or(&self.home, &path, self.program_file.as_deref());
+        format!("{program} {words}")
     }
 
     /// The options as somebody would type them, for `serve` or for `service
@@ -287,10 +292,7 @@ impl Around {
 
     /// The option that names the data folder, unless it is the usual one.
     fn folder_words(&self, options: &Install) -> String {
-        if options.base_dir == self.home.join(".talia") {
-            return String::new();
-        }
-        format!(" --base-dir {}", shown(&self.home, &options.base_dir))
+        folder_option(&self.home, &options.base_dir)
     }
 }
 
@@ -372,6 +374,14 @@ struct Service<'a> {
     inside: bool,
     /// The program of a job that launchd has from a file elsewhere.
     elsewhere: Option<PathBuf>,
+}
+
+/// ` --base-dir …` for `base_dir`, or nothing when it is the usual one.
+fn folder_option(home: &Path, base_dir: &Path) -> String {
+    match base_dir == home.join(".talia") {
+        true => String::new(),
+        false => format!(" --base-dir {}", shown(home, base_dir)),
+    }
 }
 
 /// `path` as somebody would type it.
@@ -591,7 +601,10 @@ impl Service<'_> {
                 "{} has no web app: there is no index.html in it. Name another folder with \
                  --static-dir, or `{}` without it for the usual one.",
                 folder.display(),
-                self.command("service install")
+                self.command(&format!(
+                    "service install{}",
+                    self.around.folder_words(options)
+                ))
             )));
         }
         Ok(())

@@ -2,9 +2,9 @@
 //! (`PullRequestListEmptyState`).
 
 use rune::{El, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::pull_empty;
 use talia_native_client::pull_list::{Involvement, ListState};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main, settings};
 use crate::icons;
@@ -18,11 +18,11 @@ fn act(app: &mut App, run: impl FnOnce(&mut Main)) {
 
 fn press(look: &Look, key: &str, words: &str, off: bool, run: fn(&mut Main)) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
         .disabled(off)
+        .build(look.paint())
         .on_press(move |app: &mut App| act(app, run))
-        .build(&look.kit)
         .key(key.to_owned())
 }
 

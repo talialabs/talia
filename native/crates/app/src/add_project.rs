@@ -4,7 +4,8 @@
 use std::sync::Arc;
 
 use rune::{Color, El, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::TextInput;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::adding::{Machine, Then};
 use crate::app::places::{Adding, Step};
@@ -185,13 +186,14 @@ fn head(app: &App, look: &Look, server: &Arc<str>, main: &Main, adding: &Adding)
         .autofocus();
     let words = adding.action();
     let go = Button::new(words)
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .disabled(adding.busy || adding.input.text.trim().is_empty())
+        .build(look.paint())
         .on_press(|app: &mut App| {
             let now = app.time();
             app.on_adding(|main| main.submit_project(now));
         })
-        .build(&look.kit)
         .key("add-submit");
     head.child(back)
         .child(col().grow(1.0).min_w(0.0).child(field))

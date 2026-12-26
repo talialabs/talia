@@ -178,3 +178,37 @@ fn the_diff_beside_approve_is_drawn_to_its_last_line() {
         in_sight(&runtime, "approve");
     }
 }
+
+/// Declining comes first and approving second, as wide as each other in the pill, and what the
+/// agent's program warns of is read aloud with the answer it is about.
+#[test]
+fn the_answers_stand_in_order_and_the_warning_is_read_aloud() {
+    for (name, in_pill) in [("approval-warning", true), ("approval-warning-card", false)] {
+        let runtime = scene(name);
+        let at = |key: &str| {
+            let mut all = runtime.elements().into_iter();
+            let found = all.find(|one| one.key.as_deref() == Some(key));
+            found.unwrap_or_else(|| panic!("no {key} in {name}")).rect
+        };
+        let [no, yes, more] = ["decline", "approve", "more"].map(at);
+        assert!(no[0] + no[2] < yes[0], "{name}: {no:?} {yes:?}");
+        let last = if in_pill {
+            yes[0] < more[0]
+        } else {
+            more[0] < no[0]
+        };
+        assert!(last, "{name}: {more:?}");
+        if in_pill {
+            assert!((no[2] - yes[2]).abs() < 1.0, "{no:?} {yes:?}");
+        }
+        let nodes = runtime.accessibility_tree().nodes;
+        let said = |label: &str| {
+            let found = nodes.iter().find(|(_, node)| node.label() == Some(label));
+            let (_, node) = found.unwrap_or_else(|| panic!("no {label} in {name}"));
+            node.description().map(str::to_owned)
+        };
+        let warning = said("Approve").unwrap_or_default();
+        assert_eq!(warning, "This deletes files for good.", "{name}");
+        assert_eq!(said("Decline"), None, "{name}");
+    }
+}

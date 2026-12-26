@@ -3,7 +3,7 @@
 //! (`AboutVersionSection` in `SettingsPanels.tsx`). Both open the release's page and do no more.
 
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button as KitButton, ButtonVariant, MissingImage};
+use rune_kit::MissingImage;
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
@@ -124,16 +124,18 @@ fn guidance(app: &App) -> String {
 }
 
 fn notice(look: &Look, title: String, guidance: String, words: &str, page: String) -> El {
-    let dismiss = KitButton::new("Dismiss")
-        .variant(ButtonVariant::Ghost)
+    let dismiss = Button::new("Dismiss")
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(App::dismiss_release)
-        .build(&look.kit)
         .key("release-dismiss")
         .press_on_return();
-    let download = KitButton::new("Open downloads")
-        .variant(ButtonVariant::Contrast)
+    let download = Button::new("Open downloads")
+        .variant(Variant::Default)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| open_page(app, &page, tx))
-        .build(&look.kit)
         .key("release-open")
         .press_on_return()
         .autofocus();

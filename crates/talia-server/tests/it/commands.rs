@@ -210,6 +210,10 @@ fn normalize(home: &Home, text: &str) -> String {
         (r"127\.0\.0\.1:\d+", "<address>"),
     ];
     let mut text = text.replace(&home.path().display().to_string(), "<TOP>");
+    // Not on the `PATH`, so a hint has its full path.
+    let program = Path::new(env!("CARGO_BIN_EXE_talia")).canonicalize();
+    let program = program.expect("the program").display().to_string();
+    text = text.replace(&format!("`{program} "), "`talia ");
     for (pattern, name) in patterns {
         let pattern = regex::Regex::new(pattern).expect("a pattern");
         text = pattern.replace_all(&text, name).into_owned();

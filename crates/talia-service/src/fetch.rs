@@ -23,7 +23,9 @@ use crate::progress::{Progress, Stage};
 use crate::release::{self, Asset, CHECKSUMS, Channel, Release};
 use crate::staging::{self, Staging};
 use crate::update::Underway;
-use crate::{Answer, Around, Install, Refused, Service, command, one_line, server, shown};
+use crate::{
+    Answer, Around, Install, Refused, Service, command, folder_option, one_line, server, shown,
+};
 
 /// Over five times what a download has today.
 const DOWNLOAD_LIMIT: u64 = 1 << 30;
@@ -58,10 +60,18 @@ impl Fetch {
         }
     }
 
+    /// `talia update` with `options`, for the data folder that was named.
+    fn command(&self, options: &str, around: &Around) -> String {
+        let folder = self.base_dir.as_ref();
+        let folder = folder.map(|folder| folder_option(&around.home, folder));
+        around.command(&format!("update{options}{}", folder.unwrap_or_default()))
+    }
+
     /// The same command with a token. It is not in the arguments, which every
     /// user of the machine can read, as it is in upstream's.
-    fn with_token(&self) -> String {
-        let mut words = "GH_TOKEN=\"$(gh auth token)\" talia update".to_owned();
+    fn with_token(&self, around: &Around) -> String {
+        let update = self.command("", around);
+        let mut words = format!("GH_TOKEN=\"$(gh auth token)\" {update}");
         if let Some(channel) = self.channel {
             words.push_str(&format!(" --channel {}", channel.name()));
         }
@@ -130,7 +140,7 @@ async fn update(
 
     if channel == Channel::Preview
         && current_channel != channel
-        && !confirm_preview(around, version, current_channel)?
+        && !confirm_preview(fetch, around, version, current_channel)?
     {
         return Ok("Left as is.\n".to_owned());
     }
@@ -336,14 +346,14 @@ pub(crate) async fn newest(
         (false, _, false) => format!(
             "There is no release of talia yet (https://github.com/{REPOSITORY}/releases). If there \
              is one behind auth, run `{}`.",
-            fetch.with_token()
+            fetch.with_token(around)
         ),
         (false, ..) => {
             format!("There is no release of talia yet (https://github.com/{REPOSITORY}/releases).")
         }
         (true, Channel::Preview, false) => format!(
             "No published preview release was found. If it's behind auth, run `{}`.",
-            fetch.with_token()
+            fetch.with_token(around)
         ),
         (true, Channel::Preview, true) => format!(
             "No preview release was found. Make sure your GitHub token has access to {REPOSITORY}."
@@ -357,8 +367,8 @@ pub(crate) async fn newest(
     }
     for (channel, version) in others {
         why.push_str(&format!(
-            " There is {version} on another channel: `talia update --channel {}`.",
-            channel.name()
+            " There is {version} on another channel: `{}`.",
+            fetch.command(&format!(" --channel {}", channel.name()), around)
         ));
     }
     Err(Missing {
@@ -383,7 +393,7 @@ fn listing(fetch: &Fetch, around: &Around, error: &Failure) -> Refused {
         Failure::Status { status: 404, .. } => format!(
             "GitHub shows no repository {REPOSITORY}: it is private, or gone. If you have access \
              to it, run `{}`.",
-            fetch.with_token()
+            fetch.with_token(around)
         ),
         Failure::Slow { .. } => "Timed out listing talia releases.".to_owned(),
         Failure::Shape => "The talia release index had an unexpected shape.".to_owned(),
@@ -405,19 +415,25 @@ fn limited(fetch: &Fetch, around: &Around, until: Option<i64>) -> String {
         Some(_) => String::new(),
         None => format!(
             ", or with a token, which may ask more: `{}`",
-            fetch.with_token()
+            fetch.with_token(around)
         ),
     };
     format!("GitHub takes no more requests from this address for now. {when}{token}.")
 }
 
-fn confirm_preview(around: &Around, version: &str, current: Channel) -> Result<bool, Refused> {
+fn confirm_preview(
+    fetch: &Fetch,
+    around: &Around,
+    version: &str,
+    current: Channel,
+) -> Result<bool, Refused> {
     let current = current.name();
+    let back = fetch.command(&format!(" --channel {current} --allow-downgrade"), around);
     (around.progress)(&format!(
         "talia {version} is a preview build.\n  Preview builds are cut by maintainers from \
          unreleased branches to exercise the release\n  pipeline. They can be broken, receive no \
          fixes, and are never offered as updates; you\n  will have to switch back to {current} \
-         yourself with `talia update --channel {current} --allow-downgrade`."
+         yourself with `{back}`."
     ));
     match (around.ask)("Install the preview build anyway?", false) {
         Answer::Said(yes) => Ok(yes),
@@ -811,10 +827,8 @@ async fn install(
     let told = installer.take(package, lock, false).await?;
     progress.success(&format!("Installed talia {version}"));
 
-    let start = match command::is_on_path(around) {
-        true => "talia serve".to_owned(),
-        false => around.command("serve"),
-    };
+    let folder = folder_option(&around.home, &here.base_dir);
+    let start = around.command(&format!("serve{folder}"));
     let mut said = format!("Start it: {start}\n");
     if let Some(running) = server::running(&here.base_dir)? {
         let program = server::program_of(running.pid);

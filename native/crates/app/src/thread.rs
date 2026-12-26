@@ -19,7 +19,7 @@ use crate::rows::{self, Shown};
 use crate::select_all::SelectAll as _;
 use crate::{
     browser_float_view, composer, find_view, icons, machines_map_view, missing_folder_view,
-    navigate_view, pane_view, pill_view, setup_card, subagent, tabs_view,
+    navigate_view, own_page_view, pane_view, pill_view, setup_card, subagent, tabs_view,
 };
 use talia_native_client::appearance;
 
@@ -280,6 +280,14 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
             let entry = entry_at(app, pane, rows.start)?;
             Some(match entry.row {
                 Row::Member(_) => group_box::estimate(rows.len()),
+                Row::Item(ref item) if let Kind::Page(page) = &item.kind => {
+                    let main = app.main_with(pane)?;
+                    let spot = crate::app::html::Spot {
+                        pane,
+                        place: crate::app::html::Place::Conversation,
+                    };
+                    own_page_view::room(app.look(dark), page, &main.html, spot) + 12.0
+                }
                 _ => estimate(&entry.row),
             })
         })
@@ -337,7 +345,15 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
                 tx.live_only();
             }
         })
+        // While the room of its pages is not known it is as if it still loaded.
+        .opacity(if main.is_veiled() { 0.0 } else { 1.0 })
         .children(delegated(app, main, dark))
+        .child(own_page_view::lane(
+            look,
+            main,
+            dark,
+            page_lane(main, look.column).map(|(_, wide)| wide),
+        ))
         .child(rows)
         .children(put_away(app, main, dark))
         .children(missing_folder_view::view(look, main))
@@ -660,7 +676,12 @@ pub(crate) fn row_at(
 /// messages. A browser or device that floats over the conversation keeps it at their width.
 fn preview_lane(main: &Main, row: &Row, column: f32) -> Option<(f32, f32)> {
     let page = matches!(row, Row::Item(item) if matches!(item.kind, Kind::Page(_)));
-    if !page || main.floating_tab().is_some() || main.floating_device().is_some() {
+    if page { page_lane(main, column) } else { None }
+}
+
+/// Where all pages of a conversation lie that may be wider than the messages.
+fn page_lane(main: &Main, column: f32) -> Option<(f32, f32)> {
+    if main.floating_tab().is_some() || main.floating_device().is_some() {
         return None;
     }
     let widest = appearance::html_preview_width(main.device())?

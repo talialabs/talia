@@ -1,10 +1,9 @@
 //! The definition files (`WorkflowDefinitionEditor`): their list, and one in a code editor.
 
 use rune::{El, KeyEvent, PointerPress, TextDecoration, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{
-    Button, ButtonVariant, CodeEditor, ControlSize, GutterMarker, MarkerTone, TextInput,
-};
+use rune_kit::{CodeEditor, GutterMarker, MarkerTone, TextInput};
 use talia_native_client::workflows::definitions::{self, Files, Problem};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use super::{empty, small_button};
 use crate::app::workflows::Leave;
@@ -84,7 +83,7 @@ pub(super) fn header(look: &Look, main: &Main) -> Vec<El> {
             look,
             "definition-delete",
             "Delete",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             busy,
             |main| main.ask_delete_definition(),
         )
@@ -93,7 +92,7 @@ pub(super) fn header(look: &Look, main: &Main) -> Vec<El> {
         look,
         "definition-save",
         "Save",
-        ButtonVariant::Contrast,
+        Variant::Default,
         busy || main.definitions_reading() || !main.definition_dirty(),
         |main| main.save_definition(),
     ));
@@ -375,16 +374,16 @@ fn naming(look: &Look, name: &TextEdit) -> El {
         .child(field)
         .child(
             Button::new("Create")
-                .variant(ButtonVariant::Neutral)
-                .control_size(ControlSize::Small)
+                .variant(Variant::Secondary)
+                .size(Size::Micro)
                 // An empty name makes no file.
                 .disabled(definitions::file_name(&name.text).is_none())
+                .build(look.paint())
                 .on_press(|app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.create_definition();
                     }
                 })
-                .build(&look.kit)
                 .key("definition-create"),
         )
         .child(small_button(look, "definition-new-no", "Cancel", |main| {
@@ -421,7 +420,7 @@ fn editor(app: &App, main: &Main, dark: bool, files: &Files) -> El {
                     look,
                     "definition-adopt",
                     "Load the file and drop my changes",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     main.definition_saving(),
                     |main| main.adopt_definition(),
                 )),

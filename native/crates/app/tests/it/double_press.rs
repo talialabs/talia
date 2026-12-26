@@ -25,6 +25,20 @@ pub(crate) fn wait(runtime: &mut Runtime<App>, seconds: f64) {
     }
 }
 
+/// The time that the guards against a wrong press go by.
+pub(crate) fn now(runtime: &mut Runtime<App>) -> f64 {
+    let mut now = 0.0;
+    runtime.update(|_, tx| now = tx.clock());
+    now
+}
+
+/// Waits until that time is `then`, also where coming to rest took some of it: the colour of a
+/// button eases under the pointer.
+pub(crate) fn wait_until(runtime: &mut Runtime<App>, then: f64) {
+    let left = then - now(runtime);
+    wait(runtime, left);
+}
+
 /// Down and up as a hand does it.
 pub(crate) fn press(runtime: &mut Runtime<App>, [x, y]: [f32; 2]) {
     runtime.pointer_move(x, y);

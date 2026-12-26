@@ -12,9 +12,11 @@ import * as Alchemy from "alchemy";
 import { evalStack } from "alchemy/EvalStack";
 import { inMemoryState } from "alchemy/State";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 
 import stack, { program } from "../alchemy.run.ts";
 import { managedEndpointTunnelNamePrefix } from "../src/deploymentConfig.ts";
+import { readWebPushKey } from "../src/webPush/WebPushSigner.ts";
 import { useMadeUpSettings } from "./madeUp.ts";
 
 /** Everything that is ordered: its kind, and how many of it. What is not here is refused. */
@@ -88,6 +90,17 @@ for (const resource of Object.values(resources)) {
 }
 const names = [stack.stackName, managedEndpointTunnelNamePrefix(STAGE), ...Object.keys(resources)];
 for (const name of names) if (/t3/iu.test(name)) problems.push(`a name of T3's: ${name}`);
+
+// The service would run with a wrong key and only refuse phone notices, so it is looked at here.
+const pushKey = process.env["CONNECT_PUSH_KEY"] ?? "";
+if (pushKey === "") {
+  console.log("phone notices: there is no key, so no machine can send any");
+} else {
+  const key = readWebPushKey(Redacted.make(pushKey));
+  if (key === null) problems.push("CONNECT_PUSH_KEY is not a P-256 key in PKCS #8, in base64");
+  // Everybody may know it. When it is another one than last time, every phone subscribes anew.
+  else console.log(`phone notices: the public key is ${key.publicKey}`);
+}
 
 for (const problem of problems) console.error(`inspect: ${problem}`);
 process.exit(problems.length > 0 ? 1 : 0);

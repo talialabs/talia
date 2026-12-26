@@ -72,7 +72,7 @@ pub fn row(look: &Look, page: &Page, state: &State, spot: Spot, dark: bool) -> E
     if let Some(why) = state.own.failed(&page.attachment) {
         return col().w_full().pb(12.0).child(failed(look, page, why));
     }
-    let room = own_page_view::room(look, page, state);
+    let room = own_page_view::room(look, page, state, spot);
     let page_here = own_page_view::frame(look, page, spot, state, dark, room, None);
     let shown = state.own.get(spot, &page.attachment);
     let is_there = shown.is_some_and(|shown| !shown.strips.is_empty());

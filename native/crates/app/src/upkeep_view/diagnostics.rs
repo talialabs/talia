@@ -114,9 +114,9 @@ fn sign(
         .size(Square::Micro)
         .icon_size(12.0)
         .disabled(disabled)
+        .help(name)
         .build(look.paint())
         .key(key)
-        .help(name)
         .on_press(on_press)
 }
 
@@ -337,6 +337,7 @@ fn signals(look: &Look, main: &Main, identity: Identity, name: &str, from: From)
             .variant(variant)
             .size(Size::Xs)
             .disabled(disabled)
+            .help(format!("Send {signal}"))
             .build(look.paint())
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
@@ -345,7 +346,6 @@ fn signals(look: &Look, main: &Main, identity: Identity, name: &str, from: From)
             })
             .key(format!("{signal}-{}", identity.pid))
             .label(format!("Send {signal} to PID {}", identity.pid))
-            .help(format!("Send {signal}"))
     };
     row()
         .gap(4.0)

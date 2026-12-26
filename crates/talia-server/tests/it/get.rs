@@ -25,11 +25,17 @@ const TOOLS: [&str; 17] = [
     "rm", "cat", "mkdir", "dirname", "readlink",
 ];
 
-/// Answers `--help` and `--version` as talia does.
+/// Answers `--help`, `--version` and `install` much as talia does.
 const PROGRAM: &str = r#"#!/bin/sh
 case "$1" in
   --help) echo "usage: talia service" ;;
   --version) cat "$(dirname "$(readlink -f "$0")")/VERSION" ;;
+  install)
+    if [ -e "$HOME/.local/bin/talia" ]; then echo "Another talia is there." >&2; exit 1; fi
+    mkdir -p "$HOME/.local/bin"
+    echo '#!/bin/sh' > "$HOME/.local/bin/talia"
+    chmod 755 "$HOME/.local/bin/talia"
+    echo "This adds it to your PATH: ..." ;;
 esac
 "#;
 
@@ -349,6 +355,7 @@ fn installs_the_newest_release_of_the_channel_and_says_how_to_start_it() {
             "~/.local/share/talia-app/talia serve\n",
             "~/.local/share/talia-app/talia service install\n",
             "Your data:     ~/.talia ",
+            "This adds it to your PATH: ...",
         ] {
             assert!(said.contains(words), "{words}: {said}");
         }
@@ -364,6 +371,35 @@ fn installs_the_newest_release_of_the_channel_and_says_how_to_start_it() {
         assert_eq!(world.asked(), asked);
         assert!(world.installed().ends_with("release 0.2.0\n"));
     }
+}
+
+/// What it says to run works as it stands.
+#[test]
+fn it_makes_the_command_unless_something_is_there() {
+    let with_command = |world: &mut World| {
+        let release = world.release("0.2.0");
+        world.newest(json!([release]));
+        let tools = world.top().join("tools");
+        let path = std::env::join_paths([tools, world.home().join(".local/bin")]).unwrap();
+        let output = world.command(&["sh"], &[]).env("PATH", path).output();
+        let output = output.unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let said = with_command(&mut World::new());
+    assert!(said.contains("Start it:      talia serve\n"), "{said}");
+    assert!(said.contains("Newer ones:    talia update\n"), "{said}");
+
+    let mut world = World::new();
+    let file = world.home().join(".local/bin/talia");
+    script(&file, "of somebody");
+    let said = with_command(&mut world);
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "of somebody");
+    let full = "Start it:      ~/.local/share/talia-app/talia serve\n";
+    assert!(said.contains(full), "{said}");
+    assert!(said.contains("Another talia is there."), "{said}");
+    let later = "makes it later: ~/.local/share/talia-app/talia install\n";
+    assert!(said.ends_with(later), "{said}");
 }
 
 #[test]

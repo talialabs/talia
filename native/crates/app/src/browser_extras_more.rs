@@ -1,9 +1,10 @@
 //! A browser tab's "more" menu, its device toolbar, and what stands there when the address turned
 //! out to be a file (`PreviewMoreMenu.tsx`, `BrowserDeviceToolbar.tsx`, `PreviewFileNotShown`).
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
 use rune::{El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Menu, MenuEntry, MenuItem, TextInput};
+use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::browser::{Tab, host};
 use talia_native_client::browser_extras::{Adjust, PRESETS, Scheme, Viewport};
 use talia_native_client::browser_settings::profiles;
@@ -385,15 +386,18 @@ pub fn not_shown(look: &Look, tab: &Tab, can_save: bool) -> Option<El> {
     let from = host(&tab.url).unwrap_or_else(|| tab.url.clone());
     let url = tab.url.clone();
     let outside = Button::new("Open in browser")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| open(app, tx, &url))
-        .build(&look.kit)
         .key("browser-file:open");
     let tab = tab.id.clone();
     let save = can_save.then(|| {
         let name = name.clone();
         Button::new("Download")
-            .variant(ButtonVariant::Contrast)
+            .variant(Variant::Default)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(move |app: &mut App| {
                 let Some(folder) = app.downloads.clone() else {
                     return;
@@ -402,7 +406,6 @@ pub fn not_shown(look: &Look, tab: &Tab, can_save: bool) -> Option<El> {
                     main.save_browser_file(&tab, &id, &name, &folder);
                 });
             })
-            .build(&look.kit)
             .key("browser-file:download")
     });
     Some(

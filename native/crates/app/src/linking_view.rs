@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use rune::{Color, El, Tx, col, el, row, text};
-use rune_kit::{Button as KitButton, ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::handoff::{Health, Link};
 use talia_native_client::linking;
 use talia_native_parts::button::{Button, Size, Variant};
@@ -217,15 +217,16 @@ fn form(look: &Look, form: &Form) -> El {
     let choices = linking::ACCESS.iter().map(|(value, name, _)| {
         let on = *value == form.access;
         let value: &'static str = value;
-        KitButton::new(*name)
+        Button::new(*name)
             .variant(if on {
-                ButtonVariant::Contrast
+                Variant::Default
             } else {
-                ButtonVariant::Neutral
+                Variant::Secondary
             })
+            .size(Size::Xs)
             .disabled(form.busy)
+            .build(look.paint())
             .on_press(move |app: &mut App| act(app, |main| main.pick_link_access(value)))
-            .build(&look.kit)
             .key(format!("link-access:{value}"))
             .checked(on)
     });
@@ -278,17 +279,19 @@ fn form(look: &Look, form: &Form) -> El {
             ))
             .child(said(destination.clone(), look.text))
     });
-    let send = KitButton::new(if form.busy { "Linking…" } else { "Link" })
-        .variant(ButtonVariant::Contrast)
+    let send = Button::new(if form.busy { "Linking…" } else { "Link" })
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .disabled(!form.ready())
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::send_link))
-        .build(&look.kit)
         .key("link-send");
-    let cancel = KitButton::new("Cancel")
-        .variant(ButtonVariant::Neutral)
+    let cancel = Button::new("Cancel")
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(form.busy)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_link))
-        .build(&look.kit)
         .key("link-cancel");
     let card = card(look, "link-dialog", "dialog", &title)
         .modal(true, |app: &mut App| act(app, Main::close_link))
@@ -343,21 +346,23 @@ fn question(look: &Look, main: &Main, question: &Question) -> El {
             )
             .key("link-on-the-way")
         });
-    let cancel = KitButton::new("Cancel")
-        .variant(ButtonVariant::Neutral)
+    let cancel = Button::new("Cancel")
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::keep_link))
-        .build(&look.kit)
         .key("link-keep")
         .press_on_return()
         .autofocus();
     let id = question.environment_id.clone();
-    let yes = KitButton::new("Forget")
-        .variant(ButtonVariant::Danger)
+    let yes = Button::new("Forget")
+        .variant(Variant::DestructiveOutline)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let (clock, double) = (tx.clock(), tx.double_click_interval());
             act(app, |main| main.forget(&id, clock, double));
         })
-        .build(&look.kit)
         .key(format!("link-forget-yes:{}", question.environment_id))
         .press_on_return();
     let title = match &question.from {
