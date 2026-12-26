@@ -16,7 +16,13 @@ use crate::scenes::{Scene, answer, show, thread_of};
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("icons-two-machines", |app| two(app, false)),
     ("icons-two-machines-dark", |app| two(app, true)),
-    ("icons-two-machines-drawn-dark", |app| drawn(app, true)),
+    ("icons-two-machines-drawn-dark", |app| {
+        drawn(app, true, true)
+    }),
+    // Servers that do not say when a file changed: each copy has its own.
+    ("icons-two-machines-older-dark", |app| {
+        drawn(app, true, false)
+    }),
 ];
 
 const DESK: &str = "env-desk";
@@ -93,7 +99,7 @@ fn asked(main: &Main) -> Vec<Action> {
 }
 
 /// The server of this screen answers for these icons.
-fn find(main: &mut Main, icons: &[Icon]) {
+fn find(main: &mut Main, icons: &[Icon], timed: bool) {
     let calls = asked(main).into_iter().filter_map(|action| match action {
         Action::Call { number, call } if call.method == "assets.createUrl" => {
             let cwd = call.payload["resource"]["cwd"].as_str()?.to_owned();
@@ -105,10 +111,14 @@ fn find(main: &mut Main, icons: &[Icon]) {
         let Some((name, bytes, changed)) = icons.iter().find(|one| cwd.ends_with(one.0)) else {
             continue;
         };
-        let answer = Ok(json!({
+        let mut answer = json!({
             "relativeUrl": format!("/api/assets/a/v{changed}-{name}.svg"),
-            "sourcePath": "favicon.svg", "sourceChangedAt": changed,
-        }));
+            "sourcePath": "favicon.svg",
+        });
+        if timed {
+            answer["sourceChangedAt"] = json!(changed);
+        }
+        let answer = Ok(answer);
         main.heard(Event::Answered { number, answer });
         let last = asked(main)
             .into_iter()
@@ -128,7 +138,7 @@ fn find(main: &mut Main, icons: &[Icon]) {
 }
 
 /// "Desk" has the lighthouse's and the tide gauge's old logos, "Tower" the harbour's.
-fn drawn(app: &mut App, dark: bool) {
+fn drawn(app: &mut App, dark: bool, timed: bool) {
     two(app, dark);
     let now = app.time();
     app.icons_tick(now);
@@ -142,7 +152,7 @@ fn drawn(app: &mut App, dark: bool) {
             ("harbour", logo("#0284c7", buoy), 9),
             ("tide", logo(old, gauge), 1),
         ];
-        find(main, &icons);
+        find(main, &icons, timed);
     }
     if let Some(main) = app.scripted_aside(TOWER) {
         let icons = [
@@ -150,7 +160,7 @@ fn drawn(app: &mut App, dark: bool) {
             ("harbour", logo(old, buoy), 1),
             ("tide", logo("#059669", gauge), 9),
         ];
-        find(main, &icons);
+        find(main, &icons, timed);
     }
     app.share_project_icons();
 }

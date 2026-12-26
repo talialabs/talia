@@ -276,6 +276,6 @@ fn the_button_gives_the_icon_that_is_shown() {
             });
             sent.collect()
         });
-        assert_eq!(sent, [fish.clone()], "{server}");
+        assert_eq!(sent, std::slice::from_ref(&fish), "{server}");
     }
 }

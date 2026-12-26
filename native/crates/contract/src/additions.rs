@@ -89,6 +89,8 @@ const FIELDS: &[(&str, &str, &str)] = &[
     ),
     // talia's own: the content a save expects to replace (`talia-files`)
     ("ProjectWriteFileInput", "expected", TEXT),
+    // talia's own: when a project's icon file last changed (`talia-files`)
+    ("AssetCreateUrlResult", "sourceChangedAt", NUMBER),
 ];
 
 const BREAKDOWN: &str = r#"{"type":"array","maxItems":16,"items":{"type":"object",

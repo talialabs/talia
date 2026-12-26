@@ -45,7 +45,14 @@ pub(super) async fn changed_at(git: &Git, file: &str, now: i64) -> Option<i64> {
         let since = written.await.ok()?.duration_since(UNIX_EPOCH).ok()?;
         return Some(i64::try_from(since.as_millis()).ok()?.min(now));
     }
-    let args = ["log", "-1", "--no-show-signature", "--format=%ct", "--", &only];
+    let args = [
+        "log",
+        "-1",
+        "--no-show-signature",
+        "--format=%ct",
+        "--",
+        &only,
+    ];
     let seconds: i64 = run(&args).await?.stdout.trim().parse().ok()?;
     Some(seconds.saturating_mul(1000).min(now))
 }
