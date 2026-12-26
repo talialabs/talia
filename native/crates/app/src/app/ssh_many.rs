@@ -56,6 +56,17 @@ impl Many {
     }
 }
 
+/// Whether the machine that is reached by `here` is the one of the list at `there`.
+fn is_same(here: &Target, there: &Target) -> bool {
+    let port = |of: &Target| of.port.unwrap_or(22);
+    let same_user = match (&here.username, &there.username) {
+        (Some(here), Some(there)) => here == there,
+        // The settings of `ssh` say who, or nobody does.
+        _ => true,
+    };
+    here.alias == there.alias && port(here) == port(there) && same_user
+}
+
 impl App {
     /// "Choose…": reads the hosts. Nothing is ticked, and those that are in talia are left out.
     pub fn ssh_many_open(&mut self) {
@@ -66,18 +77,13 @@ impl App {
             return;
         };
         let other = own.map_or_else(|| home.join(".t3"), PathBuf::from);
-        let saved = Saved::read(&self.store).machines;
-        let is_here = |target: &Target| {
-            let port = |of: &Target| of.port.unwrap_or(22);
-            let same_user = |here: &Target| match (&here.username, &target.username) {
-                (Some(here), Some(there)) => here == there,
-                // The settings of `ssh` say who, or nobody does.
-                _ => true,
-            };
-            { saved.values() }.any(|here| {
-                here.alias == target.alias && port(here) == port(target) && same_user(here)
-            })
-        };
+        // The way to one that could not be saved may be left there, and it is not in talia.
+        let mut saved = Saved::read(&self.store).machines;
+        saved.retain(|id, _| {
+            let mut known = self.machines.known.iter();
+            known.any(|one| one.environment_id == *id) || self.machines.is_being_saved(id)
+        });
+        let is_here = |target: &Target| saved.values().any(|here| is_same(here, target));
         let rows = hosts(&home, &other.join("userdata"))
             .into_iter()
             .filter(|host| !is_here(&host.target))
@@ -120,13 +126,14 @@ impl App {
     }
 
     /// Begins the next one, once the one before is saved: from then on it is known here, under
-    /// whatever name it comes again.
+    /// whatever name it comes again. One whose page was left can be the same machine, too.
     pub(super) fn ssh_many_next(&mut self) {
-        let (saving, unsaved) = (self.machines.is_saving(), self.machines.unsaved());
+        let unsaved = self.machines.unsaved();
+        let waits = self.machines.is_saving() || self.ssh.is_left();
         let Some(many) = &mut self.ssh.many else {
             return;
         };
-        if saving || many.rows.iter().any(|row| row.how == How::Connecting) {
+        if waits || many.rows.iter().any(|row| row.how == How::Connecting) {
             return;
         }
         // Only one can be held that is not saved, and the next might not be saved either.
@@ -154,5 +161,21 @@ impl App {
             row.how = how;
         }
         self.ssh_many_next();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn another_account_or_port_of_a_host_is_another_machine() {
+        let at = |user: &str, port: &str| Target::typed("devbox", user, port).unwrap();
+        assert!(is_same(&at("a", ""), &at("a", "22")));
+        assert!(is_same(&at("a", ""), &at("", "")));
+        assert!(!is_same(&at("a", ""), &at("b", "")));
+        assert!(!is_same(&at("a", ""), &at("a", "2222")));
+        let other = Target::typed("tower", "a", "").unwrap();
+        assert!(!is_same(&at("a", ""), &other));
     }
 }

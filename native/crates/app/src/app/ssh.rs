@@ -203,7 +203,7 @@ impl State {
     #[must_use]
     pub fn asked(&self) -> Option<(&Asked, String)> {
         let attempt = &self.attempts[self.asking(self.shown?)?];
-        Some((attempt.asked.as_ref()?, attempt.target.destination()))
+        Some((attempt.asked.as_ref()?, attempt.target.name()))
     }
 
     fn question_mut(&mut self, id: u32) -> Option<&mut Asked> {
@@ -253,6 +253,11 @@ impl State {
     pub fn adding(&self) -> bool {
         let of_form = |attempt: &Attempt| attempt.purpose.is_of_form() && !attempt.left;
         self.keeps || self.attempts.iter().any(of_form)
+    }
+
+    /// Whether one is still being added whose page was left.
+    pub(super) fn is_left(&self) -> bool {
+        self.attempts.iter().any(|attempt| attempt.left)
     }
 
     /// Whether this is still being added, from a page that was left or by the list of several.
@@ -1221,6 +1226,10 @@ impl App {
                     self.ssh.trouble.insert(id, gone.to_owned());
                 }
             }
+        }
+        // One that was left and failed says nothing, and the list may wait for it.
+        if changed {
+            self.ssh_many_next();
         }
         changed
     }

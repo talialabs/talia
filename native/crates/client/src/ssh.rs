@@ -161,6 +161,15 @@ impl Target {
         format!("ssh -t {port}{to} {}", quoted(command))
     }
 
+    /// How a person is told of it: with its port, where that is not the usual one.
+    #[must_use]
+    pub fn name(&self) -> String {
+        match self.port {
+            None | Some(22) => self.destination(),
+            Some(port) => format!("{}:{port}", self.destination()),
+        }
+    }
+
     /// The same for the same machine and sign-in: upstream's `remoteStateKey`.
     #[must_use]
     pub fn key(&self) -> String {

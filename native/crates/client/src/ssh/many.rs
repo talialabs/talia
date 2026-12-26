@@ -29,10 +29,7 @@ impl Host {
     /// What tells it from the others: who signs in where.
     #[must_use]
     pub fn name(&self) -> String {
-        match port(&self.target) {
-            22 => self.target.destination(),
-            port => format!("{}:{port}", self.target.destination()),
-        }
+        self.target.name()
     }
 }
 
@@ -53,7 +50,8 @@ struct Record {
     ssh: Option<Theirs>,
 }
 
-/// None for what nobody can read: the other records count all the same.
+/// None for what nobody can read: the other records count all the same. A record that is no object
+/// spoils the list, as it does for the other app.
 fn theirs<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Theirs>, D::Error> {
     Ok(Theirs::deserialize(Value::deserialize(from)?).ok())
 }
@@ -191,7 +189,11 @@ mod tests {
         let shown: Vec<String> = found.iter().map(Host::name).collect();
         assert_eq!(shown, ["me@devbox", "192.0.2.9:2222", "192.0.2.9", "tower"]);
 
-        let large = format!(r#"{{"records": [], "rest": "{}"}}"#, "x".repeat(1 << 20));
+        let large = format!(
+            r#"{{"records": [{}], "rest": "{}"}}"#,
+            records[0],
+            "x".repeat(1 << 20)
+        );
         for text in [
             "{",
             "[]",

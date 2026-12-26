@@ -18,12 +18,12 @@ use crate::window::toasted;
 use crate::{FRAME, enter};
 
 #[derive(Debug, Default)]
-struct Keychain {
+pub(crate) struct Keychain {
     entries: Mutex<BTreeMap<String, String>>,
     /// While a test holds it, the system has not been answered.
-    asking: Mutex<()>,
+    pub(crate) asking: Mutex<()>,
     refuses_get: AtomicBool,
-    refuses_set: AtomicBool,
+    pub(crate) refuses_set: AtomicBool,
     refuses_delete: AtomicBool,
     /// How many of the next `set`s are refused.
     refusals: AtomicUsize,

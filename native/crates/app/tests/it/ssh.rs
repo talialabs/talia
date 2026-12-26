@@ -3,6 +3,8 @@
 
 use std::cell::Cell;
 use std::os::unix::fs::PermissionsExt as _;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::json;
@@ -15,6 +17,7 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::ssh::{Options, Saved, over_ssh};
 use talia_native_testing::{PATIENCE, server_program};
 
+use crate::keychain::Keychain;
 use crate::server::{now, until};
 use crate::{FRAME, enter};
 
@@ -105,7 +108,7 @@ impl Machines {
         talia_native_client::first_run::record(&base).map(|record| record.pid)
     }
 
-    /// A second machine, `box2`, with a password of its own.
+    /// A second machine, `box2` and also `box2-lan`, with a password of its own.
     fn second(&self, password: &str) {
         let at = self.folder.path();
         std::fs::create_dir_all(at.join("there2/.local/share/talia-app")).expect("a folder");
@@ -113,9 +116,12 @@ impl Machines {
         std::os::unix::fs::symlink(server_program(), talia).expect("a link");
         let scenario = json!({
             "home": at.join("there"),
-            "homes": { "box2": at.join("there2") },
+            "homes": { "box2": at.join("there2"), "box2-lan": at.join("there2") },
             "asks": [[PASSWORD, ANSWER]],
-            "asks_of": { "box2": [["me@box2's password: ", password]] },
+            "asks_of": {
+                "box2": [["me@box2's password: ", password]],
+                "box2-lan": [["me@box2-lan's password: ", password]],
+            },
         });
         std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
     }
@@ -464,6 +470,8 @@ fn a_known_host_on_another_port_is_signed_in_to_on_that_port() {
     runtime.frame(FRAME);
     runtime.click("ssh-host:box:2222");
     until(&mut runtime, "the question", asked);
+    let (_, name) = runtime.state.ssh.asked().expect("asked");
+    assert_eq!(name, "box:2222");
     let calls = std::fs::read_to_string(machines.folder.path().join("calls")).expect("calls");
     assert!(calls.contains(r#""-p", "2222", "--", "box""#), "{calls}");
 }
@@ -835,4 +843,108 @@ fn only_what_is_ticked_is_connected_and_only_once() {
     assert!(!asked(&runtime));
     assert_eq!(listed(&runtime)[1].2, How::Offered);
     assert_eq!(store.machines().len(), 2);
+}
+
+/// Answers the question that `host` asks.
+fn answer_of(runtime: &mut Runtime<App>, host: &str, password: &str) {
+    until(runtime, "the question", asked);
+    let (_, name) = runtime.state.ssh.asked().expect("asked");
+    assert_eq!(name, host);
+    runtime.frame(FRAME);
+    let field = field(runtime);
+    runtime.click(&field);
+    enter(runtime, password);
+}
+
+/// How far the machine `host` of the list is.
+fn how(runtime: &Runtime<App>, host: &str) -> How {
+    let mut listed = listed(runtime).into_iter();
+    let row = listed.find(|(name, ..)| name == host);
+    row.expect("its row").2
+}
+
+/// While one is on its way into the Keychain the next one waits: it can be the same machine under
+/// another name, which is known only then.
+#[test]
+fn two_names_of_a_new_machine_add_it_once() {
+    let machines = Machines::new();
+    let keychain = Arc::new(Keychain::default());
+    let store = Store::new(machines.folder.path().join("store")).kept_in(keychain.clone());
+    machines.second("the-second-password");
+    let mut runtime = machines.open(&store);
+    added(&mut runtime);
+    until(&mut runtime, "the first one saved", |_| {
+        store.machines().len() == 1
+    });
+    list_of_hosts(&machines, &mut runtime);
+    press(&mut runtime, "ssh-many-close");
+    let settings = "Host devbox\n  User me\nHost box2\nHost box2-lan\n";
+    std::fs::write(machines.folder.path().join("here/.ssh/config"), settings).expect("settings");
+    press(&mut runtime, "ssh-many-open");
+    tick(&mut runtime, "box2");
+    tick(&mut runtime, "box2-lan");
+    press(&mut runtime, "ssh-many-connect");
+
+    let asking = keychain.asking.lock().expect("held");
+    answer_of(&mut runtime, "box2", "the-second-password");
+    until(&mut runtime, "the second machine", |runtime| {
+        matches!(how(runtime, "box2"), How::Added(_))
+    });
+    crate::settle(&mut runtime);
+    assert_eq!(how(&runtime, "box2-lan"), How::Waits);
+    assert!(!asked(&runtime));
+    drop(asking);
+    answer_of(&mut runtime, "box2-lan", "the-second-password");
+    until(&mut runtime, "both to end", |runtime| {
+        matches!(how(runtime, "box2-lan"), How::Failed(_))
+    });
+    let How::Failed(why) = how(&runtime, "box2-lan") else {
+        unreachable!();
+    };
+    assert!(why.starts_with("It is in talia already, as"), "{why}");
+    assert_eq!(store.machines().len(), 2);
+}
+
+/// Nothing more is added after one that the Keychain refuses. One that was never saved is offered
+/// again after a restart, though the way to it was written down.
+#[test]
+fn a_machine_that_is_not_saved_ends_the_list_and_is_offered_again() {
+    let machines = Machines::new();
+    let keychain = Arc::new(Keychain::default());
+    let store = Store::new(machines.folder.path().join("store")).kept_in(keychain.clone());
+    machines.second("the-second-password");
+    let mut runtime = machines.open(&store);
+    added(&mut runtime);
+    until(&mut runtime, "the first one saved", |_| {
+        store.machines().len() == 1
+    });
+    list_of_hosts(&machines, &mut runtime);
+    tick(&mut runtime, "box2");
+    tick(&mut runtime, "again");
+    press(&mut runtime, "ssh-many-connect");
+    keychain.refuses_set.store(true, Ordering::SeqCst);
+    answer_of(&mut runtime, "box2", "the-second-password");
+    until(&mut runtime, "the rest to end", |runtime| {
+        matches!(how(runtime, "again"), How::Failed(_))
+    });
+    let How::Failed(why) = how(&runtime, "again") else {
+        unreachable!();
+    };
+    assert!(
+        why.starts_with("Another machine could not be saved"),
+        "{why}"
+    );
+    assert!(runtime.state.machines.unsaved());
+    assert!(!asked(&runtime));
+    drop(runtime);
+
+    keychain.refuses_set.store(false, Ordering::SeqCst);
+    assert_eq!(Saved::read(&store).machines.len(), 2);
+    let mut runtime = machines.open(&store);
+    until(&mut runtime, "the first machine", |runtime| {
+        !runtime.state.machines.known.is_empty()
+    });
+    runtime.update(|app, _| app.ssh_many_open());
+    let offered = |name: &str| (name.to_owned(), false, How::Offered);
+    assert_eq!(listed(&runtime), [offered("box2"), offered("again")]);
 }
