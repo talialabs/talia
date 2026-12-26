@@ -3,9 +3,9 @@
 //! `app/link_several.rs`.
 
 use rune::{El, ScrollSpec, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::link_batch::{Blocked, Links};
 use talia_native_client::linking;
+use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::App;
@@ -16,11 +16,11 @@ use crate::look::{Look, SMALL, TINY};
 
 fn small(look: &Look, key: &str, words: &str, off: bool, press: impl Fn(&mut App) + 'static) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
         .disabled(off)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -161,14 +161,14 @@ fn choice(
 ) -> El {
     Button::new(words)
         .variant(if on {
-            ButtonVariant::Contrast
+            Variant::Default
         } else {
-            ButtonVariant::Neutral
+            Variant::Secondary
         })
-        .control_size(ControlSize::Small)
+        .size(Size::Micro)
         .disabled(off)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key(key.to_owned())
         .checked(on)
 }
@@ -386,10 +386,11 @@ fn buttons(
     let busy = open.busy();
     let ended = !open.outcomes.is_empty();
     let close = Button::new(if ended && !busy { "Done" } else { "Cancel" })
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(busy)
+        .build(look.paint())
         .on_press(App::close_link_several)
-        .build(&look.kit)
         .key("several-close");
     let words = match &plan {
         _ if busy => "Linking…".to_owned(),
@@ -401,15 +402,16 @@ fn buttons(
     let link = (!left).then(|| {
         let off = plan.is_none();
         Button::new(words)
-            .variant(ButtonVariant::Contrast)
+            .variant(Variant::Default)
+            .size(Size::Xs)
             .disabled(off)
+            .build(look.paint())
             // What is on the screen now, and not what there is when the press arrives.
             .on_press(move |app: &mut App| {
                 if let Some(plan) = &plan {
                     app.link_planned(plan);
                 }
             })
-            .build(&look.kit)
             .key("several-link")
     });
     row()

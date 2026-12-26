@@ -3,11 +3,9 @@
 use std::sync::Arc;
 
 use rune::{Color, El, Key, KeyEvent, Mods, Tx, col, el, icon, row, text};
-use rune_kit::{
-    Button, ButtonVariant, DatePicker, DateValue, Placement, Popover, SegmentedControl, TextInput,
-    TimeField,
-};
+use rune_kit::{DatePicker, DateValue, Placement, Popover, SegmentedControl, TextInput, TimeField};
 use talia_native_client::threads::snooze;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::threads::snooze_form::{Field, Form};
 use crate::app::{App, Main};
@@ -164,13 +162,14 @@ fn moment(look: &Look, server: &Arc<str>, form: &Form) -> El {
     let day = snooze::day_words((form.date.year(), form.date.month(), form.date.day()));
     let date = Button::new(day)
         .icon(&icons::CALENDAR_CLOCK)
-        .variant(ButtonVariant::Neutral)
+        .size(Size::Xs)
+        .variant(Variant::Secondary)
+        .build(look.paint())
         .on_press(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.server_mut(&opened) {
                 main.toggle_snooze_calendar();
             }
         })
-        .build(&look.kit)
         .key("snooze-date")
         .press_on_return();
     // Enter sends the dialog from the time as from any other field. The field
@@ -294,33 +293,36 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         let edited = Arc::clone(&server);
         Button::new("Edit snooze options")
             .icon(&icons::SETTINGS)
-            .variant(ButtonVariant::Ghost)
+            .size(Size::Xs)
+            .variant(Variant::Ghost)
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.server_mut(&edited) {
                     main.close_snooze_form();
                     main.open_setting("snooze-options", tx);
                 }
             })
-            .build(&look.kit)
             .key("snooze-edit-options")
             .press_on_return()
     });
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.server_mut(&cancelled) {
                 main.close_snooze_form();
                 composer::focus_shown(app, tx);
             }
         })
-        .build(&look.kit)
         .key("snooze-cancel")
         .press_on_return();
     let confirm = Button::new("Snooze")
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .shortcut("↵")
+        .build(look.paint())
         .on_press(submit(&server))
-        .build(&look.kit)
         .key("snooze-confirm")
         .press_on_return();
     let card = col()

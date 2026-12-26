@@ -4,10 +4,11 @@
 use std::path::PathBuf;
 
 use rune::{Color, El, FileDialogOptions, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::{Button as KitButton, ButtonVariant, TextInput};
 use talia_native_client::attached::bytes;
 use talia_native_client::browser::origin;
 use talia_native_client::browser_extras::{Chooser, endings};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::browser_extras::{Asked, MOST_OFFERED, Offered, Saving};
 use crate::app::{App, Main, PaneId};
@@ -41,19 +42,20 @@ fn press(
     look: &Look,
     words: &'static str,
     key: String,
-    variant: ButtonVariant,
+    variant: Variant,
     off: bool,
     then: impl Fn(&mut Main) + 'static,
 ) -> El {
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
         .disabled(off)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 then(main);
             }
         })
-        .build(&look.kit)
         .key(key)
 }
 
@@ -128,7 +130,7 @@ pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
                     look,
                     "Dismiss",
                     "browser-sign-in:dismiss".into(),
-                    ButtonVariant::Ghost,
+                    Variant::Ghost,
                     false,
                     move |main| main.answer_browser_sign_in(&dismissed, false),
                 ))
@@ -136,7 +138,7 @@ pub fn sign_in(look: &Look, main: &Main, yours: bool) -> Option<El> {
                     look,
                     "Accept",
                     "browser-sign-in:accept".into(),
-                    ButtonVariant::Contrast,
+                    Variant::Default,
                     false,
                     move |main| main.answer_browser_sign_in(&accepted, true),
                 )),
@@ -174,8 +176,10 @@ fn choose(look: &Look, chooser: &Chooser, asked: (u64, String), off: bool) -> El
     } else {
         "Choose file"
     })
-    .variant(ButtonVariant::Contrast)
+    .variant(Variant::Default)
+    .size(Size::Xs)
     .disabled(off)
+    .build(look.paint())
     .on_press(move |app: &mut App, tx: &mut Tx| {
         let options = FileDialogOptions {
             filters: filters.clone().unwrap_or_default(),
@@ -211,7 +215,6 @@ fn choose(look: &Look, chooser: &Chooser, asked: (u64, String), off: bool) -> El
             dialogs::open_one(tx, options, move |app, file| give(app, vec![file]));
         }
     })
-    .build(&look.kit)
     .key("browser-files:choose")
 }
 
@@ -267,7 +270,7 @@ fn chooser(look: &Look, main: &Main, tab: &str) -> Option<El> {
                         look,
                         "Cancel",
                         "browser-files:cancel".into(),
-                        ButtonVariant::Ghost,
+                        Variant::Ghost,
                         off,
                         |main| main.browser_answer_chooser(Vec::new()),
                     ))
@@ -305,7 +308,7 @@ fn offered(look: &Look, offered: &Offered, can_save: bool) -> El {
     });
     let save = again.filter(|_| can_save).map(|words| {
         let id = id.clone();
-        Button::new(words)
+        KitButton::new(words)
             .variant(ButtonVariant::Neutral)
             .on_press(move |app: &mut App| {
                 let Some(folder) = app.downloads.clone() else {

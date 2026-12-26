@@ -2,8 +2,9 @@
 //! the choice between files and a secret, and "Add a secret".
 
 use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Menu, MenuItem, TextInput};
+use rune_kit::{Button as KitButton, ButtonVariant, ControlSize, Menu, MenuItem, TextInput};
 use talia_native_client::pasted::{AS_IS, NameProblem, PRIVACY};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::pasted::{self, Place};
 use crate::app::{App, Main, PaneId};
@@ -91,8 +92,8 @@ pub fn view(look: &Look, main: &Main, place: &Place) -> Option<El> {
     )
 }
 
-fn small(words: impl Into<String>, variant: ButtonVariant) -> Button {
-    Button::new(words.into())
+fn small(words: impl Into<String>, variant: ButtonVariant) -> KitButton {
+    KitButton::new(words.into())
         .variant(variant)
         .control_size(ControlSize::Small)
 }
@@ -165,7 +166,7 @@ fn card(look: &Look, main: &Main, key: &pasted::Key, duplicate: bool, busy: bool
         key.mask()
     };
     let sign = if shown { &icons::EYE_OFF } else { &icons::EYE };
-    let show = Button::new(format!("Show {}", key.name))
+    let show = KitButton::new(format!("Show {}", key.name))
         .label_with(move |_, ink| icon(sign, 14.0).color(ink))
         .variant(ButtonVariant::Ghost)
         .control_size(ControlSize::Small)
@@ -355,16 +356,18 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
             .wrap()
     });
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_add_secret))
-        .build(&look.kit)
         .key("secret-cancel");
     let add = Button::new("Add to message")
-        .variant(ButtonVariant::Submit)
+        .variant(Variant::Default)
+        .size(Size::Xs)
+        .disabled(!dialog.can_add())
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::add_secret))
-        .build(&look.kit)
-        .key("secret-add")
-        .disabled(!dialog.can_add());
+        .key("secret-add");
     let labelled = |key: &str, words: &str, field: El| {
         col()
             .key(key.to_owned())

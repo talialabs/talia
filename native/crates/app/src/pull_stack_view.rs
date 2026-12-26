@@ -3,11 +3,12 @@
 //! `PullRequestStackLayers`).
 
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant};
+use rune_kit::{Button as KitButton, ButtonVariant};
 use talia_native_client::commits::pulls::{self, Detail};
 use talia_native_client::pull_review;
 use talia_native_client::pull_stack::{self, Act, Layer, Stack};
 use talia_native_client::scheduled;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::commits::pulls::{Page, Stack as Membership};
 use crate::app::pull_stack::Drawn;
@@ -65,7 +66,7 @@ pub(crate) fn card(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
 }
 
 fn retry(look: &Look, words: &str, again: &str) -> El {
-    let button = Button::new(again)
+    let button = KitButton::new(again)
         .variant(ButtonVariant::Neutral)
         .on_press(|app: &mut App| act(app, Main::refresh_pull))
         .build(&look.kit)
@@ -227,7 +228,7 @@ fn actions(look: &Look, main: &Main, stack: &Stack, number: u64) -> Option<El> {
                 .take()
                 .or_else(|| offer.clone().filter(|why| !why.is_empty()));
             let drawn = drawn.clone();
-            let button = Button::new(words)
+            let button = KitButton::new(words)
                 .variant(ButtonVariant::Neutral)
                 .disabled(offer.is_some())
                 .on_press(move |app: &mut App| {
@@ -325,7 +326,7 @@ fn disarm(look: &Look, main: &Main) -> Option<El> {
         || detail.merge_queue.is_some()
         || main.pull_branch_running().is_some()
         || main.pull_stack_held();
-    let button = Button::new("Cancel stack auto-merge")
+    let button = KitButton::new("Cancel stack auto-merge")
         .variant(ButtonVariant::Neutral)
         .disabled(busy)
         .on_press(move |app: &mut App| act(app, |main| main.disarm_stack(&drawn)))
@@ -358,7 +359,7 @@ fn report(look: &Look, main: &Main) -> Option<El> {
         let words = report.why.as_deref().filter(|_| at == stopped);
         words.map(|words| warning(look, words).key("pull-stack-stop"))
     };
-    let dismiss = Button::new("Dismiss")
+    let dismiss = KitButton::new("Dismiss")
         .variant(ButtonVariant::Ghost)
         .on_press(move |app: &mut App| act(app, |main| main.dismiss_stack_report(&stack)))
         .build(&look.kit)
@@ -454,8 +455,10 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     // Its yes is dimmed while the pull request is read.
     let reading = main.pull_page().is_some_and(|page| page.reading);
     let yes = Button::new(pull_stack::yes_words(kind))
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .disabled(reading || main.pull_stack_offer(kind) != Some(None))
+        .build(look.paint())
         .on_press(keys::meant(|app: &mut App, tx: &mut Tx| {
             let (clock, double) = (tx.clock(), tx.double_click_interval());
             let now = app.time();
@@ -465,11 +468,12 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 }
             });
         }))
-        .build(&look.kit)
         .key("stack-confirm")
         .press_on_return();
     let no = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             let (clock, double) = (tx.clock(), tx.double_click_interval());
             act(app, |main| {
@@ -478,7 +482,6 @@ pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 }
             });
         })
-        .build(&look.kit)
         .key("stack-cancel")
         .press_on_return()
         // It has the keyboard when the question opens, so that Return says no.
