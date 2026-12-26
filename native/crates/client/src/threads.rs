@@ -135,6 +135,11 @@ fn is_child(root: &str, folder: &str) -> bool {
     rest.is_some_and(|rest| !rest.is_empty() && !rest.contains('/'))
 }
 
+/// Whether nothing is known to be wrong with a provider and its sign-in.
+pub(crate) fn is_healthy(provider: &Value) -> bool {
+    provider["status"] != json!("error") && provider["auth"]["status"] != json!("unauthenticated")
+}
+
 /// `resolveProjectDefaultProviderModelSelection`: the first provider that can work, and its
 /// default model. `takes`: which providers may be it at all.
 pub(crate) fn first_model(
@@ -148,13 +153,9 @@ pub(crate) fn first_model(
             && provider["installed"] != json!(false)
             && provider["availability"] != json!("unavailable")
     };
-    let healthy = |provider: &&Value| {
-        provider["status"] != json!("error")
-            && provider["auth"]["status"] != json!("unauthenticated")
-    };
     let provider = { providers.iter() }
         .filter(usable)
-        .find(healthy)
+        .find(|provider| is_healthy(provider))
         .or_else(|| providers.iter().find(usable))?;
     let models = provider["models"].as_array()?;
     let built_in = |model: &&Value| model["isCustom"] != json!(true);

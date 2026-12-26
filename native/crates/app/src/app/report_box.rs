@@ -13,19 +13,22 @@ use rune::{TextEdit, Tx, WakeKey};
 use serde_json::{Value, json};
 use talia_native_client::commits::refusal_words;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::events::Failure;
 use talia_native_client::fault_reports::{Public, asks_to_pair, refused, sent};
 use talia_native_client::report_box::{
-    self as rules, Answer, Around, Checked, THREAD, TITLE, WRITING,
+    self as rules, Answer, Around, Checked, NoModel, Refused, THREAD, TITLE, WRITING,
 };
 use talia_native_client::requests::Decision;
 use talia_native_client::send::{Outgoing, with_sources};
 use talia_native_client::thread::{Kind, RunStatus, ThreadFold, ThreadView};
 use talia_native_client::threads::actions::archive;
 use talia_native_client::threads::{self as start, Launch, Workspace};
-use talia_native_client::time::Millis;
+use talia_native_client::time::{Millis, millis};
+use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Action, Call, Follow, News, Refusal};
+use talia_native_client::{catalog, limits, readable_error, retry};
 
-use super::fault_reports::Failure;
+use super::fault_reports::Failure as NotFiled;
 use super::pages::Page;
 use super::right::Surface;
 use super::{App, Main};
@@ -33,6 +36,9 @@ use super::{App, Main};
 /// The key of the field that a new report is written in.
 pub(crate) const FIELD: &str = "report-words";
 const OLD_SERVER: &str = "This server cannot write reports yet. Update it.";
+const NO_TEXT: &str = "The agent ended without a text for the issue.";
+/// The most letters of an agent's error that the box shows; the thread has all of it.
+const ERROR: usize = 200;
 const NO_CLAUDE: &str = "Writing a report needs Claude on this server.";
 const AGAIN: &str = "Go on, and end with the JSON block.";
 const MAY_BE_SENT: &str =
@@ -56,6 +62,15 @@ pub struct State {
     gone: HashSet<String>,
     /// The server cannot write reports: what is written here waits for nothing.
     too_old: bool,
+    /// The time as of the last tick, for what a server's answer sets off.
+    now: Millis,
+}
+
+/// Why an agent stopped without a text.
+pub(crate) struct Stopped {
+    pub why: String,
+    /// Another try can work.
+    pub again: bool,
 }
 
 /// The newest turn of a thread and how it stands.
@@ -75,6 +90,10 @@ pub struct Report {
     replied: Option<Turn>,
     /// What the agent asked to do and was told not to.
     declined: HashSet<String>,
+    /// Its failed turn is on its way to the server again.
+    asked_again: bool,
+    /// Why that did not go.
+    not_asked: Option<String>,
     pub title: TextEdit,
     pub body: TextEdit,
     /// The text is there and is the person's: no answer of the agent changes it any more.
@@ -91,7 +110,7 @@ pub struct Report {
     /// The text is another one than the server is looking at.
     stale: bool,
     pub filing: bool,
-    failure: Option<Failure>,
+    failure: Option<NotFiled>,
     issue: Option<String>,
 }
 
@@ -137,6 +156,8 @@ impl Report {
             question: None,
             replied: None,
             declined: HashSet::new(),
+            asked_again: false,
+            not_asked: None,
             title: TextEdit::new(""),
             body: TextEdit::new(""),
             has_text: false,
@@ -172,7 +193,7 @@ impl Report {
     }
 
     #[must_use]
-    pub fn failure(&self) -> Option<&Failure> {
+    pub fn failure(&self) -> Option<&NotFiled> {
         self.failure.as_ref()
     }
 
@@ -254,6 +275,28 @@ impl Report {
         });
     }
 
+    /// The error that ended its newest turn.
+    fn error(&self) -> Option<&Failure> {
+        match &retry::latest_failure(self.view.as_ref()?)?.kind {
+            Kind::Error(failure) => Some(failure),
+            _ => None,
+        }
+    }
+
+    /// What its thread says went wrong, on one line.
+    fn why_stopped(&self) -> String {
+        let problem = self.view.as_ref().and_then(|view| view.problem.as_deref());
+        let error = problem.or_else(|| Some(&*self.error()?.detail));
+        let line = error.map(readable_error::line).unwrap_or_default();
+        if line.is_empty() {
+            return NO_TEXT.to_owned();
+        }
+        match line.char_indices().nth(ERROR) {
+            Some((at, _)) => format!("The agent stopped: {}…", line[..at].trim_end()),
+            None => format!("The agent stopped: {line}"),
+        }
+    }
+
     #[must_use]
     pub fn stage(&self) -> Stage {
         if self.issue().is_some() {
@@ -319,7 +362,51 @@ impl Main {
 
     /// Why the last reply to its agent is back in the box.
     pub(crate) fn report_says(&self, report: &Report) -> Option<String> {
-        self.field_says(&report.thread)
+        let not_asked = report.not_asked.clone();
+        not_asked.or_else(|| self.field_says(&report.thread))
+    }
+
+    /// The account whose limit ended the newest turn of a report.
+    fn report_refused(&self, report: &Report) -> Option<Refused> {
+        let view = report.view.as_ref()?;
+        let last = view.runs.last()?;
+        let row = self.view.shell.thread(&report.thread);
+        let limited = { row.and_then(|row| row.limited.as_ref()) }.filter(|it| it.run == last.id);
+        let failure = report.error().filter(|failure| failure.limit);
+        if !last.limited && limited.is_none() && failure.is_none() {
+            return None;
+        }
+        let until = limited.and_then(|it| millis(it.reset_at.as_deref()?));
+        Some(Refused {
+            instance: row.map(|row| row.selection.instance_id.clone())?,
+            until: until.or_else(|| failure?.reset_at),
+        })
+    }
+
+    /// What goes on with a report: the account it is on, or another one when that has no room.
+    fn report_model(&self, report: &Report, now: Millis) -> Result<ModelSelection, NoModel> {
+        let row = self.view.shell.thread(&report.thread);
+        let own = row.map(|row| row.selection.clone());
+        let refused = self.report_refused(report);
+        rules::model(self.server_config().value(), own, refused.as_ref(), now)
+    }
+
+    /// Why a report stopped, and whether "Try again" can help.
+    pub(crate) fn report_stopped(&self, report: &Report, now: Millis) -> Stopped {
+        let model = self.report_model(report, now);
+        if let Err(NoModel::NoRoom(opens)) = model {
+            let why = no_room(opens, now);
+            return Stopped { why, again: false };
+        }
+        let why = match (self.report_refused(report), model) {
+            (Some(refused), Ok(model)) if model.instance_id != refused.instance => {
+                "The Claude account reached its usage limit. “Try again” goes on with another one."
+                    .to_owned()
+            }
+            (Some(_), _) => "The Claude account reached its usage limit.".to_owned(),
+            (None, _) => report.why_stopped(),
+        };
+        Stopped { why, again: true }
     }
 
     #[must_use]
@@ -503,9 +590,19 @@ impl Main {
     }
 
     fn launch_report(&mut self, message: Outgoing, around: &Around, look: &Value, project: String) {
-        let Some(model) = rules::model(self.server_config().value(), &project) else {
-            self.report_failed(&message, NO_CLAUDE.to_owned());
-            return;
+        let config = self.server_config().value();
+        let now = self.report_box.now;
+        let model = match rules::model(config, start::configured_model(config, &project), None, now)
+        {
+            Ok(model) => model,
+            Err(why) => {
+                let why = match why {
+                    NoModel::NoClaude => NO_CLAUDE.to_owned(),
+                    NoModel::NoRoom(opens) => no_room(opens, now),
+                };
+                self.report_failed(&message, why);
+                return;
+            }
         };
         let launch = Launch {
             thread: format!("{THREAD}{}", self.uuid()),
@@ -645,6 +742,7 @@ impl Main {
 
     /// Asks about what was typed once that rests. Returns when to come again.
     pub fn report_tick(&mut self, now: Millis) -> Option<Millis> {
+        self.report_box.now = now;
         self.take_replies_back();
         let all = self.report_box.all.iter();
         let due = all.filter(|one| one.due.is_some_and(|due| due <= now));
@@ -931,7 +1029,7 @@ impl Main {
                 },
                 Err(refusal) => Some((refused(&refusal, &machine), None)),
             };
-            one.failure = failed.map(|(why, page)| Failure {
+            one.failure = failed.map(|(why, page)| NotFiled {
                 id: thread.clone(),
                 why,
                 page,
@@ -955,17 +1053,67 @@ impl Main {
         if text.is_empty() {
             return;
         }
+        let stopped = one.stage() == Stage::Stopped;
+        let mut model = None;
+        if stopped {
+            let now = self.report_box.now;
+            let Some(one) = self.report_box.all.iter().find(|one| one.thread == thread) else {
+                return;
+            };
+            let chosen = match self.report_model(one, now) {
+                Ok(chosen) => Some(chosen),
+                // The box says so.
+                Err(NoModel::NoRoom(_)) => return,
+                Err(NoModel::NoClaude) => None,
+            };
+            let row = self.view.shell.thread(thread);
+            let own = row.map(|row| &row.selection);
+            let other = chosen.filter(|chosen| own.is_some_and(|own| own != chosen));
+            model = other.map(|other| catalog::selection(&other));
+            // The whole of what failed, with its pictures: another account has seen none of it.
+            if let Some(failed) = one.view.as_ref().and_then(retry::failed) {
+                self.ask_report_again(thread, &failed, model.as_ref());
+                return;
+            }
+        }
+        let Some(one) = self.report_mut(thread) else {
+            return;
+        };
+        one.not_asked = None;
         one.replied = Some(one.turn());
         one.reply.replace_text("");
         self.drafts.remove(thread);
         let message = Outgoing {
             id: self.new_id("command"),
             text,
+            model,
             ..Outgoing::default()
         };
         self.sending(thread, &message);
         let thread = thread.to_owned();
         self.act(Action::Send { thread, message });
+    }
+
+    /// Sends the message of the failed turn once more, with `model` if another account goes on.
+    fn ask_report_again(&mut self, thread: &str, failed: &retry::Failed, model: Option<&Value>) {
+        let payload = retry::payload(&self.new_id("command"), thread, failed, model);
+        let Some(one) = self.report_mut(thread) else {
+            return;
+        };
+        one.replied = Some(one.turn());
+        one.asked_again = true;
+        one.not_asked = None;
+        let thread = thread.to_owned();
+        self.call(Call::command(payload), move |main, answer| {
+            let Some(one) = main.report_mut(&thread) else {
+                return;
+            };
+            one.asked_again = false;
+            if let Err(refusal) = answer {
+                one.replied = None;
+                one.not_asked = Some(format!("Not sent. {}", refusal_words(&refusal)));
+            }
+        });
     }
 
     /// The report is done with: its thread goes to the archive, where it can be found.
@@ -1005,6 +1153,10 @@ impl Main {
         for one in &mut self.report_box.all {
             one.following = None;
             (one.checking, one.stale, one.filing) = (false, false, false);
+            // Its answer will not come; the thread says whether it went.
+            if std::mem::take(&mut one.asked_again) {
+                one.replied = None;
+            }
             // The new connection is asked about it.
             one.looked_at = None;
             one.failure.take_if(|failure| asks_to_pair(&failure.why));
@@ -1016,6 +1168,18 @@ impl Main {
             self.report_failed(&message, why.to_owned());
         }
         self.sync_reports();
+    }
+}
+
+/// What is said when no account can write.
+fn no_room(opens: Option<Millis>, now: Millis) -> String {
+    let full = "Every Claude account on this server is at its usage limit.";
+    match opens {
+        Some(at) => format!(
+            "{full} The first one resets {}.",
+            limits::clock_time(at, now)
+        ),
+        None => full.to_owned(),
     }
 }
 

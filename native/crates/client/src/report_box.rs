@@ -14,7 +14,9 @@ use crate::Refusal;
 use crate::client::Call;
 use crate::fault_reports::Public;
 use crate::http::HttpError;
-use crate::threads::{configured_model, first_model};
+use crate::limits;
+use crate::threads::{first_model, is_healthy};
+use crate::time::Millis;
 use crate::wire::{ModelSelection, Project};
 
 pub const LOOK: &str = "/api/talia/report-box/look";
@@ -85,17 +87,94 @@ pub fn shown(text: &str) -> String {
     text.chars().filter(|c| is_shown(*c)).collect()
 }
 
-/// What a report is written with. Only Claude can be kept to its reading tools, and the server
+/// Why nothing can write a report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoModel {
+    /// The server has no Claude.
+    NoClaude,
+    /// Every Claude account is at its limit, and when the first of them has room again.
+    NoRoom(Option<Millis>),
+}
+
+/// An account that has just refused for its limit, and until when if it said so. What the server
+/// tells of its limits may be older.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Refused {
+    pub instance: String,
+    pub until: Option<Millis>,
+}
+
+/// What a report is written with: `first` if that is a Claude with room, else the first Claude of
+/// the server's list that has room. Only Claude can be kept to its reading tools, and the server
 /// starts nothing else for one (`talia-session-effects`, `policy.rs`).
-#[must_use]
-pub fn model(config: &Value, project: &str) -> Option<ModelSelection> {
+///
+/// # Errors
+/// When no Claude can write now.
+pub fn model(
+    config: &Value,
+    first: Option<ModelSelection>,
+    refused: Option<&Refused>,
+    now: Millis,
+) -> Result<ModelSelection, NoModel> {
     let is_claude = |provider: &Value| provider["driver"] == "claudeAgent";
-    let mut providers = config["providers"].as_array()?.iter();
-    configured_model(config, project)
-        .filter(|chosen| {
-            providers.any(|one| one["instanceId"] == *chosen.instance_id && is_claude(one))
+    let of = |instance: &str| {
+        let mut providers = config["providers"].as_array()?.iter();
+        providers.find(|one| one["instanceId"] == *instance)
+    };
+    let mut first = first.filter(|one| of(&one.instance_id).is_some_and(is_claude));
+    let mut full: Vec<String> = Vec::new();
+    let mut opens: Option<Millis> = None;
+    loop {
+        let next = first.take().or_else(|| {
+            first_model(config, |one| {
+                let passed = full.iter().any(|id| one["instanceId"] == **id);
+                // One without a sign-in is no way out of a limit.
+                is_claude(one) && !passed && (full.is_empty() || is_healthy(one))
+            })
+        });
+        let Some(next) = next else {
+            break;
+        };
+        let refused = refused.filter(|it| it.instance == next.instance_id);
+        let refused = refused.map(|it| it.until);
+        let spent = refused
+            .filter(|until| until.is_none_or(|at| at > now))
+            .or_else(|| spent(of(&next.instance_id)?, &next.model, now));
+        let Some(until) = spent else {
+            return Ok(next);
+        };
+        opens = [opens, until].into_iter().flatten().min();
+        full.push(next.instance_id);
+    }
+    Err(if full.is_empty() {
+        NoModel::NoClaude
+    } else {
+        NoModel::NoRoom(opens)
+    })
+}
+
+/// Whether a Claude account is at its limit for this model, and when it has room again if that is
+/// known. The rule by which the server holds delegated work back (`exhausted_window` and
+/// `window_limits_model` of `talia-launch-slots`), as far as it is about Claude.
+fn spent(provider: &Value, model: &str, now: Millis) -> Option<Option<Millis>> {
+    let windows = limits::limits(&provider["usageLimits"])?.windows;
+    let rolls = |id: &str| matches!(id, "five_hour" | "seven_day");
+    let has_rolling = windows.iter().any(|window| rolls(&window.id));
+    let model = model
+        .to_lowercase()
+        .replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+    let over: Vec<Option<Millis>> = { windows.iter() }
+        .filter(|window| {
+            window.used >= 100.0
+                && window.resets_at.is_none_or(|at| at > now)
+                // Credits are spent only after the plan's windows.
+                && !(has_rolling && window.id == "monthly_spend")
+                // An allowance of one model holds back that model alone.
+                && { window.id.strip_prefix("seven_day_") }.is_none_or(|of| model.contains(of))
         })
-        .or_else(|| first_model(config, is_claude))
+        .map(|window| window.resets_at)
+        .collect();
+    (!over.is_empty()).then(|| over.into_iter().flatten().max())
 }
 
 /// The project whose folder has talia's source.
@@ -470,6 +549,104 @@ mod tests {
             assert_eq!(is_unseen(c), listed, "U+{code:04X}");
         }
         assert_eq!(shown("a\r\n\tb\u{200b}\u{7}"), "a\n\tb");
+    }
+
+    const NOW: Millis = 1_797_854_400_000;
+
+    fn claude(id: &str, windows: &[(&str, u8, i64)]) -> Value {
+        let at = |hours: i64| {
+            let time = jiff::Timestamp::from_millisecond(NOW + hours * 3_600_000);
+            time.expect("a time").to_string()
+        };
+        let windows: Vec<Value> = { windows.iter() }
+            .map(|(id, used, hours)| {
+                json!({"id": id, "kind": "weekly", "label": id, "usedPercent": used,
+                    "resetsAt": at(*hours)})
+            })
+            .collect();
+        json!({"instanceId": id, "driver": "claudeAgent", "status": "ready",
+            "auth": {"status": "authenticated"},
+            "models": [{"slug": "claude-opus-5-6", "isDefault": true}],
+            "usageLimits": {"checkedAt": at(-1), "windows": windows}})
+    }
+
+    fn on(instance: &str) -> ModelSelection {
+        ModelSelection {
+            instance_id: instance.into(),
+            model: "claude-opus-5-6".into(),
+            options: Vec::new(),
+        }
+    }
+
+    fn chosen(providers: &[Value], refused: Option<&Refused>) -> Result<String, NoModel> {
+        let config = json!({"providers": providers});
+        model(&config, Some(on("work")), refused, NOW).map(|one| one.instance_id)
+    }
+
+    #[test]
+    fn a_report_is_written_with_an_account_that_has_room() {
+        let hour = 3_600_000;
+        let full = claude("work", &[("five_hour", 10, 2), ("seven_day", 100, 90)]);
+        let free = claude("spare", &[("seven_day", 99, 3)]);
+        let codex = json!({"instanceId": "codex", "driver": "codex", "models": [{"slug": "x"}]});
+        let mut out = claude("out", &[]);
+        out["auth"]["status"] = "unauthenticated".into();
+
+        // The one that was chosen, as long as it has room.
+        let work = claude("work", &[("seven_day", 99, 90)]);
+        assert_eq!(chosen(&[free.clone(), work], None), Ok("work".into()));
+        assert_eq!(
+            chosen(&[full.clone(), free.clone()], None),
+            Ok("spare".into())
+        );
+        // Nothing else than a Claude that is signed in takes its place.
+        let shut = [codex.clone(), out, full.clone()];
+        assert_eq!(
+            chosen(&shut, None),
+            Err(NoModel::NoRoom(Some(NOW + 90 * hour)))
+        );
+        assert_eq!(chosen(&[codex], None), Err(NoModel::NoClaude));
+        // The first that has room again, and that only when all its limits are over.
+        let both = claude("spare", &[("five_hour", 100, 1), ("seven_day", 100, 5)]);
+        let none = [full, both];
+        assert_eq!(
+            chosen(&none, None),
+            Err(NoModel::NoRoom(Some(NOW + 5 * hour)))
+        );
+        // A reset that has passed.
+        let over = claude("work", &[("seven_day", 100, 0)]);
+        assert_eq!(chosen(&[over], None), Ok("work".into()));
+    }
+
+    #[test]
+    fn a_limit_of_one_model_and_of_the_credits_is_not_the_accounts() {
+        let sonnet = claude("work", &[("seven_day", 5, 9), ("seven_day_sonnet", 100, 9)]);
+        assert_eq!(chosen(&[sonnet], None), Ok("work".into()));
+        let credits = claude("work", &[("seven_day", 5, 9), ("monthly_spend", 100, 9)]);
+        assert_eq!(chosen(&[credits], None), Ok("work".into()));
+        let opus = claude("work", &[("seven_day", 5, 9), ("seven_day_opus", 100, 9)]);
+        assert!(chosen(&[opus], None).is_err());
+    }
+
+    #[test]
+    fn an_account_that_has_just_refused_is_passed_over_until_its_reset() {
+        let all = [
+            claude("work", &[("seven_day", 60, 9)]),
+            claude("spare", &[]),
+        ];
+        let mut refused = Refused {
+            instance: "work".into(),
+            until: Some(NOW + 1),
+        };
+        assert_eq!(chosen(&all, Some(&refused)), Ok("spare".into()));
+        assert_eq!(
+            chosen(&all[..1], Some(&refused)),
+            Err(NoModel::NoRoom(Some(NOW + 1)))
+        );
+        refused.until = Some(NOW);
+        assert_eq!(chosen(&all, Some(&refused)), Ok("work".into()));
+        refused.until = None;
+        assert_eq!(chosen(&all, Some(&refused)), Ok("spare".into()));
     }
 
     #[test]
