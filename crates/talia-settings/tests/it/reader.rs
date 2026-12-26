@@ -319,6 +319,42 @@ async fn a_decoded_update_saves_the_secret_a_variable_names() {
     assert_eq!(held["secret"], reference);
 }
 
+/// A form saves a variable when its name is left and again with its secret, and
+/// both can arrive at once. On one worker the task spawned last starts first,
+/// so changes that queue only in their own task are written the wrong way round.
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn changes_that_arrive_together_are_written_in_their_order() {
+    let state = tempfile::tempdir().unwrap();
+    let service = Arc::new(SettingsService::new(state.path()));
+    let asked = service.clone();
+    // Spawned, as the body of a test does not run on the worker.
+    let both = tokio::spawn(async move {
+        let save = |value: &str| {
+            let variable = json!({ "name": "K", "value": value, "sensitive": true });
+            let payload = json!({
+                "patch": {},
+                "providerInstanceMutation": {
+                    "operation": "upsert",
+                    "instanceId": "claudeAgent",
+                    "instance": { "driver": "claudeAgent", "environment": [variable] },
+                },
+            });
+            let service = asked.clone();
+            async move {
+                service
+                    .update(&payload, SettingsClient::default())
+                    .await
+                    .unwrap();
+            }
+        };
+        tokio::join!(biased; save(""), save("not-a-real-key"));
+    });
+    both.await.unwrap();
+    let settings = serde_json::to_value(&*service.settings()).unwrap();
+    let held = &settings["providerInstances"]["claudeAgent"]["environment"][0];
+    assert_eq!(held["value"], "not-a-real-key", "{held}");
+}
+
 #[tokio::test]
 async fn a_sign_in_is_saved_as_a_secret_and_replaced_only_while_unchanged() {
     let state = tempfile::tempdir().unwrap();
