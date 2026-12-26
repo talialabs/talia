@@ -60,8 +60,10 @@ a private copy of it and puts the patches on it, and everything else here works 
 
    Clerk's library checks of a signed OAuth token that it is an access token (`at+jwt`: an id token or a session is
    none), the signature with our instance's keys, and the times. It checks neither the application nor the issuer; the
-   patch does. The clean-up of a deleted account goes on for a day longer, as long as such a token lasts. Without the
-   setting the app cannot sign in and everything else is as before; `deploy` says so.
+   patch checks the application of both, and the issuer of the app's token only. An opaque token is looked up at
+   Clerk, and one that Clerk calls revoked or expired is refused, for both; the library would take it. A deleted account
+   whose signed token still brings something in within two days is cleaned up again. With the same id for both
+   applications, or none for the app, the app cannot sign in.
 
 `src/inspect.ts` compares the order with what was agreed on before each deployment, and refuses any
 other kind or number of things. `src/rehearsal.ts` runs a whole deployment against made-up
@@ -102,8 +104,9 @@ starts the real service with a database in memory, and stand-ins for Clerk and C
 The control address takes and gives JSON: `GET /state` (tunnels, DNS records, every call to
 Cloudflare, users), `POST /users {id?, email?, name?}`,
 `POST /session-token {user?, audience?, seconds?, origin?}` (what a page has whose visitor is signed in),
-`POST /oauth-token {user?, clientId?, opaque?, issuer?}` (what the command line has, or with another `clientId` the app
-or somebody else's application; signed as Clerk's are, or `opaque`, which the service asks Clerk about),
+`POST /oauth-token {user?, clientId?, opaque?, ended?, issuer?, type?}` (what the command line has, or with another
+`clientId` the app or somebody else's application; signed as Clerk's are, or `opaque`, which the service asks Clerk about,
+and which can be `ended`: `revoked` or `expired`; `issuer` and `type`, the kind in its header, make one that Clerk never makes),
 `POST /device {userCode, approve}`, `POST /sign-out {user?}` (a signed token stays good at the service, as with Clerk), `POST /delete-user {user?}`,
 `POST /connector {token, connected}` (a connector with this tunnel token came or went; the answer has
 the tunnel's rules), `POST /timers` (run the service's timers now), and
@@ -229,7 +232,14 @@ steps the tables have taken) and `pg_restore`, change
    - **Leave its Device authorization grant off.** With it anybody can start a sign-in of "Talia app", talk somebody
      into typing the code, and is then in all of that person's machines. With the command line's such a
      person can look at the list of machines and change it, but open none. The app always has a browser on the same computer.
-   - **Leave the consent screen of both on.**
+   - **Leave the consent screen of both on.** It is the only thing between the account's machines and any other
+     program on the person's computer. Such a program can listen on one of the three ports and open the sign-in in the
+     name of "Talia app"; if the person then presses "Allow" at Clerk, it has what the app would have. The same goes for a
+     program **on a server** whose port is forwarded to that computer (`ssh -L`, or an editor that forwards ports by
+     itself). Clerk asks each time, also right after an earlier yes (tried on 26 December 2026), so nothing is given away
+     without a press. Our page says "Only go on if you have just pressed “Sign in” in the Talia app", but such a program
+     can open Clerk's address directly, past our page. So the rule for a person is: a question for "Talia app" that comes by itself
+     is answered with "Deny".
 
    **Make no third one**, and **leave Dynamic client registration off**: it lets anybody register an application.
    The service takes no token of another one, but its sign-in page would carry our name.
@@ -260,11 +270,21 @@ without asking Clerk.
 
 | | ended | not ended |
 | --- | --- | --- |
-| the desktop app | its renewing token, at Clerk (`/oauth/token/revoke`): no new access token after that | the access token it had, if somebody copied it: up to a day. A token for machines that was made from it: up to 30 minutes, and only with the app's key. What a machine itself gave the app is ended there ("Revoke") |
+| the desktop app | its renewing token, at Clerk (`/oauth/token/revoke`), and all that came from it: no new access token after that, and Clerk itself takes the old ones no more | the access token it had, if somebody copied it: up to a day. A token for machines that was made from it: up to 30 minutes, and only with the app's key. What a machine itself gave the app is ended there ("Revoke") |
 | `talia connect logout` | the machine's place in the account | anything at Clerk (as at T3): a copied access token is good for up to a day, a copied renewing token until it is used or revoked |
 
-So whoever copies the app's access token gets into the account's machines until its day is over, and nothing here ends
-that earlier. To have Clerk asked each time, switch off "JWT access tokens" for OAuth (`oauth_jwt_access_tokens`): the
+So whoever copies the app's access token gets into the account's machines until its day is over. The same goes for **a
+person who is locked or deleted at Clerk**: their app's token works for up to a day more, a page's session for a minute.
+(The machines of a deleted account are removed, and removed again if the token links one.) A renewing token that was used
+once is taken a second time for some seconds, so that a lost answer does not sign anybody out.
+
+**In an emergency, end every token of the app at once**: set the variable `CLERK_APP_OAUTH_CLIENT_ID` to `none` (GitHub
+takes no empty one) and run `deploy`. From then on the service takes no token of the app; tokens for machines that were
+made before end within 30 minutes. Pages and the command line go on. To let the app in again, better make a new
+application at Clerk (step 3), delete the old one, and give the new id to the service, the page and the app: with the old id, whatever was
+copied is good again until its day is over, and a copied renewing token for as long as nobody revokes it.
+
+To have Clerk asked each time, switch off "JWT access tokens" for OAuth (`oauth_jwt_access_tokens`): the
 service takes those tokens too (`round` plays it), but with the real Clerk that was not tried.
 
 ### 4. The passphrase
@@ -300,7 +320,7 @@ Its **variables** (not secret):
 | `CLERK_PUBLISHABLE_KEY` | `pk_live_…` |
 | `CLERK_JWT_AUDIENCE` | `talia-connect` |
 | `CLERK_CLI_OAUTH_CLIENT_ID` | the client id of the command line's OAuth application (step 3) |
-| `CLERK_APP_OAUTH_CLIENT_ID` | the client id of the desktop app's, another one (step 3); without it the app cannot sign in |
+| `CLERK_APP_OAUTH_CLIENT_ID` | the client id of the desktop app's, another one (step 3). `none` deploys without it, on purpose: then nobody gets in with the app |
 | `RELAY_API_ZONE_NAME` | `talialabs.dev` |
 | `RELAY_DOMAIN` | may be left out: `relay.` and the zone |
 | `RELAY_TUNNEL_ZONE_NAME` | the zone of the machines' names: `talialabs.dev` for now, see "Before anybody else may sign up" |
@@ -399,7 +419,10 @@ machines, unlinking and deleting an account still work, and the clean-up goes on
 
 A lower `RELAY_MAX_TUNNELS` takes nobody's machine away, it only refuses new ones.
 
-**When a token got out**: delete it where it was made (the database: reset its password), make a new one, put it
+**When a token of the app got out**, or somebody's computer did: the emergency step under "What signing out ends"
+(step 3).
+
+**When a token of the deployment got out**: delete it where it was made (the database: reset its password), make a new one, put it
 into the environment, run `deploy`.
 
 ## When the pin moves
@@ -424,9 +447,10 @@ agreed on. A new address that upstream adds is refused by a closed service by it
 
 ## Not tried
 
-The desktop app's sign-in with the real Clerk and the real service: that the issuer in its token is Clerk's address in the
-publishable key, as Clerk's documentation has it, and what `/oauth/token/revoke` ends. If the issuer is written in another
-way, the app's sign-in is refused, and nothing else is.
+The desktop app's sign-in with the real service, and through the real page. With the real Clerk alone it was tried on 26
+December 2026, with an account that was thrown away: Clerk asks each time; the token is `at+jwt` with the application as
+`client_id`, Clerk's address in the publishable key as issuer, and a day to live; `/oauth/token/revoke` ends what the table above says.
+And at the real Clerk: an opaque token, and what it answers about one that was ended.
 
 A second deployment over the first, `CONNECT_CLOSED`, and taking everything down. A production instance of
 Clerk: its allowed subdomains, and its sign-in on our own domain.

@@ -214,7 +214,15 @@ const start = async () => {
           ? json({
               token: clerk.oauthToken(
                 { user, scopes: ["openid"], clientId: string("clientId") ?? CLIENT_ID },
-                { opaque: input["opaque"] === true, issuer: string("issuer") },
+                {
+                  opaque: input["opaque"] === true,
+                  ended:
+                    input["ended"] === "revoked" || input["ended"] === "expired"
+                      ? input["ended"]
+                      : undefined,
+                  issuer: string("issuer"),
+                  type: string("type"),
+                },
               ),
             })
           : json({ error: "unknown user" }, 404);

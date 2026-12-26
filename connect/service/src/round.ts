@@ -465,7 +465,11 @@ const main = async () => {
     const another = { clientId: "another-application" };
     const issuer = "https://clerk.somebody-else.test";
     const { clientId } = clerk.app;
+    // All is right with it but the kind that stands in its header.
+    const type = "JWT";
     for (const bad of [
+      (await control("/oauth-token", { clientId, type })).token,
+      (await control("/oauth-token", { type })).token,
       (await control("/oauth-token", another)).token,
       (await control("/oauth-token", { ...another, opaque: true })).token,
       (await control("/oauth-token", { clientId, issuer })).token,
@@ -476,6 +480,17 @@ const main = async () => {
     ]) {
       expect(await list(bad), 401);
       expect(await makePage().exchange(bad), 401);
+    }
+  });
+
+  await step("a token that Clerk has ended is taken from neither application", async () => {
+    // Clerk is asked about an opaque token, and its library passes on an ended one as a good one.
+    for (const clientId of [clerk.app.clientId, clerk.clientId]) {
+      for (const ended of ["revoked", "expired"]) {
+        const { token: over } = await control("/oauth-token", { clientId, opaque: true, ended });
+        expect(await list(over), 401);
+        expect(await makePage().exchange(over), 401);
+      }
     }
   });
 

@@ -147,28 +147,36 @@ for (const [who, target, port] of [["the command", command, 4000], ["the app", a
     target.get("redirect_uri") === `http://127.0.0.1:${port}/callback` &&
     target.get("state") === "abc" &&
     target.get("code_challenge") === "def";
+  // Clerk is to ask the person in the app's case: any program here can open this address in its name.
+  if ((target?.get("prompt") === "consent") !== (who === "the app")) problems.push(`/connect: the prompt for ${who}`);
   if (!right) problems.push(`/connect does not send ${who} on as it should`);
 }
 if (command?.get("client_id") === app?.get("client_id")) problems.push("/connect: one client id for both");
 for (const rest of ["port=34341&client=app", "port=34338&client=another", "port=34338&client="]) {
   if (await sentTo(rest)) problems.push(`/connect sends somebody on with ${rest}`);
 }
-// A text of ours in another language (texts.mjs).
-const german = await browser.newContext();
-await german.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
-await german.addInitScript(() =>
-  localStorage.setItem("t3code:client-settings:v1", JSON.stringify({ language: "de" })),
-);
-const translated = await german.newPage();
-await translated.goto(`${base}/connect#state=abc&challenge=abc&port=34338&client=app`);
-await translated.waitForTimeout(4_000);
-const words = await translated.evaluate(() => document.body.innerText);
-console.log(`--- in German\n${words}`);
-for (const text of [
-  "Die Desktop-App wird angemeldet",
-  "Melde dich an, um mit der Autorisierung von Talia Connect für die Desktop-App fortzufahren.",
+// Our texts (texts.mjs), as they are and in another language.
+for (const [language, rest, ...texts] of [
+  ["en", "port=34338&client=app", "Signing in the desktop app", "Only go on if you have just pressed “Sign in” in the Talia app."],
+  ["en", "port=80&client=app", "This connect link is incomplete", "Press “Sign in” in the Talia app again."],
+  ["en", "port=80a", "This connect link is incomplete", "Re-run `talia connect` in your terminal"],
+  [
+    ...["de", "port=34338&client=app", "Die Desktop-App wird angemeldet"],
+    "Melde dich an, um mit der Autorisierung von Talia Connect für die Desktop-App fortzufahren. " +
+      "Fahre nur fort, wenn du gerade in der Talia-App auf „Sign in“ geklickt hast.",
+  ],
+  ["de", "port=80&client=app", "Klicke in der Talia-App erneut auf „Sign in“."],
 ]) {
-  if (!words.includes(text)) problems.push(`not translated: ${text}`);
+  const context = await browser.newContext();
+  await context.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
+  await context.addInitScript((settings) => localStorage.setItem("t3code:client-settings:v1", settings), JSON.stringify({ language }));
+  const page = await context.newPage();
+  await page.goto(`${base}/connect#state=abc&challenge=abc&${rest}`);
+  await page.waitForTimeout(4_000);
+  const words = await page.evaluate(() => document.body.innerText);
+  console.log(`--- ${language}, ${rest}\n${words}`);
+  for (const text of texts) if (!words.includes(text)) problems.push(`${language}, ${rest}: it does not say: ${text}`);
+  await context.close();
 }
 await browser.close();
 server.close();

@@ -35,9 +35,11 @@ All six end up in the page, where anybody can read them. No secret key belongs h
 |---|---|
 | `/connect#state=…&challenge=…&port=…` | the command `talia connect`, on any port |
 | `/connect#state=…&challenge=…&port=…&client=app` | the desktop app, on port 34338, 34339 or 34340 only, the ones that Clerk knows |
-| with any other `client`, another port for the app, or something missing | nobody: "This connect link is incomplete" |
+| with any other `client`, another port for the app, or something missing | nobody: "This connect link is incomplete", and to press "Sign in" in the app again, or without a `client` to run the command again |
 
-The page says which of the two it is, and sends the person on to Clerk with that one's client id. An address never brings a client id with it. `connect/service/README.md` says why there are two and what each may do.
+The page says which of the two it is, and sends the person on to Clerk with that one's client id. An address never brings a client id with it.
+
+Any program on the person's computer can open this address in the app's name, and so can one on a server whose port is forwarded there (`ssh -L`, or an editor that forwards by itself). So for the app the page says "Only go on if you have just pressed “Sign in” in the Talia app", and asks Clerk to ask (`prompt=consent`, which Clerk does each time anyway). Somebody who is signed in sees the sentence only for a moment, since the page goes on by itself; what stops such a program is the question at Clerk. `connect/service/README.md` says why there are two and what each may do.
 
 ## What is changed, and where
 

@@ -389,6 +389,7 @@ describe("a place is taken as long as something of the machine is at Cloudflare"
 
 describe("the sign-in of the desktop app", () => {
   const alice = Story.User.ref("user_alice");
+  const bob = Story.User.ref("user_bob");
   const host = Story.Host.ref("env-alice");
   /** The page's step of T3's kit, with an OAuth token of this application in place of the session. */
   const exchangeOf = (clientId: string) => [
@@ -420,46 +421,70 @@ describe("the sign-in of the desktop app", () => {
     ),
   );
 
+  it.effect("opens nothing when both applications are the same one", () =>
+    Story.make({ name: "one", config: { cliOAuthClientId, appOAuthClientId: cliOAuthClientId } })(
+      ...[exchangeOf(cliOAuthClientId), refused],
+    ),
+  );
+
   // Clerk is not asked about a signed token, so one of a deleted account is taken for up to a day.
-  const deletion = (appOAuthClientId: string | undefined) => {
-    const sweep = Story.do("sweep the deleted accounts", ({ ctx }) =>
-      ctx.run(RelayRuntime.runRelayCronAccountDeletions).pipe(Effect.orDie),
-    );
-    const isDone = (done: boolean) =>
-      Story.expect(`the deletion is ${done ? "" : "not "}done`, ({ ctx }) =>
-        Effect.gen(function* () {
-          const rows = yield* Effect.promise(async () =>
-            ctx.db.select().from(relayAccountDeletions),
-          );
-          expect(rows.map((row) => row.completedAt !== null)).toEqual([done]);
-        }),
-      );
-    const story = Story.make({
+  const deletion = (appOAuthClientId: string | undefined) =>
+    Story.make({
       name: "deletion",
       startTime: "2026-08-25T12:00:00.000Z",
       config: { appOAuthClientId },
     });
-    return { story, sweep, isDone };
-  };
-  it.effect("does not outlive the clean-up of a deleted account", () => {
-    const { story, sweep, isDone } = deletion("app");
-    return story(
-      Story.User.link(alice, host),
-      Story.Webhook.clerk({ type: "user.deleted", data: { id: alice.userId } }),
-      Story.advance("23 hours"),
-      ...[sweep, placesTaken(0), isDone(false)],
-      Story.User.link(alice, host),
-      Story.advance("2 hours"),
-      ...[sweep, placesTaken(0), atCloudflare(0, 0), isDone(true)],
+  const deleteAccount = (userId: string) =>
+    Story.Webhook.clerk({ type: "user.deleted", data: { id: userId } });
+  const sweep = Story.do("sweep the deleted accounts", ({ ctx }) =>
+    ctx.run(RelayRuntime.runRelayCronAccountDeletions).pipe(Effect.orDie),
+  );
+  const deletions = (done: number, open: number) =>
+    Story.expect(`${done} deletions are done and ${open} are not`, ({ ctx }) =>
+      Effect.gen(function* () {
+        const rows = yield* Effect.promise(async () => ctx.db.select().from(relayAccountDeletions));
+        const isOpen = rows.filter((row) => row.completedAt === null).length;
+        expect({ done: rows.length - isOpen, open: isOpen }).toEqual({ done, open });
+      }),
     );
-  });
-  it.effect("changes nothing in that clean-up where the setting is missing", () => {
-    const { story, sweep, isDone } = deletion(undefined);
-    return story(
+
+  it.effect("does not outlive the clean-up of a deleted account", () =>
+    deletion("app")(
       Story.User.link(alice, host),
-      Story.Webhook.clerk({ type: "user.deleted", data: { id: alice.userId } }),
+      Story.User.link(bob, Story.Host.ref("env-bob")),
+      deleteAccount(alice.userId),
       Story.advance("1 hour"),
-      ...[sweep, placesTaken(0), isDone(true)],
-    );
-  });
+      ...[sweep, placesTaken(1), deletions(1, 0)],
+      Story.advance("22 hours"),
+      Story.User.link(alice, host),
+      ...[sweep, placesTaken(1), atCloudflare(1, 1), deletions(1, 0)],
+      // Again, and while Cloudflare refuses: it stays open until all is gone.
+      Story.User.link(alice, host),
+      Story.Cloudflare.failTunnelOp("tunnel.delete"),
+      ...[sweep, placesTaken(2), deletions(0, 1)],
+      Story.Cloudflare.clearFailures(),
+      ...[sweep, placesTaken(1), atCloudflare(1, 1), deletions(1, 0)],
+    ),
+  );
+  it.effect("does not hold up the clean-up when many accounts are deleted", () =>
+    deletion("app")(
+      Array.from({ length: 30 }, (_, index) => deleteAccount(`user_gone_${index}`)),
+      Story.advance("1 hour"),
+      // One sweep looks at 25 of them.
+      ...[sweep, deletions(25, 5)],
+      Story.User.link(alice, host),
+      deleteAccount(alice.userId),
+      ...[sweep, placesTaken(0), deletions(30, 1)],
+    ),
+  );
+  it.effect("changes nothing in that clean-up where the setting is missing", () =>
+    deletion(undefined)(
+      Story.User.link(alice, host),
+      deleteAccount(alice.userId),
+      Story.advance("1 hour"),
+      ...[sweep, placesTaken(0), deletions(1, 0)],
+      Story.User.link(alice, host),
+      ...[sweep, placesTaken(1), deletions(1, 0)],
+    ),
+  );
 });

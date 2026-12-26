@@ -53,7 +53,7 @@ must CLERK_SECRET_KEY 'sk_(live|test)_.+' "Clerk's secret key"
 must CLERK_JWT_AUDIENCE '[^ ]+' "the \"aud\" of Clerk's JWT template"
 must CLERK_CLI_OAUTH_CLIENT_ID '[A-Za-z0-9_-]+' "the client id of the command line's OAuth application at Clerk"
 # Its sign-in opens the account's machines, the command line's never may: that one lies on a server.
-[ -z "${CLERK_APP_OAUTH_CLIENT_ID:-}" ] || must CLERK_APP_OAUTH_CLIENT_ID '[A-Za-z0-9_-]+' "the client id of the desktop app's OAuth application at Clerk"
+must CLERK_APP_OAUTH_CLIENT_ID '[A-Za-z0-9_-]+' "the client id of the desktop app's OAuth application at Clerk, or the word none: then nobody gets in with the app"
 [ -z "${CLERK_APP_OAUTH_CLIENT_ID:-}" ] || [ "$CLERK_APP_OAUTH_CLIENT_ID" != "${CLERK_CLI_OAUTH_CLIENT_ID:-}" ] ||
   complain "CLERK_APP_OAUTH_CLIENT_ID must be another application than CLERK_CLI_OAUTH_CLIENT_ID: with the app's sign-in one gets into the machines"
 must CLERK_WEBHOOK_SIGNING_SECRET 'whsec_.+' "the signing secret of Clerk's webhook"
@@ -76,7 +76,8 @@ fi
 
 [ "${secret:3:5}" = live_ ] ||
   warn "these are the keys of a development instance of Clerk. That is enough for a first trial, and not for people who rely on it."
-[ -n "${CLERK_APP_OAUTH_CLIENT_ID:-}" ] || warn "CLERK_APP_OAUTH_CLIENT_ID is not set, so nobody can sign in with the desktop app."
+# No application has this id, so no token fits. The service goes on cleaning up after the tokens of before.
+[ "$CLERK_APP_OAUTH_CLIENT_ID" != none ] || warn "CLERK_APP_OAUTH_CLIENT_ID is none, so nobody gets in with the desktop app."
 # The last two labels: a browser counts everything below a registered domain as one site. For an ending
 # such as .co.uk this warns once too often.
 site() { [[ $1 =~ [^./]+\.[^./]+$ ]] && echo "${BASH_REMATCH[0]}"; }

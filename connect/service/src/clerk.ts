@@ -50,6 +50,8 @@ interface Code extends Grant {
 interface AccessToken extends Grant {
   readonly id: string;
   readonly expiresAt: number;
+  /** Clerk still answers for a token that it ended, and says so. */
+  readonly ended?: "revoked" | "expired" | undefined;
 }
 interface Device {
   readonly clientId: string;
@@ -155,11 +157,17 @@ export const makeClerk = (options: ClerkOptions) => {
 
   /**
    * An access token as Clerk makes them: signed, so that nobody has to ask Clerk about it. `opaque`
-   * is the other kind, which an instance can be switched to; `issuer` one that Clerk never makes.
+   * is the other kind, which an instance can be switched to, and which can be `ended`. With `issuer`
+   * or `type` (of the header) it is one that Clerk never makes.
    */
   const oauthToken = (
     { clientId, user, scopes }: Grant,
-    other: { readonly opaque?: boolean; readonly issuer?: string | undefined } = {},
+    other: {
+      readonly opaque?: boolean;
+      readonly ended?: AccessToken["ended"];
+      readonly issuer?: string | undefined;
+      readonly type?: string | undefined;
+    } = {},
   ) => {
     const id = `oat_id_${random(8)}`;
     const accessToken = other.opaque
@@ -174,10 +182,10 @@ export const makeClerk = (options: ClerkOptions) => {
             scope: scopes.join(" "),
           },
           options.accessTokenSeconds,
-          { typ: "at+jwt" },
+          { typ: other.type ?? "at+jwt" },
         );
     const expiresAt = Date.now() + options.accessTokenSeconds * 1_000;
-    accessTokens.set(accessToken, { id, clientId, user, scopes, expiresAt });
+    accessTokens.set(accessToken, { id, clientId, user, scopes, expiresAt, ended: other.ended });
     return accessToken;
   };
   const issueTokens = ({ clientId, user, scopes }: Grant) => {
@@ -430,7 +438,7 @@ export const makeClerk = (options: ClerkOptions) => {
       case "GET /oauth/userinfo":
       case "POST /oauth/userinfo": {
         const found = accessTokens.get(bearer(request));
-        return found && found.expiresAt > Date.now()
+        return found && !found.ended && found.expiresAt > Date.now()
           ? json({ sub: found.user.id, ...claimsFor(found) })
           : oauthError("invalid_token", "The access token is unknown or too old.", 401);
       }
@@ -483,9 +491,9 @@ export const makeClerk = (options: ClerkOptions) => {
         type: "oauth_token",
         subject: found.user.id,
         scopes: found.scopes,
-        revoked: false,
+        revoked: found.ended === "revoked",
         revocation_reason: null,
-        expired: false,
+        expired: found.ended === "expired",
         expiration: found.expiresAt,
         created_at: Date.now(),
         updated_at: Date.now(),
