@@ -13,6 +13,8 @@ const middle = (all) => {
   return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
 };
 const shown = (r) => r.shown_ms;
+/** Until nothing changes any more, for what is written line by line. */
+const still = (r) => r.still_ms;
 const cpuShare = (r) => r.cpu_ms / (r.seconds * 10);
 const peak = (r) => r.mb_peak;
 const quantile = (all, part) => all.toSorted((a, b) => a - b)[Math.min(all.length - 1, Math.floor(all.length * part))];
@@ -50,8 +52,8 @@ export const TABLE = [
     ["File found among 10,000", "files", shown, second],
     ["Words found in the thread of 30,000 items", "find", shown, second],
     ["Changes of 60 files show", "diff", shown, second],
-    ["Terminal opens", "terminal", shown, second],
-    ["Terminal prints 300,000 lines", "terminal-flood", shown, second],
+    ["Terminal opens, until it can be typed in", "terminal", still, second],
+    ["Terminal prints 300,000 lines", "terminal-flood", still, second],
     ["New thread", "new-thread", shown, second],
     ["Message sent, until it stands in the thread", "send", shown, second],
   ]],

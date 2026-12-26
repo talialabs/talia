@@ -2,7 +2,8 @@
 // the picture came. The app takes no part in it, so every app is measured the same way.
 //   watch '<JSON>'    one line of JSON on stdout
 // {"name", "seconds", "programs": [parts of paths], "pictures": <folder>, "before": [steps], "do": [steps],
-//  "expect": [texts that have to stand there at the end], "crop": [x, y, width, height] of the window, "width": points}
+//  "expect": [texts that have to stand there at the end], "crop": [x, y, width, height] of the window, "width": points,
+//  "look": the part of the window that is compared, else the conversation, "after": [steps], not timed}
 // A step: {"key": "cmd+3"} | {"type": "words"} | {"wait": ms} | {"scroll": points, "for": seconds} | {"launch": <app>}
 //   | {"keys": "words", "every": ms}, whose letters are timed one by one.
 // Times count from the first of "do", by the moment a frame was on the display.
@@ -220,7 +221,8 @@ out["frames"] = later.count
 if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? frames.first {
   let all = 0..<W, full = 0..<H
   // Where the conversation stands: right of the list, under the bar at the top, above the message field.
-  let xs = launches || given["crop"] != nil ? all : Int(Double(W) * 0.30)..<Int(Double(W) * 0.96), ys = launches || given["crop"] != nil ? full : Int(Double(H) * 0.10)..<Int(Double(H) * 0.78)
+  let look = launches || given["crop"] != nil ? [0, 0, 1, 1] : given["look"] as? [Double] ?? [0.30, 0.10, 0.66, 0.68]
+  let xs = Int(Double(W) * look[0])..<Int(Double(W) * (look[0] + look[2])), ys = Int(Double(H) * look[1])..<Int(Double(H) * (look[1] + look[3]))
   func apart(_ a: [UInt8], _ b: [UInt8], _ xs: Range<Int>, _ ys: Range<Int>) -> Double {
     var n = 0
     a.withUnsafeBufferPointer { a in b.withUnsafeBufferPointer { b in for y in ys { for x in xs where abs(Int(a[y * W + x]) - Int(b[y * W + x])) > 14 { n += 1 } } } }
@@ -231,13 +233,16 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
     let left = some.map { apart($0.grey, last.grey, xs, ys) }, moved = some.map { apart($0.grey, first.grey, all, full) }
     let total = apart(first.grey, last.grey, xs, ys)
     func at(_ i: Int?) -> Any { i.map { round1(ms(start, some[$0].at)) } ?? NSNull() }
+    let begun = moved.firstIndex { $0 > 0.0005 }
     func stays(_ below: Double) -> Int? {
-      guard let i = left.lastIndex(where: { $0 >= below }) else { return left.isEmpty ? nil : 0 }
+      guard let i = left.lastIndex(where: { $0 >= below }) else { return begun }
       return i + 1 < left.count ? i + 1 : nil
     }
+    // A fifth of the change may still be missing; for a small change, a short message, no more than half of it.
+    let nearly = min(max(0.01, total * 0.2), total * 0.5)
     out["changed"] = (total * 1000).rounded() / 1000
-    out["first_ms"] = at(moved.firstIndex { $0 > 0.0005 })
-    out["shown_ms"] = at(stays(max(0.01, total * 0.2)))
+    out["first_ms"] = at(begun)
+    out["shown_ms"] = at(stays(nearly))
     out["still_ms"] = at(stays(0.004))
     let gaps = zip(later.dropFirst(), later).map { ms($1.at, $0.at) }
     out["gap_ms"] = (gaps.max() ?? 0).rounded()
@@ -245,7 +250,7 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
     out["curve"] = zip(some, left).map { [ms(start, $0.at).rounded(), ($1 * 1000).rounded() / 1000] }.enumerated().filter { $0.offset < 40 || $0.offset % 8 == 0 }.map { $0.element }
     if let folder = given["pictures"] as? String {
       try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-      if let i = stays(max(0.01, total * 0.2)) { picture(some[i].grey, H, "\(folder)/\(name)-shown.png") }
+      if let i = stays(nearly) { picture(some[i].grey, H, "\(folder)/\(name)-shown.png") }
       picture(last.grey, H, "\(folder)/\(name)-end.png")
     }
   } else {
@@ -264,22 +269,30 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
 // The words that have to be there: without them the time is that of something else, an error or an empty page.
 let expect = given["expect"] as? [String] ?? []
 if !expect.isEmpty {
-  let shot = SCStreamConfiguration()
-  if let window = try await ownWindow() { shot.sourceRect = window.frame; shot.width = Int(window.frame.width) * 2; shot.height = Int(window.frame.height) * 2 } else { shot.width = display.width * 2; shot.height = display.height * 2 }
-  let image: CGImage = try await withCheckedThrowingContinuation { done in
-    SCScreenshotManager.captureImage(contentFilter: filter, configuration: shot) { image, error in
-      if let image { done.resume(returning: image) } else { done.resume(throwing: error ?? Failure(why: "no picture")) }
-    }
-  }
-  let request = VNRecognizeTextRequest()
-  request.recognitionLevel = .accurate
-  request.usesLanguageCorrection = false
-  try VNImageRequestHandler(cgImage: image).perform([request])
   let plain = { (text: String) in text.lowercased().filter { $0.isLetter || $0.isNumber } }
-  let seen = plain((request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " "))
-  let missing = expect.filter { !seen.contains(plain($0)) }
+  let window = try await ownWindow()?.frame ?? CGRect(x: 0, y: 0, width: display.width, height: display.height)
+  var seen = "", missing = expect
+  // Small letters on a screen without Retina are misread now and then: other sizes, before it counts as not there.
+  for size in [2.0, 3.0, 1.0] where !missing.isEmpty {
+    let shot = SCStreamConfiguration()
+    shot.sourceRect = window
+    shot.width = Int(window.width * size)
+    shot.height = Int(window.height * size)
+    let image: CGImage = try await withCheckedThrowingContinuation { done in
+      SCScreenshotManager.captureImage(contentFilter: filter, configuration: shot) { image, error in
+        if let image { done.resume(returning: image) } else { done.resume(throwing: error ?? Failure(why: "no picture")) }
+      }
+    }
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    request.usesLanguageCorrection = false
+    try VNImageRequestHandler(cgImage: image).perform([request])
+    seen += plain((request.results ?? []).flatMap { $0.topCandidates(3).map(\.string) }.joined(separator: " ")) + "\n"
+    missing = missing.filter { !seen.contains(plain($0)) }
+  }
   out["ok"] = missing.isEmpty
-  if !missing.isEmpty { out["missing"] = missing }
+  if !missing.isEmpty { out["missing"] = missing; out["seen"] = seen }
 }
+for step in given["after"] as? [[String: Any]] ?? [] { try perform(step) }
 print(String(data: try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]), encoding: .utf8)!)
 exit(0)

@@ -94,7 +94,14 @@ const pause = (ms) => ({ wait: ms });
 const launch = (app) => ({ launch: app.path, environment });
 const send = (words) => [press("cmd+n"), pause(1500), type(words), pause(500), press("return")];
 
-/** One round: every step has a group (what `--only` names), a name and what to do. The order is the same for both apps. */
+const closed = [press("escape"), pause(700), press("escape"), pause(700)];
+/** Where the terminal stands in both windows: the default is the conversation. */
+const TERMINAL = [0.2, 0.72, 0.75, 0.25];
+
+/**
+ * One round: every step has a group (what `--only` names), a name and what to do. The order is the same for both apps.
+ * `before` and `after` are not timed; a group leaves the window as it found it, so that each can run without the others.
+ */
 const STEPS = [
   { group: "start", name: "start-cold", fresh: true, seconds: 15, do: (app) => [launch(app)], expect: ["Thread of 30000"] },
   { group: "rest", name: "rest", seconds: 30 },
@@ -102,15 +109,15 @@ const STEPS = [
   ...OPENED.map(({ key, name, last }) => ({ group: "open", name: `open-${name}`, seconds: 7, do: () => [press(key)], expect: [last] })),
   ...OPENED.map(({ key, name, last }) => ({ group: "open", name: `again-${name}`, seconds: 4, do: () => [press(key)], expect: [last] })),
   { group: "scroll", name: "scroll", seconds: 6, before: [press(longest), pause(2000)], do: () => [{ scroll: 90, for: 5 }] },
-  { group: "type", name: "type", seconds: 8, before: [press("cmd+1"), pause(1000), press(longest), pause(2500)], crop: [0.25, 0.7, 0.75, 0.3], width: 1080, do: () => [{ keys: "the quick brown fox jumps over the lazy dog", every: 160 }], expect: ["lazy dog"] },
-  { group: "palette", name: "palette", seconds: 3, before: [press("cmd+a"), press("delete"), pause(800)], do: () => [press("cmd+k")] },
-  { group: "palette", name: "palette-search", seconds: 4, do: () => [type(FAR.typed)], expect: [FAR.found] },
-  { group: "files", name: "files", seconds: 5, before: [press("escape"), pause(700), press("escape"), pause(700), press("cmd+p"), pause(2500)], do: () => [type(NEEDLE.slice(0, 5))], expect: [NEEDLE] },
-  { group: "find", name: "find", seconds: 6, before: [press("escape"), pause(700), press("escape"), pause(700), press("cmd+f"), pause(1500)], do: () => [type("ends here")], expect: ["ends here"] },
-  { group: "diff", name: "diff", seconds: 8, before: [press("escape"), pause(1000)], do: () => [press("cmd+d")] },
-  { group: "terminal", name: "terminal", seconds: 5, before: [press("cmd+d"), pause(1500)], do: () => [press("cmd+j")] },
-  { group: "terminal", name: "terminal-flood", seconds: 15, before: [type("seq 1 300000; echo everything is printed"), pause(500)], do: () => [press("return")], expect: ["everything is printed"] },
-  { group: "new", name: "new-thread", seconds: 4, before: [press("cmd+j"), pause(1500), press("cmd+1"), pause(1500)], do: () => [press("cmd+n")] },
+  { group: "type", name: "type", seconds: 8, before: [press("cmd+1"), pause(1000), press(longest), pause(2500)], crop: [0.25, 0.7, 0.75, 0.3], width: 1080, do: () => [{ keys: "the quick brown fox jumps over the lazy dog", every: 160 }], expect: ["lazy dog"], after: [press("cmd+a"), press("delete"), pause(800)] },
+  { group: "palette", name: "palette", seconds: 3, do: () => [press("cmd+k")] },
+  { group: "palette", name: "palette-search", seconds: 4, do: () => [type(FAR.typed)], expect: [FAR.found], after: closed },
+  { group: "files", name: "files", seconds: 5, before: [press("cmd+p"), pause(2500)], do: () => [type(NEEDLE.slice(0, 5))], expect: [NEEDLE], after: closed },
+  { group: "find", name: "find", seconds: 6, before: [press("cmd+1"), pause(1000), press(longest), pause(2500), press("cmd+f"), pause(1500)], do: () => [type("ends here")], expect: ["ends here"], after: closed },
+  { group: "diff", name: "diff", seconds: 8, do: () => [press("cmd+d")], after: [press("cmd+d"), pause(1500)] },
+  { group: "terminal", name: "terminal", seconds: 5, look: TERMINAL, do: () => [press("cmd+j")] },
+  { group: "terminal", name: "terminal-flood", seconds: 15, look: TERMINAL, before: [type("seq 1 300000; echo everything is printed"), pause(500)], do: () => [press("return")], expect: ["everything is printed"], after: [press("cmd+j"), pause(1500)] },
+  { group: "send", name: "new-thread", seconds: 4, before: [press("cmd+1"), pause(1500)], do: () => [press("cmd+n")] },
   { group: "send", name: "send", seconds: 1.8, before: [type("hello there"), pause(600)], do: () => [press("return")], expect: ["hello there"] },
   { group: "stream", name: "stream", seconds: 20, before: send("PARITY STREAM 4000").concat(pause(3000)), do: () => [] },
   { group: "many", name: "many", seconds: 20, before: [1, 2, 3, 4].flatMap(() => send("PARITY STREAM 4000").concat(pause(1500))), do: () => [] },
@@ -168,7 +175,7 @@ for (let round = 1; round <= rounds; round++) {
       if (!started && !launches) watch(app, "unmeasured", { seconds: 15, do: [launch(app)] });
       if (!started || launches) allow();
       started = true;
-      const result = watch(app, `r${round}-${step.name}`, { seconds: step.seconds, ...(step.before && { before: step.before }), do: step.do?.(app) ?? [], ...(step.expect && { expect: step.expect }), ...(step.crop && { crop: step.crop, width: step.width }) });
+      const result = watch(app, `r${round}-${step.name}`, { seconds: step.seconds, ...(step.before && { before: step.before }), do: step.do?.(app) ?? [], ...(step.after && { after: step.after }), ...(step.expect && { expect: step.expect }), ...(step.look && { look: step.look }), ...(step.crop && { crop: step.crop, width: step.width }) });
       if (launches) { allow(); tell(app, "set frontmost to true"); sleep(1500); }
       appendFileSync(results, `${JSON.stringify({ app: app.name, version: app.version, round, test: step.name, ...result })}\n`);
       console.log(app.name, round, step.name, result.error ?? `${result.ok === false ? `NOT THERE: ${result.missing} ` : ""}shown ${result.shown_ms ?? "-"} ms, cpu ${result.cpu_ms} ms, ${result.mb_peak} MB`);
