@@ -1,9 +1,10 @@
 //! A thread's pull request: its row in the card and its page in the panel.
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
 use crate::tables;
 use rune::{El, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Markdown, MenuItem};
+use rune_kit::{Markdown, MenuItem};
 use talia_native_client::commits::pulls::{self, Detail, PullRef, checks_words};
 use talia_native_client::pull_branch;
 use talia_native_client::pullwork;
@@ -105,17 +106,18 @@ pub(crate) fn button(
     look: &Look,
     key: &str,
     words: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     run: fn(&mut Main),
 ) -> El {
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 run(main);
             }
         })
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -223,17 +225,18 @@ fn unread(look: &Look, main: &Main, error: &str) -> El {
     let open = main.pull_address().map(|(url, provider)| {
         let host = talia_native_client::issues::provider_name(&provider);
         Button::new(format!("Open on {host}"))
-            .variant(ButtonVariant::Neutral)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
             .icon(&icons::EXTERNAL)
+            .build(look.paint())
             .on_press(crate::pull_head_view::open(url))
-            .build(&look.kit)
             .key("pull-unread-host")
     });
     let retry = button(
         look,
         "pull-retry",
         "Retry",
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         Main::refresh_pull,
     );
     let words = text(error.to_owned())
@@ -320,14 +323,15 @@ pub(crate) fn pushed(look: &Look, main: &Main) -> Option<El> {
     let words = format!("New commits were pushed. A merge or review still applies to {short}.");
     let key = main.shown_pull()?.key;
     let load = Button::new("Load new commits")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(page.reading || page.merging)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.load_pull_commits(&key, &head);
             }
         })
-        .build(&look.kit)
         .key("pull-load");
     let words = text(words)
         .font(SMALL)
@@ -488,10 +492,11 @@ fn merge(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
     };
     let (pane, asked) = (main.keyboard_pane(), main.pull_key().unwrap_or_default());
     let merge = Button::new(words)
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .disabled(page.merging || page.reading || main.pull_branch_running().is_some())
+        .build(look.paint())
         .on_press(merge_press())
-        .build(&look.kit)
         .key("pull-merge")
         // The question ends with a press anywhere else. That of a page of another server beside
         // this one is its own.

@@ -2,12 +2,13 @@
 //! `PullRequestReviewEntry`, `PullRequestCommentBody`, `PullRequestMoreReplies`).
 
 use rune::{Color, El, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, TextArea};
+use rune_kit::TextArea;
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::issues::Actor;
 use talia_native_client::pull_comment::{self, Outcome};
 use talia_native_client::pull_talk::{self, Remark, Thread};
 use talia_native_client::time::{Millis, age, millis};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::comment_help::Field;
 use crate::app::dictation::Press;
@@ -47,9 +48,10 @@ fn send_reply(main: &mut Main, page: &str, thread: &str) {
 
 fn small_button(look: &Look, key: String, words: &str, busy: bool) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
         .disabled(busy)
-        .build(&look.kit)
+        .build(look.paint())
         .key(key)
 }
 
@@ -532,10 +534,11 @@ pub(crate) fn thread(look: &Look, main: &Main, detail: &Detail, one: &Thread, qu
         let empty = main.pull_reply().text.trim().is_empty();
         let held = main.field_is_held(Field::Reply);
         let send = Button::new(if busy { "Sending..." } else { "Send reply" })
-            .variant(ButtonVariant::Contrast)
+            .variant(Variant::Default)
+            .size(Size::Xs)
             .disabled(busy || main.field_prepares(Field::Reply) || (empty && !held))
+            .build(look.paint())
             .on_press(send)
-            .build(&look.kit)
             .key("pull-reply-send");
         let doubt = main.pull_reply_doubted().then(|| {
             let words = "The reply may already be posted: look at the conversation first.";

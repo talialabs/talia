@@ -3,7 +3,7 @@
 //! short line that stays once the header is scrolled away.
 
 use rune::{Align, El, Icon, ScrollPos, Side, Tx, col, el, icon, row, text};
-use rune_kit::{Button as KitButton, ButtonVariant, Menu, MenuItem};
+use rune_kit::{Menu, MenuItem};
 use talia_native_client::commits::pulls::{Detail, method_words};
 use talia_native_client::thread_pulls::url;
 use talia_native_client::{issues, pull_ask, pull_head, pull_review, pullwork};
@@ -431,9 +431,9 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
     let offered = if open { Approval::Finish } else { offered };
     let advisory = detail.viewer_permissions.approval_advisory == Some(true);
     let variant = if alone && !advisory {
-        ButtonVariant::Contrast
+        Variant::Default
     } else {
-        ButtonVariant::Neutral
+        Variant::Secondary
     };
     let helped = |button: El| {
         if advisory {
@@ -458,10 +458,11 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
         return Some(helped(badge));
     }
     if offered == Approval::Finish {
-        let finish = KitButton::new("Finish review")
+        let finish = Button::new("Finish review")
             .variant(variant)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| act(app, Main::open_pull_review))
-            .build(&look.kit)
             .key(FINISH)
             .expanded(open);
         return Some(helped(pane_view::opens(main, FINISH, finish)));
@@ -476,9 +477,11 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
     // The question is that of one page of one server: the same button of a page beside it is
     // elsewhere too, and leaves that page's own question.
     let (pane, own) = (main.keyboard_pane(), page.clone());
-    let button = KitButton::new(words)
+    let button = Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
         .disabled(matches!(offered, Approval::Sending | Approval::Unsure))
+        .build(look.paint())
         .on_press(keys::confirms(
             Main::approval_asked,
             move |app: &mut App, _: &mut Tx| {
@@ -486,7 +489,6 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
                 act(app, |main| main.approve_pull(&page, head.as_deref(), now));
             },
         ))
-        .build(&look.kit)
         // As wide either way, so that the confirming press lands on it.
         .min_w(140.0)
         .key("pull-head-approve")

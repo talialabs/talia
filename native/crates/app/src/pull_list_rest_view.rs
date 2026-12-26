@@ -2,8 +2,9 @@
 //! labels and its menu.
 
 use rune::{El, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Menu, MenuItem};
+use rune_kit::{Menu, MenuItem};
 use talia_native_client::pull_list::Label;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
 use crate::app::pages::Page;
@@ -19,14 +20,14 @@ const TWO_LABELS: f32 = 768.0;
 
 fn press(look: &Look, key: &str, words: &str, run: fn(&mut Main)) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 run(main);
             }
         })
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
