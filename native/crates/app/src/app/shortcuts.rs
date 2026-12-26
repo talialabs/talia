@@ -26,7 +26,7 @@ use talia_native_client::shortcuts::{self, Context, Held, Rule, Stroke};
 use talia_native_client::tabs::Direction;
 use talia_native_client::time::Millis;
 
-use crate::app::browser::{ADDRESS, PAGE};
+use crate::app::browser::{ADDRESS, PAGE, VIEW};
 use crate::app::comment_help::Field;
 use crate::app::notices::Notice;
 use crate::app::one_list::Go;
@@ -1028,9 +1028,17 @@ impl Main {
             draft_thread_route: self.new_draft().is_some(),
             model_picker_open: self.menu() == Some(Menu::Model),
             usage_page_open: self.page() == Some(Page::Usage),
-            preview_focus: tx.focus_within(PAGE) || tx.focus_within(ADDRESS),
+            preview_focus: self.is_in_browser(tx),
             assistant_selection: self.citable().is_some(),
         }
+    }
+
+    /// The keyboard is somewhere in the browser's tab, as `isPreviewFocused`: also in what the page
+    /// asks. Or it is nowhere, and the tab is what is seen: typed words go to the message field then,
+    /// and an address after ⌘L would.
+    fn is_in_browser(&self, tx: &Tx) -> bool {
+        let is_in = [PAGE, ADDRESS, VIEW].iter().any(|key| tx.focus_within(key));
+        is_in || tx.focused_path().is_none() && self.shown_browser_tab().is_some()
     }
 
     /// Nothing is in the message field, and nothing else has it (`composerShortcutEmpty`).

@@ -267,6 +267,7 @@ features = [
     "NSURLProtectionSpace",
     "NSURLSession",
     "NSUUID",
+    "NSUndoManager",
 ]
 default-features = false
 

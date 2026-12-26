@@ -147,10 +147,21 @@ mod system {
         browsers: mac_tabs::Browsers,
     }
 
+    /// How often a page's corners are looked at before they are left as they are.
+    const LOOKS: u8 = 20;
+
+    /// Whether the round corners of the place are where they belong, or will not come there.
+    pub(super) fn has_corners(place: &NativeView, looks: &Cell<u8>) -> bool {
+        let is_done = wry::tab::turns_corners(place);
+        looks.set(looks.get().saturating_add(1));
+        is_done || looks.get() > LOOKS
+    }
+
     struct Page {
         slot: NativeView,
         /// Made once the slot is in a window.
         view: RefCell<Option<WebView>>,
+        looks: Cell<u8>,
         address: RefCell<String>,
         links: Rc<RefCell<Vec<String>>>,
         /// When it is an MCP app.
@@ -178,6 +189,7 @@ mod system {
             Rc::new(Page {
                 slot: NativeView::new(),
                 view: RefCell::new(None),
+                looks: Cell::new(0),
                 address: RefCell::new(address.to_owned()),
                 links: Rc::default(),
                 app: None,
@@ -189,6 +201,7 @@ mod system {
             Rc::new(Page {
                 slot: NativeView::new(),
                 view: RefCell::new(None),
+                looks: Cell::new(0),
                 address: RefCell::new(app.address),
                 links: Rc::default(),
                 app: Some(App {
@@ -306,8 +319,7 @@ mod system {
                 return Err(Lost::Page("The app said too much at once.".to_owned()));
             }
             if self.view.borrow().is_some() {
-                wry::tab::turns_corners(&self.slot);
-                return Ok(true);
+                return Ok(has_corners(&self.slot, &self.looks));
             }
             if !self.slot.in_window() {
                 return Ok(false);
@@ -316,8 +328,7 @@ mod system {
                 .start()
                 .map_err(|error| Lost::Engine(error.to_string()))?;
             *self.view.borrow_mut() = Some(view);
-            wry::tab::turns_corners(&self.slot);
-            Ok(true)
+            Ok(has_corners(&self.slot, &self.looks))
         }
 
         fn said(&self) -> Vec<Said> {

@@ -374,7 +374,19 @@ for kind in [CGEventType.mouseMoved, right ? .rightMouseDown : .leftMouseDown, r
   usleep(100_000)
 }
 SWIFT
-  swiftc -o "$dir/press" "$dir/press.swift" 2>> "$out/capture.log" || { error "tab: what presses was not built"; return; }
+  cat > "$dir/hold.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+for down in [true, false] {
+  let event = CGEvent(keyboardEventSource: nil, virtualKey: 12, keyDown: down)
+  event?.flags = .maskCommand
+  event?.post(tap: .cghidEventTap)
+  usleep(2_000_000)
+}
+SWIFT
+  for what in press hold; do
+    swiftc -o "$dir/$what" "$dir/$what.swift" 2>> "$out/capture.log" || { error "tab: what presses was not built"; return; }
+  done
   : > "$log"
   appearance Light
   open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=browser-tab --env "TALIA_APP_TRIAL_TAB=$at/" \
@@ -411,9 +423,14 @@ SWIFT
   touch_ 60 305
   keys 'keystroke "a z"'
   shows "typed words are the page's" '"typed a z"'
-  keys 'keystroke "a" using command down'; keys 'keystroke "c" using command down'; sleep 1
+  echo nothing | pbcopy
+  keys 'keystroke "a" using command down'; sleep 1
+  keys 'keystroke "c" using command down'; sleep 1
+  if [ "$(pbpaste)" = "a z" ]; then note "ok      tab: ⌘A and ⌘C copy from the page"; else error "tab: ⌘A and ⌘C copied: $(pbpaste | head -c 200)"; fi
   keys 'key code 124'; keys 'keystroke "v" using command down'
-  shows "⌘A, ⌘C and ⌘V are the page's" '"typed a za z"'
+  shows "⌘V pastes into the page" '"typed a za z"'
+  keys 'keystroke "z" using command down'
+  shows "⌘Z takes it back" '"typed a z"'
   touch_ 300 450
   keys 'keystroke "f" using command down'; sleep 1
   keys 'keystroke "needle"'
@@ -436,12 +453,14 @@ SWIFT
   shows "⌘W closes it" "\"a door\" .* seen=true"
   touch_ 60 25 command
   shows "⌘ and a click open another tab" "/two \"Two\" .* back=false"
+  shows "which has the keyboard" "keys=true"
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"$at/secret\" & return"
   shows "a server asks for a name" "asks=auth"
   picture tab-signs-in
   keys 'keystroke "me" & (ASCII character 9) & "pass word" & return'
   shows "and lets in" '"let in"'
+  shows "and the page has the keyboard again" "keys=true"
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"http://no.such.host.invalid/\" & return"
   shows "an address that is none" "failure=Some\\(-105\\)"
@@ -453,10 +472,10 @@ SWIFT
   appearance Light
   # One that has crashed does not end by a key.
   if ! kill -0 "$pid" 2>/dev/null; then error "tab: the app has ended by itself"; tail -20 "$log"; return; fi
-  # A page cannot keep this key from the menu bar.
-  keys 'keystroke "q" using command down'
+  # A page cannot keep this key from the app, which quits when it was held: a short press only says so.
+  "$dir/hold" >> "$out/capture.log" 2>&1
   for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
-  if kill -0 "$pid" 2>/dev/null; then picture tab-quit; warn "tab: ⌘Q did not end the app"; kill "$pid"; else note "ok      tab: ⌘Q ends the app"; fi
+  if kill -0 "$pid" 2>/dev/null; then picture tab-quit; error "tab: ⌘Q, held, did not end the app"; kill "$pid"; else note "ok      tab: ⌘Q, held, ends the app"; fi
   sleep 1; kill -9 "$pid" 2>/dev/null
 }
 

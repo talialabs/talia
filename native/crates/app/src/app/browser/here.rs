@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use rune::TextEdit;
+use rune::{TextEdit, Tx};
 use serde_json::{Value, json};
 use talia_native_client::Store;
 use talia_native_client::browser::here::{self, Own, Place};
@@ -20,7 +20,7 @@ use talia_native_client::browser_files::{self, Job, safe_name};
 use talia_native_client::browser_settings;
 use talia_native_client::time::Millis;
 
-use super::{Live, refused};
+use super::{Live, PAGE, refused};
 use crate::app::browser_extras::{Offered, Saving};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
@@ -172,6 +172,13 @@ pub(crate) struct State {
     with_server: bool,
     /// A question's field that takes the keyboard from its page, by the pane and its key.
     focus: Option<(String, String)>,
+    /// The page whose question has the keyboard now, and its pane: it gets it back.
+    lent: Option<(Key, String)>,
+    /// The pane whose page gets the keyboard.
+    returns: Option<String>,
+    /// The pane that left a page with the keyboard: the next page there has it. And whether it was
+    /// taken from the element of the two.
+    passes: Option<(String, bool)>,
     /// The system's colours are dark.
     pub(crate) dark: Cell<bool>,
 }
@@ -454,6 +461,9 @@ impl Main {
 
     /// The pane shows something else. The page runs on.
     pub(super) fn leave_here(&mut self, thread: &str, tab: &str, number: u64) {
+        if self.page.live.as_ref().is_some_and(|live| live.has_keys) {
+            self.browser.here.passes = Some((self.pane_key(), false));
+        }
         let key = (thread.to_owned(), tab.to_owned());
         if let Some(page) = self.browser.here.pages.get_mut(&key)
             && page.watcher == Some(number)
@@ -679,8 +689,12 @@ impl Main {
             }
             _ => return,
         };
+        let is_answer = matches!(does, Does::Answer(..));
         if let Some(page) = self.browser.here.pages.get(&key) {
             page.does(does);
+        }
+        if is_answer {
+            self.page_answered();
         }
     }
 
@@ -985,27 +999,86 @@ impl Main {
         };
         let asks = page.asks().clone();
         self.says_here(key, control(&asks));
+        if asks.is_null() {
+            let lent = &mut self.browser.here.lent;
+            if let Some((_, pane)) = lent.take_if(|(of, _)| of == key) {
+                self.browser.here.returns = Some(pane);
+            }
+            return;
+        }
         if let Some(challenge) = asks["authChallengeId"].as_str() {
-            self.asks_for_keys(key, &format!("browser-username:{challenge}"));
-        } else if asks["type"] == "prompt" {
-            self.asks_for_keys(key, "browser-dialog-answer");
+            self.asks_for_keys(key, Some(&format!("browser-username:{challenge}")));
+        } else {
+            let field = (asks["type"] == "prompt").then_some("browser-dialog-answer");
+            self.asks_for_keys(key, field);
         }
     }
 
     /// A question that is typed in takes the keyboard where its page has it, and only there.
-    fn asks_for_keys(&mut self, key: &Key, field: &str) {
+    fn asks_for_keys(&mut self, key: &Key, field: Option<&str>) {
         let watcher = { self.browser.here.pages.get(key) }.and_then(|page| page.watcher);
         self.every_pane(|main| {
             let live = main.page.live.as_ref();
             if live.is_some_and(|live| live.has_keys && Some(live.number) == watcher) {
-                main.browser.here.focus = Some((main.pane_key(), field.to_owned()));
+                let pane = main.pane_key();
+                let field = field.map(|field| (pane.clone(), field.to_owned()));
+                main.browser.here.focus = field;
+                main.browser.here.lent = Some((key.clone(), pane));
             }
         });
     }
 
-    /// The field that takes the keyboard now.
-    pub(in crate::app) fn focus_here(&mut self) -> Option<(String, String)> {
-        self.browser.here.focus.take()
+    /// The person answered: the keyboard goes to the page once its question is gone.
+    fn page_answered(&mut self) {
+        if let Some((key, _)) = self.watched_here() {
+            self.browser.here.lent = Some((key, self.pane_key()));
+        }
+    }
+
+    /// Moves the keyboard between a page and what it asks. True when it is to be called again soon.
+    pub(in crate::app) fn keyboard_here(&mut self, tx: &mut Tx) -> bool {
+        if let Some((pane, field)) = self.browser.here.focus.take() {
+            tx.focus_in(pane, field, false);
+            return false;
+        }
+        if let Some(pane) = self.browser.here.returns.take() {
+            // Not from another field that the person went to meanwhile.
+            let asked = ["browser-dialog", "browser-sign-in"];
+            if tx.focused_path().is_none() || asked.iter().any(|key| tx.focus_within(key)) {
+                tx.focus_in(pane, PAGE, false);
+            }
+            return false;
+        }
+        // Another tab came in the place of the one with the keyboard. For Rune that is the same field,
+        // so neither the page nor the engine hears of it: the keyboard is taken away and given anew.
+        let Some((pane, is_taken)) = self.browser.here.passes.clone() else {
+            return false;
+        };
+        let (mut is_shown, mut runs, mut has_keys) = (false, false, false);
+        self.every_pane(|main| {
+            if main.pane_key() == pane {
+                is_shown = main.shown_browser_tab().is_some();
+                runs = { main.watched_here() }.is_some_and(|(_, page)| page.web.is_some());
+                has_keys = { main.page.live.as_ref() }.is_some_and(|live| live.has_keys);
+            }
+        });
+        if is_shown && !runs {
+            return false;
+        }
+        let is_nowhere = tx.focused_path().is_none();
+        if is_shown && !has_keys && !is_nowhere && tx.focus_within(PAGE) {
+            // It is gone with the next frame.
+            if !is_taken {
+                tx.blur();
+                self.browser.here.passes = Some((pane, true));
+            }
+            return true;
+        }
+        self.browser.here.passes = None;
+        if is_shown && is_nowhere {
+            tx.focus_in(pane, PAGE, false);
+        }
+        false
     }
 
     /// Says it as the page's socket would, where the page is on the screen.
@@ -1130,6 +1203,7 @@ impl Main {
     pub(in crate::app) fn signs_in_here(&mut self, with: Option<(String, String)>) {
         if let Some((_, page)) = self.watched_here() {
             page.does(Does::SignIn(with));
+            self.page_answered();
         }
     }
 

@@ -22,7 +22,7 @@ use objc2::{DefinedClass, MainThreadOnly, Message, available, define_class, msg_
 use objc2_app_kit::{
   NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
   NSAutoresizingMaskOptions, NSEvent, NSEventModifierFlags, NSEventType, NSMenu,
-  NSUserInterfaceItemIdentification, NSView,
+  NSResponder, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{
   MainThreadMarker, NSArray, NSDate, NSDictionary, NSError, NSHTTPURLResponse, NSInteger,
@@ -31,7 +31,7 @@ use objc2_foundation::{
   NSURLAuthenticationChallenge, NSURLAuthenticationMethodDefault, NSURLAuthenticationMethodHTTPBasic,
   NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM, NSURLCredential,
   NSURLCredentialPersistence, NSURLRequest, NSURLResponse, NSURLSessionAuthChallengeDisposition,
-  NSUUID, ns_string,
+  NSUUID, NSUndoManager, ns_string,
 };
 use objc2_web_kit::{
   WKAudiovisualMediaTypes, WKContentWorld, WKDownload, WKDownloadDelegate, WKFindConfiguration,
@@ -374,6 +374,8 @@ struct State {
   /// The app is asked whether a key is its own, and whether it left it.
   offers: Cell<bool>,
   left: Cell<bool>,
+  /// What ⌘Z takes back in this page. The window's own would be shared by all tabs.
+  undo: OnceCell<Retained<NSUndoManager>>,
   /// The key that the page was given last. The very same comes again when the page left it.
   given: RefCell<Option<Retained<NSEvent>>>,
 }
@@ -423,6 +425,7 @@ impl State {
       new: Cell::new(None),
       ended: Cell::new(false),
       has_keys: Cell::new(false),
+      undo: OnceCell::new(),
       offers: Cell::new(false),
       left: Cell::new(false),
       given: RefCell::default(),
@@ -602,17 +605,21 @@ impl State {
 /// Rune cuts them out with a layer that it makes when the view is first shown. It asks then whether the
 /// view's own layer counts from the top, and that says no until it is in the window: so the corners
 /// meant for the lower edge are cut from the upper one, until the size changes.
-pub fn turns_corners(place: &impl HasWindowHandle) {
+///
+/// False while the layer still says no: then it is to be asked for once more.
+#[must_use]
+pub fn turns_corners(place: &impl HasWindowHandle) -> bool {
   let Ok(handle) = place.window_handle() else {
-    return;
+    return true;
   };
   let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
-    return;
+    return true;
   };
   // SAFETY: the handle is of a view that is there as long as `place` is borrowed.
   let place: &NSView = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
   // SAFETY: of a view, the one it is in; asked on the main thread, where a handle of AppKit's is.
   let around = unsafe { place.superview() };
+  let mut is_done = true;
   for view in [Some(place), around.as_deref()].into_iter().flatten() {
     // SAFETY: a layer has these since macOS 10.6, and gives them on the main thread.
     unsafe {
@@ -625,8 +632,10 @@ pub fn turns_corners(place: &impl HasWindowHandle) {
       if from_top && is_turned {
         let () = msg_send![&mask, setGeometryFlipped: false];
       }
+      is_done &= from_top;
     }
   }
+  is_done
 }
 
 fn answer(question: Question, accepts: bool, words: &str) {
@@ -782,6 +791,22 @@ impl Chord {
     self.cmd && !self.ctrl && !self.alt && self.shift && self.sign == 'v'
   }
 
+  /// The command of these keys for a text. WebKit has none for them: it leaves them to a menu bar.
+  fn edits(&self) -> Option<Edit> {
+    if !self.cmd || self.ctrl || self.alt {
+      return None;
+    }
+    Some(match (self.sign, self.shift) {
+      ('c', false) => Edit::Copy,
+      ('x', false) => Edit::Cut,
+      ('v', false) => Edit::Paste,
+      ('a', false) => Edit::SelectAll,
+      ('z', false) => Edit::Undo,
+      ('z', true) => Edit::Redo,
+      _ => return None,
+    })
+  }
+
   /// What edits a text, and the way through one.
   fn is_texts(&self) -> bool {
     self.cmd
@@ -793,6 +818,16 @@ impl Chord {
         'c' | 'v' | 'x' | 'a' | 'z' | '\r' | '\u{3}' | '\u{7f}' | '\u{8}' | '\u{f700}'..='\u{f703}' | '\u{f728}'
       )
   }
+}
+
+#[derive(Clone, Copy)]
+enum Edit {
+  Copy,
+  Cut,
+  Paste,
+  SelectAll,
+  Undo,
+  Redo,
 }
 
 /// The items of the page's menu that lead to a file or a window nobody has.
@@ -824,7 +859,15 @@ define_class!(
       let state = self.ivars();
       let chord = Chord::of(event);
       let is_down = event.r#type() == NSEventType::KeyDown;
-      if !is_down || !(chord.cmd || chord.ctrl) || self.came_back(event) {
+      if !is_down || !(chord.cmd || chord.ctrl) {
+        return unsafe { msg_send![super(self), performKeyEquivalent: event] };
+      }
+      if self.came_back(event) {
+        // The page has no use of its own for it. Not by the menu bar: its "Undo" is the app's.
+        if let Some(edit) = chord.edits() {
+          self.edits(edit);
+          return Bool::YES;
+        }
         return unsafe { msg_send![super(self), performKeyEquivalent: event] };
       }
       if chord.is_menus() {
@@ -845,6 +888,37 @@ define_class!(
       }
       self.gives(event);
       unsafe { msg_send![super(self), performKeyEquivalent: event] }
+    }
+
+    /// The command that AppKit has for a chord it knows none for. WebKit sends it up from here and
+    /// takes the chord for used unless it arrives at the very end, where WebKit has put an object to see
+    /// that. Rune's view on the way there takes every command: so no chord that a page left ever came
+    /// back, and ⌘C did nothing. So it goes straight to the end.
+    #[unsafe(method(noop:))]
+    fn no_command(&self, _sender: Option<&AnyObject>) {
+      let mut last: Retained<NSResponder> = Retained::into_super(Retained::into_super(Retained::into_super(self.retain())));
+      while let Some(next) = unsafe { last.nextResponder() } {
+        last = next;
+      }
+      if !std::ptr::addr_eq(&*last, self) {
+        let (): () = unsafe { msg_send![&last, doCommandBySelector: sel!(noop:)] };
+      }
+    }
+
+    #[unsafe(method_id(undoManager))]
+    fn undo_manager(&self) -> Option<Retained<NSUndoManager>> {
+      Some(self.undoes())
+    }
+
+    /// "Undo" of the menu bar.
+    #[unsafe(method(undo:))]
+    fn undo(&self, _sender: Option<&AnyObject>) {
+      self.edits(Edit::Undo);
+    }
+
+    #[unsafe(method(redo:))]
+    fn redo(&self, _sender: Option<&AnyObject>) {
+      self.edits(Edit::Redo);
     }
 
     #[unsafe(method(keyDown:))]
@@ -908,6 +982,28 @@ define_class!(
 );
 
 impl View {
+  fn undoes(&self) -> Retained<NSUndoManager> {
+    let undo = &self.ivars().undo;
+    undo.get_or_init(|| NSUndoManager::new(self.mtm())).clone()
+  }
+
+  fn edits(&self, edit: Edit) {
+    let none = None::<&AnyObject>;
+    let undo = self.undoes();
+    // SAFETY: a web view has these of AppKit's commands, which take a sender or none.
+    unsafe {
+      match edit {
+        Edit::Copy => msg_send![self, copy: none],
+        Edit::Cut => msg_send![self, cut: none],
+        Edit::Paste => msg_send![self, paste: none],
+        Edit::SelectAll => msg_send![self, selectAll: none],
+        Edit::Undo if undo.canUndo() => undo.undo(),
+        Edit::Redo if undo.canRedo() => undo.redo(),
+        Edit::Undo | Edit::Redo => {}
+      }
+    }
+  }
+
   fn gives(&self, event: &NSEvent) {
     let old = self.ivars().given.replace(Some(event.into()));
     drop(old);
@@ -1308,6 +1404,12 @@ impl Tab {
     let place: &NSView = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
     self.view.setFrame(place.bounds());
     place.addSubview(&self.view);
+    // The app gave it the keyboard before it was here.
+    if self.state.has_keys.get()
+      && let Some(window) = place.window()
+    {
+      window.makeFirstResponder(Some(&self.view));
+    }
     true
   }
 

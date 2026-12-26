@@ -463,7 +463,12 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - On a Mac the page's view has the keyboard, not the window. A key with ⌘ or Ctrl is handed to the window
   first (`View::offers`): a shortcut that works on a page runs, ⌘W, ⌘N, ⌘J and ⌥⌘B are the app's, and what is left
   goes to the page. ⌘Q, ⌘H, ⌘M and ⌘, are the menu bar's before all, ⌘C, ⌘V and the like the page's.
-  What the page leaves comes back through WebKit and runs as on Linux.
+  What the page leaves comes back through WebKit; ⌘C, ⌘V, ⌘X, ⌘A and ⌘Z are then done by `View::edits`. It came back
+  only since `noop:` of the view goes past Rune's: WebKit asks the views above whether one of them has a use for a
+  chord, and Rune's says yes to all. Each tab has an undo list of its own.
+- The keyboard goes from a page to what it asks and back (`Main::keyboard_here`). Anywhere in the tab, and when it
+  is nowhere, the keys are the browser's (`previewFocus`): ⌘L is the address. In the message field ⌘L is the
+  thread's linked items, as upstream has it.
 - WebKit on a Mac says whether words were found and not how often, so the find bar has no number, and it does not
   say which kinds of files a page wants.
 - `NSAllowsArbitraryLoadsInWebContent` in the app's `Info.plist` lets web views, and nothing else, open sites

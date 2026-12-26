@@ -11,8 +11,9 @@ use std::rc::{Rc, Weak};
 
 use rune::{El, Key, KeyEvent, NativeView, Tx};
 use talia_native_client::browser_extras::Scheme;
-use wry::tab::{Clears, Downloads, Said, Store, Tab as View, turns_corners};
+use wry::tab::{Clears, Downloads, Said, Store, Tab as View};
 
+use super::system::has_corners;
 use super::tab::{
     Clear, Does, Downloaded, Failed, Found, News, Opened, Place, Profile, Question, Tab, all_gone,
     failure, is_gone, mark_gone, remove_profile,
@@ -172,6 +173,7 @@ fn goes(folder: PathBuf) {
 struct Page {
     slot: NativeView,
     is_placed: Cell<bool>,
+    looks: Cell<u8>,
     view: Rc<View>,
     /// What the find bar has: WebKit wants the words with every step.
     words: RefCell<String>,
@@ -191,6 +193,7 @@ impl Page {
         Rc::new(Self {
             slot: NativeView::new(),
             is_placed: Cell::new(false),
+            looks: Cell::new(0),
             view: Rc::new(view),
             words: RefCell::default(),
         })
@@ -213,8 +216,7 @@ impl Web for Page {
             }
             self.is_placed.set(true);
         }
-        turns_corners(&self.slot);
-        Ok(self.is_placed.get())
+        Ok(self.is_placed.get() && has_corners(&self.slot, &self.looks))
     }
 
     fn links(&self) -> Vec<String> {

@@ -12,7 +12,7 @@ use talia_native_client::browser::stream::{GONE, SET_UP_THE_HOST, UNAVAILABLE, h
 use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab, modifiers};
 use talia_native_client::places::actions::address;
 
-use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed};
+use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed, VIEW};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::left::Left as _;
@@ -65,6 +65,7 @@ pub fn view(look: &Look, main: &Main, tab: &str, can_save: bool) -> El {
     };
     let live = main.page.live.as_ref().filter(|live| live.tab == tab.id);
     col()
+        .key(VIEW)
         .grow(1.0)
         .min_h(0.0)
         .child(chrome(look, main, tab, live, can_save))
@@ -943,19 +944,15 @@ fn choices(look: &Look, main: &Main, live: &Live) -> Option<El> {
 fn dialog(look: &Look, main: &Main, live: &Live) -> Option<El> {
     let control = live.control.as_ref()?;
     let dialog = control.dialog.as_ref()?;
-    let here = live.here;
-    let answers = move |app: &mut App, accept: bool, tx: &mut Tx| {
+    let answers = move |app: &mut App, accept: bool| {
         if let Some(main) = app.main_mut() {
             main.answer_browser_dialog(accept);
-            if here {
-                tx.focus_in(main.pane_key(), PAGE, false);
-            }
         }
     };
     let answer = |words: &'static str, variant, accept: bool| {
         Button::new(words)
             .variant(variant)
-            .on_press(move |app: &mut App, tx: &mut Tx| answers(app, accept, tx))
+            .on_press(move |app: &mut App| answers(app, accept))
             .build(&look.kit)
             .key(format!("browser-dialog:{words}"))
     };
@@ -969,7 +966,7 @@ fn dialog(look: &Look, main: &Main, live: &Live) -> Option<El> {
             .on_edit(move |app: &mut App| {
                 app.text_in(pane, |pane| Some(&mut pane.page.live.as_mut()?.answer))
             })
-            .on_submit(move |app: &mut App, tx: &mut Tx| answers(app, true, tx))
+            .on_submit(move |app: &mut App, _: &mut Tx| answers(app, true))
             .build(&look.kit)
             .key("browser-dialog-answer")
     });
