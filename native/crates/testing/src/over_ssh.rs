@@ -47,10 +47,11 @@ impl TwoReleases {
     #[must_use]
     pub fn new(home: &Path) -> Self {
         let share = home.join(".local/share");
-        for (folder, release) in FOLDERS {
-            let folder = share.join("talia-apps").join(folder);
-            std::fs::create_dir_all(&folder).expect("a folder");
-            let version = format!("talia of-a-test\nrelease {release}\n");
+        for (commit, release) in FOLDERS {
+            let folder = share.join("talia-apps").join(commit);
+            std::fs::create_dir_all(folder.join("web")).expect("a folder");
+            std::fs::write(folder.join("web/index.html"), commit).expect("a page");
+            let version = format!("talia {commit}\nweb app 1234567\nrelease {release}\n");
             std::fs::write(folder.join("VERSION"), version).expect("a version");
             let server = folder.join("server");
             if std::fs::hard_link(server_program(), &server).is_err() {

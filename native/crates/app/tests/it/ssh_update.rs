@@ -1,12 +1,15 @@
 //! One press of "Update" and a machine whose server this app started over SSH: the window, the
 //! scripted `ssh` and two real releases of the server there. Only its `talia update` is a stand-in.
 
+use std::time::{Duration, Instant};
+
 use rune::Runtime;
 use serde_json::json;
-use talia_native::app::App;
 use talia_native::app::everything::{Part, What};
+use talia_native::app::{App, Main};
 use talia_native_client::Store;
-use talia_native_client::updates::Stage;
+use talia_native_client::updates::{Method, Stage, Way};
+use talia_native_testing::PATIENCE;
 use talia_native_testing::over_ssh::{NEW, OLD, TwoReleases};
 
 use crate::server::until;
@@ -69,14 +72,31 @@ fn itself(runtime: &Runtime<App>) -> Option<Part> {
     Some(run.steps.first()?.itself.clone())
 }
 
-/// Presses the arrow and "Update".
-fn update(runtime: &mut Runtime<App>) {
-    until(runtime, "the offer", |runtime| {
-        let plan = runtime.state.everything();
-        plan.rows
-            .iter()
-            .any(|row| row.what == Some(What::Server) && row.to.as_deref() == Some(NEW))
+/// Whether the machine is offered to be asked over SSH.
+fn offered(runtime: &Runtime<App>) -> bool {
+    let offer = runtime.state.main().and_then(Main::server_offer);
+    let by_ssh = offer.is_some_and(|offer| {
+        let way = matches!(offer.way, Way::Run { method, .. } if method == Method::Ssh);
+        way && offer.to == NEW
     });
+    let plan = runtime.state.everything();
+    by_ssh && plan.rows.iter().any(|row| row.what == Some(What::Server))
+}
+
+fn wait_for_offer(there: &Setup, runtime: &mut Runtime<App>) {
+    let start = Instant::now();
+    while !offered(runtime) {
+        let plan = runtime.state.everything();
+        assert!(start.elapsed() < PATIENCE, "no offer: {plan:?}");
+        std::thread::sleep(Duration::from_millis(50));
+        // Its server may have said again what it is.
+        there.is_old(runtime);
+    }
+}
+
+/// Presses the arrow and "Update".
+fn update(there: &Setup, runtime: &mut Runtime<App>) {
+    wait_for_offer(there, runtime);
     press(runtime, "release");
     press(runtime, "updates-go");
 }
@@ -99,7 +119,7 @@ fn is_done(runtime: &mut Runtime<App>, there: &Setup) {
 fn one_press_brings_the_server_that_this_app_started_there_to_its_release() {
     let (there, mut runtime) = Setup::new();
     there.there.set("slow", true);
-    update(&mut runtime);
+    update(&there, &mut runtime);
     until(&mut runtime, "the machine to take it on", |runtime| {
         let run = runtime.state.everything.run().expect("a run");
         run.steps[0].handed.is_some()
@@ -129,7 +149,7 @@ fn one_press_brings_the_server_that_this_app_started_there_to_its_release() {
 fn one_that_does_not_start_says_why_and_is_tried_again() {
     let (there, mut runtime) = Setup::new();
     there.there.new_one_starts(false);
-    update(&mut runtime);
+    update(&there, &mut runtime);
     until(&mut runtime, "the failure", |runtime| {
         matches!(itself(runtime), Some(Part::Failed(_)))
     });
@@ -142,12 +162,7 @@ fn one_that_does_not_start_says_why_and_is_tried_again() {
 
     there.there.new_one_starts(true);
     // The one that came back is a new process, which says again what it is.
-    let mut old = false;
-    while !old {
-        there.is_old(&mut runtime);
-        runtime.frame(crate::FRAME);
-        old = runtime.state.everything().has_talia();
-    }
+    wait_for_offer(&there, &mut runtime);
     press(&mut runtime, "updates-go");
     is_done(&mut runtime, &there);
 }
@@ -156,7 +171,7 @@ fn one_that_does_not_start_says_why_and_is_tried_again() {
 fn a_connection_that_breaks_meanwhile_loses_nothing() {
     let (there, mut runtime) = Setup::new();
     there.there.set("slow", true);
-    update(&mut runtime);
+    update(&there, &mut runtime);
     until(&mut runtime, "the download there", |_| {
         !there.there.updates().is_empty()
     });

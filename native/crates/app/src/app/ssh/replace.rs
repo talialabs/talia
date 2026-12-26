@@ -159,19 +159,19 @@ impl App {
             }
             return (None, true);
         }
-        let asks_again = one.asks.is_none();
-        if asks_again && now >= one.due {
+        let begins = matches!(over, Some((_, OverSsh::Begins)));
+        if one.asks.is_none() && now >= one.due {
             one.due = now + AGAIN;
             one.asks = self.ask_machine(server, &one, over, now);
         }
         // An answer wakes the window itself.
-        let next = if one.asks.is_some() {
-            one.begun + TAKES
-        } else {
-            one.due
+        let next = match one.asks {
+            None => Some(one.due),
+            Some(_) if begins => Some(one.begun + TAKES),
+            Some(_) => None,
         };
         self.ssh.replaced.insert(server.to_owned(), one);
-        (Some(next.max(now + 1)), changed)
+        (next, changed)
     }
 
     /// What is to be known of the machine now, on a thread of its own.
