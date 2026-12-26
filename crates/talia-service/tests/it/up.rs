@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use talia_service::{Answer, Command, Connect, Ensured, Install, Picked, Up, ensure};
 use talia_store::{OwnerLock, StateDir};
 
-use crate::machine::{Account, Machine, told};
+use crate::machine::{Account, Machine, told, wish};
 use crate::options;
 
 fn up(machine: &Machine, lan: Option<bool>, yes: bool) -> Command {
@@ -406,7 +406,14 @@ async fn when_talia_does_not_start_only_this_links_wish_is_taken_back() {
     assert!(said.contains("is off again"), "{said}");
     assert!(said.ends_with("\nIt is no longer linked."), "{said}");
 
-    let (said, _) = fails(|_| OFF, Some(true), Some("It is held.")).await;
+    let kept = |base_dir: &std::path::Path| match wish(base_dir).exists() {
+        true => ON,
+        false => OFF,
+    };
+    let (said, _) = fails(kept, Some(true), Some(("Restart talia.", true))).await;
+    assert!(said.ends_with("\n\nRestart talia."), "{said}");
+    assert!(!said.contains("Talia Connect is on"), "{said}");
+    let (said, _) = fails(kept, Some(true), Some(("It is held.", false))).await;
     assert!(said.contains("Talia Connect is on, so"), "{said}");
     assert!(said.contains("It is held.\nTo turn it off: `"), "{said}");
     assert!(said.ends_with("talia connect unlink`."), "{said}");

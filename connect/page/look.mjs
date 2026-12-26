@@ -117,7 +117,8 @@ const SIGNED_IN = `(() => {
     on(name, listener, options) { if (name === "status" && options?.notify) listener("ready"); },
   }, { get: (clerk, name) => (name in clerk ? clerk[name] : typeof name === "string" && /^(mount|unmount|open|close|off|__internal)/.test(name) ? nothing : undefined) });
 })();`;
-const sentTo = async (rest) => {
+// `presses`: the command's page waits for "Continue" (patches/06), the app's goes on by itself.
+const sentTo = async (rest, presses = false) => {
   const context = await browser.newContext();
   let target;
   await context.route(
@@ -134,11 +135,21 @@ const sentTo = async (rest) => {
   );
   const page = await context.newPage();
   await page.goto(`${base}/connect#state=abc&challenge=def&${rest}`);
+  if (presses) {
+    const button = page.getByRole("button", { name: "Continue" });
+    await button.waitFor();
+    const words = await page.evaluate(() => document.body.innerText);
+    if (!words.includes("only on the computer where you ran “talia connect”")) problems.push("/connect does not say where the command's link works");
+    await page.waitForTimeout(1_000);
+    if (target) problems.push("/connect sends the command on before anybody could read");
+    await page.screenshot({ path: join(pictures, "laptop-cli-signed-in.png") });
+    await button.click();
+  }
   for (let waited = 0; !target && waited < 6_000; waited += 250) await page.waitForTimeout(250);
   await context.close();
   return target;
 };
-const command = await sentTo("port=4000");
+const command = await sentTo("port=4000", true);
 const app = await sentTo("port=34339&client=app");
 for (const [who, target, port] of [["the command", command, 4000], ["the app", app, 34339]]) {
   console.log(`--- signed in, ${who} is sent on with ${target}`);
@@ -165,6 +176,8 @@ for (const [language, rest, ...texts] of [
     "Melde dich an, um mit der Autorisierung von Talia Connect für die Desktop-App fortzufahren. " +
       "Fahre nur fort, wenn du gerade in der Talia-App auf „Sign in“ geklickt hast.",
   ],
+  ["en", "port=34338", "This works only on the computer where you ran “talia connect”.", "type h and press Enter in that terminal instead."],
+  ["de", "port=34338", "nur auf dem Computer, auf dem du „talia connect“ ausgeführt hast."],
   ["de", "port=80&client=app", "Klicke in der Talia-App erneut auf „Sign in“."],
 ]) {
   const context = await browser.newContext();
