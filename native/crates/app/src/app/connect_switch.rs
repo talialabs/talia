@@ -37,6 +37,8 @@ pub struct State {
     due: Option<Millis>,
     /// The page was shown at the last look.
     shown: bool,
+    /// The setup after a sign-in needs it, whatever page is shown.
+    wanted: bool,
     /// The press under way.
     switching: Option<Switching>,
     /// The press on "Hold webhooks while offline" that is under way.
@@ -85,6 +87,7 @@ impl State {
             asking: None,
             due: None,
             shown: false,
+            wanted: false,
             // Its answer goes with the old connection. The machine is asked how it stands.
             holding: None,
             ..old
@@ -215,8 +218,55 @@ impl Main {
         self.act(Action::Connect { number, ask });
     }
 
+    /// Has the state of the link and what this session may do asked for, also when the page is
+    /// closed.
+    pub(super) fn want_connect_state(&mut self, wanted: bool, now: Millis) {
+        let new = !std::mem::replace(&mut self.connect_switch.wanted, wanted) && wanted;
+        if !wanted || !self.connect_there() {
+            return;
+        }
+        // One that could not be asked is asked again when the page is opened.
+        if self.may(READ).is_none() && self.session_unverified().is_none() {
+            self.ask_session();
+        }
+        if new {
+            self.connect_switch.due = None;
+        }
+        self.tend_connect_link(now);
+    }
+
+    /// Nothing was heard of the link yet.
+    pub(super) fn connect_unread(&self) -> bool {
+        matches!(self.connect_switch.known, Known::Unread)
+    }
+
+    /// What this session may do with the link. None until the server has said all of it.
+    pub(super) fn may_connect(&self) -> Option<bool> {
+        let may = [self.may(READ)?, self.may(WRITE)?, self.may(CONFIGURE)?];
+        Some(may.iter().all(|one| *one))
+    }
+
+    /// Whether a press on the switch is under way.
+    pub(crate) fn switches_connect(&self) -> bool {
+        self.connect_switch.switching.is_some()
+    }
+
+    /// Whether it is on for the account that is signed in here, as far as it was heard.
+    pub(crate) fn connect_is_on(&self) -> bool {
+        is_on(&self.connect_switch.known) == Some(true) && !self.connect_is_anothers()
+    }
+
+    /// Whether it is on for another account than the one that is signed in here.
+    pub(crate) fn connect_is_anothers(&self) -> bool {
+        let user = match &self.connect_switch.sign_in {
+            Some(SignIn::In { user, .. }) => user.as_deref(),
+            _ => None,
+        };
+        matches!(&self.connect_switch.known, Known::Read(link) if link.is_anothers(user))
+    }
+
     /// Links the machine, or ends its link, unless something is under way.
-    fn switch_connect(&mut self, account: Account, on: bool) {
+    pub(super) fn switch_connect(&mut self, account: Account, on: bool) {
         if self.connect_switch.switching.is_some() || self.connect_switch.holding.is_some() {
             return;
         }
@@ -369,7 +419,10 @@ impl Main {
             return None;
         }
         // Under way: it is asked at the end, also when the page is closed by then.
-        if ended == Some(false) || !(shown || ended == Some(true)) || state.asking.is_some() {
+        if ended == Some(false)
+            || !(shown || state.wanted || ended == Some(true))
+            || state.asking.is_some()
+        {
             return None;
         }
         if self.may(READ) != Some(true) && ended.is_none() {

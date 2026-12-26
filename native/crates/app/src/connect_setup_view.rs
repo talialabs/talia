@@ -1,0 +1,428 @@
+//! The dialog after a sign-in to Talia Connect (`ConnectOnboardingDialog.tsx` of the web app).
+
+use rune::{Align, Color, El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize};
+use talia_native_client::access;
+use talia_native_client::connect::Control;
+use talia_native_parts::checkbox::Checkbox;
+
+use crate::app::connect_setup::{Offer, Setup, Step};
+use crate::app::{App, Main};
+use crate::connect_view::{machine_row, not_yet};
+use crate::environments::{address_of, connection_of};
+use crate::environments_page::state_words;
+use crate::icons;
+use crate::keys::{comes, meant_here};
+use crate::look::{self, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::opened::opened;
+use crate::settings_page::{card, setting_noted, switch};
+
+const TITLE: &str = "Set up Talia Connect";
+/// Upstream's width (`max-w-xl`).
+const WIDTH: f32 = 576.0;
+/// What the dialog has above and below the part that scrolls, with the least room around it.
+const AROUND: f32 = 250.0;
+
+fn small(look: &Look, words: impl Into<String>) -> El {
+    text(words.into()).font(TINY).color(look.muted).wrap()
+}
+
+/// A press in the dialog. One that was under way when it opened, or when its parts changed, was
+/// meant for something else.
+fn takes(act: impl Fn(&mut App, &mut Tx) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
+    meant_here(move |app, tx| {
+        if app.takes_setup_press(tx) {
+            act(app, tx);
+        }
+    })
+}
+
+fn button(
+    look: &Look,
+    key: &str,
+    words: &str,
+    variant: ButtonVariant,
+    off: bool,
+    press: impl Fn(&mut App, &mut Tx) + 'static,
+) -> El {
+    let button = Button::new(words)
+        .variant(variant)
+        // Not switched off for the keyboard: that would go to the button beside it.
+        .aria_disabled(off)
+        .on_press(takes(press))
+        .build(&look.kit)
+        .key(key.to_owned())
+        .press_on_return();
+    comes(button, key.to_owned())
+}
+
+/// The dialog, where it is open.
+pub(crate) fn dialog(app: &App, dark: bool, window: (f32, f32)) -> Option<El> {
+    let setup = app.connect_setup.open.as_ref()?;
+    let look = &app.look(dark);
+    let busy = setup.is_busy();
+    let offered = matches!(app.setup_offer(), Offer::Yes);
+    let publish = setup.step == Step::Publish;
+    let steps = (offered || publish).then(|| {
+        let step = |key: &str, words: &str, to: Step| {
+            let on = setup.step == to;
+            let step = Button::new(words)
+                .variant(if on {
+                    ButtonVariant::Neutral
+                } else {
+                    ButtonVariant::Ghost
+                })
+                .control_size(ControlSize::Small)
+                .pressed(on)
+                .aria_disabled(busy)
+                .on_press(takes(move |app, tx| {
+                    if app
+                        .connect_setup
+                        .open
+                        .as_ref()
+                        .is_some_and(|one| one.step != to)
+                    {
+                        app.setup_goes_to(to, tx.clock());
+                    }
+                }))
+                .build(&look.kit)
+                .key(key.to_owned())
+                .press_on_return();
+            comes(step, key.to_owned())
+        };
+        row()
+            .key("setup-steps")
+            .pt(8.0)
+            .gap(6.0)
+            .child(step("setup-step-publish", "1. Publish", Step::Publish))
+            .child(step(
+                "setup-step-devices",
+                "2. Connect devices",
+                Step::Devices,
+            ))
+    });
+    let page = match app.setup_main().filter(|_| publish) {
+        Some(main) => publish_step(look, app, main, setup),
+        None => devices_step(look, app),
+    };
+    let never = Checkbox::new(setup.never_again)
+        .label("Don't show this again")
+        .wrap()
+        .on_toggle_tx(takes(|app, _| {
+            // Also while "Continue" is under way, as in the web app: it changes nothing there.
+            if let Some(setup) = &mut app.connect_setup.open {
+                setup.never_again = !setup.never_again;
+            }
+        }))
+        .build(look.paint())
+        .key("setup-never");
+    let ends = if publish {
+        let words = if busy { "Enabling…" } else { "Continue" };
+        let ready = app.setup_main().is_some_and(can_go_on);
+        vec![
+            button(
+                look,
+                "setup-later",
+                "Not now",
+                ButtonVariant::Ghost,
+                busy,
+                |app, tx| app.setup_goes_to(Step::Devices, tx.clock()),
+            )
+            // It has the keyboard when the dialog opens, so that Return links nothing.
+            .autofocus(),
+            button(
+                look,
+                "setup-continue",
+                words,
+                ButtonVariant::Contrast,
+                busy || !ready,
+                |app, tx| app.apply_setup(tx.clock()),
+            ),
+        ]
+    } else {
+        let done = button(
+            look,
+            "setup-done",
+            "Done",
+            ButtonVariant::Contrast,
+            busy,
+            |app, _| app.leave_setup(),
+        );
+        vec![opened(done.autofocus(), "setup-done")]
+    };
+    let about = "Mesh your devices together. Publish this environment and connect the rest, all \
+        in one place.";
+    let card = col()
+        .key("connect-setup-card")
+        .role("dialog")
+        .label(TITLE)
+        .w(WIDTH.min(window.0 - 32.0))
+        .padding(20.0)
+        .gap(8.0)
+        .radius(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .on_mount(|app: &mut App, tx: &mut Tx| app.setup_appeared(tx.clock()))
+        // A press beside it does nothing: it may have been under way when the dialog came.
+        .modal_tx(false, |app: &mut App, tx: &mut Tx| {
+            if app.takes_setup_press(tx) {
+                app.leave_setup();
+            }
+        })
+        .child(
+            text(TITLE)
+                .role("heading")
+                .font(look::TITLE)
+                .color(look.text),
+        )
+        .child(text(about).font(SMALL).color(look.muted).wrap())
+        .children(steps)
+        .child(
+            col()
+                .key("setup-panel")
+                .max_h((window.1 - AROUND).max(120.0))
+                .pt(6.0)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .child(page),
+        )
+        .child(
+            row()
+                .key("setup-foot")
+                .pt(10.0)
+                .gap(8.0)
+                .items_center()
+                .child(never)
+                .child(el().grow(1.0))
+                .children(ends),
+        );
+    Some(
+        col()
+            .key("connect-setup")
+            .absolute(0.0, 0.0)
+            .w_full()
+            .h_full()
+            .items_center()
+            .justify_center()
+            .fill(Color::BLACK.alpha(0.35))
+            .hit()
+            .child(card),
+    )
+}
+
+/// A change of what is ticked.
+type Turn = fn(&mut Setup);
+
+fn turn_publish(setup: &mut Setup) {
+    setup.publish = !setup.publish;
+}
+
+fn turn_approval(setup: &mut Setup) {
+    setup.approval = !setup.approval;
+}
+
+/// Whether "Continue" does something: the server can be linked, or is linked and stays so.
+fn can_go_on(main: &Main) -> bool {
+    let row = main.connect_row();
+    let control = row.map(|row| row.control);
+    matches!(control, Some(Control::Switch { on, ready }) if on || ready)
+}
+
+/// "Publish": this computer's server, by its name, and whether new devices need approval.
+fn publish_step(look: &Look, app: &App, main: &Main, setup: &Setup) -> El {
+    let busy = setup.is_busy();
+    let shown = main.connect_row();
+    let known = { app.machines.known.iter() }
+        .find(|one| Some(&one.environment_id) == setup.server.as_ref());
+    let address = known.map(|one| address_of(app, one));
+    let which = row()
+        .key("setup-server")
+        .px(16.0)
+        .py(12.0)
+        .gap(12.0)
+        .items_center()
+        .child(icon(&icons::SERVER, 16.0).color(look.muted))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                .child(
+                    text(main.environment.clone())
+                        .font(SMALL_MEDIUM)
+                        .color(look.text)
+                        .truncate(),
+                )
+                .child(small(
+                    look,
+                    match address {
+                        Some(address) => format!("This computer · {address}"),
+                        None => "This computer".to_owned(),
+                    },
+                )),
+        );
+    let toggle = |key: &str, title: &str, words: &str, on: bool, change: Option<Turn>| {
+        let control = switch(look, on).key(key.to_owned()).label(title.to_owned());
+        let control = match change {
+            Some(change) => control
+                .on_press(takes(move |app, _| app.change_setup(change)))
+                .press_on_return(),
+            None => control.disabled(true).opacity(0.5),
+        };
+        setting_noted(look, title, words, None, None, vec![control]).key(format!("{key}-row"))
+    };
+    let (words, control) = match &shown {
+        Some(row) => (row.words.as_str(), row.control),
+        None => ("", Control::Unknown),
+    };
+    // One that is linked stays so: this dialog ends no link.
+    let (on, free) = match control {
+        Control::Switch { on: true, .. } => (!main.connect_is_anothers(), false),
+        Control::Switch { ready, .. } => (setup.publish, ready && !busy),
+        _ => (setup.publish, false),
+    };
+    let publish = toggle(
+        "setup-publish",
+        "Publish this environment",
+        words,
+        on,
+        free.then_some(turn_publish),
+    );
+    let required = main.approval_required();
+    let may = main.may(access::WRITE) == Some(true);
+    let approval = required.filter(|_| may).map(|required| {
+        let required = required && !main.approval_unsure();
+        toggle(
+            "setup-approval",
+            "Require approval for new devices",
+            "Devices that sign in to your Talia Connect account wait until someone already \
+             connected here approves them.",
+            required || setup.approval,
+            (!required && !busy).then_some(turn_approval),
+        )
+    });
+    let problem = setup.problem.clone().map(|why| (why, false));
+    // Why the last press failed, or why the server cannot be asked.
+    let said = shown.as_ref().filter(|row| row.bad);
+    let said = said.and_then(|row| Some((row.note.clone()?, row.in_account)));
+    let problem = problem.or(said).map(|(why, in_account)| {
+        let there = in_account.then(|| {
+            let words = "Talia Connect settings";
+            button(
+                look,
+                "setup-account",
+                words,
+                ButtonVariant::Neutral,
+                busy,
+                |app, _| app.leave_setup_for_account(),
+            )
+        });
+        col()
+            .key("setup-problem")
+            .role("alert")
+            .gap(6.0)
+            .items_start()
+            .child(text(why).font(TINY).color(look.failed).wrap_anywhere())
+            .children(there)
+    });
+    let rows = [Some(which), Some(publish), approval];
+    col()
+        .key("setup-publish-step")
+        .gap(12.0)
+        .child(card(look, rows.into_iter().flatten().collect()))
+        .children(problem)
+}
+
+/// "Connect devices": the other machines of the account.
+fn devices_step(look: &Look, app: &App) -> El {
+    let roster = &app.connect.roster;
+    let machines = app.setup_machines();
+    let alone = |words: &str| {
+        row().justify_center().px(16.0).py(24.0).child(
+            text(words.to_owned())
+                .role("status")
+                .font(SMALL)
+                .color(look.muted)
+                .align(Align::Center)
+                .wrap(),
+        )
+    };
+    let problem = roster.problem.as_ref().filter(|_| !roster.asking);
+    let rows: Vec<El> = if let Some(problem) = problem {
+        let words = format!("Could not load Talia Connect environments: {problem}");
+        vec![
+            col()
+                .key("setup-unlisted")
+                .role("alert")
+                .px(16.0)
+                .py(12.0)
+                .gap(6.0)
+                .items_start()
+                .child(text(words).font(TINY).color(look.failed).wrap())
+                .child(button(
+                    look,
+                    "setup-again",
+                    "Try again",
+                    ButtonVariant::Neutral,
+                    false,
+                    |app, _| app.refresh_connect(),
+                )),
+        ]
+    } else if machines.is_empty() && roster.sign_in.is_none() {
+        vec![alone("Looking for the environments of your account…")]
+    } else if machines.is_empty() {
+        vec![alone(
+            "No other environments are published to your account yet. Publish one from another \
+             device and it will show up here.",
+        )]
+    } else {
+        { machines.into_iter() }
+            .map(|listed| {
+                let id = listed.linked.environment_id.clone();
+                let key = format!("setup-machine:{id}");
+                let mut known = app.machines.known.iter();
+                let is_saved = known.any(|one| one.environment_id == id);
+                if is_saved && !app.lacks_way_over_account(&id) {
+                    let main = app.main();
+                    let connection = main.and_then(|main| connection_of(app, main, &id));
+                    let words = state_words(connection, app.ssh.connecting(&id));
+                    return machine_row(look, listed.label(), words.to_owned(), None).key(key);
+                }
+                let (words, add) = not_yet(app, listed);
+                let add = add.map(|(add, named)| {
+                    let key = format!("setup-add:{id}");
+                    button(
+                        look,
+                        &key,
+                        add,
+                        ButtonVariant::Neutral,
+                        false,
+                        move |app, _| app.add_of_account(&id),
+                    )
+                    .label(named)
+                });
+                machine_row(look, listed.label(), words, add).key(key)
+            })
+            .collect()
+    };
+    let left_out = app.setup_leaves_out().map(|why| {
+        col()
+            .key("setup-left-out")
+            .role("status")
+            .gap(3.0)
+            .child(
+                text("This computer is not published from here")
+                    .font(SMALL_MEDIUM)
+                    .color(look.text)
+                    .wrap(),
+            )
+            .child(small(look, why))
+    });
+    col()
+        .key("setup-devices-step")
+        .gap(12.0)
+        .child(card(look, rows).key("setup-machines"))
+        .children(left_out)
+}
