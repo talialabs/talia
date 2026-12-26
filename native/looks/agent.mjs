@@ -82,7 +82,7 @@ const opened = await call("preview_open", { url: `${site}/agent`, show: process.
 holds("a page opens", opened.value?.title === "Harbour desk" && !opened.failed, opened.text);
 holds("it is the app's, not a browser of the server's", !opened.text.includes("profileWarning"), opened.text);
 const tab = opened.value?.tabId;
-let shot = await call("preview_snapshot", {});
+let shot = await call("preview_snapshot", { includeImage: true });
 keep("agent-first", shot);
 holds("the page is read, and its picture is there", shot.text.includes("Log it") && Boolean(shot.picture), shot.text);
 holds("the password is not", !shot.text.includes("lamp oil"), shot.text);
@@ -95,10 +95,11 @@ await call("preview_act", { action: "hover", selector: "#hover" });
 await comes("the pointer rests on something", () => run("getComputedStyle(tip).visibility"), (is) => is === "visible");
 await act("a part of the page is scrolled", { action: "scroll", selector: "#box", deltaY: 120 }, "scrolled");
 await act("something below is scrolled to and pressed", { action: "click", selector: "#deep" }, "Below true");
-await act("a frame is worked in", { action: "click", locator: "iframe >> internal:control=enter-frame >> role=button[name='Signal']" }, "frame signal true");
 await act("a key that the page has no use for is its own", { action: "press", key: "k" }, "key k");
 await act("also one of the app's shortcuts", { action: "press", key: "w", modifiers: ["Meta"] }, "key Meta+w");
-const waited = await call("preview_wait_for", { text: "High water at noon", timeoutMs: 5000 });
+await act("a frame is worked in", { action: "click", locator: "iframe >> internal:control=enter-frame >> role=button[name='Signal']" }, "frame signal true");
+await run("setTimeout(() => say('the tide turns'), 400), 0");
+const waited = await call("preview_wait_for", { text: "the tide turns", timeoutMs: 5000 });
 holds("it is waited for", !waited.failed, waited.text);
 holds("a script is run", (await run("await Promise.resolve([1, 'zwei', null])"))?.[1] === "zwei", "");
 const thrown = await call("preview_evaluate", { expression: "throw new Error('broken')" });
@@ -112,13 +113,13 @@ await comes("and answered", said, (list) => String(list).includes("answered true
 
 await call("preview_resize", { mode: "preset", preset: "iphone-se" });
 await comes("the page is as large as a phone", () => run("innerWidth"), (width) => width === 375);
-keep("agent-phone", await call("preview_snapshot", {}));
+keep("agent-phone", await call("preview_snapshot", { includeImage: true }));
 await call("preview_resize", { mode: "freeform", width: 900, height: 700 });
 await comes("and as large as is asked", () => run("innerWidth + 'x' + innerHeight"), (size) => size === "900x700");
 await call("preview_resize", { mode: "fill" });
 await call("preview_set_appearance", { colorScheme: "dark" });
 await comes("the page is told to be dark", () => run("matchMedia('(prefers-color-scheme: dark)').matches"), (is) => is === true);
-shot = await call("preview_snapshot", {});
+shot = await call("preview_snapshot", { includeImage: true });
 keep("agent-dark", shot);
 await call("preview_set_appearance", { colorScheme: "system" });
 
