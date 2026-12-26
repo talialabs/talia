@@ -173,7 +173,8 @@ program that they run once.
    (`look_now`): the app was updated, and nobody waits for the hour. It is the hourly look, `ahead::look`, with
    every check and with the channel's newest release as the only one it can bring; the name only says that there
    is something to look for, and what is found has to be that version or a newer one. One looks at a time. A
-   release that failed its checks is tried again for a press. Everything else is refused; no address and no file
+   release that failed its checks is tried again for a press. Why nothing came of it also goes into the journal,
+   for a client that lost the connection during the download. Everything else is refused; no address and no file
    can be named. The answer's `targetVersion`
    is what the next server will say (`talia service server-version` of the package). GitHub is asked once more
    whether the release was withdrawn, for ten seconds at most; no answer does not stop the press. The events

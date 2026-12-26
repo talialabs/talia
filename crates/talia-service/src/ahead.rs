@@ -42,6 +42,12 @@ pub(crate) fn own_release(around: &Around) -> Option<&str> {
 /// Why the talia that runs here cannot update itself, for the person who would
 /// press for it. `serves`: it runs as the service.
 pub(crate) fn why_not(around: &Around, serves: bool) -> Option<&'static str> {
+    let folder = around.program_file.as_ref().and_then(|file| file.parent());
+    // Beside the app, in what its releases are on a Mac and on Linux.
+    if folder.is_some_and(|it| it.ends_with("Contents/MacOS") || it.join("talia-desktop").exists())
+    {
+        return Some("It is part of the talia app on that machine and is updated with it.");
+    }
     let (os, arch) = around.machine;
     if release::platform(os, arch).is_none() {
         return Some("There are no releases of talia for this kind of machine.");

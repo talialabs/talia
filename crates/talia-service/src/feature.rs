@@ -307,13 +307,24 @@ impl Updates {
     ) -> Result<(), RpcError> {
         // Nobody listening any more is fine.
         let say = |step| drop(steps.send(step));
+        let is_staging = payload["stageOnly"] == true;
+        let id = self.env.get().uuids.v4();
         let waits = match self.unseen(&payload) {
             Some(_) if self.installing.load(Ordering::SeqCst) => {
                 return Err(refusal(ONE_AT_A_TIME));
             }
             Some(target) => {
-                say(Step::Stage(json!({ "stage": "downloading" })));
-                self.look_now(&target).await?
+                let mut stage = json!({ "stage": "downloading" });
+                if !is_staging {
+                    stage["updateId"] = json!(id);
+                }
+                say(Step::Stage(stage));
+                let looked = self.look_now(&target).await;
+                looked.inspect_err(|why| {
+                    if !is_staging {
+                        self.not_found(&id, &target, &why.0);
+                    }
+                })?
             }
             None => self.asked(&payload)?,
         };
@@ -324,7 +335,7 @@ impl Updates {
             }
             result
         };
-        if payload["stageOnly"] == true {
+        if is_staging {
             if self.installing.load(Ordering::SeqCst) {
                 return Err(refusal(ONE_AT_A_TIME));
             }
@@ -336,7 +347,6 @@ impl Updates {
         if self.installing.swap(true, Ordering::SeqCst) {
             return Err(refusal(ONE_AT_A_TIME));
         }
-        let id = self.env.get().uuids.v4();
         let stage = |stage: &str| {
             say(Step::Stage(
                 json!({ "stage": stage, "updateId": id, "targetVersion": waits.speaks }),
@@ -393,6 +403,27 @@ impl Updates {
         let logs = path.with_file_name("logs");
         let handed = service.manager.hand_over(program, &words, &logs).await;
         handed.inspect_err(|why| self.failed(record, &why.0))
+    }
+
+    /// Notes for a client that lost the connection during the download that there
+    /// is no update to wait for. One that a program outside is at stays noted.
+    fn not_found(&self, id: &str, target: &str, why: &str) {
+        let is_open = |record: Record| record.status.is_open();
+        if journal::read(&self.journal()).is_some_and(is_open) {
+            return;
+        }
+        let record = Record {
+            id: id.to_owned(),
+            from_version: self.speaks.to_owned(),
+            from_release: self.own.clone().unwrap_or_default(),
+            target_version: self.speaks.to_owned(),
+            release: target.to_owned(),
+            status: Status::Pending,
+            tries: 0,
+            reason: None,
+            begun: None,
+        };
+        self.failed(record, why);
     }
 
     /// Notes that an update ended that nobody else will say anything of.

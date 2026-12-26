@@ -571,6 +571,11 @@ async fn a_press_installs_nothing_that_the_look_would_not_keep() {
         assert_eq!(server.says(), None);
         assert!(is_untouched(&machine));
         assert_eq!(count(&machine, "systemd-run"), 0);
+        // For a client that lost the connection meanwhile.
+        let outcome = server.updates().outcome().unwrap();
+        assert_eq!(outcome["id"], journal(&machine)["id"]);
+        assert_eq!(outcome["status"], "failed");
+        assert_eq!(outcome["reason"], refused);
     }
 }
 
@@ -1373,6 +1378,11 @@ async fn a_talia_that_nobody_may_update_offers_nothing_and_refuses() {
         program_file: Some(elsewhere.join("talia")),
         ..release.clone()
     };
+    let in_app = package(&machine.home().join("talia.app/Contents/MacOS"), "1111111");
+    let in_app = Around {
+        program_file: Some(in_app.join("talia")),
+        ..release.clone()
+    };
     let preview = Around {
         own: "talia 1111111\nrelease 0.1.0-preview.20261222.1\n".to_owned(),
         ..release
@@ -1381,6 +1391,7 @@ async fn a_talia_that_nobody_may_update_offers_nothing_and_refuses() {
     for (around, why) in [
         (from_source, "built from source"),
         (elsewhere, "not the installed one"),
+        (in_app, "part of the talia app"),
         (preview, "A preview does not"),
     ] {
         servers.push((Server::with(&machine, around, true).await, why));
