@@ -66,20 +66,28 @@ impl Said {
                 .truncate()
                 .help(more.as_str())
         });
+        // What it says goes under its title where both have no room side by side.
         let words = row()
             .gap(8.0)
             .items_center()
-            .min_w(0.0)
+            .shrink()
             .child(icon(self.sign, 14.0).color(self.ink).shrink_by(0.0))
             .child(
-                text(self.title.as_str())
-                    .font(TINY_MEDIUM)
-                    .color(look.text)
-                    .min_w(0.0)
-                    .truncate()
-                    .help(self.title.as_str()),
-            )
-            .children(more);
+                row()
+                    .gap(8.0)
+                    .items_center()
+                    .flex_wrap()
+                    .shrink()
+                    .child(
+                        text(self.title.as_str())
+                            .font(TINY_MEDIUM)
+                            .color(look.text)
+                            .min_w(0.0)
+                            .truncate()
+                            .help(self.title.as_str()),
+                    )
+                    .children(more),
+            );
         let ends = std::mem::take(&mut self.ends);
         self.named(
             row()
@@ -93,7 +101,8 @@ impl Said {
                 .flex_wrap(),
         )
         .child(words)
-        .children(ends)
+        // One that is wider than all of the pane shortens its own words.
+        .children(ends.into_iter().map(El::shrink))
     }
 
     /// All its words, above its line.

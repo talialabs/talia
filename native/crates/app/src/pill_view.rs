@@ -256,9 +256,15 @@ fn closed(look: &Look, main: &Main, face: &Face, open: bool, now: Millis) -> El 
     foot(look, main, line)
 }
 
+/// The way to the end, with the room beside it.
+const TO_END: f32 = 26.0;
+const BESIDE: f32 = 3.0;
+
 /// The line, and beside it the way to the end for one who has scrolled up; an approval there says
 /// so itself.
 fn foot(look: &Look, main: &Main, line: El) -> El {
+    let leads = main.pill_leads_to_end();
+    let taken = if leads { TO_END + BESIDE } else { 0.0 };
     let to_end = row()
         .key("pill-to-end")
         .role("button")
@@ -266,9 +272,9 @@ fn foot(look: &Look, main: &Main, line: El) -> El {
         .press_on_return()
         .label("Scroll to end")
         .help("Scroll to end")
-        .size(26.0, 26.0)
+        .size(TO_END, TO_END)
         .shrink_by(0.0)
-        .mr(3.0)
+        .mr(BESIDE)
         .radius(13.0)
         .center()
         .fill(look.text.alpha(0.08))
@@ -282,8 +288,10 @@ fn foot(look: &Look, main: &Main, line: El) -> El {
         .key("pill-foot")
         .items_center()
         .min_w(0.0)
-        .child(line)
-        .children(main.pill_leads_to_end().then_some(to_end))
+        // Without a width of its own it would be as wide as its words and buttons in one line, and
+        // run out of a narrow pane.
+        .child(line.max_w((room(look, main) - taken).max(1.0)))
+        .children(leads.then_some(to_end))
 }
 
 /// The line of a notice, which has buttons of its own: one of them opens the pill.
