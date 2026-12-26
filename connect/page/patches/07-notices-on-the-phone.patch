@@ -100,10 +100,33 @@ index 2c3f671ec0..03a39136e0 100644
      if (isElectron) stop.push(startDesktopUpdateLaunchNotice(m));
      return () => {
 diff --git a/apps/web/src/cloud/managedAuth.test.ts b/apps/web/src/cloud/managedAuth.test.ts
-index 095ad1f7e6..05b751b0fc 100644
+index 095ad1f7e6..ebecad945f 100644
 --- a/apps/web/src/cloud/managedAuth.test.ts
 +++ b/apps/web/src/cloud/managedAuth.test.ts
-@@ -24,6 +24,12 @@ vi.mock("../connection/catalog", () => ({
+@@ -1,13 +1,22 @@
++import { useClerk } from "@clerk/react";
+ import { managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
+ import * as Effect from "effect/Effect";
+ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+ 
++import { endPhoneNoticesOfAccount, endPhoneNoticesOfOthers } from "../phoneNotices";
+ import { appAtomRegistry } from "../rpc/atomRegistry";
+ import {
+   activateManagedRelayAuthentication,
+   deactivateManagedRelayAuthentication,
++  ManagedRelayAuthProvider,
+ } from "./managedAuth";
+ 
++// The provider only attaches the account service, so it needs no page around it here.
++vi.mock(import("react"), async (original) => ({
++  ...(await original()),
++  useEffect: (attach) => void attach(),
++}));
++
+ vi.mock("@clerk/react", () => ({
+   useClerk: vi.fn(),
+ }));
+@@ -24,6 +33,12 @@ vi.mock("../connection/catalog", () => ({
    },
  }));
  
@@ -116,8 +139,40 @@ index 095ad1f7e6..05b751b0fc 100644
  afterEach(() => {
    deactivateManagedRelayAuthentication();
  });
+@@ -44,4 +59,31 @@ describe("managed relay authentication", () => {
+     expect(appAtomRegistry.get(managedRelaySessionAtom)).toBeNull();
+     await cleanup;
+   });
++
++  it("ends another account's notices before an account becomes active, and names who signed out", async () => {
++    let tell: (resources: object) => void = () => {};
++    vi.mocked(useClerk).mockReturnValue({
++      addListener: (listener: typeof tell) => {
++        tell = listener;
++        return () => {};
++      },
++    } as never);
++    const active = () => appAtomRegistry.get(managedRelaySessionAtom)?.accountId ?? null;
++    const activeThen: Array<string | null> = [];
++    vi.mocked(endPhoneNoticesOfOthers).mockImplementation(async () => {
++      await Promise.resolve();
++      activeThen.push(active());
++    });
++    ManagedRelayAuthProvider({ children: null });
++
++    tell({ client: { id: "client-1" }, user: { id: "account-2" } });
++    await vi.waitFor(() => expect(active()).toBe("account-2"));
++    expect(endPhoneNoticesOfOthers).toHaveBeenCalledExactlyOnceWith("account-2");
++    expect(activeThen).toEqual([null]);
++
++    tell({ client: { id: "client-1" }, user: null });
++    await vi.waitFor(() =>
++      expect(endPhoneNoticesOfAccount).toHaveBeenCalledExactlyOnceWith("account-2"),
++    );
++  });
+ });
 diff --git a/apps/web/src/cloud/managedAuth.tsx b/apps/web/src/cloud/managedAuth.tsx
-index c78ee4e513..fbc589bc6e 100644
+index c78ee4e513..8c953006b3 100644
 --- a/apps/web/src/cloud/managedAuth.tsx
 +++ b/apps/web/src/cloud/managedAuth.tsx
 @@ -15,6 +15,7 @@ import { useEffect, type ReactNode } from "react";
@@ -128,19 +183,23 @@ index c78ee4e513..fbc589bc6e 100644
  import { appAtomRegistry } from "../rpc/atomRegistry";
  import { resolveRelayClerkTokenOptions } from "./publicConfig";
  
-@@ -41,6 +42,8 @@ function clerkTokenReader(clerk: ClerkInstance): () => Promise<string | null> {
+@@ -40,7 +41,9 @@ function clerkTokenReader(clerk: ClerkInstance): () => Promise<string | null> {
+ }
  
  // A failed route removal fails the switch, so the next account never activates over the old routes.
- async function cleanUpManagedRelayAccount(): Promise<void> {
+-async function cleanUpManagedRelayAccount(): Promise<void> {
++async function cleanUpManagedRelayAccount(accountId: string | null): Promise<void> {
 +  // While the machines are still here to be told.
-+  await endPhoneNoticesOfAccount();
++  await endPhoneNoticesOfAccount(accountId);
    const [removal, tokenReset] = await Promise.all([
      runAtomCommand(appAtomRegistry, environmentCatalog.removeRelayEnvironments, undefined, {
        reportFailure: false,
-@@ -60,6 +63,7 @@ const managedRelayAccountService = createCloudAccountService<ClerkInstance>({
+@@ -59,7 +62,8 @@ async function cleanUpManagedRelayAccount(): Promise<void> {
+ const managedRelayAccountService = createCloudAccountService<ClerkInstance>({
    deactivate: deactivateManagedRelayAuthentication,
    detach: deactivateManagedRelayAuthentication,
-   cleanUp: cleanUpManagedRelayAccount,
+-  cleanUp: cleanUpManagedRelayAccount,
++  cleanUp: ({ accountId }) => cleanUpManagedRelayAccount(accountId),
 +  prepare: ({ accountId }) => endPhoneNoticesOfOthers(accountId),
    activate: ({ source, accountId }) =>
      activateManagedRelayAuthentication(accountId, clerkTokenReader(source)),
@@ -501,7 +560,7 @@ index 5e1fe7fab6..639a37a6d1 100644
          !["mobile-app", "privacy-policy", "publish-agent-activity"].includes(item.id)) &&
 diff --git a/apps/web/src/phoneNotices/index.ts b/apps/web/src/phoneNotices/index.ts
 new file mode 100644
-index 0000000000..f1840efeb6
+index 0000000000..5da34ca957
 --- /dev/null
 +++ b/apps/web/src/phoneNotices/index.ts
 @@ -0,0 +1,235 @@
@@ -618,8 +677,8 @@ index 0000000000..f1840efeb6
 + * a new page: Clerk loads the page anew when somebody signs out. Waits only for what the requests
 + * need; they go out by themselves while the page lets go of the machines.
 + */
-+export async function endPhoneNoticesOfAccount(): Promise<void> {
-+  const given = phoneNotices.signOut();
++export async function endPhoneNoticesOfAccount(accountId: string | null): Promise<void> {
++  const given = phoneNotices.signOut(accountId);
 +  if (given.length === 0) return;
 +  const held = await runAtomCommand(
 +    appAtomRegistry,
@@ -637,7 +696,7 @@ index 0000000000..f1840efeb6
 + * saw them sign out. Nobody gets the notices of another account.
 + */
 +export async function endPhoneNoticesOfOthers(accountId: string): Promise<void> {
-+  if (phoneNotices.isOfAnother(accountId)) await endPhoneNoticesOfAccount();
++  if (phoneNotices.isOfAnother(accountId)) await endPhoneNoticesOfAccount(null);
 +}
 +
 +// A machine holds what it was told for a minute.
@@ -1056,10 +1115,10 @@ index 0000000000..516119ad62
 +}
 diff --git a/apps/web/src/phoneNotices/phoneNotices.test.ts b/apps/web/src/phoneNotices/phoneNotices.test.ts
 new file mode 100644
-index 0000000000..c65be26937
+index 0000000000..3cf1402a76
 --- /dev/null
 +++ b/apps/web/src/phoneNotices/phoneNotices.test.ts
-@@ -0,0 +1,394 @@
+@@ -0,0 +1,484 @@
 +import { describe, expect, it, vi } from "vite-plus/test";
 +
 +import {
@@ -1106,7 +1165,7 @@ index 0000000000..c65be26937
 +    change: (id: string, patch: Partial<NoticesMachine>) => {
 +      world.machines = world.machines!.map((one) => (one.id === id ? { ...one, ...patch } : one));
 +    },
-+    open: () => createPhoneNotices(deps),
++    open: (own: Partial<typeof deps> = {}) => createPhoneNotices({ ...deps, ...own }),
 +  };
 +  const deps: Parameters<typeof createPhoneNotices>[0] = {
 +    browser: {
@@ -1309,7 +1368,7 @@ index 0000000000..c65be26937
 +    const world = phoneWith("a", "b");
 +    const notices = world.open();
 +    await notices.turnOn();
-+    expect(notices.signOut()).toEqual(["a", "b"]);
++    expect(notices.signOut("user_1")).toEqual(["a", "b"]);
 +    await notices.sync();
 +
 +    expect(notices.getState().on).toBe(false);
@@ -1327,9 +1386,9 @@ index 0000000000..c65be26937
 +    // The new page has read neither its machines nor the account's.
 +    world.machines = null;
 +    const next = world.open();
-+    expect(next.signOut()).toEqual(["a"]);
++    expect(next.signOut(null)).toEqual(["a"]);
 +    await next.sync();
-+    expect([world.address(), next.signOut()]).toEqual([null, []]);
++    expect([world.address(), next.signOut(null)]).toEqual([null, []]);
 +  });
 +
 +  it.each(["signOut", "turnOff"] as const)(
@@ -1339,7 +1398,7 @@ index 0000000000..c65be26937
 +      const notices = world.open();
 +      await notices.turnOn();
 +      world.unsubscribeFails = true;
-+      await notices[how]();
++      await (how === "signOut" ? notices.signOut("user_1") : notices.turnOff());
 +      await notices.sync();
 +      expect([world.kept().on, world.address()]).toEqual([false, "address-1"]);
 +
@@ -1365,14 +1424,14 @@ index 0000000000..c65be26937
 +      const unseen = how === "signed out unseen";
 +      if (!unseen) {
 +        world.unsubscribeFails = true;
-+        before.signOut();
++        before.signOut("user_1");
 +        await before.sync();
 +        world.unsubscribeFails = false;
 +      }
 +
 +      const page = world.open();
 +      expect(page.isOfAnother("user_2")).toBe(unseen);
-+      if (unseen) expect(page.signOut()).toEqual(["first"]);
++      if (unseen) expect(page.signOut(null)).toEqual(["first"]);
 +      world.account = "user_2";
 +      const template = world.machines![0]!;
 +      world.machines = [{ ...template, id: "second", label: "second", connected: true }];
@@ -1387,6 +1446,96 @@ index 0000000000..c65be26937
 +      expect(world.ended).toEqual(["address-1"]);
 +    },
 +  );
++
++  describe("with two tabs that are signed in differently", () => {
++    /** One browser: what is kept, the address and the lock are shared, who is signed in is not. */
++    function twoTabs() {
++      const world = phoneWith("first", "second");
++      world.keys.second = "key-1";
++      const [first, second] = world.machines!;
++      let turn: Promise<unknown> = Promise.resolve();
++      const alone = <T>(work: () => Promise<T>) => {
++        const run = turn.then(work);
++        turn = run.catch(() => undefined);
++        return run;
++      };
++      const tab = (account: string | null, machines: ReadonlyArray<NoticesMachine>) => {
++        const own = { account, machines };
++        const notices = world.open({
++          account: () => own.account,
++          machines: () => own.machines,
++          alone,
++        });
++        return Object.assign(notices, { own });
++      };
++      return { world, tab, first: first!, second: second! };
++    }
++
++    it("a tab that is still signed out leaves the notices of the other one alone", async () => {
++      const { world, tab, first } = twoTabs();
++      const signedOut = tab(null, []);
++      const signedIn = tab("user_1", [first]);
++      await signedIn.turnOn();
++      await signedOut.sync();
++      await signedOut.turnOn();
++
++      expect(signedOut.getState()).toMatchObject({ on: false, problem: "not-in-account" });
++      expect([world.address(), world.ended]).toEqual(["address-1", []]);
++      expect(world.has.get("first")?.address).toBe("address-1");
++      expect(world.kept()).toMatchObject({ on: true, given: ["first"], account: "user_1" });
++    });
++
++    it("a tab of another account gives the address to none of its machines, and ends nothing", async () => {
++      const { world, tab, first, second } = twoTabs();
++      const late = tab("user_1", [first]);
++      await late.turnOn();
++      const current = tab("user_2", [second]);
++      expect(current.isOfAnother("user_2")).toBe(true);
++      current.signOut(null);
++      await current.turnOn();
++      const { asked } = world;
++      const before = asked.length;
++
++      // It has not heard of the other tab yet.
++      expect(late.getState().machines).toEqual({ first: "sends" });
++      await late.looking("first", "thread");
++      await late.test();
++      await late.leave("second");
++      await late.turnOff();
++      expect(late.signOut("user_1")).toEqual([]);
++      await late.sync();
++
++      expect(late.getState()).toMatchObject({ on: false, busy: false, machines: {} });
++      expect(asked.slice(before)).toEqual([]);
++      expect([world.address(), world.ended]).toEqual(["address-2", ["address-1"]]);
++      expect(world.has.get("second")?.address).toBe("address-2");
++      expect(world.has.get("first")?.address).toBe("address-1");
++      expect(world.kept()).toMatchObject({ on: true, given: ["second"], account: "user_2" });
++    });
++
++    it("turned on in the other tab after all: a new address, and the first one is dead", async () => {
++      const { world, tab, first, second } = twoTabs();
++      const one = tab("user_1", [first]);
++      await one.turnOn();
++      const other = tab("user_2", [second]);
++      await other.turnOn();
++
++      expect(world.ended).toEqual(["address-1"]);
++      expect(world.has.get("second")?.address).toBe("address-2");
++      expect(world.has.get("first")?.address).toBe("address-1");
++      await one.sync();
++      expect(one.getState().on).toBe(false);
++      expect(world.address()).toBe("address-2");
++    });
++
++    it("off still ends it while it is not known who is signed in", async () => {
++      const { world, tab, first } = twoTabs();
++      await tab("user_1", [first]).turnOn();
++      const opening = tab(null, []);
++      await opening.turnOff();
++      expect([world.kept().on, world.address()]).toEqual([false, null]);
++    });
++  });
 +
 +  it("a question that was closed without an answer is no refusal", async () => {
 +    const world = phoneWith("a");
@@ -1456,10 +1605,10 @@ index 0000000000..c65be26937
 +});
 diff --git a/apps/web/src/phoneNotices/phoneNotices.ts b/apps/web/src/phoneNotices/phoneNotices.ts
 new file mode 100644
-index 0000000000..ca2756908d
+index 0000000000..11366622f0
 --- /dev/null
 +++ b/apps/web/src/phoneNotices/phoneNotices.ts
-@@ -0,0 +1,377 @@
+@@ -0,0 +1,399 @@
 +import {
 +  keyToUse,
 +  readMachineNotices,
@@ -1578,6 +1727,12 @@ index 0000000000..ca2756908d
 +    for (const listener of listeners) listener();
 +  };
 +  const keep = (patch: Partial<PhoneNoticesMemory>) => memory.write({ ...memory.read(), ...patch });
++  /** Another tab may be signed in as somebody else, or sooner than this one. */
++  const isOfAnother = (account: string | null) => {
++    const kept = memory.read();
++    return kept.on && kept.account !== account;
++  };
++  const showOff = () => show({ on: false, machines: {}, test: null });
 +  const isGiven = (id: string) => memory.read().given.includes(id);
 +  const keepGiven = (id: string, has: boolean) => {
 +    const others = memory.read().given.filter((one) => one !== id);
@@ -1642,10 +1797,15 @@ index 0000000000..ca2756908d
 +    if (machines === null) return;
 +    if (!memory.read().on) {
 +      // Another tab may have turned it off.
-+      if (state.on) show({ on: false, machines: {}, test: null });
++      if (state.on) showOff();
 +      const known = new Set(machines.map((machine) => machine.id));
 +      for (const id of memory.read().given) if (!known.has(id)) keepGiven(id, false);
 +      await tellOff(machines);
++      return;
++    }
++    // Never with the machines of this tab: they would count as gone, or get what is not theirs.
++    if (isOfAnother(deps.account())) {
++      if (deps.account() !== null) showOff();
 +      return;
 +    }
 +    if (browser.permission() !== "granted") {
@@ -1760,7 +1920,12 @@ index 0000000000..ca2756908d
 +          return;
 +        }
 +        await deps.listed();
-+        await inTurn(async () => keep({ on: true, account: deps.account() }));
++        const account = deps.account();
++        if (account === null) {
++          show({ problem: "not-in-account" });
++          return;
++        }
++        await inTurn(async () => keep({ on: true, account }));
 +        await sync();
 +        if (state.problem === null && !Object.values(state.machines).includes("sends")) {
 +          const { machines } = state;
@@ -1781,6 +1946,8 @@ index 0000000000..ca2756908d
 +      show({ busy: true, problem: null });
 +      try {
 +        await inTurn(async () => {
++          // Before it is known who is signed in here, "off" still ends whatever there is.
++          if (deps.account() !== null && isOfAnother(deps.account())) return showOff();
 +          // The address goes first: it is what makes sure that nothing arrives any more.
 +          const ended = endHere().catch(() => show({ problem: "browser" }));
 +          await Promise.all([ended, tellOff(deps.machines() ?? [])]);
@@ -1791,6 +1958,7 @@ index 0000000000..ca2756908d
 +    },
 +
 +    async test(): Promise<void> {
++      if (isOfAnother(deps.account())) return sync();
 +      show({ busy: true, test: null });
 +      try {
 +        const sending = Object.entries(state.machines).flatMap(([id, how]) =>
@@ -1807,16 +1975,21 @@ index 0000000000..ca2756908d
 +
 +    /** Before this person lets go of a machine that is still reachable. */
 +    async leave(id: string): Promise<void> {
-+      if (!isGiven(id)) return;
++      if (!isGiven(id) || isOfAnother(deps.account())) return;
 +      // It stays written down, so the next step makes a new address in any case.
 +      await askQuietly(id, "/off", {});
 +    },
 +
 +    /**
 +     * Signing out ends it for the whole phone. The page lets go of the machines at the same time,
-+     * so the caller tells them: returned are those that have the address.
++     * so the caller tells them: returned are those that have the address. `account` is who signed
++     * out, if this page knows: a tab that hears of it late leaves the next one's notices alone.
 +     */
-+    signOut(): ReadonlyArray<string> {
++    signOut(account: string | null): ReadonlyArray<string> {
++      if (account !== null && isOfAnother(account)) {
++        showOff();
++        return [];
++      }
 +      const { on, given } = memory.read();
 +      if (!on && given.length === 0) return [];
 +      memory.write({ ...NOTHING_KEPT, renew: true });
@@ -1826,14 +1999,12 @@ index 0000000000..ca2756908d
 +    },
 +
 +    /** Whether they were turned on by somebody else than `account`, whose sign-out went unseen. */
-+    isOfAnother(account: string): boolean {
-+      const kept = memory.read();
-+      return kept.on && kept.account !== account;
-+    },
++    isOfAnother,
 +
 +    /** Which thread is open and visible here: its machine sends no notice of it meanwhile. */
 +    async looking(id: string, threadId: string | null): Promise<void> {
-+      if (state.machines[id] === "sends") await askQuietly(id, "/looking", { threadId });
++      if (state.machines[id] !== "sends" || isOfAnother(deps.account())) return;
++      await askQuietly(id, "/looking", { threadId });
 +    },
 +  };
 +}

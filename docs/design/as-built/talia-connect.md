@@ -314,6 +314,9 @@ A guest has no session of `talia-auth` at all, so every one of `N` answers 401.
 - **Another account on this phone** never gets the first one's address. "Use another account" on `/connect` signs out without loading anew, and
   the same clean-up runs there. The page keeps whose notices they are: when somebody else is signed in at an opening and it never saw the sign-out,
   they end before that account becomes active. An address that could not be ended is marked, and whoever turns the notices on next gets a new one.
+  Two tabs share the address and may be signed in differently (the app on the home screen beside a browser tab, or one that hears of a sign-in
+  late). A tab whose account is not the one that the notices belong to changes nothing of them and asks no machine; only "off" counts also
+  while a tab does not know yet who is signed in.
 - **A machine that leaves the account** may have been taken over. It keeps the addresses if it likes, and any linked machine's signature
   fits, as all share one key. So the page subscribes anew when a machine it gave the address to is no longer in the account, at once or at its next
   opening, and gives the new address to the others. One that it is still paired with is told `N/off` first, and does not get the new one.
