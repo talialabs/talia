@@ -8,19 +8,54 @@
 
 use std::path::Path;
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use super::{From, Target, discover};
 
 /// In the state folder of T3 Code.
 const PLAIN: &str = "saved-environments.json";
+/// Larger than that it is no list of machines.
+const LARGEST: u64 = 1 << 20;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Host {
     pub target: Target,
     /// T3 Code had it, maybe a while ago.
     pub was_in_other_app: bool,
+}
+
+impl Host {
+    /// What tells it from the others: who signs in where.
+    #[must_use]
+    pub fn name(&self) -> String {
+        match port(&self.target) {
+            22 => self.target.destination(),
+            port => format!("{}:{port}", self.target.destination()),
+        }
+    }
+}
+
+fn port(target: &Target) -> u16 {
+    target.port.unwrap_or(22)
+}
+
+/// Its records hold a sign-in each, too: nothing but the host is taken out of the text.
+#[derive(Default, Deserialize)]
+struct Document {
+    #[serde(default)]
+    records: Vec<Record>,
+}
+
+#[derive(Deserialize)]
+struct Record {
+    #[serde(default, rename = "desktopSsh", deserialize_with = "theirs")]
+    ssh: Option<Theirs>,
+}
+
+/// None for what nobody can read: the other records count all the same.
+fn theirs<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Theirs>, D::Error> {
+    Ok(Theirs::deserialize(Value::deserialize(from)?).ok())
 }
 
 #[derive(Deserialize)]
@@ -32,12 +67,16 @@ struct Theirs {
 }
 
 fn of_other_app(state: &Path) -> Vec<Theirs> {
-    let read = std::fs::read(state.join(PLAIN)).unwrap_or_default();
-    let document: Value = serde_json::from_slice(&read).unwrap_or_default();
-    let records = document["records"].as_array().into_iter().flatten();
-    records
-        .filter_map(|record| Theirs::deserialize(&record["desktopSsh"]).ok())
-        .collect()
+    let path = state.join(PLAIN);
+    // Reading a pipe in its place would never end.
+    let is_list = |about: std::fs::Metadata| about.is_file() && about.len() <= LARGEST;
+    if !std::fs::metadata(&path).is_ok_and(is_list) {
+        return Vec::new();
+    }
+    let read = std::fs::read(path).unwrap_or_default();
+    let document: Document = serde_json::from_slice(&read).unwrap_or_default();
+    let records = document.records.into_iter();
+    records.filter_map(|record| record.ssh).collect()
 }
 
 /// The hosts to choose from: those of T3 Code, whose state folder is `other`, then the others.
@@ -56,7 +95,12 @@ pub fn hosts(home: &Path, other: &Path) -> Vec<Host> {
         let Ok(target) = Target::typed(name, &user, &port) else {
             continue;
         };
-        if !all.iter().any(|host| host.target == target) {
+        let is_same = |host: &Host| {
+            let has = &host.target;
+            (&has.alias, &has.username, port(has))
+                == (&target.alias, &target.username, port(&target))
+        };
+        if !all.iter().any(is_same) {
             all.push(Host {
                 target,
                 was_in_other_app: true,
@@ -65,8 +109,8 @@ pub fn hosts(home: &Path, other: &Path) -> Vec<Host> {
     }
     let theirs = all.len();
     for one in found.into_iter().filter(|one| one.from == From::Config) {
-        let is_there = |host: &Host| [&one.alias, &one.hostname].contains(&&host.target.alias);
-        if all[..theirs].iter().any(is_there) {
+        // By its name alone: several can be behind one address, each on a port of its own.
+        if { all[..theirs].iter() }.any(|host| host.target.alias == one.alias) {
             continue;
         }
         if let Ok(target) = Target::typed(&one.alias, "", "") {
@@ -123,11 +167,13 @@ mod tests {
             // The settings have lost this name.
             record(r#"{"alias": "old", "hostname": "192.0.2.9", "username": null, "port": 2222}"#),
             record(r#"{"alias": "old", "hostname": "192.0.2.9", "username": null, "port": 2222}"#),
+            record(r#"{"alias": "devbox", "hostname": "192.0.2.7", "username": "me"}"#),
+            record(r#"{"alias": "old", "hostname": "192.0.2.9", "username": null, "port": null}"#),
             // Not over SSH, and what nobody can read.
             r#"{"label": "Two", "httpBaseUrl": "http://192.0.2.8:3773"}"#.to_owned(),
             record(r#"{"alias": "-oProxyCommand=x", "hostname": "-oProxyCommand=x"}"#),
             record("7"),
-            "null".to_owned(),
+            record("null"),
         ];
         let file = state.join(PLAIN);
         write(
@@ -137,13 +183,52 @@ mod tests {
         let expected = [
             ("me@devbox".to_owned(), Some(22), true),
             ("192.0.2.9".to_owned(), Some(2222), true),
+            ("192.0.2.9".to_owned(), None, true),
             own("tower"),
         ];
-        assert_eq!(names(&hosts(home, &state)), expected);
+        let found = hosts(home, &state);
+        assert_eq!(names(&found), expected);
+        let shown: Vec<String> = found.iter().map(Host::name).collect();
+        assert_eq!(shown, ["me@devbox", "192.0.2.9:2222", "192.0.2.9", "tower"]);
 
-        for text in ["{", "[]", r#"{"records": {}}"#] {
+        let large = format!(r#"{{"records": [], "rest": "{}"}}"#, "x".repeat(1 << 20));
+        for text in [
+            "{",
+            "[]",
+            r#"{"records": {}}"#,
+            r#"{"records": [null]}"#,
+            &large,
+        ] {
             write(&file, text);
             assert_eq!(names(&hosts(home, &state)), [own("devbox"), own("tower")]);
         }
+    }
+
+    /// What stands in the place of the file is not waited for.
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_is_not_read() {
+        let home = tempfile::tempdir().unwrap();
+        let made = std::process::Command::new("mkfifo")
+            .arg(home.path().join(PLAIN))
+            .status();
+        assert!(made.unwrap().success());
+        assert_eq!(hosts(home.path(), home.path()), []);
+    }
+
+    /// Two behind one address are two, also when the other app had the address itself.
+    #[test]
+    fn a_name_is_not_hidden_by_an_address() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        write(
+            &home.join(".ssh/config"),
+            "Host vm1\n  HostName 192.0.2.7\n  Port 2201\nHost vm2\n  HostName 192.0.2.7\n  Port 2202\n",
+        );
+        let theirs =
+            r#"{"records": [{"desktopSsh": {"alias": "192.0.2.7", "hostname": "192.0.2.7"}}]}"#;
+        write(&home.join(PLAIN), theirs);
+        let shown: Vec<String> = hosts(home, home).iter().map(Host::name).collect();
+        assert_eq!(shown, ["192.0.2.7", "vm1", "vm2"]);
     }
 }

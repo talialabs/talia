@@ -5218,8 +5218,9 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   same machine is not added over SSH again: that would use a second code.
 - **"Your machines over SSH"** in Environments (`app/ssh_many.rs`, talia's own) connects several hosts, one after
   the other, as "Connect over SSH…" does each. The list has the names of `~/.ssh/config` that are not here yet, not
-  those of `known_hosts`; none is ticked beforehand, none is tried again by itself, and a machine that is in talia
-  under another name is refused before its code is used. "was in T3 Code" marks what the plain
+  those of `known_hosts`; none is ticked beforehand, none is tried again by itself. The next begins once the one before
+  is saved, so a machine that comes again under another name is refused before a second code is used; when one cannot
+  be saved, the rest does not begin, since only one such can be held for "Save again". "was in T3 Code" marks what the plain
   `saved-environments.json` of its desktop app names (`client/src/ssh/many.rs`). That file is from before June 2026:
   newer versions keep their machines encrypted, together with the tokens, and that is not opened. A machine that was
   added there since is in the list only when the settings of `ssh` name it, and without the mark.

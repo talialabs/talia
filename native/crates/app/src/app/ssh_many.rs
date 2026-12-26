@@ -7,6 +7,9 @@ use talia_native_client::ssh::{Host, Saved, Target, hosts};
 
 use super::App;
 
+const NOT_SAVED: &str =
+    "Another machine could not be saved. Save that one again first, then connect this one.";
+
 /// The list, while it is open.
 pub struct Many {
     pub rows: Vec<Row>,
@@ -57,7 +60,8 @@ impl App {
     /// "Choose…": reads the hosts. Nothing is ticked, and those that are in talia are left out.
     pub fn ssh_many_open(&mut self) {
         let test = self.ssh.home.clone();
-        let own = { std::env::var_os("T3CODE_HOME") }.filter(|_| test.is_none());
+        let own = { std::env::var_os("T3CODE_HOME") }
+            .filter(|own| test.is_none() && !own.to_string_lossy().trim().is_empty());
         let Some(home) = test.or_else(|| std::env::var_os("HOME").map(PathBuf::from)) else {
             return;
         };
@@ -65,7 +69,14 @@ impl App {
         let saved = Saved::read(&self.store).machines;
         let is_here = |target: &Target| {
             let port = |of: &Target| of.port.unwrap_or(22);
-            { saved.values() }.any(|here| here.alias == target.alias && port(here) == port(target))
+            let same_user = |here: &Target| match (&here.username, &target.username) {
+                (Some(here), Some(there)) => here == there,
+                // The settings of `ssh` say who, or nobody does.
+                _ => true,
+            };
+            { saved.values() }.any(|here| {
+                here.alias == target.alias && port(here) == port(target) && same_user(here)
+            })
         };
         let rows = hosts(&home, &other.join("userdata"))
             .into_iter()
@@ -108,11 +119,21 @@ impl App {
         self.ssh_many_next();
     }
 
-    fn ssh_many_next(&mut self) {
+    /// Begins the next one, once the one before is saved: from then on it is known here, under
+    /// whatever name it comes again.
+    pub(super) fn ssh_many_next(&mut self) {
+        let (saving, unsaved) = (self.machines.is_saving(), self.machines.unsaved());
         let Some(many) = &mut self.ssh.many else {
             return;
         };
-        if many.rows.iter().any(|row| row.how == How::Connecting) {
+        if saving || many.rows.iter().any(|row| row.how == How::Connecting) {
+            return;
+        }
+        // Only one can be held that is not saved, and the next might not be saved either.
+        if unsaved {
+            for row in many.rows.iter_mut().filter(|row| row.how == How::Waits) {
+                row.how = How::Failed(NOT_SAVED.to_owned());
+            }
             return;
         }
         let Some(row) = many.rows.iter_mut().find(|row| row.how == How::Waits) else {

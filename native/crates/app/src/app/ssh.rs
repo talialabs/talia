@@ -255,12 +255,13 @@ impl State {
         self.keeps || self.attempts.iter().any(of_form)
     }
 
-    /// Whether this is still being added from a page that was left. Its code is used, and another
-    /// attempt would use a second one.
+    /// Whether this is still being added, from a page that was left or by the list of several.
+    /// Another attempt would use a second code.
     fn adds_aside(&self, route: Option<&str>, target: &Target) -> bool {
         let same = |attempt: &Attempt| {
             let of_route = matches!(&attempt.purpose, Purpose::Route(id) if Some(&**id) == route);
-            attempt.left && (of_route || attempt.target == *target)
+            let adds = !matches!(attempt.purpose, Purpose::Again(_));
+            (attempt.left && of_route) || (adds && attempt.target == *target)
         };
         self.attempts.iter().any(same) || route.is_some_and(|id| self.keeps_aside.contains(id))
     }
@@ -406,6 +407,10 @@ fn connect(
             },
         }
     };
+    // Given up in the last moment: no server is started there.
+    if given_up() {
+        return Ok(None);
+    }
     let (port, environment) = link.reach(launcher)?;
     let other = |id: &str| id != environment.environment_id;
     match purpose {

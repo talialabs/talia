@@ -666,12 +666,22 @@ fn list_of_hosts(machines: &Machines, runtime: &mut Runtime<App>) {
 }
 
 /// Presses what may be further down the page.
-fn press(runtime: &mut Runtime<App>, key: &'static str) {
+fn press(runtime: &mut Runtime<App>, key: &str) {
     crate::settle(runtime);
-    runtime.update(|_, tx| tx.scroll_into_view(key));
+    let seen = key.to_owned();
+    runtime.update(move |_, tx| tx.scroll_into_view(seen));
     crate::settle(runtime);
     runtime.click(key);
     runtime.frame(FRAME);
+}
+
+/// Ticks the row of `host`, or takes its tick away.
+fn tick(runtime: &mut Runtime<App>, host: &str) {
+    let many = runtime.state.ssh.many.as_ref().expect("the list");
+    let mut rows = many.rows.iter();
+    let row = rows.find(|row| row.host.name() == host).expect("its row");
+    let key = format!("ssh-many-tick:{}", row.host.target.key());
+    press(runtime, &key);
 }
 
 /// The hosts of the list, whether each is ticked and how far it is.
@@ -714,8 +724,8 @@ fn several_machines_of_a_list_are_added_one_after_the_other() {
     assert_eq!(listed(&runtime), [offered("box2"), offered("again")]);
     assert_eq!(calls(&machines), before);
 
-    press(&mut runtime, "ssh-many-tick:again");
-    press(&mut runtime, "ssh-many-tick:box2");
+    tick(&mut runtime, "again");
+    tick(&mut runtime, "box2");
     press(&mut runtime, "ssh-many-connect");
     until(&mut runtime, "the second one's question", asked);
     let (_, destination) = runtime.state.ssh.asked().expect("asked");
@@ -758,8 +768,8 @@ fn a_list_that_is_closed_connects_nothing_more() {
     let mut runtime = machines.open(&store);
     added(&mut runtime);
     list_of_hosts(&machines, &mut runtime);
-    press(&mut runtime, "ssh-many-tick:box2");
-    press(&mut runtime, "ssh-many-tick:again");
+    tick(&mut runtime, "box2");
+    tick(&mut runtime, "again");
     press(&mut runtime, "ssh-many-connect");
     until(&mut runtime, "the first question", asked);
     runtime.frame(FRAME);
@@ -769,9 +779,60 @@ fn a_list_that_is_closed_connects_nothing_more() {
     assert_eq!(destination, "again");
     assert!(matches!(&listed(&runtime)[0], (_, false, How::Failed(_))));
 
+    // Closed while the one is asked about and the other waits.
+    tick(&mut runtime, "box2");
+    runtime.update(|app, _| app.ssh_many_connect());
+    assert_eq!(listed(&runtime)[0].2, How::Waits);
+    let before = calls(&machines);
     runtime.update(|app, _| app.ssh_many_close());
     crate::settle(&mut runtime);
     assert!(!asked(&runtime));
+    assert_eq!(calls(&machines), before);
     assert_eq!(Saved::read(&store).machines.len(), 1);
     assert_eq!(store.machines().len(), 1);
+}
+
+/// What is not ticked is left alone, and the form does not add what the list is adding.
+#[test]
+fn only_what_is_ticked_is_connected_and_only_once() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    machines.second("the-second-password");
+    let mut runtime = machines.open(&store);
+    added(&mut runtime);
+    list_of_hosts(&machines, &mut runtime);
+    tick(&mut runtime, "again");
+    tick(&mut runtime, "box2");
+    tick(&mut runtime, "again");
+    press(&mut runtime, "ssh-many-connect");
+    until(&mut runtime, "the question", asked);
+    assert_eq!(
+        listed(&runtime)[1],
+        ("again".to_owned(), false, How::Offered)
+    );
+
+    let before = calls(&machines);
+    runtime.update(|app, tx| {
+        app.add_environment(None);
+        app.ssh_form(true, tx);
+        let form = app.ssh.form.as_mut().expect("the form");
+        form.host.replace_text("box2");
+        app.ssh_add();
+    });
+    let form = runtime.state.ssh.form.as_ref().expect("the form");
+    let problem = form.problem.as_deref().unwrap_or_default();
+    assert!(problem.contains("still being added"), "{problem}");
+    assert_eq!(calls(&machines), before);
+
+    runtime.frame(FRAME);
+    let field = field(&runtime);
+    runtime.click(&field);
+    enter(&mut runtime, "the-second-password");
+    until(&mut runtime, "the second machine", |runtime| {
+        matches!(listed(runtime)[0].2, How::Added(_))
+    });
+    crate::settle(&mut runtime);
+    assert!(!asked(&runtime));
+    assert_eq!(listed(&runtime)[1].2, How::Offered);
+    assert_eq!(store.machines().len(), 2);
 }
