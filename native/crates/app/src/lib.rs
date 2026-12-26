@@ -1157,6 +1157,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let settings = settings_page::view(app, main, dark, cx.window_size());
     let usage = pages_view::in_their_place(app, main, dark, cx.window_size());
     let covered = settings.is_some() || usage.is_some();
+    // It goes by itself with what it was opened over, which may be the settings.
+    let mut viewer = viewer_view::view(look, main, cx.window_size());
+    let over_all = main.viewer_covers_all();
     let under = |drawn: El| if covered { drawn.inert() } else { drawn };
     let threads = sidebar::view(app, main, app.chrome_dark(dark), width);
     let threads =
@@ -1217,12 +1220,12 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
                 .into_iter()
                 .flatten(),
         )
+        .children(viewer.take_if(|_| !over_all))
         .children(settings.is_none().then(settings_page::away))
         .children(settings.into_iter().flatten())
         .children(usage.is_none().then(usage_view::away))
         .children(usage.into_iter().flatten())
-        // It goes by itself with what it was opened over, which may be the settings.
-        .children(viewer_view::view(look, main, cx.window_size()))
+        .children(viewer)
         // It is no thread's: it stays where the settings come, over them.
         .children(add_project::overlay(app, look, main))
         // Its key works on the usage page too.

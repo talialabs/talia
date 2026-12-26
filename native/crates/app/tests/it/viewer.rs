@@ -11,7 +11,6 @@ use talia_native::scenes::NOW;
 use talia_native::viewer_scenes::{serve, serve_at};
 use talia_native_client::report_box::WRITING;
 use talia_native_client::send::Picture;
-use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Item, Kind, Status, ToolKind};
 use talia_native_client::{Action, Event, Refusal, shortcuts};
 
@@ -279,73 +278,7 @@ fn the_viewer_goes_when_something_else_comes_in_its_place() {
     }
 }
 
-const DIAGRAM: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#0a0"/></svg>"##;
-
-/// Goes to this thread, whose conversation arrives.
-fn go_to_thread(runtime: &mut Runtime<App>, id: &str) {
-    main_mut(runtime, |main| {
-        main.open_thread(id);
-        let mut view = main.view.clone();
-        let thread = view.thread.as_mut().expect("a conversation");
-        Arc::make_mut(thread).id = id.into();
-        main.show_at_once(view);
-    });
-}
-
-#[test]
-fn a_drawing_that_is_not_saved_waits_for_its_thread() {
-    let mut runtime = scene("drawing");
-    let own = main_of(&runtime).thread_id().expect("a thread").to_owned();
-    let threads = main_of(&runtime).view.shell.threads.iter();
-    let other = { threads.map(|one| one.id.clone()) }.find(|id| *id != own);
-    go_to_thread(&mut runtime, &other.expect("another thread"));
-    assert!(runtime.find("preview").is_none());
-    assert!(main_of(&runtime).drawing().is_none());
-    // Another picture that is opened there does not take its place.
-    main_mut(&mut runtime, |main| {
-        main.open_diagram("graph TD", DIAGRAM, (10, 10));
-    });
-    assert!(runtime.find("preview").is_some());
-    go_to_thread(&mut runtime, &own);
-    assert!(runtime.find("preview").is_some());
-    let drawing = main_of(&runtime).drawing().expect("the drawing");
-    assert_eq!(drawing.marks.len(), 3);
-}
-
-#[test]
-fn a_drawing_that_is_not_saved_comes_back_in_another_pane() {
-    let mut runtime = scene("drawing");
-    let own = main_of(&runtime).thread_id().expect("a thread").to_owned();
-    let first = main_of(&runtime).keyboard_pane();
-    main_mut(&mut runtime, |main| {
-        let tab = main.tab_pane().and_then(|pane| pane.active.clone());
-        main.open_beside("t3", Direction::Right);
-        main.close_tab(&tab.expect("its tab"));
-    });
-    assert!(!main_of(&runtime).panes().contains(&first));
-    assert!(main_of(&runtime).drawing().is_none());
-    go_to_thread(&mut runtime, &own);
-    assert!(runtime.find("preview").is_some());
-    let drawing = main_of(&runtime).drawing().expect("the drawing");
-    assert_eq!(drawing.marks.len(), 3);
-    main_mut(&mut runtime, Main::finish_drawing);
-    assert_eq!(main_of(&runtime).pictures_for(&own).len(), 1);
-    assert!(main_of(&runtime).pictures_for("t3").is_empty());
-}
-
-#[test]
-fn what_was_drawn_on_a_picture_that_is_gone_is_added_to_the_message() {
-    let mut runtime = scene("drawing");
-    let before = main_of(&runtime).pictures()[0].clone();
-    main_mut(&mut runtime, |main| {
-        let thread = main.thread_id().expect("a thread").to_owned();
-        main.detach(&thread, 0);
-        main.finish_drawing();
-    });
-    let pictures = main_of(&runtime).pictures();
-    assert_eq!(pictures.len(), 1);
-    assert_ne!(pictures[0].bytes, before.bytes);
-}
+pub(crate) const DIAGRAM: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#0a0"/></svg>"##;
 
 /// The report box is open with a picture, over the thread or over what covers it.
 fn enlarge_of_report(runtime: &mut Runtime<App>) {
@@ -364,43 +297,6 @@ fn a_picture_of_a_report_opens_over_the_settings_too() {
     assert!(runtime.find("preview").is_some());
     main_mut(&mut runtime, Main::close_settings);
     assert!(runtime.find("preview").is_none());
-}
-
-/// Draws on the picture that is enlarged.
-pub(crate) fn one_stroke(main: &mut Main) {
-    let theme = [0x25, 0x63, 0xeb];
-    main.start_drawing();
-    main.drawing_tool(talia_native::draw::Tool::Draw);
-    main.draw_pointer(rune::Phase::Down, [10.0, 10.0], 1.0, theme);
-    main.draw_pointer(rune::Phase::Move, [30.0, 20.0], 1.0, theme);
-    main.draw_pointer(rune::Phase::Up, [40.0, 40.0], 1.0, theme);
-}
-
-#[test]
-fn what_was_drawn_for_a_report_never_goes_to_the_thread() {
-    let mut runtime = scene("report-writing");
-    enlarge_of_report(&mut runtime);
-    main_mut(&mut runtime, one_stroke);
-    assert_eq!(
-        main_of(&runtime).drawing().expect("a drawing").marks.len(),
-        1
-    );
-    settings_key(&mut runtime);
-    assert!(runtime.find("preview").is_none());
-    // Its picture brings it back there; without that, it waits until the settings are gone.
-    enlarge_of_report(&mut runtime);
-    assert_eq!(
-        main_of(&runtime).drawing().expect("a drawing").marks.len(),
-        1
-    );
-    main_mut(&mut runtime, |main| {
-        main.detach(WRITING, 0);
-        main.finish_drawing();
-    });
-    let main = main_of(&runtime);
-    assert_eq!(main.pictures_for(WRITING).len(), 1);
-    assert!(main.pictures().is_empty());
-    assert!(main.viewer().is_none());
 }
 
 #[test]
@@ -441,14 +337,14 @@ fn no_dialog_of_a_thread_or_a_page_lies_over_the_settings() {
     }
 }
 
+/// Closing it would lose the drawing without a question.
 #[test]
-fn a_drawing_that_is_not_saved_waits_under_the_settings() {
+fn a_drawing_that_is_not_saved_stays_when_the_settings_open() {
     let mut runtime = scene("drawing");
     settings_key(&mut runtime);
     assert!(main_of(&runtime).settings_page().is_some());
-    assert!(runtime.find("preview").is_none());
-    main_mut(&mut runtime, Main::close_settings);
     assert!(runtime.find("preview").is_some());
+    main_mut(&mut runtime, Main::close_settings);
     let drawing = main_of(&runtime).drawing().expect("the drawing");
     assert_eq!(drawing.marks.len(), 3);
 }

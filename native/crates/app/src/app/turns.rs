@@ -66,7 +66,7 @@ struct QueueEdit {
 
 /// Where the files and pictures that an edit adds are kept, as the web app keeps a draft of its
 /// own for the edit: the thread's own message keeps what it has.
-pub(super) fn edit_key(thread: &str) -> String {
+fn edit_key(thread: &str) -> String {
     format!("{thread}\u{241f}edit")
 }
 

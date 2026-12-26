@@ -36,7 +36,7 @@ pub struct Drawing {
     pub marks: Vec<Mark>,
     history: Vec<Vec<Mark>>,
     /// The points under the pointer, from the press on.
-    pub(super) active: Vec<[f32; 2]>,
+    active: Vec<[f32; 2]>,
     pub label: Option<Label>,
     /// The room for the picture, once it was laid out.
     pub area: Option<[f32; 2]>,
@@ -293,17 +293,8 @@ impl Main {
         };
         let origin = Origin::Draft(Arc::clone(&picture.bytes));
         let name = picture.name.clone();
-        let bytes = Arc::clone(&picture.bytes);
-        if self.replace_picture(&old, picture) {
-            self.viewed_replaced(origin, name);
-            return;
-        }
-        // Sent or taken out while the drawing waited: what was drawn goes to the same message. If
-        // that has no room for it, it says so and the drawing stays.
-        let message = self.message_of_viewed();
-        if message.is_some_and(|to| self.take_picture(&to, &name, bytes.to_vec(), None)) {
-            self.close_viewer();
-        }
+        self.replace_picture(&old, picture);
+        self.viewed_replaced(origin, name);
     }
 }
 

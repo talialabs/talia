@@ -98,8 +98,6 @@ pub struct Open {
     place: Place,
     /// The pane that had the keyboard then: another one that gets it is what the person looks at.
     keyboard: PaneId,
-    /// The message whose pictures these are, for those of one that is being written.
-    message: Option<String>,
     /// The side chat or subagent beside it whose pictures these are, for those.
     of: Option<String>,
     /// So that what comes late goes to the viewer that asked.
@@ -158,8 +156,6 @@ pub enum Answer {
 pub struct State {
     open: Option<Open>,
     opened: u64,
-    /// Drawings that were not saved when their place was left. Each comes back with it.
-    waiting: Vec<Open>,
 }
 
 /// What a pane has of the pictures, videos and sounds its thread names.
@@ -478,32 +474,18 @@ impl Main {
                 name: picture.name.clone(),
             })
             .collect();
-        let Some(entry) = entries.get(index) else {
-            return;
-        };
-        // What was drawn on it and not saved is there again.
-        let mut waiting = self.viewer.waiting.iter();
-        if let Some(at) = waiting.position(|open| open.entry().origin == entry.origin) {
-            self.put_viewer_away();
-            let open = self.viewer.waiting.remove(at);
-            self.show_kept_drawing(open);
-            return;
-        }
-        self.open_viewer(None, entries, index);
-        if let Some(open) = &mut self.viewer.open {
-            open.message = Some(thread.to_owned());
+        if index < entries.len() {
+            self.open_viewer(None, entries, index);
         }
     }
 
     fn open_viewer(&mut self, of: Option<String>, entries: Vec<Entry>, at: usize) {
-        self.put_viewer_away();
         self.viewer.opened += 1;
         let tiles = entries.iter().map(|_| Tile::default()).collect();
         self.viewer.open = Some(Open {
             pane: self.pane(),
             place: self.place_of_pictures(),
             keyboard: self.keyboard_pane(),
-            message: None,
             of,
             number: self.viewer.opened,
             entries,
@@ -566,88 +548,34 @@ impl Main {
 
     /// The viewer as long as what it was opened from is on the screen: not under the settings or
     /// the usage, nor over another thread (`registerChatOverlay` in `ExpandedImageDialog.tsx`).
+    /// One with a drawing that is not saved is not closed for that; upstream loses the drawing.
     #[must_use]
-    pub fn viewer_in_place(&self) -> Option<&Open> {
+    pub fn viewer_shown(&self) -> Option<&Open> {
         let open = self.viewer()?;
-        let place = self.with_pane(open.pane, Self::place_of_pictures)?;
-        let same = place == open.place && self.keyboard_pane() == open.keyboard;
-        (same && self.on_the_window()).then_some(open)
+        let drawn_on = open.drawing.as_ref().is_some_and(Drawing::dirty);
+        (drawn_on || self.is_in_place(open)).then_some(open)
     }
 
-    /// This server is on the window, and has the keyboard if there are several.
-    fn on_the_window(&self) -> bool {
-        !(self.aside || self.beside.behind)
+    fn is_in_place(&self, open: &Open) -> bool {
+        // Another server may be on the window, or have the keyboard there.
+        let here = !self.aside && !self.beside.behind;
+        let place = self.with_pane(open.pane, Self::place_of_pictures);
+        here && self.keyboard_pane() == open.keyboard && place.as_ref() == Some(&open.place)
     }
 
-    /// The viewer goes with its place, however that was left. A drawing that is not saved waits
-    /// and comes back with it, in whichever pane that is then; upstream loses it.
+    /// It was opened over the settings or the usage, from the report box.
+    pub(crate) fn viewer_covers_all(&self) -> bool {
+        self.viewer()
+            .is_some_and(|open| open.place.settings.is_some() || open.place.usage)
+    }
+
+    /// The viewer goes with its place, however that was left.
     pub(super) fn tick_viewer(&mut self) -> bool {
-        let left = self.viewer.open.is_some() && self.viewer_in_place().is_none();
-        if left {
-            self.put_viewer_away();
+        let goes = self.viewer().is_some() && self.viewer_shown().is_none();
+        if goes {
+            self.close_viewer();
         }
-        self.take_waiting_drawing() || left
-    }
-
-    /// Closes the viewer, and keeps what is drawn there and not saved.
-    fn put_viewer_away(&mut self) {
-        let Some(mut open) = self.viewer.open.take() else {
-            return;
-        };
-        let Some(drawing) = &mut open.drawing else {
-            return;
-        };
-        // The pointer that draws this stroke is let go elsewhere.
-        drawing.active.clear();
-        if drawing.dirty() {
-            // What is still on its way for the pictures beside it is asked for again.
-            for tile in &mut open.tiles {
-                if tile.full.is_none() {
-                    *tile = Tile::default();
-                }
-            }
-            self.viewer.waiting.push(open);
-        }
-    }
-
-    fn take_waiting_drawing(&mut self) -> bool {
-        if self.viewer.waiting.is_empty() || self.viewer.open.is_some() || !self.on_the_window() {
-            return false;
-        }
-        let pane = self.keyboard_pane();
-        let Some(place) = self.with_pane(pane, Self::place_of_pictures) else {
-            return false;
-        };
-        let mut waiting = self.viewer.waiting.iter();
-        let Some(at) = waiting.position(|open| open.place == place) else {
-            return false;
-        };
-        let open = self.viewer.waiting.remove(at);
-        self.in_pane(pane, |main| main.show_kept_drawing(open));
-        true
-    }
-
-    /// The drawing is of the pane from now on.
-    fn show_kept_drawing(&mut self, open: Open) {
-        let at = open.at;
-        self.viewer.open = Some(Open {
-            pane: self.pane(),
-            place: self.place_of_pictures(),
-            keyboard: self.keyboard_pane(),
-            ..open
-        });
-        self.look_at(at);
-    }
-
-    /// The message that a picture which was drawn on goes to, when the one it was drawn on is no
-    /// longer in it.
-    pub(super) fn message_of_viewed(&self) -> Option<String> {
-        let open = self.viewer.open.as_ref()?;
-        let message = open.message.as_ref()?;
-        // The queued message may be edited no longer: the thread's own takes it then.
-        let thread = open.place.thread.as_ref();
-        let edited = thread.filter(|thread| super::turns::edit_key(thread) == **message);
-        Some(edited.unwrap_or(message).clone())
+        goes
     }
 
     pub(super) fn viewer_mut(&mut self) -> Option<&mut Open> {
@@ -1290,6 +1218,10 @@ impl Main {
 
     /// Another thread is open in the pane: its pictures are forgotten, they are large.
     pub(super) fn forget_viewed(&mut self) {
+        let pane = self.pane();
+        if (self.viewer.open.as_ref()).is_some_and(|open| open.pane == pane) {
+            self.viewer.open = None;
+        }
         self.seen.answers.clear();
         self.seen.lost.clear();
         self.seen.played.clear();
