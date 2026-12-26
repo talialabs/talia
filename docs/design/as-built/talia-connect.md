@@ -353,6 +353,11 @@ Decided on the way, and not in the task:
 - Upstream says "no network" only when no address of the name had a way there;
   here the last one tried is enough.
 - A preference is not kept when the link was ended meanwhile.
+- The state of a link (`GET /api/connect/link-state`) says two things more, which
+  upstream's schema passes over (`expected/state.json`): `connectRight`, how the one
+  who asks could come to `relay:configure` (`talia-auth.md`), and `connectCommand`,
+  how `talia connect` is called on this machine: named as every command
+  (`called.rs` of `talia-service.md`), for an app to show with a button to copy it.
 - `connect --for` starts no service of its own and downloads no `cloudflared`; it
   says whether talia runs and names `talia up`. `cloudflared` comes when the
   tunnel opens, as with `talia connect`. While the user has a tunnel of their own

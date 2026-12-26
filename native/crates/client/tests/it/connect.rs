@@ -4,10 +4,13 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use talia_native_client::access;
 use talia_native_client::attached::Source;
-use talia_native_client::connect::{Account, Ask, Heard, Known, Place, SignIn, Told};
+use talia_native_client::connect::{
+    Account, Ask, Failure, Heard, Known, LinkState, Place, SignIn, Told,
+};
 use talia_native_client::connection::State;
-use talia_native_client::{Action, Call, Client, Event, Pairing, Route, Store, http};
+use talia_native_client::{Action, Call, Client, Event, Pairing, Route, Session, Store, http};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::{ONE_AT_A_TIME, event, until};
@@ -182,4 +185,119 @@ async fn a_server_answers_the_switch_of_the_app() {
     assert_eq!(there.count(links), 1);
     assert!(there.unlinked.load(std::sync::atomic::Ordering::SeqCst));
     assert_eq!(press(3, false).await, Ok(None));
+}
+
+async fn stands(client: &mut Client) -> LinkState {
+    let ask = Ask::State;
+    client.act(Action::Connect { number: 1, ask });
+    match heard(client).await {
+        Heard::State(Known::Read(state)) => state,
+        said => panic!("{said:?}"),
+    }
+}
+
+/// Switches it on, up to the end. This server takes no link of a service that is not reached over
+/// `https`, as the stand-in, which it says after it has looked at who asks.
+async fn pressed(client: &mut Client, account: &Account) -> Failure {
+    let ask = Ask::Switch {
+        account: account.clone(),
+        on: true,
+    };
+    client.act(Action::Connect { number: 2, ask });
+    loop {
+        if let Heard::Told(Told::Done(done)) = heard(client).await {
+            return done.expect_err("no secure service");
+        }
+    }
+}
+
+async fn connected(session: &Session) -> Client {
+    let mut client = Client::start(session.clone(), || {}).expect("a thread");
+    until(&mut client, "the connection", |view| {
+        matches!(view.connection, State::Connected { .. })
+    })
+    .await;
+    client
+}
+
+const CONFIGURE: &str = "relay:configure";
+const NOT_SECURE: &str = "must be a secure absolute HTTPS URL.";
+
+/// The real server's rule: a press gives the right to a sign-in that was paired as this app, to that
+/// session and to no other.
+#[tokio::test]
+async fn a_real_server_gives_the_right_to_the_paired_app_at_the_press() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let first = server.pair().await;
+    let (_there, account) = signed_in(&home, &server).await;
+    // The name of a link takes the place of the app's own.
+    let unnamed = server.new_pairing_url(&first).await;
+    let links = [
+        Pairing::parse(&unnamed).expect("a link"),
+        server.pair_command(&home, None).await,
+        server.pair_command(&home, Some("talia over SSH")).await,
+    ];
+    for link in links {
+        let session = http::pair(&link).await.expect("a session");
+        is_given_it(&session, &account).await;
+    }
+}
+
+async fn is_given_it(session: &Session, account: &Account) {
+    let mut client = connected(session).await;
+    let state = stands(&mut client).await;
+    assert!(!state.linkable_here(), "{state:?}");
+    let (_, before) = http::own_session(session).await.expect("a session");
+    assert!(!before.iter().any(|scope| scope == CONFIGURE), "{before:?}");
+
+    let failure = pressed(&mut client, account).await;
+    assert!(failure.words.ends_with(NOT_SECURE), "{failure:?}");
+    let (_, now) = http::own_session(session).await.expect("a session");
+    let mut expected = before;
+    expected.push(CONFIGURE.to_owned());
+    let sorted = |mut scopes: Vec<String>| {
+        scopes.sort();
+        scopes
+    };
+    assert_eq!(sorted(now), sorted(expected));
+    assert!(stands(&mut client).await.linkable_here());
+
+    // It is for this app alone. Whoever ticks it for another device hears why there is no link.
+    let mut link = async |number, scopes: Vec<&'static str>| {
+        let label = None;
+        let ask = access::Ask::Link { label, scopes };
+        client.act(Action::Access { number, ask });
+        loop {
+            if let Event::Access { number: of, answer } = event(&mut client).await
+                && of == number
+            {
+                return answer;
+            }
+        }
+    };
+    let refusal = link(3, vec!["orchestration:read", CONFIGURE]).await;
+    let refusal = refusal.expect_err("not to be passed on");
+    assert!(refusal.text.contains("may not pass on"), "{refusal:?}");
+    link(4, vec!["orchestration:read"]).await.expect("a link");
+}
+
+/// Not to one that a command issued, although it has the app's name and may do all the same.
+#[tokio::test]
+async fn a_real_server_gives_nothing_to_a_sign_in_that_was_not_paired() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let issued = server.issued(&home).await;
+    let (_there, account) = signed_in(&home, &server).await;
+    let mut client = connected(&issued).await;
+    assert!(!stands(&mut client).await.linkable_here());
+
+    let before = http::own_session(&issued).await.expect("a session");
+    let failure = pressed(&mut client, &account).await;
+    assert!(failure.words.contains("permission"), "{failure:?}");
+    let now = http::own_session(&issued).await.expect("a session");
+    assert_eq!(now, before);
+    assert!(!stands(&mut client).await.linkable_here());
 }

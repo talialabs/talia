@@ -697,3 +697,51 @@ fn it_says_and_sends_what_upstream_does() {
     assert_eq!(bodies.as_slice(), theirs.as_slice());
     switch::tests::compare(&upstream);
 }
+
+const RIGHT: &str = "machine/api/talia/connect-right";
+
+/// A machine that says so of the sign-in it was paired with, which may not link it.
+async fn paired_only(right: &str) -> (Stage, Account) {
+    let stage = Stage::new().await;
+    stage.set("linkableHere", json!(false));
+    stage.set("connectRight", json!(right));
+    let account = stage.signed_in().await;
+    (stage, account)
+}
+
+#[tokio::test]
+async fn a_paired_sign_in_is_given_the_right_at_the_press() {
+    let (stage, account) = paired_only("press").await;
+    assert_eq!(stage.times(RIGHT), 0, "nothing before the press");
+    let (steps, end) = stage.press(&account, true).end().await;
+    assert_eq!(end, Ok(None));
+    let first = [LinkStep::Asking, LinkStep::Allowing, LinkStep::Asking];
+    assert_eq!(steps[..3], first);
+    assert_eq!(stage.state()["linked"], true);
+
+    // Turning it off needs no right, and asks for none. Nor does one that has it.
+    assert_eq!(stage.press(&account, false).end().await.1, Ok(None));
+    assert_eq!(stage.press(&account, true).end().await.1, Ok(None));
+    assert_eq!(stage.times(RIGHT), 1);
+}
+
+#[tokio::test]
+async fn a_machine_that_does_not_give_the_right_is_not_linked() {
+    let (stage, account) = paired_only("press").await;
+    let refusal = json!({"_tag": "EnvironmentHttpForbiddenError", "message": "Not this one."});
+    stage.instead(RIGHT, 403, refusal);
+    let failure = stage.press(&account, true).end().await.1.expect_err("no");
+    assert!(failure.words.ends_with(": Not this one."), "{failure:?}");
+    assert_eq!((stage.times(PROOF), stage.times(LINKS)), (0, 0));
+    assert_eq!(stage.state()["linked"], false);
+}
+
+#[tokio::test]
+async fn a_sign_in_that_is_not_given_it_asks_for_nothing() {
+    for right in ["never", "something new"] {
+        let (stage, account) = paired_only(right).await;
+        let failure = stage.press(&account, true).end().await.1.expect_err("no");
+        assert!(failure.words.contains("permission"), "{failure:?}");
+        assert_eq!((stage.times(RIGHT), stage.times(PROOF)), (0, 0), "{right}");
+    }
+}
