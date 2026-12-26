@@ -348,6 +348,7 @@ impl Main {
                     return;
                 }
             };
+            main.runs_as(&thread, answer["serverEpoch"].as_str().unwrap_or_default());
             let own = main.own_tabs(&thread, &answer);
             let tabs = main.browser.threads.entry(thread.clone()).or_default();
             let first = !tabs.listed;
@@ -381,6 +382,7 @@ impl Main {
                     let Some(thread) = event["threadId"].as_str() else {
                         continue;
                     };
+                    self.runs_as(thread, event["serverEpoch"].as_str().unwrap_or_default());
                     if event["type"] == "closed"
                         && let Some(tab) = event["tabId"].as_str()
                     {
@@ -469,7 +471,12 @@ impl Main {
             };
             match lost {
                 Some(lost) => self.reopen_lost(thread, lost),
-                None => self.drop_surface(thread, &surface.id()),
+                None => {
+                    self.drop_surface(thread, &surface.id());
+                    if let Surface::Browser(tab) = &surface {
+                        self.ends_here(thread, tab);
+                    }
+                }
             }
         }
         if let Some((tab, forced, had)) = shown {
@@ -534,6 +541,8 @@ impl Main {
             call.payload["profileId"] = profile.into();
         }
         let thread = thread.to_owned();
+        let known = self.browser.threads.get(&thread);
+        let asked_in = known.map(|tabs| tabs.epoch().to_owned());
         self.call(call, move |main, answer| {
             main.browser.reopening.remove(&old.id);
             let was = Surface::Browser(old.id.clone());
@@ -547,12 +556,17 @@ impl Main {
                             main.moves_here(&thread, &old.id, &tab);
                         }
                         main.put_surface(&thread, &Surface::Browser(tab), &was, false);
-                        main.closed_browser(&thread, &old.id);
+                        // Another run of the server can have another tab of that name.
+                        let now = main.browser.threads.get(&thread);
+                        if now.map(|tabs| tabs.epoch().to_owned()) == asked_in {
+                            main.closed_browser(&thread, &old.id);
+                        }
                     }
                 }
                 Err(refusal) => {
                     if !is_there {
                         main.drop_surface(&thread, &was.id());
+                        main.ends_here(&thread, &old.id);
                     }
                     main.notify(Notice::error(refused(&refusal)));
                 }
@@ -622,6 +636,9 @@ impl Main {
     /// The tab that the server opened for this app, by its answer.
     fn knows_browser_tab(&mut self, thread: &str, snapshot: &Value) -> Option<String> {
         let tab = snapshot["tabId"].as_str()?.to_owned();
+        // The thread may have been heard of last before the server started again.
+        let epoch = self.browser.here.epoch.clone();
+        self.runs_as(thread, &epoch);
         let tabs = self.browser.threads.entry(thread.to_owned()).or_default();
         tabs.opened(snapshot);
         if tabs.get(&tab).is_some_and(|tab| tab.here) {

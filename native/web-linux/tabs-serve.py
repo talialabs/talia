@@ -1,6 +1,7 @@
 """The site that `try-tabs` goes to. Usage: tabs-serve.py"""
 import base64
 import http.server
+import time
 
 HOME = """<!doctype html><title>Home</title>
 <style>body{margin:0;font:16px sans-serif} a,button,input{position:absolute;left:10px;width:200px;height:30px}</style>
@@ -28,7 +29,7 @@ PAGES = {
     "/dark": "<title>?</title><script>const q=matchMedia('(prefers-color-scheme: dark)');const t=()=>document.title='dark '+q.matches;q.onchange=t;t()</script>",
     "/size": "<title>?</title><script>const t=()=>document.title=innerWidth+'x'+innerHeight+' '+document.visibilityState;onresize=document.onvisibilitychange=t;t()</script>",
     "/ask": "<title>ask</title><script>document.title='confirmed '+confirm('Sure?')</script>",
-    "/slow": "<title>slow",
+    "/many": "<title>many</title><style>*{margin:0}</style><button style='width:200px;height:200px' onclick=\"for(let i=0;i<30;i++)window.open('/two')\">x",
 }
 
 
@@ -49,6 +50,16 @@ class Site(http.server.BaseHTTPRequestHandler):
             self.answer(200, b"words of the file", Content_Disposition=name, Content_Type="text/plain")
         elif self.path == "/zip":
             self.answer(200, b"PK", Content_Type="application/zip")
+        elif self.path == "/endless":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.end_headers()
+            try:
+                while True:
+                    self.wfile.write(b"P" * 1000)
+                    time.sleep(0.05)
+            except OSError:
+                self.close_connection = True
         elif self.path == "/cookie":
             had = self.headers.get("Cookie", "none")
             body = f"<title>had {had}</title>".encode()

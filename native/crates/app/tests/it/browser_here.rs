@@ -7,9 +7,11 @@ use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::browser::PAGE;
 use talia_native::app::{App, Server, poll};
-use talia_native::web_engine::tab::{Clear, Does, Failed, News, Place, Profile, Question};
+use talia_native::web_engine::tab::{
+    Clear, Does, Downloaded, Failed, News, Place, Profile, Question,
+};
 use talia_native::web_engine::{Lost, scripted::Browsed, scripted::Scripted};
-use talia_native_client::{Action, Event, Store};
+use talia_native_client::{Action, Event, News as Said, Store};
 use tempfile::TempDir;
 
 use crate::{enter, goes_on, later, scene_timed, settle};
@@ -75,7 +77,11 @@ impl Trial {
 
     /// Answers the last `preview.open`.
     fn names(&mut self, id: &str) -> Value {
-        let (number, asked) = calls(&self.runtime, "preview.open").pop().expect("asked");
+        let last = calls(&self.runtime, "preview.open").pop();
+        self.names_one(last.expect("asked"), id)
+    }
+
+    fn names_one(&mut self, (number, asked): (u64, Value), id: &str) -> Value {
         let status = asked["url"].as_str().map_or_else(
             || json!({"_tag": "Idle"}),
             |url| json!({"_tag": "Loading", "url": url, "title": ""}),
@@ -92,6 +98,46 @@ impl Trial {
         });
         self.tick();
         asked
+    }
+
+    /// An event of the tabs, or a new connection.
+    fn hears(&mut self, news: Said) {
+        let main = self.runtime.state.main().expect("the main screen");
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scripted server");
+        };
+        let followed = actions.iter().rev().find_map(|action| match action {
+            Action::Follow { number, follow } if follow.method == "subscribePreviewEvents" => {
+                Some(*number)
+            }
+            _ => None,
+        });
+        let number = followed.expect("the tabs are followed");
+        self.runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.heard(Event::Streamed { number, news });
+        });
+        self.tick();
+    }
+
+    /// The server started again and has no tabs: it says so in its first list.
+    fn starts_again(&mut self, epoch: &str) {
+        let before = calls(&self.runtime, "preview.list").len();
+        self.hears(Said::Again);
+        let lists = calls(&self.runtime, "preview.list");
+        assert!(lists.len() > before);
+        let (number, _) = lists.into_iter().next_back().expect("a list");
+        let answer = Ok(json!({"serverEpoch": epoch, "revision": 0, "sessions": []}));
+        self.runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.heard(Event::Answered { number, answer });
+        });
+        self.tick();
+    }
+
+    fn told(&self) -> Vec<Value> {
+        let all = calls(&self.runtime, "preview.reportStatus").into_iter();
+        all.map(|(_, told)| told).collect()
     }
 
     fn page(&self, at: usize) -> Rc<Browsed> {
@@ -199,6 +245,19 @@ fn what_a_page_asks_and_hands_out_is_answered_here() {
     assert_eq!(trial.did(0), [Does::Answer(false, String::new())]);
     trial.says(0, vec![News::Asked]);
     assert!(!trial.named("Light the lamp?"));
+    // A server asks for a name while the page asks too: one after the other.
+    let host = "b.example:443".to_owned();
+    let sign_in = News::SignIn {
+        host,
+        realm: String::new(),
+        again: false,
+    };
+    trial.says(0, vec![question("alert", "A lamp."), sign_in]);
+    assert!(trial.named("A lamp.") && !trial.named("b.example:443 asks"));
+    trial.says(0, vec![News::Asked]);
+    assert!(!trial.named("A lamp.") && trial.named("b.example:443 asks"));
+    trial.says(0, vec![News::SignedIn]);
+    assert!(!trial.named("b.example:443 asks"));
     // Where the page has the keyboard its question gets it, and gives it back.
     trial.runtime.click(PAGE);
     settle(&mut trial.runtime);
@@ -226,26 +285,91 @@ fn what_a_page_asks_and_hands_out_is_answered_here() {
     assert!(trial.named("Lamp room"));
     trial.says(0, vec![News::SignedIn]);
 
-    let file = trial.folder.path().join("7");
+    let held = Rc::new(());
+    let file = Downloaded::new(trial.folder.path().join("7"), Rc::clone(&held));
     let name = "../lamp.csv".to_owned();
-    trial.says(
-        0,
-        vec![News::Downloaded {
-            number: 7,
-            name,
-            size: 12,
-            file,
-        }],
-    );
+    let size = 12;
+    trial.says(0, vec![News::Downloaded { name, size, file }]);
     assert!(trial.named("lamp.csv"));
-    trial.did(0);
+    assert_eq!(Rc::strong_count(&held), 2);
     trial.runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
         let id = main.browser_extras.offered[0].download.id.clone();
         assert_eq!(main.browser_extras.offered[0].download.name, "lamp.csv");
         main.dismiss_browser_download(&id);
     });
-    assert_eq!(trial.did(0), [Does::Drop(7)]);
+    assert_eq!(Rc::strong_count(&held), 1, "the engine throws it away");
+}
+
+#[test]
+fn tabs_that_a_restart_of_the_server_took_go_on_under_their_new_names() {
+    let mut trial = on();
+    trial.opens(Some("https://a.example/"), "tab_1");
+    trial.opens(Some("https://b.example/"), "tab_2");
+    trial.says(0, vec![place(1, "https://a.example/", "Lamp A")]);
+    trial.says(1, vec![place(1, "https://b.example/", "Lamp B")]);
+    let (asked, told) = (
+        calls(&trial.runtime, "preview.open").len(),
+        trial.told().len(),
+    );
+    trial.starts_again("two");
+    later(0.3);
+    trial.tick();
+    assert_eq!(trial.told().len(), told, "those names are nobody's now");
+    let again = calls(&trial.runtime, "preview.open").split_off(asked);
+    let of = |url: &str| {
+        let one = again.iter().find(|one| one.1["url"] == url);
+        one.expect("opened again").clone()
+    };
+    let (a, b) = (of("https://a.example/"), of("https://b.example/"));
+    assert_eq!((&a.1["runtime"], again.len()), (&json!("desktop"), 3));
+    // The names the other way round, and an event of another device's tab between them.
+    trial.names_one(b, "tab_1");
+    let thread = trial.runtime.state.main().expect("main").thread_id();
+    let closed = json!({"type": "closed", "threadId": thread, "tabId": "tab_2",
+        "serverEpoch": "two", "revision": 3});
+    trial.hears(Said::Values(vec![closed]));
+    trial.names_one(a, "tab_2");
+    assert_eq!(trial.engine.1.borrow().len(), 2, "no page began anew");
+    for at in [0, 1] {
+        assert_eq!(Rc::strong_count(&trial.page(at)), 3, "it runs on");
+    }
+    assert!(calls(&trial.runtime, "preview.close").is_empty());
+    later(0.3);
+    trial.tick();
+    let told = trial.told().split_off(told);
+    let mut at: Vec<_> = { told.iter() }
+        .map(|told| (told["tabId"].as_str(), told["navStatus"]["url"].as_str()))
+        .collect();
+    at.sort_unstable();
+    assert_eq!(
+        at,
+        [
+            (Some("tab_1"), Some("https://b.example/")),
+            (Some("tab_2"), Some("https://a.example/")),
+        ]
+    );
+    // Each is the tab's that has its name now.
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(talia_native::app::right::Surface::Browser("tab_2".into()));
+    });
+    trial.tick();
+    let main = trial.runtime.state.main().expect("main");
+    assert_eq!(*main.page.address.text, *"https://a.example/");
+}
+
+#[test]
+fn a_lost_tab_that_gets_the_same_name_again_keeps_its_page() {
+    let mut trial = on();
+    trial.opens(Some("https://a.example/"), "tab_1");
+    trial.starts_again("two");
+    let all = calls(&trial.runtime, "preview.open");
+    let mine = { all.into_iter().rev() }.find(|one| one.1["url"] == "https://a.example/");
+    trial.names_one(mine.expect("opened again"), "tab_1");
+    assert_eq!(trial.engine.1.borrow().len(), 1);
+    assert_eq!(Rc::strong_count(&trial.page(0)), 3);
+    assert!(calls(&trial.runtime, "preview.close").is_empty());
 }
 
 #[test]
@@ -300,13 +424,21 @@ fn a_page_that_fails_or_ends_says_so_and_can_be_tried_again() {
     assert!(trial.named("DNS address could not be found"));
     assert!(!trial.named("The old lamp"));
     assert!(trial.runtime.find(PAGE).is_none(), "it takes no press");
+    // Back is to that page, where the engine still is.
+    trial.runtime.click("browser:Back");
+    settle(&mut trial.runtime);
+    assert!(trial.did(0).is_empty() && trial.runtime.find(PAGE).is_some());
+    assert!(trial.named("The old lamp"));
+    trial.says(0, vec![failed(2)]);
     trial.runtime.click("browser-again");
     settle(&mut trial.runtime);
     assert_eq!(trial.did(0), [Does::Go("https://gone.example/".to_owned())]);
     trial.says(0, vec![place(3, "https://gone.example/", "There")]);
     assert!(trial.named("There") && !trial.named("DNS address"));
 
-    trial.says(0, vec![News::Crashed]);
+    // The word on where it was comes after it.
+    let after = place(3, "https://gone.example/", "There");
+    trial.says(0, vec![News::Crashed(3), after]);
     assert!(trial.named("This page stopped."));
     trial.runtime.click("browser-again");
     settle(&mut trial.runtime);
@@ -345,6 +477,18 @@ fn what_is_not_of_this_computer_stays_the_servers() {
         .pop()
         .expect("closed");
     assert_eq!(closed.1["tabId"], "tab_5");
+    // A page that leads there is not shown this computer's: the person can have it opened there.
+    trial.opens(Some("https://a.example/"), "tab_6");
+    trial.did(0);
+    trial.says(
+        0,
+        vec![place(2, "http://localhost:3000/", "Not the server's")],
+    );
+    assert!(trial.named("This address is on the server's computer."));
+    assert!(!trial.named("Not the server's") && trial.runtime.find(PAGE).is_none());
+    assert_eq!(trial.did(0), [Does::Stop]);
+    trial.says(0, vec![News::Opens("http://127.0.0.1:3000/".to_owned())]);
+    assert_eq!(trial.names("tab_v")["runtime"], "server");
     // Off again, and nothing opens here.
     trial.runtime.update(|app, _| {
         let main = app.main_mut().expect("main");

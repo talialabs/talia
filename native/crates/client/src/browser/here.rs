@@ -107,7 +107,15 @@ pub(super) fn is_own_machine(url: &Url) -> bool {
     match url.host() {
         Some(Host::Domain(name)) => {
             let name = name.trim_end_matches('.');
-            name == "localhost" || name.ends_with(".localhost")
+            // As `/etc/hosts` of many systems has them too.
+            [
+                "localhost",
+                "localhost.localdomain",
+                "ip6-localhost",
+                "ip6-loopback",
+            ]
+            .contains(&name)
+                || name.ends_with(".localhost")
         }
         Some(Host::Ipv4(ip)) => own(ip.into()),
         Some(Host::Ipv6(ip)) => own(ip.to_ipv4_mapped().map_or(ip.into(), IpAddr::from)),
@@ -222,7 +230,8 @@ mod tests {
             [],
         );
         assert!(tabs.all().is_empty());
-        assert!(tabs.take_lost("tab_1").is_some_and(|tab| tab.here));
+        assert!(tabs.take_lost("tab_1").is_none(), "the next has that name");
+        assert!(tabs.take_lost("tab_1@e").is_some_and(|tab| tab.here));
     }
 
     #[test]
@@ -267,6 +276,8 @@ mod tests {
             "localhost:3000",
             "LOCALHOST",
             "app.localhost:443/a",
+            "http://localhost.localdomain/",
+            "ip6-localhost:3000",
         ] {
             assert!(is_loopback(address), "{address}");
         }

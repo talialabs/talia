@@ -125,3 +125,26 @@ wait 2000
 > close 2
 closed 2
 wait 300
+# What a closed tab still downloads ends, and leaves nothing.
+size 3 300 200 1
+> open 3 BASE/two
+> seen 3 1
+wait 700
+> go 3 BASE/endless
+> go 3 BASE/endless
+wait 1000
+> close 3
+closed 3
+wait 700
+files
+size 4 300 200 1
+> open 4 BASE/many
+> seen 4 1
+wait 700
+at 4 50 50
+press
+wait 700
+crash
+wait 1000
+> go 4 BASE/two
+wait 1500

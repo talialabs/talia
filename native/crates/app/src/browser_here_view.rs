@@ -6,7 +6,7 @@ use rune_kit::TextInput;
 use talia_native_client::browser::Tab;
 use talia_native_parts::button::{IconButton, Square};
 
-use crate::app::browser::here::STOPPED;
+use crate::app::browser::here::{ELSEWHERE, STOPPED};
 use crate::app::browser::{Live, PAGE};
 use crate::app::{App, Main};
 use crate::browser_view::{again, cover, line, title};
@@ -25,13 +25,19 @@ pub(crate) fn page(main: &Main, tab: &Tab) -> Option<El> {
         return None;
     }
     let (web, frame) = main.drawn_here(tab)?;
+    let pane = main.pane();
     let place = el()
         .key(PAGE)
         .role("document")
         .label(tab.label())
-        .on_focus_within_change(|app: &mut App, within: bool, _: &mut Tx| {
-            if let Some(live) = app.main_mut().and_then(|main| main.page.live.as_mut()) {
-                live.has_keys = within;
+        .on_focus_within_change(move |app: &mut App, within: bool, _: &mut Tx| {
+            // Of the pane it is in, which need not be the one in front.
+            if let Some(main) = app.main_mut() {
+                main.in_pane(pane, |main| {
+                    if let Some(live) = &mut main.page.live {
+                        live.has_keys = within;
+                    }
+                });
             }
         });
     if tab.shown.viewport.size().is_none() {
@@ -83,7 +89,11 @@ pub(crate) fn notice(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
         ];
         return Some(cover(look, words).key("browser-stopped"));
     }
-    if tab.failure.is_none() && !tab.url.is_empty() && !main.runs_here(tab) {
+    let is_elsewhere = match &tab.failure {
+        Some(failure) => failure.code == ELSEWHERE,
+        None => !tab.url.is_empty() && !main.runs_here(tab),
+    };
+    if is_elsewhere {
         return Some(instead(vec![
             title(look, "This address is on the server's computer."),
             line(look, "Pages on this computer can't reach it yet."),

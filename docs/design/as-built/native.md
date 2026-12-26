@@ -426,12 +426,16 @@ The page runs in the system's WebKitGTK and no picture comes from the server: `a
   and the address row are drawn by the same code.
 - The server keeps the session as it does for upstream's desktop app (`runtime: "desktop"`,
   `preview.reportStatus`) and tells agents that they cannot use it. Such an id has no epoch in it, so
-  this device writes down which are its own (`browser-tabs.json`) and shows no others.
+  this device writes down which are its own (`browser-tabs.json`) and shows no others. A server that
+  starts again counts from one again: a page whose tab is lost has a name of its own until the server
+  gave it another tab, and the server is told nothing before it has said which run it is in.
 - One process of the engine runs for each profile, with its cookies below `browser/profiles` of the
   app's folder; Incognito's are gone with it. A page runs from when its tab is first shown until the tab
   is closed, also unseen; at most 60 of a server's.
 - `localhost` of a server on another machine is not this computer's: such an address opens in the
-  server's browser. With the server on this computer it opens here.
+  server's browser. With the server on this computer it opens here. A page that leads there itself (a
+  link, a redirect, a script) is stopped and the tab says so, with a button to go on in the server's
+  browser. What it only loads from there, such as a frame, comes from this computer, as in any browser.
 - The page is not trusted. Lines from the engine have a length, a number of tabs, news and downloads
   that is kept to; an address is `http`, `https` or `about:blank`; a window opens only after a press; camera,
   microphone, place and notifications are refused. A download goes into a folder of this run, under a

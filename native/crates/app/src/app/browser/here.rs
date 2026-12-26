@@ -24,11 +24,13 @@ use crate::app::Main;
 use crate::app::browser_extras::{Offered, Saving};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
-use crate::web_engine::tab::{Clear, Does, News, Opened, Profile, Tab};
+use crate::web_engine::tab::{Clear, Does, Downloaded, News, Opened, Profile, Tab};
 use crate::web_engine::{Lost, is_web};
 
 /// The code of a page that ran and ended.
 pub const STOPPED: i64 = -1000;
+/// The code of an address that a page went to and that is not this computer's.
+pub const ELSEWHERE: i64 = -1001;
 /// Where a page is, is told to the server no more often than this.
 const REPORT_AFTER: Millis = 200;
 /// How soon a page that waits for the window is asked again, and once it has waited long.
@@ -42,6 +44,10 @@ type Key = (String, String);
 
 /// A tab's page.
 struct Page {
+    /// The run of the server that its tab's name is of; empty while that is not known.
+    epoch: String,
+    /// That run is over: the page has a name of its own until the server gave it another tab.
+    waits: bool,
     /// None once it ended by itself.
     web: Option<Rc<dyn Tab>>,
     /// The number of the [`Live`] that shows it.
@@ -49,8 +55,11 @@ struct Page {
     place: Place,
     /// The load that failed: what the engine says of where it is after it is of the page before.
     failed: Option<u32>,
-    /// What it asks, in the socket's words, for who looks at it next.
-    control: Value,
+    /// That page before, which is what "Back" goes to.
+    before: Option<Place>,
+    /// What it asks and what a server asks for it, in the socket's words. Both can be at once.
+    question: Value,
+    sign_in: Value,
     chooser: Option<Value>,
     zoom: f64,
     scheme: Option<(Scheme, bool)>,
@@ -64,11 +73,15 @@ struct Page {
 impl Page {
     fn new(web: Option<Rc<dyn Tab>>, place: Place) -> Self {
         Self {
+            epoch: String::new(),
+            waits: false,
             web,
             watcher: None,
             place,
             failed: None,
-            control: control(&Value::Null),
+            before: None,
+            question: Value::Null,
+            sign_in: Value::Null,
             chooser: None,
             zoom: 1.0,
             scheme: None,
@@ -84,19 +97,69 @@ impl Page {
             web.does(does);
         }
     }
+
+    /// What the person is asked now: one thing at a time.
+    fn asks(&self) -> &Value {
+        if self.question.is_null() {
+            &self.sign_in
+        } else {
+            &self.question
+        }
+    }
+
+    fn goes(&mut self, url: String) {
+        self.does(Does::Go(url.clone()));
+        // The address is there at once; the engine says the rest.
+        self.place.failure = None;
+        self.place.loading = true;
+        self.place.url = url;
+    }
+
+    /// The load `begun` of `url` came to nothing, or to nothing that is shown.
+    fn fails(&mut self, begun: u32, url: String, code: i64, description: String) {
+        self.failed = Some(begun);
+        self.before = None;
+        self.place = Place {
+            url,
+            title: String::new(),
+            loading: false,
+            failure: Some(Failure { code, description }),
+            back: self.place.back,
+            forward: self.place.forward,
+        };
+    }
+
+    /// It is on another computer: what of it came from this one is not for the tab.
+    fn is_elsewhere(&mut self, begun: u32, url: String) {
+        self.does(Does::Stop);
+        self.fails(
+            begun,
+            url,
+            ELSEWHERE,
+            "The address is on the server's computer.".to_owned(),
+        );
+    }
+
+    fn told_anew(&mut self) {
+        self.told = None;
+        self.reporting = false;
+        self.report = Some(0);
+    }
 }
 
 /// A file that a page downloaded, where the engine put it.
 struct Kept {
     of: Key,
-    number: u32,
-    file: PathBuf,
+    file: Rc<Downloaded>,
 }
 
 #[derive(Default)]
 pub(crate) struct State {
     pages: HashMap<Key, Page>,
     files: HashMap<String, Kept>,
+    /// The run of the server that this connection is with; empty while it has not said it. Nothing
+    /// is told it before: its tabs could have the names of ours.
+    pub(super) epoch: String,
     /// Counts what pages ask and hand out.
     count: u64,
     /// Why the engine does not run, once it was tried.
@@ -225,9 +288,10 @@ impl Main {
         let (Some(known), Some(store)) = (known, self.kept_store()) else {
             return;
         };
-        if self.browser.here.gone.is_some() || !is_web(url) {
+        if self.browser.here.gone.is_some() {
             return;
         }
+        let epoch = self.run_of_thread(&key.0);
         let place = Place {
             url: url.to_owned(),
             title: known.title.clone(),
@@ -244,8 +308,10 @@ impl Main {
             .map_err(|error| Lost::Engine(error.to_string()))
             .and_then(|downloads| {
                 self.browser.here.downloads = Some(downloads.clone());
+                // What a page made itself is gone with that page.
+                let address = if is_web(url) { url } else { "about:blank" };
                 engine.browse(Opened {
-                    address: url.to_owned(),
+                    address: address.to_owned(),
                     profile,
                     downloads,
                     waker,
@@ -256,6 +322,7 @@ impl Main {
                 let watcher = { self.browser.here.pages.get(key) }.and_then(|page| page.watcher);
                 let mut page = Page::new(Some(web), place);
                 page.watcher = watcher;
+                page.epoch = epoch;
                 page.does(Does::Seen(watcher.is_some()));
                 self.browser.here.pages.insert(key.clone(), page);
                 self.fit_here();
@@ -313,7 +380,9 @@ impl Main {
             code: STOPPED,
             description: why,
         });
-        self.asks_here(key, &Value::Null);
+        page.question = Value::Null;
+        page.sign_in = Value::Null;
+        self.asks_here(key);
         self.is_at(key);
     }
 
@@ -325,6 +394,7 @@ impl Main {
         let key = (thread, tab);
         self.page.live = Some(Live::here(key.0.clone(), key.1.clone(), number));
         let is_elsewhere = self.is_of_the_server(&url);
+        let epoch = self.run_of_thread(&key.0);
         let pages = &mut self.browser.here.pages;
         match pages.get_mut(&key) {
             Some(page) => {
@@ -336,12 +406,13 @@ impl Main {
             None => {
                 let mut page = Page::new(None, Place::default());
                 page.watcher = Some(number);
+                page.epoch = epoch;
                 pages.insert(key.clone(), page);
                 self.start_here(&key, &url);
             }
         }
         let page = self.browser.here.pages.get(&key);
-        let asks = page.map_or_else(|| control(&Value::Null), |page| page.control.clone());
+        let asks = control(page.map_or(&Value::Null, Page::asks));
         let chooser = page.and_then(|page| page.chooser.clone());
         for message in [Some(asks), chooser].into_iter().flatten() {
             self.browser_seen(number, &Seen::Said(message));
@@ -363,28 +434,88 @@ impl Main {
     pub(super) fn ends_here(&mut self, thread: &str, tab: &str) {
         let key = (thread.to_owned(), tab.to_owned());
         self.keep_own_tab(&key, false);
-        let page = self.browser.here.pages.remove(&key);
+        self.browser.here.pages.remove(&key);
         let saving = |id: &str| {
             let mut offered = self.browser_extras.offered.iter();
             offered.any(|one| one.download.id == id && one.state == Saving::Saving)
         };
-        // One that is being saved now goes with the engine.
+        // One that is being saved goes when that is done.
         let gone = { self.browser.here.files.iter() }
             .filter(|(id, one)| one.of == key && !saving(id))
-            .map(|(id, one)| (id.clone(), one.number))
+            .map(|(id, _)| id.clone())
             .collect::<Vec<_>>();
-        for (id, number) in gone {
-            if let Some(page) = &page {
-                page.does(Does::Drop(number));
-            }
+        for id in gone {
             self.browser.here.files.remove(&id);
             let offered = &mut self.browser_extras.offered;
             offered.retain(|one| one.download.id != id || matches!(one.state, Saving::Saved(_)));
         }
     }
 
-    /// The server started again and has the tab under another name.
+    fn run_of_thread(&self, thread: &str) -> String {
+        let tabs = self.browser.threads.get(thread);
+        tabs.map_or_else(String::new, |tabs| tabs.epoch().to_owned())
+    }
+
+    /// The server speaks of the thread's tabs in this run of it. Those of a run before are lost, and
+    /// it gives their names to other tabs: what runs in them goes on under a name of its own until
+    /// the server gave it another tab.
+    pub(super) fn runs_as(&mut self, thread: &str, epoch: &str) {
+        if epoch.is_empty() {
+            return;
+        }
+        epoch.clone_into(&mut self.browser.here.epoch);
+        let tabs = self.browser.threads.entry(thread.to_owned()).or_default();
+        if tabs.epoch() == epoch {
+            return;
+        }
+        let is_first = tabs.epoch().is_empty();
+        let names = tabs.run_of(epoch);
+        if is_first {
+            let own: Vec<_> = { tabs.all().iter() }
+                .filter(|tab| tab.here)
+                .map(|tab| (thread.to_owned(), tab.id.clone()))
+                .collect();
+            for key in own {
+                if let Some(page) = self.browser.here.pages.get_mut(&key) {
+                    epoch.clone_into(&mut page.epoch);
+                }
+                self.keep_own_tab(&key, true);
+            }
+        }
+        let surfaces = self.surfaces_of(thread);
+        for (old, new) in names {
+            self.browser.closing.remove(&old);
+            self.browser.seen.remove(&old);
+            let was = Surface::Browser(old.clone());
+            if !surfaces.contains(&was) {
+                continue;
+            }
+            self.moves_here(thread, &old, &new);
+            let key = (thread.to_owned(), new);
+            if let Some(page) = self.browser.here.pages.get_mut(&key) {
+                page.waits = true;
+                page.does(Does::Seen(false));
+            }
+            self.put_surface(thread, &Surface::Browser(key.1), &was, false);
+        }
+        // What is left has no place any more, as after the screen was made anew.
+        let threads = &self.browser.threads;
+        let lost: Vec<Key> = { self.browser.here.pages.iter() }
+            .filter(|(_, page)| !page.waits && page.epoch != epoch)
+            .filter(|((of, _), _)| of == thread || threads.get(of).is_none())
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in lost {
+            self.ends_here(&key.0, &key.1);
+            if let Some(tabs) = self.browser.threads.get_mut(&key.0) {
+                tabs.runs_at(&key.1, None);
+            }
+        }
+    }
+
+    /// The tab has another name.
     pub(super) fn moves_here(&mut self, thread: &str, old: &str, new: &str) {
+        let epoch = self.run_of_thread(thread);
         let (old, new) = (
             (thread.to_owned(), old.to_owned()),
             (thread.to_owned(), new.to_owned()),
@@ -401,8 +532,9 @@ impl Main {
         }
         if let Some(mut page) = self.browser.here.pages.remove(&old) {
             page.watcher = None;
-            page.told = None;
-            page.reporting = false;
+            page.waits = false;
+            page.epoch = epoch;
+            page.told_anew();
             self.browser.here.pages.insert(new.clone(), page);
             self.is_at(&new);
         }
@@ -436,10 +568,9 @@ impl Main {
         let kept = kept.map(|store| store.own_tabs(&self.quotes.environment, epoch));
         let mut own: Vec<_> = kept.unwrap_or_default().into_iter().collect();
         // Those that run while the connection was replaced: another run of the server has others.
-        if (self.browser.threads.get(thread)).is_none_or(|tabs| tabs.epoch() == epoch) {
-            let pages = self.browser.here.pages.keys();
-            own.extend(pages.filter(|key| key.0 == thread).map(|key| key.1.clone()));
-        }
+        let pages = self.browser.here.pages.iter();
+        let pages = pages.filter(|(key, page)| key.0 == thread && page.epoch == epoch);
+        own.extend(pages.map(|(key, _)| key.1.clone()));
         own
     }
 
@@ -456,10 +587,9 @@ impl Main {
 
     /// The connection is another: the server is told again where the pages are.
     pub(super) fn report_here_again(&mut self) {
+        self.browser.here.epoch.clear();
         for page in self.browser.here.pages.values_mut() {
-            page.told = None;
-            page.reporting = false;
-            page.report = Some(0);
+            page.told_anew();
         }
     }
 
@@ -470,14 +600,14 @@ impl Main {
             return;
         };
         page.report.get_or_insert(due);
+        if page.waits {
+            return;
+        }
         let place = page.place.clone();
         let Some(tabs) = self.browser.threads.get_mut(&key.0) else {
             return;
         };
         tabs.runs_at(&key.1, Some(place));
-        if let Some(tab) = tabs.get(&key.1).cloned() {
-            self.record_title(&key.0, &tab);
-        }
         self.every_pane(Self::show_address);
     }
 
@@ -501,6 +631,7 @@ impl Main {
             Input::Reload if let Some(url) = failed => return self.goes_here(&key, &url),
             Input::Reload if !runs => return self.reconnect_browser(),
             Input::Reload => Does::Reload,
+            Input::Back if self.back_from_failure(&key) => return,
             Input::Back => Does::Back,
             Input::Forward => Does::Forward,
             Input::Stop => Does::Stop,
@@ -527,12 +658,23 @@ impl Main {
         if page.web.is_none() {
             return self.start_here(key, &url);
         }
-        page.does(Does::Go(url.clone()));
-        // The address is there at once; the engine says the rest.
-        page.place.failure = None;
-        page.place.loading = true;
-        page.place.url = url;
+        page.goes(url);
         self.is_at(key);
+    }
+
+    /// From a page that did not load, the way back is to the one before, which is still there.
+    fn back_from_failure(&mut self, key: &Key) -> bool {
+        let page = self.browser.here.pages.get_mut(key);
+        let Some(page) = page.filter(|page| page.place.failure.is_some()) else {
+            return false;
+        };
+        let Some(before) = page.before.take() else {
+            return false;
+        };
+        page.place = before;
+        page.failed = None;
+        self.is_at(key);
+        true
     }
 
     /// The shown tab goes on in the server's browser, at `url` or where it is.
@@ -624,7 +766,8 @@ impl Main {
                 }
             }
             let is_seen = page.watcher.is_some();
-            if let Some(text) = web.copied().filter(|_| is_seen) {
+            // What one tab does not take is there for another of its profile.
+            if is_seen && let Some(text) = web.copied() {
                 self.browser.copied = Some(text);
             }
             let mut broken = None;
@@ -648,41 +791,60 @@ impl Main {
     }
 
     fn hears_here(&mut self, key: &Key, news: News) {
+        // A link, a redirect or a script leads there as well as what is typed.
+        let is_elsewhere = match &news {
+            News::At(at) => self.is_of_the_server(&at.url),
+            News::Failed(failed) => self.is_of_the_server(&failed.url),
+            _ => false,
+        };
         let Some(page) = self.browser.here.pages.get_mut(key) else {
             return;
         };
         match news {
             News::At(at) => {
-                page.place.back = at.back;
-                page.place.forward = at.forward;
-                // A load that failed leaves the engine at the page before.
-                if page.failed.is_none_or(|failed| at.begun > failed) {
+                let is_new = page.failed.is_none_or(|failed| at.begun > failed);
+                if is_new && is_elsewhere {
+                    page.is_elsewhere(at.begun, at.url);
+                } else if is_new {
                     page.failed = None;
+                    page.before = None;
                     page.place.failure = None;
                     page.place.loading = at.loading;
                     page.place.title = at.title;
                     if !at.url.is_empty() {
                         page.place.url = at.url;
                     }
+                } else if !is_elsewhere
+                    && { page.place.failure.as_ref() }.is_some_and(|why| why.code != STOPPED)
+                    && !at.url.is_empty()
+                    && at.url != page.place.url
+                {
+                    // A load that failed leaves the engine at the page before.
+                    page.before = Some(Place {
+                        url: at.url,
+                        title: at.title,
+                        loading: false,
+                        failure: None,
+                        back: at.back,
+                        forward: at.forward,
+                    });
                 }
+                page.place.back = at.back || page.before.is_some();
+                page.place.forward = at.forward;
+                self.is_at(key);
+            }
+            News::Failed(failed) if is_elsewhere => {
+                page.is_elsewhere(failed.begun, failed.url);
                 self.is_at(key);
             }
             News::Failed(failed) => {
-                page.failed = Some(failed.begun);
-                page.place = Place {
-                    url: failed.url,
-                    title: String::new(),
-                    loading: false,
-                    failure: Some(Failure {
-                        code: failed.code,
-                        description: failed.description,
-                    }),
-                    back: page.place.back,
-                    forward: page.place.forward,
-                };
+                page.fails(failed.begun, failed.url, failed.code, failed.description);
                 self.is_at(key);
             }
-            News::Crashed => self.stopped(key, "The page used up its memory or crashed.".into()),
+            News::Crashed(begun) => {
+                page.failed = Some(begun);
+                self.stopped(key, "The page used up its memory or crashed.".into());
+            }
             News::Popup(web) => self.opened_by_page(key, web),
             News::Opens(url) => self.opened_from(key, url),
             News::Closed => {
@@ -692,10 +854,10 @@ impl Main {
             News::Asks(question) => {
                 let dialog = json!({"type": question.kind, "message": question.message,
                     "defaultValue": question.default, "dialogId": self.counted()});
-                self.asks_here(key, &dialog);
-                if question.kind == "prompt" {
-                    self.asks_for_keys(key, "browser-dialog-answer");
+                if let Some(page) = self.browser.here.pages.get_mut(key) {
+                    page.question = dialog;
                 }
+                self.asks_here(key);
             }
             News::SignIn { host, realm, again } => {
                 let mut message = format!("{host} asks you to sign in.");
@@ -709,10 +871,19 @@ impl Main {
                 let id = self.counted();
                 let dialog = json!({"type": "auth", "message": message, "defaultValue": "",
                     "dialogId": id, "authChallengeId": id});
-                self.asks_here(key, &dialog);
-                self.asks_for_keys(key, &format!("browser-username:{id}"));
+                if let Some(page) = self.browser.here.pages.get_mut(key) {
+                    page.sign_in = dialog;
+                }
+                self.asks_here(key);
             }
-            News::Asked | News::SignedIn => self.asks_here(key, &Value::Null),
+            News::Asked => {
+                page.question = Value::Null;
+                self.asks_here(key);
+            }
+            News::SignedIn => {
+                page.sign_in = Value::Null;
+                self.asks_here(key);
+            }
             News::Files(multiple, accept) => {
                 let id = self.counted();
                 let message = json!({"type": "fileChooser", "id": id, "multiple": multiple,
@@ -728,16 +899,10 @@ impl Main {
                     self.says_here(key, gone);
                 }
             }
-            News::Downloaded {
-                number,
-                name,
-                size,
-                file,
-            } => {
+            News::Downloaded { name, size, file } => {
                 let id = self.counted();
                 let kept = Kept {
                     of: key.clone(),
-                    number,
                     file,
                 };
                 self.browser.here.files.insert(id.clone(), kept);
@@ -774,13 +939,18 @@ impl Main {
         format!("here-{}", self.browser.here.count)
     }
 
-    /// The page asks something, or `Null` when it does no more.
-    fn asks_here(&mut self, key: &Key, dialog: &Value) {
-        let message = control(dialog);
-        if let Some(page) = self.browser.here.pages.get_mut(key) {
-            page.control = message.clone();
+    /// The page asks something else than before, or nothing any more.
+    fn asks_here(&mut self, key: &Key) {
+        let Some(page) = self.browser.here.pages.get(key) else {
+            return;
+        };
+        let asks = page.asks().clone();
+        self.says_here(key, control(&asks));
+        if let Some(challenge) = asks["authChallengeId"].as_str() {
+            self.asks_for_keys(key, &format!("browser-username:{challenge}"));
+        } else if asks["type"] == "prompt" {
+            self.asks_for_keys(key, "browser-dialog-answer");
         }
-        self.says_here(key, message);
     }
 
     /// A question that is typed in takes the keyboard where its page has it, and only there.
@@ -817,8 +987,9 @@ impl Main {
         self.reopen_browser_tab(key.0.clone(), Some(url), profile.as_deref());
     }
 
+    /// With those the server was asked for and has not named yet.
     fn is_full_here(&self) -> bool {
-        self.browser.here.pages.len() >= MOST_PAGES
+        self.browser.here.pages.len() + self.browser.opening as usize >= MOST_PAGES
     }
 
     /// A page opened a tab, which runs already: the server gives it a name, in the profile of the
@@ -847,7 +1018,8 @@ impl Main {
                 return;
             };
             let key = (opener.0.clone(), tab.clone());
-            let page = Page::new(Some(web), Place::default());
+            let mut page = Page::new(Some(web), Place::default());
+            page.epoch = main.run_of_thread(&opener.0);
             main.browser.here.pages.insert(key, page);
             main.add_surface(&opener.0, &Surface::Browser(tab.clone()));
             main.says_here(&opener, json!({"type": "popup", "tabId": tab}));
@@ -859,7 +1031,14 @@ impl Main {
     fn report_here(&mut self, now: Millis) -> Option<Millis> {
         let mut next = None::<Millis>;
         let mut calls = Vec::new();
-        for (key, page) in &mut self.browser.here.pages {
+        let here = &mut self.browser.here;
+        if here.epoch.is_empty() {
+            return None;
+        }
+        for (key, page) in &mut here.pages {
+            if page.waits || page.epoch != here.epoch {
+                continue;
+            }
             let Some(at) = page.report.filter(|_| !page.reporting) else {
                 continue;
             };
@@ -881,6 +1060,11 @@ impl Main {
             }
         }
         for (key, call) in calls {
+            // No sooner than this: a page can change its title without an end.
+            let tab = { self.browser.threads.get(&key.0) }.and_then(|tabs| tabs.get(&key.1));
+            if let Some(tab) = tab.cloned() {
+                self.record_title(&key.0, &tab);
+            }
             // What is not taken is told again over the next connection, with all others.
             self.call(call, move |main, _| {
                 if let Some(page) = main.browser.here.pages.get_mut(&key) {
@@ -907,17 +1091,13 @@ impl Main {
 
     /// Saves what a page of this computer downloaded. False for one of the server's.
     pub(in crate::app) fn job_here(&self, id: &str, folder: PathBuf, name: String) -> Option<Job> {
-        let file = self.browser.here.files.get(id)?.file.clone();
+        let file = self.browser.here.files.get(id)?.file.path.clone();
         Some(Job::Keep { file, folder, name })
     }
 
     /// The person is done with this download: the engine's own copy goes.
     pub(in crate::app) fn drops_here(&mut self, id: &str) {
-        if let Some(kept) = self.browser.here.files.remove(id)
-            && let Some(page) = self.browser.here.pages.get(&kept.of)
-        {
-            page.does(Does::Drop(kept.number));
-        }
+        self.browser.here.files.remove(id);
     }
 
     /// What the server cannot do to a page that is not its own. False for all else.
@@ -996,6 +1176,17 @@ impl Main {
             return;
         }
         // What was taken for another machine's is this one's after all.
+        let mut there = Vec::new();
+        for (key, page) in &mut self.browser.here.pages {
+            let failure = page.place.failure.as_ref();
+            if failure.is_some_and(|failure| failure.code == ELSEWHERE) {
+                page.goes(page.place.url.clone());
+                there.push(key.clone());
+            }
+        }
+        for key in there {
+            self.is_at(&key);
+        }
         self.every_pane(|main| {
             if main.watches_here() && main.watched_here().is_none() {
                 main.reconnect_browser();
@@ -1008,11 +1199,12 @@ impl State {
     /// Those of the screen this one takes the place of: they run on.
     pub(in crate::app) fn take_over(&mut self, old: State) {
         *self = old;
+        self.epoch.clear();
+        // One that waited for its new tab will not hear of it.
+        self.pages.retain(|_, page| !page.waits);
         for page in self.pages.values_mut() {
             page.watcher = None;
-            page.told = None;
-            page.reporting = false;
-            page.report = Some(0);
+            page.told_anew();
         }
     }
 }

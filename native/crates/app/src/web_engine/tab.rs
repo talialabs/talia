@@ -6,6 +6,7 @@
 //! downloads lies under a name of ours until the person saves it. The engines hold it to that and
 //! say no more than a screen can use, however much a page does.
 
+use std::any::Any;
 use std::fmt;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -93,8 +94,6 @@ pub enum Does {
     Find(String),
     /// The next place of the words, or the one before.
     FindOn(bool),
-    /// The download of this number is saved or not wanted: its file goes.
-    Drop(u32),
 }
 
 /// Where a tab is.
@@ -128,13 +127,35 @@ pub struct Question {
     pub default: String,
 }
 
+/// A file that a page downloaded. It is there as long as this is, also when its tab is closed.
+pub struct Downloaded {
+    pub path: PathBuf,
+    /// Has the engine throw it away when it goes.
+    _held: Box<dyn Any>,
+}
+
+impl Downloaded {
+    #[must_use]
+    pub fn new(path: PathBuf, held: impl Any) -> Rc<Self> {
+        let held = Box::new(held);
+        Rc::new(Self { path, _held: held })
+    }
+}
+
+impl fmt::Debug for Downloaded {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.path.fmt(f)
+    }
+}
+
 /// What a tab says.
 #[derive(Clone, Debug)]
 pub enum News {
     At(Place),
     Failed(Failed),
-    /// What ran the page ended. The tab is still there and may load again.
-    Crashed,
+    /// What ran the page ended, after so many loads were begun. The tab is still there and may load
+    /// again.
+    Crashed(u32),
     /// The page opened another tab, which runs already.
     Popup(Rc<dyn Tab>),
     /// The person wants this address in a tab of its own.
@@ -155,11 +176,10 @@ pub enum News {
     Files(bool, String),
     Filed,
     Downloaded {
-        number: u32,
         /// As the page or its server calls it.
         name: String,
         size: u64,
-        file: PathBuf,
+        file: Rc<Downloaded>,
     },
     /// A download of this name did not end.
     Broken(String),

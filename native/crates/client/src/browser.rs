@@ -145,15 +145,28 @@ impl Tabs {
         Some(self.lost.remove(at))
     }
 
-    /// The tabs from here on are those of the run `epoch` of the server.
-    fn run_of(&mut self, epoch: &str) {
-        if self.epoch != epoch {
-            // Another run of the server: its tabs are other tabs.
-            self.lost.append(&mut self.tabs);
-            self.ours.clear();
-            self.places.clear();
-            epoch.clone_into(&mut self.epoch);
+    /// The tabs from here on are those of the run `epoch` of the server. Each run counts the tabs
+    /// of this computer from one again: those that are lost get names that no other has, which are
+    /// given back behind the names they had.
+    pub fn run_of(&mut self, epoch: &str) -> Vec<(String, String)> {
+        if self.epoch == epoch || epoch.is_empty() {
+            return Vec::new();
         }
+        let before = std::mem::replace(&mut self.epoch, epoch.to_owned());
+        // Nothing was said of the run yet: what was opened is of this one.
+        if before.is_empty() {
+            return Vec::new();
+        }
+        let mut names = Vec::new();
+        for tab in self.tabs.iter_mut().filter(|tab| tab.here) {
+            let name = format!("{}@{before}", tab.id);
+            names.push((std::mem::replace(&mut tab.id, name.clone()), name));
+        }
+        self.lost.append(&mut self.tabs);
+        self.ours.clear();
+        self.places.clear();
+        self.revision = 0;
+        names
     }
 
     /// The run of the server that the tabs are of; empty while it has said nothing.
@@ -222,11 +235,10 @@ impl Tabs {
     pub fn apply(&mut self, event: &Value) {
         let epoch = event["serverEpoch"].as_str().unwrap_or_default();
         let revision = event["revision"].as_u64().unwrap_or_default();
-        if self.epoch != epoch {
-            self.run_of(epoch);
-        } else if revision <= self.revision {
+        if self.epoch == epoch && revision <= self.revision {
             return;
         }
+        self.run_of(epoch);
         self.revision = revision;
         let id = event["tabId"].as_str().unwrap_or_default();
         let at = self.tabs.iter().position(|one| one.id == id);

@@ -5,7 +5,8 @@
 //!
 //! `> <word> <n> <field>...` goes to the program (`tabs.c`), with `BASE` for the base. `wait <ms>`,
 //! `size <n> <w> <h> <scale>`, `at <n> <x> <y>`, `press`, `middle`, `right`, `focus <n>`,
-//! `type <text>`, `key <name>`, `keep <n> <file>` (a PPM picture), `pictures <n>`, `closed <n>`.
+//! `type <text>`, `key <name>`, `keep <n> <file>` (a PPM picture), `pictures <n>`, `closed <n>`,
+//! `save <download>`, `files` (what lies in the downloads), `crash` (ends what runs the pages).
 
 #[cfg(target_os = "linux")]
 fn main() {
@@ -59,6 +60,30 @@ mod linux {
         }
         std::fs::write(file, bytes).expect("the picture is kept");
         println!("kept {file} {}x{}", picture.width, picture.height);
+    }
+
+    /// The program's own processes that run pages.
+    fn crash() {
+        let status = |id: u32| std::fs::read_to_string(format!("/proc/{id}/status"));
+        let field = |status: &str, name: &str| {
+            let line = status.lines().find_map(|line| line.strip_prefix(name));
+            line.map(|line| line.trim().to_owned()).unwrap_or_default()
+        };
+        let is_ours = |mut id: u32| {
+            while id > 1 && id != std::process::id() {
+                id = status(id).map_or(0, |of| field(&of, "PPid:").parse().unwrap_or(0));
+            }
+            id == std::process::id()
+        };
+        let all = std::fs::read_dir("/proc").expect("processes").flatten();
+        for id in all.filter_map(|one| one.file_name().to_str()?.parse::<u32>().ok()) {
+            let name = status(id).map(|of| field(&of, "Name:")).unwrap_or_default();
+            if name.starts_with("WebKitWebProc") && is_ours(id) {
+                let _ = std::process::Command::new("kill")
+                    .args(["-9", &id.to_string()])
+                    .status();
+            }
+        }
     }
 
     pub fn run() {
@@ -156,6 +181,15 @@ mod linux {
                         Err(_) => println!("no download {}", with[0]),
                     }
                 }
+                "files" => {
+                    let all = std::fs::read_dir(downloads).expect("the folder").flatten();
+                    let all = all.map(|one| one.file_name().to_string_lossy().into_owned());
+                    println!(
+                        "{} files",
+                        all.filter(|name| !name.ends_with(".saved")).count()
+                    );
+                }
+                "crash" => crash(),
                 "pictures" => {
                     let count = shown.lock().expect("last").get(&window()).map(|one| one.0);
                     println!("pictures {} {}", with[0], count.unwrap_or(0));

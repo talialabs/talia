@@ -60,6 +60,12 @@ heard 'at\|2\|1\|BASE/cookie\|had kept=yes\|0\|0\|0'
 never 'passwd'
 # It is told where a page is at its own pace, not the page's: 20 times a second at most.
 [ "$(grep -c 'flood' "$work/heard")" -lt 60 ] || fail "the page said too much"
+# Two are wanted still, and nothing of the closed tab's is there.
+heard '2 files'
+[ "$(grep -c '^popup|4|' "$work/heard")" -le 4 ] || fail 'one press opens too many tabs'
+heard 'popup\|4\|.*'
+heard 'crashed\|4\|1'
+heard 'at\|4\|2\|BASE/two\|Two\|0\|.\|0'
 heard 'ended Ok\(Some\(0\)\)'
 
 cat >"$work/steps" <<'END'

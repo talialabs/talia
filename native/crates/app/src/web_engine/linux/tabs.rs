@@ -20,7 +20,7 @@ use talia_native_display::program::{self, Does as Runs};
 use talia_native_display::{Heard, Screen, Size, Tell};
 
 use super::super::tab::{
-    Clear, Does, Failed, News, Opened, Place, Profile, Question, Tab, failure,
+    Clear, Does, Downloaded, Failed, News, Opened, Place, Profile, Question, Tab, failure,
 };
 use super::super::{Lost, Web, is_web};
 use super::{Focus, cursor, lock, not_started, sized, takes_input, wake, writer};
@@ -29,8 +29,9 @@ use crate::app::browser::PAGE;
 
 /// The numbers that `tabs.c` gives to what pages open begin here.
 const FIRST_OF_PAGES: u32 = 1 << 30;
-/// So much is kept for an app that does not ask, as when the server of the tab is out of sight.
-const MOST_NEWS: usize = 200;
+/// So much that may be left out is kept for an app that does not ask, as when the server of the tab
+/// is out of sight.
+const MOST_NEWS: usize = 100;
 
 /// The programs that run.
 #[derive(Default)]
@@ -125,14 +126,15 @@ fn word(what: Clear) -> &'static str {
 struct Said {
     /// Only the last counts.
     at: Option<Place>,
-    /// Bounded by the program, which asks one thing at a time.
+    /// Bounded: see [`Told::say`].
     news: Vec<Line>,
     cursor: rune::Cursor,
     turned: bool,
     is_seen: bool,
-    /// The page has asked something and waits. What is typed then is not meant for it, and it would
-    /// come out once the answer is there.
-    waits: bool,
+    /// The page has asked something, or a server for a name, and waits. What is typed then is not
+    /// meant for it, and it would come out once the answer is there.
+    asks: bool,
+    signs_in: bool,
     picture: Pixels,
 }
 
@@ -147,7 +149,7 @@ enum Line {
 #[derive(Debug, PartialEq, Eq)]
 enum Words {
     Failed(Failed),
-    Crashed,
+    Crashed(u32),
     Opens(String),
     Closed,
     Asks(Question),
@@ -161,9 +163,28 @@ enum Words {
     Found(u32),
 }
 
+impl Words {
+    /// Of these only the last of a kind counts.
+    fn kind(&self) -> Option<u8> {
+        Some(match self {
+            Self::Failed(_) => 0,
+            Self::Crashed(_) => 1,
+            Self::Closed => 2,
+            Self::Asks(_) | Self::Asked => 3,
+            Self::SignIn(..) | Self::SignedIn => 4,
+            Self::Files(..) | Self::Filed => 5,
+            Self::Broken(_) => 6,
+            Self::Found(_) => 7,
+            Self::Opens(_) | Self::Downloaded(..) => return None,
+        })
+    }
+}
+
 #[derive(Debug, Default)]
 struct Told {
     tabs: HashMap<u32, Said>,
+    /// Downloads that nobody will hear of, whose tab was closed meanwhile.
+    unwanted: Vec<u32>,
     copied: Option<String>,
     was_seen: bool,
     is_gone: bool,
@@ -233,6 +254,10 @@ impl Browser {
     }
 
     fn say<'a>(&self, word: &str, tab: u32, fields: impl IntoIterator<Item = &'a str>) {
+        let unwanted = std::mem::take(&mut lock(&self.told).unwanted);
+        for number in unwanted {
+            let _ = self.lines.send(format!("drop 0 {number}"));
+        }
         let mut line = format!("{word} {tab}");
         for field in fields {
             line.push(' ');
@@ -351,6 +376,9 @@ impl Told {
             return;
         }
         let Some(said) = self.tabs.get_mut(&tab) else {
+            if word == "downloaded" {
+                self.unwanted.extend(field().parse::<u32>());
+            }
             return;
         };
         let news = match word.as_str() {
@@ -381,7 +409,7 @@ impl Told {
                     description,
                 })
             }
-            "crashed" => Words::Crashed,
+            "crashed" => Words::Crashed(field().parse().unwrap_or_default()),
             "opens" => {
                 let address = field();
                 if !is_web(&address) {
@@ -397,7 +425,7 @@ impl Told {
                     return;
                 };
                 let (message, default) = (field(), field());
-                said.waits = true;
+                said.asks = true;
                 Words::Asks(Question {
                     kind,
                     message,
@@ -405,15 +433,15 @@ impl Told {
                 })
             }
             "asked" => {
-                said.waits = false;
+                said.asks = false;
                 Words::Asked
             }
             "auth" => {
-                said.waits = true;
+                said.signs_in = true;
                 Words::SignIn(field(), field(), yes(field()))
             }
             "authed" => {
-                said.waits = false;
+                said.signs_in = false;
                 Words::SignedIn
             }
             "files" => Words::Files(yes(field()), field()),
@@ -433,11 +461,21 @@ impl Told {
     }
 
     fn say(&mut self, tab: u32, line: Line) {
-        if let Some(said) = self.tabs.get_mut(&tab)
-            && said.news.len() < MOST_NEWS
-        {
-            said.news.push(line);
+        let Some(said) = self.tabs.get_mut(&tab) else {
+            return;
+        };
+        let kind = |line: &Line| match line {
+            Line::News(words) => words.kind(),
+            Line::Popup(_) => None,
+        };
+        if let Some(new) = kind(&line) {
+            said.news.retain(|one| kind(one) != Some(new));
         }
+        // The program holds back new tabs and downloads by itself, and only it can take them back.
+        if matches!(line, Line::News(Words::Opens(_))) && said.news.len() >= MOST_NEWS {
+            return;
+        }
+        said.news.push(line);
     }
 }
 
@@ -466,7 +504,11 @@ impl Inner {
     fn tell(&self, tell: Tell) {
         if matches!(tell, Tell::Key { down: true, .. }) {
             let told = lock(&self.browser.told);
-            if told.tabs.get(&self.number).is_some_and(|tab| tab.waits) {
+            if told
+                .tabs
+                .get(&self.number)
+                .is_some_and(|tab| tab.asks || tab.signs_in)
+            {
                 return;
             }
         }
@@ -493,7 +535,7 @@ impl Inner {
             }
             Line::News(words) => match words {
                 Words::Failed(failed) => News::Failed(failed),
-                Words::Crashed => News::Crashed,
+                Words::Crashed(begun) => News::Crashed(begun),
                 Words::Opens(address) => News::Opens(address),
                 Words::Closed => News::Closed,
                 Words::Asks(question) => News::Asks(question),
@@ -503,10 +545,12 @@ impl Inner {
                 Words::Files(several, kinds) => News::Files(several, kinds),
                 Words::Filed => News::Filed,
                 Words::Downloaded(number, name, size) => News::Downloaded {
-                    number,
                     name,
                     size,
-                    file: self.browser.downloads.join(number.to_string()),
+                    file: Downloaded::new(
+                        self.browser.downloads.join(number.to_string()),
+                        File(Rc::clone(&self.browser), number),
+                    ),
                 },
                 Words::Broken(name) => News::Broken(name),
                 Words::Found(count) => News::Found(count),
@@ -515,9 +559,32 @@ impl Inner {
     }
 }
 
+/// A file in the hands of the program, which runs as long as somebody wants it.
+struct File(Rc<Browser>, u32);
+
+impl Drop for File {
+    fn drop(&mut self) {
+        self.0.say("drop", 0, [self.1.to_string().as_str()]);
+    }
+}
+
 impl Drop for Inner {
     fn drop(&mut self) {
-        lock(&self.browser.told).tabs.remove(&self.number);
+        {
+            let mut told = lock(&self.browser.told);
+            let said = told.tabs.remove(&self.number);
+            for line in said.into_iter().flat_map(|said| said.news) {
+                match line {
+                    Line::News(Words::Downloaded(number, ..)) => told.unwanted.push(number),
+                    // One that nobody heard of has no tab to close it.
+                    Line::Popup(number) => {
+                        told.tabs.remove(&number);
+                        let _ = self.browser.lines.send(format!("close {number}"));
+                    }
+                    Line::News(_) => {}
+                }
+            }
+        }
         self.say("close", []);
         self.tell(Tell::Closed);
     }
@@ -607,6 +674,10 @@ impl Tab for Page {
             }
             Does::Seen(is) => {
                 if tab.seen.replace(is) != is {
+                    if is {
+                        // What was copied while nobody looked is not for now.
+                        lock(&tab.browser.told).copied = None;
+                    }
                     tab.say("seen", [yes(is)]);
                 }
             }
@@ -622,7 +693,6 @@ impl Tab for Page {
             Does::Find(words) if words.is_empty() => tab.say("unfind", []),
             Does::Find(words) => tab.say("find", [words.as_str()]),
             Does::FindOn(on) => tab.say(if on { "next" } else { "previous" }, []),
-            Does::Drop(number) => tab.browser.say("drop", 0, [number.to_string().as_str()]),
         }
     }
 
@@ -663,10 +733,8 @@ mod tests {
         ] {
             told.hear(line);
         }
-        assert!(told.tabs[&1].waits);
-        told.hear("asked 1");
-        let mut said = told.tabs.remove(&1).expect("the tab");
-        assert!(!said.waits && matches!(said.news.pop(), Some(Line::News(Words::Asked))));
+        let said = told.tabs.remove(&1).expect("the tab");
+        assert!(said.asks && !said.signs_in);
         let at = said.at.expect("a place");
         assert_eq!((at.begun, at.url.as_str()), (3, "https://a.example/b"));
         assert!(at.back && !at.loading && !at.forward);
@@ -686,6 +754,38 @@ mod tests {
         assert_eq!(*asks, Words::Asks(question));
         assert_eq!(*file, Words::Downloaded(4, "../a.txt".to_owned(), 17));
         assert!(told.tabs.contains_key(&1_073_741_824));
+    }
+
+    #[test]
+    fn an_app_that_does_not_ask_misses_nothing_it_must_answer() {
+        let mut told = Told::default();
+        told.tabs.insert(1, Said::default());
+        for number in 0..500 {
+            told.hear("failed 1 3 https%3A%2F%2Fa.example%2F certificate 1 ");
+            told.hear("opens 1 https%3A%2F%2Fa.example%2F");
+            told.hear("auth 1 a.example%3A443 Door 0");
+            told.hear(&format!("ask 1 alert {number} "));
+            told.hear("asked 1");
+        }
+        told.hear("ask 1 alert last ");
+        told.hear("downloaded 1 7 a.txt 3");
+        told.hear("popup 1 1073741824");
+        assert!(told.tabs[&1].asks && told.tabs[&1].signs_in);
+        told.hear("asked 1");
+        assert!(!told.tabs[&1].asks && told.tabs[&1].signs_in);
+        let news = &told.tabs[&1].news;
+        assert!(news.len() < MOST_NEWS + 8, "{}", news.len());
+        assert!(matches!(
+            &news[news.len() - 3..],
+            [
+                Line::News(Words::Downloaded(7, ..)),
+                Line::Popup(_),
+                Line::News(Words::Asked)
+            ]
+        ));
+        // A tab that was closed meanwhile wants its file no more.
+        told.hear("downloaded 9 8 a.txt 3");
+        assert_eq!(told.unwanted, [8]);
     }
 
     #[test]

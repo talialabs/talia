@@ -34,6 +34,8 @@
 #define FIRST_OF_PAGES (1u << 30)
 /* Tabs that pages opened and the app does not know yet. */
 #define MOST_NEW 8
+/* New tabs that a page may ask for in one second: one press can stand for many. */
+#define MOST_OPENED 4
 #define MOST_DOWNLOADS 20
 #define LARGEST_DOWNLOAD (1024ull * 1024 * 1024)
 /* Signs of a title, an address or a question that are passed on. */
@@ -46,7 +48,8 @@ typedef struct {
   WebKitWebView *view;
   GtkWidget *window;
   gboolean is_new;
-  guint begun, waits;
+  guint begun, waits, opened;
+  gint64 opened_since;
   WebKitScriptDialog *question;
   WebKitAuthenticationRequest *sign_in;
   WebKitFileChooserRequest *chooser;
@@ -55,17 +58,18 @@ typedef struct {
 
 typedef struct {
   guint of, id;
+  gboolean has_ended;
   guint64 bytes;
   char *name, *file;
 } Download;
 
 static GHashTable *all;
-/* The downloads that have ended, and their files. */
-static GHashTable *kept;
+/* The downloads that run, and the files of those that have ended. */
+static GHashTable *running, *kept;
 static WebKitWebContext *context;
 static WebKitSettings *settings;
 static const char *downloads;
-static guint next_new = FIRST_OF_PAGES, next_download = 1, under_way;
+static guint next_new = FIRST_OF_PAGES, next_download = 1;
 
 static WebKitWebView *made(Tab *tab, WebKitWebView *opener);
 
@@ -192,7 +196,10 @@ static void crashed(WebKitWebView *of, WebKitWebProcessTerminationReason why, gp
   Tab *tab = data;
   end_question(tab);
   end_chooser(tab, NULL);
-  tell("crashed", tab->number, NULL);
+  end_sign_in(tab, NULL);
+  char *begun = g_strdup_printf("%u", tab->begun);
+  tell("crashed", tab->number, begun, NULL);
+  g_free(begun);
 }
 
 /* Where it may go. */
@@ -206,6 +213,15 @@ static gboolean is_attachment(WebKitURIResponse *response) {
   g_free(kind);
   g_hash_table_unref(more);
   return is;
+}
+
+static gboolean may_open(Tab *tab) {
+  gint64 now = g_get_monotonic_time();
+  if (!tab->opened_since || now - tab->opened_since > G_USEC_PER_SEC) {
+    tab->opened_since = now;
+    tab->opened = 0;
+  }
+  return ++tab->opened <= MOST_OPENED;
 }
 
 static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
@@ -234,9 +250,11 @@ static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
       webkit_navigation_action_is_user_gesture(action) && is_web(address) &&
       (webkit_navigation_action_get_mouse_button(action) == 2 ||
        webkit_navigation_action_get_modifiers(action) & GDK_CONTROL_MASK)) {
-    char *whole = cut(address, LONGEST_ADDRESS);
-    tell("opens", tab->number, whole, NULL);
-    g_free(whole);
+    if (may_open(tab)) {
+      char *whole = cut(address, LONGEST_ADDRESS);
+      tell("opens", tab->number, whole, NULL);
+      g_free(whole);
+    }
     webkit_policy_decision_ignore(decision);
     return TRUE;
   }
@@ -250,7 +268,8 @@ static GtkWidget *opens(WebKitWebView *of, WebKitNavigationAction *action, gpoin
   gpointer one;
   g_hash_table_iter_init(&each, all);
   while (g_hash_table_iter_next(&each, NULL, &one)) unknown += ((Tab *)one)->is_new;
-  if (!webkit_navigation_action_is_user_gesture(action) || unknown >= MOST_NEW) return NULL;
+  if (!webkit_navigation_action_is_user_gesture(action) || unknown >= MOST_NEW || !may_open(tab))
+    return NULL;
   Tab *new = g_new0(Tab, 1);
   new->number = next_new++;
   new->is_new = TRUE;
@@ -380,7 +399,8 @@ static void not_found(WebKitFindController *of, gpointer data) { counted(of, 0, 
 
 static void forget_download(gpointer data, GObject *gone) {
   Download *download = data;
-  under_way--;
+  g_hash_table_remove(running, gone);
+  if (download->file) g_unlink(download->file);
   g_free(download->name);
   g_free(download->file);
   g_free(download);
@@ -409,15 +429,16 @@ static void received(WebKitDownload *of, guint64 bytes, gpointer data) {
 
 static void broke(WebKitDownload *of, GError *error, gpointer data) {
   Download *download = data;
+  /* "finished" comes after this too. */
+  download->has_ended = TRUE;
   if (download->file) g_unlink(download->file);
   tell("broken", download->of, download->name ? download->name : "", NULL);
-  /* "finished" comes after this too. */
-  g_clear_pointer(&download->file, g_free);
 }
 
 static void finished(WebKitDownload *of, gpointer data) {
   Download *download = data;
-  if (!download->file) return;
+  if (download->has_ended || !download->file) return;
+  download->has_ended = TRUE;
   char *id = g_strdup_printf("%u", download->id);
   char *bytes = g_strdup_printf("%" G_GUINT64_FORMAT, download->bytes);
   tell("downloaded", download->of, id, download->name, bytes, NULL);
@@ -434,19 +455,42 @@ static void drop_file(gpointer file) {
 static void downloads_it(WebKitWebContext *of, WebKitDownload *download, gpointer data) {
   WebKitWebView *view = webkit_download_get_web_view(download);
   Tab *tab = view ? tab_of(view) : NULL;
-  if (!tab || under_way + g_hash_table_size(kept) >= MOST_DOWNLOADS) {
+  if (!tab || g_hash_table_size(running) + g_hash_table_size(kept) >= MOST_DOWNLOADS) {
+    const char *address = webkit_uri_request_get_uri(webkit_download_get_request(download));
+    char *last = g_path_get_basename(address ? address : "");
+    char *name = cut(last, LONGEST_TITLE);
+    if (tab) tell("broken", tab->number, name, NULL);
+    g_free(name);
+    g_free(last);
     webkit_download_cancel(download);
     return;
   }
   Download *one = g_new0(Download, 1);
   one->of = tab->number;
   one->id = next_download++;
-  under_way++;
+  g_hash_table_insert(running, download, one);
   g_object_weak_ref(G_OBJECT(download), forget_download, one);
   g_signal_connect(download, "decide-destination", G_CALLBACK(destined), one);
   g_signal_connect(download, "received-data", G_CALLBACK(received), one);
   g_signal_connect(download, "failed", G_CALLBACK(broke), one);
   g_signal_connect(download, "finished", G_CALLBACK(finished), one);
+}
+
+/* Those of a tab that is gone, or with 0 all: nobody is there to save them. */
+static void end_downloads(guint tab) {
+  GPtrArray *ends = g_ptr_array_new_with_free_func(g_object_unref);
+  GHashTableIter each;
+  gpointer download, one;
+  g_hash_table_iter_init(&each, running);
+  while (g_hash_table_iter_next(&each, &download, &one)) {
+    Download *of = one;
+    if (of->has_ended || (tab && of->of != tab)) continue;
+    of->has_ended = TRUE;
+    if (of->file) g_unlink(of->file);
+    g_ptr_array_add(ends, g_object_ref(download));
+  }
+  for (guint at = 0; at < ends->len; at++) webkit_download_cancel(ends->pdata[at]);
+  g_ptr_array_unref(ends);
 }
 
 /* The tabs. */
@@ -507,6 +551,7 @@ static WebKitWebView *made(Tab *tab, WebKitWebView *opener) {
 
 static void ended(gpointer data) {
   Tab *tab = data;
+  end_downloads(tab->number);
   end_question(tab);
   end_chooser(tab, NULL);
   end_sign_in(tab, NULL);
@@ -623,6 +668,7 @@ int tabs(int count, char **words, gboolean boxed) {
   const char *folder = words[2];
   downloads = words[3];
   all = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, ended);
+  running = g_hash_table_new(g_direct_hash, g_direct_equal);
   kept = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, drop_file);
 
   WebKitWebsiteDataManager *manager;
@@ -654,6 +700,7 @@ int tabs(int count, char **words, gboolean boxed) {
   listen(told);
   gtk_main();
   /* So that what is written down is whole. */
+  end_downloads(0);
   g_hash_table_destroy(all);
   g_hash_table_destroy(kept);
   g_object_unref(context);
