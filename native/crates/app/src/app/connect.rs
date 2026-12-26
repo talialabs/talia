@@ -144,6 +144,11 @@ impl App {
         self.connect.account = Some(account);
     }
 
+    /// The account itself, for what is done with it.
+    pub(super) fn connect_account(&self) -> Option<&Account> {
+        self.connect.account.as_ref()
+    }
+
     /// Whether somebody is signed in to Talia Connect in this app, and as whom. None also while the
     /// sign-in is read at the start.
     #[must_use]

@@ -83,6 +83,7 @@ pub mod compaction;
 pub mod composer;
 pub mod connect_devices_scenes;
 mod connect_scenes;
+pub mod connect_switch_scenes;
 mod connect_view;
 mod context_handoff_view;
 mod corner_view;

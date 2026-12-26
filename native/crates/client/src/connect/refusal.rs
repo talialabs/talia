@@ -34,6 +34,8 @@ pub struct Refusal {
     trace: Option<String>,
     /// The service does not take the token that was sent.
     pub(super) bad_token: bool,
+    /// The account has this many machines, and may have no more.
+    pub(super) full: Option<u32>,
 }
 
 impl Refusal {
@@ -44,6 +46,7 @@ impl Refusal {
             kind,
             trace: None,
             bad_token: false,
+            full: None,
         }
     }
 
@@ -111,6 +114,7 @@ impl Refusal {
                     .then_some("Talia Connect is unavailable. Try again."),
                 bad_token: said.tag == "RelayAuthInvalidError"
                     && said.reason.as_deref() == Some("invalid_bearer"),
+                full: said.full(),
                 trace: said.trace_id,
                 ..Self::new(kind, words)
             };
@@ -166,6 +170,11 @@ struct Said {
     credential_failure_reason: Option<String>,
     #[serde(default)]
     trace_id: Option<String>,
+    /// How far the service came with a tunnel.
+    #[serde(default)]
+    provisioning_stage: Option<String>,
+    #[serde(default)]
+    max_tunnels: Option<f64>,
 }
 
 impl Said {
@@ -178,6 +187,7 @@ impl Said {
                 && letters.all(|byte| byte.is_ascii_alphanumeric() || b"_-.".contains(&byte))
         };
         said.trace_id = said.trace_id.filter(is_word);
+        said.provisioning_stage = said.provisioning_stage.filter(is_word);
         said.reason.as_ref().is_none_or(is_word).then_some(said)
     }
 
@@ -193,6 +203,57 @@ impl Said {
             Some(_) => "Hint: Try again. If the problem continues, copy the trace ID.",
         };
         format!("{words} {hint}")
+    }
+
+    /// How many machines the account may have, when it has them.
+    fn full(&self) -> Option<u32> {
+        let most = self
+            .max_tunnels
+            .filter(|most| (0.0..1000.0).contains(most))?;
+        let is_limit = self.tag == "RelayEnvironmentLinkLimitExceededError";
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "it is a small number"
+        )]
+        is_limit.then_some(most as u32)
+    }
+
+    /// What the service says to a link.
+    fn of_link(&self) -> Option<(Kind, String)> {
+        let reason = self.reason.as_deref();
+        Some(match (self.tag.as_str(), reason) {
+            ("RelayEnvironmentLinkProofExpiredError", _) => (
+                Kind::Later,
+                "Relay rejected an expired environment link proof.".to_owned(),
+            ),
+            ("RelayEnvironmentLinkProofInvalidError", Some(reason)) => (
+                Kind::Blocked,
+                format!("Relay rejected the environment link proof ({reason})."),
+            ),
+            ("RelayEnvironmentLinkFailedError", Some(reason)) => (
+                Kind::Later,
+                format!("Relay could not link the environment ({reason})."),
+            ),
+            ("RelayEnvironmentLinkUnavailableError", Some(reason)) => {
+                let stage = self.provisioning_stage.as_ref();
+                let stage = stage.map(|stage| format!(" Failed stage: {stage}."));
+                let words = format!(
+                    "Relay cannot provision the managed endpoint ({reason}).{}",
+                    stage.unwrap_or_default()
+                );
+                (Kind::Later, words)
+            }
+            // Upstream also says how to buy more, which talia's service does not have.
+            ("RelayEnvironmentLinkLimitExceededError", _) => {
+                let most = self.full()?;
+                let words = format!(
+                    "Relay refused the link: this account already has its maximum of {most} managed tunnels. Unlink an environment to free one up."
+                );
+                (Kind::Blocked, words)
+            }
+            _ => return None,
+        })
     }
 
     fn of_service(&self) -> Option<(Kind, String)> {
@@ -244,7 +305,7 @@ impl Said {
                 Kind::Later,
                 format!("Relay encountered an internal error ({reason})."),
             ),
-            _ => return None,
+            _ => return self.of_link(),
         })
     }
 
@@ -325,6 +386,13 @@ mod tests {
             let body = talia_json::stringify(&made["body"]);
             let refusal = Refusal::of_service(status.expect("a status"), body.as_bytes());
             looks(&made, &refusal);
+            assert_eq!(refusal.trace(), Some("trace-1"));
+        }
+        for made in list("links") {
+            let status = u16::try_from(made["status"].as_u64().expect("a status"));
+            let body = talia_json::stringify(&made["body"]);
+            let refusal = Refusal::of_service(status.expect("a status"), body.as_bytes());
+            assert_eq!(refusal.words, named(&made["words"]), "{made}");
             assert_eq!(refusal.trace(), Some("trace-1"));
         }
         for made in list("statuses") {

@@ -76,7 +76,7 @@ impl Place {
 }
 
 /// `text` as an origin. Plain HTTP only goes to this computer, for tests.
-fn origin(text: &str) -> Option<String> {
+pub(super) fn origin(text: &str) -> Option<String> {
     let url = Url::parse(text).ok()?;
     let here = match url.host()? {
         Host::Domain(name) => name == "localhost",

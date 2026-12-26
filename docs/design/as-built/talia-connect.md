@@ -252,7 +252,6 @@ stand-in for the service on 127.0.0.1.
   The switches for it are kept and told, and the service hears of them.
 - The yes to a machine that asks is given on the page; the native app shows no
   requests yet.
-- The native app links nothing yet; upstream's web app does.
 - The code for another device needs the device grant of Clerk's OAuth client,
   which talia's own has. At a service without it, a machine without a browser is
   signed in with `talia connect --browser` and `ssh -L 34338:127.0.0.1:34338`.

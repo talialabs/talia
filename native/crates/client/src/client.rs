@@ -44,7 +44,7 @@ use crate::attached::{Decoder, File, Source};
 use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Catalog};
 use crate::commands;
-use crate::connect::Machine;
+use crate::connect::{self, Machine};
 use crate::connection::{self, Effect, State, WayOut, step};
 use crate::details_card::forward::{self, Forward};
 use crate::devices::screen::{self, Screen};
@@ -259,6 +259,12 @@ pub enum Action {
         number: u64,
         ask: access::Ask,
     },
+    /// About the link of this machine with the person's Talia Connect account. Heard by
+    /// [`Event::Connect`]s, also when the connection is gone by then.
+    Connect {
+        number: u64,
+        ask: connect::Ask,
+    },
     /// Sends input to what an [`Action::Watch`] watches.
     Tell {
         number: u64,
@@ -334,6 +340,8 @@ pub enum Event {
         number: u64,
         answer: Result<access::Reply, Refusal>,
     },
+    /// Of an [`Action::Connect`].
+    Connect { number: u64, heard: connect::Heard },
     /// The answer to an [`Action::Fetch`]. A refusal with [`NOT_REACHED`] can be tried again.
     Fetched {
         number: u64,
@@ -825,6 +833,7 @@ impl Worker {
                     } => self.hold_family(&thread, list, &answer),
                     Action::Call { number, .. } => self.call_offline(number),
                     Action::Access { number, ask } => self.access(number, ask),
+                    Action::Connect { number, ask } => self.connect_link(number, ask),
                     Action::Fetch {
                         number,
                         source,
@@ -938,6 +947,7 @@ impl Worker {
                     } => self.hold_family(&thread, list, &answer),
                     Action::Call { number, .. } => self.call_offline(number),
                     Action::Access { number, ask } => self.access(number, ask),
+                    Action::Connect { number, ask } => self.connect_link(number, ask),
                     Action::Fetch {
                         number,
                         source,
@@ -1299,6 +1309,16 @@ impl Worker {
             let answer = access::ask(&keys, &ask).await;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Access { number, answer });
+            wake();
+        });
+    }
+
+    /// A request about the link with the account. It goes on when this client is gone.
+    fn connect_link(&self, number: u64, ask: connect::Ask) {
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        connect::begin(self.gate.keys(), ask, move |heard| {
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Connect { number, heard });
             wake();
         });
     }

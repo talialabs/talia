@@ -223,6 +223,7 @@ pub const BUILT: &[&str] = &[
     "tailscale-https",
     "mcp-url",
     "preview-tunnel",
+    TALIA_CONNECT,
     "connect-device-approval",
     // Environments
     "remote-environments",
@@ -291,10 +292,12 @@ pub const THREAD_LIST: &str = "thread-list";
 /// "Open thread details by default" and "Show words while dictating": settings of refurnish.
 const DETAILS_OPEN_ID: &str = "thread-details-start-open";
 pub const LIVE_WORDS: &str = "voice-live-preview";
+/// Whether a machine is in the person's account.
+pub const TALIA_CONNECT: &str = "talia-connect";
 
 /// The settings the web app does not have.
 fn own() -> &'static [Item] {
-    static OWN: OnceLock<[Item; 5]> = OnceLock::new();
+    static OWN: OnceLock<[Item; 6]> = OnceLock::new();
     OWN.get_or_init(|| {
         [
             Item {
@@ -331,6 +334,16 @@ fn own() -> &'static [Item] {
                 title: "Open pages on this computer".to_owned(),
                 page: "browser".to_owned(),
                 terms: vec!["local web engine webkit runtime tab cookies".to_owned()],
+                secondary: false,
+                mac: false,
+                windows: false,
+            },
+            // Upstream's `t3-connect`.
+            Item {
+                id: TALIA_CONNECT.to_owned(),
+                title: "Talia Connect".to_owned(),
+                page: "access".to_owned(),
+                terms: vec!["managed tunnel cloud other devices remote link account".to_owned()],
                 secondary: false,
                 mac: false,
                 windows: false,

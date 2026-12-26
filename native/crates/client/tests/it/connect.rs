@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use talia_native_client::attached::Source;
-use talia_native_client::connect::{Account, Place, SignIn};
+use talia_native_client::connect::{Account, Ask, Heard, Known, Place, SignIn, Told};
 use talia_native_client::connection::State;
 use talia_native_client::{Action, Call, Client, Event, Pairing, Store, http};
 use talia_native_testing::{Home, PATIENCE, Server};
@@ -38,11 +38,8 @@ async fn say_yes(there: &StandIn, asked: &Mutex<Option<String>>) {
     stream.read_to_end(&mut answer).await.expect("an answer");
 }
 
-#[tokio::test]
-async fn a_server_of_the_account_is_used_without_pairing() {
-    let _turn = ONE_AT_A_TIME.lock().await;
-    let home = Home::new();
-    let server = Server::start(&home, 0).await;
+/// The account service with `server` as its machine, and an app that is signed in there.
+async fn signed_in(home: &Home, server: &Server) -> (Arc<StandIn>, Account) {
     let there = StandIn::start().await;
     // The real clock: the server looks at the time of each proof.
     let since = std::time::SystemTime::UNIX_EPOCH
@@ -75,6 +72,15 @@ async fn a_server_of_the_account_is_used_without_pairing() {
     };
     let signed_in = tokio::time::timeout(PATIENCE, signed_in).await;
     signed_in.expect("somebody is signed in");
+    (there, account)
+}
+
+#[tokio::test]
+async fn a_server_of_the_account_is_used_without_pairing() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let (_there, account) = signed_in(&home, &server).await;
 
     let machines = account.machines().await.expect("the machines");
     let machine = { account.machine(&machines[0].environment_id) }.expect("signed in");
@@ -121,4 +127,58 @@ async fn a_server_of_the_account_is_used_without_pairing() {
         matches!(view.connection, State::Blocked { .. })
     })
     .await;
+}
+
+async fn heard(client: &mut Client) -> Heard {
+    loop {
+        if let Event::Connect { heard, .. } = event(client).await {
+            return heard;
+        }
+    }
+}
+
+/// The server signs that it is the one, takes no link of a service that is not reached over
+/// `https`, as this stand-in, and says so: then the service has to forget the link again.
+#[tokio::test]
+async fn a_server_answers_the_switch_of_the_app() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let session = server.pair().await;
+    let (there, account) = signed_in(&home, &server).await;
+    let mut client = Client::start(session, || {}).expect("a thread");
+    until(&mut client, "the connection", |view| {
+        matches!(view.connection, State::Connected { .. })
+    })
+    .await;
+
+    let ask = Ask::State;
+    client.act(Action::Connect { number: 1, ask });
+    let said = heard(&mut client).await;
+    let Heard::State(Known::Read(state)) = &said else {
+        panic!("{said:?}");
+    };
+    assert!(!state.is_on() && state.linkable_here(), "{state:?}");
+
+    let mut press = async |number, on| {
+        let account = account.clone();
+        let ask = Ask::Switch { account, on };
+        client.act(Action::Connect { number, ask });
+        loop {
+            if let Heard::Told(Told::Done(done)) = heard(&mut client).await {
+                return done;
+            }
+        }
+    };
+    let failure = press(2, true).await.expect_err("no secure service");
+    assert!(
+        failure
+            .words
+            .ends_with("must be a secure absolute HTTPS URL."),
+        "{failure:?}"
+    );
+    let links = "/v1/client/environment-links";
+    assert_eq!(there.count(links), 1);
+    assert!(there.unlinked.load(std::sync::atomic::Ordering::SeqCst));
+    assert_eq!(press(3, false).await, Ok(None));
 }

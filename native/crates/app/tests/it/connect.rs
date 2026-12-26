@@ -26,15 +26,15 @@ mod stand_in;
 
 use stand_in::{MACHINE, StandIn};
 
-struct Stage {
-    there: Arc<StandIn>,
+pub(crate) struct Stage {
+    pub(crate) there: Arc<StandIn>,
     folder: TempDir,
     /// The services answer on it.
     threads: tokio::runtime::Runtime,
 }
 
 impl Stage {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let threads = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()
@@ -57,15 +57,19 @@ impl Stage {
     fn app(&self) -> Runtime<App> {
         let host = host_with(self.store(), now);
         let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+        self.give_account(&mut runtime);
+        runtime
+    }
+
+    pub(crate) fn give_account(&self, runtime: &mut Runtime<App>) {
         let place = Place::read(|name| self.there.variable(name)).expect("a place");
         let account = Account::open_at(self.store(), place, 0).expect("a thread");
         runtime.state.use_connect(account);
         runtime.frame(FRAME);
-        runtime
     }
 
     /// The person says yes to the page that the app has opened.
-    fn say_yes(&self, runtime: &mut Runtime<App>) {
+    pub(crate) fn say_yes(&self, runtime: &mut Runtime<App>) {
         let pages = Cell::new(Vec::new());
         until_page(runtime, &pages);
         let pages = pages.into_inner();

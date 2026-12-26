@@ -1,14 +1,16 @@
 //! The machine's rows of Sharing & access, of the web app's "This machine" section: its icon, the
-//! preview tunnel, and whether new devices of Talia Connect wait for approval. The other rows of the
-//! hosted account service (webhooks while offline, agent activity) have nothing behind them here and
-//! are not drawn.
+//! preview tunnel, whether it is in the person's Talia Connect account, and whether new devices of
+//! that wait for approval. The other rows of the hosted account service (webhooks while offline,
+//! agent activity) have nothing behind them here and are not drawn.
 
 use rune::{El, col, el, row, text};
 use rune_kit::SelectOption;
 use rune_kit::{Button, ButtonVariant, ControlSize};
+use talia_native_client::connect::Control;
+use talia_native_client::preferences::TALIA_CONNECT;
 use talia_native_client::settings::Machine;
 
-use crate::app::settings::Choice;
+use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::preferences_view::around;
@@ -107,9 +109,69 @@ fn tunnel_row(look: &Look, main: &Main) -> El {
         .key("preview-tunnel-row")
 }
 
+/// Whether the machine is in the person's account. None where the app has no Talia Connect.
+fn connect_row(look: &Look, main: &Main) -> Option<El> {
+    let shown = main.connect_row()?;
+    let button = |key: &'static str, words: &str, press: fn(&mut App)| {
+        Button::new(words)
+            .variant(ButtonVariant::Neutral)
+            .control_size(ControlSize::Small)
+            .on_press(press)
+            .build(&look.kit)
+            .key(key)
+            .press_on_return()
+    };
+    let control = match shown.control {
+        Control::Nothing => vec![],
+        Control::Unknown => vec![text("Not known").font(SMALL).color(look.muted)],
+        Control::SignIn => vec![button("connect-sign-in", "Sign in", |app| {
+            app.press_connect_switch(true);
+        })],
+        Control::Waits => vec![button(
+            "connect-sign-in-cancel",
+            "Cancel",
+            App::give_up_connect_switch,
+        )],
+        Control::Switch { on, ready } => {
+            let control = switch(look, on)
+                .key("talia-connect")
+                .label("Enable Talia Connect");
+            vec![if ready {
+                control
+                    .on_press(move |app: &mut App| app.press_connect_switch(!on))
+                    .press_on_return()
+            } else {
+                control.disabled(true).opacity(0.5)
+            }]
+        }
+    };
+    // Why nothing can be pressed yet, when the server has not said what this session may do.
+    let note = { shown.note.as_deref() }.or_else(|| main.session_unverified());
+    let color = if shown.bad { look.failed } else { look.muted };
+    let note = note.map(|note| {
+        let words = text(note.to_owned())
+            .key("talia-connect-note")
+            .font(TINY)
+            .color(color)
+            .wrap_anywhere();
+        if !shown.in_account {
+            return words;
+        }
+        let there = button("talia-connect-settings", "Talia Connect settings", |app| {
+            if let Some(main) = app.main_mut() {
+                main.open_settings(Page::Connect);
+            }
+        });
+        col().gap(6.0).items_start().child(words).child(there)
+    });
+    let row = setting_noted(look, "Talia Connect", &shown.words, note, None, control);
+    Some(row.key("talia-connect-row"))
+}
+
 /// "Require approval for new devices". None for a server that does not know the setting.
 fn approval_row(look: &Look, main: &Main) -> Option<El> {
     const TITLE: &str = "Require approval for new devices";
+    // Also before there is a tunnel: whoever wants it has it on before the first device comes.
     let said = main.approval_required()?;
     let saving = main.approval_saving();
     let away = main.tunnel_stale();
@@ -140,7 +202,7 @@ fn approval_row(look: &Look, main: &Main) -> Option<El> {
             })
             .press_on_return();
     } else {
-        control = control.disabled(true);
+        control = control.disabled(true).opacity(0.5);
     }
     let why = match may {
         Some(false) => Some("Your session does not have permission to manage access."),
@@ -177,6 +239,7 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
             rows.push(around(look, main, "preview-tunnel", tunnel_row(look, main)));
         }
         // What is of Talia Connect stands together, at the end.
+        rows.extend(connect_row(look, main).map(|row| around(look, main, TALIA_CONNECT, row)));
         rows.extend(
             approval_row(look, main).map(|row| around(look, main, "connect-device-approval", row)),
         );

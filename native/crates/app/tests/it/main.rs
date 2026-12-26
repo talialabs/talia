@@ -53,6 +53,7 @@ mod companions;
 mod composer_menus;
 mod connect;
 mod connect_devices;
+mod connect_switch;
 mod conversation;
 mod covered;
 mod day;

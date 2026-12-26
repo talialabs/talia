@@ -8,7 +8,7 @@
 //! when a person signs out, or somebody signs in, here or in another running app; what comes back
 //! late under an old number is dropped.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -83,6 +83,8 @@ pub(super) struct Inner {
     pub(super) binding: tokio::sync::Mutex<()>,
     attempt: Mutex<Option<Attempt>>,
     attempts: AtomicU64,
+    /// The machines that are being linked or unlinked.
+    pub(super) switching: Mutex<HashSet<String>>,
     /// What writes a file and must not be cut off.
     jobs: watch::Sender<usize>,
     /// What an app that closes waits for only as long as it has time.
@@ -224,6 +226,7 @@ impl Account {
             binding: tokio::sync::Mutex::default(),
             attempt: Mutex::new(None),
             attempts: AtomicU64::new(0),
+            switching: Mutex::default(),
             jobs: watch::Sender::new(0),
             asides: watch::Sender::new(0),
         }));
@@ -268,7 +271,23 @@ impl Account {
         &self,
         work: impl FnOnce(Arc<Inner>) -> W,
     ) -> Option<AbortHandle> {
-        let job = Job::new(&self.0, |inner| &inner.jobs);
+        self.run(|inner| &inner.jobs, work)
+    }
+
+    /// The same for what takes longer than an app that closes can wait: it is cut off then.
+    pub(super) fn aside<W: Future<Output = ()> + Send + 'static>(
+        &self,
+        work: impl FnOnce(Arc<Inner>) -> W,
+    ) {
+        self.run(|inner| &inner.asides, work);
+    }
+
+    fn run<W: Future<Output = ()> + Send + 'static>(
+        &self,
+        among: fn(&Inner) -> &watch::Sender<usize>,
+        work: impl FnOnce(Arc<Inner>) -> W,
+    ) -> Option<AbortHandle> {
+        let job = Job::new(&self.0, among);
         let work = work(Arc::clone(&self.0));
         let runtime = self.0.runtime.as_ref()?;
         let task = runtime.spawn(async move {
@@ -305,7 +324,8 @@ impl Account {
         let since = Instant::now();
         let kept = hears.recv_timeout(patience).unwrap_or(false);
         if kept {
-            // The service hears of a sign-out if it is in reach; what it says changes nothing.
+            // The service hears of a sign-out if it is in reach; what it says changes nothing. A
+            // machine that is being linked gets there if it is nearly done.
             let _ = hears.recv_timeout(patience.saturating_sub(since.elapsed()));
         }
         kept

@@ -45,6 +45,7 @@ pub mod commits;
 pub mod companions;
 pub mod connect;
 mod connect_devices;
+mod connect_switch;
 pub mod continuation;
 pub mod conversation;
 pub mod deliveries;
@@ -599,6 +600,8 @@ pub struct Main {
     /// The connection this screen took the place of, which may still give back what it had not
     /// had confirmed.
     closing: Option<Client>,
+    /// What came back from it and waits for a thread to be open.
+    returned: Vec<Event>,
     /// What the server calls its machine.
     pub environment: String,
     /// The threads whose details card the user has put away, or brought back (false).
@@ -755,6 +758,7 @@ pub struct Main {
     pub resume: resume::State,
     access_extras: access_extras::State,
     connect_devices: connect_devices::State,
+    connect_switch: connect_switch::State,
     restoring: restoring::State,
 }
 
@@ -1671,6 +1675,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_action_copies();
     changed |= app.tend_everywhere();
     changed |= app.tend_connect_devices(tx);
+    changed |= app.tend_connect_switch(tx);
     changed |= app.tend_project_copies();
     changed |= app.tend_server_themes();
     changed |= app.use_saved_key() | app.tend_voice() | app.relay_voice();
@@ -1984,6 +1989,7 @@ impl Main {
             asked: crate::wire_guard::Asked::default(),
             origin: String::new(),
             closing: None,
+            returned: Vec::new(),
             view: View {
                 retry_in: std::time::Duration::ZERO,
                 connection: Connection::START,
@@ -2152,6 +2158,7 @@ impl Main {
             resume: resume::State::default(),
             access_extras: access_extras::State::default(),
             connect_devices: connect_devices::State::default(),
+            connect_switch: connect_switch::State::default(),
         }
     }
 
@@ -2434,6 +2441,7 @@ impl Main {
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             self.access_extras_lost();
             self.connect_devices_lost();
+            self.connect_switch_lost();
             self.forget_runs();
         } else if !was {
             self.ask_refused_again();
@@ -2584,6 +2592,7 @@ impl Main {
             Event::KeptConfig(config) => self.keep_drawn_config(config),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Access { number, answer } => self.access_answered(number, answer),
+            Event::Connect { number, heard } => self.connect_heard(number, heard),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),
             // What watches is found by its number, so that every pane can look for its own.

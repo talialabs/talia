@@ -303,7 +303,8 @@ impl Keys {
         }
     }
 
-    fn environment_id(&self) -> &str {
+    /// Which server it is. No secret either.
+    pub(crate) fn environment_id(&self) -> &str {
         match &self.way {
             Way::Paired(session) => &session.environment_id,
             Way::Connect(machine) => machine.environment_id(),

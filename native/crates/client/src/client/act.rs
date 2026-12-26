@@ -208,6 +208,10 @@ impl Worker {
                 self.access(number, ask);
                 Ok(())
             }
+            Action::Connect { number, ask } => {
+                self.connect_link(number, ask);
+                Ok(())
+            }
             action @ (Action::Watch { .. }
             | Action::Tell { .. }
             | Action::Unwatch { .. }
