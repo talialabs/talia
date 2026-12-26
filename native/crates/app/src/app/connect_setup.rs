@@ -554,6 +554,7 @@ impl App {
             _ => return,
         }
         let Some(account) = account else {
+            self.ask_account("link");
             return;
         };
         main.switch_connect(account, true);

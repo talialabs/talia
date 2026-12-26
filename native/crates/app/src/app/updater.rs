@@ -354,6 +354,11 @@ impl State {
         self.release = release;
     }
 
+    /// The app that a scene's update is of.
+    pub(crate) fn show_installed(&mut self, installed: Installed) {
+        self.installed = Some(installed);
+    }
+
     /// The same with a version that lies ready. It is looked at before it is installed as any is.
     pub fn show_ready(&mut self, installed: Installed, ready: Ready) {
         let mut update = Update::new(&installed.this, true, true);
