@@ -291,9 +291,18 @@ fn what_a_page_asks_and_hands_out_is_answered_here() {
     };
     trial.did(0);
     let two = [News::SignedIn, newer("d.example:443")];
-    trial.page(0).says.borrow_mut().extend(two);
-    trial.runtime.click("browser-sign-in:accept");
-    settle(&mut trial.runtime);
+    let page = trial.page(0);
+    trial.runtime.update(move |app, _| {
+        let main = app.main_mut().expect("main");
+        let drawn = main
+            .browser_sign_in()
+            .expect("a question")
+            .challenge
+            .clone();
+        page.says.borrow_mut().extend(two);
+        main.answer_browser_sign_in(&drawn, true);
+    });
+    trial.tick();
     let signs_in = |did: &Does| matches!(did, Does::SignIn(_));
     assert!(!trial.did(0).iter().any(signs_in));
     assert!(trial.named("d.example:443 asks"));

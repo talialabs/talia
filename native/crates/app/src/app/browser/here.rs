@@ -234,7 +234,7 @@ impl App {
     /// A server was removed: what its pages kept on this computer goes too.
     pub(in crate::app) fn forgets_pages_of(&mut self, environment: &str) {
         let profiles = profiles_in(&self.store);
-        for known in browser_settings::profiles::all(self.store.device()) {
+        for known in browser_settings::profiles::all(&self.store.device()) {
             Profile::new(&profiles, environment, &known.id).bring_over();
         }
         let folder = Profile::folder_of(&profiles, environment);
@@ -1120,6 +1120,11 @@ impl Main {
             page.does(Does::Give(files));
             self.hears_here(&key, News::Filed);
         }
+    }
+
+    /// What the pages said until this moment.
+    pub(in crate::app) fn hears_pages(&mut self) {
+        self.tick_here(self.browser.here.now);
     }
 
     pub(in crate::app) fn signs_in_here(&mut self, with: Option<(String, String)>) {
