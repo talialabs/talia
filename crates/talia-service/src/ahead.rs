@@ -1,4 +1,5 @@
-//! SECURITY: a server that runs as the service looks for a newer release of its
+//! SECURITY: a server that runs as the service, or that somebody started by hand
+//! and that can be replaced all the same (`by_hand.rs`), looks for a newer release of its
 //! own channel, fetches and checks it, and keeps it (`waiting.rs`). It installs
 //! nothing, uses nobody's token, and takes the way of `talia update`
 //! (`fetch.rs`) step for step: what that refuses, this never offers.
@@ -40,7 +41,8 @@ pub(crate) fn own_release(around: &Around) -> Option<&str> {
 }
 
 /// Why the talia that runs here cannot update itself, for the person who would
-/// press for it. `serves`: it runs as the service.
+/// press for it. `serves`: it runs as the service, or somebody started it as a
+/// server of its own, of which `by_hand.rs` says more.
 pub(crate) fn why_not(around: &Around, serves: bool) -> Option<&'static str> {
     let folder = around.program_file.as_ref().and_then(|file| file.parent());
     // Beside the app, in what its releases are on a Mac and on Linux.
@@ -261,7 +263,7 @@ pub(crate) async fn look(
 
 /// What the server of the package will say it is, which a client waits for.
 /// None: a version from before that question.
-async fn says(around: &Around, package: &Path) -> Option<String> {
+pub(crate) async fn says(around: &Around, package: &Path) -> Option<String> {
     let program = package.join("talia");
     let ran = around.ask_program(&program, &SPEAKS).await?;
     let version = ran.trim();

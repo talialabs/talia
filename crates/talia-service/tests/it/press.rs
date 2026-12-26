@@ -19,11 +19,12 @@ use talia_prims::clock::Sleep;
 use talia_prims::random::SeededRandom;
 use talia_prims::uuid::Uuids;
 use talia_prims::{Clock, DateTimeUtc, SystemClock};
-use talia_service::{Around, Command, SelfUpdateFeature};
+use talia_service::{Around, Command, SelfUpdateFeature, Serves, Start};
 use talia_store::{HEAD, StateDir, last_migration};
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
+use crate::by_hand::{READY, There, is_of, program, seen};
 use crate::fetch::{self, Hub, apps, hub, hub_with, is_untouched, of_release, packed};
 use crate::machine::{Machine, told};
 use crate::update::{app, count, database, installed, package, package_with, state};
@@ -190,6 +191,15 @@ impl Server {
     }
 
     async fn with_data(machine: &Machine, data: PathBuf, around: Around, serves: bool) -> Self {
+        let serves = if serves {
+            Serves::Service
+        } else {
+            Serves::Nobody
+        };
+        Self::started(machine, data, around, serves).await
+    }
+
+    async fn started(machine: &Machine, data: PathBuf, around: Around, serves: Serves) -> Self {
         let (over, waits) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
         let clock = Arc::new(Hours {
             system: SystemClock::new(),
@@ -1599,4 +1609,154 @@ async fn the_sentence_is_the_one_that_was_shown_to_upstreams_clients() {
         server.hour().await;
         assert_eq!(server.says(), Some(format!("talia {sentence}")));
     }
+}
+
+/// `/proc` says that `parent` started this process, on this `terminal`.
+async fn by_hand(machine: &Machine) -> Server {
+    let start = Start {
+        arguments: vec!["serve".to_owned(), "--no-browser".to_owned()],
+        folder: machine.home().to_owned(),
+    };
+    let serves = Serves::ByHand(start);
+    Server::started(machine, machine.base_dir(), around(machine), serves).await
+}
+
+#[tokio::test]
+async fn a_server_started_by_hand_updates_itself_only_where_nothing_else_holds_it() {
+    let machine = fetch::machine_without_service();
+    let own = std::process::id();
+    let server = by_hand(&machine).await;
+    let cannot = || {
+        let said = server.updates().installation();
+        let why = said
+            .get("cannotUpdate")
+            .map(|why| why.as_str().unwrap().to_owned());
+        assert_eq!(
+            why.is_none(),
+            said.get("updatesTo") == Some(&json!("newest"))
+        );
+        why.unwrap_or_default()
+    };
+    let session = "/user.slice/user-1.slice/session-4.scope";
+    // What cannot be read is no yes.
+    assert!(cannot().starts_with("Something else"), "{}", cannot());
+    for (parent, terminal, group, why) in [
+        (1, 0, session, ""),
+        // A machine without systemd.
+        (1, 0, "/", ""),
+        (
+            1,
+            34816,
+            session,
+            "talia was started by hand in a terminal there.",
+        ),
+        (
+            77,
+            0,
+            session,
+            "Something else on that machine started talia",
+        ),
+        (
+            1,
+            0,
+            "/system.slice/mine.service",
+            "Something else on that machine",
+        ),
+        (
+            1,
+            0,
+            "/system.slice/docker-1f.scope",
+            "Something else on that machine",
+        ),
+    ] {
+        seen(&machine.around, own, parent, terminal, group);
+        let said = cannot();
+        assert!(
+            said.starts_with(why) && said.is_empty() == why.is_empty(),
+            "{group}: {said}"
+        );
+    }
+    seen(&machine.around, own, 1, 0, session);
+    let container = machine.around.root.join(".dockerenv");
+    std::fs::write(&container, "").unwrap();
+    assert!(
+        cannot().starts_with("talia runs in a container"),
+        "{}",
+        cannot()
+    );
+    let refused = server
+        .ask(json!({ "targetVersion": "0.2.0" }))
+        .await
+        .unwrap_err();
+    assert!(
+        refused.starts_with("talia runs in a container"),
+        "{refused}"
+    );
+    // The app's own note of what it started is enough.
+    let note = machine.base_dir().join("ssh-launch/abc");
+    std::fs::create_dir_all(&note).unwrap();
+    std::fs::write(note.join("server.pid"), format!("{own}\n")).unwrap();
+    assert_eq!(cannot(), "");
+    // Two of them would share one installed version.
+    let unit = machine.home().join(".config/systemd/user");
+    std::fs::create_dir_all(&unit).unwrap();
+    std::fs::write(unit.join("talia.service"), "").unwrap();
+    assert!(
+        cannot().contains("although its background service"),
+        "{}",
+        cannot()
+    );
+}
+
+#[tokio::test]
+async fn a_server_started_by_hand_is_replaced_by_a_press() {
+    let mut there = There::new(READY).await;
+    // Only 0.1.0 is installed, and 0.2.0 is at GitHub.
+    let folder = apps(&there.machine).join("2222222");
+    std::fs::remove_file(app(&there.machine)).unwrap();
+    std::os::unix::fs::symlink("talia-apps/1111111", app(&there.machine)).unwrap();
+    std::fs::remove_dir_all(folder).unwrap();
+    std::fs::remove_dir_all(there.machine.base_dir().join("ssh-launch")).unwrap();
+    let new = there.machine.home().join("new");
+    of_release(&package_with(&new, "2222222", HEAD), "0.2.0");
+    program(&there.machine, &new, HEAD, READY);
+    hub_with("0.2.0", packed(&new, "talia-linux-x64")).serve(&mut there.machine);
+    let machine = &there.machine;
+    let own = std::process::id();
+    machine.leave_record(own);
+    seen(&machine.around, own, 1, 0, "/user.slice/session-4.scope");
+
+    let server = by_hand(machine).await;
+    let outside = async {
+        let file = machine.bin().join("handed");
+        let words = loop {
+            match std::fs::read_to_string(&file) {
+                Ok(words) if words.ends_with('\n') => break words,
+                _ => tokio::time::sleep(Duration::from_millis(5)).await,
+            }
+        };
+        let (id, folder) = words.trim().split_once(' ').unwrap();
+        assert_eq!(folder, machine.base_dir().display().to_string());
+        let around = is_of(&there);
+        let finish = Command::FinishByHand {
+            id: id.to_owned(),
+            base_dir: folder.into(),
+        };
+        let done = talia_service::run(finish, &around).await;
+        machine.set("done", "");
+        done.map_err(|why| why.to_string())
+    };
+    let press = server.press_with(json!({ "targetVersion": "0.2.0" }));
+    let ((seen, pressed), done) = tokio::join!(press, outside);
+    done.unwrap();
+    pressed.unwrap();
+    assert_eq!(seen.last().unwrap()["type"], "complete");
+    assert_eq!(installed(machine), "2222222");
+    let started = std::fs::read_to_string(machine.bin().join("started")).unwrap();
+    let last = format!(
+        "2222222 {} serve --no-browser",
+        machine.home().canonicalize().unwrap().display()
+    );
+    assert_eq!(started.lines().last(), Some(last.as_str()));
+    assert_eq!(journal(machine)["status"], "committed");
 }

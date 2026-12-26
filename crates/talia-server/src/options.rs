@@ -633,6 +633,9 @@ fn service(
         "update" => return update(&arguments, around),
         // Not in the help: a server asks systemd or launchd to run it.
         "finish-update" => return finish(&arguments),
+        // The same for a server without them (`by_hand.rs` in talia-service).
+        "finish-by-hand" => return finish_by_hand(&arguments, around),
+        "take-over" => return take_over(&arguments),
         "protect" => return protect(&arguments),
         "" | "-h" | "--help" => return Ok(Command::Help),
         "start" => {
@@ -685,15 +688,59 @@ fn protect(arguments: &[OsString]) -> Result<Command, UsageError> {
     Ok(Command::Service(talia_service::Command::Protect(protect)))
 }
 
+fn is_id(id: &&str) -> bool {
+    (1..=64).contains(&id.len())
+        && !id.starts_with('-')
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+}
+
+/// The arguments after `service finish-by-hand`: the id and the data folder.
+fn finish_by_hand(
+    arguments: &[OsString],
+    around: &Surroundings<'_>,
+) -> Result<Command, UsageError> {
+    match arguments {
+        [id, folder]
+            if let (Some(id), Some(folder)) = (id.to_str().filter(is_id), folder.to_str()) =>
+        {
+            Ok(Command::Service(talia_service::Command::FinishByHand {
+                id: id.to_owned(),
+                base_dir: around.path(folder)?,
+            }))
+        }
+        _ => Err(UsageError(
+            "service finish-by-hand is for the server alone".to_owned(),
+        )),
+    }
+}
+
+/// The arguments after `service take-over`: the app, the release and the id.
+fn take_over(arguments: &[OsString]) -> Result<Command, UsageError> {
+    let words: Vec<&str> = arguments.iter().filter_map(|word| word.to_str()).collect();
+    match words.as_slice() {
+        [launcher, goal, id]
+            if arguments.len() == 3
+                && (1..=64).contains(&launcher.len())
+                && launcher.bytes().all(|byte| byte.is_ascii_hexdigit())
+                && is_id(id) =>
+        {
+            let ask = talia_service::TakeOver {
+                launcher: (*launcher).to_owned(),
+                goal: (*goal).to_owned(),
+                id: (*id).to_owned(),
+            };
+            Ok(Command::Service(talia_service::Command::TakeOver(ask)))
+        }
+        _ => Err(UsageError(
+            "service take-over is for talia's app alone".to_owned(),
+        )),
+    }
+}
+
 /// The arguments after `service finish-update`: the id that a server gave.
 fn finish(arguments: &[OsString]) -> Result<Command, UsageError> {
-    let is_id = |id: &&str| {
-        (1..=64).contains(&id.len())
-            && !id.starts_with('-')
-            && id
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-    };
     match arguments {
         [id] if let Some(id) = id.to_str().filter(is_id) => Ok(Command::Service(
             talia_service::Command::Finish(id.to_owned()),
@@ -2142,6 +2189,31 @@ mod tests {
         assert_eq!(read("service finish-update 0a-1"), finish("0a-1"));
         for wrong in ["", " a b", " ../a", " --id"] {
             assert!(read(&format!("service finish-update{wrong}")).is_err());
+        }
+        assert_eq!(
+            read("service finish-by-hand 0a-1 /home/u/.talia"),
+            Ok(talia_service::Command::FinishByHand {
+                id: "0a-1".to_owned(),
+                base_dir: "/home/u/.talia".into(),
+            })
+        );
+        let ask = talia_service::TakeOver {
+            launcher: "0af".to_owned(),
+            goal: "0.2.0".to_owned(),
+            id: "0a-1".to_owned(),
+        };
+        assert_eq!(
+            read("service take-over 0af 0.2.0 0a-1"),
+            Ok(talia_service::Command::TakeOver(ask))
+        );
+        for wrong in [
+            "finish-by-hand 0a-1",
+            "finish-by-hand --id /x",
+            "take-over 0af 0.2.0",
+            "take-over ../a 0.2.0 0a-1",
+            "take-over 0af 0.2.0 --id",
+        ] {
+            assert!(read(&format!("service {wrong}")).is_err(), "{wrong}");
         }
         assert_eq!(read("install"), Ok(talia_service::Command::AddCommand));
         let remove = |yes| Ok(talia_service::Command::RemoveAll { yes });

@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used)]
 #![cfg(target_os = "linux")]
 
+mod by_hand;
 mod command;
 mod fetch;
 mod guide;

@@ -12,6 +12,7 @@ use talia_auth::{SessionCheck, StartupPairing};
 use talia_host::Exports;
 use talia_kernel::Env;
 use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, descriptors, timeout};
+use talia_service::Serves;
 use talia_store::{StateDir, Store};
 use talia_tailscale::serve::Publication;
 use talia_tailscale::{Serving, Tailscale};
@@ -433,7 +434,11 @@ impl Running {
             store: self.store.clone(),
             env: self.env.clone(),
         };
-        let serves = self.service && self.desktop.is_none() && self.dev.is_none();
+        let serves = match self.service {
+            _ if self.desktop.is_some() || self.dev.is_some() => Serves::Nobody,
+            true => Serves::Service,
+            false => crate::service::started_by_hand(self.server.no_browser),
+        };
         let mut features = features(self.private_network_only, serves);
         let is_test = test_session.is_some();
         if let Some(secret) = test_session {
@@ -704,7 +709,7 @@ mod tests {
             store: store.clone(),
             env: system_env(),
         };
-        let mut features = features(false, false);
+        let mut features = features(false, Serves::Nobody);
         if one_session {
             TestSession("secret".to_owned()).replace_sign_in(&mut features);
         }

@@ -2,11 +2,13 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
+use std::sync::Arc;
 use std::time::Duration;
 
 use talia_prims::timeout;
 use tokio::process::Command;
 
+use crate::by_hand::Detached;
 use crate::launchd::Launchd;
 use crate::systemd::Systemd;
 use crate::unit::{self, LABEL, UNIT};
@@ -133,6 +135,8 @@ pub struct Unreachable {
 pub enum Manager<'a> {
     Systemd(Systemd<'a>),
     Launchd(Launchd<'a>),
+    /// None: a server that somebody started by hand, which an update replaces.
+    ByHand(Detached<'a>),
 }
 
 macro_rules! ask {
@@ -140,12 +144,16 @@ macro_rules! ask {
         match $manager {
             Manager::Systemd($it) => $what,
             Manager::Launchd($it) => $what,
+            Manager::ByHand($it) => $what,
         }
     };
 }
 
 impl<'a> Manager<'a> {
     pub async fn reach(around: &'a Around) -> Result<Self, Unreachable> {
+        if let Some(process) = &around.by_hand {
+            return Ok(Self::ByHand(Detached::new(around, Arc::clone(process))));
+        }
         Ok(if around.launchd {
             Self::Launchd(Launchd::reach(around).await?)
         } else {
@@ -162,6 +170,7 @@ impl<'a> Manager<'a> {
         match self {
             Self::Systemd(_) => unit::render(program, options),
             Self::Launchd(launchd) => unit::render_plist(program, options, launchd.home()),
+            Self::ByHand(_) => Err(Refused("Nothing starts this talia by itself.".to_owned())),
         }
     }
 
@@ -171,7 +180,7 @@ impl<'a> Manager<'a> {
     pub async fn lingers(&self) -> Result<bool, Refused> {
         match self {
             Self::Systemd(systemd) => systemd.lingers().await,
-            Self::Launchd(_) => Ok(true),
+            Self::Launchd(_) | Self::ByHand(_) => Ok(true),
         }
     }
 
@@ -180,6 +189,7 @@ impl<'a> Manager<'a> {
         match self {
             Self::Systemd(_) => "with the machine",
             Self::Launchd(_) => "when you sign in to this Mac",
+            Self::ByHand(_) => "when you start it",
         }
     }
 
@@ -191,7 +201,7 @@ impl<'a> Manager<'a> {
     /// better answer, its control group.
     pub async fn has_below(&self, process: u32) -> bool {
         match self {
-            Self::Systemd(_) => false,
+            Self::Systemd(_) | Self::ByHand(_) => false,
             Self::Launchd(launchd) => launchd.has_below(process).await,
         }
     }
@@ -200,7 +210,7 @@ impl<'a> Manager<'a> {
     pub async fn reload(&self) -> Result<(), Refused> {
         match self {
             Self::Systemd(systemd) => systemd.reload().await,
-            Self::Launchd(_) => Ok(()),
+            Self::Launchd(_) | Self::ByHand(_) => Ok(()),
         }
     }
 
@@ -208,7 +218,7 @@ impl<'a> Manager<'a> {
     pub async fn enable(&self) -> Result<(), Refused> {
         match self {
             Self::Systemd(systemd) => systemd.enable().await,
-            Self::Launchd(_) => Ok(()),
+            Self::Launchd(_) | Self::ByHand(_) => Ok(()),
         }
     }
 
@@ -216,7 +226,7 @@ impl<'a> Manager<'a> {
     /// systemd says itself where the file is.
     pub async fn of_another_home(&self) -> Option<PathBuf> {
         match self {
-            Self::Systemd(_) => None,
+            Self::Systemd(_) | Self::ByHand(_) => None,
             Self::Launchd(launchd) => launchd.of_another_home().await,
         }
     }
@@ -224,7 +234,7 @@ impl<'a> Manager<'a> {
     /// Whether the service is there although its file is gone.
     pub async fn is_without_file(&self) -> bool {
         match self {
-            Self::Systemd(_) => false,
+            Self::Systemd(_) | Self::ByHand(_) => false,
             Self::Launchd(launchd) => launchd.is_without_file().await,
         }
     }
@@ -249,12 +259,17 @@ impl<'a> Manager<'a> {
         match self {
             Self::Systemd(systemd) => systemd.hand_over(program, words).await,
             Self::Launchd(launchd) => launchd.hand_over(program, words, folder).await,
+            Self::ByHand(detached) => detached.hand_over(program, words),
         }
     }
 
     /// Whether that program runs, or is about to be started again.
     pub async fn has_handed_over(&self) -> Result<bool, Refused> {
-        ask!(self, it => it.has_handed_over().await)
+        match self {
+            Self::Systemd(systemd) => systemd.has_handed_over().await,
+            Self::Launchd(launchd) => launchd.has_handed_over().await,
+            Self::ByHand(detached) => detached.has_handed_over(),
+        }
     }
 
     pub async fn stop(&self) -> Result<(), Refused> {
@@ -267,6 +282,7 @@ impl<'a> Manager<'a> {
         match self {
             Self::Systemd(systemd) => systemd.disable().await,
             Self::Launchd(launchd) => launchd.stop().await,
+            Self::ByHand(detached) => detached.stop().await,
         }
     }
 
@@ -284,6 +300,7 @@ impl<'a> Manager<'a> {
             Self::Systemd(systemd) => systemd.last_words(since).await,
             // Emptied before each start.
             Self::Launchd(launchd) => launchd.last_words(options),
+            Self::ByHand(detached) => detached.last_words(),
         }
     }
 
@@ -294,6 +311,9 @@ impl<'a> Manager<'a> {
             Self::Launchd(_) => {
                 let log = unit::output_file(&options.base_dir);
                 format!("Look into {}.", shown(&around.home, &log))
+            }
+            Self::ByHand(detached) => {
+                format!("Look into {}.", shown(&around.home, &detached.log()))
             }
         }
     }
@@ -307,6 +327,7 @@ impl<'a> Manager<'a> {
             Self::Launchd(_) => {
                 "launchd has no other place for lines of your own: add them again.".to_owned()
             }
+            Self::ByHand(_) => String::new(),
         }
     }
 }
