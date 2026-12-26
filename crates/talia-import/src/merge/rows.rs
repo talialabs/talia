@@ -657,7 +657,7 @@ pub(super) fn twins(conn: &Connection, ids: &[String]) -> Result<Vec<String>, Er
         .filter(|one| ids.contains(&one.thread))
         .filter_map(|one| one.session)
         .collect();
-    // The session of an old one that did not go on is only there.
+    // The session that one had in the old format is only there.
     let came = "thread_id IN (SELECT value FROM json_each(?1))";
     let mut old = conn.prepare(&first_native_sessions("stage", came))?;
     for session in old.query_map([serde_json::json!(ids).to_string()], |row| row.get(0))? {

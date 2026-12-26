@@ -251,7 +251,10 @@ fn announced(row: &str) -> String {
     if let Some(result) = thread.remove("lastResultAt") {
         assert_eq!(result, Value::Null);
     }
-    row["updated_at"] = row["payload_json"]["updatedAt"].clone();
+    let at = row["payload_json"]["updatedAt"].clone();
+    // The other way round the thread would lose when it moved last.
+    assert!(row["updated_at"].as_str() <= at.as_str(), "{row}");
+    row["updated_at"] = at;
     sorted(row).to_string()
 }
 
@@ -327,6 +330,7 @@ fn connect(database: &Path) -> Connection {
     Connection::open(database).unwrap()
 }
 
+/// The home that the tests from here on change by hand.
 const NEWEST: &str = "0.1.17";
 
 /// A project here on the same folder takes the threads, under its own id.
@@ -954,8 +958,8 @@ async fn a_thread_stays_there_only_when_all_of_it_is_here() {
     }
 }
 
-/// A thread of the old format always comes. What session it was of is only in
-/// the old table, also in the newer database.
+/// A thread of the old format always comes. The session that it had there is
+/// only in the old table, also in the newer database.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_old_thread_that_is_here_as_its_session_is_named() {
     let old = unpacked("0.0.45");
@@ -1001,7 +1005,7 @@ async fn an_old_thread_that_is_here_as_its_session_is_named() {
                 '2026-06-01T00:00:00.000Z', '{\"threadId\":\"made-archived\",\"resume\":\"session\"}'),
                ('import:claudeAgent:other', 'claudeAgent', 'claudeAgent', 'stopped',
                 '2026-06-01T00:00:00.000Z', '{\"resume\":\"other\"}'),
-               ('unreadable', 'claudeAgent', 'claudeAgent', 'stopped',
+               ('made-pinned', 'claudeAgent', 'claudeAgent', 'stopped',
                 '2026-06-01T00:00:00.000Z', '{');",
         )
         .unwrap();

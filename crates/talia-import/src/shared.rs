@@ -33,7 +33,7 @@ WHERE json_valid(payload_json)
 
 /// The same of the threads of the first generation that `which` picks: what each
 /// resumes by. A newer `database` still has these, and nothing else of the
-/// session of one that never went on there.
+/// sessions that they had in the old format.
 pub(crate) fn first_native_sessions(database: &str, which: &str) -> String {
     let resumes_by = "coalesce(json_extract(resume_cursor_json, '$.resume'),
                                json_extract(resume_cursor_json, '$.threadId'))";
@@ -350,16 +350,25 @@ impl ImportedWork for Imported {
         let Some(home) = self.home().or_else(|| self.usual.clone()) else {
             return HashSet::new();
         };
-        let first = first_native_sessions("main", "TRUE");
-        let all = format!("{NATIVE_SESSIONS} UNION {first}");
-        match Source::find(&home).and_then(|source| source.texts(&all, &first)) {
-            Ok(sessions) => sessions.into_iter().collect(),
-            Err(Error::NoSource(_)) => HashSet::new(),
+        let unread = "cannot read which sessions the other app has";
+        let source = match Source::find(&home) {
+            Ok(source) => source,
+            Err(Error::NoSource(_)) => return HashSet::new(),
             Err(error) => {
-                tracing::warn!(%error, "cannot read which sessions the other app has");
-                HashSet::new()
+                tracing::warn!(%error, "{unread}");
+                return HashSet::new();
+            }
+        };
+        let first = first_native_sessions("main", "TRUE");
+        let mut sessions = HashSet::new();
+        // One after the other: what one cannot read does not hide the rest.
+        for sql in [NATIVE_SESSIONS, &first] {
+            match source.texts(sql, &first) {
+                Ok(found) => sessions.extend(found),
+                Err(error) => tracing::warn!(%error, "{unread}"),
             }
         }
+        sessions
     }
 }
 

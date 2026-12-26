@@ -163,8 +163,8 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
   (`agentSessions.importChosen`; those of its subagents do not count), that thread is left out and named (`rows::made_here`), unless it may say
   more (a session that never began, or messages of the old format, which are in no session) or one that comes goes on from it or worked for
   it: then both are here and the report says so (`twice`). Rather twice than missing. The other way round the list of the sessions has it as here already.
-  A thread of the old format that never went on in the new one has its session only in `provider_session_runtime`, which a newer database
-  keeps: `twice` and that list read it there too.
+  The session that a thread had in the old format is only in `provider_session_runtime`, which a newer database keeps: `twice` and that
+  list read it there too.
 - **Each thread that came is told of** (`announce`), which writes its row once more from what talia knows of a thread: a field that only a newer
   T3 Code has is gone then (`lastResultAt` of the nightly of December 26), and the column `updated_at` has the thread's own time.
 - **Projects** on the same folder are joined (also "No project"): the one here keeps its id, title and settings, and gets what it lacks
