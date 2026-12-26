@@ -164,7 +164,8 @@ impl Machine {
 
     /// Whether asking again would give the same.
     pub(crate) fn is_new(&self, pass: &Pass) -> bool {
-        self.now() - pass.given_at < YOUNG
+        // Not of one from the future: the clock was set back since.
+        (0..YOUNG).contains(&(self.now() - pass.given_at))
     }
 
     /// Another session after the machine turned `refused` down. None when that one was new: then
@@ -264,13 +265,15 @@ impl Machine {
     }
 
     /// Has a new session ahead of the end of each, while a socket is open
-    /// (`renewDpopBeforeExpiry`). Ends when that cannot be until somebody does something.
+    /// (`renewDpopBeforeExpiry`), and looks whether another running app has signed out. Ends when
+    /// there cannot be another session until somebody does something.
     pub(crate) async fn keep_fresh(&self) {
         loop {
             let ends = lock(&self.0.pass).as_ref().map(|pass| pass.expires_at);
             let left = ends.map_or(0, |ends| ends - EARLY - self.now());
             let left = Duration::from_millis(u64::try_from(left).unwrap_or(0));
             tokio::time::sleep(left.clamp(PAUSE, LONGEST_PAUSE)).await;
+            self.0.account.inner().look(self.0.turn).await;
             match self.pass().await {
                 Err(refusal) if refusal.kind() != Kind::Later => return,
                 _ => {}

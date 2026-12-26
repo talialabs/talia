@@ -4817,28 +4817,39 @@ Signing in to the account in this app, and machines that are reached through it.
 seen yet: the app does not call it.
 
 - `Account` lives as long as the app, on a thread of its own: a renewing token is good once, so no
-  window or connection that ends may take a renewal with it. `Account::finish` is what an app that
-  closes waits for. Two running apps take turns by `connect.lock`, and each looks at the file before
-  it uses its token, so that one hears when the other signed out.
+  window or connection that ends may take a renewal with it. An app that closes waits for
+  `Account::finish`, which says no when the renewed token is not on the disk.
+- Two running apps take turns by `connect.lock` (20 seconds at most, as the other may have a question
+  of the Keychain open). One hears that the other signed out when it next asks the service, and within
+  a minute while a machine is open over Connect; until then it goes on.
 - `connect.json` beside `sessions.json`: this device's key and the sign-in, for each service apart.
   With a Keychain the two secrets are there. They are not in `keychain-entries`: an older version of
   the app removes every entry there that no session names. The key stays after signing out, as
-  upstream's does, so a machine that approved this device knows it again.
-- The sign-in is the server's (`talia-connect/src/sign_in.rs`), at the same port 34338. When the port
-  is taken or there is no browser it goes on with a code. Only `invalid_grant` ends a sign-in; after
-  any other refusal of a renewal the app tries again.
+  upstream's does, so a machine that approved this device knows it again. A talia that may not use the
+  Keychain (self-built, or its signature could not be checked) has the same folder: it changes nothing
+  of a place that has something in the Keychain, and cannot sign in there.
+- The sign-in is of the app's own kind: another OAuth client than that of `talia connect`
+  (`TALIA_CONNECT_APP_CLIENT_ID`), and `client=app` for the page. The service opens machines for this
+  one alone; the command's lies on servers, where agents read files. It comes back to port 34338,
+  34339 or 34340, and there is no code for another device, on purpose: whoever talked a person into
+  typing one would have all machines. Without a browser the address is there to be copied.
+- Only `invalid_grant` ends a sign-in; after any other refusal of a renewal the app tries again. A
+  token that the service turns down before its end is renewed at once, as the clock may have been set
+  back, but not twice within ten minutes.
+- Signing out tells the sign-in service that the renewing token is over, and waits for no answer.
 - The kind of a session is a property in `store/keys.rs` (`Way`), so everything that sends through
   `Keys` works over Connect. A request has `Authorization: DPoP` and a proof of its own; a ticket in
-  a path is proven as well. A 401 is answered with one new session and the request again.
+  a path is proven as well. A 401 is answered with one new session and the request again, once.
 - The socket is opened with the same two headers on `/ws`, as upstream's mobile app does
   (`directWebSocketHeaders`), not with a ticket and a proof in the address as its web app does: one
   round trip less, and no secret in an address.
 - Unlike upstream, the machines' sessions are only in memory, and a machine that gives a token
   which is not bound to the key is refused.
 - Everything holds the number of the sign-in it began under (`turn`). Signing out changes it, so a
-  late answer is dropped, an open socket closes, and a machine of before is not connected to again.
+  late answer is dropped, an open socket and a forwarded port close, and a machine of before is not
+  connected to again. `State::Blocked` names the way out: pair, sign in, or link the machine again.
 - Compared with upstream's code by `tests/upstream/connect.mjs`: proofs, device codes, refusals.
-  `connect/stand_in.rs` is the service of the tests; `tests/it/connect.rs` puts a real server behind
+  `connect/tests/stand_in.rs` is the service of the tests; `tests/it/connect.rs` puts a real server behind
   it.
 - Not built: the copy for a start without the server (`offline`), and the list of machines on disk.
 

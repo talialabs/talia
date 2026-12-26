@@ -10,7 +10,7 @@ use talia_native::app::pill_notices::Over;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with, scenes};
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind};
 use talia_native_client::{Action, Event, Refusal, Store};
@@ -890,7 +890,7 @@ fn the_pill_of_a_new_thread_opens_within_its_pane() {
         let mut view = main.view.clone();
         view.connection = Connection::Blocked {
             reason: "Nobody answers.\n".repeat(200),
-            pair_again: false,
+            way_out: WayOut::None,
         };
         main.show_at_once(view);
         settle(&mut runtime);

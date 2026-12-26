@@ -163,7 +163,7 @@ fn offline(app: &mut App) {
     if let Some(main) = app.main_mut() {
         main.view.connection = Connection::Blocked {
             reason: "The server cannot be reached.".to_owned(),
-            pair_again: false,
+            way_out: talia_native_client::connection::WayOut::None,
         };
     }
 }

@@ -1,5 +1,7 @@
 //! Which account service this talia belongs to: the same one the server uses
-//! (`crates/talia-connect/src/place.rs`, which a test here compares with). None of it is secret.
+//! (`crates/talia-connect/src/place.rs`, which a test here compares with), under a name of the app's
+//! own there: a sign-in of the command `talia connect` lies on a server, and does not open the
+//! account's other machines. None of it is secret.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -8,7 +10,9 @@ use url::{Host, Url};
 const SERVICE: &str = "TALIA_CONNECT_URL";
 const PAGE: &str = "TALIA_CONNECT_PAGE_URL";
 const SIGN_IN: &str = "TALIA_CONNECT_CLERK_KEY";
-const CLIENT: &str = "TALIA_CONNECT_CLI_CLIENT_ID";
+const CLIENT: &str = "TALIA_CONNECT_APP_CLIENT_ID";
+/// The command's. The app only looks whether it is set.
+const COMMAND: &str = "TALIA_CONNECT_CLI_CLIENT_ID";
 
 /// Talia's own service, used when none of the variables is set.
 const BUILT_IN: [(&str, &str); 4] = [
@@ -18,7 +22,7 @@ const BUILT_IN: [(&str, &str); 4] = [
         SIGN_IN,
         "pk_test_Y29oZXJlbnQtaW5zZWN0LTMxNDQuY2xlcmsuYWNjb3VudHMuZGV2JA",
     ),
-    (CLIENT, "aSdimmnruTIIkiJ6"),
+    (CLIENT, "3Gnsnwm9Y8H1yJoW"),
 ];
 
 /// The account service, the page for signing in, and the sign-in behind it. All addresses are
@@ -29,7 +33,7 @@ pub struct Place {
     pub(super) page: String,
     /// Clerk's address for this service.
     pub(super) sign_in: String,
-    /// What talia is called there.
+    /// What this app is called there.
     pub(super) client: String,
 }
 
@@ -41,7 +45,8 @@ impl Place {
             let value = variable(name)?.trim().to_owned();
             (!value.is_empty()).then_some(value)
         };
-        let own = BUILT_IN.iter().all(|(name, _)| given(name).is_none());
+        let mut names = BUILT_IN.iter().map(|(name, _)| *name).chain([COMMAND]);
+        let own = names.all(|name| given(name).is_none());
         let value = |name: &str| {
             let built_in = BUILT_IN.iter().find(|(known, _)| own && *known == name);
             built_in
@@ -119,9 +124,14 @@ mod tests {
         let built_in = server.split_once("const BUILT_IN").expect("the values").1;
         let built_in = built_in.split_once("];").expect("their end").0;
         for (name, value) in BUILT_IN {
+            if name == CLIENT {
+                assert!(!built_in.contains(value), "a sign-in of its own kind");
+                continue;
+            }
             assert!(server.contains(&format!("\"{name}\"")), "{name}");
             assert!(built_in.contains(&format!("\"{value}\"")), "{value}");
         }
+        assert!(server.contains(&format!("\"{COMMAND}\"")));
         let own = read(&[(SERVICE, " ")]).expect("talia's own");
         assert_eq!(own.service, "https://relay.talialabs.dev");
         assert_eq!(
@@ -143,6 +153,8 @@ mod tests {
         assert_eq!(place.service, "https://relay.example.org");
         assert_eq!(place.sign_in, "https://clerk.example.org");
         assert_eq!(read(&good[..3]), None);
+        // Set up for the command alone: not the built-in service then.
+        assert_eq!(read(&[(COMMAND, "command")]), None);
         let with = |name: &str, value: &str| {
             let changed = good.map(|(known, was)| (known, if known == name { value } else { was }));
             read(&changed)

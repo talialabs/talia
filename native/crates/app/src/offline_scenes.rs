@@ -39,7 +39,7 @@ fn waiting() -> Connection {
 fn refused() -> Connection {
     Connection::Blocked {
         reason: talia_native_client::offline::SIGN_IN.to_owned(),
-        pair_again: true,
+        way_out: talia_native_client::connection::WayOut::Pair,
     }
 }
 

@@ -14,6 +14,8 @@ pub enum Kind {
     Later,
     /// It fails again until a person does something.
     Blocked,
+    /// The machine is not in the account (any more). It is linked again on that machine.
+    Unlinked,
     /// The machine asks its owner about this device first.
     Unapproved,
     /// The sign-in is over.
@@ -210,7 +212,7 @@ impl Said {
             ),
             ("RelayEnvironmentConnectNotAuthorizedError", reason) => match reason {
                 Some("environment_link_not_found") => (
-                    Kind::Blocked,
+                    Kind::Unlinked,
                     "Relay has no active link for this environment. If it was deregistered from Talia Connect, link it again on that machine.".to_owned(),
                 ),
                 Some("managed_endpoint_allocation_not_ready") => (
@@ -309,7 +311,7 @@ mod tests {
 
     fn looks(made: &Value, refusal: &Refusal) {
         assert_eq!(refusal.words, named(&made["words"]), "{made}");
-        let blocked = refusal.kind == Kind::Blocked;
+        let blocked = matches!(refusal.kind, Kind::Blocked | Kind::Unlinked);
         assert_eq!(Some(blocked), made["blocked"].as_bool(), "{made}");
     }
 

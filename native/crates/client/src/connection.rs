@@ -15,6 +15,19 @@ const LONGEST: Duration = Duration::from_secs(300);
 const APPROVAL: Duration = Duration::from_secs(4);
 const APPROVALS: u32 = 150;
 
+/// What helps where trying again does not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WayOut {
+    /// Nothing a person can do in this app.
+    None,
+    /// Pairing the server again.
+    Pair,
+    /// Signing in to Talia Connect again.
+    SignIn,
+    /// Linking the machine to the account again, on that machine.
+    Link,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
     Connecting {
@@ -31,8 +44,7 @@ pub enum State {
     /// Trying again would fail again: the user has to do something.
     Blocked {
         reason: String,
-        /// The way out is another pairing link.
-        pair_again: bool,
+        way_out: WayOut,
     },
 }
 
@@ -46,7 +58,7 @@ pub enum Event {
     },
     Refused {
         reason: String,
-        pair_again: bool,
+        way_out: WayOut,
     },
     /// The server's owner has not approved this device yet, for the `waits`th time in a row.
     Unapproved {
@@ -94,8 +106,8 @@ pub fn step(state: &mut State, event: Event, random: f64) -> Option<Effect> {
             *state = State::Connected { failures };
             None
         }
-        Event::Refused { reason, pair_again } => {
-            *state = State::Blocked { reason, pair_again };
+        Event::Refused { reason, way_out } => {
+            *state = State::Blocked { reason, way_out };
             None
         }
         Event::FailedAfterWake { reason } => {
@@ -232,7 +244,7 @@ mod tests {
         let mut state = State::START;
         let refused = Event::Refused {
             reason: "sign in".into(),
-            pair_again: true,
+            way_out: WayOut::Pair,
         };
         assert_eq!(step(&mut state, refused, 0.0), None);
         assert_eq!(step(&mut state, Event::Due, 0.0), None);

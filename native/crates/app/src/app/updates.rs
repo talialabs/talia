@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use rune::{Tx, WakeKey};
 use serde_json::{Value, json};
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::limits::driver_name;
 use talia_native_client::time::Millis;
 use talia_native_client::updates::{
@@ -773,10 +773,9 @@ impl Main {
         );
         // Trying again would fail again: another protocol version, not a session that ran out.
         let hopeless = match &self.view.connection {
-            Connection::Blocked {
-                reason,
-                pair_again: false,
-            } => Some(reason.clone()),
+            Connection::Blocked { reason, way_out } if *way_out != WayOut::Pair => {
+                Some(reason.clone())
+            }
             _ => None,
         };
         let (mut retry, mut follow) = (false, false);

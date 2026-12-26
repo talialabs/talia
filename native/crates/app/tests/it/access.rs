@@ -9,7 +9,7 @@ use talia_native::app::{App, Main, poll};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::access::{Ask, NewLink, Reply, Secret};
 use talia_native_client::client::Client;
-use talia_native_client::connection::State;
+use talia_native_client::connection::{State, WayOut};
 use talia_native_client::pairing::Pairing;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store, http};
 use talia_native_testing::{Home, PATIENCE, Server};
@@ -294,7 +294,7 @@ fn without_a_connection_the_page_says_so_and_changes_nothing() {
 
     let refused = State::Blocked {
         reason: "Sign in again".into(),
-        pair_again: true,
+        way_out: WayOut::Pair,
     };
     connection(&mut runtime, refused);
     assert!(runtime.find("access-away").is_some());
@@ -495,7 +495,7 @@ fn pair_a_second_client_with_a_link_made_here_and_revoke_it() {
             matches!(
                 view.connection,
                 State::Blocked {
-                    pair_again: true,
+                    way_out: WayOut::Pair,
                     ..
                 }
             )

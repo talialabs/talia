@@ -1,8 +1,8 @@
 //! Talia Connect in this app: a person signs in once, and every machine of their account can be
 //! reached from here without a pairing link.
 //!
-//! - [`sign_in`] gets the account's tokens, by the browser of this computer or by a code typed in on
-//!   any other device; [`Account`] keeps and renews them.
+//! - [`sign_in`] gets the account's tokens by the browser of this computer; [`Account`] keeps and
+//!   renews them.
 //! - [`proof`] is this app's own key. What the service and the machines give is bound to it.
 //! - [`service`] asks the account service: which machines there are, how they are, a way to one.
 //! - [`machine`] is a session with one machine that this account opens, for [`crate::keys`].

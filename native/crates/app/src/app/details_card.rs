@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use talia_native_client::attached::Source;
 use talia_native_client::browser::stream::Seen;
 use talia_native_client::browser::{self, LocalServer};
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::details_card::forward::{self, Forward, Told, Why};
 use talia_native_client::details_card::load::{self, Gauge};
 use talia_native_client::details_card::tasks::Step;
@@ -525,7 +525,8 @@ impl Main {
     pub(super) fn sync_details_card(&mut self) {
         // Signed out there: the forwards were given by that session.
         if let Connection::Blocked {
-            pair_again: true, ..
+            way_out: WayOut::Pair | WayOut::SignIn,
+            ..
         } = self.view.connection
         {
             self.end_forwards();
@@ -982,7 +983,7 @@ mod tests {
         told(&mut main, number, json!({"listening": 3000}));
         main.view.connection = Connection::Blocked {
             reason: "Signed out".to_owned(),
-            pair_again: true,
+            way_out: WayOut::Pair,
         };
         main.sync_details_card();
         let ended = actions(&main)

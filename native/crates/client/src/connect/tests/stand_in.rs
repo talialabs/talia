@@ -1,10 +1,12 @@
 //! For tests alone: the sign-in service, the account service and a machine, on ports of this
 //! computer. It takes only what the real ones take: each proof is verified and good once, each
-//! renewing token and each way to the machine is good once.
+//! renewing token and each way to the machine is good once. The account service exchanges the token
+//! of a sign-in of the app alone, not of one of the command `talia connect`, whose token opens the
+//! list of the machines and no machine.
 
 use std::collections::{BTreeMap, HashSet};
 use std::convert::Infallible;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
@@ -24,6 +26,9 @@ use url::form_urlencoded;
 
 pub const MACHINE: &str = "environment-1";
 const HOUR: i64 = 60 * 60;
+/// What the app and the command are called at the sign-in service.
+const APP: &str = "client-app";
+pub const COMMAND: &str = "client-command";
 
 /// What a test changes, and what it looks at.
 #[derive(Default)]
@@ -41,8 +46,10 @@ pub struct StandIn {
     pub user: Mutex<String>,
     /// What the browser was sent with.
     pub challenge: Mutex<String>,
-    /// How often a typed code is still waited for.
-    pub pending: AtomicUsize,
+    /// The app says that it is the command, as one that was set up wrongly would.
+    pub is_command: AtomicBool,
+    /// The sign-in service does not answer when it is told that a token is over.
+    pub deaf: AtomicBool,
     /// What the sign-in service says to a renewal instead of granting it.
     pub renewal: Mutex<Option<(u16, Value)>>,
     /// The machine asks its owner first.
@@ -70,7 +77,8 @@ pub struct Real {
 #[derive(Default)]
 struct Good {
     number: usize,
-    access: HashSet<String>,
+    /// With whose sign-in each is.
+    access: BTreeMap<String, String>,
     refresh: HashSet<String>,
     /// With the key each is bound to.
     bound: BTreeMap<String, String>,
@@ -155,11 +163,18 @@ impl StandIn {
         match name {
             "TALIA_CONNECT_URL" | "TALIA_CONNECT_PAGE_URL" => Some(self.service.clone()),
             "TALIA_CONNECT_CLERK_KEY" => Some(format!("pk_test_{key}")),
-            "TALIA_CONNECT_CLI_CLIENT_ID" => Some("client-1".to_owned()),
+            "TALIA_CONNECT_CLI_CLIENT_ID" => Some(COMMAND.to_owned()),
+            "TALIA_CONNECT_APP_CLIENT_ID" => Some(self.client().to_owned()),
             _ => None,
         }
     }
 
+    fn client(&self) -> &'static str {
+        let is_command = self.is_command.load(Ordering::SeqCst);
+        if is_command { COMMAND } else { APP }
+    }
+
+    /// The clock moves, back when `seconds` is negative.
     pub fn later(&self, seconds: i64) {
         self.now.fetch_add(seconds * 1000, Ordering::SeqCst);
     }
@@ -173,6 +188,16 @@ impl StandIn {
     /// Takes every session of the machine back.
     pub fn end_sessions(&self) {
         self.good.lock().expect("good").sessions.clear();
+    }
+
+    /// Takes every token of the account back, and not what renews them.
+    pub fn end_access(&self) {
+        self.good.lock().expect("good").access.clear();
+    }
+
+    /// How many renewing tokens are good.
+    pub fn renewable(&self) -> usize {
+        self.good.lock().expect("good").refresh.len()
     }
 
     /// Takes every token for a device's key back.
@@ -189,6 +214,7 @@ impl StandIn {
         let asked: BTreeMap<String, String> = form_urlencoded::parse(asked.as_bytes())
             .into_owned()
             .collect();
+        assert_eq!(asked["client"], "app");
         self.challenge
             .lock()
             .expect("the challenge")
@@ -210,7 +236,7 @@ impl StandIn {
     fn granted(&self) -> Said {
         let (access, refresh) = (self.make("access"), self.make("refresh"));
         let mut good = self.good.lock().expect("good");
-        good.access.insert(access.clone());
+        good.access.insert(access.clone(), self.client().to_owned());
         good.refresh.insert(refresh.clone());
         let user = self.user.lock().expect("the user").clone();
         let claims = json!({"sub": user, "email": format!("{user}@example.org")});
@@ -293,7 +319,11 @@ impl StandIn {
             _ => what,
         };
         self.heard.lock().expect("heard").push(what);
-        if origin == self.machine && asked.path.starts_with("/ws") {
+        if asked.path == "/oauth/token/revoke" && self.deaf.load(Ordering::SeqCst) {
+            return std::future::pending().await;
+        }
+        let is_socket = asked.path.starts_with("/ws") || asked.path == "/api/preview/tunnel";
+        if origin == self.machine && is_socket {
             return match self.socket(origin, &asked) {
                 Ok(()) => {
                     let upgrading =
@@ -339,7 +369,7 @@ impl StandIn {
         };
         let account = || {
             let good = self.good.lock().expect("good");
-            good.access.contains(asked.token("Bearer "))
+            good.access.contains_key(asked.token("Bearer "))
         };
         match (asked.method.as_str(), asked.path.as_str()) {
             ("POST", "/oauth/token") => match field("grant_type") {
@@ -347,7 +377,7 @@ impl StandIn {
                     let challenge = self.challenge.lock().expect("the challenge").clone();
                     let right = field("code") == "code-1"
                         && hashed(field("code_verifier")) == challenge
-                        && field("client_id") == "client-1"
+                        && field("client_id") == self.client()
                         && field("redirect_uri").starts_with("http://127.0.0.1:");
                     if right {
                         self.granted()
@@ -369,39 +399,26 @@ impl StandIn {
                         self.granted()
                     }
                 }
-                "urn:ietf:params:oauth:grant-type:device_code" => {
-                    // In one step: the test changes it meanwhile.
-                    let less = |left: usize| left.checked_sub(1);
-                    let waits = { &self.pending }
-                        .try_update(Ordering::SeqCst, Ordering::SeqCst, less)
-                        .is_ok();
-                    if waits {
-                        return no("authorization_pending");
-                    }
-                    if field("device_code") == "device-1" {
-                        self.granted()
-                    } else {
-                        no("odd")
-                    }
-                }
                 _ => no("unsupported_grant_type"),
             },
-            ("POST", "/oauth/device_authorization") => {
-                assert_eq!(field("scope"), "openid profile email offline_access");
-                let body = json!({
-                    "device_code": "device-1", "user_code": "ABCD-EFGH",
-                    "verification_uri": format!("{origin}/device"), "expires_in": 600, "interval": 0,
-                });
-                (200, body)
+            // RFC 7009: it says yes to whatever it is given.
+            ("POST", "/oauth/token/revoke") => {
+                assert_eq!(field("token_type_hint"), "refresh_token");
+                assert_eq!(field("client_id"), self.client());
+                let mut good = self.good.lock().expect("good");
+                good.refresh.remove(field("token"));
+                (200, json!({}))
             }
             ("POST", "/v1/client/dpop-token") => {
                 let key = match self.proven(origin, asked, None) {
                     Ok(key) => key,
                     Err(_) => return auth("invalid_dpop"),
                 };
+                // `verifyClerkBearerToken`, and what our service takes besides: the app's.
                 let known = { self.good.lock().expect("good") }
                     .access
-                    .contains(field("subject_token"));
+                    .get(field("subject_token"))
+                    .is_some_and(|client| client == APP);
                 let token_type = "urn:ietf:params:oauth:token-type:access_token";
                 let right = field("grant_type")
                     == "urn:ietf:params:oauth:grant-type:token-exchange"
@@ -433,6 +450,7 @@ impl StandIn {
                 (200, json!({ "environments": [machine, odd] }))
             }
             ("DELETE", path) if account() && path.ends_with(&id) => (200, json!({"ok": true})),
+            ("DELETE", _) if account() => (404, json!({})),
             ("GET" | "DELETE", _) => auth("invalid_bearer"),
             ("POST", path) => {
                 let token = asked.token("DPoP ").to_owned();

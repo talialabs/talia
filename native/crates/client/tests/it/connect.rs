@@ -13,7 +13,7 @@ use talia_native_testing::{Home, PATIENCE, Server};
 use crate::{ONE_AT_A_TIME, event, until};
 
 #[allow(dead_code, reason = "the module's own tests use the rest of it")]
-#[path = "../../src/connect/stand_in.rs"]
+#[path = "../../src/connect/tests/stand_in.rs"]
 mod stand_in;
 
 use stand_in::{Real, StandIn};

@@ -35,6 +35,7 @@ use url::Url;
 
 use crate::client::NOT_CONNECTED;
 use crate::connect::{Kind, Machine, Pass, Refusal};
+use crate::connection::WayOut;
 use crate::http::{HttpError, PROTOCOL};
 use crate::rpc::socket_url;
 use crate::store::Session;
@@ -108,9 +109,9 @@ impl Gate {
                 machine.drop_pass(pass);
                 // Pairing it anew is not the way out.
                 match why {
-                    Unopened::SignIn => Unopened::Blocked(NOT_TAKEN.to_owned()),
+                    Unopened::SignIn => Unopened::Blocked(NOT_TAKEN.to_owned(), WayOut::None),
                     Unopened::OtherServer if machine.is_new(pass) => {
-                        Unopened::Blocked(OTHER_SERVER.to_owned())
+                        Unopened::Blocked(OTHER_SERVER.to_owned(), WayOut::None)
                     }
                     Unopened::OtherServer => Unopened::Failed(OTHER_SERVER.to_owned()),
                     why => why,
@@ -129,12 +130,9 @@ impl Gate {
         Fresh(Some(task))
     }
 
-    /// Waits until what the session came from is over: the person has signed out of the account.
+    /// See [`Keys::over`].
     pub(crate) async fn over(&self) {
-        match &self.keys.way {
-            Way::Paired(_) => std::future::pending().await,
-            Way::Connect(machine) => machine.over().await,
-        }
+        self.keys.over().await;
     }
 }
 
@@ -160,8 +158,8 @@ pub(crate) enum Unopened {
     OtherVersion,
     /// The server was reached and nothing listens on the port that the tunnel names.
     NothingThere,
-    /// Trying again would fail again: why, in words.
-    Blocked(String),
+    /// Trying again would fail again: why, in words, and what helps.
+    Blocked(String, WayOut),
     /// Its owner has to approve this device: what to do, in words.
     Unapproved(String),
 }
@@ -170,7 +168,9 @@ impl From<Refusal> for Unopened {
     fn from(refusal: Refusal) -> Self {
         match refusal.kind() {
             Kind::Later => Self::Failed(refusal.to_string()),
-            Kind::Blocked | Kind::SignedOut => Self::Blocked(refusal.to_string()),
+            Kind::Blocked => Self::Blocked(refusal.to_string(), WayOut::None),
+            Kind::SignedOut => Self::Blocked(refusal.to_string(), WayOut::SignIn),
+            Kind::Unlinked => Self::Blocked(refusal.to_string(), WayOut::Link),
             Kind::Unapproved => Self::Unapproved(refusal.to_string()),
         }
     }
@@ -179,7 +179,7 @@ impl From<Refusal> for Unopened {
 impl Unopened {
     pub(crate) fn words(self) -> String {
         match self {
-            Self::Failed(why) | Self::Blocked(why) | Self::Unapproved(why) => why,
+            Self::Failed(why) | Self::Blocked(why, _) | Self::Unapproved(why) => why,
             Self::SignIn => "The server does not accept this sign-in any more.".to_owned(),
             Self::OtherServer => OTHER_SERVER.to_owned(),
             Self::OtherVersion => "This server speaks another version.".to_owned(),
@@ -441,25 +441,26 @@ impl Keys {
             .body(Full::new(body))
             .map_err(|error| Unanswered::NotSent(error.to_string()))?;
         let mut pass = self.pass().await;
+        let mut again = matches!(self.way, Way::Connect(_)) && signed;
         loop {
             let opens = pass.map_err(|why| Unanswered::NotSent(why.words()))?;
             self.address(&opens, &mut request, signed)?;
-            // Kept only where there may be another session to send it with.
-            let kept = (signed && matches!(opens, Opens::Connect(_))).then(|| request.clone());
+            // Kept only where there may be another session to send it with, once.
+            let kept = std::mem::take(&mut again).then(|| request.clone());
             let answer = match self.on_checked(opens.origin(), request, None, true).await {
                 Ok((answer, _)) => answer,
                 Err(Unsent::Words(why)) => return Err(Unanswered::NotSent(why)),
                 Err(Unsent::Unopened(why)) => return Err(Unanswered::NotSent(why.words())),
                 Err(Unsent::Lost(why)) => return Err(Unanswered::Lost(why)),
             };
-            let Some(again) = kept.filter(|_| answer.status() == StatusCode::UNAUTHORIZED) else {
+            let Some(same) = kept.filter(|_| answer.status() == StatusCode::UNAUTHORIZED) else {
                 return Ok(answer);
             };
-            // Turned down before anything was done. Once: the next session is a new one.
+            // Turned down before anything was done.
             let Some(Ok(another)) = self.another(&opens).await else {
                 return Ok(answer);
             };
-            (pass, request) = (Ok(another), again);
+            (pass, request) = (Ok(another), same);
         }
     }
 
@@ -558,6 +559,7 @@ impl Keys {
         let path = parts.uri.to_string();
         let request = Request::from_parts(parts, Full::<Bytes>::default());
         let mut opens = self.pass().await?;
+        let mut again = signed;
         let (mut answer, environment) = loop {
             let mut request = request.clone();
             let headers = request.headers_mut();
@@ -577,8 +579,8 @@ impl Keys {
                 Unsent::Words(why) | Unsent::Lost(why) => Unopened::Failed(why),
                 Unsent::Unopened(why) => why,
             })?;
-            if signed
-                && answer.status() == StatusCode::UNAUTHORIZED
+            if answer.status() == StatusCode::UNAUTHORIZED
+                && std::mem::take(&mut again)
                 && let Some(another) = self.another(&opens).await
             {
                 opens = another?;
@@ -630,6 +632,15 @@ impl Keys {
         let _ = up.wait_for(|up| !*up).await;
     }
 
+    /// Waits until what the session came from is over: the person has signed out of the account.
+    /// Never, for a server that was paired.
+    pub(crate) async fn over(&self) {
+        match &self.way {
+            Way::Paired(_) => std::future::pending().await,
+            Way::Connect(machine) => machine.over().await,
+        }
+    }
+
     /// Runs `work` while there is a connection, again after each new one, until the client is gone.
     pub(crate) async fn each_connection<W: Future<Output = ()>>(&self, work: impl Fn() -> W) {
         while self.connected().await.is_ok() {
@@ -659,7 +670,11 @@ mod tests {
     /// Who may name the header that opens something. `connect/web.rs` asks the account service with
     /// the account's own token, and opens no connection itself. The stand-in is a server of the
     /// tests, which reads it.
-    const NAMES_IT: [&str; 3] = ["connect/stand_in.rs", "connect/web.rs", "store/keys.rs"];
+    const NAMES_IT: [&str; 3] = [
+        "connect/tests/stand_in.rs",
+        "connect/web.rs",
+        "store/keys.rs",
+    ];
 
     #[test]
     fn who_opens_a_connection_is_known() {

@@ -1,6 +1,9 @@
-//! The sign-in at the account service: OAuth with PKCE, by the browser of this computer or by a
-//! code typed in on any other device, and a token that is renewed. The server does the same
-//! (`crates/talia-connect/src/sign_in.rs`; upstream: `apps/server/src/cloud/CliTokenManager.ts`).
+//! The sign-in at the account service: OAuth with PKCE by the browser of this computer, and a token
+//! that is renewed. The server does the same (`crates/talia-connect/src/sign_in.rs`; upstream:
+//! `apps/server/src/cloud/CliTokenManager.ts`).
+//!
+//! Unlike the server there is no code to type on another device: this sign-in opens every machine
+//! of the account, and whoever talked a person into typing such a code would have them all.
 //!
 //! The browser comes back to a port of this computer that any program here could ask. What does not
 //! carry this attempt's own `state` is turned down and ends nothing, and the code is worth nothing
@@ -22,22 +25,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 use tokio::net::TcpListener;
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
 use super::web::{Answer, By, NoAnswer, Sent, ask};
 use super::{Place, World};
+use crate::store::connect::Trouble;
 use crate::time::Millis;
 use crate::transport::Trust;
 
-/// Where the browser comes back to. The service's OAuth application names it.
-pub(super) const CALLBACK_PORT: u16 = 34338;
-const SCOPES: &str = "openid profile email offline_access";
-const BY_CODE: &str = "urn:ietf:params:oauth:grant-type:device_code";
+/// Where the browser comes back to: the first of these that is free. The service's OAuth
+/// application names them, and no other.
+pub(super) const CALLBACK_PORTS: &[u16] = &[34338, 34339, 34340];
 /// How long the browser may take.
 const APPROVAL: Duration = Duration::from_mins(10);
-/// RFC 8628, 3.2 and 3.5: the pause between two questions, and what it grows by.
-const PAUSE: Duration = Duration::from_secs(5);
 /// A sentence of the sign-in service is not shown beyond this.
 const LONGEST_REASON: usize = 200;
 
@@ -47,13 +48,10 @@ pub enum Step {
     /// Nothing yet.
     Starting,
     /// Their browser shows this address.
-    Browser { address: String },
-    /// They open the address on any device and type the code.
-    Code {
+    Browser {
         address: String,
-        code: String,
-        /// How long the code is good.
-        minutes: u64,
+        /// False when no browser could be opened: they copy the address into one of this computer.
+        opened: bool,
     },
     /// Nothing more: the service is asked for the sign-in.
     Finishing,
@@ -63,8 +61,13 @@ pub enum Step {
 pub(super) enum Failure {
     #[error("Nobody approved the sign-in in time. Try again.")]
     Late,
-    #[error("The sign-in was denied.")]
-    Denied,
+    /// Of [`CALLBACK_PORTS`].
+    #[error(
+        "Other programs use the ports 34338, 34339 and 34340 of this computer, and the browser comes back to one of them. Close one of these programs and try again."
+    )]
+    NoPort,
+    #[error("The sign-in could not be kept on this computer: {0}")]
+    Unkept(#[from] Trouble),
     #[error("The sign-in service could not be reached. Check your network.")]
     Unreachable,
     #[error("The sign-in service did not answer in time. Try again.")]
@@ -123,18 +126,6 @@ struct Failed {
     error_description: Option<String>,
 }
 
-#[derive(Deserialize)]
-struct Code {
-    device_code: String,
-    user_code: String,
-    verification_uri: String,
-    #[serde(default)]
-    verification_uri_complete: Option<String>,
-    expires_in: f64,
-    #[serde(default)]
-    interval: Option<f64>,
-}
-
 fn seconds(number: f64) -> Duration {
     Duration::try_from_secs_f64(number).unwrap_or_default()
 }
@@ -159,23 +150,6 @@ fn refused(answer: &Answer) -> Failure {
         Some(said) if said.chars().count() <= LONGEST_REASON => format!("{said} (HTTP {status})"),
         _ => format!("HTTP {status}"),
     })
-}
-
-/// What the service says after a question about the code: ask again after this long, or how it
-/// ended. While the code is good, a lost answer only means to ask later.
-fn waits(answer: &Result<Answer, NoAnswer>, pause: Duration) -> Result<Duration, Failure> {
-    let answer = match answer {
-        Ok(answer) if answer.status < 500 => answer,
-        _ => return Ok(pause + PAUSE),
-    };
-    let failed: Failed = answer.json().ok_or_else(|| refused(answer))?;
-    match failed.error.as_str() {
-        "authorization_pending" => Ok(pause),
-        "slow_down" => Ok(pause + PAUSE),
-        "expired_token" => Err(Failure::Late),
-        "access_denied" => Err(Failure::Denied),
-        _ => Err(refused(answer)),
-    }
 }
 
 /// The browser's way back.
@@ -247,8 +221,8 @@ pub(super) struct Asker {
     pub(super) place: Place,
     pub(super) trust: Trust,
     pub(super) world: World,
-    /// [`CALLBACK_PORT`], or a test's own.
-    pub(super) port: u16,
+    /// [`CALLBACK_PORTS`], or a test's own.
+    pub(super) ports: Vec<u16>,
 }
 
 impl Asker {
@@ -273,12 +247,14 @@ impl Asker {
         Ok((tokens, who.unwrap_or_default()))
     }
 
-    fn finish(&self, answer: &Answer) -> Result<(Tokens, Who), Failure> {
-        if answer.is_yes() {
-            self.granted(answer, None)
-        } else {
-            Err(refused(answer))
-        }
+    /// Tells the service that nobody renews with this any more (RFC 7009). It may not hear it.
+    pub(super) async fn revoke(&self, refresh: &str) {
+        let fields = [
+            ("token", refresh),
+            ("token_type_hint", "refresh_token"),
+            ("client_id", self.place.client.as_str()),
+        ];
+        let _ = self.ask("token/revoke", &fields).await;
     }
 
     pub(super) async fn renew(&self, before: &Tokens) -> Result<Tokens, Failure> {
@@ -305,18 +281,25 @@ impl Asker {
         })
     }
 
-    /// By the browser of this computer. When that cannot be, or the person says so (`elsewhere`),
-    /// by a code.
+    /// A listener on the first port that is free, and which that is.
+    async fn way_back(&self) -> Result<(TcpListener, u16), Failure> {
+        for port in &self.ports {
+            if let Ok(listener) = TcpListener::bind(("127.0.0.1", *port)).await
+                && let Ok(address) = listener.local_addr()
+            {
+                return Ok((listener, address.port()));
+            }
+        }
+        Err(Failure::NoPort)
+    }
+
+    /// By the browser of this computer.
     pub(super) async fn sign_in(
         &self,
         browse: Browse,
-        elsewhere: &Notify,
         say: &(dyn Fn(Step) + Send + Sync),
     ) -> Result<(Tokens, Who), Failure> {
-        let Ok(listener) = TcpListener::bind(("127.0.0.1", self.port)).await else {
-            return self.by_code(say).await;
-        };
-        let port = { listener.local_addr() }.map_or(self.port, |address| address.port());
+        let (listener, port) = self.way_back().await?;
         let verifier = self.world.word(32);
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(&verifier));
         let state = self.world.word(16);
@@ -326,6 +309,8 @@ impl Asker {
             .append_pair("state", &state)
             .append_pair("challenge", &challenge)
             .append_pair("port", &port.to_string())
+            // Which of the two sign-ins: the page knows what the app is called there.
+            .append_pair("client", "app")
             .finish();
         let address = format!("{}/connect#{asked}", self.place.page);
 
@@ -333,35 +318,24 @@ impl Asker {
         // It ends, and with it whatever is still open, when this is dropped.
         let mut listening = JoinSet::new();
         listening.spawn(listen(listener, state, codes));
-        say(Step::Browser {
+        let shows = |opened| Step::Browser {
             address: address.clone(),
-        });
-        let opened = tokio::task::spawn_blocking(move || browse(&address));
-        let came = tokio::time::timeout(APPROVAL, async {
-            let mut opened = Some(opened);
-            loop {
-                let opening = async {
-                    match &mut opened {
-                        Some(opening) => opening.await.unwrap_or(false),
-                        None => std::future::pending().await,
-                    }
-                };
-                tokio::select! {
-                    code = came.recv() => return code,
-                    () = elsewhere.notified() => return None,
-                    worked = opening => {
-                        opened = None;
-                        if !worked {
-                            return None;
-                        }
-                    }
-                }
-            }
-        });
-        let Some(code) = came.await.map_err(|_| Failure::Late)? else {
-            drop(listening);
-            return self.by_code(say).await;
+            opened,
         };
+        say(shows(true));
+        let page = address.clone();
+        let opened = tokio::task::spawn_blocking(move || browse(&page));
+        let came = tokio::time::timeout(APPROVAL, async {
+            tokio::select! {
+                biased;
+                code = came.recv() => return code,
+                opened = opened => if !opened.unwrap_or(false) {
+                    say(shows(false));
+                },
+            }
+            came.recv().await
+        });
+        let code = came.await.ok().flatten().ok_or(Failure::Late)?;
         say(Step::Finishing);
         let back = format!("http://127.0.0.1:{port}/callback");
         let fields = [
@@ -372,50 +346,11 @@ impl Asker {
             ("code_verifier", verifier.as_str()),
         ];
         let answer = self.ask("token", &fields).await?;
-        self.finish(&answer)
-    }
-
-    /// By a code that is typed in on any device (RFC 8628).
-    async fn by_code(&self, say: &(dyn Fn(Step) + Send + Sync)) -> Result<(Tokens, Who), Failure> {
-        say(Step::Starting);
-        let client = self.place.client.as_str();
-        let fields = [("client_id", client), ("scope", SCOPES)];
-        let answer = self.ask("device_authorization", &fields).await?;
-        if !answer.is_yes() {
-            return Err(refused(&answer));
+        if answer.is_yes() {
+            self.granted(&answer, None)
+        } else {
+            Err(refused(&answer))
         }
-        let code: Code = answer.json().ok_or(Failure::Unreadable)?;
-        let address = { code.verification_uri_complete }.unwrap_or(code.verification_uri);
-        // It is opened by a press.
-        let is_page = url::Url::parse(&address)
-            .is_ok_and(|address| matches!(address.scheme(), "https" | "http"));
-        if !is_page {
-            return Err(Failure::Unreadable);
-        }
-        let lasts = seconds(code.expires_in);
-        say(Step::Code {
-            address,
-            code: code.user_code,
-            minutes: lasts.as_secs().div_ceil(60).max(1),
-        });
-        let fields = [
-            ("grant_type", BY_CODE),
-            ("device_code", code.device_code.as_str()),
-            ("client_id", client),
-        ];
-        let polled = async {
-            let mut pause = code.interval.map_or(PAUSE, seconds);
-            loop {
-                tokio::time::sleep(pause).await;
-                let answer = self.ask("token", &fields).await;
-                match answer {
-                    Ok(answer) if answer.is_yes() => return Ok::<_, Failure>(answer),
-                    answer => pause = waits(&answer, pause)?,
-                }
-            }
-        };
-        let answer = tokio::time::timeout(lasts, polled).await;
-        self.finish(&answer.unwrap_or(Err(Failure::Late))?)
     }
 }
 
@@ -423,37 +358,20 @@ impl Asker {
 mod tests {
     use super::*;
 
-    fn says(status: u16, body: &str) -> Result<Answer, NoAnswer> {
-        Ok(Answer {
-            status,
-            body: Bytes::copy_from_slice(body.as_bytes()),
-        })
-    }
-
     #[test]
-    fn a_code_is_asked_about_until_the_service_says_how_it_ended() {
-        let long = Duration::from_secs(10);
-        let after = |answer| waits(&answer, PAUSE).ok();
-        let pending = r#"{"error":"authorization_pending"}"#;
-        assert_eq!(after(says(400, pending)), Some(PAUSE));
-        assert_eq!(after(says(400, r#"{"error":"slow_down"}"#)), Some(long));
-        assert_eq!(after(says(503, "<html>")), Some(long));
-        assert_eq!(after(Err(NoAnswer::Silent)), Some(long));
-        let ended = |body| {
-            waits(&says(400, body), PAUSE)
-                .expect_err("the end")
-                .to_string()
+    fn a_refusal_is_said_in_one_short_line() {
+        let words = |body: &str| {
+            let body = Bytes::copy_from_slice(body.as_bytes());
+            refused(&Answer { status: 400, body }).to_string()
         };
-        assert!(ended(r#"{"error":"expired_token"}"#).starts_with("Nobody approved"));
-        assert_eq!(
-            ended(r#"{"error":"access_denied"}"#),
-            "The sign-in was denied."
-        );
         let odd = r#"{"error":"invalid_client","error_description":"No\n such client"}"#;
-        let words = "The sign-in service refused: No such client (HTTP 400)";
-        assert_eq!(ended(odd), words);
+        assert_eq!(
+            words(odd),
+            "The sign-in service refused: No such client (HTTP 400)"
+        );
         let long = format!(r#"{{"error":"{}"}}"#, "x".repeat(300));
-        assert_eq!(ended(&long), "The sign-in service refused: HTTP 400");
+        assert_eq!(words(&long), "The sign-in service refused: HTTP 400");
+        assert_eq!(words("<html>"), "The sign-in service refused: HTTP 400");
     }
 
     #[test]

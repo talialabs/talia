@@ -45,7 +45,7 @@ use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Catalog};
 use crate::commands;
 use crate::connect::Machine;
-use crate::connection::{self, Effect, State, step};
+use crate::connection::{self, Effect, State, WayOut, step};
 use crate::details_card::forward::{self, Forward};
 use crate::devices::screen::{self, Screen};
 use crate::dictation;
@@ -867,9 +867,9 @@ impl Worker {
     /// Connects and stays until the socket ends; the event says why it did.
     async fn attempt(&mut self) -> Result<connection::Event, Closed> {
         let failed = |reason: String| connection::Event::Failed { reason, held: None };
-        let refused = |reason: &str, pair_again| connection::Event::Refused {
+        let refused = |reason: &str, way_out| connection::Event::Refused {
             reason: reason.to_owned(),
-            pair_again,
+            way_out,
         };
         let opened = self.gate.connect();
         tokio::pin!(opened);
@@ -981,9 +981,9 @@ impl Worker {
             }
             Err(Unopened::Failed(reason)) => return Ok(failed(reason)),
             Err(Unopened::SignIn) => {
-                return Ok(refused(crate::offline::SIGN_IN, true));
+                return Ok(refused(crate::offline::SIGN_IN, WayOut::Pair));
             }
-            Err(Unopened::Blocked(reason)) => return Ok(refused(&reason, false)),
+            Err(Unopened::Blocked(reason, way_out)) => return Ok(refused(&reason, way_out)),
             Err(Unopened::Unapproved(reason)) => {
                 self.unapproved = self.unapproved.saturating_add(1);
                 return Ok(connection::Event::Unapproved {
@@ -992,10 +992,10 @@ impl Worker {
                 });
             }
             Err(Unopened::OtherServer) => {
-                return Ok(refused(crate::keys::OTHER_SERVER, true));
+                return Ok(refused(crate::keys::OTHER_SERVER, WayOut::Pair));
             }
             Err(Unopened::OtherVersion) => {
-                return Ok(refused("This server speaks another version.", false));
+                return Ok(refused("This server speaks another version.", WayOut::None));
             }
             // Only a tunnel is told that; the client opens none.
             Err(error @ Unopened::NothingThere) => return Ok(failed(error.words())),

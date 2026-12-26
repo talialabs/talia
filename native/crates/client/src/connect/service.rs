@@ -232,17 +232,41 @@ impl Inner {
         method: Method,
         path: &str,
     ) -> Result<Bytes, Refusal> {
-        let token = self.token(turn).await?;
-        self.same(turn)?;
         let address = format!("{}{path}", self.asker.place.service);
         let trust = &self.asker.trust;
-        let answer = ask(trust, method, &address, By::Account(&token), Sent::Nothing).await;
-        self.same(turn)?;
-        let answer = answer.map_err(super::web::NoAnswer::of_service)?;
-        if answer.is_yes() {
-            Ok(answer.body)
+        let mut token = self.token(turn, None).await?;
+        let mut again = true;
+        loop {
+            self.same(turn)?;
+            let by = By::Account(&token);
+            let answer = ask(trust, method.clone(), &address, by, Sent::Nothing).await;
+            self.same(turn)?;
+            let answer = answer.map_err(super::web::NoAnswer::of_service)?;
+            if answer.is_yes() {
+                return Ok(answer.body);
+            }
+            let refusal = Refusal::of_service(answer.status, &answer.body);
+            token = self.instead(turn, refusal, token, &mut again).await?;
+        }
+    }
+
+    /// Another account token after the service answered `refusal` to this one, once. If there is
+    /// none, the refusal stands.
+    async fn instead(
+        self: &std::sync::Arc<Self>,
+        turn: u64,
+        refusal: Refusal,
+        token: String,
+        again: &mut bool,
+    ) -> Result<String, Refusal> {
+        if !(refusal.bad_token && std::mem::take(again)) {
+            return Err(refusal);
+        }
+        let next = self.token(turn, Some(&token)).await?;
+        if next == token {
+            Err(refusal)
         } else {
-            Err(Refusal::of_service(answer.status, &answer.body))
+            Ok(next)
         }
     }
 
@@ -303,33 +327,38 @@ impl Inner {
         if let Some(token) = kept {
             return Ok(token);
         }
-        let subject = self.token(turn).await?;
         let key = self.key().await?;
         let service = &self.asker.place.service;
         let address = format!("{service}/v1/client/dpop-token");
-        let proof = key.prove("POST", &address, None, &self.asker.world.once());
-        let proof = proof.map_err(|bad| Refusal::new(Kind::Blocked, bad.to_string()))?;
-        let fields = [
-            ("grant_type", EXCHANGE),
-            ("subject_token", subject.as_str()),
-            ("subject_token_type", JWT),
-            ("requested_token_type", ACCESS_TOKEN),
-            ("resource", service.as_str()),
-            ("scope", scopes),
-            ("client_id", CLIENT),
-        ];
-        let by = By::Key {
-            proof: &proof,
-            token: None,
+        let mut subject = self.token(turn, None).await?;
+        let mut again = true;
+        let answer = loop {
+            let proof = key.prove("POST", &address, None, &self.asker.world.once());
+            let proof = proof.map_err(|bad| Refusal::new(Kind::Blocked, bad.to_string()))?;
+            let fields = [
+                ("grant_type", EXCHANGE),
+                ("subject_token", subject.as_str()),
+                ("subject_token_type", JWT),
+                ("requested_token_type", ACCESS_TOKEN),
+                ("resource", service.as_str()),
+                ("scope", scopes),
+                ("client_id", CLIENT),
+            ];
+            let by = By::Key {
+                proof: &proof,
+                token: None,
+            };
+            self.same(turn)?;
+            let sent = Sent::Form(&fields);
+            let answer = ask(&self.asker.trust, Method::POST, &address, by, sent).await;
+            self.same(turn)?;
+            let answer = answer.map_err(super::web::NoAnswer::of_service)?;
+            if answer.is_yes() {
+                break answer;
+            }
+            let refusal = Refusal::of_service(answer.status, &answer.body);
+            subject = self.instead(turn, refusal, subject, &mut again).await?;
         };
-        self.same(turn)?;
-        let sent = Sent::Form(&fields);
-        let answer = ask(&self.asker.trust, Method::POST, &address, by, sent).await;
-        self.same(turn)?;
-        let answer = answer.map_err(super::web::NoAnswer::of_service)?;
-        if !answer.is_yes() {
-            return Err(Refusal::of_service(answer.status, &answer.body));
-        }
         let granted: Exchanged = answer.json().ok_or_else(Refusal::unreadable)?;
         if granted.token_type != "DPoP" || granted.issued_token_type != ACCESS_TOKEN {
             return Err(Refusal::unreadable());

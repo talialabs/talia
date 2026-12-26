@@ -1,5 +1,6 @@
-//! The whole way against a stand-in on this computer (`stand_in.rs`).
+//! The whole way against a stand-in on this computer (`tests/stand_in.rs`).
 
+use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -13,16 +14,18 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use super::sign_in::Asker;
 use super::{Account, Kind, Linked, Machine, Place, Refusal, SignIn, Step, World, service};
 use crate::Client;
-use crate::connection::State;
+use crate::connection::{State, WayOut};
 use crate::keys::{Gate, Unopened};
-use crate::store::Store;
+use crate::store::{Store, Vault};
 use crate::transport::Trust;
 
 #[allow(dead_code, reason = "the tests with a real server use the rest of it")]
-#[path = "stand_in.rs"]
 mod stand_in;
 
-use stand_in::{MACHINE, START, StandIn};
+use stand_in::{COMMAND, MACHINE, START, StandIn};
+
+const RENEWED: &str = "/oauth/token refresh_token";
+const REVOKED: &str = "/oauth/token/revoke";
 
 /// Nothing here takes this long; one that waits longer has failed.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -32,11 +35,12 @@ struct Stage {
     folder: TempDir,
 }
 
-/// A port nobody listens on now. The way back is written into the address before the browser opens.
-async fn free_port() -> u16 {
+/// Listens on a port of this computer.
+async fn a_port() -> (tokio::net::TcpListener, u16) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
-    let address = listener.expect("a port").local_addr();
-    address.expect("an address").port()
+    let listener = listener.expect("a port");
+    let port = listener.local_addr().expect("an address").port();
+    (listener, port)
 }
 
 impl Stage {
@@ -56,8 +60,12 @@ impl Stage {
         std::fs::read_to_string(file).unwrap_or_default()
     }
 
-    /// The app as it starts, with the way back on `port`.
-    async fn app_on(&self, port: u16) -> Account {
+    /// The app as it starts, with the way back on one of `ports`.
+    async fn app_on(&self, ports: &[u16]) -> Account {
+        self.app_with(self.store(), ports).await
+    }
+
+    async fn app_with(&self, store: Store, ports: &[u16]) -> Account {
         let place = Place::read(|name| self.there.variable(name)).expect("a place");
         let there = Arc::clone(&self.there);
         let world = World {
@@ -68,15 +76,15 @@ impl Stage {
             place,
             trust: Trust::default(),
             world,
-            port,
+            ports: ports.to_vec(),
         };
-        let account = Account::start(self.store(), asker, || {}).expect("a thread");
+        let account = Account::start(store, asker, || {}).expect("a thread");
         account.reaches(|now| *now != SignIn::Loading).await;
         account
     }
 
     async fn app(&self) -> Account {
-        self.app_on(0).await
+        self.app_on(&[0]).await
     }
 
     /// The app with somebody signed in, by the browser.
@@ -142,6 +150,13 @@ async fn settled(account: &Account) -> SignIn {
     tokio::time::timeout(PATIENCE, ended).await.expect("an end")
 }
 
+/// The app closes. It waits beside this thread, which is the one that the stand-in answers on.
+async fn finish(account: &Account, patience: Duration) -> bool {
+    let account = account.clone();
+    let waited = tokio::task::spawn_blocking(move || account.finish(patience));
+    waited.await.expect("no panic")
+}
+
 /// What a browser gets there.
 async fn get(address: &str) -> String {
     let url = url::Url::parse(address).expect("an address");
@@ -201,7 +216,7 @@ async fn a_person_signs_in_by_the_browser_and_stays_signed_in() {
         identity: Some("user_1@example.org".to_owned()),
     };
     assert_eq!(settled(&account).await, signed_in);
-    assert!(account.finish(PATIENCE));
+    assert!(finish(&account, PATIENCE).await);
 
     let again = stage.app().await;
     assert_eq!(again.sign_in_state(), signed_in);
@@ -209,60 +224,73 @@ async fn a_person_signs_in_by_the_browser_and_stays_signed_in() {
 }
 
 #[tokio::test]
-async fn without_a_browser_or_its_way_back_there_is_a_code_for_any_device() {
+async fn the_browser_comes_back_to_the_first_port_that_is_free() {
     let stage = Stage::new().await;
-    let code = |state: &SignIn| {
-        let SignIn::Under(Step::Code {
-            address,
-            code,
-            minutes,
-        }) = state
-        else {
-            return false;
-        };
-        assert!(address.ends_with("/device"));
-        assert_eq!((code.as_str(), *minutes), ("ABCD-EFGH", 10));
-        true
-    };
-    // The service has not heard of the code being typed until the test says so.
-    let waits = usize::MAX;
-
-    // The port is another program's: it gets no browser either.
-    let taken = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("a port");
-    let account = stage.app_on(taken.local_addr().expect("it").port()).await;
-    stage.there.pending.store(waits, Ordering::SeqCst);
+    let ((_one, one), (_two, two), (free, third)) =
+        (a_port().await, a_port().await, a_port().await);
+    // All three are other programs': nobody is sent to a page that cannot come back.
+    let account = stage.app_on(&[one, two, third]).await;
     account.sign_in(|_| panic!("the browser would come back to somebody else"));
-    account.reaches(code).await;
-    stage.there.pending.store(2, Ordering::SeqCst);
-    assert!(matches!(settled(&account).await, SignIn::In { .. }));
-
-    // There is no browser.
-    account.sign_out();
-    assert!(account.finish(PATIENCE));
-    stage.there.pending.store(waits, Ordering::SeqCst);
-    let account = stage.app().await;
-    account.sign_in(|_| false);
-    account.reaches(code).await;
-    account.cancel();
-    assert_eq!(account.sign_in_state(), SignIn::Out { why: None });
-
-    // The person would rather use another device.
+    let ended = settled(&account).await;
+    assert!(why(&ended).contains("34338, 34339 and 34340"), "{ended:?}");
+    drop(free);
     let (browse, address) = browser();
     account.sign_in(browse);
-    until(&address).await;
-    account.sign_in_elsewhere();
-    account.reaches(code).await;
-    stage.there.pending.store(0, Ordering::SeqCst);
+    let address = until(&address).await;
+    assert!(address.contains(&format!("&port={third}&")), "{address}");
+    get(&stage.there.came_back(&address)).await;
     assert!(matches!(settled(&account).await, SignIn::In { .. }));
+}
+
+#[tokio::test]
+async fn without_a_browser_the_person_has_the_address_to_copy() {
+    let stage = Stage::new().await;
+    let account = stage.app().await;
+    account.sign_in(|_| false);
+    let not_opened = |now: &SignIn| {
+        matches!(
+            now,
+            SignIn::Under(Step::Browser { opened: false, .. }) | SignIn::Out { .. }
+        )
+    };
+    let shown = tokio::time::timeout(PATIENCE, account.reaches(not_opened)).await;
+    let SignIn::Under(Step::Browser { address, .. }) = shown.expect("in time") else {
+        panic!("{:?}", account.sign_in_state());
+    };
+    // It works in the browser they open themselves.
+    get(&stage.there.came_back(&address)).await;
+    assert!(matches!(settled(&account).await, SignIn::In { .. }));
+}
+
+/// The service opens no machine for a sign-in of the command `talia connect`, which lies on
+/// servers. The app would be as one that is set up with the command's name.
+#[tokio::test]
+async fn a_sign_in_of_the_command_opens_no_machine() {
+    let stage = Stage::new().await;
+    stage.there.is_command.store(true, Ordering::SeqCst);
+    let account = stage.signed_in().await;
+    let named = stage.there.variable("TALIA_CONNECT_APP_CLIENT_ID");
+    assert_eq!(named.as_deref(), Some(COMMAND));
+    let machines = account.machines().await.expect("the list");
+    for _ in 0..2 {
+        let refusal = account.status(&machines[0]).await.expect_err("refused");
+        assert_eq!(refusal.kind(), Kind::Blocked);
+        let words = "Relay rejected the cloud session token.";
+        assert_eq!(refusal.to_string(), words);
+    }
+    let refusal = stage.machine(&account).await.pass().await.err();
+    assert_eq!(refusal.expect("no way in").kind(), Kind::Blocked);
+    // It was tried with another token once, not each time, and nobody is signed out for it.
+    assert_eq!(stage.times(RENEWED), 1);
+    assert!(matches!(account.sign_in_state(), SignIn::In { .. }));
 }
 
 #[tokio::test]
 async fn a_cancelled_sign_in_leaves_nothing() {
     let stage = Stage::new().await;
-    let port = free_port().await;
-    let account = stage.app_on(port).await;
+    let (free, port) = a_port().await;
+    drop(free);
+    let account = stage.app_on(&[port]).await;
     let (browse, address) = browser();
     account.sign_in(browse);
     let back = stage.there.came_back(&until(&address).await);
@@ -284,14 +312,13 @@ async fn a_cancelled_sign_in_leaves_nothing() {
     // What the first page still sends is not of this try.
     assert!(get(&back).await.starts_with("HTTP/1.1 400"));
     account.cancel();
-    assert!(account.finish(PATIENCE));
+    assert!(finish(&account, PATIENCE).await);
     assert_eq!(stage.times("/oauth/token authorization_code"), 0);
     assert!(!stage.folder.path().join("app/connect.json").exists());
 }
 
 #[tokio::test]
 async fn a_token_is_renewed_once_ahead_of_its_end_and_the_next_one_is_kept() {
-    const RENEWED: &str = "/oauth/token refresh_token";
     let stage = Stage::new().await;
     let account = stage.signed_in().await;
     account.machines().await.expect("the machines");
@@ -364,6 +391,106 @@ async fn a_renewal_that_cannot_be_written_is_written_later() {
     stage.there.later(56 * 60);
     let again = stage.app().await;
     again.machines().await.expect("the machines");
+
+    // An app that closes tries once more, and says when what it has is lost.
+    let before = stage.file();
+    std::fs::create_dir(&blocked).expect("a folder");
+    stage.there.later(56 * 60);
+    again.machines().await.expect("the machines");
+    assert!(!finish(&again, PATIENCE).await);
+    assert_eq!(stage.file(), before);
+    std::fs::remove_dir(&blocked).expect("gone");
+    assert!(finish(&again, PATIENCE).await);
+    assert_ne!(stage.file(), before);
+}
+
+/// The clock was wrong when somebody signed in, and is set right: every end is too far away.
+#[tokio::test]
+async fn a_clock_that_was_set_back_keeps_nothing_alive() {
+    let stage = Stage::new().await;
+    stage.there.later(30 * 24 * 60 * 60);
+    let account = stage.signed_in().await;
+    let machine = stage.machine(&account).await;
+    let gate = gate(&machine);
+    gate.set(true);
+    assert_eq!(post(&gate, "before").await.0, 200);
+    stage.there.later(-30 * 24 * 60 * 60);
+    let end = || {
+        stage.there.end_access();
+        stage.there.end_bound();
+        stage.there.end_sessions();
+    };
+    end();
+    assert_eq!(post(&gate, "after").await, (200, json!({"body": "after"})));
+    assert_eq!(stage.times(RENEWED), 1);
+    account.machines().await.expect("the machines");
+
+    // The same when the list is what notices it.
+    stage.there.later(11 * 60);
+    end();
+    account.machines().await.expect("the machines");
+    assert_eq!(stage.times(RENEWED), 2);
+    // A service that takes none is not asked for one each time.
+    stage.there.end_access();
+    account.machines().await.expect_err("refused");
+    stage.there.end_access();
+    account.machines().await.expect_err("refused");
+    assert_eq!(stage.times(RENEWED), 2);
+}
+
+/// Two copies of the app in one folder, one of which may not use the Keychain.
+#[tokio::test]
+async fn an_app_that_may_not_use_the_keychain_ends_no_sign_in_that_is_there() {
+    let stage = Stage::new().await;
+    let ring = Arc::new(Ring::default());
+    let signed = || stage.store().kept_in(Arc::clone(&ring) as Arc<dyn Vault>);
+    let account = stage.app_with(signed(), &[0]).await;
+    stage.sign_in(&account).await;
+    let machine = stage.machine(&account).await;
+    machine.pass().await.expect("a session");
+    let look = || (stage.file(), ring.0.lock().expect("the entries").clone());
+    let before = look();
+    assert!(!before.0.contains("made-up-"));
+    assert_eq!(before.1.len(), 2);
+
+    let plain = stage.app().await;
+    let state = plain.sign_in_state();
+    assert!(why(&state).contains("Keychain of the signed talia"));
+    // A press opens no browser for what could not be kept.
+    plain.sign_in(|_| panic!("it cannot be kept"));
+    assert!(why(&settled(&plain).await).contains("Keychain of the signed talia"));
+    plain.machines().await.expect_err("nobody");
+    plain.sign_out();
+    assert!(finish(&plain, PATIENCE).await);
+    assert_eq!(look(), before);
+    assert_eq!(stage.times(REVOKED), 0);
+
+    account.machines().await.expect("the machines");
+    let again = stage.app_with(signed(), &[0]).await;
+    let machine = stage.machine(&again).await;
+    machine.pass().await.expect("a session, with the same key");
+    assert_eq!(look(), before);
+}
+
+/// A Keychain of a test's own.
+#[derive(Debug, Default)]
+struct Ring(Mutex<BTreeMap<String, String>>);
+
+impl Vault for Ring {
+    fn get(&self, account: &str) -> std::io::Result<Option<String>> {
+        Ok(self.0.lock().expect("the entries").get(account).cloned())
+    }
+
+    fn set(&self, account: &str, token: &str) -> std::io::Result<()> {
+        let mut entries = self.0.lock().expect("the entries");
+        entries.insert(account.to_owned(), token.to_owned());
+        Ok(())
+    }
+
+    fn delete(&self, account: &str) -> std::io::Result<bool> {
+        self.0.lock().expect("the entries").remove(account);
+        Ok(true)
+    }
 }
 
 #[tokio::test]
@@ -385,8 +512,10 @@ async fn signing_out_ends_everything_at_once_and_on_the_disk() {
     ended(machine.pass().await.err().expect("no session"));
     ended(account.machines().await.expect_err("nobody"));
     machine.over().await;
-    assert!(account.finish(PATIENCE));
+    assert!(finish(&account, PATIENCE).await);
     assert!(!stage.file().contains("made-up-"));
+    // The service was told as well: what renews is worth nothing to whoever had a copy.
+    assert_eq!((stage.times(REVOKED), stage.there.renewable()), (1, 0));
     ended(other.machines().await.expect_err("nobody"));
     assert!(stage.app().await.sign_in_state() == SignIn::Out { why: None });
 
@@ -401,14 +530,114 @@ async fn signing_out_ends_everything_at_once_and_on_the_disk() {
 }
 
 #[tokio::test]
+async fn a_service_that_does_not_answer_holds_no_sign_out_up() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    stage.there.deaf.store(true, Ordering::SeqCst);
+    account.sign_out();
+    // The disk is what counts: it says yes, and has waited for the service only as long as told.
+    assert!(finish(&account, Duration::from_secs(1)).await);
+    assert!(!stage.file().contains("made-up-"));
+    stage.sign_in(&account).await;
+}
+
+/// Signing out while a sign-in is being written: whatever comes first, nobody is signed in.
+#[tokio::test]
+async fn a_sign_out_is_not_lost_to_a_sign_in_that_ends_at_that_moment() {
+    let stage = Stage::new().await;
+    for round in 0..40 {
+        let account = stage.app().await;
+        let (browse, address) = browser();
+        account.sign_in(browse);
+        let back = stage.there.came_back(&until(&address).await);
+        let coming = tokio::spawn(async move { get(&back).await });
+        for _ in 0..round * 20 {
+            tokio::task::yield_now().await;
+        }
+        account.sign_out();
+        let _ = coming.await;
+        assert!(finish(&account, PATIENCE).await);
+        let state = account.sign_in_state();
+        assert_eq!(state, SignIn::Out { why: None }, "round {round}");
+        assert!(!stage.file().contains("made-up-"), "round {round}");
+    }
+}
+
+#[tokio::test]
+async fn a_forwarded_port_ends_with_the_sign_in() {
+    use crate::details_card::forward::{self, Forward, Told};
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let machine = stage.machine(&account).await;
+    let gate = gate(&machine);
+    gate.set(true);
+    let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
+    let tell = Arc::new(move |seen| drop(tell.send(seen)));
+    let (_inbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+    let run = tokio::spawn(forward::run(gate.keys(), Forward::Unprobed(0), inbox, tell));
+    let Some(crate::browser::stream::Seen::Said(said)) = told.recv().await else {
+        panic!("it said nothing");
+    };
+    let Some(Told::Listening(port)) = Told::read(&said) else {
+        panic!("{said}");
+    };
+    let mut open = tokio::net::TcpStream::connect(("127.0.0.1", port))
+        .await
+        .expect("a listener");
+    let tunnel = async {
+        while stage.times("machine/api/preview/tunnel") == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(PATIENCE, tunnel)
+        .await
+        .expect("a tunnel");
+    // A connection that is lost alone ends nothing.
+    gate.set(false);
+    assert!(!run.is_finished());
+
+    account.sign_out();
+    let ended = tokio::time::timeout(PATIENCE, run).await;
+    ended.expect("in time").expect("no panic");
+    let read = tokio::time::timeout(PATIENCE, open.read(&mut [0])).await;
+    assert!(matches!(read.expect("in time"), Ok(0) | Err(_)));
+    let another = tokio::net::TcpStream::connect(("127.0.0.1", port)).await;
+    assert!(another.is_err());
+}
+
+/// The other running copy of the app has a machine open.
+#[tokio::test]
+async fn another_running_app_hears_of_a_sign_out_within_a_minute() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let other = stage.app().await;
+    let machine = stage.machine(&other).await;
+    machine.pass().await.expect("a session");
+    account.sign_out();
+    assert!(finish(&account, PATIENCE).await);
+    assert!(matches!(other.sign_in_state(), SignIn::In { .. }));
+    // A minute that takes no time, and then the time it needs to look.
+    tokio::time::pause();
+    let watched = machine.clone();
+    let watching = tokio::spawn(async move { watched.keep_fresh().await });
+    tokio::task::yield_now().await;
+    tokio::time::advance(Duration::from_secs(60)).await;
+    tokio::time::resume();
+    let ended = tokio::time::timeout(PATIENCE, watching).await;
+    ended.expect("within a minute").expect("no panic");
+    assert_eq!(other.sign_in_state(), SignIn::Out { why: None });
+    machine.over().await;
+}
+
+#[tokio::test]
 async fn an_answer_that_comes_after_signing_out_is_dropped() {
     let stage = Stage::new().await;
     let account = stage.signed_in().await;
     let turn = account.inner().turn();
     account.sign_out();
-    let late = account.inner().token(turn).await;
+    let late = account.inner().token(turn, None).await;
     assert_eq!(late.expect_err("dropped").kind(), Kind::SignedOut);
-    assert!(account.finish(PATIENCE));
+    assert!(finish(&account, PATIENCE).await);
     assert!(account.inner().bound.lock().expect("bound").is_empty());
 }
 
@@ -573,6 +802,21 @@ async fn a_machine_that_is_another_one_or_binds_nothing_gets_and_gives_nothing()
 }
 
 #[tokio::test]
+async fn a_machine_that_was_taken_out_of_the_account_says_so() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let machine = stage.machine(&account).await;
+    let refused = json!({
+        "_tag": "RelayEnvironmentConnectNotAuthorizedError", "code": "x", "traceId": "t",
+        "reason": "environment_link_not_found",
+    });
+    let path = format!("/v1/environments/{MACHINE}/connect");
+    { stage.there.instead.lock().expect("instead") }.insert(path, (403, refused));
+    let opened = gate(&machine).connect().await;
+    assert!(matches!(opened, Err(Unopened::Blocked(_, WayOut::Link))));
+}
+
+#[tokio::test]
 async fn an_unapproved_device_says_its_code_until_it_is_approved() {
     let stage = Stage::new().await;
     let account = stage.signed_in().await;
@@ -607,10 +851,10 @@ async fn a_client_is_connected_until_the_person_signs_out() {
     let blocked = client.until(|view| matches!(view.connection, State::Blocked { .. }));
     let blocked = tokio::time::timeout(PATIENCE, blocked).await;
     let blocked = blocked.expect("in time").expect("the end of it").connection;
-    let State::Blocked { reason, pair_again } = blocked else {
+    let State::Blocked { reason, way_out } = blocked else {
         panic!("{blocked:?}");
     };
-    assert!(!pair_again);
+    assert_eq!(way_out, WayOut::SignIn);
     assert!(reason.contains("Sign in again"), "{reason}");
 }
 
