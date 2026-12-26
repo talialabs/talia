@@ -27,8 +27,8 @@ and once the head of `main`. Else a commit with a changed workflow, taken back b
 signed. A trial (`version-try/**`) goes on only from trials of its own branch, and nothing goes on from a trial. The number is one more than
 the highest there was, given out or built. (`plan-test`.)
 
-- **The server inside** is the last one's while `server-key` gives the same hash for both commits: all of `crates/`, the lock file, the
-  toolchain and cargo's settings, without the Rust files in `crates/<name>/tests` (they count when a source names one; `server-key-test`).
+- **The server inside** is the last one's while `server-key` gives the same hash for both commits: all of `crates/`, the installer that
+  it carries (`scripts/install`), the lock file, the toolchain and cargo's settings, without the Rust files in `crates/<name>/tests` (they count when a source names one; `server-key-test`).
   Else it is built in the same job, which then takes 25 to 40 minutes longer.
 - **`warm`** carries cargo's build folder from version to version, as an artifact: the repository's 10 GB of caches are full. Cargo goes by the
   time of a file, so files that are the same as then get an old time. The app alone: 948 s from nothing, with the folder 95 s for a small fix
@@ -48,10 +48,12 @@ too: `servers.yml` (also a part of `release.yml`) builds them beside the Mac app
 gives out once for all. They cost no waiting: the program is that of the version before while its sources are the same (`kept-program`: the
 key of the server inside the Mac app, and what links it), and else it takes about as long as that one.
 
-- **`sign` waits for them, also when they fail.** A version for the Mac then comes out without them, and the run is red. T3 Code publishes
-  nothing when one file is missing; here the app may not wait for a server. Machines stay at the version before until the next one.
-- **`add`** puts them into the release right after `sign.yml` has published it (`cut/linux servers <run>`), so for about a minute it has the
-  Mac's files alone. All at once would need another `publish` job in `sign.yml` on the locked branch. A server that looks in that minute says that
+- **`sign` does not wait for them.** A version for the Mac comes out also when one fails, hangs or waits for a machine to build on; one that
+  fails makes the run red. T3 Code publishes nothing when one file is missing; here the app may not wait for a server. Machines stay at the
+  version before until the next one, or until "Re-run failed jobs": `sign` is not run again then, and `add` has its answer of the first time.
+  The next version does wait for the whole run (clock.yml), so for a server that hangs until its job's time is up.
+- **`add`** puts them into the release once `sign.yml` has published it and both have ended (`cut/linux servers <run>`), so for about a minute it
+  has the Mac's files alone, and for longer when the servers take longer than the app. All at once would need another `publish` job in `sign.yml` on the locked branch. A server that looks in that minute says that
   its file is not there and looks again (talia-service.md, "An update by a press": the files are in what it remembers of a release).
 - Not signed, as every download for Linux: `SHA256SUMS` and GitHub's own digests are what a server checks.
 

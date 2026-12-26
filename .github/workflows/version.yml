@@ -180,10 +180,10 @@ jobs:
     permissions:
       contents: read
 
-  # It waits for the servers, so that they are there a moment after the app, but not for their success: a version for the Mac comes out
-  # also when a server could not be built.
+  # Not `servers` in its needs. One that hangs, or that waits for a machine to build on, would hold back the Mac app. And when a failed
+  # one is run again, this job would run again with it, find its version published, and `add` would be passed over.
   sign:
-    needs: [ask, app, trial, servers]
+    needs: [ask, app, trial]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.app.result == 'success' || needs.ask.outputs.sign != '') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 300
@@ -226,8 +226,9 @@ jobs:
         run: |
           gh workflow run site-pictures.yml --ref main || echo "::warning::site-pictures.yml did not start: the page keeps its pictures"
 
-  # The version is out, by sign.yml, with the Mac's files alone: the servers are put beside them at once. Then an hour's build is
-  # started, for which nobody waits: the two would write the same list of sums.
+  # The version is out, by sign.yml, with the Mac's files alone: the servers are put beside them as soon as both are there. "Re-run failed
+  # jobs" after one that was not built comes here again, with what `sign` said the first time. Then an hour's build is started, for which
+  # nobody waits: the two would write the same list of sums.
   add:
     needs: [ask, servers, sign]
     if: ${{ !cancelled() && needs.sign.result == 'success' && needs.sign.outputs.signed == 'true' }}

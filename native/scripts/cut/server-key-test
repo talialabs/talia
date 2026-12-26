@@ -13,11 +13,11 @@ wrong() { echo "server-key-test: $*" >&2; exit 1; }
 other() { local was=$now; put "$1" "${2:-}"; now=$(key "$1"); count=$((count + 1)); [ "$now" != "$was" ] || wrong "$1 changed, and the server is taken for the same"; }
 same() { local was=$now; put "$1" "${2:-}"; now=$(key "$1"); count=$((count + 1)); [ "$now" = "$was" ] || wrong "$1 changed, and the server is built anew"; }
 
-for f in Cargo.lock Cargo.toml rust-toolchain.toml .cargo/config.toml crates/a/Cargo.toml crates/a/src/lib.rs crates/a/tests/it/main.rs crates/b/src/lib.rs crates/b/tests/it/main.rs native/Cargo.toml native/crates/page/src/lib.rs native/vendor/v/src/lib.rs; do put "$f"; done
+for f in Cargo.lock Cargo.toml rust-toolchain.toml .cargo/config.toml crates/a/Cargo.toml crates/a/src/lib.rs crates/a/tests/it/main.rs crates/b/src/lib.rs crates/b/tests/it/main.rs native/Cargo.toml native/crates/page/src/lib.rs native/vendor/v/src/lib.rs scripts/install; do put "$f"; done
 now=$(key first); [[ $now =~ ^[0-9a-f]{64}$ ]] || wrong "no hash: $now"
 for f in Cargo.lock Cargo.toml rust-toolchain.toml .cargo/config.toml crates/a/Cargo.toml crates/a/build.rs crates/a/src/lib.rs crates/a/src/tests.rs crates/a/src/tests/one.rs \
-  crates/a/examples/e.rs crates/new/src/lib.rs crates/a/tests/it/fixture.json crates/a/tests/it/with.rs.txt crates/a/data/tests/it/x.rs native/Cargo.toml native/crates/page/src/lib.rs native/vendor/v/src/lib.rs; do other "$f"; done
-for f in crates/a/tests/it/main.rs crates/a/tests/new.rs "crates/a/tests/it/with a space.rs" native/crates/app/src/app.rs docs/x.md; do same "$f"; done
+  crates/a/examples/e.rs crates/new/src/lib.rs crates/a/tests/it/fixture.json crates/a/tests/it/with.rs.txt crates/a/data/tests/it/x.rs native/Cargo.toml native/crates/page/src/lib.rs native/vendor/v/src/lib.rs scripts/install; do other "$f"; done
+for f in crates/a/tests/it/main.rs crates/a/tests/new.rs "crates/a/tests/it/with a space.rs" native/crates/app/src/app.rs docs/x.md scripts/heavy; do same "$f"; done
 # One that goes away.
 was=$now; git rm -q crates/a/tests/new.rs; now=$(key gone); [ "$now" = "$was" ] || wrong "a test that is gone builds it anew"
 was=$now; git mv crates/a/src/tests.rs crates/a/src/more.rs; now=$(key moved); [ "$now" != "$was" ] || wrong "a source with a new name is the same"
