@@ -1291,6 +1291,26 @@ fn quotas(places: &[Place<'_>], now: Millis) -> Vec<Quotas> {
         .collect()
 }
 
+/// When the windows on the tab are reset, as this server reports them: also where the tab shows
+/// another time or none, as for a session while its week is spent.
+#[must_use]
+pub fn resets(config: &Value, hidden: &[&str]) -> Vec<Millis> {
+    let theirs = |one: &Value| report(&one["usageLimits"]).map(|report| report.limits.windows);
+    let providers = providers(config, hidden).filter_map(theirs);
+    let sources = sources(config, hidden).into_iter().flat_map(|(_, all)| all);
+    let quotas = { list(config, "usageLimitSources").iter() }
+        .filter(|source| source["kind"] == "http")
+        .flat_map(|source| list(source, "quotaAccounts"))
+        .flat_map(|account| list(account, "windows"))
+        .filter_map(limits::window);
+    providers
+        .chain(sources.filter_map(theirs))
+        .flatten()
+        .chain(quotas)
+        .filter_map(|window| window.resets_at)
+        .collect()
+}
+
 /// What the tab shows of the environments' answers of `server.getConfig` at `now`. `hidden`: the
 /// drivers of the providers the user hides.
 #[must_use]
