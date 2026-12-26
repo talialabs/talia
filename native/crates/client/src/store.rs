@@ -37,7 +37,8 @@ pub use of_account::{Adopted, Left};
 use ways::Entry;
 
 /// What a server gave for one device. Only the store, which keeps it, and `keys`, which sends it,
-/// can read it: whoever else holds a session hands it to one of them.
+/// can read it: whoever else holds a session hands it to one of them. An empty one was not given by
+/// the Keychain ([`Unopened::session`]).
 #[derive(Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(transparent)]
 pub struct Token(String);
@@ -174,12 +175,35 @@ pub enum Locked {
     Gone,
 }
 
+impl Locked {
+    /// The same, when the Keychain said no and is not to be asked for another token now.
+    #[must_use]
+    pub fn refusal(&self) -> Option<Self> {
+        matches!(self, Self::Refused(_)).then(|| self.clone())
+    }
+}
+
 /// A paired server that cannot be opened now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unopened {
+    /// The address of its own way.
+    pub origin: String,
     pub environment_id: String,
     pub label: String,
     pub why: Locked,
+}
+
+impl Unopened {
+    /// The session without its token, which opens nothing.
+    #[must_use]
+    pub fn session(self) -> Session {
+        Session {
+            origin: self.origin,
+            environment_id: self.environment_id,
+            label: self.label,
+            token: Token::default(),
+        }
+    }
 }
 
 /// A paired server: with its token, or why not.
@@ -517,6 +541,18 @@ impl Store {
         Some(self.opened(all.of(environment_id)?.session.clone()))
     }
 
+    /// [`Store::open`] without a word to the Keychain, which has just said no for the reason `why`:
+    /// that is then why another token of its is not had either.
+    #[must_use]
+    pub fn open_unasked(&self, environment_id: &str, why: Locked) -> Option<Opened> {
+        let plain = Self {
+            vault: None,
+            ..self.clone()
+        };
+        let opened = plain.open(environment_id)?;
+        Some(opened.map_err(|unopened| Unopened { why, ..unopened }))
+    }
+
     fn opened(&self, mut session: Session) -> Opened {
         if !session.token.is_empty() {
             return Ok(session);
@@ -537,6 +573,7 @@ impl Store {
             Some(Err(error)) => Locked::Refused(error.to_string()),
         };
         Err(Unopened {
+            origin: session.origin,
             environment_id: session.environment_id,
             label: session.label,
             why,
@@ -1430,8 +1467,14 @@ mod tests {
         assert_eq!(unopened.why, Locked::Refused("the user said no".into()));
         assert_eq!(store.load(), None);
         assert_eq!(store.machines().len(), 1);
+        assert_eq!(unopened.origin, session("a").origin);
+        assert!(unopened.session().token.is_empty());
         memory.allow();
         assert_eq!(store.load(), Some(session("a")));
+        // Not asked for: it is as it was with the one before.
+        let refused = Locked::Refused("the user said no".into());
+        let unasked = store.open_unasked("environment-a", refused.clone());
+        assert_eq!(unasked.unwrap().unwrap_err().why, refused);
         // The token is another address's, or gone: there is none to give.
         let moved = text(&store).replace("https://a.example", "https://b.example");
         std::fs::write(store.file(), moved).unwrap();

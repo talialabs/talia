@@ -130,6 +130,18 @@ impl Worker {
         self.change_ways(routes)
     }
 
+    /// The server's own way is this one now. Whether that changes what an attempt does.
+    pub(super) fn change_own(&mut self, way: Route) -> bool {
+        let over_account = |route: &&Route| crate::connect::over_connect(route.saved());
+        let mut routes: Vec<Route> = { self.gate.routes().iter() }
+            .filter(over_account)
+            .cloned()
+            .collect();
+        let at = crate::routes::place(routes.iter().map(Route::saved), way.saved());
+        routes.insert(at, way);
+        self.change_ways(routes)
+    }
+
     fn change_ways(&mut self, routes: Vec<Route>) -> bool {
         if !self.gate.change(routes) {
             return false;

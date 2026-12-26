@@ -99,6 +99,29 @@ fn the_kept_list_reads_as_the_live_one_and_is_not_gone_on_from() {
     assert_eq!(kept.resume_after(), Some(2));
 }
 
+/// The Keychain did not give the token by which the copy is named.
+#[test]
+fn without_its_token_a_server_goes_on_with_the_copy_there_is() {
+    let (_folder, store, session) = saved();
+    keep_list(&Place::new(store.clone(), &session), &list_items());
+    let locked = Session {
+        token: "".into(),
+        ..session.clone()
+    };
+    let place = Place::new(store.clone(), &locked);
+    assert!(list::read(&place).is_some());
+    assert!(place.prepare());
+    // The next start has the token again.
+    assert!(list::read(&Place::new(store.clone(), &session)).is_some());
+
+    // Where there is none, one is made.
+    std::fs::remove_dir_all(store.folder().join("servers")).unwrap();
+    let place = Place::new(store, &locked);
+    assert!(list::read(&place).is_none());
+    keep_list(&place, &list_items());
+    assert!(list::read(&place).is_some());
+}
+
 #[test]
 fn a_list_with_a_hole_is_not_written() {
     let mut copy = ListCopy::default();

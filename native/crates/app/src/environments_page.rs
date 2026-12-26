@@ -231,6 +231,8 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
     // settings about one machine has the picker of it.
     let there = (!app.has_screen(id)).then(|| id.to_owned());
     let ssh = app.ssh.trouble(id).map(str::to_owned);
+    let shut = app.own_way_words(machine, why.as_deref());
+    let begins = id.to_owned();
     let asks = (app.machines.removing.as_deref() == Some(id))
         .then(|| environments::confirm(app, look, machine));
     let name = col()
@@ -323,6 +325,22 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                 .child(actions),
         )
         .children(why.map(|words| text(words).font(TINY).color(look.failed).wrap()))
+        .children(shut.map(|words| {
+            col()
+                .key(format!("machine-own:{id}"))
+                .gap(4.0)
+                .items_start()
+                .child(text(words).font(TINY).color(look.muted).wrap())
+                .child(
+                    of_row(
+                        look,
+                        format!("machine-own-again:{id}"),
+                        "Try again",
+                        format!("Try the own route of {label} again"),
+                    )
+                    .on_press(move |app: &mut App| app.begin_own_way(&begins)),
+                )
+        }))
         .children(ssh.map(|words| {
             col()
                 .key(format!("machine-ssh:{id}"))

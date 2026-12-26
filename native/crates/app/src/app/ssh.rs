@@ -108,6 +108,8 @@ pub struct State {
     pub options: Options,
     /// Where the hosts to suggest are read, instead of the home folder. A test's.
     pub home: Option<PathBuf>,
+    /// No door can be opened, as when this computer has no port left. A test's.
+    pub no_door: bool,
     pub form: Option<Form>,
     /// One for each machine, so that one that waits for an answer holds up no other.
     attempts: Vec<Attempt>,
@@ -213,6 +215,21 @@ impl State {
             .iter()
             .any(|attempt| matches!(&attempt.purpose, Purpose::Again(id) if id == environment_id));
         under_way || self.due.iter().any(|id| id == environment_id)
+    }
+
+    /// The address of a machine's door, which is opened where there is none.
+    fn door(&mut self, environment_id: &str) -> Result<String, SshError> {
+        if let Some(held) = self.held.get(environment_id) {
+            return Ok(held.door.origin());
+        }
+        if self.no_door {
+            return Err(SshError::Failed("No port is free here.".to_owned()));
+        }
+        let door = Door::open()?;
+        let origin = door.origin();
+        let held = Held { door, link: None };
+        self.held.insert(environment_id.to_owned(), held);
+        Ok(origin)
     }
 
     /// Whether there is a connection to it.
@@ -592,25 +609,24 @@ impl App {
         }
     }
 
-    /// The address on this computer that the screen of a saved machine connects to; its
-    /// connection is made when it has none.
-    ///
-    /// # Errors
-    /// When no port can be listened on.
-    pub(super) fn ssh_door(&mut self, environment_id: &str) -> std::io::Result<String> {
+    /// Reads how a saved machine is reached.
+    pub(super) fn ssh_know(&mut self, environment_id: &str) {
         if let Some(target) = Saved::read(&self.store).machines.remove(environment_id) {
             self.ssh.targets.insert(environment_id.to_owned(), target);
         }
-        if !self.ssh.held.contains_key(environment_id) {
-            let door = Door::open().map_err(std::io::Error::other)?;
-            let held = Held { door, link: None };
-            self.ssh.held.insert(environment_id.to_owned(), held);
-        }
-        let origin = self.ssh.held[environment_id].door.origin();
+    }
+
+    /// The address on this computer that the screen of a saved machine connects to; its
+    /// connection is made when it has none, also where there is no such address yet.
+    ///
+    /// # Errors
+    /// When no port can be listened on.
+    pub(super) fn ssh_door(&mut self, environment_id: &str) -> Result<String, SshError> {
+        self.ssh_know(environment_id);
         if !self.ssh.linked(environment_id) && self.ssh.trouble(environment_id).is_none() {
             self.ssh_connect(environment_id);
         }
-        Ok(origin)
+        self.ssh.door(environment_id)
     }
 
     fn ssh_failed(&mut self, purpose: &Purpose, error: &SshError) {
@@ -639,17 +655,9 @@ impl App {
 
     /// The connection of a saved or added machine is there: its door leads to it.
     fn ssh_hold(&mut self, environment_id: &str, target: Target, up: Up) {
-        if !self.ssh.held.contains_key(environment_id) {
-            match Door::open() {
-                Ok(door) => {
-                    let held = Held { door, link: None };
-                    self.ssh.held.insert(environment_id.to_owned(), held);
-                }
-                Err(error) => {
-                    self.say(error.to_string());
-                    return;
-                }
-            }
+        if let Err(error) = self.ssh.door(environment_id) {
+            self.ssh_failed(&Purpose::Again(environment_id.to_owned()), &error);
+            return;
         }
         let link = Arc::new(up.link);
         watch(&link, self.waker.clone());
@@ -662,6 +670,7 @@ impl App {
         self.ssh.due.retain(|id| id != environment_id);
         // Until now the door led nowhere, and what tried it waits, longer each time.
         self.connect_now(environment_id);
+        self.begin_own_way(environment_id);
     }
 
     /// Keeps an added machine and shows it.

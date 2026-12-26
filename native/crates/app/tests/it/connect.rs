@@ -13,8 +13,9 @@ use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
 use talia_native_client::connect::{Account, Place};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::ssh::Options;
 use talia_native_client::unsent::{Message, Shelf, Unsent};
-use talia_native_client::{Session, Store};
+use talia_native_client::{Session, Store, Vault};
 use tempfile::TempDir;
 
 use crate::FRAME;
@@ -31,6 +32,10 @@ mod ways;
 pub(crate) struct Stage {
     pub(crate) there: Arc<StandIn>,
     folder: TempDir,
+    /// Where the tokens are, when not in the file.
+    vault: Option<Arc<dyn Vault>>,
+    /// The app's `ssh`, and whether no door can be opened for it.
+    ssh: Option<(Options, bool)>,
     /// The services answer on it.
     threads: tokio::runtime::Runtime,
 }
@@ -55,18 +60,28 @@ impl Stage {
         Self {
             there,
             folder: tempfile::tempdir().expect("a folder"),
+            vault: None,
+            ssh: None,
             threads,
         }
     }
 
     fn store(&self) -> Store {
-        Store::new(self.folder.path().join("app"))
+        let store = Store::new(self.folder.path().join("app"));
+        match &self.vault {
+            Some(vault) => store.kept_in(Arc::clone(vault)),
+            None => store,
+        }
     }
 
     /// The app as it starts.
     fn app(&self) -> Runtime<App> {
         let host = host_with(self.store(), now);
         let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+        if let Some((options, no_door)) = &self.ssh {
+            runtime.state.ssh.options = options.clone();
+            runtime.state.ssh.no_door = *no_door;
+        }
         self.give_account(&mut runtime);
         runtime
     }

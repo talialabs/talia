@@ -10,6 +10,9 @@ use talia_native_client::first_run::Marker;
 
 use super::*;
 
+#[cfg(unix)]
+mod shut;
+
 const TOKEN: &str = "made-up token of the pairing";
 
 /// Passes on what comes to it while it is open. Shut, it hangs up, also on who is inside.

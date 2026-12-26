@@ -1088,6 +1088,9 @@ impl App {
         if let Some(main) = self.main_mut() {
             main.act(Action::RetryNow);
         }
+        if let Some(shown) = self.machines.current.clone() {
+            self.begin_own_way(&shown);
+        }
     }
 
     /// "Reconnect" on the row of a machine that turned the app away: it is not tried again by
@@ -1097,6 +1100,7 @@ impl App {
             self.retry_connection();
         } else if let Some(main) = self.server_mut(id) {
             main.act(Action::RetryNow);
+            self.begin_own_way(id);
         }
     }
 

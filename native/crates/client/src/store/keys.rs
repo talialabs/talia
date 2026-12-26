@@ -80,6 +80,16 @@ impl Route {
         }
     }
 
+    /// The server's own way, where it cannot be begun on this computer now. It has its place among
+    /// the others and says why; nothing is sent over it.
+    #[must_use]
+    pub fn shut(saved: &str, environment_id: &str, why: Shut) -> Self {
+        Self {
+            saved: saved.to_owned(),
+            way: Way::Shut(environment_id.into(), why),
+        }
+    }
+
     #[must_use]
     pub fn saved(&self) -> &str {
         &self.saved
@@ -89,6 +99,7 @@ impl Route {
         match &self.way {
             Way::Paired(session) => &session.environment_id,
             Way::Connect(machine) => machine.environment_id(),
+            Way::Shut(environment_id, _) => environment_id,
         }
     }
 
@@ -97,6 +108,7 @@ impl Route {
             && match (&self.way, &other.way) {
                 (Way::Paired(one), Way::Paired(other)) => one == other,
                 (Way::Connect(one), Way::Connect(other)) => one.is_same(other),
+                (Way::Shut(_, one), Way::Shut(_, other)) => one == other,
                 _ => false,
             }
     }
@@ -106,6 +118,25 @@ impl Route {
 impl std::fmt::Debug for Route {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_tuple("Route").field(&self.saved).finish()
+    }
+}
+
+/// Why a server's own way cannot be begun on this computer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shut {
+    /// It may be possible in a while.
+    Later(String),
+    /// Trying again alone does not help, and what does (`credentialMissingError` in upstream's
+    /// `connection/errors.ts`).
+    Blocked(String, WayOut),
+}
+
+impl Shut {
+    #[must_use]
+    pub fn reason(&self) -> &str {
+        match self {
+            Self::Later(reason) | Self::Blocked(reason, _) => reason,
+        }
     }
 }
 
@@ -301,7 +332,7 @@ impl Dial for Dialing {
     }
 
     fn class(&self, at: usize, error: &Unopened) -> Class {
-        let own = matches!(self.0[at].0.way, Way::Paired(_));
+        let own = !matches!(self.0[at].0.way, Way::Connect(_));
         match error {
             Unopened::Failed(_) | Unopened::NothingThere | Unopened::Unapproved(_) => Class::Later,
             Unopened::OtherVersion => Class::Unsupported,
@@ -403,13 +434,15 @@ enum Way {
     Paired(Arc<Session>),
     /// Whatever the account gives for its machine now.
     Connect(Machine),
+    /// It cannot be begun, to the server with this id.
+    Shut(Arc<str>, Shut),
 }
 
 impl Way {
     /// Waits until the person has signed out of the account. Never, for a server that was paired.
     async fn over(&self) {
         match self {
-            Self::Paired(_) => std::future::pending().await,
+            Self::Paired(_) | Self::Shut(..) => std::future::pending().await,
             Self::Connect(machine) => machine.over().await,
         }
     }
@@ -552,6 +585,7 @@ impl Keys {
         match self.way() {
             Way::Paired(session) => session.origin.clone(),
             Way::Connect(machine) => machine.origin(),
+            Way::Shut(..) => String::new(),
         }
     }
 
@@ -560,6 +594,7 @@ impl Keys {
         match self.way() {
             Way::Paired(session) => session.environment_id.clone(),
             Way::Connect(machine) => machine.environment_id().to_owned(),
+            Way::Shut(environment_id, _) => environment_id.to_string(),
         }
     }
 
@@ -568,6 +603,8 @@ impl Keys {
         match self.way() {
             Way::Paired(session) => Ok(Opens::Paired(session)),
             Way::Connect(machine) => Ok(Opens::Connect(machine.pass().await?)),
+            Way::Shut(_, Shut::Later(reason)) => Err(Unopened::Failed(reason)),
+            Way::Shut(_, Shut::Blocked(reason, way_out)) => Err(Unopened::Blocked(reason, way_out)),
         }
     }
 

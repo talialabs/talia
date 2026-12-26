@@ -72,6 +72,12 @@ impl Place {
     pub(super) fn new(store: Store, session: &Session) -> Self {
         let server = servers(&store).join(server_name(&session.environment_id));
         let copy = server.join(format!("{COPY}{}", session.token.digest()));
+        // The Keychain did not give the token that names the copy: it is the one that is there.
+        let kept = session.token.is_empty().then(|| {
+            let copies = files(&server).filter(|folder| name(folder).starts_with(COPY));
+            copies.min_by_key(|folder| age(folder).unwrap_or(Duration::MAX))
+        });
+        let copy = kept.flatten().unwrap_or(copy);
         Self {
             server_id: session.environment_id.clone(),
             store,

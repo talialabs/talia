@@ -7,6 +7,8 @@ use tokio::sync::watch;
 use super::*;
 use crate::Action;
 use crate::client::{InUse, View};
+use crate::connection::WayOut;
+use crate::keys::Shut;
 use crate::store::Session;
 
 const PAIRED: &str = "made-up token of the pairing";
@@ -280,4 +282,87 @@ async fn a_way_that_is_added_is_tried_at_once() {
     both.client.act(Action::Account(Some(way)));
     both.over(ACCOUNT).await;
     both.nothing_was_mixed();
+}
+
+impl Both {
+    /// The Keychain did not give the token of the pairing. `instead`: what the service says when it
+    /// is asked for the machine.
+    async fn shut(instead: Option<(u16, Value)>) -> Self {
+        let stage = Stage::new().await;
+        if let Some(instead) = instead {
+            let mut all = stage.there.instead.lock().expect("instead");
+            all.insert(asked_for(), instead);
+        }
+        let door = Door::to(&stage.there.machine, true).await;
+        *stage.there.paired.lock().expect("the token") = Some(PAIRED.to_owned());
+        let account = stage.signed_in().await;
+        let machine = stage.machine(&account).await;
+        let why = Shut::Blocked(NO_TOKEN.to_owned(), WayOut::None);
+        let own = Route::shut(&door.origin, MACHINE, why);
+        let others = vec![Route::over_connect(ACCOUNT, machine)];
+        let client = Client::start_over(own, others, None, || {});
+        Self {
+            stage,
+            account,
+            door,
+            client: client.expect("a thread"),
+        }
+    }
+}
+
+const NO_TOKEN: &str = "There is no token.";
+
+fn asked_for() -> String {
+    format!("/v1/environments/{MACHINE}/connect")
+}
+
+fn has_no_token(view: &View) -> bool {
+    matches!(&view.connection, State::Blocked { reason, .. } if reason == NO_TOKEN)
+}
+
+#[tokio::test]
+async fn an_own_way_that_cannot_be_begun_is_taken_once_it_can() {
+    let mut both = Both::shut(None).await;
+    let way = both.over(ACCOUNT).await;
+    assert!(way.refused.is_empty(), "the machine refused nothing");
+    let own = both.door.origin.clone();
+    both.client.act(Action::Own(both.door.paired(PAIRED)));
+    let mut broke = false;
+    both.until("its own address", |view| {
+        broke |= !matches!(view.connection, State::Connected { .. });
+        view.way.as_ref().is_some_and(|way| way.saved == own)
+    })
+    .await;
+    assert!(!broke, "the connection ended before the next one was open");
+    both.nothing_was_mixed();
+}
+
+#[tokio::test]
+async fn without_the_account_an_own_way_that_cannot_be_begun_says_why() {
+    let mut both = Both::shut(None).await;
+    both.over(ACCOUNT).await;
+    both.account.sign_out();
+    both.client.act(Action::Account(None));
+    both.until("why", has_no_token).await;
+    let own = both.door.origin.clone();
+    both.client.act(Action::Own(both.door.paired(PAIRED)));
+    both.over(&own).await;
+    both.nothing_was_mixed();
+}
+
+/// The service does not answer for a while: that is waited for, whatever is with the own way.
+#[tokio::test]
+async fn while_the_account_is_away_it_is_tried_again() {
+    let mut both = Both::shut(Some((503, json!({})))).await;
+    let mut waits = 0;
+    both.until("two waits", |view| {
+        assert!(!has_no_token(view));
+        waits += usize::from(matches!(view.connection, State::Waiting { .. }));
+        waits > 1
+    })
+    .await;
+    let instead = &both.stage.there.instead;
+    { instead.lock().expect("instead") }.remove(&asked_for());
+    both.client.act(Action::RetryNow);
+    both.over(ACCOUNT).await;
 }

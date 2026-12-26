@@ -544,7 +544,7 @@ impl App {
     /// Asks once more for the token of a server that could not be opened, which stays beside the
     /// others.
     pub(crate) fn open_beside_again(&mut self, server: &str) {
-        self.connect_next(vec![server.to_owned()]);
+        self.connect_next(vec![server.to_owned()], None);
     }
 
     /// A server was removed, and its tabs with it. Gives the one whose tabs are left in front, where

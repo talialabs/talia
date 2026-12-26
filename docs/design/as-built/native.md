@@ -4985,11 +4985,21 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   the sign-in (`Store::remove_left`), and when the account does not list the machine any more
   (`Store::leave_account`), which a second list has to say, asked for after the first: another running
   app may have linked it in between. "Remove…" takes the machine with all its ways.
-- Not built, and to come with the list of routes: a machine whose own way cannot even be begun (the Keychain
-  does not give its token, or SSH's door cannot be opened here) gets no client at the start
-  (`App::connect_next`, `App::connected`), so its way over the account is not tried either. A client that
-  begins with that way alone needs a rule for the end of the sign-in, when it would have none left. And
-  `InUse::refused`, the ways on which the machine does not take this device's sign-in, is not shown yet.
+- An own way that cannot be begun here (the Keychain does not give its token, or no port can be listened on
+  for SSH's door) keeps its place among the ways as one that only says why (`Route::shut`, upstream's
+  `credentialMissingError`), so the client begins with what remains. `Main::own_shut` has the reason for the
+  row in the settings. `App::begin_own_way` begins it later (`Action::Own`): when SSH is up, and at a press
+  on "Try again", "Reconnect" or "Retry now", never by itself, as the Keychain may ask the person each time.
+  When the way over the account goes, that machine has none it can use: it stays with its screen, its pairing
+  and the reason (`State::Blocked`), as one that is away. Without a way over the account a machine whose
+  token is not given has no client at the start, as before.
+- One refusal of the Keychain is not followed by a question for each machine (`Store::open_unasked`); those
+  that need no token of its are connected all the same.
+- The copy on the disk is named by the token. Without one the copy that is there is used (`Place::new`).
+- SSH that does not get there (away from home) is no such case: the door is open and leads nowhere, so the
+  client is there and the account is the next way.
+- Not built, and to come with the list of routes: `InUse::refused`, the ways on which the machine does not
+  take this device's sign-in, is not shown yet.
 - Not built: upstream's memory of the way that worked last, for the start; its check of the address of a pairing
   link (`checkHttpOrigin`); learned routes; the list of routes in the settings.
 

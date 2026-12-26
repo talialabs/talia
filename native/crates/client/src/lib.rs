@@ -258,7 +258,7 @@ pub use client::{
     Action, Beside, Call, Client, Event, Follow, InUse, NOT_CONNECTED, NOT_REACHED, News, RunView,
     STALLED, Script, View, Wake, new_id,
 };
-pub use keys::Route;
+pub use keys::{Route, Shut};
 pub use pairing::Pairing;
 pub use rpc::Refusal;
 pub use store::{Adopted, Left, Locked, Machine, Opened, Session, Store, Unopened, Vault};
