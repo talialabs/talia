@@ -435,7 +435,7 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
     } else {
         Variant::Secondary
     };
-    let helped = |button: El| {
+    let helped = |button: Button| {
         if advisory {
             button.help(ADVISORY)
         } else {
@@ -455,17 +455,20 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
             .items_center()
             .child(icon(&icons::CHECK, 12.0).color(look.done))
             .child(text("You approved").font(TINY_MEDIUM).color(look.text));
-        return Some(helped(badge));
+        return Some(if advisory {
+            badge.help(ADVISORY)
+        } else {
+            badge
+        });
     }
     if offered == Approval::Finish {
-        let finish = Button::new("Finish review")
-            .variant(variant)
-            .size(Size::Xs)
+        let finish = Button::new("Finish review").variant(variant).size(Size::Xs);
+        let finish = helped(finish)
             .build(look.paint())
             .on_press(|app: &mut App| act(app, Main::open_pull_review))
             .key(FINISH)
             .expanded(open);
-        return Some(helped(pane_view::opens(main, FINISH, finish)));
+        return Some(pane_view::opens(main, FINISH, finish));
     }
     let armed = offered == Approval::Offered { armed: true };
     let words = match offered {
@@ -480,7 +483,8 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
     let button = Button::new(words)
         .variant(variant)
         .size(Size::Xs)
-        .disabled(matches!(offered, Approval::Sending | Approval::Unsure))
+        .disabled(matches!(offered, Approval::Sending | Approval::Unsure));
+    let button = helped(button)
         .build(look.paint())
         .on_press(keys::confirms(
             Main::approval_asked,
@@ -500,7 +504,7 @@ fn approval(look: &Look, main: &Main, detail: &Detail, alone: bool) -> Option<El
                 main.disarm_pull_approval_of(&own);
             }
         });
-    Some(helped(button))
+    Some(button)
 }
 
 fn more_button(look: &Look, main: &Main, detail: &Detail) -> El {
