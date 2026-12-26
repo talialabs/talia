@@ -801,6 +801,10 @@ impl Trial {
         });
         let number = host.expect("it comes as the server's app");
         self.host_says(number, Seen::Open);
+        // The tab that the server had before comes here too; the tests look at those after it.
+        let before = std::mem::take(&mut *self.engine.1.borrow_mut());
+        assert_eq!(before.len(), 1);
+        assert!(before[0].opened.drives);
         number
     }
 

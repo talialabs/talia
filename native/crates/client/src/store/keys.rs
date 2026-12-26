@@ -1075,9 +1075,10 @@ mod tests {
     ];
 
     /// Who may name the header that opens something. `connect/web.rs` asks the account service with
-    /// the account's own token, and opens no connection itself. The stand-in is a server of the
-    /// tests, which reads it.
-    const NAMES_IT: [&str; 3] = [
+    /// the account's own token, and opens no connection itself. The stand-in and the
+    /// host's tests are servers, which read it.
+    const NAMES_IT: [&str; 4] = [
+        "browser/host/tests.rs",
         "connect/tests/stand_in.rs",
         "connect/web.rs",
         "store/keys.rs",

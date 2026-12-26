@@ -78,7 +78,6 @@ typedef struct {
   guint number;
   WebKitWebView *view;
   GtkWidget *window;
-  WebKitUserContentManager *content;
   Drive *drive;
   gboolean is_new, is_seen, is_kept;
   guint begun, waits, opened;
@@ -115,6 +114,10 @@ static GHashTable *all;
 static GHashTable *running, *kept;
 static WebKitWebContext *context;
 static WebKitSettings *settings;
+/* The first is of every tab that the server does not drive, each other of one that it does. A page's
+ * service worker goes by those of the page that came last, also when that is gone: so they all stay,
+ * and what is forbidden changes in all. */
+static GPtrArray *contents;
 static const char *downloads;
 /* What a tab gets that the server drives. */
 static char *driver, *console;
@@ -344,15 +347,20 @@ static gboolean is_local(const char *address) {
 }
 
 static void filters(WebKitUserContentFilter *filter, gboolean are) {
-  GHashTableIter each;
-  gpointer one;
-  g_hash_table_iter_init(&each, all);
-  while (g_hash_table_iter_next(&each, NULL, &one)) {
+  for (guint at = 0; at < contents->len; at++) {
     if (are)
-      webkit_user_content_manager_add_filter(((Tab *)one)->content, filter);
+      webkit_user_content_manager_add_filter(contents->pdata[at], filter);
     else
-      webkit_user_content_manager_remove_filter(((Tab *)one)->content, filter);
+      webkit_user_content_manager_remove_filter(contents->pdata[at], filter);
   }
+}
+
+static WebKitUserContentManager *new_content(void) {
+  WebKitUserContentManager *content = webkit_user_content_manager_new();
+  g_ptr_array_add(contents, content);
+  webkit_user_content_manager_add_filter(content, is_here ? for_here : for_elsewhere);
+  if (is_closed) webkit_user_content_manager_add_filter(content, for_all);
+  return content;
 }
 
 /* Whether pages get nothing from localhost at all: so it is wherever there is no door. */
@@ -719,7 +727,6 @@ static void make_rules(void) {
   if (files) g_dir_close(files);
   g_rmdir(folder);
   g_free(folder);
-  closes_off(TRUE);
 }
 
 static gboolean may_open(Tab *tab) {
@@ -1034,17 +1041,16 @@ static void realized(GtkWidget *widget, gpointer data) {
 static gboolean stays(GtkWidget *window, GdkEvent *event, gpointer data) { return TRUE; }
 
 static WebKitWebView *made(Tab *tab, WebKitWebView *opener, gboolean drives) {
-  WebKitUserContentManager *content = tab->content = webkit_user_content_manager_new();
-  webkit_user_content_manager_add_filter(content, is_here ? for_here : for_elsewhere);
-  if (is_closed) webkit_user_content_manager_add_filter(content, for_all);
+  /* The server's own computer alone: another one's agents do not work here. */
+  drives = drives && driver && is_here;
+  WebKitUserContentManager *content = drives ? new_content() : contents->pdata[0];
   WebKitWebView *view =
       opener ? g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", opener, "user-content-manager",
                             content, "settings", settings, NULL)
              : g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, "user-content-manager",
                             content, "settings", settings, NULL);
   tab->view = view;
-  /* The server's own computer alone: another one's agents do not work here. */
-  if (drives && driver && is_here) tab->drive = drive_new(tab->number, view, content, driver, console);
+  if (drives) tab->drive = drive_new(tab->number, view, content, driver, console);
   g_object_set_data(G_OBJECT(view), "tab", tab);
   g_signal_connect(view, "notify::uri", G_CALLBACK(changed), tab);
   g_signal_connect(view, "notify::title", G_CALLBACK(changed), tab);
@@ -1095,7 +1101,6 @@ static void ended(gpointer data) {
   if (window) g_signal_handlers_disconnect_by_data(window, tab);
   drive_free(tab->drive);
   gtk_widget_destroy(tab->window);
-  g_object_unref(tab->content);
   g_free(tab->refused);
   g_free(tab);
 }
@@ -1256,6 +1261,9 @@ int tabs(int count, char **words, gboolean boxed) {
   make_rules();
   /* No tab without them: a public page could reach the router. */
   if (!for_here || !for_elsewhere || !for_all) return 1;
+  contents = g_ptr_array_new_with_free_func(g_object_unref);
+  new_content();
+  closes_off(TRUE);
 
   settings = webkit_settings_new_with_settings(
       "enable-developer-extras", FALSE, "javascript-can-open-windows-automatically", FALSE,
@@ -1269,6 +1277,7 @@ int tabs(int count, char **words, gboolean boxed) {
   end_downloads(0);
   g_hash_table_destroy(all);
   g_hash_table_destroy(kept);
+  g_ptr_array_unref(contents);
   g_object_unref(context);
   g_object_unref(manager);
   return 0;

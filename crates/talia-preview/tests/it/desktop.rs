@@ -269,7 +269,7 @@ async fn a_page_that_is_gone_changes_nothing_of_the_next() {
             json!({ "type": "viewerSize", "threadId": thread, "tabId": tab,
                     "size": { "width": 800, "height": 600 } }),
             json!({ "type": "pointer", "threadId": thread, "tabId": tab,
-                    "phase": "click", "x": 3.0, "y": 4.0 }),
+                    "phase": "click", "x": 3, "y": 4 }),
         ]
     );
 }
