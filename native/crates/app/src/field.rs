@@ -207,8 +207,8 @@ impl Main {
         self.place_picture(thread, &picture, place);
     }
 
-    /// Puts another picture where the one with these bytes is.
-    pub fn replace_picture(&mut self, old: &Arc<[u8]>, picture: Picture) {
+    /// Puts another picture where the one with these bytes is. False when that is nowhere.
+    pub fn replace_picture(&mut self, old: &Arc<[u8]>, picture: Picture) -> bool {
         // The thread's own message, or that of a side chat beside it.
         let is_old = |one: &Picture| Arc::ptr_eq(&one.bytes, old);
         let mut kept = self.field.pictures.iter();
@@ -216,9 +216,7 @@ impl Main {
             .find(|(_, kept)| kept.iter().any(is_old))
             .map(|(thread, _)| thread.clone())
         else {
-            // Sent or taken out while a drawing on it waited: what was drawn is not lost.
-            self.attach(picture);
-            return;
+            return false;
         };
         self.make_thumbnail(&picture);
         let kept = self.field.pictures.entry(thread).or_default();
@@ -233,6 +231,7 @@ impl Main {
             };
             attached_words::note_all(std::slice::from_ref(slot), &[]);
         }
+        true
     }
 
     /// Takes dropped or chosen files. Every one that is refused is named, not only the last.

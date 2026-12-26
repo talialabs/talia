@@ -907,7 +907,6 @@ fn over_the_panes(
     let mut over = plan::overlays(app, main, dark);
     over.extend(quotes_view::toolbar(look, main, cx));
     over.extend(quotes_view::popover(look, main));
-    over.extend(viewer_view::view(look, main, window));
     over.extend(player_view::full(main));
     over.extend(diff_comments::peek(look, main));
     over.extend(annotation_card::peek(look, main));
@@ -1222,6 +1221,8 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         .children(settings.into_iter().flatten())
         .children(usage.is_none().then(usage_view::away))
         .children(usage.into_iter().flatten())
+        // It goes by itself with what it was opened over, which may be the settings.
+        .children(viewer_view::view(look, main, cx.window_size()))
         // It is no thread's: it stays where the settings come, over them.
         .children(add_project::overlay(app, look, main))
         // Its key works on the usage page too.

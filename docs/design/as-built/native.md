@@ -3639,7 +3639,8 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   do to it), `app/drawing.rs`, `draw.rs` and `draw_view.rs` (drawing on a picture of the message being written).
 - The viewer goes when the settings, the usage, a page or another thread comes in the place it was opened from
   (`tick_viewer`), or another pane gets the keyboard, as upstream's does with its route. A drawing that is not saved
-  waits (`State::waiting`) and comes back with its place, in whichever pane that is then; upstream loses it.
+  waits (`State::waiting`) and comes back with its place, in whichever pane that is then, or when the
+  picture is pressed again; upstream loses it. If the picture is gone, "Done" adds the drawn one to the same message.
 - The other dialogs of a thread or a page (`over_the_panes` in `lib.rs`) are not drawn while the settings or the
   usage are open, and come back with what was typed in them. "Add project" is no thread's: it stays, over
   them, as in upstream's command palette.

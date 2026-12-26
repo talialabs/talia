@@ -9,6 +9,7 @@ use talia_native::app::{App, Main};
 use talia_native::menu;
 use talia_native::scenes::NOW;
 use talia_native::viewer_scenes::{serve, serve_at};
+use talia_native_client::report_box::WRITING;
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status, ToolKind};
 use talia_native_client::{Action, Event, Refusal, shortcuts};
@@ -322,6 +323,59 @@ fn what_was_drawn_on_a_picture_that_is_gone_is_added_to_the_message() {
     let pictures = main_of(&runtime).pictures();
     assert_eq!(pictures.len(), 1);
     assert_ne!(pictures[0].bytes, before.bytes);
+}
+
+/// The report box is open with a picture, over the thread or over what covers it.
+fn enlarge_of_report(runtime: &mut Runtime<App>) {
+    main_mut(runtime, |main| {
+        main.open_draft_picture(WRITING, 0);
+        serve(main);
+    });
+}
+
+#[test]
+fn a_picture_of_a_report_opens_over_the_settings_too() {
+    let mut runtime = scene("report-writing");
+    settings_key(&mut runtime);
+    assert!(main_of(&runtime).settings_page().is_some());
+    enlarge_of_report(&mut runtime);
+    assert!(runtime.find("preview").is_some());
+    main_mut(&mut runtime, Main::close_settings);
+    assert!(runtime.find("preview").is_none());
+}
+
+#[test]
+fn what_was_drawn_for_a_report_never_goes_to_the_thread() {
+    let mut runtime = scene("report-writing");
+    enlarge_of_report(&mut runtime);
+    main_mut(&mut runtime, |main| {
+        let theme = [0x25, 0x63, 0xeb];
+        main.start_drawing();
+        main.drawing_tool(talia_native::draw::Tool::Draw);
+        main.draw_pointer(rune::Phase::Down, [10.0, 10.0], 1.0, theme);
+        main.draw_pointer(rune::Phase::Move, [30.0, 20.0], 1.0, theme);
+        main.draw_pointer(rune::Phase::Up, [40.0, 40.0], 1.0, theme);
+    });
+    assert_eq!(
+        main_of(&runtime).drawing().expect("a drawing").marks.len(),
+        1
+    );
+    settings_key(&mut runtime);
+    assert!(runtime.find("preview").is_none());
+    // Its picture brings it back there; without that, it waits until the settings are gone.
+    enlarge_of_report(&mut runtime);
+    assert_eq!(
+        main_of(&runtime).drawing().expect("a drawing").marks.len(),
+        1
+    );
+    main_mut(&mut runtime, |main| {
+        main.detach(WRITING, 0);
+        main.finish_drawing();
+    });
+    let main = main_of(&runtime);
+    assert_eq!(main.pictures_for(WRITING).len(), 1);
+    assert!(main.pictures().is_empty());
+    assert!(main.viewer().is_none());
 }
 
 #[test]

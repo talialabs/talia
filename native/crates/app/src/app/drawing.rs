@@ -293,8 +293,17 @@ impl Main {
         };
         let origin = Origin::Draft(Arc::clone(&picture.bytes));
         let name = picture.name.clone();
-        self.replace_picture(&old, picture);
-        self.viewed_replaced(origin, name);
+        let bytes = Arc::clone(&picture.bytes);
+        if self.replace_picture(&old, picture) {
+            self.viewed_replaced(origin, name);
+            return;
+        }
+        // Sent or taken out while the drawing waited: what was drawn goes to the same message. If
+        // that has no room for it, it says so and the drawing stays.
+        let message = self.message_of_viewed();
+        if message.is_some_and(|to| self.take_picture(&to, &name, bytes.to_vec(), None)) {
+            self.close_viewer();
+        }
     }
 }
 
