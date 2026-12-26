@@ -114,6 +114,10 @@ heard 'at\|4\|[0-9]*\|http://localhost:OWN/here\|own /here\|0\|1\|0'
 # Each time the tab goes there anew, and no more.
 [ "$(grep '^local|1|' "$work/heard" | sort -u | wc -l)" = 7 ] || fail 'not seven wishes'
 grep -qx 'door: wrong key' "$work/asked" || fail 'the other key was not tried'
+heard 'broken\|2\|'
+heard 'at\|2\|2\|OTHER/takes\|takes\|0\|1\|0'
+# WebKit connects to where a link leads before it asks whether it may, and sends nothing then.
+sed -i '/^other .leads.taken$/,/^door/{/^own: knocked$/d}' "$work/asked"
 # This computer was asked nothing before the server was on it.
 [ "$(grep -n '^own' "$work/asked" | head -1 | cut -d: -f1)" -gt "$(grep -n ' /after-all$' "$work/asked" | tail -1 | cut -d: -f1)" ] ||
   fail 'this computer was asked'

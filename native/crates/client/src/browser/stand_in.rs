@@ -44,6 +44,19 @@ const MOST_ASKED: usize = 64;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StandIn(Arc<str>);
 
+/// Where an address of the engine's leads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lead {
+    /// To a site that is no matter of this.
+    Elsewhere,
+    /// To the server's computer, under this other address.
+    Under(String),
+    /// There, and it is such another address.
+    There,
+    /// There, and it has no other name. Or nobody can say where.
+    Nowhere,
+}
+
 /// For what all connections of a door hold together, in [`PERMIT`]s.
 pub(crate) fn sent_room() -> Arc<Semaphore> {
     Arc::new(Semaphore::new(64 * 1024))
@@ -139,6 +152,34 @@ impl StandIn {
         let name = self.of(&host)?;
         url.set_host(Some(&name)).ok()?;
         Some(url.into())
+    }
+
+    /// `address` is to be all of it.
+    #[must_use]
+    pub fn leads(&self, address: &str) -> Lead {
+        if self.shown(address).is_some() {
+            return Lead::There;
+        }
+        let Ok(url) = Url::parse(address) else {
+            return Lead::Nowhere;
+        };
+        if !url.host().is_some_and(|host| is_own(&host)) {
+            return Lead::Elsewhere;
+        }
+        self.address(address).map_or(Lead::Nowhere, Lead::Under)
+    }
+
+    /// Whether a download that began at `first` may go on from `from` to `to`, where an answer leads
+    /// it: to the server's computer only from there.
+    #[must_use]
+    pub fn follows(&self, first: &str, from: &str, to: &str) -> bool {
+        let is_web = Url::parse(to).is_ok_and(|to| matches!(to.scheme(), "http" | "https"));
+        is_web
+            && match self.leads(to) {
+                Lead::Elsewhere => true,
+                Lead::There => [first, from].iter().all(|at| self.leads(at) == Lead::There),
+                Lead::Under(_) | Lead::Nowhere => false,
+            }
     }
 
     fn is_there(&self, url: &Url) -> bool {
@@ -574,16 +615,23 @@ impl<'a> Head<'a> {
         let has_lengths = ["proto", "grpc", "msgpack", "cbor", "thrift", "avro"];
         let says_more = [
             "content-range",
-            "upload-offset",
             "content-md5",
             "digest",
             "content-digest",
             "repr-digest",
             "x-amz-content-sha256",
+            // The body comes only once the server has said that it may.
+            "expect",
         ];
+        let says_more = |name: &str| {
+            let name = name.to_ascii_lowercase();
+            says_more.contains(&&*name)
+                || name.starts_with("x-amz-checksum-")
+                || name.starts_with("upload-")
+        };
         self.is_plain()
             && !has_lengths.iter().any(|one| kind.contains(one))
-            && says_more.iter().all(|one| self.field(one).is_none())
+            && !self.fields.iter().any(|(name, _)| says_more(name))
     }
 
     /// Whether the body is a text that can be read as it is.
@@ -1044,6 +1092,50 @@ mod tests {
         }
     }
 
+    /// A page writes the address, and can put the host behind any number of other signs.
+    #[test]
+    fn where_an_address_leads_is_seen_however_long_it_is() {
+        let names = names();
+        for length in [0, 1, 16_384, 100_000] {
+            let user = "a".repeat(length);
+            let own = names.leads(&format!("http://{user}@localhost:5432/x"));
+            assert!(matches!(own, Lead::Under(there) if there.ends_with(&long("LO:5432/x"))));
+            let there = names.leads(&format!("http://{user}@{}/x", long("LO:5432")));
+            assert_eq!(there, Lead::There);
+            let tls = names.leads(&format!("https://{user}@127.0.0.1/"));
+            assert_eq!(tls, Lead::Nowhere);
+            let site = names.leads(&format!("http://{user}@example.com/localhost"));
+            assert_eq!(site, Lead::Elsewhere);
+        }
+        assert_eq!(names.leads("http://localhost:99999/"), Lead::Nowhere);
+        assert_eq!(names.leads("about:blank"), Lead::Elsewhere);
+    }
+
+    #[test]
+    fn a_download_is_led_to_the_server_only_from_there() {
+        let names = names();
+        let (there, site) = (&*long("http://LO:3000/a"), "https://example.com/a");
+        assert!(names.follows(site, site, "https://example.org/"));
+        assert!(names.follows(there, there, there));
+        assert!(names.follows(there, there, site));
+        for (first, from) in [(site, site), (there, site), (site, there), (there, "")] {
+            assert!(!names.follows(first, from, there), "{first} {from}");
+        }
+        for to in [
+            "http://localhost:5432/",
+            &format!("http://{}@localhost:5432/", "a".repeat(20_000)),
+            "https://127.0.0.1/",
+            "ftp://localhost/",
+            "ftp://example.com/",
+            "file:///etc/passwd",
+            "data:text/plain,a",
+            "",
+        ] {
+            assert!(!names.follows(site, site, to), "{to}");
+            assert!(!names.follows(there, there, to), "{to}");
+        }
+    }
+
     #[test]
     fn the_server_hears_its_own_name() {
         let (up, _) = talks(
@@ -1144,7 +1236,12 @@ mod tests {
                 assert_eq!(sent(&talk, &head, &pieces, size), file, "{kind} {size}");
             }
         }
-        for says_more in ["Content-Range: bytes 0-9/100", "Upload-Offset: 7"] {
+        for says_more in [
+            "Content-Range: bytes 0-9/100",
+            "Upload-Offset: 7",
+            "X-Amz-Checksum-Crc32: aaaa",
+            "Expect: 100-continue",
+        ] {
             let talk = Talk::new(names.clone(), sent_room());
             let head = format!("{says_more}\r\nContent-Length: {}", given.len());
             assert_eq!(sent(&talk, &head, &given, 7), given);

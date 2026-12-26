@@ -10,8 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 
 use rune::{El, Key, KeyEvent, NativeView, Tx};
-use talia_native_client::browser::here::is_loopback;
-use talia_native_client::browser::stand_in::{StandIn, rules};
+use talia_native_client::browser::stand_in::{self, StandIn, rules};
 use talia_native_client::browser_extras::Scheme;
 use wry::tab::{Clears, Downloads, Lead, Names, Said, Store, Tab as View};
 
@@ -65,14 +64,16 @@ struct There(StandIn);
 
 impl Names for There {
     fn leads(&self, address: &str) -> Lead {
-        if self.0.shown(address).is_some() {
-            return Lead::There;
+        match self.0.leads(address) {
+            stand_in::Lead::Elsewhere => Lead::Elsewhere,
+            stand_in::Lead::There => Lead::There,
+            stand_in::Lead::Under(there) if Store::takes_door() => Lead::Under(there),
+            stand_in::Lead::Under(_) | stand_in::Lead::Nowhere => Lead::Nowhere,
         }
-        if !is_loopback(address) {
-            return Lead::Elsewhere;
-        }
-        let under = self.0.address(address).filter(|_| Store::takes_door());
-        under.map_or(Lead::Nowhere, Lead::Under)
+    }
+
+    fn follows(&self, first: &str, from: &str, to: &str) -> bool {
+        self.0.follows(first, from, to)
     }
 
     fn shown(&self, address: &str) -> Option<String> {

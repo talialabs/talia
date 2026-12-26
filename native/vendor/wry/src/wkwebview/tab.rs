@@ -448,8 +448,10 @@ fn text(words: Option<Retained<NSString>>, most: usize) -> String {
   words.map_or_else(String::new, |words| cut(&words.to_string(), most))
 }
 
+/// All of it: where it leads is judged by this, and a page can put its host as far back as it likes.
+/// Only what the app is told is [cut].
 pub(super) fn address(url: Option<Retained<NSURL>>) -> String {
-  text(url.and_then(|url| url.absoluteString()), LONGEST_ADDRESS)
+  url.and_then(|url| url.absoluteString()).map_or_else(String::new, |url| url.to_string())
 }
 
 fn begins(address: &str, scheme: &str) -> bool {
@@ -630,7 +632,7 @@ impl State {
       .and_then(|url| url.downcast::<NSString>().ok());
     self.say(Said::Failed {
       begun: self.begun.get(),
-      url: self.shown(text(url, LONGEST_ADDRESS)),
+      url: self.shown(&url.map_or_else(String::new, |url| url.to_string())),
       kind,
       code: code as i64,
       words: cut(&error.localizedDescription().to_string(), LONGEST_TITLE),
@@ -645,9 +647,15 @@ impl State {
     self.far().map_or(Lead::Elsewhere, |far| far.leads(address))
   }
 
-  /// The address as the app knows it.
-  fn shown(&self, address: String) -> String {
-    self.far().and_then(|far| far.shown(&address)).unwrap_or(address)
+  /// The address as the app knows it. It is only to be shown, and may not be all of it.
+  fn shown(&self, address: &str) -> String {
+    let own = self.far().and_then(|far| far.shown(address));
+    cut(own.as_deref().unwrap_or(address), LONGEST_ADDRESS)
+  }
+
+  /// Whether a download that began at `first` may go on from `from` to `to`, where it is led.
+  fn follows(&self, first: &str, from: &str, to: &str) -> bool {
+    is_web(to) && self.far().is_none_or(|far| far.follows(first, from, to))
   }
 
   /// This address of the other computer was not loaded, and WebKit does not say so.
@@ -655,7 +663,7 @@ impl State {
     self.begun.set(self.begun.get().wrapping_add(1));
     self.say(Said::Failed {
       begun: self.begun.get(),
-      url: self.shown(cut(address, LONGEST_ADDRESS)),
+      url: self.shown(address),
       kind: "NSURLErrorDomain".to_owned(),
       code: -1004,
       words: "Could not connect to the server.".to_owned(),
@@ -790,18 +798,13 @@ define_class!(
     fn is_led(
       &self,
       download: &WKDownload,
-      _response: &NSHTTPURLResponse,
+      response: &NSHTTPURLResponse,
       request: &NSURLRequest,
       done: &DynBlock<dyn Fn(WKDownloadRedirectPolicy)>,
     ) {
-      let state = &self.ivars().state;
       let first = unsafe { download.originalRequest() }.and_then(|request| request.URL());
-      let is_let = match state.leads(&address(request.URL())) {
-        Lead::Elsewhere => true,
-        Lead::There => state.leads(&address(first)) == Lead::There,
-        Lead::Under(_) | Lead::Nowhere => false,
-      };
-      done.call((if is_let {
+      let (first, from, to) = (address(first), address(response.URL()), address(request.URL()));
+      done.call((if self.ivars().state.follows(&first, &from, &to) {
         WKDownloadRedirectPolicy::Allow
       } else {
         WKDownloadRedirectPolicy::Cancel
@@ -1199,8 +1202,8 @@ define_class!(
       let is_download = unsafe { action.shouldPerformDownload() };
       if !is_download && is_web(&to) && beside(action) {
         // The wheel's button, or ⌘ with the click.
-        if state.takes_press() && state.may_open() {
-          state.say(Said::Opens(state.shown(to)));
+        if to.len() <= LONGEST_ADDRESS && state.takes_press() && state.may_open() {
+          state.say(Said::Opens(state.shown(&to)));
         }
         return done.call((WKNavigationActionPolicy::Cancel,));
       }
@@ -1768,7 +1771,7 @@ impl Tab {
       let view = &self.view;
       news.push(Said::At {
         begun: self.state.begun.get(),
-        url: self.state.shown(address(unsafe { view.URL() })),
+        url: self.state.shown(&address(unsafe { view.URL() })),
         title: text(unsafe { view.title() }, LONGEST_TITLE),
         loading: unsafe { view.isLoading() },
         back: unsafe { view.canGoBack() },

@@ -66,6 +66,8 @@ fn nowhere() -> String {
 /// What the app knows of addresses of that computer.
 pub trait Names {
   fn leads(&self, address: &str) -> Lead;
+  /// Whether a download that began at `first` may go on from `from` to `to`, where it is led.
+  fn follows(&self, first: &str, from: &str, to: &str) -> bool;
   /// What an address that the engine has stands for, where that is another one.
   fn shown(&self, address: &str) -> Option<String>;
 }
@@ -353,6 +355,13 @@ impl Far {
     }
     // One from before that was known.
     self.names.shown(address).map_or(Lead::Elsewhere, Lead::Under)
+  }
+
+  pub(super) fn follows(&self, first: &str, from: &str, to: &str) -> bool {
+    if self.is_here.get() {
+      return self.leads(to) == Lead::Elsewhere;
+    }
+    self.names.follows(first, from, to)
   }
 
   pub(super) fn shown(&self, address: &str) -> Option<String> {

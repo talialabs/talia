@@ -106,6 +106,15 @@ class Site(http.server.BaseHTTPRequestHandler):
         elif self.path == "/led":
             print("led", flush=True)
             self.answer(302, b"", Location=f"http://localhost:{self.server.server_port}/own")
+        elif self.path == "/long":
+            # Its host is so far back that who reads only the beginning does not see it.
+            to = f"http://{'a' * 16400}@localhost:{self.server.server_port}/own-long"
+            self.answer(200, f"<title>long</title><a id=to download href='{to}'>file</a>"
+                             "<script>document.querySelector('#to').click()</script>".encode())
+        elif self.path == "/own-long":
+            # What comes through the app asks for nothing packed.
+            print("own port asked" if self.headers.get("Accept-Encoding") else "tunnel asked", flush=True)
+            self.answer(200, b"<title>own</title>")
         elif self.path == "/own":
             # Nothing leads here but this computer's own port.
             print("own port asked", flush=True)

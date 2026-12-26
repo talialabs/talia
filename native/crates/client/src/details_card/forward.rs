@@ -26,6 +26,7 @@ use crate::store::keys::{Keys, Socket, Unopened};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(10);
 #[cfg(target_os = "macos")]
 const OWNER_TIMEOUT: Duration = Duration::from_secs(5);
 const MOST_CONNECTIONS: usize = 64;
@@ -379,7 +380,11 @@ pub(crate) async fn carry(connection: TcpStream, socket: Socket, talk: Option<&T
             () = up => {}
         }
     }
-    let _ = to_server.close().await;
+    if let Some(talk) = talk {
+        talk.sent();
+    }
+    // A server that reads no more is not waited for.
+    let _ = tokio::time::timeout(CLOSE_TIMEOUT, to_server.close()).await;
 }
 
 /// Whether the other end of a connection is a process of this user. A connection whose owner cannot

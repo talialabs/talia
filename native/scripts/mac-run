@@ -514,6 +514,10 @@ SWIFT
   shows "a link with TLS is not followed" "https://localhost:$port/two .*failure=Some"
   picture tab-localhost-tls
   keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/long\" & return"; sleep 5
+  if grep -q "own port" "$dir/site"; then error "tab: a long address led to this computer's own port"; else note "ok      tab: a long address does not lead to this computer's own port"; fi
+  picture tab-localhost-long
+  keys 'keystroke "l" using command down'; sleep 1
   keys 'keystroke "http://localhost:1/" & return'
   shows "a port with nothing says so" "http://localhost:1/ .*failure=Some\\(-1002\\)"
   picture tab-localhost-none

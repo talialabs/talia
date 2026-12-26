@@ -495,7 +495,7 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     file that was there. Its length is said before it, so it is held for that until it is sent: up to 32 MB,
     and 64 MB for all that is over 1 MB of one door. More than that goes as it is and can have the other name in it, since
     some servers take a body that says no length (`Transfer-Encoding: chunked`) for an empty one. So do compressed bodies,
-    those with lengths in them (protobuf, MessagePack), parts of a file and what comes with a checksum.
+    those with lengths in them (protobuf, MessagePack), parts of a file, and what comes with a checksum or an `Expect`.
   - What stays as it is: names in WebSocket messages, both ways, so a page that saves over a socket can save the
     other name; in answers compressed all the same; and those a script puts together. A script with a checksum that names
     `localhost` does not run. A page reads the other name in `location.hostname`, shows it where it shows an address, and
@@ -506,6 +506,8 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     WebKit before 624 (Safari 26.4) has no service workers in such a tab while the server is elsewhere, since the rules are
     not known to hold for them: `lets_workers`, by a list of features that is not public. Without the list there is no
     door. No rule holds for where a download is led, so `Load` asks: another site's never goes to `localhost`.
+    Where an address leads is judged by all of it, and only what the app is told is cut: a page can put the host behind
+    any number of signs.
   - `https://localhost` has a certificate for `localhost` and not for the other name, and macOS 13 has no proxy for
     a store. An address of that kind that is typed opens in the server's browser; for one that a page leads to, the
     tab says so, with a button to go on there.
