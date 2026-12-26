@@ -113,7 +113,8 @@ impl Drop for Turn<'_> {
 /// In words, for who wonders why the server's own browser has the tabs.
 fn in_words(why: Unopened) -> String {
     match why {
-        Unopened::Failed(why) | Unopened::Blocked(why, _) | Unopened::Unapproved(why) => why,
+        // Without the code of a device that waits: this is written down.
+        Unopened::Failed(why) | Unopened::Blocked(why, _) | Unopened::Unapproved(why) => why.words,
         Unopened::OtherServer => "the server in this computer's data folder is another one".into(),
         Unopened::SignIn => "this app has no sign-in of its own to the server".into(),
         _ => "the server cannot be asked".into(),

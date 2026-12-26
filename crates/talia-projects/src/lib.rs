@@ -5,6 +5,7 @@
 //! the server asks about them.
 
 mod actions;
+mod arrived;
 mod clones;
 mod delete;
 mod discovery;
@@ -22,6 +23,7 @@ pub use monogram::count_graphemes as count_monogram_graphemes;
 mod names;
 mod one_scratch;
 mod paths;
+mod pictures;
 mod plan;
 mod rows;
 mod rpc;
@@ -302,6 +304,20 @@ fn register_clones(app: &mut Registry, projects: &Arc<Projects>) -> Arc<Clones> 
     clones
 }
 
+/// [`ImportWithProgress`] for the sessions a person chose.
+struct ImportChosen(history::import::Ports);
+
+#[async_trait]
+impl Streaming for ImportChosen {
+    async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
+        let import = history::import::stream_chosen(self.0.clone(), request.payload, sink);
+        tokio::select! {
+            done = import => done,
+            () = request.cancelled.cancelled() => Err(RpcError::Interrupted),
+        }
+    }
+}
+
 /// Closing the stream stops the import.
 struct ImportWithProgress(history::import::Ports);
 
@@ -332,6 +348,7 @@ impl Feature for ProjectsFeature {
             settings: app.wants(),
             dispatcher: app.wants(),
             forges: app.wants(),
+            uploads: app.wants(),
         });
         app.provides::<dyn ProjectFolders>(Arc::clone(&projects) as Arc<dyn ProjectFolders>);
         app.provides::<dyn ProjectShells>(Arc::clone(&projects) as Arc<dyn ProjectShells>);
@@ -345,7 +362,10 @@ impl Feature for ProjectsFeature {
         }));
         app.slot::<EnvironmentCapabilities>().announce(&[
             "agentSessionImportProgress",
+            "agentSessionList",
             "projectCloneTracking",
+            // talia's own: `faviconUpload` of `project.update`.
+            "projectIconUploads",
             "projectOrganization",
             "threadProjectFromScratch",
             "threadWorkspaceMoves",
@@ -391,6 +411,15 @@ impl Feature for ProjectsFeature {
             sign_ins: app.wants::<dyn SignInGate>(),
         };
         app.provides::<dyn NativeHistory>(Arc::new(native));
+        let list = history::list::Ports {
+            projects: Arc::clone(&projects),
+            settings: app.wants::<dyn SettingsReader>(),
+            imported: app.wants::<dyn ImportedWork>(),
+        };
+        app.unary("agentSessions.list", move |_| {
+            history::list::answer(list.clone())
+        });
+        app.stream("agentSessions.importChosen", ImportChosen(import.clone()));
         app.stream(
             "agentSessions.importWithProgress",
             ImportWithProgress(import.clone()),

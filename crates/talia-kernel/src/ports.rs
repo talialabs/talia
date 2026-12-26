@@ -3,6 +3,7 @@
 //! without it.
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -231,6 +232,113 @@ pub trait SettingsWriter: Send + Sync {
         let _ = (project, name, server);
         Err(crate::cause("these settings have no project servers"))
     }
+
+    /// Takes what the state folder of another server says in its settings and
+    /// keybindings and these do not: what somebody set here stays. `projects`
+    /// has the id here of each project there; the settings of others are left.
+    /// `before` has what came earlier, as [`SettingsTaken`] named it: where it
+    /// is not here, somebody removed it, and it does not come again. That folder
+    /// is a copy, which this may bring up to date.
+    ///
+    /// `keys` only where a person said that its API keys come along.
+    async fn take_in(
+        &self,
+        state: &std::path::Path,
+        projects: &std::collections::BTreeMap<String, String>,
+        before: &std::collections::BTreeSet<String>,
+        keys: Option<KeysToTake<'_>>,
+    ) -> Result<SettingsTaken, Cause> {
+        let _ = (state, projects, before, keys);
+        Err(crate::cause("these settings take none of another server"))
+    }
+
+    /// The places of the API keys that another server has saved and that
+    /// `take_in` can bring. `settings` are those of its own file, `copy` what
+    /// comes of them, without a secret.
+    fn api_keys(&self, settings: &Value, copy: &Value) -> Vec<String> {
+        let _ = (settings, copy);
+        Vec::new()
+    }
+
+    /// Before the rows of `projects`, new ones of another server, are here: where
+    /// "Automatically pull" is on for all projects, switches it off for these,
+    /// which that server pulls, and sees to it that no old setting is read from
+    /// their rows. Says whether it is on for all.
+    async fn hold_pulls(&self, projects: &[String]) -> Result<bool, Cause> {
+        let _ = projects;
+        Err(crate::cause("these settings pull nothing"))
+    }
+}
+
+/// An import before December 27, 2026 noted this as seen, and with it
+/// `idleCompaction`, which it could not bring though nobody had set it here. The
+/// next one that reads the settings brings that, and forgets this.
+pub const OF_AN_OLD_IMPORT: &str = "providerDisplayNamesMigrated";
+
+/// What became of the settings of another server, each by its path in the
+/// settings, or by its command and keys.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SettingsTaken {
+    pub taken: Vec<String>,
+    /// Different here, so it stays as it is.
+    pub kept: Vec<String>,
+    /// Why no setting came: this server cannot read that file.
+    pub settings_failed: Option<String>,
+    pub keybindings_taken: Vec<String>,
+    pub keybindings_kept: Vec<String>,
+    /// Why not all keybindings came, where that failed.
+    pub keybindings_failed: Option<String>,
+    /// Both of the settings and the keybindings: those that were the same here.
+    pub on_both: Vec<String>,
+    /// `None` where nobody asked for them, or none could be looked for.
+    pub keys: Option<KeysTaken>,
+    /// The settings as they are here now.
+    pub here: StoredSettings,
+}
+
+/// Settings as their file has them. A secret is marked as saved and not in
+/// here, but for a variable that nobody marked as one: so this is not printed.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct StoredSettings(pub Value);
+
+impl fmt::Debug for StoredSettings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("StoredSettings(..)")
+    }
+}
+
+/// The API keys of another server that a person let come.
+#[derive(Clone, Copy, Debug)]
+pub struct KeysToTake<'a> {
+    /// That server's own state folder, which is only read.
+    pub state: &'a std::path::Path,
+    /// Their places in its settings. No other key is read.
+    pub places: &'a [String],
+}
+
+/// What became of the API keys of another server, each by the path of its place
+/// in the settings. No key is in here.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeysTaken {
+    pub taken: Vec<String>,
+    /// There is one here, which stays.
+    pub here: Vec<String>,
+    /// The entry it is of is not here or another one here.
+    pub apart: Vec<String>,
+    /// It could not be read there or saved here.
+    pub failed: Vec<String>,
+}
+
+impl SettingsTaken {
+    /// All that the other server had, whatever became of it. What of this is not
+    /// here later was removed here, also where it was another one.
+    pub fn seen(&self) -> impl Iterator<Item = &String> {
+        { self.taken.iter().chain(&self.kept) }
+            .chain(&self.keybindings_taken)
+            .chain(&self.keybindings_kept)
+            .chain(&self.on_both)
+    }
 }
 
 /// `machine` of `t3_environment_read`: how loaded this computer is. Always
@@ -267,6 +375,12 @@ pub trait SignInStore: Send + Sync {
 pub trait ImportedWork: Send + Sync {
     /// The thread was imported; the other server has it too.
     fn has_thread(&self, thread_id: &ThreadId) -> bool;
+    /// When this thread was imported, where that was later than the first
+    /// import; else as [`imported_at`](Self::imported_at).
+    fn thread_imported_at(&self, thread_id: &ThreadId) -> Option<talia_model::Timestamp> {
+        let _ = thread_id;
+        self.imported_at()
+    }
     /// When the import was made. What a thread did before then the other
     /// server did too; `None` when that is not known.
     fn imported_at(&self) -> Option<talia_model::Timestamp> {
@@ -282,6 +396,13 @@ pub trait ImportedWork: Send + Sync {
     /// it back in the folders there.
     fn home(&self) -> Option<std::path::PathBuf> {
         None
+    }
+    /// The sessions of the agents' programs that threads of the installed
+    /// upstream app hold as it is now, whether or not anything was imported:
+    /// they come along with that app's threads. Read from its database, so
+    /// this blocks. Empty where there is none, or none that can be read.
+    fn sessions_elsewhere(&self) -> std::collections::HashSet<String> {
+        std::collections::HashSet::new()
     }
 }
 
@@ -2384,6 +2505,33 @@ pub trait TextGenerator: Send + Sync {
     ) -> Result<serde_json::Value, String> {
         Err("This agent cannot investigate a checkout read-only. Choose another review guide model, or source control writer model when none is set.".to_owned())
     }
+    /// SECURITY: as [`Self::ask`], by a model that is given no tool it could act
+    /// or read with, for a prompt that has what strangers wrote. `ask` alone
+    /// promises less: some agents keep a shell or a reading tool there. The
+    /// default is for those that cannot promise it. talia's own.
+    async fn ask_without_tools(
+        &self,
+        _question: &TextQuestion,
+    ) -> Result<serde_json::Value, String> {
+        Err(KEEPS_ITS_TOOLS.to_owned())
+    }
+}
+
+/// Of an agent that cannot be asked without its tools.
+pub const KEEPS_ITS_TOOLS: &str =
+    "This agent cannot be kept from its tools, so it writes no reports. Choose another one.";
+
+/// The models that write a report about talia from a person's words alone,
+/// without any tool. talia's own, `talia-launch`.
+#[async_trait]
+pub trait ReportModel: Send + Sync {
+    /// The object that exactly this model answered with: nobody stands in for
+    /// it. Dropping the future stops it.
+    async fn write(
+        &self,
+        selection: ModelSelection,
+        prompt: String,
+    ) -> Result<serde_json::Value, String>;
 }
 
 /// One review guide to be written from a checkout of the change.
@@ -2869,6 +3017,8 @@ pub struct Favicon {
     pub name: String,
     /// Where the icon comes from, as the app shows it.
     pub source_path: Option<String>,
+    /// When the file last changed, in milliseconds since the epoch; `None` where that is not known.
+    pub changed_at: Option<i64>,
 }
 
 /// Projects' icons. `talia-files`; `talia-web` signs and serves them.
@@ -3156,6 +3306,8 @@ pub trait ScheduledTaskTools: Send + Sync {
     async fn delete_task(&self, task_id: &str) -> Result<(), String>;
     /// Runs on when the caller leaves.
     async fn run_task_now(&self, task_id: &str) -> Result<ScheduledTaskRan, String>;
+    /// An import wrote rows of tasks: tells the clients to read them again.
+    fn arrived(&self) {}
 }
 
 /// A request on a webhook URL, as it was received. SECURITY: the URL is open to
@@ -3644,6 +3796,56 @@ pub trait ProjectActions: Send + Sync {
     /// `createNamedProject`: the project, and why its first commit failed. The
     /// error is what the agent is told.
     async fn create_named(&self, title: &str) -> Result<(Project, Option<String>), String>;
+    /// An import wrote the rows of these projects: tells the clients of them.
+    async fn arrived(&self, project_ids: &[ProjectId]) -> Result<(), Cause> {
+        let _ = project_ids;
+        Ok(())
+    }
+}
+
+/// What an import from the other app would bring, in words for the agent that
+/// does it together with a person.
+#[derive(Clone, Debug)]
+pub struct AppImportLook {
+    /// Which home it is, by the path that all its names lead to: this is what
+    /// the person says yes to.
+    pub home: PathBuf,
+    pub report: String,
+    /// What the person is asked before it.
+    pub question: String,
+    /// Why it cannot be done now.
+    pub refused: Option<String>,
+    /// The places of the API keys that come along, where the person has set in
+    /// the app that they do, for this thread. `question` names them.
+    pub keys: Option<Vec<String>>,
+}
+
+/// What came of it.
+#[derive(Clone, Debug)]
+pub struct AppImported {
+    pub report: String,
+    /// Whether all of what came was found here afterwards.
+    pub is_complete: bool,
+}
+
+/// The import of another app of this kind on this computer into this server,
+/// which upstream does not have. It only adds, and only reads the other app's
+/// data. Whether a person wants it is for the caller to ask.
+#[async_trait]
+pub trait AppImport: Send + Sync {
+    /// The home of the other app, where one is at its usual place.
+    fn usual(&self) -> Option<PathBuf>;
+    /// `thread` is the one whose agent asks.
+    async fn look(&self, home: &Path, thread: &str) -> Result<AppImportLook, Cause>;
+    /// Goes on when the caller leaves. `keys` are those of the look that the
+    /// person agreed to. Refused where they have not set themselves for `thread`
+    /// that keys come.
+    async fn bring(
+        &self,
+        home: &Path,
+        thread: &str,
+        keys: Option<&[String]>,
+    ) -> Result<AppImported, Cause>;
 }
 
 /// The repositories being cloned (`ProjectCloneTracker.get`).

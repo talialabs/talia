@@ -83,6 +83,9 @@ fn every_row_drawn_here_is_found_and_gone_to() {
                 "pull-request-routing",
             ],
         ),
+        // Signed out and signed in.
+        ("connect-settings", &["talia-connect-account"]),
+        ("connect-account", &["talia-connect-account"]),
         ("settings-diagnostics", &["telemetry-export"]),
         ("source-control", &["source-control-host-github"]),
         ("settings-providers", &["usage-providers"]),
@@ -204,6 +207,10 @@ fn the_search_answers_for_sharing_and_about() {
         ("approval for new devices", "connect-device-approval"),
         ("Talia Connect", "connect-device-approval"),
         ("Talia Connect", "talia-connect"),
+        ("Talia Connect", "talia-connect-account"),
+        ("sign in", "talia-connect-account"),
+        ("Sign out", "talia-connect-account"),
+        ("account", "talia-connect-account"),
         ("pairing", "connections-environment"),
         ("Licenses", "open-source-licenses"),
     ] {

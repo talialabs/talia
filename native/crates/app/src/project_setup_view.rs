@@ -21,7 +21,7 @@ use talia_native_client::settings;
 use talia_native_client::wire::{self, ModelSelection};
 use talia_native_parts::button::{Button, Size, Variant};
 
-use crate::app::project_copies::{Copied, is_outside};
+use crate::app::project_copies::{Copied, is_kept, is_outside, picture_name};
 use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::choose::access_sign;
@@ -401,44 +401,60 @@ fn name_row(
     )
 }
 
-/// Which machines have another icon, with the button that gives them this one, if it can be used
-/// there.
-fn icon_note(look: &Look, project: &wire::Project, copies: &[Copied], busy: bool) -> Option<El> {
-    let same =
-        |one: &Copied| one.picture == project.favicon_path && one.icon == project.project_icon;
-    let other = copies.iter().filter(|one| !same(one));
-    let other: Vec<String> = other.map(|one| one.machine.clone()).collect();
+/// Which machines have another icon than `shown`, or that it was not chosen on all, with the button
+/// that gives it to each.
+fn icon_note(look: &Look, shown: &IconChoice, copies: &[Copied], busy: bool) -> Option<El> {
+    let named = |picture: &Option<String>| picture.as_deref().map(picture_name).map(str::to_owned);
+    let same = |one: &Copied| (named(&one.picture), &one.icon) == (named(&shown.0), &shown.1);
+    let automatic = |one: &Copied| one.picture.is_none() && one.icon.is_none();
+    let machines = |which: &dyn Fn(&Copied) -> bool| -> Vec<String> {
+        let which = copies.iter().filter(|one| which(one));
+        which.map(|one| one.machine.clone()).collect()
+    };
+    let other = machines(&|one| !same(one) && !automatic(one));
+    let said = if !other.is_empty() {
+        format!("Another icon on {}.", listed(&other))
+    } else if copies.iter().all(&same) {
+        return None;
+    } else {
+        // The others are drawn with it, but do not have it themselves.
+        format!("Chosen on {} only.", listed(&machines(&same)))
+    };
     // Between the answers of two machines they differ for a moment.
-    (!other.is_empty() && !busy).then(|| {
-        let here_only = project.favicon_path.as_deref().is_some_and(is_outside);
-        let everywhere = (!here_only).then(|| {
-            button(
-                look,
-                "icon-everywhere",
-                "Use this icon everywhere",
-                Variant::Ghost,
-                false,
-                Main::use_icon_everywhere,
-            )
-        });
-        let said = format!("Another icon on {}.", listed(&other));
+    (!busy).then(|| {
+        let everywhere = button(
+            look,
+            "icon-everywhere",
+            "Use this icon everywhere",
+            Variant::Ghost,
+            false,
+            Main::use_icon_everywhere,
+        );
         row()
             .key("icon-differs")
             .gap(6.0)
             .items_center()
             .flex_wrap()
             .child(line(look, "icon-elsewhere", said))
-            .children(everywhere)
+            .child(everywhere)
     })
 }
 
+/// What was chosen as the icon that is shown (`Main::icon_choice`).
+type IconChoice = (Option<String>, Option<Value>);
+
 /// What was chosen, in words; the chosen file, or `Automatic`.
-fn icon_words(project: &wire::Project) -> String {
-    match project.project_icon.as_ref().and_then(Chosen::read) {
+fn icon_words((picture, icon): &IconChoice) -> String {
+    match icon.as_ref().and_then(Chosen::read) {
         Some(Chosen::Lucide { name, .. }) => name,
         Some(Chosen::Monogram { text, .. }) => text,
         Some(Chosen::Emoji(emoji)) => emoji,
-        None => (project.favicon_path.clone()).unwrap_or_else(|| "Automatic".to_owned()),
+        None => match picture {
+            // Its name there says nothing.
+            Some(path) if is_kept(path) => "Your picture".to_owned(),
+            Some(path) => path.clone(),
+            None => "Automatic".to_owned(),
+        },
     }
 }
 
@@ -462,40 +478,24 @@ fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El 
     let press = |key: &str, words: &str, label: &str, then: fn(&mut Main)| {
         button(look, key, words, Variant::Secondary, busy, then).label(label.to_owned())
     };
-    let words = icon_words(project);
+    let shown = main.icon_choice(project);
+    let words = icon_words(&shown);
     let about = if others(app, &copies).is_empty() {
         words
     } else {
         let about = also_on(&format!("{words}."), app, &copies);
-        match project.favicon_path.as_deref().map(is_outside) {
-            Some(true) => {
-                let own = &copies[0].machine;
-                let there = listed(&others(app, &copies));
-                let about = format!(
-                    "{}. This picture is used on {own} only. An icon chosen instead also goes to \
-                     {there}.",
-                    icon_words(project)
-                );
-                match &away_of(&copies)[..] {
-                    [] => about,
-                    away => format!(
-                        "{about} Not connected: {}. Meanwhile only a picture from outside the \
-                         project can be chosen.",
-                        listed(away)
-                    ),
-                }
+        match &shown.0 {
+            Some(path) if !is_outside(path) => {
+                format!("{about} The newest file among their folders is shown.")
             }
-            Some(false) => {
-                format!("{about} Each shows the file of its own folder, if it is there.")
-            }
-            None => about,
+            _ => about,
         }
     };
     setting_noted(
         look,
         "Project icon",
         &about,
-        icon_note(look, project, &copies, busy),
+        icon_note(look, &shown, &copies, busy),
         back,
         vec![
             col()

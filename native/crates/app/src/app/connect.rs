@@ -54,6 +54,8 @@ pub struct State {
     seen: Option<SignIn>,
     /// Somebody asked for the sign-in, which has not begun.
     wanted: bool,
+    /// The page of that lets the person choose the account.
+    chooses: bool,
     /// The page that was opened in the browser.
     opened: Option<String>,
     /// No browser opened: the person takes the address to one.
@@ -80,6 +82,13 @@ pub struct State {
     let_go: HashSet<String>,
     /// What signing out would lose, while that waits to be confirmed: a line for each machine.
     pub(crate) signing_out: Option<Vec<String>>,
+    /// That is asked for the sake of another account.
+    pub(crate) for_another: bool,
+    /// The person has signed out for another account, whose sign-in begins once the machines of this
+    /// one are leaving.
+    another: bool,
+    /// They wanted another account and none was signed in: the page says that nobody is.
+    pub(crate) no_other: bool,
     /// The page about the account that was open at the last look.
     page: Option<Page>,
     /// The machine whose Deregister waits to be confirmed.
@@ -235,8 +244,24 @@ impl App {
     /// when it was given up or refused; why is in the row of the sign-in. Whoever asks while one is
     /// under way waits for that one.
     pub fn sign_in_to_connect(&mut self, then: impl FnOnce(&mut App, bool, &mut Tx) + 'static) {
-        self.connect.wanted = true;
-        self.connect.waits.push(Box::new(then));
+        let connect = &mut self.connect;
+        connect.chooses &= connect.wanted;
+        connect.wanted = true;
+        connect.no_other = false;
+        connect.waits.push(Box::new(then));
+    }
+
+    /// "Use another account" while nobody is signed in: the page in the browser waits, whoever is
+    /// signed in there.
+    pub(crate) fn sign_in_as_another(&mut self) {
+        self.sign_in_to_connect(|app, signed_in, _| app.connect.no_other = !signed_in);
+        self.connect.chooses = true;
+    }
+
+    /// The same while somebody is: they are signed out here first, with the one question that a
+    /// sign-out may have.
+    pub(crate) fn use_another_account(&mut self) {
+        self.asks_to_sign_out(true);
     }
 
     pub fn cancel_connect_sign_in(&mut self) {
@@ -250,9 +275,15 @@ impl App {
 
     /// "Sign out": at once, unless something would be lost with the machines. Then it is asked.
     pub fn ask_to_sign_out(&mut self) {
+        self.asks_to_sign_out(false);
+    }
+
+    fn asks_to_sign_out(&mut self, for_another: bool) {
+        self.connect.for_another = for_another;
         let loses = self.sign_out_loses();
         if loses.is_empty() {
             self.sign_out_of_connect();
+            self.connect.another = for_another;
         } else {
             self.connect.signing_out = Some(loses);
         }
@@ -274,6 +305,7 @@ impl App {
             .map(|one| one.environment_id.clone())
             .collect();
         self.sign_out_of_connect();
+        self.connect.another = self.connect.for_another;
     }
 
     fn sign_out_loses(&self) -> Vec<String> {
@@ -290,20 +322,35 @@ impl App {
     /// something on its screen that the person did not agree to lose.
     pub fn sign_out_of_connect(&mut self) {
         self.connect.wanted = false;
+        self.connect.another = false;
         if let Some(account) = self.ask_account("sign out") {
             account.sign_out();
+        }
+    }
+
+    /// "Manage account": in the browser, where the sign-in service has its pages.
+    pub(crate) fn manage_connect_account(&mut self, tx: &mut Tx) {
+        let address = self.ask_account("manage").map(Account::manage_address);
+        if let Some(address) = address {
+            crate::about_view::open_link(self, &address, tx);
         }
     }
 
     pub(super) fn connect_tick(&mut self, tx: &mut Tx) -> bool {
         let connect = &mut self.connect;
         let mut changed = false;
+        let mut returned = false;
         // A scene says itself what is to be seen.
         if let Some(account) = &connect.account {
+            returned = account.takes_return();
             let mut now = account.sign_in_state();
             if connect.wanted && matches!(now, SignIn::Out { .. }) {
                 // This thread opens the page, below: the browser is asked for by the window.
-                account.sign_in(|_| true);
+                if connect.chooses {
+                    account.sign_in_as_another(|_| true);
+                } else {
+                    account.sign_in(|_| true);
+                }
                 now = account.sign_in_state();
             }
             if now != SignIn::Loading {
@@ -337,11 +384,31 @@ impl App {
                 then(self, signed_in, tx);
             }
         }
+        // The person is still looking at the browser, which has nothing more for them
+        // (`focusWindow` of `@clerk/electron`).
+        if returned {
+            self.come_forward(tx);
+        }
         changed |= self.hear_left();
         changed |= self.follow_roster();
         changed |= self.keep_with_account();
+        changed |= self.goes_on_to_another();
         self.send_ways();
         changed
+    }
+
+    /// The sign-in that somebody has signed out for. Not before the machines of the one that is over
+    /// have been looked at: a new sign-in forgets which of them the person has let go of.
+    fn goes_on_to_another(&mut self) -> bool {
+        let goes_on = std::mem::take(&mut self.connect.another)
+            && matches!(self.connect.seen, Some(SignIn::Out { .. }));
+        if goes_on {
+            self.sign_in_as_another();
+            if let Some(waker) = &self.waker {
+                waker();
+            }
+        }
+        goes_on
     }
 
     /// Asks for the machines when somebody has signed in and when a page about them is opened, and
@@ -349,7 +416,10 @@ impl App {
     fn follow_roster(&mut self) -> bool {
         let page = { self.main().and_then(Main::settings_page) }
             .filter(|page| matches!(page, Page::Environments | Page::Connect));
+        let left = self.main().is_some() && self.connect.page.is_some_and(|was| page != Some(was));
         let connect = &mut self.connect;
+        // It was read.
+        connect.no_other &= !left;
         let opened = page.is_some() && connect.page != page;
         connect.page = page;
         // What was not answered on the page is not there to be answered later.
@@ -371,6 +441,7 @@ impl App {
             connect.removed.clear();
             connect.removed_read = false;
             connect.signing_out = None;
+            connect.no_other = false;
             connect.ended.extend(connect.of.take());
             connect.of.clone_from(&now);
             account.refresh();
@@ -706,6 +777,9 @@ impl App {
     pub(super) fn put_in_place(&mut self, session: Session) {
         let id = session.environment_id.clone();
         self.connect.held.remove(&id);
+        if self.is_switched_off(&id) {
+            return self.read_machines();
+        }
         // The fields of these are not handed on to another connection.
         let screen = self.screen_of(&id);
         let card = screen.and_then(Main::being_written_anywhere);

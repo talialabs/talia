@@ -21,7 +21,7 @@ use talia_app::{
 use talia_auth::{
     ConnectCode, ConnectCodes, ConnectDevice, Connection, NoConnectCode, SessionCheck, TicketUse,
 };
-use talia_connect::{ConnectFeature, Endpoint, Files, Outside};
+use talia_connect::{ConnectFeature, Endpoint, Files, Outside, PushSignatures};
 use talia_contracts::{AuthEnvironmentScope, ServerSettings};
 use talia_kernel::{Env, RelayHooks, SettingsReader};
 use talia_prims::{Clock, DateTimeUtc, ManualClock, SystemRandom, UuidSource};
@@ -207,6 +207,26 @@ impl Webhooks {
 impl Feature for Webhooks {
     fn name(&self) -> &'static str {
         "webhooks"
+    }
+    fn register(&self, app: &mut Registry) {
+        *self.0.lock().unwrap() = Some(app.wants());
+    }
+}
+
+/// The same for the notices on phones.
+#[derive(Default)]
+pub struct Notices(Mutex<Option<Want<dyn PushSignatures>>>);
+
+impl Notices {
+    pub fn taken(self) -> Arc<dyn PushSignatures> {
+        let signatures = self.0.into_inner().unwrap().unwrap();
+        Arc::clone(signatures.get().unwrap())
+    }
+}
+
+impl Feature for Notices {
+    fn name(&self) -> &'static str {
+        "notices"
     }
     fn register(&self, app: &mut Registry) {
         *self.0.lock().unwrap() = Some(app.wants());

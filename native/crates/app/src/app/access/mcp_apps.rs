@@ -41,7 +41,8 @@ impl Choice {
 pub enum Gate {
     /// The server gives no approval codes.
     Update,
-    /// An agent signs in over HTTPS, or on the server's own machine.
+    /// An agent signs in over HTTPS, or on the server's own machine: only Talia Connect gives it an
+    /// address.
     NoUrl,
     /// `public` is false when an app in a cloud cannot reach the URL.
     Open { url: String, public: bool },
@@ -84,13 +85,26 @@ impl Main {
         if config["environment"]["capabilities"]["mcpApprovalCodes"] != true {
             return Gate::Update;
         }
-        match self.mcp_url() {
+        // As in the web app, the tunnel counts once the machine was reached there.
+        let far = self.connect_mcp_url();
+        let far = far.and_then(|(url, reached)| (reached == Some(true)).then_some(url));
+        match far.or_else(|| network::mcp_url(&self.origin)) {
             Some(url) => {
                 let public = network::public(&url);
                 Gate::Open { url, public }
             }
             None => Gate::NoUrl,
         }
+    }
+
+    /// Whether the app chosen runs in a cloud and has no address to reach the machine at, also when
+    /// it had one before.
+    #[must_use]
+    pub fn mcp_out_of_reach(&self) -> bool {
+        let choice = self.access.wizard.as_ref().and_then(|one| one.choice);
+        let hosted = choice.and_then(Choice::app);
+        hosted.is_some_and(|app| !app.runs_commands())
+            && !matches!(self.mcp_gate(), Gate::Open { public: true, .. })
     }
 
     /// Why this session cannot give an agent the level.
@@ -166,6 +180,9 @@ impl Main {
     }
 
     pub fn mcp_next(&mut self) {
+        if self.mcp_out_of_reach() {
+            return;
+        }
         let level = self.mcp_level();
         if let Some(wizard) = &mut self.access.wizard {
             wizard.step = match wizard.step {

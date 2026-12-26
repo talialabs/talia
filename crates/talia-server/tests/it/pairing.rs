@@ -356,6 +356,35 @@ async fn a_link_and_a_session_end_when_asked() {
     server.stop().await;
 }
 
+/// What an app shows for copying, where it cannot switch Talia Connect on itself.
+#[tokio::test]
+async fn the_command_to_link_the_machine_works_as_it_stands() {
+    let home = Home::new();
+    let (server, _) = start(&home, "0").await;
+    let issued = json_of(&home, &["auth", "session", "issue", "--json"]).await;
+    let token = issued["token"].as_str().expect("a token");
+    let header = format!("Authorization: Bearer {token}\r\n");
+    let state = http_with(&server, "GET /api/connect/link-state", &header, None).await;
+    assert_eq!(state.body["connectRight"], "never", "{}", state.body);
+    let line = state.body["connectCommand"].as_str().expect("a command");
+    // Neither the program nor the data is where it usually is.
+    let data = home.base_dir().display().to_string();
+    let ends = format!("/talia connect --base-dir {data}");
+    assert!(line.ends_with(&ends), "{line}");
+
+    let mut shell = tokio::process::Command::new("sh");
+    shell.args(["-c", &format!("{line} status --json")]);
+    let ran = shell
+        .env_clear()
+        .env("HOME", home.path().join("home"))
+        .env("TALIA_AGENT_SCOPES", "")
+        .output()
+        .await;
+    let ran = ran.expect("a shell");
+    assert!(ran.status.success(), "{ran:?}");
+    server.stop().await;
+}
+
 /// What says that it is a server of this orchestration protocol: it answers once.
 async fn answers_once(protocol: u8) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
@@ -380,7 +409,7 @@ async fn answers_once(protocol: u8) -> String {
 /// The tunnel is made up, so the server is too: this process holds the data and
 /// says what a server says of an open one.
 #[tokio::test]
-async fn pair_connect_names_the_open_tunnel_and_nothing_else() {
+async fn pair_connect_and_mcp_url_name_the_open_tunnel_and_nothing_else() {
     const HOST: &str = "prod-0123456789.connect.example";
     let home = Home::new();
     let (server, _) = start(&home, "0").await;
@@ -443,7 +472,18 @@ async fn pair_connect_names_the_open_tunnel_and_nothing_else() {
     refused(&pair, "tunnel is not open.").await;
     runs(json!({})).await;
     refused(&pair, &hint("connect status")).await;
+    let mcp = ["mcp", "url", "--json"];
+    runs(json!({})).await;
+    let near = talia(&home, &mcp).await;
+    assert!(near.stdout.contains("http://127.0.0.1:"), "{}", near.stdout);
+    assert!(near.stdout.contains(r#""connect":false"#));
+    let why = "tunnel is not open. Only agents on this machine can reach this URL.\n";
+    assert!(near.stderr.ends_with(why), "{}", near.stderr);
     stands("open");
+    runs(json!({})).await;
+    let far = talia(&home, &mcp).await;
+    let said = format!("{{\"url\":\"https://{HOST}/mcp\",\"connect\":true}}\n");
+    assert_eq!((far.stdout, far.stderr), (said, String::new()));
     runs(json!({"devUrl": "http://127.0.0.1:5733"})).await;
     refused(&pair, "does not lead to").await;
 

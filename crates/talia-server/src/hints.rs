@@ -1,6 +1,7 @@
 //! The commands that texts name, as they work in a terminal of this machine.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use talia_service::Called;
 
@@ -26,4 +27,24 @@ pub fn put_answer(text: &str, base_dir: &Path) -> String {
         Some(called) => called.put(text),
         None => text.to_owned(),
     }
+}
+
+/// Prints what came of a command that is for the data in `base_dir`.
+pub fn told<E: std::fmt::Display>(result: Result<String, E>, base_dir: &Path) -> ExitCode {
+    match result {
+        Ok(said) => {
+            print!("{}", put_answer(&said, base_dir));
+            ExitCode::SUCCESS
+        }
+        Err(refused) => {
+            eprintln!("{}", put(&refused.to_string(), base_dir));
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// The folder that `--base-dir` names, whose `userdata` this is.
+#[must_use]
+pub fn base_dir(state_dir: &Path) -> PathBuf {
+    state_dir.parent().unwrap_or(state_dir).to_owned()
 }

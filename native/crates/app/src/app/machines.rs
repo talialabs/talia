@@ -2,7 +2,7 @@
 //! one. A server that was opened keeps its connection and what was written there, so that going back
 //! to it is at once and loses nothing.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::app::notices::Notice;
@@ -68,6 +68,19 @@ pub struct State {
     /// The servers removed since the start, each with how many requests had been sent by then: the
     /// answer to one of those does not bring it back.
     removed: HashMap<String, u64>,
+    /// The servers that are switched off, read with the known ones. [`App::is_switched_off`] is
+    /// what is asked.
+    pub(crate) off: HashSet<String>,
+    /// Those that were switched off since the start, each with the number of the pairing requests
+    /// by then: the answer to one of those does not switch it on.
+    pub(super) off_since: HashMap<String, u64>,
+    /// Those whose switch was pressed, until the store has heard that they are off.
+    pub(super) going_off: HashSet<String>,
+    /// Those that a person paired or added again, until the store has heard that they are on. Each
+    /// has a number of its own time, by which the answer of the store knows which one it is about.
+    pub(super) on_again: HashMap<String, u64>,
+    /// The question before one is switched off.
+    pub switching_off: Option<super::switched_off::Asked>,
     /// That not all of the file with the paired servers could be read. The pairing screen says it,
     /// and then the first server's screen.
     pub(crate) damaged: Option<&'static str>,
@@ -101,6 +114,27 @@ pub(super) struct Answered {
     pub(super) number: u64,
     pub(super) answer: Result<Session, String>,
     pub(super) adds_route: bool,
+}
+
+/// Why the app lets go of a server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Goes {
+    /// The person removed it, with what was written for it.
+    Removed,
+    /// The Talia Connect sign-in is over. What was written for it is there when it comes back.
+    SignedOut,
+    /// It is switched off, and stays saved with all that is kept for it.
+    Off,
+}
+
+impl Goes {
+    fn words(self) -> &'static str {
+        match self {
+            Self::Removed => "Its server was removed.",
+            Self::SignedOut => "The Talia Connect sign-in is over.",
+            Self::Off => "Its server was switched off.",
+        }
+    }
 }
 
 struct Unkept {
@@ -180,6 +214,11 @@ impl State {
     #[must_use]
     pub fn unsaved(&self) -> bool {
         self.unkept.is_some()
+    }
+
+    /// Whether a session is on its way into the store.
+    pub(super) fn is_saving(&self) -> bool {
+        self.saving.values().any(|count| *count > 0)
     }
 
     /// What the pairing screen says of the server that waits to be saved again.
@@ -333,6 +372,16 @@ impl App {
         }
         self.machines.known = known;
         self.machines.ways = ways;
+        // The store hears of one that was just paired by hand, which is on, with its session.
+        self.machines.off = { self.store.switched_off().into_iter() }
+            .filter(|id| !self.machines.on_again.contains_key(id))
+            .collect();
+        for (id, _) in self.switched_off() {
+            // Else only its connection reads how it is reached.
+            if self.place_of_ssh(&id).is_some() && self.ssh.target(&id).is_none() {
+                self.ssh_know(&id);
+            }
+        }
         self.machines.keep_wished_order();
         // A machine that is reached at other addresses is not trusted any more.
         self.tell_sharing();
@@ -355,7 +404,7 @@ impl App {
             let Some(id) = rest.pop() else {
                 return;
             };
-            if !self.has_screen(&id) {
+            if !self.has_screen(&id) && !self.is_switched_off(&id) {
                 break id;
             }
         };
@@ -413,7 +462,8 @@ impl App {
     /// Whether the pairing screen has somewhere to go back to.
     #[must_use]
     pub fn can_go_back(&self) -> bool {
-        !self.machines.known.is_empty()
+        let mut known = self.machines.known.iter();
+        known.any(|one| !self.is_switched_off(&one.environment_id))
     }
 
     /// For tests, whose servers are scripted: puts the shown screen aside as server `id`'s.
@@ -526,6 +576,9 @@ impl App {
     }
 
     pub fn switch_machine(&mut self, environment_id: &str, tx: &mut Tx) {
+        if self.is_switched_off(environment_id) {
+            return self.say_it_is_off(environment_id);
+        }
         self.machines.return_to = None;
         self.machines.removing = None;
         self.machines.said = None;
@@ -665,6 +718,7 @@ impl App {
     /// Keeps a new session and shows its server, with what was written there before. One that
     /// was added from the settings is kept aside, and the settings are shown again.
     pub(super) fn take_session(&mut self, session: Session) {
+        self.is_on_again(&session.environment_id);
         let Some(back) = self.machines.return_to.take() else {
             return self.take_session_shown(session);
         };
@@ -762,11 +816,17 @@ impl App {
             return;
         }
         if answered.adds_route {
-            return self.take_way(session, None, true);
+            return self.take_way(session, None, (true, answered.number));
         }
-        if !self.says_it_is_saved(&session) {
-            self.keep_left_session(session);
+        if self.says_it_is_saved(&session) {
+            return;
         }
+        // It was asked for before the server was switched off.
+        if self.is_off_since(id, answered.number) {
+            return self.save(session);
+        }
+        self.is_on_again(&session.environment_id);
+        self.keep_left_session(session);
     }
 
     /// A saved server at another address gets no place unasked, and the page that asks is gone: that
@@ -827,11 +887,17 @@ impl App {
         let held = session.clone();
         let replaces = self.machines.replaced(&id).map(str::to_owned);
         let instead = replaces.clone();
+        // Any other session of it is kept without a word on that: it may be switched off by now, here
+        // or by another running app.
+        let turns_on = self.machines.on_again.get(&id).copied();
         *self.machines.saving.entry(id.clone()).or_default() += 1;
         self.keep(
             None,
             move |store| {
                 store.save_for(&session, instead.as_deref())?;
+                if turns_on.is_some() {
+                    store.switch_off(&session.environment_id, false)?;
+                }
                 if let Some(shown) = shown {
                     store.choose(&shown)?;
                 }
@@ -840,6 +906,9 @@ impl App {
             move |app, kept, _| {
                 if let Some(saving) = app.machines.saving.get_mut(&id) {
                     *saving = saving.saturating_sub(1);
+                }
+                if kept.is_ok() && app.machines.on_again.get(&id).copied() == turns_on {
+                    app.machines.on_again.remove(&id);
                 }
                 if let Err(error) = kept
                     && app.machines.times_paired(&id) == made
@@ -863,6 +932,7 @@ impl App {
                     });
                 }
                 app.read_machines();
+                app.ssh_many_next();
             },
         );
     }
@@ -942,6 +1012,7 @@ impl App {
     }
 
     pub fn ask_to_remove(&mut self, environment_id: Option<&str>) {
+        self.machines.switching_off = None;
         self.machines.removing_loses = environment_id.and_then(|id| self.not_sent_of(id));
         self.machines.removing = environment_id.map(str::to_owned);
         if let Some(id) = environment_id {
@@ -1075,7 +1146,7 @@ impl App {
                     app.read_machines();
                     return;
                 }
-                app.forget(&id, "Its server was removed.", true, tx);
+                app.forget(&id, Goes::Removed, tx);
             },
         );
     }
@@ -1083,25 +1154,26 @@ impl App {
     /// Lets go of a machine whose Talia Connect sign-in is over. The drafts for it are still there
     /// when it comes back. What else was on its screen is told, unless the person knew.
     pub(super) fn forget_signed_out(&mut self, environment_id: &str, tx: Option<&mut Tx>) {
-        const OVER: &str = "The Talia Connect sign-in is over.";
+        let over = Goes::SignedOut.words();
         let lost = self
             .lost_with_screen(environment_id)
             .filter(|_| !self.connect.let_go(environment_id));
         let name = self
             .screen_of(environment_id)
             .map(|main| main.environment.clone());
-        self.forget(environment_id, OVER, false, tx);
+        self.forget(environment_id, Goes::SignedOut, tx);
         if let Some((lost, name)) = lost.zip(name) {
             let title = format!("“{name}” is gone from this device");
-            let words = format!("{OVER} Not saved or sent, and lost: {lost}");
+            let words = format!("{over} Not saved or sent, and lost: {lost}");
             self.notify_shown(Notice::warning(title).text(words).stays());
         }
     }
 
-    /// Lets go of a server that is not saved any more, for this reason; `drafts` with what was
-    /// written for it.
-    fn forget(&mut self, environment_id: &str, why: &str, drafts: bool, tx: Option<&mut Tx>) {
-        if { self.machines.unkept.as_ref() }
+    /// Lets go of the screen of a server and of its connections, and of all else that is here of one
+    /// that is not saved any more.
+    pub(super) fn forget(&mut self, environment_id: &str, goes: Goes, tx: Option<&mut Tx>) {
+        let (why, drafts, is_off) = (goes.words(), goes == Goes::Removed, goes == Goes::Off);
+        if !is_off && { self.machines.unkept.as_ref() }
             .is_some_and(|held| held.session.environment_id == environment_id)
         {
             self.let_go_unkept();
@@ -1110,7 +1182,12 @@ impl App {
         self.machines
             .locked
             .retain(|(of, _), _| of != environment_id);
-        self.machines.routes.forget(environment_id);
+        if is_off {
+            self.keep_copy_of(environment_id);
+        } else {
+            self.machines.on_again.remove(environment_id);
+            self.machines.routes.forget(environment_id);
+        }
         let parked = self.machines.take(environment_id);
         let mut lost = Vec::new();
         if let Some(mut main) = parked {
@@ -1121,9 +1198,13 @@ impl App {
             lost = main.tidy_let_go(why);
             lost.extend(main.adding_lost());
         }
-        self.ssh_drop(environment_id);
-        sweep_copies(&self.store);
-        self.unpin_forgotten(environment_id);
+        if is_off {
+            self.ssh_rest(environment_id);
+        } else {
+            self.ssh_drop(environment_id);
+            sweep_copies(&self.store);
+            self.unpin_forgotten(environment_id);
+        }
         let shown = self.machines.current.as_deref() == Some(environment_id);
         // Removed on the settings page, the person stays there.
         // Who went on to another page while the Keychain asked does not land on the next
@@ -1187,11 +1268,15 @@ impl App {
             self.say(format!("Its drafts could not be removed: {error}"));
         }
         self.read_machines();
-        // Paired again it starts untrusted.
-        self.drop_pull_sharing(environment_id);
-        self.removed_here(environment_id);
-        self.forgets_pages_of(environment_id);
-        self.start_here();
+        if is_off {
+            self.remember_shown();
+        } else {
+            // Paired again it starts untrusted.
+            self.drop_pull_sharing(environment_id);
+            self.removed_here(environment_id);
+            self.forgets_pages_of(environment_id);
+            self.start_here();
+        }
         self.sync_forwards();
         // A redemption sent from there is not waited for any more.
         self.credit_bind();

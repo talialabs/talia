@@ -30,6 +30,11 @@ const DAY: i64 = 24 * 60 * 60 * 1000;
 const LINK_TTL: i64 = 30 * DAY;
 /// Its end is only moved when this much would be gained.
 const RENEWAL_STEP: i64 = DAY;
+/// In the name of a client that a linked server had a code made for, as upstream writes it
+/// (`PeerClientPairing.ts`). Nothing else in the rows says it, and rows of before have it too. It
+/// stays: the name of a code takes the place of what the client calls itself, and no session can
+/// be renamed.
+const VIA: &str = " · via ";
 /// Long enough for a client to redeem a code this server handed to a link.
 const CLIENT_CODE_TTL: i64 = 3 * 60 * 1000;
 
@@ -320,6 +325,15 @@ fn refused(error: AuthError) -> LinkRefused {
     LinkRefused::Internal
 }
 
+impl Client {
+    /// Whether a linked server had the code made that it was paired with. A person who names a
+    /// link so is taken for one: it is then refused what it could have had, and never the reverse.
+    pub(crate) fn is_via_link(&self) -> bool {
+        let label = self.label.as_deref();
+        label.is_some_and(|label| label.contains(VIA))
+    }
+}
+
 /// The client of an MCP session, as the list of clients shows it.
 fn bot(parts: &Parts, label: &str) -> Client {
     let mut client = request::client(parts);
@@ -420,9 +434,11 @@ impl LinkSessions for Service {
         let session = self.check(parts).await.ok()?;
         let holds = |scope| session.scopes.contains(&scope);
         let may = holds(Scope::AccessWrite) && holds(Scope::OrchestrationRead);
+        let mut scopes = session.scopes.clone();
+        scopes.retain(|scope| session.may_give(*scope));
         may.then_some(Approver {
             session_id: session.id,
-            scopes: session.scopes,
+            scopes,
         })
     }
 
@@ -502,7 +518,12 @@ impl LinkSessions for Service {
         if granted.is_empty() {
             return Ok(None);
         }
-        let (caller, label) = (caller.session_id.clone(), Some(label.to_owned()));
+        let label = if label.contains(VIA) {
+            label.to_owned()
+        } else {
+            format!("{label}{VIA}{}", caller.label)
+        };
+        let (caller, label) = (caller.session_id.clone(), Some(label));
         let code = self
             .link_write(move |core, tx| {
                 live(tx, &caller, core.now())?;

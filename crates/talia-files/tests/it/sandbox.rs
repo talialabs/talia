@@ -15,7 +15,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use talia_app::{Need, ServerOptions, Want};
 use talia_files::Files;
-use talia_kernel::SettingsReader;
+use talia_kernel::{Env, SettingsReader};
 use talia_store::{Options, StateDir, Store};
 
 #[derive(Deserialize)]
@@ -137,6 +137,15 @@ impl Sandbox {
     }
 
     pub fn files_with(&self, store: Store, settings: Want<dyn SettingsReader>) -> Arc<Files> {
+        self.files_in(talia_kernel::testing::env(), store, settings)
+    }
+
+    pub fn files_in(
+        &self,
+        env: Env,
+        store: Store,
+        settings: Want<dyn SettingsReader>,
+    ) -> Arc<Files> {
         let options = ServerOptions {
             host: None,
             port: 0,
@@ -148,7 +157,7 @@ impl Sandbox {
             auto_bootstrap_project_from_cwd: false,
         };
         Files::new(
-            Need::ready(Arc::new(talia_kernel::testing::env())),
+            Need::ready(Arc::new(env)),
             Need::ready(Arc::new(options)),
             Need::ready(Arc::new(store)),
             settings,

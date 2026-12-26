@@ -6,10 +6,13 @@
 )]
 
 mod devices;
+pub mod over_ssh;
 
 use std::ffi::OsString;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use futures_util::{SinkExt as _, StreamExt as _};
@@ -162,7 +165,20 @@ fn headless_shell() -> Option<(&'static str, PathBuf)> {
 /// The server's program, for what starts it itself.
 #[must_use]
 pub fn server_program() -> PathBuf {
+    hold_the_usual_port();
     program("talia")
+}
+
+/// Until the tests end nobody has the port that a server takes first when none was chosen, so that
+/// each takes a free one of its own. Else the server of another test takes it while the one that had
+/// it is replaced, and that one does not come back on it.
+fn hold_the_usual_port() {
+    static HELD: Mutex<Option<TcpListener>> = Mutex::new(None);
+    let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+    if held.is_none() {
+        // It fails while another program has it, which is as good.
+        *held = TcpListener::bind(("127.0.0.1", 4773)).ok();
+    }
 }
 
 /// What [`Home::feature_flags`] asked for.
@@ -419,6 +435,48 @@ impl Server {
     pub async fn pair(&self) -> Session {
         let pairing = Pairing::parse(&self.pairing_url).expect("a pairing link");
         http::pair(&pairing).await.expect("a session")
+    }
+
+    /// A sign-in as `talia auth session issue` gives one, with the name that the app gives itself:
+    /// all standard scopes, and not paired.
+    pub async fn issued(&self, home: &Home) -> Session {
+        let mut command = Command::new(program("talia"));
+        command
+            .env_clear()
+            .envs(server_environment(home))
+            .args(["auth", "session", "issue", "--token-only"])
+            .args(["--label", "talia desktop", "--base-dir"])
+            .arg(home.path().join("base"));
+        let said = command.output().await.expect("it runs");
+        assert!(said.status.success(), "{said:?}");
+        let token = String::from_utf8(said.stdout).expect("text");
+        let there = http::environment(&self.origin).await.expect("a server");
+        Session {
+            origin: self.origin.clone(),
+            environment_id: there.environment_id,
+            label: there.label,
+            token: token.trim().into(),
+        }
+    }
+
+    /// A link as `talia pair` prints it, under its own name or under `label`.
+    pub async fn pair_command(&self, home: &Home, label: Option<&str>) -> Pairing {
+        let mut command = Command::new(program("talia"));
+        command
+            .env_clear()
+            .envs(server_environment(home))
+            .args(["pair", "--base-dir"])
+            .arg(home.path().join("base"));
+        if let Some(label) = label {
+            command.args(["--label", label]);
+        }
+        let said = command.output().await.expect("it runs");
+        assert!(said.status.success(), "{said:?}");
+        let said = String::from_utf8(said.stdout).expect("text");
+        let link = said
+            .lines()
+            .find_map(|line| line.strip_prefix("Pairing URL: "));
+        Pairing::parse(link.expect("a link")).expect("a pairing link")
     }
 
     /// Another way in, after the printed one is used.

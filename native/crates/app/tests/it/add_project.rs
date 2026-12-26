@@ -131,7 +131,7 @@ fn connection(runtime: &mut Runtime<App>, server: &str, connected: bool) {
     } else {
         Connection::Waiting {
             failures: 1,
-            reason: "gone".to_owned(),
+            reason: "gone".into(),
         }
     };
     settle(runtime);

@@ -111,6 +111,7 @@ impl App {
                 let id = one.environment_id.as_str();
                 let screen = self.screen_of(id);
                 let phase = match connection_of(self, main, id) {
+                    _ if self.is_switched_off(id) => Phase::Off,
                     // Over the account, say, while the connection by SSH is made.
                     Some(Connection::Connected { .. }) => Phase::Connected,
                     _ if self.ssh.connecting(id) => Phase::Connecting,
@@ -166,6 +167,11 @@ impl App {
         let asked = self.machines.removing.as_deref().map(node_id);
         if asked.is_some_and(|id| focus != Some(Focus::Node(id))) {
             self.ask_to_remove(None);
+        }
+        let asked =
+            { self.machines.switching_off.as_ref() }.map(|one| node_id(&one.environment_id));
+        if asked.is_some_and(|id| focus != Some(Focus::Node(id))) {
+            self.machines.switching_off = None;
         }
         self.machines.map.chosen = focus;
     }

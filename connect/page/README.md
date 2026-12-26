@@ -6,7 +6,7 @@ The app that a machine serves by itself (`scripts/build-upstream-web.sh`) stays 
 
 ## Build
 
-Once per machine: `scripts/setup-upstream.sh`. Then, with all six settings in the environment:
+Once per machine: `scripts/setup-upstream.sh`, and Playwright's Chromium headless shell in the revision that upstream names (1248 at this pin), which the test in patch 06 runs in. Then, with all six settings in the environment:
 
 ```sh
 export TALIA_CONNECT_PAGE_URL=https://app.talialabs.dev
@@ -39,11 +39,15 @@ All six end up in the page, where anybody can read them. No secret key belongs h
 
 The page says which of the two it is, and sends the person on to Clerk with that one's client id. An address never brings a client id with it.
 
+The command's address leads back to 127.0.0.1, so it works only in a browser on the computer where the command runs. Opened anywhere else it used to end, after the approval, on a page that cannot be reached. So for the command the page says this and waits for "Continue"; before, it went on by itself before anybody could read. The app's address goes on by itself.
+
+Where it waits, the page says who is signed in and offers "Use another account": it signs out in this browser and opens the sign-in again, which leads on with the same request. A sign-out in the app or by the command leaves the browser signed in, so without this one always came back to the same account. The app asks for the same choice with `choose` in its address (`#…&client=app&choose=1`). It only ever makes the page wait, whatever its value, and changes nothing about what is checked or sent on.
+
 Any program on the person's computer can open this address in the app's name, and so can one on a server whose port is forwarded there (`ssh -L`, or an editor that forwards by itself). So for the app the page says "Only go on if you have just pressed “Sign in” in the Talia app", and asks Clerk to ask (`prompt=consent`, which Clerk does each time anyway). Somebody who is signed in sees the sentence only for a moment, since the page goes on by itself; what stops such a program is the question at Clerk. `connect/service/README.md` says why there are two and what each may do.
 
 ## What is changed, and where
 
-- `patches/`: the few changes to upstream's sources. Our logo. What only makes sense at upstream is hidden: the paid plan, their phone apps and the notifications to them, the hand-off to their desktop app, their privacy policy and documentation links, their GitHub app and the star prompt. How to install and update says what is true of talia. A prompt link says how to go on when nobody is signed in or no computer is connected. A link to a thread that was copied out of upstream's app (`app.t3.codes/threads/…`) opens here too. The desktop app signs in through `/connect` with an application of its own.
+- `patches/`: the few changes to upstream's sources. Our logo. What only makes sense at upstream is hidden: the paid plan, their phone apps and the notifications to them, the hand-off to their desktop app, their privacy policy and documentation links, their GitHub app and the star prompt. How to install and update says what is true of talia. A prompt link says how to go on when nobody is signed in or no computer is connected. A link to a thread that was copied out of upstream's app (`app.t3.codes/threads/…`) opens here too. The desktop app signs in through `/connect` with an application of its own. For the command, `/connect` says on which computer it works. Where `/connect` waits, another account can be chosen. A phone can be told when a thread needs its person (07, below).
 - `texts.mjs`: the few texts that the patches add and upstream has no translations of, in all of its languages.
 - `brand/`: our icons (`draw.mjs` draws them from `assets/` and `docs/design/logo/`) and `logo.mjs`.
 - `names.mjs`: upstream's names and ours, and the two texts that stay as they are because they say what is so: the name a linked machine is entered under (`T3 Code · …`), and the default branch prefix (`t3`).
@@ -52,7 +56,17 @@ Any program on the person's computer can open this address in the app's name, an
 
 The wire is upstream's, also where it says `t3`.
 
-After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, at a patched package that no longer type checks, at a test of upstream's that a patch changes and that fails, and at an allowed one that is gone (a new key in the browser's storage goes into `allowed.mjs`). Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/` from a server on 127.0.0.1. It also looks where `/connect` sends somebody who is signed in, with a small stand-in for Clerk's script. No job on GitHub builds this page.
+After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, at a patched package that no longer type checks, at a test of upstream's that a patch changes and that fails, and at an allowed one that is gone (a new key in the browser's storage goes into `allowed.mjs`). Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/` from a server on 127.0.0.1. It also looks where `/connect` sends somebody who is signed in, with a small stand-in for Clerk's script.
+
+### Notices on the phone
+
+"Notify me on this phone" in Settings, Notifications (`patches/07`); what goes over and to whom is in `docs/design/as-built/talia-connect.md`, "Notices on the phone".
+
+- `apps/web/src/phoneNotices/`: `phoneNotices.ts` decides (on, off, a machine that is gone, a new key), `pushBrowser.ts` is the browser's side, `index.ts` ties both to the app. The row is `PhoneNoticesSettings.tsx`, only on a phone or tablet.
+- `public/notices-worker.js` is the service worker. It shows notices and opens threads. It has no `fetch` handler and no cache, and must not get one here: then an old page could outlive a deployment. The page registers it only once somebody has switched the notices on, and asks for a newer one (`update()`), past any cache, at each opening. A worker of an older deployment has to understand the messages of a newer machine, and the other way round: `v` in the message is for that.
+- Never rename or remove `/notices-worker.js`: phones that have it ask for that address, and would keep the last one.
+
+`try-notices.sh <program talia>` tries it in a headless browser (`try-notices.mjs`) against a talia on this machine, and takes pictures. That talia is reached as a machine of an account is: a made-up account service lists it, and its real sign-in checks every request. A headless browser has no push service, so its address is made up; that a notice arrives on a real phone is tried by hand.
 
 ## Put it online
 
@@ -60,7 +74,9 @@ A static Cloudflare Worker, like `site/`: `wrangler.jsonc` here, the headers in 
 
 1. In Clerk: name the application **Talia** (its sign-in window and mails show that name), upload `brand/icon-512x512.png` as its logo, add the JWT template `talia-connect` with the claims `{ "aud": "talia-connect" }`, and two public OAuth applications (authorization code with PKCE): one for `talia connect` with the redirect `http://127.0.0.1:34338/callback`, one for the desktop app with that and the ports 34339 and 34340. Leave the consent screen of both on, and make no third one. **Domains > Allowed subdomains**: on, only the page's name (`app.talialabs.dev`). By default Clerk answers a page on any name under its domain, and linked machines have names there too. `connect/service/README.md` has the whole set-up and why.
 2. Put the account service online first, at the address you will build with.
-3. Build, as above, with the real settings.
+3. Let GitHub build it: `gh workflow run connect-page.yml --ref main`. The run (`.github/workflows/connect-page.yml`) builds with the real settings, which are written there, looks at the page as above and keeps it for five days. Only from a run that is green all through:
+   `rm -rf connect/page/dist && gh run download <run> -n connect-page-<commit> -D connect/page/dist`
+   A pull request that changes the page gets such a run too. Its artifact is called `connect-page-pull-request-…` and is not for putting online. Building here, as above, works as well.
 4. `cd connect/page && wrangler deploy`
    The first time `wrangler deploy --domain app.talialabs.dev`, which gives the Worker its address; later ones keep it.
 
@@ -68,7 +84,7 @@ The MIT notice of the app this is built from is served at `/LICENSE-upstream.txt
 
 ## What the page asks of the service
 
-Besides upstream's account routes: `GET /v1/client/t3chat-link` gives the page the number of machines an account may have. Answer `{"available": false, "link": null}` for upstream's default of 3, or add `"maxTunnelsOverride": <n>`. The page offers no plan to buy.
+Besides upstream's account routes: `GET /v1/client/t3chat-link` gives the page the number of machines an account may have. Our service always says it: `{"available": false, "link": null, "maxTunnelsOverride": 5}`. Without the last field the page takes upstream's default of 3. The page offers no plan to buy.
 
 ## Signing in on one machine, with the real Clerk
 

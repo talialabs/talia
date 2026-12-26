@@ -132,6 +132,7 @@ impl<'a> Aside<'a> {
                 stopped.delegated_tasks += ended.delegated_tasks;
                 stopped.pull_request_watches += ended.pull_request_watches;
                 stopped.guest_links += ended.guest_links;
+                stopped.limit_notes += ended.limit_notes;
                 false
             }
             // A record can be so broken that its row cannot be changed.
@@ -148,6 +149,28 @@ impl<'a> Aside<'a> {
             left_out,
         };
         self.threads.insert(id.clone(), thread);
+        Ok(())
+    }
+
+    /// Reads every thread and names those with a record that cannot be read: a
+    /// newer app may write what talia does not know, also in what has ended.
+    pub async fn read_all(&mut self) -> Result<()> {
+        for id in self.store.read(|conn| ids(conn, SHOWN)).await? {
+            let id = ThreadId::new(id).map_err(park)?;
+            if self.has(&id) {
+                continue;
+            }
+            if let Some(records) = unreadable_records(&self.reads, &id).await {
+                tracing::warn!(thread_id = %id, %records, "a thread has a record that cannot be read");
+                let thread = Unreadable {
+                    title: self.title(&id).await?,
+                    id: id.to_string(),
+                    records,
+                    left_out: false,
+                };
+                self.threads.insert(id, thread);
+            }
+        }
         Ok(())
     }
 
@@ -386,8 +409,10 @@ fn rest(
     for key in ["limitRecovery", "titleRegeneration", "guestShare"] {
         let record = format!("json_set(payload_json, '$.{key}', NULL)");
         let count = end("threads", &has(key), "title = title", &record)?;
-        if key == "guestShare" {
-            stopped.guest_links = count;
+        match key {
+            "guestShare" => stopped.guest_links = count,
+            "limitRecovery" => stopped.limit_notes = count,
+            _ => {}
         }
     }
     stop_move(tx, id)?;

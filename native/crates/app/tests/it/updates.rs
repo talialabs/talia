@@ -513,7 +513,7 @@ fn a_server_of_another_protocol_ends_the_wait_at_once() {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("main");
         main.view.connection = State::Blocked {
-            reason: why.to_owned(),
+            reason: why.into(),
             way_out: WayOut::None,
         };
     });
@@ -764,7 +764,7 @@ fn a_grey_install_button_says_why() {
     runtime.update(|app, _| {
         app.main_mut().expect("main").view.connection = State::Waiting {
             failures: 3,
-            reason: "gone".to_owned(),
+            reason: "gone".into(),
         };
     });
     settle(&mut runtime);
@@ -780,7 +780,7 @@ fn a_removal_that_cannot_be_asked_for_says_so() {
     runtime.update(|app, _| {
         app.main_mut().expect("main").view.connection = State::Waiting {
             failures: 3,
-            reason: "gone".to_owned(),
+            reason: "gone".into(),
         };
     });
     settle(&mut runtime);
@@ -1040,7 +1040,7 @@ fn review_without_a_connection_nothing_can_be_pressed() {
         let main = app.main_mut().expect("main");
         main.view.connection = State::Waiting {
             failures: 3,
-            reason: "gone".to_owned(),
+            reason: "gone".into(),
         };
     });
     settle(&mut runtime);

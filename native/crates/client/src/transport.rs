@@ -117,22 +117,30 @@ fn held() -> Vec<Held> {
     Vec::new()
 }
 
-/// Whether this number of this computer is the one that Tailscale gave it. Any network can give out
-/// numbers of these ranges, and other VPNs do; none can make an interface that leads to one other
-/// end alone and has Tailscale's name, or its IPv6 number beside (on a Mac the name says nothing).
-/// Upstream tells them apart so too (`isTailscaleInterface` in `DirectEndpoints.ts`). Not when
-/// another interface has the number as well.
-fn is_from_tailscale(ip: IpAddr, held: &[Held]) -> bool {
+/// Tailscale's interface, when this number of this computer is the one that Tailscale gave it. Any
+/// network can give out numbers of these ranges, and other VPNs do; none can make an interface that
+/// leads to one other end alone and has Tailscale's name, or its IPv6 number beside (on a Mac the
+/// name says nothing). Upstream tells them apart so too (`isTailscaleInterface` in
+/// `DirectEndpoints.ts`). None when another interface has the number as well.
+fn tailscales_interface(ip: IpAddr, held: &[Held]) -> Option<&str> {
     let ip = ip.to_canonical();
     let is_its = |interface: &str| {
         let name = interface.to_ascii_lowercase();
         let mut beside = held.iter().filter(|one| one.interface == interface);
         name.starts_with("tailscale") || beside.any(|one| one.ip.is_ipv6() && is_tailscales(one.ip))
     };
-    let mut having = held.iter().filter(|one| one.ip == ip).peekable();
-    is_tailscales(ip)
-        && having.peek().is_some()
-        && having.all(|one| one.is_point_to_point && is_its(&one.interface))
+    let mut having = held.iter().filter(|one| one.ip == ip);
+    let first = having.clone().next()?;
+    let are_its = having.all(|one| one.is_point_to_point && is_its(&one.interface));
+    (is_tailscales(ip) && are_its).then_some(first.interface.as_str())
+}
+
+/// From now on the connection sends over this interface or not at all. The system picks the way anew
+/// for each packet and may change it: over IPv6 a connection with Tailscale's number at our end can
+/// leave by an ordinary interface, from its beginning or once Tailscale goes off.
+#[cfg(target_os = "linux")]
+fn hold_to(interface: &str, socket: &TcpStream) -> io::Result<()> {
+    SockRef::from(socket).bind_device(Some(interface.as_bytes()))
 }
 
 impl Trust {
@@ -172,14 +180,15 @@ impl Trust {
         is_tailscales(ip)
     }
 
-    /// Whether a connection with this number at our end leaves over Tailscale: the system gives a
-    /// connection the number of the interface it leaves by.
-    fn leaves_over_tailscale(&self, ours: IpAddr) -> bool {
+    /// Tailscale's interface, when a connection with this number at our end is one over Tailscale.
+    fn tailscales_interface(&self, ours: IpAddr) -> Option<String> {
+        let held = held();
         #[cfg(test)]
         if self.counts.contains(&ours) {
-            return true;
+            let its = held.iter().find(|one| one.ip == ours);
+            return its.map(|one| one.interface.clone());
         }
-        is_from_tailscale(ours, &held())
+        tailscales_interface(ours, &held).map(str::to_owned)
     }
 
     async fn addresses(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
@@ -273,8 +282,20 @@ pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>
         .trim_end_matches(']')
         .to_owned();
     let port = url.port_or_known_default().unwrap_or(80);
-    let mut addresses = trust.addresses(&host, port).await?;
     let over = trust.over.filter(|_| !encrypted);
+    let socket = dial(&host, port, over, trust).await?;
+    if !encrypted {
+        return Ok(Box::new(socket));
+    }
+    let name = ServerName::try_from(host).map_err(io::Error::other)?;
+    let connector = TlsConnector::from(trust.config()?);
+    let secured = connector.connect(name, socket).await.map_err(in_words)?;
+    Ok(Box::new(secured))
+}
+
+/// A connection that goes `over` this alone. Nothing was sent on it.
+async fn dial(host: &str, port: u16, over: Option<Over>, trust: &Trust) -> io::Result<TcpStream> {
+    let mut addresses = trust.addresses(host, port).await?;
     let refused = |words: &str| io::Error::new(io::ErrorKind::PermissionDenied, words);
     let not_over_it = || refused("It is not reached over Tailscale now.");
     // The numbers that are looked at here are the ones that are called.
@@ -292,10 +313,16 @@ pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>
         Some(Over::Home) | None => {}
     }
     let socket = connect(&addresses, TcpStream::connect).await?;
-    // While Tailscale is off, somebody else in the network may have the machine's number. Nothing was
-    // sent so far.
-    if over == Some(Over::Tailscale) && !trust.leaves_over_tailscale(socket.local_addr()?.ip()) {
-        return Err(not_over_it());
+    // While Tailscale is off, somebody else in the network may have the machine's number.
+    if over == Some(Over::Tailscale) {
+        let interface = trust.tailscales_interface(socket.local_addr()?.ip());
+        let interface = interface.ok_or_else(not_over_it)?;
+        #[cfg(target_os = "linux")]
+        hold_to(&interface, &socket).map_err(|_| not_over_it())?;
+        // A Mac sends only by the interface that has the connection's own number, also when its route
+        // goes. The one exception is in `docs/design/as-built/native.md`.
+        #[cfg(not(target_os = "linux"))]
+        drop(interface);
     }
     let alive = TcpKeepalive::new()
         .with_time(IDLE)
@@ -303,13 +330,7 @@ pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>
         .with_retries(PROBES);
     // Without it the connection works; only a dead one is noticed later.
     let _ = SockRef::from(&socket).set_tcp_keepalive(&alive);
-    if !encrypted {
-        return Ok(Box::new(socket));
-    }
-    let name = ServerName::try_from(host).map_err(io::Error::other)?;
-    let connector = TlsConnector::from(trust.config()?);
-    let secured = connector.connect(name, socket).await.map_err(in_words)?;
-    Ok(Box::new(secured))
+    Ok(socket)
 }
 
 /// How long the first address is alone with its family before the other family is tried beside
@@ -471,12 +492,15 @@ mod tests {
                     ip: number(ip),
                 })
                 .collect();
-            is_from_tailscale(number(ours), &held)
+            tailscales_interface(number(ours), &held).map(str::to_owned)
         };
         let linux = ("tailscale0", true, OURS);
         let mac = [("utun4", true, OURS), ("utun4", true, OURS_V6)];
-        assert!(says(OURS, &[linux]));
-        assert!(says(OURS, &mac) && says(OURS_V6, &mac));
+        assert_eq!(says(OURS, &[linux]).as_deref(), Some("tailscale0"));
+        for ours in [OURS, OURS_V6] {
+            let beside = [("en0", false, "192.168.1.10"), mac[0], mac[1]];
+            assert_eq!(says(ours, &beside).as_deref(), Some("utun4"));
+        }
         for (all, why) in [
             (&[][..], "nobody has it"),
             (&[("wlan0", false, OURS)], "an ordinary network"),
@@ -489,12 +513,28 @@ mod tests {
             (&[("utun7", true, OURS), mac[1]], "another VPN beside it"),
             (&[linux, ("wlan0", false, OURS)], "a network that copies it"),
         ] {
-            assert!(!says(OURS, all), "{why}");
+            assert_eq!(says(OURS, all), None, "{why}");
         }
-        assert!(!says(
-            "192.168.1.10",
-            &[("tailscale0", true, "192.168.1.10")]
-        ));
+        let home = "192.168.1.10";
+        assert_eq!(says(home, &[("tailscale0", true, home)]), None);
+    }
+
+    /// Of all systems only Linux would send by another interface.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn what_goes_over_tailscale_is_held_to_its_interface() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = listener.expect("a port");
+        let there = listener.local_addr().expect("an address");
+        let trust = Trust::leading(&["desk"], there, &[there.ip()]);
+        let held_to = |socket: &TcpStream| SockRef::from(socket).device().expect("its interface");
+        for (over, interface) in [(Some(Over::Tailscale), Some(&b"lo"[..])), (None, None)] {
+            let socket = dial("desk", there.port(), over, &trust).await;
+            let socket = socket.expect("a connection");
+            assert_eq!(held_to(&socket).as_deref(), interface, "{over:?}");
+        }
+        let socket = dial("desk", there.port(), None, &trust).await;
+        assert!(hold_to("no-such-one", &socket.expect("a connection")).is_err());
     }
 
     #[cfg(unix)]

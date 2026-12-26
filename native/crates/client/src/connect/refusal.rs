@@ -3,7 +3,10 @@
 //! `apps/web/src/cloud/relayFailureReason.ts`; what they say is in
 //! `tests/upstream/expected/connect.json`. Nothing that was sent is ever in one of these.
 
-use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
+
+use crate::failure::{Cause, Class, Code, Failure, Hop, Stop, write_shown};
 
 const NETWORK: &str = "Your DNS or firewall may be blocking Talia Connect. Try another network, such as a different Wi-Fi or mobile data.";
 
@@ -20,11 +23,12 @@ pub enum Kind {
     Unapproved,
     /// The sign-in is over.
     SignedOut,
+    /// The machine does not take what it gave when an address of it was paired directly.
+    NotTaken,
 }
 
 /// A failure in people's words.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{words}")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal {
     pub(crate) words: String,
     /// One short line for a notice.
@@ -32,13 +36,36 @@ pub struct Refusal {
     pub(crate) kind: Kind,
     /// What the service calls this request.
     trace: Option<String>,
-    /// The service does not take the token that was sent.
+    /// The service, or the machine, does not take the token that was sent.
     pub(super) bad_token: bool,
     /// The account has this many machines, and may have no more.
     pub(super) full: Option<u32>,
+    /// Where it failed and why.
+    stop: Stop,
+    /// For whoever approves this device.
+    code: Option<Code>,
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write_shown(f, &self.words, self.code.as_ref())
+    }
+}
+
+impl std::error::Error for Refusal {}
+
+impl From<Refusal> for Failure {
+    fn from(refusal: Refusal) -> Self {
+        Self {
+            code: refusal.code,
+            trace: refusal.trace,
+            ..Self::new(refusal.words, refusal.stop)
+        }
+    }
 }
 
 impl Refusal {
+    /// Something on this device, unless [`Refusal::at`] says where else.
     pub(super) fn new(kind: Kind, words: impl Into<String>) -> Self {
         Self {
             words: words.into(),
@@ -47,7 +74,13 @@ impl Refusal {
             trace: None,
             bad_token: false,
             full: None,
+            stop: Stop::at(Hop::Device),
+            code: None,
         }
+    }
+
+    pub(super) fn at(self, stop: Stop) -> Self {
+        Self { stop, ..self }
     }
 
     pub(super) fn signed_out() -> Self {
@@ -67,6 +100,7 @@ impl Refusal {
                 Kind::Later,
                 format!("Could not reach Talia Connect. {NETWORK}"),
             )
+            .at(Stop::at(Hop::Service).class(Class::Unreachable))
         }
     }
 
@@ -74,6 +108,7 @@ impl Refusal {
         Self {
             short: Some("Talia Connect timed out. Try again."),
             ..Self::new(Kind::Later, "Talia Connect did not answer in time.")
+                .at(Stop::at(Hop::Service).class(Class::Unreachable))
         }
     }
 
@@ -82,11 +117,13 @@ impl Refusal {
             Kind::Later,
             "Talia Connect gave an answer that talia cannot read.",
         )
+        .at(Stop::at(Hop::Service))
     }
 
     /// The machine's address was not reached although the service knows it.
     pub(super) fn machine_away(why: &str) -> Self {
         Self::new(Kind::Later, format!("{why} {NETWORK}"))
+            .at(Stop::at(Hop::Tunnel).class(Class::Unreachable))
     }
 
     #[must_use]
@@ -116,6 +153,7 @@ impl Refusal {
                 bad_token: said.tag == "RelayAuthInvalidError"
                     && said.reason.as_deref() == Some("invalid_bearer"),
                 full: said.full(),
+                stop: said.stop_of_service(),
                 trace: said.trace_id,
                 ..Self::new(kind, words)
             };
@@ -131,6 +169,10 @@ impl Refusal {
                 500.. => Some("Talia Connect is unavailable. Try again."),
                 _ => None,
             },
+            // With a status the service was reached.
+            stop: Stop::at(Hop::Service)
+                .cause(Cause::ServiceError)
+                .status(status),
             ..Self::new(Kind::Later, words)
         }
     }
@@ -141,20 +183,37 @@ impl Refusal {
             && let Some((kind, words)) = said.of_machine()
         {
             return Self {
+                // Where it is the proof, the token may be good.
+                bad_token: said.tag == "EnvironmentAuthInvalidError"
+                    && said.reason.as_deref() != Some("missing_credential")
+                    && said.dpop_failure_reason.is_none(),
+                stop: said.stop_of_machine(),
                 trace: said.trace_id,
                 ..Self::new(kind, words)
             };
         }
+        // Not in talia's words: it may be something in front of the machine that says so.
         Self::new(Kind::Later, format!("The machine answered with {status}."))
+            .at(Stop::default().status(status))
     }
 
     /// The person compares the code with the one the machine shows.
     pub(super) fn unapproved(host: &str, code: &str) -> Self {
-        Self::new(
-            Kind::Unapproved,
-            format!("Approve this device on {host}. It shows code {code}."),
-        )
+        Self {
+            code: Some(Code::new(code)),
+            stop: Stop::at(Hop::Machine).cause(Cause::ApprovalPending),
+            ..Self::new(Kind::Unapproved, format!("Approve this device on {host}."))
+        }
     }
+}
+
+/// What cannot be read as what it should be counts as not said: a newer service or machine may say
+/// something else there, and the rest is good all the same.
+fn if_known<'de, D: Deserializer<'de>, T: DeserializeOwned>(
+    said: D,
+) -> Result<Option<T>, D::Error> {
+    let said = serde_json::Value::deserialize(said)?;
+    Ok(serde_json::from_value(said).ok())
 }
 
 /// An error as the service and the machines write one.
@@ -163,18 +222,23 @@ impl Refusal {
 struct Said {
     #[serde(rename = "_tag")]
     tag: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "if_known")]
     reason: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "if_known")]
     dpop_failure_reason: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "if_known")]
     credential_failure_reason: Option<String>,
-    #[serde(default)]
+    /// What the service met on its way to the machine.
+    #[serde(default, deserialize_with = "if_known")]
+    endpoint_failure: Option<String>,
+    #[serde(default, deserialize_with = "if_known")]
+    endpoint_status: Option<u16>,
+    #[serde(default, deserialize_with = "if_known")]
     trace_id: Option<String>,
     /// How far the service came with a tunnel.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "if_known")]
     provisioning_stage: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "if_known")]
     max_tunnels: Option<f64>,
 }
 
@@ -333,6 +397,78 @@ impl Said {
         })
     }
 
+    /// Where the service says that it failed (`relayProtectedError`).
+    fn stop_of_service(&self) -> Stop {
+        let (service, tunnel) = (Stop::at(Hop::Service), Stop::at(Hop::Tunnel));
+        match (self.tag.as_str(), self.reason.as_deref()) {
+            ("RelayAuthInvalidError", _) => service
+                .class(Class::Authentication)
+                .cause(self.proof_failure()),
+            ("RelayEnvironmentLinkProofExpiredError", _) => service.class(Class::Authentication),
+            (
+                "RelayEnvironmentConnectNotAuthorizedError",
+                Some("managed_endpoint_allocation_not_ready"),
+            ) => tunnel.cause(Cause::TunnelPending),
+            (
+                "RelayEnvironmentConnectNotAuthorizedError",
+                Some("endpoint_provider_not_managed"),
+            ) => tunnel
+                .class(Class::Permission)
+                .cause(Cause::TunnelNotEnabled),
+            ("RelayEnvironmentConnectNotAuthorizedError", Some("environment_link_not_found")) => {
+                service.class(Class::Permission).cause(Cause::NotLinked)
+            }
+            ("RelayEnvironmentEndpointTimedOutError", _) => {
+                tunnel.class(Class::Unreachable).cause(Cause::Timeout)
+            }
+            ("RelayEnvironmentEndpointUnavailableError", reason) => {
+                let cause = match self.endpoint_failure.as_deref() {
+                    Some(word) => Cause::of_endpoint(word),
+                    None => (reason == Some("endpoint_response_invalid"))
+                        .then_some(Cause::InvalidResponse),
+                };
+                // The tunnel carried the request when talia is what failed to answer.
+                let stop = match cause {
+                    Some(Cause::OriginUnreachable | Cause::InvalidResponse) => {
+                        Stop::at(Hop::Machine)
+                    }
+                    _ => tunnel,
+                };
+                stop.cause(cause).status(self.endpoint_status)
+            }
+            ("RelayEnvironmentLinkUnavailableError", _) => tunnel,
+            ("RelayEnvironmentLinkFailedError" | "RelayInternalError", _) => {
+                service.cause(Cause::ServiceError)
+            }
+            _ => service.class(Class::Permission),
+        }
+    }
+
+    /// Where a machine says that it failed (`mapRemoteEnvironmentError`).
+    fn stop_of_machine(&self) -> Stop {
+        let machine = Stop::at(Hop::Machine);
+        match (self.tag.as_str(), self.reason.as_deref()) {
+            ("EnvironmentAuthInvalidError", reason) => {
+                let cause = match self.credential_failure_reason.as_deref() {
+                    _ if reason == Some("missing_credential") => Some(Cause::MissingCredential),
+                    Some("session_expired") => Some(Cause::SessionExpired),
+                    Some("session_revoked") => Some(Cause::SessionRevoked),
+                    _ => self.proof_failure(),
+                };
+                machine.class(Class::Authentication).cause(cause)
+            }
+            ("EnvironmentScopeRequiredError" | "EnvironmentOperationForbiddenError", _) => {
+                machine.class(Class::Permission)
+            }
+            ("EnvironmentConnectApprovalPendingError", _) => machine.cause(Cause::ApprovalPending),
+            _ => machine,
+        }
+    }
+
+    fn proof_failure(&self) -> Option<Cause> {
+        { self.dpop_failure_reason.as_deref() }.and_then(Cause::of_proof)
+    }
+
     fn of_machine(&self) -> Option<(Kind, String)> {
         let (kind, words) = match (self.tag.as_str(), self.reason.as_deref()) {
             ("EnvironmentAuthInvalidError", Some("missing_credential")) => (
@@ -384,6 +520,7 @@ pub(super) fn offline(reason: &str) -> Option<&'static str> {
 mod tests {
     use serde_json::{Value, json};
 
+    use super::super::web::NoAnswer;
     use super::*;
 
     /// Upstream's words with this product's name.
@@ -440,5 +577,125 @@ mod tests {
         let refusal = Refusal::of_service(500, talia_json::stringify(&body).as_bytes());
         assert_eq!(refusal.words, "Relay returned an unexpected HTTP 500.");
         assert_eq!(refusal.short(), "Talia Connect is unavailable. Try again.");
+    }
+
+    /// Upstream says of a service that answered with no cause that it cannot be reached.
+    fn stops(made: &Value, failure: &Failure) {
+        let ours = crate::offline::headline("Workshop", failure);
+        let theirs = named(&made["headline"]);
+        let stop = &failure.stop;
+        if stop.hop == Some(Hop::Service) && stop.cause.is_none() && stop.class == Class::Permission
+        {
+            assert_eq!(theirs, "This device can't reach Talia Connect", "{made}");
+            assert_eq!(ours, "Talia Connect returned an error", "{made}");
+        } else {
+            assert_eq!(ours, theirs, "{made}");
+        }
+        let hop = match made["hop"].as_str().expect("a hop") {
+            "relay" => Hop::Service,
+            "tunnel" => Hop::Tunnel,
+            "server" => Hop::Machine,
+            other => panic!("{other}"),
+        };
+        assert_eq!(stop.hop, Some(hop), "{made}");
+        let status = made["httpStatus"].as_u64();
+        assert_eq!(stop.status.map(u64::from), status, "{made}");
+        let known = made["cause"].as_str().filter(|cause| *cause != "unknown");
+        assert_eq!(stop.cause.is_some(), known.is_some(), "{made}");
+    }
+
+    #[test]
+    fn it_failed_where_upstream_says_it_did() {
+        let upstream = include_str!("../../tests/upstream/expected/diagnosis.json");
+        let upstream: Value = serde_json::from_str(upstream).expect("upstream's answers");
+        let list = |name: &str| upstream[name].as_array().expect("a list").clone();
+        for made in list("service") {
+            let body = talia_json::stringify(&made["body"]);
+            stops(&made, &Refusal::of_service(400, body.as_bytes()).into());
+        }
+        for made in list("statuses") {
+            let status = u16::try_from(made["status"].as_u64().expect("a status"));
+            let refusal = Refusal::of_service(status.expect("a status"), b"<html>");
+            stops(&made, &refusal.into());
+        }
+        for made in list("machine") {
+            let body = talia_json::stringify(&made["body"]);
+            stops(&made, &Refusal::of_machine(400, body.as_bytes()).into());
+        }
+        let unanswered = &upstream["unanswered"];
+        stops(&unanswered["service"], &Refusal::unreachable().into());
+        stops(&unanswered["serviceInTime"], &Refusal::silent().into());
+        for made in ["tunnel", "tunnelInTime"] {
+            stops(&unanswered[made], &Refusal::machine_away("Gone.").into());
+        }
+        // At an address of its own: this device may be what is off line.
+        for (made, none) in [
+            ("machine", NoAnswer::Unreachable("gone".to_owned())),
+            ("machineInTime", NoAnswer::Silent),
+        ] {
+            let failure = Failure::from(none.of_machine(true));
+            assert_eq!(failure.stop, Stop::UNREACHABLE);
+            let ours = crate::offline::headline("Workshop", &failure);
+            assert_eq!(ours, named(&unanswered[made]["headline"]));
+        }
+    }
+
+    #[test]
+    fn a_word_that_this_app_does_not_know_is_no_cause_and_hides_nothing() {
+        let endpoint = |failure: Value, status: Value| {
+            let body = json!({
+                "_tag": "RelayEnvironmentEndpointUnavailableError", "traceId": "trace-1",
+                "reason": "endpoint_request_failed",
+                "endpointFailure": failure, "endpointStatus": status,
+            });
+            Refusal::of_service(502, talia_json::stringify(&body).as_bytes())
+        };
+        let odd = [
+            (json!("tunnel_dwon"), json!("530")),
+            (json!("moon_in_the_way"), json!(-1)),
+            (json!({"kind": "dns"}), json!(1_000_000)),
+            (Value::Null, Value::Null),
+            (json!(7), json!([])),
+        ];
+        for (failure, status) in odd {
+            let refusal = endpoint(failure, status);
+            assert_eq!(
+                refusal.words,
+                "Relay could not reach the environment endpoint (endpoint_request_failed)."
+            );
+            assert_eq!(refusal.trace(), Some("trace-1"));
+            assert_eq!(refusal.stop, Stop::at(Hop::Tunnel));
+        }
+        let known = endpoint(json!("tunnel_down"), json!(530));
+        assert_eq!(known.stop.cause, Some(Cause::TunnelDown));
+
+        let machine = |more: &str, said: Value| {
+            let mut body = json!({"_tag": "EnvironmentAuthInvalidError", "traceId": "trace-1",
+                "reason": "invalid_credential"});
+            body[more] = said;
+            Refusal::of_machine(401, talia_json::stringify(&body).as_bytes())
+        };
+        for more in ["dpopFailureReason", "credentialFailureReason"] {
+            for said in [json!("made_up_later"), json!(4), json!({})] {
+                let refusal = machine(more, said);
+                assert!(
+                    refusal
+                        .words
+                        .starts_with("The environment credential is invalid.")
+                );
+                assert_eq!(refusal.trace(), Some("trace-1"));
+                let unknown = Stop::at(Hop::Machine).class(Class::Authentication);
+                assert_eq!(refusal.stop, unknown);
+            }
+        }
+    }
+
+    /// What answers in front of the machine is not taken for the machine.
+    #[test]
+    fn an_answer_that_is_not_talias_names_no_place() {
+        let failure = Failure::from(Refusal::of_machine(530, b"<html>error code: 1033"));
+        assert_eq!(failure.stop, Stop::default().status(530));
+        let ours = crate::offline::headline("Workshop", &failure);
+        assert_eq!(ours, "talia on Workshop did not answer");
     }
 }

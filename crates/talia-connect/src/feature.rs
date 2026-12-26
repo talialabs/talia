@@ -1,8 +1,8 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use talia_app::{Environment, Feature, Need, Phase, Registry, ServerOptions};
-use talia_auth::{ConnectCodes, SessionCheck};
+use talia_app::{Environment, Feature, Need, Phase, Registry, ServerOptions, Want};
+use talia_auth::{ConnectCodes, ConnectRights, SessionCheck};
 use talia_kernel::{Env, RelayHooks, SettingsReader};
 use talia_prims::{Random, SystemRandom};
 use talia_tunnel::Lent;
@@ -20,6 +20,7 @@ use crate::keeper::Keeper;
 use crate::link::Linker;
 use crate::reach::{Outside, Reach};
 use crate::sign_in::SignIn;
+use crate::signatures::{PushSignatures, Signatures};
 use crate::waker::Waker;
 use crate::web::{NoAnswer, Web};
 
@@ -53,7 +54,7 @@ impl ConnectFeature {
         }
     }
 
-    /// What a check says to do names the commands by `names`.
+    /// What a check says to do, and what an app shows for copying, names the commands by `names`.
     #[must_use]
     pub fn naming(mut self, names: Arc<Names>) -> Self {
         self.names = Some(names);
@@ -93,6 +94,11 @@ impl Shared {
         self.0.get().map(|parts| Arc::clone(&parts.asked))
     }
 
+    /// None before the start hook ran, or when this machine cannot ask anybody.
+    pub(crate) fn if_clients(&self) -> Option<Arc<Clients>> {
+        self.0.get()?.clients.clone()
+    }
+
     pub(crate) fn asked(&self) -> Arc<Asked> {
         Arc::clone(&self.parts().asked)
     }
@@ -104,7 +110,7 @@ impl Shared {
 
 fn clients(
     asked: &Arc<Asked>,
-    auth: Need<dyn SessionCheck>,
+    (auth, rights): (Need<dyn SessionCheck>, Want<dyn ConnectRights>),
     port: u16,
     lent: Arc<Lent>,
     outside: Option<Arc<dyn Outside>>,
@@ -121,6 +127,7 @@ fn clients(
     Ok(Clients {
         asked: Arc::clone(asked),
         auth,
+        rights,
         linker: Arc::new(Linker {
             web,
             server: Arc::clone(asked),
@@ -166,17 +173,19 @@ impl Feature for ConnectFeature {
         let settings = app.needs::<dyn SettingsReader>();
         let lent = app.needs::<Lent>();
         let auth = app.needs::<dyn SessionCheck>();
+        let rights = app.wants::<dyn ConnectRights>();
         let (random, outside) = (Arc::clone(&self.random), self.outside.clone());
         let names = self.names.clone();
         let shared = Shared::default();
         http::register(app, &shared);
         client::register(app, &shared);
         app.provides::<dyn RelayHooks>(Arc::new(Hooks(shared.clone())));
+        app.provides::<dyn PushSignatures>(Arc::new(Signatures(shared.clone())));
         let made = shared.clone();
         let (started, to_lend) = (options.clone(), lent.clone());
         app.on_start(Phase::Configure, move |_| {
             let (state_dir, port) = (started.get().state_dir.clone(), started.get().port);
-            let (auth, lent) = (auth.clone(), Arc::clone(to_lend.get()));
+            let (auth, lent) = ((auth.clone(), rights.clone()), Arc::clone(to_lend.get()));
             let outside = outside.clone();
             let base_dir = started.get().base_dir.clone();
             let name: Box<dyn Fn(&str) -> String + Send + Sync> = match names.clone() {

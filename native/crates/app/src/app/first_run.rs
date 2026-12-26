@@ -9,13 +9,15 @@ use talia_native_client::access::Extent;
 use talia_native_client::connect::over_connect;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Outcome, Scan, Selection};
-use talia_native_client::first_run::{self, Local, Marker, Status, Supervisor};
+use talia_native_client::first_run::{self, Local, Marker, Status, Supervisor, sessions};
 use talia_native_client::ssh::over_ssh;
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Call, NOT_REACHED, Session, usage};
 
 use super::notices::Notice;
 use super::outside::ByHand;
+use super::sessions::Listing;
+use super::welcome_pages::Place;
 use super::{App, Main, Phase, Screen};
 
 #[derive(Default)]
@@ -25,8 +27,16 @@ pub struct State {
     /// The server is not looked after, and no import of it was found cut short.
     none_cut_short: bool,
     pub welcome: Option<Welcome>,
+    /// "Also copy API keys", of the next import from T3 Code. Off until the person ticks it, and
+    /// after each one; it is written down nowhere.
+    pub copies_keys: bool,
+    /// The server is being told of it, and the first message goes after that.
+    pub(super) tells_keys: bool,
+    /// The thread that the server was told of, and what it was told: `None` while no answer has
+    /// said that it heard.
+    pub(super) keys_told: Option<(String, Option<bool>)>,
     /// The project to open once the list has it.
-    land: Option<String>,
+    pub(super) land: Option<String>,
     /// The agents whose installations the welcome shows.
     watched: Vec<String>,
 }
@@ -43,10 +53,18 @@ pub struct Welcome {
     /// What the user picked; None: the recent ones.
     picks: Option<Selection>,
     pub importing: bool,
+    /// The page that is shown (`welcome_pages`).
+    pub place: Place,
+    /// "Import" was pressed on the page of T3 Code: it begins after the last page.
+    pub imports: bool,
+    /// The project that the end of the last page opens.
+    pub(super) land: Option<String>,
     /// The import is through: for the app to finish.
     ended: Option<Run>,
     /// "Start" was pressed, now or before the app was closed, and not all of it came.
-    started: bool,
+    pub(super) started: bool,
+    /// What is ticked of the sessions, where the server lists them.
+    pub listing: Listing,
     /// Opened from the settings to import projects: the list is there without a ready agent,
     /// and it can be left.
     pub review: bool,
@@ -67,7 +85,15 @@ pub enum Scanned {
     Not,
     Looking,
     Found(Scan),
+    /// The sessions one by one: talia's own list.
+    Listed(sessions::List),
     Failed(String),
+}
+
+impl Scanned {
+    fn there(&self) -> bool {
+        matches!(self, Self::Found(_) | Self::Listed(_))
+    }
 }
 
 /// An import that goes through the folders one after another.
@@ -91,8 +117,12 @@ impl Default for Welcome {
             all: false,
             picks: None,
             importing: false,
+            place: Place::Agents,
+            imports: false,
+            land: None,
             ended: None,
             started: false,
+            listing: Listing::default(),
             review: false,
             searching: false,
             again: false,
@@ -113,11 +143,26 @@ impl Welcome {
         }
     }
 
+    /// Whether the history of the agents is listed.
+    pub(super) fn has_list(&self) -> bool {
+        self.scan.there()
+    }
+
+    /// What came before `place` is through.
+    pub(super) fn goes_to(&mut self, place: Place, land: Option<String>) {
+        self.place = place;
+        self.importing = false;
+        self.started = false;
+        self.listing.result = None;
+        self.land = land.or(self.land.take());
+    }
+
     /// The welcome, with what was kept of an earlier one.
     fn with(kept: Option<welcome::Kept>) -> Self {
         let mut one = Self::default();
         if let Some(kept) = kept {
             (one.picks, one.started) = (kept.selection, kept.started);
+            one.listing = Listing::with(kept.sessions);
         }
         one
     }
@@ -343,25 +388,33 @@ impl Main {
         let usage_too = std::mem::replace(&mut welcome.usage_too, false);
         welcome.searching = true;
         // A list that is there stays until the new one comes.
-        if !matches!(welcome.scan, Scanned::Found(_)) {
+        if !welcome.scan.there() {
             welcome.scan = Scanned::Looking;
         }
         if usage_too {
             self.allow_usage();
         }
-        self.call(welcome::scan_call(), |main, answer| {
+        // Another server, or an older one, has only whole folders.
+        let one_by_one = sessions::offered(self.server_config().value());
+        let call = match one_by_one {
+            true => sessions::list_call(),
+            false => welcome::scan_call(),
+        };
+        self.call(call, move |main, answer| {
             let Some(welcome) = main.welcome_mut() else {
                 return;
             };
             welcome.searching = false;
             match answer {
+                Ok(answer) if one_by_one => main.sessions_listed(&answer),
                 Ok(answer) => welcome.scan = Scanned::Found(welcome::scan(&answer)),
-                Err(refusal) if !matches!(welcome.scan, Scanned::Found(_)) => {
+                Err(refusal) if !welcome.scan.there() => {
                     welcome.scan = Scanned::Failed(refusal.text);
                 }
                 Err(_) => {}
             }
-            if std::mem::take(&mut welcome.again) {
+            let again = |one: &mut Welcome| std::mem::take(&mut one.again);
+            if main.welcome_mut().is_some_and(again) {
                 main.find_projects();
             }
         });
@@ -386,7 +439,10 @@ impl Main {
         // A state that stays old is put right by "Check again".
         self.call(refresh, |_, _| ());
         if let Some(welcome) = self.welcome_mut()
-            && (welcome.review || welcome.started || welcome.picks.is_some())
+            && (welcome.review
+                || welcome.started
+                || welcome.picks.is_some()
+                || welcome.listing.picked_from())
         {
             welcome.usage_too = false;
             self.find_projects();
@@ -469,8 +525,10 @@ impl Main {
         let Some(welcome) = &self.first_run.welcome else {
             return false;
         };
-        let Scanned::Found(scan) = &welcome.scan else {
-            return false;
+        let scan = match &welcome.scan {
+            Scanned::Found(scan) => scan,
+            Scanned::Listed(_) => return self.import_sessions(),
+            _ => return false,
         };
         let picked = welcome.selected(&folders, now);
         let queue: VecDeque<Candidate> = { scan.candidates.iter() }
@@ -653,13 +711,23 @@ impl App {
             return;
         };
         match &main.first_run.welcome {
-            Some(welcome) if !welcome.importing => {}
+            Some(welcome)
+                if !welcome.importing
+                    && welcome.place == Place::Agents
+                    && welcome.listing.result.is_none() => {}
             _ => return,
         }
         if main.import_picked(now) {
             self.keep_import();
         } else {
-            self.finish_welcome(Run::default());
+            self.finish_welcome(Run::default(), true);
+        }
+    }
+
+    /// Something else than "Start" was chosen in the welcome: it does not come again by itself.
+    pub(super) fn end_welcome(&mut self) {
+        if !self.leave_welcome() && self.close_later_page().is_none() {
+            self.finish_welcome(Run::default(), false);
         }
     }
 
@@ -714,7 +782,7 @@ impl App {
     }
 
     /// The shown server, if it can be this computer's: what an import leaves is kept for it alone.
-    fn this_server(&self) -> Option<String> {
+    pub(super) fn this_server(&self) -> Option<String> {
         let shown = self.machines.current.clone()?;
         let elsewhere = (self.machines.known.iter())
             .any(|one| one.environment_id == shown && !first_run::loopback(&one.origin));
@@ -727,7 +795,7 @@ impl App {
     }
 
     /// Writes down what is picked, and whether it is on its way.
-    fn keep_import(&mut self) {
+    pub(super) fn keep_import(&mut self) {
         let Some(server) = self.this_server() else {
             return;
         };
@@ -739,6 +807,7 @@ impl App {
             server,
             selection: welcome.picks.clone(),
             started: welcome.started,
+            sessions: welcome.listing.to_keep(welcome.started),
         };
         if let Err(error) = welcome::keep(&self.store, &kept)
             && let Some(main) = self.main_mut()
@@ -751,7 +820,7 @@ impl App {
     /// After what the server said: shows the welcome where it is due, ends it where its import
     /// is through, and opens the project it ends in.
     pub(crate) fn tend_welcome(&mut self) -> bool {
-        let mut changed = self.decide_welcome();
+        let mut changed = self.decide_welcome() | self.tend_sessions();
         let Some(main) = self.main_mut() else {
             return changed;
         };
@@ -763,7 +832,7 @@ impl App {
             .as_mut()
             .and_then(|one| one.ended.take())
         {
-            self.finish_welcome(run);
+            self.finish_welcome(run, true);
             changed = true;
         }
         if let Some(main) = self.main_mut()
@@ -794,9 +863,12 @@ impl App {
         }
         let gone_through = welcome::welcomed(&self.store);
         let kept = self.kept_import();
-        // What was on its way is offered again, also by an app that does not start this server.
-        let cut_short = !gone_through && kept.as_ref().is_some_and(|one| one.started);
-        if !ours && !cut_short {
+        // What was on its way is offered again, also by an app that does not start this server. The
+        // pages after it wait for that: somebody went back from one of them.
+        let page = self.kept_page().is_some();
+        let cut_short = (!gone_through || page) && kept.as_ref().is_some_and(|one| one.started);
+        let resumes = page && !cut_short;
+        if !ours && !cut_short && !resumes {
             if let Some(main) = self.main_mut() {
                 main.first_run.none_cut_short = true;
             }
@@ -807,13 +879,16 @@ impl App {
         };
         let shell = &main.view.shell;
         let fresh = shell.projects.is_empty() && shell.threads.is_empty();
-        let show = fresh && !gone_through || cut_short;
+        let show = fresh && !gone_through || cut_short || resumes;
         if let Some(main) = self.main_mut() {
             main.first_run.decided = true;
             main.first_run.welcome = show.then(|| Welcome::with(kept));
             if show {
                 main.welcome_opened();
             }
+        }
+        if resumes {
+            self.welcome_resumes();
         }
         if !fresh && !gone_through && !cut_short {
             self.keep_welcomed();
@@ -824,7 +899,7 @@ impl App {
         show
     }
 
-    fn keep_welcomed(&mut self) {
+    pub(super) fn keep_welcomed(&mut self) {
         if let Err(error) = welcome::set_welcomed(&self.store)
             && let Some(main) = self.main_mut()
         {
@@ -833,8 +908,9 @@ impl App {
         }
     }
 
-    /// Leaves the welcome: for good, unless something picked did not come.
-    fn finish_welcome(&mut self, run: Run) {
+    /// Leaves the agents and projects: for good, unless something picked did not come. `goes_on`:
+    /// to the next page first, where there is one.
+    fn finish_welcome(&mut self, run: Run, goes_on: bool) {
         let Some(main) = self.main() else {
             return;
         };
@@ -843,11 +919,14 @@ impl App {
         };
         let failed = run.answered < run.outcome.asked;
         // "Start" before the search was back: what was to be imported is not even listed.
-        let unseen = welcome.started && !matches!(welcome.scan, Scanned::Found(_));
+        let unseen = welcome.started && !welcome.scan.there();
+        // One that was cut short is offered again, also when something else was chosen now.
+        let left = failed || unseen || welcome.started && !goes_on;
         // The picks of a list that was hidden are for when it is opened again.
-        let put_by = !main.projects_open() && welcome.picks.is_some();
+        let picked = welcome.picks.is_some() || welcome.listing.picked_from();
+        let put_by = !main.projects_open() && picked;
         let here = self.this_server().is_some();
-        if here && (failed || unseen) {
+        if here && left {
             self.keep_import();
         } else if here {
             self.keep_welcomed();
@@ -863,11 +942,17 @@ impl App {
                 welcome::forget_kept(&self.store);
             }
         }
+        let land = run.with_history.or(run.complete);
+        // The pages after it are for when everything before them is through. What was picked in a
+        // list that is hidden for want of an agent does not wait for that: it stays in the settings.
+        let stays = goes_on && !left && self.welcome_goes_on(land.clone());
         let Some(main) = self.main_mut() else {
             return;
         };
-        main.first_run.welcome = None;
-        main.first_run.land = run.with_history.or(run.complete);
+        if !stays {
+            main.first_run.welcome = None;
+            main.first_run.land = land;
+        }
         if let Some(warning) = run.outcome.warning() {
             // Until it is closed, as there ("Some history was not imported").
             let notice = Notice::error(warning).stays();
@@ -1023,6 +1108,12 @@ impl App {
                 match session {
                     Some(session) if self.goes_over_to(&session) => {}
                     Some(session) => self.signed_in_here(session),
+                    // Switched off while it was not known to be this computer's, which cannot be.
+                    None if self.is_this_computer(&environment_id)
+                        && self.machines.off.contains(&environment_id) =>
+                    {
+                        self.connect_next(vec![environment_id], None);
+                    }
                     None if self.is_this_computer(&environment_id) => {
                         self.connect_now(&environment_id);
                     }
@@ -1058,6 +1149,7 @@ impl App {
             self.ask_to_replace(was, session);
             return;
         }
+        self.is_on_again(&id);
         let mut known = self.store.machines().into_iter();
         let chosen = known.find(|machine| machine.current);
         let chosen = chosen.map(|machine| machine.environment_id);
@@ -1389,6 +1481,29 @@ mod review {
         }
     }
 
+    /// Its row had the switch until the app knew which one is this computer's.
+    #[test]
+    fn this_computers_server_is_connected_though_it_was_switched_off_before_it_was_known() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        store.save(&session(1)).unwrap();
+        store.switch_off("here", true).unwrap();
+        let mut app = App::new(store, || 0);
+        app.read_machines();
+        app.connect_next(vec!["here".into()], None);
+        assert!(app.is_switched_off("here") && !app.has_screen("here"));
+        let (tell, heard) = mpsc::channel();
+        app.here.heard = Some(heard);
+        let ready = Status::Ready {
+            origin: "http://127.0.0.1:1".into(),
+            environment_id: "here".into(),
+            session: None,
+        };
+        tell.send(ready).unwrap();
+        app.hear_here();
+        assert!(!app.is_switched_off("here") && app.has_screen("here"));
+    }
+
     /// `WelcomePage.tsx`: what of a history did not come is said until it is closed.
     #[test]
     fn a_history_that_did_not_all_come_is_said_until_it_is_closed() {
@@ -1472,6 +1587,19 @@ mod review {
             main.first_run.welcome.is_some() || said,
             "it is gone without a word"
         );
+    }
+
+    /// Something else is chosen where an import was cut short: the rest is offered again.
+    #[test]
+    fn an_import_cut_short_outlives_the_welcome() {
+        let home = tempfile::tempdir().unwrap();
+        let mut app = importing(Store::in_home(home.path()));
+        let main = app.main_mut().unwrap();
+        main.first_run.welcome.as_mut().unwrap().importing = false;
+        app.end_welcome();
+        assert!(app.main().unwrap().first_run.welcome.is_none());
+        assert!(!welcome::welcomed(&app.store));
+        assert!(welcome::kept(&app.store).is_some_and(|kept| kept.started));
     }
 
     /// The connection breaks for a moment: whatever is left is not given up for good.

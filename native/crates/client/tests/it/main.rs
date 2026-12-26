@@ -36,6 +36,7 @@ mod snapshot_linux_desktops;
 mod snapshot_linux_system;
 mod spread;
 mod ssh;
+mod ssh_update;
 mod thread_groups;
 mod tls;
 mod updater;

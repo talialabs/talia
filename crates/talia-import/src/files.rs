@@ -1,13 +1,16 @@
 //! The files beside the database.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::access::{self, Access};
 use crate::antigravity::{self, Antigravity};
 use crate::error::{Result, file};
+use crate::not_here::{self, Account};
 use crate::settings::{self, Changes};
 
 /// What stays behind, in words for the report. `secrets` and what the settings
@@ -32,7 +35,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
 
 /// What was read for the Usage page so far, and the price list: usage of
 /// transcripts that were deleted since is only here.
-const USAGE: &[&str] = &[
+pub(crate) const USAGE: &[&str] = &[
     "usage-scan-cache-v21.json",
     "usage-scan-cache-v21.json.changes",
     antigravity::USAGE,
@@ -63,6 +66,8 @@ const USAGE: &[&str] = &[
 pub(crate) struct Copied {
     pub attachments: usize,
     pub settings: Changes,
+    /// Of [`Access`], what the settings and the names of the secrets say.
+    pub access: Access,
     /// A settings file that is no JSON, which may hold a secret anywhere.
     pub unreadable_settings: bool,
     pub left_out: Vec<(&'static str, &'static str)>,
@@ -71,6 +76,10 @@ pub(crate) struct Copied {
     pub antigravity: Antigravity,
     /// Accounts of Codex whose login stays behind.
     pub codex_accounts: Vec<String>,
+    /// Settings that this talia does not have, by their place.
+    pub unknown_settings: Vec<String>,
+    /// The accounts of the settings, by id.
+    pub accounts: BTreeMap<String, Account>,
 }
 
 pub(crate) const GONE: &str = "deleted while the import ran";
@@ -218,16 +227,24 @@ pub(crate) fn copy(
     match fs::read(&source) {
         Ok(bytes) => match talia_json::from_slice::<Value>(&bytes) {
             Ok(mut read) => {
+                copied.access = access::of_files(from, &read);
                 copied.settings = settings::separate(&mut read);
                 let target = to.join("settings.json");
                 let text = format!("{}\n", talia_json::stringify_pretty(&read));
                 fs::write(&target, text).map_err(file("write", &target))?;
                 copied.codex_accounts = settings::codex_accounts(&read);
+                copied.unknown_settings = not_here::settings(&read);
+                copied.accounts = not_here::accounts(&read);
                 settings = Some(read);
             }
-            Err(_) => copied.unreadable_settings = true,
+            Err(_) => {
+                copied.access = access::of_files(from, &Value::Null);
+                copied.unreadable_settings = true;
+            }
         },
-        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            copied.access = access::of_files(from, &Value::Null);
+        }
         Err(error) => return Err(file("read", &source)(error)),
     }
     copied.antigravity = antigravity::copy(from, to, settings.as_ref())?;

@@ -8,7 +8,9 @@ use rune::{Env, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::first_run::{Local, Made, Marker, pairing_url, record, welcome};
+use talia_native_client::first_run::{
+    Local, Made, Marker, app_import, pairing_url, record, sessions, welcome,
+};
 use talia_native_client::{Pairing, Session, Store, http};
 use talia_native_testing::{Home, Server, server_environment, server_program};
 
@@ -365,8 +367,8 @@ fn the_welcome_makes_a_project_of_a_history_and_imports_it() {
         says(runtime, "Find my projects")
     });
     runtime.click("Find my projects");
-    until(&mut runtime, "the folders", |runtime| {
-        says(runtime, "Review all 1")
+    until(&mut runtime, "the sessions", |runtime| {
+        says(runtime, "Count the buoys")
     });
     // Asked for with the folders: the server may read what Claude may still use.
     until(&mut runtime, "the leave", |runtime| {
@@ -375,13 +377,11 @@ fn the_welcome_makes_a_project_of_a_history_and_imports_it() {
             config["settings"]["providerInstances"]["claudeAgent"]["usageAccess"] == "allowed"
         })
     });
-    // One thread is too few to be picked by itself.
-    assert!(says(&runtime, "Import projects and their threads"));
-    runtime.click("review");
+    // Its file was written just now, so it is ticked.
     assert!(says(&runtime, &folder.display().to_string()));
-    runtime.click("import-all");
-    assert!(says(&runtime, "Import 1 project and start"));
-    runtime.click("start");
+    assert!(says(&runtime, "1 of 1 selected"));
+    assert!(says(&runtime, "Import 1 thread and start"));
+    press(&mut runtime, "start");
 
     until(&mut runtime, "the project and its thread", |runtime| {
         runtime.state.main().is_some_and(|main| {
@@ -392,7 +392,7 @@ fn the_welcome_makes_a_project_of_a_history_and_imports_it() {
                 && main.new_draft().is_some()
         })
     });
-    assert!(says(&runtime, "Imported 1 thread"));
+    assert!(says(&runtime, "1 thread imported"));
     let main = runtime.state.main().expect("the main screen");
     assert_eq!(
         main.view.shell.projects[0].workspace_root,
@@ -469,6 +469,8 @@ fn the_welcomes_scenes_show_it() {
     for (name, words) in [
         ("welcome", "1 agent ready"),
         ("welcome-projects", "harbour-review"),
+        ("import-sessions", "Repaint the harbour crane"),
+        ("import-sessions-result", "42 threads imported"),
     ] {
         let store = Store::new(crate::scene_folder());
         let host = host_with(store, now);
@@ -505,7 +507,12 @@ fn provider(driver: &str, name: &str, more: Value) -> Value {
     one
 }
 
+/// The welcome is longer than the window: who presses scrolls there first.
 fn press(runtime: &mut Runtime<App>, key: &str) {
+    if runtime.find(key).is_some() {
+        runtime.update(|_, tx| tx.scroll_into_view(key.to_owned()));
+        settle(runtime);
+    }
     runtime.click(key);
     settle(runtime);
 }
@@ -649,6 +656,7 @@ fn settings_projects_opens_the_welcome_at_its_projects() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::Projects);
     settle(&mut runtime);
+    assert!(says(&runtime, "Brings your past sessions of Claude Code"));
     press(&mut runtime, "import-projects");
     assert_eq!(main_of(&runtime).settings_page(), None);
     assert!(says(&runtime, "Projects"));
@@ -656,6 +664,471 @@ fn settings_projects_opens_the_welcome_at_its_projects() {
     press(&mut runtime, "Back");
     assert!(runtime.find("welcome").is_none());
     assert_eq!(asked(&runtime, "projects.mutate"), [] as [u64; 0]);
+}
+
+/// The scene "tools" on a server that found T3 Code, at the projects' settings.
+fn beside_the_other_app(providers: Value) -> Runtime<App> {
+    let mut runtime = scene("tools");
+    agents(&mut runtime, providers);
+    let mut config = main_of(&runtime).server_config().value().clone();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Projects);
+    settle(&mut runtime);
+    assert!(runtime.find("import-app").is_none(), "nothing is there");
+    config["environment"]["capabilities"]["appImport"] = json!(true);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    settle(&mut runtime);
+    runtime
+}
+
+/// What the one thread that was started was asked for with.
+fn the_launch(runtime: &Runtime<App>) -> Value {
+    let mut launches: Vec<Value> = { actions(runtime).iter() }
+        .filter_map(|action| match action {
+            Action::Call { call, .. } if call.method == "orchestration.launchThread" => {
+                Some(call.payload.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(launches.len(), 1, "threads were started");
+    launches.remove(0)
+}
+
+/// The button starts a thread in which an agent that can ask the person imports.
+#[test]
+fn t3_code_is_imported_by_an_agent_in_a_new_thread() {
+    let with =
+        |driver: &str| json!({"models": [{"slug": format!("{driver}-model"), "name": "It"}]});
+    let mut runtime = beside_the_other_app(json!([
+        provider("cursor", "Cursor", with("cursor")),
+        provider("codex", "Codex", with("codex")),
+    ]));
+    press(&mut runtime, "import-app");
+    assert_eq!(main_of(&runtime).settings_page(), None);
+    let launch = the_launch(&runtime);
+    let words = launch["initialMessage"]["text"].as_str().expect("words");
+    assert!(words.contains("`talia_import`"), "{words}");
+    assert_eq!(launch["modelSelection"]["instanceId"], "codex");
+    assert_eq!(launch["modelSelection"]["model"], "codex-model");
+}
+
+/// On a server without a folder for threads of no project it is a thread of the first project. That
+/// one works in the project's own folder: a new worktree would wait for a branch.
+#[test]
+fn the_import_from_t3_code_waits_for_no_branch() {
+    let models = json!({"models": [{"slug": "claude-model", "name": "It"}]});
+    let mut runtime = beside_the_other_app(json!([provider("claudeAgent", "Claude", models)]));
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["settings"]["defaultThreadEnvMode"] = json!("worktree");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    let project = main.view.shell.projects[0].id.clone();
+    settle(&mut runtime);
+    press(&mut runtime, "import-app");
+    assert!(!says(&runtime, "Select a base branch"));
+    let launch = the_launch(&runtime);
+    assert_eq!(launch["projectId"], json!(project));
+    assert_eq!(launch["workspaceStrategy"], json!({"type": "root"}));
+}
+
+/// An empty new thread that is still open is taken for it. It may be for several models, each in a
+/// worktree of the default branch: the import is one agent, on the branch that the folder is on.
+#[test]
+fn one_agent_imports_from_t3_code_where_several_models_were_chosen() {
+    let mut runtime = crate::many::writing_in(&json!([
+        {"name": "feature", "current": true},
+        {"name": "main", "isDefault": true},
+    ]));
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["environment"]["capabilities"]["appImport"] = json!(true);
+    config["settings"]["defaultThreadEnvMode"] = json!("worktree");
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.several_models().map(<[_]>::len), Some(2));
+    main.set_config(&config);
+    main.open_settings(Page::Projects);
+    settle(&mut runtime);
+    press(&mut runtime, "import-app");
+    let launch = the_launch(&runtime);
+    assert_eq!(launch["workspaceStrategy"], json!({"type": "root"}));
+}
+
+/// The first start, at the end of its agents and projects, on a server that found T3 Code.
+fn past_the_agents(provider: Value, start: &str) -> Runtime<App> {
+    let mut runtime = scene("welcome");
+    agents(&mut runtime, json!([provider]));
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["environment"]["capabilities"]["appImport"] = json!(true);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    settle(&mut runtime);
+    assert!(runtime.find("import-app").is_none(), "it is offered later");
+    press(&mut runtime, start);
+    assert!(runtime.find("other-app-page").is_some(), "the last page");
+    runtime
+}
+
+#[test]
+fn the_first_start_ends_with_the_import_from_t3_code() {
+    let models = json!({"models": [{"slug": "claude-model", "name": "It"}]});
+    let claude = || provider("claudeAgent", "Claude", models.clone());
+    let launches = |runtime: &Runtime<App>| asked(runtime, "orchestration.launchThread").len();
+
+    let mut runtime = past_the_agents(claude(), "start");
+    press(&mut runtime, "other-app-skip");
+    assert!(runtime.find("welcome").is_none());
+    assert_eq!(launches(&runtime), 0);
+
+    let mut runtime = past_the_agents(claude(), "start");
+    press(&mut runtime, "other-app-import");
+    assert!(runtime.find("welcome").is_none());
+    assert_eq!(launches(&runtime), 1);
+
+    // Without an agent it says what is missing, and leads back to it.
+    let away = json!({"installed": false, "status": "error"});
+    let away = provider("claudeAgent", "Claude", away);
+    let mut runtime = past_the_agents(away, "Start without an agent");
+    assert!(says(&runtime, "Claude Code or Codex does this"));
+    assert!(runtime.find("other-app-import").is_none());
+    press(&mut runtime, "other-app-back");
+    assert!(runtime.find("agents").is_some());
+}
+
+/// Its thread would be covered by the page that comes after the choice.
+#[test]
+fn the_import_from_t3_code_begins_after_talia_connect() {
+    let launches = |runtime: &Runtime<App>| asked(runtime, "orchestration.launchThread").len();
+    let mut runtime = scene("welcome-other-app");
+    press(&mut runtime, "other-app-import");
+    assert!(says(
+        &runtime,
+        "The import from T3 Code starts after this page."
+    ));
+    assert_eq!(launches(&runtime), 0);
+    press(&mut runtime, "welcome-skip");
+    assert!(runtime.find("welcome").is_none());
+    assert_eq!(launches(&runtime), 1);
+    // The box was not ticked.
+    assert_eq!(asked(&runtime, app_import::ALLOW_KEYS).len(), 0);
+}
+
+/// What the calls of `method` said.
+fn told(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+    let all = actions(runtime).iter();
+    all.filter_map(|action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    })
+    .collect()
+}
+
+/// Settings, Projects, on a server that can copy the keys of T3 Code.
+fn where_keys_can_come() -> Runtime<App> {
+    let words = json!({"models": [{"slug": "claude-model", "name": "It"}]});
+    let claude = json!([provider("claudeAgent", "Claude", words)]);
+    let mut runtime = beside_the_other_app(claude);
+    // A server that cannot copy them has no box, and hears nothing of it.
+    assert!(runtime.find("import-keys").is_none());
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["environment"]["capabilities"][app_import::KEYS] = json!(true);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    settle(&mut runtime);
+    runtime
+}
+
+/// The box is off until the person ticks it, and counts for the thread that begins then.
+#[test]
+fn api_keys_come_only_when_the_box_is_ticked() {
+    let launches = |runtime: &Runtime<App>| asked(runtime, "orchestration.launchThread").len();
+    let ticked = |runtime: &Runtime<App>| main_of(runtime).import_copies_keys();
+    let mut runtime = where_keys_can_come();
+    assert_eq!(ticked(&runtime), Some(false));
+    press(&mut runtime, "import-keys-box");
+    assert_eq!(ticked(&runtime), Some(true));
+    press(&mut runtime, "import-app");
+    // A second press meanwhile begins no second one.
+    runtime.update(|app, _| app.import_other_app());
+    let said = told(&runtime, app_import::ALLOW_KEYS);
+    let [(number, allowed)] = &said[..] else {
+        panic!("the server is told once");
+    };
+    assert_eq!(launches(&runtime), 0);
+    let (number, answer) = (*number, Ok(allowed.clone()));
+    hear(&mut runtime, Event::Answered { number, answer });
+    let started = told(&runtime, "orchestration.launchThread");
+    let [(_, launch)] = &started[..] else {
+        panic!("one thread starts");
+    };
+    assert_eq!(allowed["threadId"], launch["threadId"]);
+    assert!(allowed["threadId"].is_string(), "{allowed}");
+    assert_eq!(allowed["allow"], true);
+    assert_eq!(ticked(&runtime), Some(false), "for one import");
+}
+
+/// The next press takes the same new thread, of which the server may have heard already.
+#[test]
+fn keys_that_are_unticked_before_the_thread_starts_do_not_come() {
+    let toggle = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| {
+            app.main_mut()
+                .expect("the main screen")
+                .toggle_import_keys()
+        });
+    };
+    let import = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| app.import_other_app());
+        settle(runtime);
+    };
+    let said = |runtime: &Runtime<App>| -> Vec<bool> {
+        let calls = told(runtime, app_import::ALLOW_KEYS);
+        let thread = &calls[0].1["threadId"];
+        assert!(calls.iter().all(|(_, said)| &said["threadId"] == thread));
+        calls
+            .iter()
+            .map(|(_, said)| said["allow"] == true)
+            .collect()
+    };
+    let hears = |runtime: &mut Runtime<App>, reached: bool| {
+        let (number, said) = told(runtime, app_import::ALLOW_KEYS).pop().expect("a call");
+        let lost = talia_native_client::Refusal {
+            tag: talia_native_client::NOT_REACHED.into(),
+            text: "The server is not connected.".into(),
+        };
+        let answer = if reached { Ok(said) } else { Err(lost) };
+        hear(runtime, Event::Answered { number, answer });
+    };
+    let launches = |runtime: &Runtime<App>| told(runtime, "orchestration.launchThread");
+
+    // The answer was lost: nobody knows whether the server heard it.
+    let mut runtime = where_keys_can_come();
+    toggle(&mut runtime);
+    import(&mut runtime);
+    hears(&mut runtime, false);
+    toggle(&mut runtime);
+    import(&mut runtime);
+    assert_eq!(said(&runtime), [true, false]);
+    assert_eq!(launches(&runtime).len(), 0);
+    hears(&mut runtime, true);
+    assert_eq!(launches(&runtime).len(), 1);
+
+    // While the server is told.
+    let mut runtime = where_keys_can_come();
+    toggle(&mut runtime);
+    import(&mut runtime);
+    toggle(&mut runtime);
+    hears(&mut runtime, true);
+    assert_eq!(said(&runtime), [true, false]);
+    assert_eq!(launches(&runtime).len(), 0);
+    hears(&mut runtime, true);
+    assert_eq!(launches(&runtime).len(), 1);
+}
+
+/// Without the server's word nothing begins, and the box stays as it was.
+#[test]
+fn no_import_begins_when_the_server_does_not_hear_of_the_keys() {
+    let mut runtime = scene("welcome-other-app");
+    press(&mut runtime, "import-keys-box");
+    press(&mut runtime, "other-app-import");
+    press(&mut runtime, "welcome-skip");
+    let number = asked(&runtime, app_import::ALLOW_KEYS)[0];
+    let answer = Err(talia_native_client::Refusal {
+        tag: talia_native_client::NOT_REACHED.into(),
+        text: "The server is not connected.".into(),
+    });
+    hear(&mut runtime, Event::Answered { number, answer });
+    assert!(says(&runtime, "Could not start the import"));
+    let launches = asked(&runtime, "orchestration.launchThread");
+    assert_eq!(launches, [] as [u64; 0]);
+    assert_eq!(main_of(&runtime).import_copies_keys(), Some(true));
+
+    // Who skips it has taken it back.
+    let mut runtime = scene("welcome-other-app");
+    press(&mut runtime, "import-keys-box");
+    press(&mut runtime, "other-app-skip");
+    assert_eq!(main_of(&runtime).import_copies_keys(), Some(false));
+}
+
+/// The first start with what its import came to, on a server that found T3 Code.
+fn past_the_import(unanswered: usize) -> Runtime<App> {
+    let mut runtime = scene("import-sessions-result");
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["environment"]["capabilities"]["appImport"] = json!(true);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    let welcome = main.first_run.welcome.as_mut().expect("the welcome");
+    welcome.review = false;
+    let came = welcome.listing.result.as_mut().expect("its result");
+    came.unanswered = unanswered;
+    settle(&mut runtime);
+    runtime
+}
+
+#[test]
+fn what_an_import_came_to_leads_to_the_last_page_or_is_offered_again() {
+    // It stays to be read, and leads on, when the agent signs out meanwhile.
+    let mut runtime = past_the_import(0);
+    let signed_out = json!({"status": "error", "auth": {"status": "unauthenticated"}});
+    agents(
+        &mut runtime,
+        json!([provider("claudeAgent", "Claude", signed_out)]),
+    );
+    assert!(says(&runtime, "42 threads imported"));
+    press(&mut runtime, "sessions-done");
+    assert!(runtime.find("other-app-page").is_some(), "the last page");
+
+    // The server went away before all of it: the next start offers the rest, then that page.
+    let mut runtime = past_the_import(3);
+    press(&mut runtime, "sessions-done");
+    assert!(runtime.find("welcome").is_none());
+}
+
+/// It would end the welcome, and with it what is on its way there.
+#[test]
+fn t3_code_waits_for_the_projects_that_are_being_imported() {
+    let mut runtime = scene("import-sessions");
+    press(&mut runtime, "start");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Projects);
+    settle(&mut runtime);
+    press(&mut runtime, "import-app");
+    runtime.update(|app, _| app.import_other_app());
+    settle(&mut runtime);
+    assert!(says(&runtime, "Projects and threads are being imported."));
+    assert_eq!(
+        asked(&runtime, "orchestration.launchThread"),
+        [] as [u64; 0]
+    );
+    let welcome = main_of(&runtime).first_run.welcome.as_ref();
+    assert!(welcome.is_some_and(|one| one.importing));
+}
+
+#[test]
+fn t3_code_is_not_imported_by_an_agent_that_cannot_ask() {
+    let cursor = provider(
+        "cursor",
+        "Cursor",
+        json!({"models": [{"slug": "a", "name": "A"}]}),
+    );
+    let mut runtime = beside_the_other_app(json!([cursor]));
+    press(&mut runtime, "import-app");
+    assert!(says(&runtime, "Claude Code or Codex does this"));
+    assert_eq!(
+        asked(&runtime, "orchestration.launchThread"),
+        [] as [u64; 0]
+    );
+}
+
+/// The imports that were asked for, as streams.
+fn imports(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
+    { actions(runtime).iter() }
+        .filter_map(|action| match action {
+            Action::Follow { number, follow } if follow.method == sessions::IMPORT => {
+                Some((*number, follow.payload.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Session by session, on a server that lists them: ticked, imported folder by folder, and what
+/// did not come is said with its reason.
+#[test]
+fn sessions_are_chosen_and_what_did_not_come_is_said() {
+    let mut runtime = scene("import-sessions");
+    assert!(says(&runtime, "4 of 8 selected"));
+    // Those of the last 30 days, which its button therefore brings back.
+    press(&mut runtime, "sessions-None");
+    assert!(says(&runtime, "0 of 8 selected"));
+    press(&mut runtime, "sessions-Recent");
+    assert!(says(&runtime, "4 of 8 selected"));
+    assert!(says(&runtime, "14 more sessions ran in folders"));
+    press(&mut runtime, "pick-session:4");
+    assert!(says(&runtime, "4 of 8 selected"), "it is here already");
+    press(&mut runtime, "pick-session:6");
+    assert!(says(&runtime, "5 of 8 selected"));
+    let notes = "pick-folder:/home/keeper/notes";
+    press(&mut runtime, notes);
+    assert!(says(&runtime, "6 of 8 selected"));
+    press(&mut runtime, notes);
+    assert!(says(&runtime, "4 of 8 selected"));
+
+    press(&mut runtime, "sessions-search");
+    for letter in "galley".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    assert!(says(&runtime, "Shopping for the galley"));
+    assert!(!says(&runtime, "Night watch plan"));
+    press(&mut runtime, "sessions-All");
+    assert!(says(&runtime, "5 of 8 selected"));
+    press(&mut runtime, "sessions-None");
+
+    press(&mut runtime, "start");
+    let created = asked(&runtime, "projects.mutate");
+    assert_eq!((created.len(), imports(&runtime).len()), (1, 0));
+    let answer = Ok(the_harbour());
+    let number = created[0];
+    hear(&mut runtime, Event::Answered { number, answer });
+    let [(number, payload)] = &imports(&runtime)[..] else {
+        panic!("one folder has something ticked");
+    };
+    let number = *number;
+    assert_eq!(payload["sessions"], json!(["1", "2", "3", "6"]));
+    assert_eq!(payload["expectedWorkspaceRoot"], "/home/keeper/harbour");
+    let news = News::Values(vec![json!({"type": "progress", "processedCount": 3})]);
+    hear(&mut runtime, Event::Streamed { number, news });
+    assert!(says(&runtime, "Importing 3 of 4…"));
+    press(&mut runtime, "Back");
+    assert!(runtime.find("welcome").is_some(), "it is still at work");
+
+    let result = json!({"importedCount": 2, "continuedCount": 1, "hereCount": 0,
+        "skipped": [{"id": "6", "title": "6", "why": "It is too large."}]});
+    let news = News::Values(vec![json!({"type": "complete", "result": result})]);
+    hear(&mut runtime, Event::Streamed { number, news });
+    let words = "2 threads imported, 1 brought up to date, 1 not imported";
+    assert!(says(&runtime, words));
+    assert!(says(&runtime, "Winter storage of the boats"));
+    assert!(says(&runtime, "It is too large."));
+    press(&mut runtime, "sessions-done");
+    assert!(runtime.find("welcome").is_none());
+}
+
+/// What a server answers when the project was made.
+fn the_harbour() -> Value {
+    let now = "2026-12-20T08:00:00.000Z";
+    json!({"id": "harbour", "title": "harbour", "workspaceRoot": "/home/keeper/harbour",
+        "defaultModelSelection": null, "scripts": [], "createdAt": now, "updatedAt": now,
+        "deletedAt": null})
+}
+
+/// The server goes away in the middle: that is said, and the rest stays ticked.
+#[test]
+fn an_import_that_was_cut_off_can_be_gone_on_with() {
+    let mut runtime = scene("import-sessions");
+    press(&mut runtime, "start");
+    let number = asked(&runtime, "projects.mutate")[0];
+    let refusal = || talia_native_client::Refusal {
+        tag: talia_native_client::NOT_REACHED.into(),
+        text: "The server is not connected.".into(),
+    };
+    let answer = Ok(the_harbour());
+    hear(&mut runtime, Event::Answered { number, answer });
+    let (number, _) = imports(&runtime)[0];
+    let news = News::Ended(Some(refusal()));
+    hear(&mut runtime, Event::Streamed { number, news });
+    assert!(says(&runtime, "0 threads imported, 4 not imported"));
+    assert!(says(&runtime, "The server went away"));
+    assert_eq!(
+        imports(&runtime).len(),
+        1,
+        "the other folder is not asked for"
+    );
+    press(&mut runtime, "sessions-again");
+    assert!(says(&runtime, "4 of 8 selected"));
 }
 
 /// A version that is known not to work is brought on from the providers' page.

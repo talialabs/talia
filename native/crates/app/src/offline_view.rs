@@ -37,6 +37,9 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
     let (more, headline, reason) = if said.blocked && said.trouble.is_none() {
         let all: Vec<String> = [said.headline, said.reason].into_iter().flatten().collect();
         ((!all.is_empty()).then(|| all.join("\n")), None, None)
+    } else if said.awaits {
+        // The code that is compared with the one on the machine.
+        (said.reason, None, None)
     } else {
         (None, said.headline, said.reason)
     };
@@ -58,6 +61,17 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
         let press = press(|app, _| app.retry_connection());
         sidebar::button(look, "retry", retry, press).h(24.0)
     };
+    let disconnect = said.disconnects.then(|| {
+        let id = main.machine.clone();
+        let off = move |app: &mut App, tx: &mut Tx| app.ask_to_switch_off(&id, tx);
+        let press: Press = match in_pill {
+            true => Box::new(once_still(off)),
+            false => Box::new(off),
+        };
+        sidebar::button(look, "disconnect-server", "Disconnect server", press)
+            .help("Hide this server's threads. Switch it on again in Environments.")
+            .h(24.0)
+    });
     let pair = said.pair.then(|| {
         let press = press(App::pair_again);
         sidebar::button(look, "pair-again", "Pair again", press).h(24.0)
@@ -87,7 +101,11 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
         more,
         body: (!lines.is_empty()).then(|| col().gap(4.0).children(lines)),
         // Retry is the last, so that nothing that comes slides it away from under the pointer.
-        ends: pair.into_iter().chain(sign_in).chain([retry]).collect(),
+        ends: { disconnect.into_iter() }
+            .chain(pair)
+            .chain(sign_in)
+            .chain([retry])
+            .collect(),
         alert: said.blocked,
     })
 }

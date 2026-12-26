@@ -206,6 +206,14 @@ fn check_through(conn: &Connection, through: u32) -> Result<History> {
     Ok(History { latest, preview })
 }
 
+/// An empty database in memory at the newest migration: what the schema of a
+/// database that this build continues looks like.
+pub fn empty_at_head() -> Result<Connection> {
+    let mut conn = Connection::open_in_memory()?;
+    run(&mut conn, HEAD, &mut |_| {})?;
+    Ok(conn)
+}
+
 /// Runs what is pending up to `through`, each migration in its own
 /// transaction so that a restart resumes after the last finished one.
 pub(crate) fn run(

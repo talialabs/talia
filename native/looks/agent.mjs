@@ -121,10 +121,15 @@ await call("preview_resize", { mode: "preset", preset: "iphone-se" });
 await comes("the page is as large as a phone", () => run("innerWidth"), (width) => width === 375);
 keep("agent-phone", await call("preview_snapshot", { includeImage: true }));
 await call("preview_resize", { mode: "freeform", width: 900, height: 700 });
-// A page that is drawn small may lose some points of its height.
-await comes("and as large as is asked", () => run("[innerWidth, innerHeight, matchMedia('(width: 900px)').matches].join(' ')"), (size) => {
-  const [width, height, is] = String(size).split(" ");
-  return width === "900" && height > 693 && height <= 700 && is === "true";
+// A page that is drawn small may lose some points of its height. Where the scroll bars always show, WebKit takes theirs
+// from the width that a media query sees, but not from innerWidth.
+const measured = `(() => {
+  const inside = document.documentElement.clientWidth;
+  return [innerWidth, innerHeight, matchMedia('(width: 900px)').matches, inside, matchMedia('(min-width: ' + (inside - 1) + 'px) and (max-width: ' + (inside + 1) + 'px)').matches].join(' ');
+})()`;
+await comes("and as large as is asked", () => run(measured), (size) => {
+  const [width, height, is, inside, isInside] = String(size).split(" ");
+  return width === "900" && height > 693 && height <= 700 && (is === "true" || (inside < 900 && isInside === "true"));
 });
 await call("preview_resize", { mode: "fill" });
 await call("preview_set_appearance", { colorScheme: "dark" });

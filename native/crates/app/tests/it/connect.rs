@@ -4,13 +4,13 @@ use std::cell::Cell;
 use std::io::{Read as _, Write as _};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rune::{Env, Runtime, TextEdit};
-use talia_native::app::App;
 use talia_native::app::connect::Who;
 use talia_native::app::settings::Page;
-use talia_native::{SIZE, host_with};
+use talia_native::app::{App, closing};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connect::{Account, Place};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::ssh::Options;
@@ -27,6 +27,7 @@ mod stand_in;
 
 use stand_in::{MACHINE, StandIn};
 
+mod another;
 mod ways;
 
 pub(crate) struct Stage {
@@ -103,11 +104,12 @@ impl Stage {
 
     /// The person says yes to the page that the app has opened.
     pub(crate) fn say_yes(&self, runtime: &mut Runtime<App>) {
-        let pages = Cell::new(Vec::new());
-        until_page(runtime, &pages);
-        let pages = pages.into_inner();
-        assert_eq!(pages.len(), 1, "one page: {pages:?}");
-        let back = self.there.came_back(&pages[0]);
+        let page = the_page(runtime);
+        self.say_yes_on(&page);
+    }
+
+    fn say_yes_on(&self, page: &str) {
+        let back = self.there.came_back(page);
         let (_, back) = back.split_once("://").expect("an address");
         let (host, path) = back.split_once('/').expect("a path");
         let mut stream = std::net::TcpStream::connect(host).expect("the app");
@@ -133,6 +135,15 @@ fn until_page(runtime: &mut Runtime<App>, pages: &Cell<Vec<String>>) {
         assert!(std::time::Instant::now() < end, "no page was opened");
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
+}
+
+/// The one page that the app opens now.
+fn the_page(runtime: &mut Runtime<App>) -> String {
+    let pages = Cell::new(Vec::new());
+    until_page(runtime, &pages);
+    let mut pages = pages.into_inner();
+    assert_eq!(pages.len(), 1, "one page: {pages:?}");
+    pages.remove(0)
 }
 
 /// Asks for the sign-in, and keeps what came of it.
@@ -189,6 +200,91 @@ fn whoever_asks_for_the_sign_in_hears_how_it_ended() {
     runtime.frame(FRAME);
     assert_eq!(runtime.state.connect_who(), None);
     drop(stage.threads);
+}
+
+/// The window is closed, as on a Mac: that it is brought back is what a test can see of it.
+#[test]
+fn the_app_comes_forward_when_the_browser_is_done() {
+    let stage = Stage::new();
+    let mut runtime = stage.app();
+    let opened = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&opened);
+    runtime.update(move |app, _| {
+        app.outlives_window(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+    });
+
+    // Given up in the app itself: nothing has come back.
+    let ended = ask(&mut runtime);
+    until_page(&mut runtime, &Cell::default());
+    runtime.update(closing::closed);
+    assert!(runtime.state.is_window_closed());
+    runtime.state.cancel_connect_sign_in();
+    until(&mut runtime, "the end", |_| ended.get().is_some());
+    assert_eq!(opened.load(Ordering::SeqCst), 0);
+
+    let ended = ask(&mut runtime);
+    stage.say_yes(&mut runtime);
+    until(&mut runtime, "the end", |_| ended.get() == Some(true));
+    assert_eq!(opened.load(Ordering::SeqCst), 1);
+    assert!(!runtime.state.is_window_closed());
+
+    // Another look at the sign-in that is there does not bring it again.
+    runtime.update(closing::closed);
+    some_frames(&mut runtime);
+    assert_eq!(opened.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn the_account_is_managed_in_the_browser() {
+    let stage = Stage::new();
+    paired(&stage, "workshop");
+    let mut runtime = signed_in(&stage);
+    let main = runtime.state.main_mut().expect("the workshop's");
+    main.open_settings(Page::Connect);
+    until(&mut runtime, "the page", |runtime| {
+        runtime.find("connect-manage").is_some()
+    });
+    drop(runtime.take_url_requests());
+    runtime.click("connect-manage");
+    runtime.frame(FRAME);
+    let page = stage.there.variable("TALIA_CONNECT_PAGE_URL");
+    let page = format!("{}/settings", page.expect("the page"));
+    assert_eq!(runtime.take_url_requests(), [page]);
+}
+
+fn rect_of(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
+    let mut all = runtime.elements().into_iter();
+    let found = all.find(|one| one.key.as_deref() == Some(key));
+    found.unwrap_or_else(|| panic!("no {key}")).rect
+}
+
+/// In a low window, with the list as a page of its own and beside a page.
+#[test]
+fn the_sign_in_stays_in_sight_below_the_settings_list() {
+    for (scene, row) in [
+        ("connect-settings", "nav-connect-sign-in"),
+        ("connect-settings-in", "nav-talia-connect"),
+    ] {
+        for width in [700.0, 1800.0] {
+            let height = 420.0;
+            let mut runtime = crate::scene_in(scene, (width, height), || scenes::NOW);
+            let before = rect_of(&runtime, row);
+            assert!(
+                before[1] + before[3] <= height,
+                "{scene} {width}: {before:?}"
+            );
+            let [x, y, w, h] = rect_of(&runtime, "nav-general");
+            runtime.wheel(x + w / 2.0, y + h / 2.0, -100_000.0);
+            crate::settle(&mut runtime);
+            assert!(rect_of(&runtime, "nav-general")[1] < y, "the list scrolls");
+            assert_eq!(rect_of(&runtime, row), before, "{scene} {width}");
+            // The last page of the list ends above it.
+            let last = rect_of(&runtime, "nav-about");
+            assert!(last[1] + last[3] <= before[1], "{scene} {width}: {last:?}");
+        }
+    }
 }
 
 /// A picture and an app whose service is set up wrongly.
@@ -361,6 +457,50 @@ fn a_machine_that_was_removed_stays_away_until_it_is_added() {
     assert_eq!(ended.get(), Some(true));
 }
 
+/// The account goes on having it. Its list does not switch it on, and a sign-in anew does: a machine
+/// that is known over the account alone was forgotten with the sign-out, as upstream does it.
+#[test]
+fn a_machine_that_is_switched_off_stays_off_until_the_sign_out() {
+    let stage = Stage::new();
+    paired(&stage, "workshop");
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the connection", |runtime| {
+        is_connected(runtime, MACHINE)
+    });
+    runtime.update(|app, tx| app.press_switch(MACHINE, tx));
+    let off = |runtime: &Runtime<App>| {
+        runtime.state.is_switched_off(MACHINE) && runtime.state.machines.parked(MACHINE).is_none()
+    };
+    until(&mut runtime, "it is off", off);
+    asks_again(&mut runtime);
+    assert!(off(&runtime));
+    drop(runtime);
+    let mut runtime = stage.app();
+    until(&mut runtime, "who it is", |runtime| {
+        runtime.state.connect_who().is_some()
+    });
+    asks_again(&mut runtime);
+    assert!(off(&runtime));
+    assert_eq!(saved(&stage).len(), 2);
+
+    runtime.update(|app, tx| app.press_switch("workshop", tx));
+    until(&mut runtime, "the other one off", |runtime| {
+        runtime.state.is_switched_off("workshop")
+    });
+    runtime.state.sign_out_of_connect();
+    until(&mut runtime, "the end", |runtime| {
+        runtime.state.connect_who().is_none() && saved(&stage).len() == 1
+    });
+    until_forgotten(&stage, &mut runtime);
+    drop(runtime);
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the connection", |runtime| {
+        is_connected(runtime, MACHINE)
+    });
+    // This one has a pairing of its own, and was never forgotten.
+    assert!(runtime.state.is_switched_off("workshop"));
+}
+
 #[test]
 fn a_machine_that_is_paired_stays_as_it_is() {
     let stage = Stage::new();
@@ -388,6 +528,11 @@ fn a_machine_is_taken_out_of_the_account_on_its_page() {
     let ask = format!("connect-deregister:{MACHINE}");
     until(&mut runtime, "the page", |runtime| {
         runtime.find(&ask).is_some()
+    });
+    // As many as the service says, not a number of the app's own.
+    until(&mut runtime, "the number of tunnels", |runtime| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.text.as_deref() == Some("1 of 5 tunnels in use"))
     });
     let delete = format!("/v1/client/environment-links/{MACHINE}");
     runtime.click(&ask);
@@ -596,7 +741,7 @@ fn a_sign_in_that_cannot_be_read_removes_nothing() {
     until(&mut runtime, "its reason", |runtime| {
         runtime.state.main().is_some_and(|main| {
             matches!(&main.view.connection, Connection::Waiting { reason, .. }
-                if reason.contains("sign-in could not be read"))
+                if reason.words.contains("sign-in could not be read"))
         })
     });
     let main = runtime.state.main_mut().expect("its screen");

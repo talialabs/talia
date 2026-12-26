@@ -30,7 +30,7 @@ async fn asks(server: &Server, phone: &Phone, id: &str, ask: bool) -> Answer {
 }
 
 /// The id of the session the phone got.
-async fn gets_in(server: &Server, phone: &Phone, id: &str) -> String {
+pub async fn gets_in(server: &Server, phone: &Phone, id: &str) -> String {
     let (id, _) = gets_in_with(server, phone, id).await;
     id
 }
@@ -53,7 +53,7 @@ async fn gets_in_with(server: &Server, phone: &Phone, id: &str) -> (String, Stri
 }
 
 /// Changes the row of one session, as no request does.
-async fn changed(server: &Server, session: &str, change: &'static str) {
+pub async fn changed(server: &Server, session: &str, change: &'static str) {
     let id = session.to_owned();
     let changed = server
         .store
@@ -91,7 +91,7 @@ async fn ends(socket: &Connection) {
         .expect("the socket stayed open");
 }
 
-async fn revoke(server: &Server, by: &SignedIn, session: &str) {
+pub async fn revoke(server: &Server, by: &SignedIn, session: &str) {
     let body = json!({ "sessionId": session });
     let request = post("/api/auth/clients/revoke", &body, &[("cookie", &by.cookie)]);
     assert_eq!(server.send(request).await.body, "{\"revoked\":true}");

@@ -6,6 +6,7 @@ use talia_native_client::project_setup::icon::{self, Chosen};
 
 use super::super::Main;
 use crate::app::notices::Notice;
+use crate::app::project_copies::is_outside;
 
 /// What the picker's three tabs choose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,7 +130,8 @@ impl Main {
         let Some((_, project)) = self.project_page() else {
             return;
         };
-        let chosen = project.project_icon.as_ref().and_then(Chosen::read);
+        let (_, icon) = self.icon_choice(project);
+        let chosen = icon.as_ref().and_then(Chosen::read);
         let picker = Picker::new(&project.id, &project.title, chosen.as_ref());
         self.close_choice();
         self.project_setup.picker = Some(picker);
@@ -170,15 +172,23 @@ impl Main {
         self.give_icon(&id, None, chosen.as_ref());
     }
 
-    /// Gives the other machines that have the project the icon it has here.
+    /// Gives every machine that has the project the icon it is drawn with here, also where another
+    /// machine's is.
     pub fn use_icon_everywhere(&mut self) {
         let Some((_, project)) = self.project_page() else {
             return;
         };
-        let (id, picture) = (project.id.clone(), project.favicon_path.clone());
+        let id = project.id.clone();
         // As it is, also when a newer server keeps what this app cannot read.
-        let icon = project.project_icon.clone();
-        self.change_icon(&id, picture, icon);
+        let (picture, icon) = self.icon_choice(project);
+        match picture {
+            Some(path) if is_outside(&path) => {
+                if !self.still_giving_icon() {
+                    self.spread_picture(&id, path);
+                }
+            }
+            picture => self.change_icon(&id, picture, icon),
+        }
     }
 
     pub(crate) fn give_icon(
@@ -194,13 +204,19 @@ impl Main {
         );
     }
 
-    /// One change of the icon is on its way at a time.
     fn change_icon(&mut self, project: &str, picture: Option<String>, icon: Option<Value>) {
-        if self.giving_icon() {
-            self.notify(Notice::warning("The last icon is still being saved"));
-            return;
+        if !self.still_giving_icon() {
+            self.give_icon_to(project, picture, icon);
         }
-        self.give_icon_to(project, picture, icon);
+    }
+
+    /// One change of the icon is on its way at a time, which is said.
+    fn still_giving_icon(&mut self) -> bool {
+        let giving = self.giving_icon();
+        if giving {
+            self.notify(Notice::warning("The last icon is still being saved"));
+        }
+        giving
     }
 
     /// What the server answered for this picture before may not hold now.

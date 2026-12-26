@@ -64,7 +64,7 @@ pub enum SignIn {
 pub struct Account(Arc<Inner>);
 
 pub(super) struct Inner {
-    store: Store,
+    pub(super) store: Store,
     pub(super) asker: Asker,
     /// None once the last clone is gone.
     runtime: Option<Runtime>,
@@ -83,6 +83,8 @@ pub(super) struct Inner {
     /// Held while the service is asked for one of these: once at a time.
     pub(super) binding: tokio::sync::Mutex<()>,
     attempt: Mutex<Option<Attempt>>,
+    /// The browser has come back, and nobody has asked for that yet.
+    came_back: AtomicBool,
     attempts: AtomicU64,
     /// The machines that are being linked or unlinked.
     pub(super) switching: Mutex<HashSet<String>>,
@@ -227,6 +229,7 @@ impl Account {
             bound: Mutex::default(),
             binding: tokio::sync::Mutex::default(),
             attempt: Mutex::new(None),
+            came_back: AtomicBool::new(false),
             attempts: AtomicU64::new(0),
             switching: Mutex::default(),
             jobs: watch::Sender::new(0),
@@ -337,12 +340,23 @@ impl Account {
     /// browser of this computer and says whether that worked: if not, the view says so, and the
     /// person opens the address it has.
     pub fn sign_in(&self, browse: impl Fn(&str) -> bool + Send + Sync + 'static) {
+        self.begin(false, browse);
+    }
+
+    /// The same for somebody who wants another account than the one that their browser is signed in
+    /// to: the page waits and lets them choose. One from before it could sends them on as ever.
+    pub fn sign_in_as_another(&self, browse: impl Fn(&str) -> bool + Send + Sync + 'static) {
+        self.begin(true, browse);
+    }
+
+    fn begin(&self, another: bool, browse: impl Fn(&str) -> bool + Send + Sync + 'static) {
         let mut attempt = lock(&self.0.attempt);
         if attempt.is_some() || !matches!(self.sign_in_state(), SignIn::Out { .. }) {
             return;
         }
         let number = self.0.attempts.fetch_add(1, Ordering::Relaxed);
         *attempt = Some(Attempt { number, task: None });
+        self.0.came_back.store(false, Ordering::SeqCst);
         self.0.show(SignIn::Under(Step::Starting));
         let browse: Browse = Arc::new(browse);
         let task = self.job(|inner| async move {
@@ -350,12 +364,15 @@ impl Account {
                 // Not over what a cancel has shown since.
                 let attempt = lock(&inner.attempt);
                 if attempt.is_some() {
+                    if step == Step::Finishing {
+                        inner.came_back.store(true, Ordering::SeqCst);
+                    }
                     inner.show(SignIn::Under(step));
                 }
             };
             let (store, name) = (inner.store.clone(), inner.asker.place.name());
             let came = match blocking(move || store.connect_usable(&name)).await {
-                Ok(()) => inner.asker.sign_in(browse, &say).await,
+                Ok(()) => inner.asker.sign_in(another, browse, &say).await,
                 Err(trouble) => Err(trouble.into()),
             };
             inner.signed_in(number, came).await;
@@ -364,6 +381,19 @@ impl Account {
         if let Some(attempt) = &mut *attempt {
             attempt.task = task;
         }
+    }
+
+    /// Whether the browser has come back with an answer, a yes or a no, since this was last asked:
+    /// the person has nothing more to do there. Not when nobody answered in time.
+    #[must_use]
+    pub fn takes_return(&self) -> bool {
+        self.0.came_back.swap(false, Ordering::SeqCst)
+    }
+
+    /// Where the person manages the account itself, in the browser.
+    #[must_use]
+    pub fn manage_address(&self) -> String {
+        self.0.asker.place.manage()
     }
 
     /// Gives up signing in. The port for the way back is free again.
@@ -538,6 +568,11 @@ impl Inner {
         drop(guard);
         if let Err(error) = gone {
             let why = format!("The sign-in could not be removed from this computer: {error}");
+            // One that has begun since would cover this up.
+            let attempt = lock(&self.attempt).take();
+            if let Some(task) = attempt.and_then(|attempt| attempt.task) {
+                task.abort();
+            }
             self.show_under(turn, SignIn::Out { why: Some(why) });
         }
         let kept: Option<Tokens> = secret.and_then(|secret| serde_json::from_str(&secret).ok());
@@ -815,7 +850,7 @@ impl Inner {
             }
             // Good for a few minutes more.
             Err(_) if good(tokens, SPENT) => Ok(tokens.access.clone()),
-            Err(failure) => Err(Refusal::new(Kind::Later, failure.to_string())),
+            Err(failure) => Err(Refusal::new(Kind::Later, failure.to_string()).at(failure.stop())),
         }
     }
 

@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::disk::perform;
+use super::disk::{DISK, perform};
 use super::*;
 use crate::routes::{Found, MOST_FOUND};
 use crate::thread::{Ending, Kind, ThreadView};
@@ -784,11 +784,12 @@ async fn the_addresses_the_machine_told_are_kept_beside_the_saved_servers() {
     let endpoints = json!([{"httpBaseUrl": "http://100.80.1.2:3773", "kind": "tailnet"}]);
     assert!(told.hear(&endpoints, "account", true));
     let mut keeper = Keeper::new(store.clone(), &session);
-    assert_eq!(keeper.read_found().await, (None, false));
+    let (kept, allowed, direct) = keeper.read_found().await;
+    assert_eq!((kept, allowed, direct.ways.len()), (None, false, 0));
     keeper.keep_found(&told);
     written(&mut keeper);
-    let kept = Keeper::new(store.clone(), &session).read_found().await;
-    assert_eq!(kept, (Some(told.clone()), false));
+    let (kept, allowed, _) = Keeper::new(store.clone(), &session).read_found().await;
+    assert_eq!((kept, allowed), (Some(told.clone()), false));
     assert_eq!(file(&store), before);
 
     // The person's yes is read with them, and no more of them than are ever taken.
@@ -802,9 +803,32 @@ async fn the_addresses_the_machine_told_are_kept_beside_the_saved_servers() {
         .collect();
     keeper.keep_found(&told);
     written(&mut keeper);
-    let (kept, allowed) = Keeper::new(store, &session).read_found().await;
+    let (kept, allowed, _) = Keeper::new(store, &session).read_found().await;
     told.found.truncate(MOST_FOUND);
     assert_eq!((kept, allowed), (Some(told), true));
+}
+
+/// The person puts the addresses in order and quits: the app is told that all is written only when
+/// that is on the disk, however long the disk takes.
+#[test]
+fn an_order_is_on_the_disk_before_the_app_that_closes_is_told_so() {
+    let (_folder, store, session) = saved();
+    let place = Place::new(store.clone(), &session);
+    let mut keeper = Keeper::new(store, &session);
+    written(&mut keeper);
+    let told = FoundWays {
+        order: vec!["account".to_owned(), "http://10.0.0.2:3773".to_owned()],
+        ..FoundWays::default()
+    };
+    let (done, waits) = std::sync::mpsc::channel();
+    let disk = DISK.lock().unwrap();
+    keeper.keep_found(&told);
+    keeper.keep_now(done);
+    assert_eq!(waits.try_recv(), Err(mpsc::TryRecvError::Empty));
+    assert_eq!(found::read(&place), None);
+    drop(disk);
+    waits.recv().unwrap();
+    assert_eq!(found::read(&place), Some(told));
 }
 
 #[test]

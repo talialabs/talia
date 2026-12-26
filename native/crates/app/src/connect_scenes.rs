@@ -34,6 +34,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-remove-dark", |app| remove(app, true)),
     ("connect-account", |app| account(app, false)),
     ("connect-account-dark", |app| account(app, true)),
+    ("connect-account-out", |app| account_out(app, false)),
+    ("connect-account-out-dark", |app| account_out(app, true)),
+    ("connect-no-other", |app| no_other(app, false)),
+    ("connect-no-other-dark", |app| no_other(app, true)),
     ("connect-deregister", |app| deregister(app, false)),
     ("connect-deregister-dark", |app| deregister(app, true)),
     ("connect-sign-out", |app| sign_out(app, false)),
@@ -54,6 +58,12 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("connect-routes-found", |app| routes_found(app, false)),
     ("connect-routes-found-dark", |app| routes_found(app, true)),
+    ("connect-routes-paired", |app| routes_paired(app, false)),
+    ("connect-routes-paired-dark", |app| routes_paired(app, true)),
+    ("connect-routes-refused", |app| routes_refused(app, false)),
+    ("connect-routes-refused-dark", |app| {
+        routes_refused(app, true);
+    }),
     ("connect-routes-asks", |app| routes_ask(app, false)),
     ("connect-routes-asks-dark", |app| routes_ask(app, true)),
     ("connect-routes-remove", |app| routes_remove(app, false)),
@@ -137,6 +147,7 @@ pub(crate) fn signed_in(app: &mut App, dark: bool, page: Page) {
                 Reach::Offline { why: None },
             ),
         ],
+        tunnels: Some(5),
         asking: false,
         problem: None,
     });
@@ -155,6 +166,17 @@ pub(crate) fn account(app: &mut App, dark: bool) {
     signed_in(app, dark, Page::Connect);
     let roster = Arc::make_mut(&mut app.connect.roster);
     roster.machines.truncate(2);
+}
+
+fn account_out(app: &mut App, dark: bool) {
+    open(app, dark, Page::Connect);
+    app.connect.shows(SignIn::Out { why: None });
+}
+
+/// "Use another account" was given up in the browser.
+fn no_other(app: &mut App, dark: bool) {
+    account_out(app, dark);
+    app.connect.no_other = true;
 }
 
 fn deregister(app: &mut App, dark: bool) {
@@ -197,6 +219,7 @@ fn routes(app: &mut App, dark: bool) {
             saved: over_account,
             origin,
             refused: Vec::new(),
+            pairs: true,
         });
     }
 }
@@ -252,6 +275,7 @@ fn two_found(account: &str) -> FoundWays {
     FoundWays {
         account: account.to_owned(),
         found: vec![one(LAN, false), one("http://100.80.1.2:3773", true)],
+        ..FoundWays::default()
     }
 }
 
@@ -270,6 +294,32 @@ fn routes_found(app: &mut App, dark: bool) {
         LAN.clone_into(&mut way.origin);
     }
     app.toggle_ways("workshop");
+}
+
+/// The one at home was paired directly, and the other is being paired.
+fn routes_paired(app: &mut App, dark: bool) {
+    routes_found(app, dark);
+    if let Some(main) = app.main_mut() {
+        let found = Arc::make_mut(&mut main.view.found);
+        found.paired = vec![found.found[0].clone()];
+        main.view.pairing = Some(found.found[1].origin.as_str().into());
+    }
+}
+
+/// Both were paired directly. The one at home takes no sign-in any more, and over the other nothing
+/// can be paired.
+fn routes_refused(app: &mut App, dark: bool) {
+    routes_found(app, dark);
+    if let Some(main) = app.main_mut()
+        && let Some(way) = main.view.way.as_mut()
+    {
+        let found = Arc::make_mut(&mut main.view.found);
+        found.paired.clone_from(&found.found);
+        way.saved.clone_from(&found.found[1].origin);
+        way.origin.clone_from(&way.saved);
+        way.refused = vec![LAN.to_owned()];
+        way.pairs = false;
+    }
 }
 
 /// The same in the details of the map.

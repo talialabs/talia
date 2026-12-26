@@ -68,6 +68,9 @@ pub struct Stopped {
     pub scheduled_tasks: usize,
     pub pull_request_watches: usize,
     pub guest_links: usize,
+    /// Of threads that had reached their usage limit, also settled ones: the
+    /// server goes on with some of them by itself.
+    pub limit_notes: usize,
     pub workflow_runs: usize,
     pub effects: usize,
 }
@@ -362,8 +365,8 @@ pub(crate) struct Parked {
 }
 
 /// Ends everything. Afterwards a server that starts on the database has nothing
-/// to do until somebody asks it to.
-pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Parked> {
+/// to do until somebody asks it to. `read_all`: threads at rest are read too.
+pub(crate) async fn stop_all(store: &Store, env: &Env, read_all: bool) -> Result<Parked> {
     // What is deleted here must not stay readable in the file.
     store
         .exclusive(|conn| -> Result<(), talia_store::Error> {
@@ -430,6 +433,9 @@ pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Parked> {
             ..Write::default()
         };
         log.write(write).await.map_err(park)?;
+    }
+    if read_all {
+        aside.read_all().await?;
     }
     let unreadable = aside.finish().await?;
     let mut moves = rows.moves;
@@ -717,6 +723,7 @@ fn stop_offers(
     }
     if let Some(Some(_)) = updated.limit_recovery {
         updated.limit_recovery = Some(None);
+        stopped.limit_notes += 1;
     }
     if let Some(Some(_)) = updated.title_regeneration {
         updated.title_regeneration = Some(None);

@@ -354,6 +354,7 @@ fn installs_the_newest_release_of_the_channel_and_says_how_to_start_it() {
             "Installed talia 2222222",
             "~/.local/share/talia-app/talia serve\n",
             "~/.local/share/talia-app/talia service install\n",
+            "~/.local/share/talia-app/talia connect\n",
             "Your data:     ~/.talia ",
             "This adds it to your PATH: ...",
         ] {

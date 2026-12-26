@@ -1,7 +1,9 @@
 //! What a server leaves where others can see it: its record in the data
 //! folder, its lock, its log and its process.
 
+use std::ffi::OsStr;
 use std::io::{Read as _, Seek as _, SeekFrom};
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -117,10 +119,20 @@ pub fn was_ready(base_dir: &Path, before: &[Option<String>; 2]) -> bool {
         .any(|(now, before)| now.is_some() && now != before)
 }
 
-fn lives(pid: u32) -> bool {
-    let pid = i32::try_from(pid).ok().and_then(Pid::from_raw);
+/// Whether the process is there and has not ended.
+pub(crate) fn lives(pid: u32) -> bool {
+    let id = i32::try_from(pid).ok().and_then(Pid::from_raw);
     // One of another user is there, too.
-    pid.is_some_and(|pid| test_kill_process(pid) != Err(Errno::SRCH))
+    id.is_some_and(|id| test_kill_process(id) != Err(Errno::SRCH)) && !is_left_over(pid)
+}
+
+/// Linux keeps the number of a process that ended until its parent has asked how.
+/// In a container the first process may never ask.
+fn is_left_over(pid: u32) -> bool {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    // The state is behind the name, which can have anything in it.
+    let state = stat.rsplit_once(')').map(|(_, rest)| rest.trim_start());
+    state.is_some_and(|state| state.starts_with(['Z', 'X']))
 }
 
 /// Whether some server has the folder.
@@ -173,6 +185,45 @@ pub fn last_errors(base_dir: &Path, since: Option<&str>) -> Vec<String> {
     errors.split_off(errors.len().saturating_sub(3))
 }
 
+/// Whether the process is a server that an app's script, or an update after it,
+/// started with this data: another talia can have the number by now. The same
+/// folder can be written in two ways, as where `HOME` ends in a slash.
+pub(crate) fn serves(pid: u32, base_dir: &Path) -> bool {
+    if cfg!(target_os = "macos") {
+        let ask = ["-ww", "-o", "command=", "-p", &pid.to_string()];
+        // Without it `ps` writes letters outside of ASCII in a way of its own.
+        let ran = std::process::Command::new("/bin/ps")
+            .args(ask)
+            .env("LC_ALL", "en_US.UTF-8")
+            .output();
+        let said = ran.map(|ran| ran.stdout).unwrap_or_default();
+        return line_serves(&String::from_utf8_lossy(&said), base_dir);
+    }
+    let said = std::fs::read(format!("/proc/{pid}/cmdline"));
+    words_serve(&said.unwrap_or_default(), base_dir)
+}
+
+fn words_serve(said: &[u8], base_dir: &Path) -> bool {
+    let words: Vec<&[u8]> = said.split(|byte| *byte == 0).collect();
+    words.windows(3).any(|words| {
+        let folder = Path::new(OsStr::from_bytes(words[2]));
+        words[0] == b"serve" && words[1] == b"--base-dir" && folder == base_dir
+    })
+}
+
+/// The same of one line, where a blank can also be in the folder's name: another
+/// option follows, or nothing.
+fn line_serves(said: &str, base_dir: &Path) -> bool {
+    let one_slash = |text: &str| {
+        let mut last = None;
+        let is_new = |ch: &char| last.replace(*ch) != Some('/') || *ch != '/';
+        text.chars().filter(is_new).collect::<String>()
+    };
+    let words = one_slash(&format!("serve --base-dir {}", base_dir.display()));
+    let said = one_slash(said.trim_end());
+    said.ends_with(&words) || said.contains(&format!("{words} --"))
+}
+
 /// The program a process runs, links resolved.
 #[cfg(target_os = "macos")]
 pub fn program_of(pid: u32) -> Option<PathBuf> {
@@ -193,4 +244,58 @@ pub fn program_of(pid: u32) -> Option<PathBuf> {
     let program = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
     let text = program.to_str()?;
     Some(text.strip_suffix(" (deleted)").unwrap_or(text).into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_process_that_ended_does_not_live_before_its_parent_has_asked() {
+        use rustix::process::{WaitId, WaitIdOptions, waitid};
+
+        let mut child = std::process::Command::new("cat")
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        assert!(lives(pid));
+        drop(child.stdin.take());
+        // Its end, without taking it away.
+        let id = WaitId::Pid(Pid::from_child(&child));
+        waitid(id, WaitIdOptions::EXITED | WaitIdOptions::NOWAIT).unwrap();
+        assert!(!lives(pid));
+        child.wait().unwrap();
+        assert!(!lives(pid));
+    }
+
+    #[test]
+    fn a_server_is_known_by_its_folder_however_that_is_written() {
+        for (base, folder, fits) in [
+            ("/home/u/.talia", "/home/u/.talia", true),
+            ("/home/u/.talia", "/home/u//.talia", true),
+            ("/home/u//.talia", "/home/u/.talia", true),
+            ("/home/some body/.talia", "/home/some body//.talia", true),
+            ("/home/ü/.talia", "/home/ü/.talia", true),
+            ("/home/u/.talia", "/home/u/.talia-2", false),
+            ("/home/u/.talia", "/home/u/.talia 2", false),
+            ("/home/u/.talia", "/home/u/.talia/2", false),
+            ("/home/u/.talia", "/srv/home/u/.talia", false),
+        ] {
+            let base = Path::new(base);
+            for rest in [" --host 127.0.0.1", ""] {
+                let line = format!("/x/talia serve --base-dir {folder}{rest}\n");
+                assert_eq!(line_serves(&line, base), fits, "{line}");
+                let rest = rest.replace(' ', "\0");
+                let words = format!("/x/talia\0serve\0--base-dir\0{folder}{rest}\0");
+                assert_eq!(words_serve(words.as_bytes(), base), fits, "{words:?}");
+            }
+        }
+        assert!(!words_serve(
+            b"/x/talia\0status\0",
+            Path::new("/home/u/.talia")
+        ));
+        assert!(!words_serve(b"", Path::new("/home/u/.talia")));
+    }
 }

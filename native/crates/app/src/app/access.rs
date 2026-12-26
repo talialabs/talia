@@ -782,10 +782,24 @@ impl Main {
         self.access.addresses_open
     }
 
-    /// The address a person or a program gives an agent.
+    /// The address a person or a program gives an agent, with what the page says of it: that of the
+    /// machine's Talia Connect tunnel while it is open, else the one this app uses.
     #[must_use]
-    pub fn mcp_url(&self) -> Option<String> {
-        network::mcp_url(&self.origin)
+    pub fn mcp_url(&self) -> Option<(String, String)> {
+        if let Some((url, reached)) = self.connect_mcp_url() {
+            let said = network::mcp_said_over_connect(&url, reached);
+            return Some((url, said));
+        }
+        let url = network::mcp_url(&self.origin)?;
+        let said = network::mcp_said(&url);
+        Some((url, said))
+    }
+
+    /// The one that works from anywhere, and whether the machine was reached there when it last
+    /// looked.
+    fn connect_mcp_url(&self) -> Option<(String, Option<bool>)> {
+        let url = network::mcp_url(&self.connect_address()?)?;
+        Some((url, self.connect_reached()))
     }
 
     // What a person does.

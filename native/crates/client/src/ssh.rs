@@ -9,13 +9,15 @@
 
 mod hosts;
 mod link;
+mod many;
 
 use std::io::{self, Write as _};
 
 use serde::{Deserialize, Serialize};
 
 pub use hosts::{Found, From, discover, parse_known_hosts};
-pub use link::{Door, Kind, Link, Opening, Options, Question, Step};
+pub use link::{Door, Kind, Link, Opening, Options, Question, Step, Updating};
+pub use many::{Host, hosts};
 
 use crate::store::Store;
 
@@ -43,6 +45,12 @@ pub enum SshError {
     Cancelled,
     #[error("{0}")]
     Failed(String),
+    /// Another version is being put in the server's place, which starts it itself.
+    #[error("talia on {0} is being updated. Try connecting again in a moment.")]
+    Updating(String),
+    /// The other machine was asked and says why it does not do it.
+    #[error("{0}")]
+    Refused(String),
     #[error(
         "talia is not installed on {0}. Install it there first: this app cannot download it, as \
          talia has no published release yet."
@@ -142,6 +150,32 @@ impl Target {
         }
     }
 
+    /// What to type on this computer to have `command` run on the machine, in a terminal of its own.
+    /// It has the name, the user and the port that the person gave, and nothing that `ssh` looked up.
+    #[must_use]
+    pub fn runs(&self, command: &str) -> String {
+        let port = self.port.map(|port| format!("-p {port} "));
+        let to = self.destination();
+        let is_plain = |c: char| c.is_ascii_alphanumeric() || "@.:_-".contains(c);
+        let to = if to.chars().all(is_plain) {
+            to
+        } else {
+            quoted(&to)
+        };
+        // The shell there reads the command, and not the one here.
+        let port = port.unwrap_or_default();
+        format!("ssh -t {port}{to} {}", quoted(command))
+    }
+
+    /// How a person is told of it: with its port, where that is not the usual one.
+    #[must_use]
+    pub fn name(&self) -> String {
+        match self.port {
+            None | Some(22) => self.destination(),
+            Some(port) => format!("{}:{port}", self.destination()),
+        }
+    }
+
     /// The same for the same machine and sign-in: upstream's `remoteStateKey`.
     #[must_use]
     pub fn key(&self) -> String {
@@ -174,6 +208,11 @@ impl Target {
 #[must_use]
 pub fn over_ssh(origin: &str) -> bool {
     origin.starts_with("http://") && origin.ends_with(".ssh.invalid")
+}
+
+/// A word of a shell, whatever is in it.
+fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
 }
 
 /// `[host]` or `[host]:port`.

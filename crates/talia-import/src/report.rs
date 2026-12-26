@@ -1,7 +1,11 @@
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::PathBuf;
 
+use crate::access::Access;
 use crate::antigravity::Antigravity;
+use crate::newer::Newer;
+use crate::not_here::{Account, COPILOT, UNKNOWN_SETTING, Unrunnable, in_words, is_of_none};
 use crate::park::{MovedThread, Stopped, SwitchedOff};
 use crate::sign_ins::SignIn;
 use crate::unreadable::Unreadable;
@@ -15,6 +19,8 @@ pub struct Report {
     pub backup: Option<PathBuf>,
     /// The database migrations of the source and of the copy.
     pub migrations: (u32, u32),
+    /// The source is of an app that is newer than this talia.
+    pub newer: Option<Newer>,
     pub projects: usize,
     /// All of them, `old_threads` too.
     pub threads: i64,
@@ -29,6 +35,8 @@ pub struct Report {
     pub older_unread: bool,
     /// Issue trackers whose key has to be entered again.
     pub sign_ins: Vec<SignIn>,
+    /// Machines, devices and other sign-ins of the source, by name.
+    pub access: Access,
     /// Threads that have a record that cannot be read: those at work, and those
     /// that the thread list cannot show.
     pub unreadable: Vec<Unreadable>,
@@ -49,6 +57,12 @@ pub struct Report {
     pub secrets: Vec<String>,
     /// Settings with their default again, and why.
     pub reset_settings: Vec<(String, &'static str)>,
+    /// Settings that this talia does not have, by their place.
+    pub unknown_settings: Vec<String>,
+    /// The accounts of the settings, by id.
+    pub(crate) accounts: BTreeMap<String, Account>,
+    /// Threads that came, and whose agent talia cannot run.
+    pub unrunnable: Vec<Unrunnable>,
     /// `settings.json` could not be read and was not copied.
     pub unreadable_settings: bool,
     /// Files that stayed behind.
@@ -56,8 +70,37 @@ pub struct Report {
 }
 
 /// A name on one line: a terminal obeys what a title may hold.
-fn plain(name: &str) -> String {
+pub(crate) fn plain(name: &str) -> String {
     name.replace(char::is_control, " ")
+}
+
+/// The titles of the threads of each agent.
+pub(crate) fn by_agent(threads: &[Unrunnable]) -> BTreeMap<&str, Vec<&str>> {
+    let mut agents: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for thread in threads {
+        let titles = agents.entry(&thread.agent).or_default();
+        titles.push(&thread.title);
+    }
+    agents
+}
+
+/// What stands before the `count` threads of an agent that talia cannot run.
+pub(crate) fn of_agent(agent: &str, count: usize) -> String {
+    let (these, their, one) = match count {
+        1 => ("This thread", "its", "it"),
+        _ => ("These threads", "their", "one"),
+    };
+    let (cannot, instead) = if agent == COPILOT {
+        let instead =
+            " (GitHub Copilot can be added from the ACP Registry, in Settings > Providers)";
+        (format!("use {their} GitHub Copilot account"), instead)
+    } else {
+        (format!("run {agent}"), "")
+    };
+    format!(
+        "{these} came and can be read, but talia cannot {cannot}. To go on in {one}, pick another \
+         agent{instead}:"
+    )
 }
 
 fn tell_files(f: &mut fmt::Formatter<'_>, files: &[(PathBuf, String)]) -> fmt::Result {
@@ -65,6 +108,28 @@ fn tell_files(f: &mut fmt::Formatter<'_>, files: &[(PathBuf, String)]) -> fmt::R
         writeln!(f, "  {}: {}", plain(&path.to_string_lossy()), plain(why))?;
     }
     Ok(())
+}
+
+impl Stopped {
+    /// `3 running turns`, of each kind that there was.
+    pub(crate) fn in_words(&self) -> Vec<String> {
+        let ended = [
+            (self.runs, "running turns"),
+            (self.queued_messages, "queued messages"),
+            (self.unread_messages, "messages an agent had not read yet"),
+            (self.delegated_tasks, "delegated tasks"),
+            (self.pull_request_watches, "pull request watches"),
+            (self.workflow_runs, "workflow runs"),
+            (self.guest_links, "guest links"),
+            (
+                self.limit_notes,
+                "notes about a reached usage limit, after which only the other app may go on by itself",
+            ),
+        ];
+        { ended.iter().filter(|(count, _)| *count > 0) }
+            .map(|(count, what)| format!("{count} {what}"))
+            .collect()
+    }
 }
 
 impl SwitchedOff {
@@ -139,7 +204,72 @@ impl Antigravity {
     }
 }
 
+impl fmt::Display for SignIn {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let tracker = match self.tracker.as_str() {
+            "linear" => "Linear",
+            "jira" => "Jira",
+            other => other,
+        };
+        write!(f, "{tracker}")?;
+        if let Some(place) = self.added {
+            write!(f, ", added account {place}")?;
+        }
+        if !self.projects.is_empty() {
+            write!(f, " (read by {})", plain(&self.projects.join(", ")))?;
+        }
+        Ok(())
+    }
+}
+
+impl Access {
+    fn tell(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut tell = |what: &str, names: &[String]| {
+            if names.is_empty() {
+                return Ok(());
+            }
+            writeln!(f, "\n{what}")?;
+            { names.iter() }.try_for_each(|name| writeln!(f, "  {}", plain(name)))
+        };
+        tell(
+            "Sign in to these accounts of Cursor again, in Settings > Providers:",
+            &self.cursor_accounts,
+        )?;
+        tell(
+            "Sign in to these MCP servers again, in Settings > Tools:",
+            &self.mcp_servers,
+        )?;
+        let machines: Vec<String> = { self.machines.iter() }
+            .map(|machine| format!("{} ({})", machine.name, machine.addresses.join(", ")))
+            .collect();
+        tell(
+            "Link these machines again, in Settings > Linked machines. Each needs a pairing code that \
+             it makes itself:",
+            &machines,
+        )?;
+        tell(
+            "Pair these browsers and devices again, where you want talia on them (`talia pair`):",
+            &self.devices,
+        )?;
+        if self.is_connected {
+            writeln!(
+                f,
+                "\nThe other app could be reached through T3 Connect, which does not reach talia. \
+                 `talia connect` does the same with an account of talia's own, and `talia up` opens \
+                 talia to your network."
+            )?;
+        }
+        Ok(())
+    }
+}
+
 impl Report {
+    /// The places of the keys that a person enters again: not those of an
+    /// account that nobody can use here.
+    pub(crate) fn keys_to_enter(&self) -> impl Iterator<Item = &String> {
+        { self.secrets.iter() }.filter(|path| !is_of_none(path, &self.accounts))
+    }
+
     fn tell_moves(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut tell = |threads: &[MovedThread], what: &str| {
             if threads.is_empty() {
@@ -178,8 +308,8 @@ impl Report {
         };
         tell(
             false,
-            "These threads were at work, and not all of them can be read. They are copied as they \
-             are, with their work stopped, but may not open here or take a message:",
+            "Not all of these threads can be read. They are copied as they are, with their work \
+             stopped, but may not open here or take a message:",
         )?;
         tell(
             true,
@@ -231,30 +361,29 @@ impl fmt::Display for Report {
                  it has are not imported."
             )?;
         }
-        if from != to {
+        if let Some(newer) = &self.newer {
+            writeln!(
+                f,
+                "The other app is newer than this talia (database migration {from}; talia knows up \
+                 to {to}). The copy is as talia knows it."
+            )?;
+            let names: Vec<&str> = { newer.left_out.iter() }
+                .filter_map(|name| in_words(name))
+                .collect();
+            if !names.is_empty() {
+                let names = names.join(", ");
+                writeln!(f, "Left out, because only the newer app has it: {names}.")?;
+            }
+        } else if from != to {
             writeln!(f, "The copy went from database migration {from} to {to}.")?;
         }
         if let Some(backup) = &self.backup {
             writeln!(f, "What was there before is in {}.", backup.display())?;
         }
-        let stopped = &self.stopped;
-        let ended = [
-            (stopped.runs, "running turns"),
-            (stopped.queued_messages, "queued messages"),
-            (
-                stopped.unread_messages,
-                "messages an agent had not read yet",
-            ),
-            (stopped.delegated_tasks, "delegated tasks"),
-            (stopped.pull_request_watches, "pull request watches"),
-            (stopped.workflow_runs, "workflow runs"),
-            (stopped.guest_links, "guest links"),
-        ];
-        if ended.iter().any(|(count, _)| *count > 0) {
+        let stopped = self.stopped.in_words();
+        if !stopped.is_empty() {
             writeln!(f, "\nStopped in the copy, and going on where they were:")?;
-            for (count, what) in ended.iter().filter(|(count, _)| *count > 0) {
-                writeln!(f, "  {count} {what}")?;
-            }
+            { stopped.iter() }.try_for_each(|what| writeln!(f, "  {what}"))?;
         }
         self.tell_unreadable(f)?;
         self.tell_moves(f)?;
@@ -277,12 +406,12 @@ impl fmt::Display for Report {
         if self.unreadable_settings {
             writeln!(f, "\nNot copied: settings.json, which is not valid JSON.")?;
         }
-        if !self.secrets.is_empty() {
+        if self.keys_to_enter().next().is_some() {
             writeln!(
                 f,
                 "\nSecrets are not copied. Enter these again in the settings:"
             )?;
-            for secret in &self.secrets {
+            for secret in self.keys_to_enter() {
                 writeln!(f, "  {secret}")?;
             }
         }
@@ -293,19 +422,20 @@ impl fmt::Display for Report {
                  trackers. Added accounts and which project reads what are kept:"
             )?;
             for sign_in in &self.sign_ins {
-                let tracker = match sign_in.tracker.as_str() {
-                    "linear" => "Linear",
-                    "jira" => "Jira",
-                    other => other,
-                };
-                write!(f, "  {tracker}")?;
-                if let Some(place) = sign_in.added {
-                    write!(f, ", added account {place}")?;
-                }
-                if !sign_in.projects.is_empty() {
-                    write!(f, " (read by {})", plain(&sign_in.projects.join(", ")))?;
-                }
-                writeln!(f)?;
+                writeln!(f, "  {sign_in}")?;
+            }
+        }
+        self.access.tell(f)?;
+        if !self.unknown_settings.is_empty() {
+            writeln!(f, "\nSettings that do nothing here, as {UNKNOWN_SETTING}:")?;
+            for setting in &self.unknown_settings {
+                writeln!(f, "  {}", plain(setting))?;
+            }
+        }
+        for (agent, threads) in by_agent(&self.unrunnable) {
+            writeln!(f, "\n{}", of_agent(agent, threads.len()))?;
+            for title in threads {
+                writeln!(f, "  {}", plain(title))?;
             }
         }
         if !self.reset_settings.is_empty() {
@@ -317,7 +447,8 @@ impl fmt::Display for Report {
         writeln!(
             f,
             "\nLeft out: signed-in browsers and devices, links to other machines, sign-ins of MCP \
-             servers, keys of issue trackers, logs, caches."
+             servers, keys of issue trackers, logs, caches. What you typed and did not send stays \
+             in the browser or app you typed it in."
         )?;
         for (name, what) in &self.left_out {
             writeln!(f, "  {name}: {what}")?;

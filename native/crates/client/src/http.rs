@@ -83,7 +83,7 @@ async fn ask(
 }
 
 /// The body of an answer that says yes.
-fn read_status(status: StatusCode, body: Bytes) -> Result<Bytes, HttpError> {
+pub(crate) fn read_status(status: StatusCode, body: Bytes) -> Result<Bytes, HttpError> {
     match status {
         _ if status.is_success() => Ok(body),
         StatusCode::UNAUTHORIZED => Err(HttpError::SignInRefused),
@@ -381,6 +381,16 @@ pub(crate) async fn own_json(
     path: &str,
     body: Option<serde_json::Value>,
 ) -> Result<Bytes, HttpError> {
+    let (status, body) = own_answer(keys, path, body).await?;
+    read_status(status, body)
+}
+
+/// The same with the answer as it is, whatever its status: a refusal says there why.
+pub(crate) async fn own_answer(
+    keys: &Keys,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> Result<(StatusCode, Bytes), HttpError> {
     let request = Request::builder().uri(path);
     let (request, body) = match body {
         Some(body) => (
@@ -393,8 +403,7 @@ pub(crate) async fn own_json(
     };
     // With the length even of nothing: a `POST` without one is waited for.
     let request = request.header(header::CONTENT_LENGTH, body.len());
-    let (status, body) = keys.transfer(PATIENCE, request, body.into(), true).await?;
-    read_status(status, body)
+    keys.transfer(PATIENCE, request, body.into(), true).await
 }
 
 /// As long as a large attachment may take over a slow link.

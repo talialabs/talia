@@ -19,7 +19,7 @@ use crate::adapter::Instance;
 use crate::catalog::DEFAULT_VARIANT;
 use crate::client::Events;
 use crate::session::{option_of, parse_model};
-use crate::text::operation;
+use crate::text::{Tools, operation};
 
 /// `GENERATION_TIMEOUT`
 const LIMIT: Duration = Duration::from_secs(180);
@@ -148,7 +148,7 @@ fn files(attachments: &[Value], dir: &std::path::Path) -> Vec<Value> {
 }
 
 /// The body that creates the session of a question.
-fn session_of(question: &TextQuestion) -> Result<Value, String> {
+fn session_of(question: &TextQuestion, tools: Tools) -> Result<Value, String> {
     let selection = &question.selection;
     let Some((provider, name)) = parse_model(selection.model.as_str()) else {
         return Err("OpenCode model selection must use the 'provider/model' format.".to_owned());
@@ -158,19 +158,27 @@ fn session_of(question: &TextQuestion) -> Result<Value, String> {
     if let Some(variant) = variant {
         model["variant"] = json!(variant);
     }
+    let effect = match tools {
+        Tools::MayRead => "ask",
+        Tools::None => "deny",
+    };
     Ok(json!({
         "title": format!("T3 Code {}", operation(question.schema)),
         "model": model,
         "location": {"directory": question.cwd},
-        "permissions": [{"action": "*", "resource": "*", "effect": "ask"}],
+        "permissions": [{"action": "*", "resource": "*", "effect": effect}],
     }))
 }
 
 /// The text the model answered with.
-pub(crate) async fn write(instance: &Instance, question: &TextQuestion) -> Result<String, String> {
+pub(crate) async fn write(
+    instance: &Instance,
+    question: &TextQuestion,
+    tools: Tools,
+) -> Result<String, String> {
     let connected = instance.v2.connect(&question.cwd, &instance.env).await;
     let connection = Arc::new(connected.map_err(failed)?);
-    let body = session_of(question)?;
+    let body = session_of(question, tools)?;
     let clock = Arc::clone(&instance.host.env.clock);
     // A server somebody else runs may not share the attachments' folder.
     let files = if connection.external {

@@ -20,6 +20,8 @@ mod secret_store;
 mod service;
 mod slots;
 mod sparse;
+mod take_in;
+mod take_keys;
 mod value;
 mod watch;
 mod write;
@@ -35,8 +37,8 @@ use talia_app::{
 };
 use talia_contracts::{ProjectId, ServerSettings};
 use talia_kernel::{
-    Cause, DeviceHostFilter, ProjectSettings, ProjectSettingsChange, ProviderSnapshots,
-    SecretReader, SettingsReader, SettingsWriter, SignInStore, secret_reference,
+    Cause, DeviceHostFilter, KeysToTake, ProjectSettings, ProjectSettingsChange, ProviderSnapshots,
+    SecretReader, SettingsReader, SettingsTaken, SettingsWriter, SignInStore, secret_reference,
 };
 use talia_store::Store;
 
@@ -253,6 +255,33 @@ impl SettingsWriter for Lazy {
         let updated = self.get().update_project_mcp_server(project, name, server);
         updated.await.map_err(talia_kernel::cause)?;
         Ok(self.get().settings())
+    }
+
+    async fn take_in(
+        &self,
+        state: &std::path::Path,
+        projects: &std::collections::BTreeMap<String, String>,
+        before: &std::collections::BTreeSet<String>,
+        keys: Option<KeysToTake<'_>>,
+    ) -> Result<SettingsTaken, Cause> {
+        take_in::take_in(
+            self.get(),
+            self.keybindings(),
+            state,
+            projects,
+            before,
+            keys,
+        )
+        .await
+    }
+
+    fn api_keys(&self, settings: &Value, copy: &Value) -> Vec<String> {
+        take_keys::paths(settings, copy)
+    }
+
+    async fn hold_pulls(&self, projects: &[String]) -> Result<bool, Cause> {
+        let held = self.get().hold_pulls(projects.to_vec()).await;
+        held.map_err(talia_kernel::cause)
     }
 }
 

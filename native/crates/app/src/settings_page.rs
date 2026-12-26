@@ -380,13 +380,13 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         Page::SourceControl => trackers_view::page(look, main, layer),
         Page::Worktrees => upkeep_view::worktrees(look, app, main, layer),
         Page::Environments => crate::environments_page::page(look, app, main, column),
-        Page::Connect => crate::connect_view::page(look, app),
+        Page::Connect => crate::connect_view::page(look, app, main),
         Page::Access => access_view::page(look, app, main, layer),
         Page::Secrets => secrets_page_view::page(look, main),
         Page::Devices => device_settings_view::page(look, main),
         Page::Maintenance => upkeep_view::maintenance(look, app, main, layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, layer),
-        Page::Reports => crate::fault_reports_view::page(look, main, app.now),
+        Page::Reports => crate::fault_reports_view::page(look, app, main, layer),
         Page::Labs => crate::labs_view::page(look, main, layer),
         Page::About => updates_view::page(look, app, main),
         Page::Archived => archive_view::page(look, app, main, layer),
@@ -536,6 +536,18 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
                 .children(for_whom)
                 .child(col().key("page-body").child(body)),
         );
+    // Where the list is the page, it stands below that, and not beside what was found.
+    let foot = (shown == Page::Home && !searching)
+        .then(|| crate::connect_view::foot(look, app, None, window.1))
+        .flatten()
+        .map(|foot| {
+            col()
+                .key("settings-foot")
+                .w_full()
+                .max_w(most + 2.0 * SIDE)
+                .px(SIDE)
+                .child(foot)
+        });
     let list = wide.then(|| {
         let current = match page {
             Page::Home if searching => None,
@@ -567,6 +579,10 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
                         Some(current),
                         dark,
                     )),
+            )
+            .children(
+                crate::connect_view::foot(look, app, Some(current), window.1)
+                    .map(|foot| foot.px(8.0)),
             )
     });
     let opened_name = opened.map(|instance| {
@@ -619,7 +635,8 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
                         .items_center()
                         .child(slot(at_top))
                         .children(problem)
-                        .child(content),
+                        .child(content)
+                        .children(foot),
                 ),
         );
     // By key: what appears beside the thread behind the page would else remake the page, and a

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use talia_kernel::{Decide, DispatchError, RecordFilter};
 use talia_model::*;
-use talia_provider::ProviderAdapter;
+use talia_provider::{ProviderAdapter, adapter_missing};
 
 use crate::Services;
 use crate::refuse::{failed, projection, unbuilt};
@@ -46,11 +46,11 @@ pub(crate) async fn adapter(
     services: &Services,
     instance: &ProviderInstanceId,
 ) -> Result<Arc<dyn ProviderAdapter>, AdapterMissing> {
-    let adapter = match services.adapters.get() {
-        Some(adapters) => adapters.get(instance).await,
-        None => None,
+    let Some(adapters) = services.adapters.get() else {
+        return Err(AdapterMissing(adapter_missing(instance, instance.as_str())));
     };
-    adapter.ok_or_else(|| AdapterMissing(instance.clone()))
+    let adapter = adapters.get(instance).await;
+    adapter.ok_or_else(|| AdapterMissing(adapters.missing(instance)))
 }
 
 /// [`adapter`], failing as `mapDispatchError` does.
@@ -144,12 +144,5 @@ pub(crate) async fn next_item_ordinal(
 
 /// `ProviderAdapterRegistryLookupError`.
 #[derive(Debug, thiserror::Error)]
-#[error("{}", missing(.0))]
-pub(crate) struct AdapterMissing(pub ProviderInstanceId);
-
-fn missing(instance: &ProviderInstanceId) -> String {
-    if instance.as_str() == "grok" {
-        return "The legacy Grok Build ACP integration was retired. Choose another provider to continue.".to_owned();
-    }
-    format!("No orchestration provider adapter is registered for {instance}.")
-}
+#[error("{0}")]
+pub(crate) struct AdapterMissing(String);

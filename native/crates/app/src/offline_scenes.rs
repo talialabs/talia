@@ -2,11 +2,13 @@
 
 use std::time::Duration;
 
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
+use talia_native_client::failure::{Cause, Class, Code, Failure, Hop, Stop, Via};
 use talia_native_client::thread::RunStatus;
 
 use crate::app::App;
 use crate::scenes::{Scene, show, thread_of, user};
+use crate::spread_scenes::not_reached;
 
 /// A thread on screen while its server is away, in the middle of a turn.
 fn away(app: &mut App, dark: bool, connection: Connection) {
@@ -19,6 +21,9 @@ fn away(app: &mut App, dark: bool, connection: Connection) {
     let now = app.now;
     if let Some(main) = app.main_mut() {
         main.environment = "Workshop".to_owned();
+        if is_over_connect(&connection) {
+            main.sharing.saved = Some(OF_ACCOUNT.to_owned());
+        }
         let mut view = main.view.clone();
         view.connection = connection;
         view.retry_in = Duration::from_secs(7);
@@ -29,23 +34,129 @@ fn away(app: &mut App, dark: bool, connection: Connection) {
     }
 }
 
+/// What a machine of the account is saved under.
+pub(crate) const OF_ACCOUNT: &str = "https://made-up.connect.invalid";
+
+pub(crate) fn is_over_connect(connection: &Connection) -> bool {
+    matches!(
+        connection,
+        Connection::Waiting { reason, .. } | Connection::Blocked { reason, .. }
+            if reason.via == Via::Connect
+    )
+}
+
 fn waiting() -> Connection {
     Connection::Waiting {
         failures: 2,
-        reason: "Connection refused (os error 111)".to_owned(),
+        reason: "Connection refused (os error 111)".into(),
     }
 }
 
 fn refused() -> Connection {
     Connection::Blocked {
-        reason: talia_native_client::offline::SIGN_IN.to_owned(),
-        way_out: talia_native_client::connection::WayOut::Pair,
+        reason: Failure::sign_in(),
+        way_out: WayOut::Pair,
+    }
+}
+
+fn over_connect(words: &str, stop: Stop) -> Failure {
+    Failure {
+        via: Via::Connect,
+        ..Failure::new(words, stop)
+    }
+}
+
+/// The machine sleeps, as Talia Connect says.
+fn tunnel_down() -> Connection {
+    Connection::Waiting {
+        failures: 2,
+        reason: over_connect(
+            "Relay could not reach the environment endpoint (endpoint_request_failed).",
+            Stop::at(Hop::Tunnel).cause(Cause::TunnelDown),
+        ),
+    }
+}
+
+/// The same without a cause, as a service says it that does not know one.
+fn tunnel_unknown() -> Connection {
+    Connection::Waiting {
+        failures: 2,
+        reason: over_connect(
+            "Relay could not reach the environment endpoint (endpoint_request_failed).",
+            Stop::at(Hop::Tunnel),
+        ),
+    }
+}
+
+fn expired() -> Connection {
+    Connection::Blocked {
+        reason: over_connect(
+            "The environment session has expired.",
+            Stop::at(Hop::Machine)
+                .class(Class::Authentication)
+                .cause(Cause::SessionExpired),
+        ),
+        way_out: WayOut::None,
+    }
+}
+
+fn no_service() -> Connection {
+    Connection::Waiting {
+        failures: 2,
+        reason: over_connect(
+            "Talia Connect did not answer in time.",
+            Stop::at(Hop::Service).class(Class::Unreachable),
+        ),
+    }
+}
+
+fn unapproved(host: &str) -> Connection {
+    Connection::Waiting {
+        failures: 0,
+        reason: Failure {
+            code: Some(Code::new("K7QX-29MD")),
+            ..over_connect(
+                &format!("Approve this device on {host}."),
+                Stop::at(Hop::Machine).cause(Cause::ApprovalPending),
+            )
+        },
+    }
+}
+
+/// It has been so for longer than a moment.
+fn long(app: &mut App, dark: bool, connection: Connection) {
+    away(app, dark, connection);
+    let now = app.now;
+    if let Some(main) = app.main_mut() {
+        main.away_since(now - 25_000);
     }
 }
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("offline-long", |app| long(app, false, waiting())),
+    ("offline-long-dark", |app| long(app, true, waiting())),
+    ("offline-long-refused", |app| long(app, false, refused())),
     ("offline-banner", |app| away(app, false, waiting())),
     ("offline-banner-dark", |app| away(app, true, waiting())),
     ("offline-refused", |app| away(app, false, refused())),
     ("offline-refused-dark", |app| away(app, true, refused())),
+    ("offline-tunnel", |app| away(app, false, tunnel_down())),
+    ("offline-service", |app| away(app, false, no_service())),
+    ("offline-unknown", |app| away(app, false, tunnel_unknown())),
+    ("offline-expired", |app| away(app, false, expired())),
+    ("offline-unapproved", |app| {
+        away(app, false, unapproved("Workshop"))
+    }),
+    ("offline-unapproved-dark", |app| {
+        away(app, true, unapproved("Workshop"));
+    }),
+    ("offline-row-tunnel", |app| not_reached(app, tunnel_down())),
+    ("offline-row-banner", |app| not_reached(app, waiting())),
+    ("offline-row-unknown", |app| {
+        not_reached(app, tunnel_unknown());
+    }),
+    ("offline-row-expired", |app| not_reached(app, expired())),
+    ("offline-row-unapproved", |app| {
+        not_reached(app, unapproved("Tower"));
+    }),
 ];

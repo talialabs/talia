@@ -69,6 +69,18 @@ const FIELDS: &[(&str, &str, &str)] = &[
         "agentSessionImportProgress",
         FLAG,
     ),
+    // talia's own: it lists sessions one by one (`talia-projects`)
+    ("ExecutionEnvironmentCapabilities", "agentSessionList", FLAG),
+    // and imports from the other app (`talia-import`)
+    ("ExecutionEnvironmentCapabilities", "appImport", FLAG),
+    ("ExecutionEnvironmentCapabilities", "appImportKeys", FLAG),
+    // and keeps the picture that is a project's icon (`talia-projects`)
+    (
+        "ExecutionEnvironmentCapabilities",
+        "projectIconUploads",
+        FLAG,
+    ),
+    ("ProjectMutationProjectUpdate", "faviconUpload", TEXT),
     // §8 Relay client installation
     (
         "RelayClientInstallProgressEventSchemaProgress",
@@ -89,6 +101,8 @@ const FIELDS: &[(&str, &str, &str)] = &[
     ),
     // talia's own: the content a save expects to replace (`talia-files`)
     ("ProjectWriteFileInput", "expected", TEXT),
+    // talia's own: when a project's icon file last changed (`talia-files`)
+    ("AssetCreateUrlResult", "sourceChangedAt", NUMBER),
 ];
 
 const BREAKDOWN: &str = r#"{"type":"array","maxItems":16,"items":{"type":"object",
@@ -179,6 +193,8 @@ pub(crate) fn add(methods: &mut Vec<Value>, definitions: &mut Map<String, Value>
     file_changed(methods);
     diff_route(methods, definitions);
     report_routes(methods);
+    sessions(methods, &plain["error"]);
+    import_keys(methods);
     methods.push(json!({
         "method": "agentSessions.importWithProgress",
         "stream": true,
@@ -203,6 +219,20 @@ fn file_changed(methods: &mut [Value]) {
         "_tag": {"const": "ProjectFileChangedError"}, "cwd": {"type": "string"},
         "relativePath": {"type": "string"}, "message": {"type": "string"}}});
     write["error"] = json!({"anyOf": [write["error"].take(), changed]});
+}
+
+/// "Also copy API keys" of the import from T3 Code (`talia-import`).
+fn import_keys(methods: &mut Vec<Value>) {
+    let of = json!({"type": "object", "additionalProperties": false,
+        "required": ["threadId", "allow"],
+        "properties": {"threadId": {"type": "string"}, "allow": {"type": "boolean"}}});
+    methods.push(json!({
+        "method": "appImport.allowKeys",
+        "stream": false,
+        "payload": of,
+        "success": of,
+        "error": {"not": {}},
+    }));
 }
 
 /// A request of the app that goes over HTTP by a `Call`, with its path as the name: upstream has
@@ -268,5 +298,61 @@ fn report_routes(methods: &mut Vec<Value>) {
         "success": {"type": "object", "additionalProperties": false, "required": ["sent"],
             "properties": {"sent": {"type": "boolean"}, "issue": text, "why": text, "page": text}},
         "error": {},
+    }));
+}
+
+/// talia's own two: the sessions of the agents one by one, and the import of those that a person
+/// chose (`talia-projects`).
+fn sessions(methods: &mut Vec<Value>, refusals: &Value) {
+    let text = json!({"type": "string"});
+    let maybe = json!({"anyOf": [{"type": "string"}, {"type": "null"}]});
+    let number = json!({"type": "integer", "minimum": 0});
+    let state = json!({"enum": ["new", "changed", "here", "deleted", "elsewhere"]});
+    let session = json!({"type": "object", "additionalProperties": false,
+        "required": ["id", "source", "providerInstanceId", "title", "firstMessage",
+            "lastActiveAt", "bytes", "state"], "properties": {
+        "id": text, "source": {"enum": ["claudeAgent", "codex", "pi"]},
+        "providerInstanceId": text, "title": maybe, "firstMessage": maybe,
+        "lastActiveAt": maybe, "bytes": number, "state": state}});
+    let git = json!({"anyOf": [{"type": "null"}, {"type": "object",
+        "additionalProperties": false, "required": ["remoteKey", "repository"],
+        "properties": {"remoteKey": maybe, "repository": maybe}}]});
+    let project = json!({"type": "object", "additionalProperties": false,
+        "required": ["path", "title", "projectId", "git", "sessions"], "properties": {
+        "path": text, "title": text, "projectId": maybe, "git": git,
+        "sessions": {"type": "array", "items": session}}});
+    methods.push(json!({
+        "method": "agentSessions.list",
+        "stream": false,
+        "payload": {"type": "object", "additionalProperties": false, "properties": {}},
+        "success": {"type": "object", "additionalProperties": false,
+            "required": ["projects", "folderGone", "noProject", "truncated", "scannedAt"],
+            "properties": {"projects": {"type": "array", "items": project},
+                "folderGone": number, "noProject": number, "truncated": {"type": "boolean"},
+                "scannedAt": text}},
+        "error": refusals,
+    }));
+    let skipped = json!({"type": "object", "additionalProperties": false,
+        "required": ["id", "title", "why"],
+        "properties": {"id": text, "title": maybe, "why": text}});
+    let result = json!({"type": "object", "additionalProperties": false,
+        "required": ["importedCount", "continuedCount", "hereCount", "skipped"], "properties": {
+        "importedCount": number, "continuedCount": number, "hereCount": number,
+        "skipped": {"type": "array", "items": skipped}}});
+    methods.push(json!({
+        "method": "agentSessions.importChosen",
+        "stream": true,
+        "payload": {"type": "object", "additionalProperties": false,
+            "required": ["projectId", "sessions"], "properties": {
+            "projectId": text, "expectedWorkspaceRoot": text,
+            "sessions": {"type": "array", "items": text}}},
+        "success": {"anyOf": [
+            {"type": "object", "additionalProperties": false,
+             "required": ["type", "processedCount"],
+             "properties": {"type": {"const": "progress"}, "processedCount": number}},
+            {"type": "object", "additionalProperties": false, "required": ["type", "result"],
+             "properties": {"type": {"const": "complete"}, "result": result}},
+        ]},
+        "error": refusals,
     }));
 }

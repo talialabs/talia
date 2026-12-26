@@ -33,7 +33,13 @@ the server does it, at once if it runs, or else when it starts.
 
 **The sign-in** (`sign_in.rs`) is OAuth with PKCE at Clerk: a browser on this
 machine comes back to `127.0.0.1:34338`, or a code is typed in on any device
-(`--headless`, and by itself over SSH). It is kept after linking, as upstream
+(`--headless`, and by itself where nobody is likely to sit at this machine:
+`Browser::at_hand`). On purpose that is more often than upstream's
+`headlessSessionConfig`, which knows only SSH and a missing terminal: also without
+a screen on Linux, and in the terminal of a talia or T3 Code server
+(`TERM_PROGRAM=t3code`, `T3CODE_THREAD_ID`), which may be looked at from
+another computer. There the address would end on a page that cannot be reached,
+after the approval. It is kept after linking, as upstream
 does, so that `unlink` and a new link need no other sign-in.
 
 **The keeper** (`keeper.rs`) looks at the files every two seconds and does one
@@ -219,8 +225,8 @@ the service takes that for delivered.
 
 A phone's browser gets a notice from its maker's push service, also while the page is closed. The page asks
 the browser for a **push address** (an address at that service and two keys for the text), gives it to the machines, and
-a machine sends to it. Three parts: the service (`connect/service`, patch 0011) is built; the machine and the page are
-**not yet**, and what stands here is what they are built to. T3 has no Web Push; its rules for when to call are taken over.
+a machine sends to it. Three parts: the service (`connect/service`, patch 0011), the machine (`crates/talia-notices`) and the page
+(`connect/page`, patch 07; its README has the files). T3 has no Web Push; its rules for when to call are taken over.
 
 **The contract.** `N` is `/api/connect/notices` on the machine; it is announced as the capability `phoneNotices`, which T3's page and an
 older page of ours do not look at.
@@ -229,15 +235,18 @@ older page of ours do not look at.
 | --- | --- | --- | --- |
 | machine, service | `POST /v1/environments/<id>/web-push-signature` | a linked machine, with its own credential (`t3env_…`), for itself; 10 a minute, counted by its public key | there: `{audience?}`, the origin of a push service. Back: `{publicKey, signature?}`, without an audience the key alone. 400 another address, 401, 429 with `retry-after`, 503 with a sentence: no key, or closed |
 | page, machine | `GET N` | a session with `orchestration:read` that is not an agent's or a linked server's (`mcp-client`) | back: `{publicKey, on, onlyWhenNeeded}` for this device alone; never an address. The machine asks the service for the key, at most once a minute. Without one: `{publicKey: null, reason, on, onlyWhenNeeded}`, below |
-| page, machine | `PUT N` | the same | there: `{publicKey, address, keys: {p256dh, auth}, onlyWhenNeeded}`. Kept with the public key it is good for. The same address under another device is dropped there. The refusals are below |
-| page, machine | `DELETE N` | the same | this device's address is forgotten |
-| page, machine | `POST N/test` | the same | one made-up notice to this device alone; rarely |
+| page, machine | `POST N` | the same | there: `{publicKey, address, keys: {p256dh, auth}, onlyWhenNeeded}`. Kept with the public key it is good for. The same address under another device is dropped there. The refusals are below |
+| page, machine | `POST N/off` | the same | there: `{}`. This device's address is forgotten |
+| page, machine | `POST N/test` | the same | there: `{}`. One made-up notice to this device alone, tried once, every ten seconds at most; the answer says how it went |
 | page, machine | `POST N/looking` | the same | `{threadId or null}`: what is open and visible on this device. Holds for a minute, the page repeats it |
 | machine, push service | `POST <address>` | | the encrypted text (RFC 8291), `Authorization: vapid …`, `TTL`, `Urgency`, `Topic` (a hash of the thread) |
 
+There is no `PUT` and no `DELETE`: the page asks from another origin, and a talia server allows such a page `GET` and `POST` only, as upstream's
+does (`talia-web`, `reply.rs`). Each `POST` has to be JSON, so a form of another site cannot send one. A `POST` that worked answers `{"ok": true}`.
+
 Every refusal has a `reason` and a sentence. The page goes by the `reason`:
 
-| `reason` | Status of `PUT N` | When |
+| `reason` | Status | When |
 | --- | --- | --- |
 | `notLinked` | 409 | this machine is in no account, or the service answers 401 |
 | `noKey` | 503 | the service answers `RelayWebPushNotConfiguredError`, or 404: it is older than this |
@@ -246,8 +255,15 @@ Every refusal has a `reason` and a sentence. The page goes by the `reason`:
 | `otherKey` | 409 | the phone's address is good for another key than the service has now: subscribe anew |
 | `addressRefused` | 400 | an address outside the list, or keys that are none |
 | `tooMany` | 409 | the machine has its 20 |
+| `unkept` | 500 | the machine's disk did not take it. A new address is dropped then; one that was to go gets nothing any more, but may be back after a restart |
+| `off` | 409 | `test` and `looking`: this device has no notices here |
+| `tooSoon` | 429 | `test`: the last one was less than ten seconds ago |
+| `gone` | 409 | `test`: the push service does not know the address any more; it is forgotten |
+| `pushServiceRefused`, `pushServiceAway` | 503 | `test`: it said no, or could not be reached |
+| `notAllowed` | 403 | the session is an agent's or a linked server's |
+| `malformed` | 400, 415 | not a request of this route |
 
-The first four are also those of `GET N`, with 200. No session is 401, one that may not is 403, as everywhere.
+The first four are also those of `GET N`, with 200. No session is 401, one without the scope is 403, as everywhere.
 
 **The message** that a machine encrypts, for the page's service worker:
 
@@ -271,7 +287,8 @@ A guest has no session of `talia-auth` at all, so every one of `N` answers 401.
 | a signature | the machine, in memory, until an hour before its end | with the link, at a restart, when a push service says 401 or 403 |
 | a push address | the machine, a file in `secrets/` that only the user can read, by device: the thumbprint of its key, or the session of a client without one. Never in a log, an error, `Debug`, an answer | the phone turns it off or signs out; its device or session is revoked or removed; **the last session of its key ends, unless the key is in `auth_connect_devices`** (only what came over Connect is, and only that can be revoked by name later); a client without a key: its session ends; the link ends, also when the service no longer knows it; the push service says 404 or 410; the device was not here for 14 days |
 | what was announced last, for each thread | the machine, beside it | with the thread |
-| that notices are on, and "Only when a thread needs you" | the phone's browser, and the machine with the address | when it is turned off |
+| that notices are on, "Only when a thread needs you", whose they are, and the ids of the machines that have the address | the phone's browser; the option also the machine with the address | when it is turned off, or signed out |
+| the browser's own subscription, and the notices still shown | the phone's browser | at the same moment. Did that fail (no network), it is tried again at every opening of the page while the notices are off. **If the page is never opened again after that**, notices arrive until the machine forgets the device: at most 14 days after the last visit |
 
 - **Which addresses.** `https`, port 443, no user, no redirect followed, and the host one of: below `push.apple.com`,
   `fcm.googleapis.com`, `updates.push.services.mozilla.com`, below `notify.windows.com`. The sources are in
@@ -287,11 +304,22 @@ A guest has no session of `talia-auth` at all, so every one of `N` answers 401.
 - **A phone with several machines** has one address, good for one public key. The page gives it only to machines that name the same key. If all that
   answer name another one than the phone has, it subscribes anew; if they differ it leaves things as they are. A machine keeps the key beside each
   address and does not send when the service has another one by now; the address waits for the phone's next visit.
-- **Turning it off**, and signing out, is for the whole phone: the page tells each machine it reaches (`DELETE N`) and calls `unsubscribe()` in
+- **Only machines of the account.** The page gives the address to a machine only when the account's list names it. One that is just paired is told
+  nothing, and the page says why. While the list is not there yet, nothing new goes out and nothing is taken back.
+- **Turning it off**, and signing out, is for the whole phone: the page tells each machine it reaches (`N/off`) and calls `unsubscribe()` in
   the browser. So the address is dead also for a machine that is off just then, which learns it by the 410 of its next notice.
+  Clerk loads the page anew when somebody signs out, and the account's machines are never connected in that new page. So there the page tells
+  them with the address and token that it still has stored for each, before it lets go of them. That token lasts an hour and is renewed while the
+  page is used; with one that has ended the machine is not told, as if it were off.
+- **Another account on this phone** never gets the first one's address. "Use another account" on `/connect` signs out without loading anew, and
+  the same clean-up runs there. The page keeps whose notices they are: when somebody else is signed in at an opening and it never saw the sign-out,
+  they end before that account becomes active. An address that could not be ended is marked, and whoever turns the notices on next gets a new one.
+  Two tabs share the address and may be signed in differently (the app on the home screen beside a browser tab, or one that hears of a sign-in
+  late). A tab whose account is not the one that the notices belong to changes nothing of them and asks no machine; only "off" counts also
+  while a tab does not know yet who is signed in.
 - **A machine that leaves the account** may have been taken over. It keeps the addresses if it likes, and any linked machine's signature
   fits, as all share one key. So the page subscribes anew when a machine it gave the address to is no longer in the account, at once or at its next
-  opening, and gives the new address to the others.
+  opening, and gives the new address to the others. One that it is still paired with is told `N/off` first, and does not get the new one.
 
 **The rules, one by one.**
 
@@ -300,7 +328,7 @@ A guest has no session of `talia-auth` at all, so every one of `N` answers 401.
 | The machine encrypts, the service sees neither titles nor push addresses | The route takes an origin and refuses anything longer. It does learn which push service a machine sends to, and when it asks: about twice a day, and when the page is opened. For Microsoft the origin names a region too |
 | The key is never shown | Made and stored in one go; tests make their own; `inspect.ts` names the public key only |
 | A signature: closed list, at most 24 h, linked machines, a limit | 11 to 12 hours; the list and the credential above. An unlinked machine is refused at once, or after 30 seconds by a part of the service that still remembers it, as at all its routes. What it had before is good until it ends, but it has no addresses any more |
-| Addresses only to machines the phone is connected to, over the signed-in connection | The page sends `PUT N` only over an open connection. The service has no route for them |
+| Addresses only to machines the phone is connected to, over the signed-in connection | The page sends `POST N` only over an open connection, and an address only to a machine that the account lists. The service has no route for them |
 | Forgotten | The table above. A machine that is off when the phone signs out keeps a dead address ("Turning it off"). **Not covered**: a sign-in that ends elsewhere, below. One that is taken out of the account while it is off learns it at its next question to the service, before it can send; one that is on, within the hour |
 | Only to push services | Above, twice |
 | Who may subscribe | `GET N` above |
@@ -353,10 +381,24 @@ Decided on the way, and not in the task:
 - Upstream says "no network" only when no address of the name had a way there;
   here the last one tried is enough.
 - A preference is not kept when the link was ended meanwhile.
-- `connect --for` starts no service of its own and downloads no `cloudflared`; it
-  says whether talia runs and names `talia up`. `cloudflared` comes when the
-  tunnel opens, as with `talia connect`. While the user has a tunnel of their own
-  it refuses, and an approval that comes then waits until that is gone.
+- The state of a link (`GET /api/connect/link-state`) says two things more, which
+  upstream's schema passes over (`expected/state.json`): `connectRight`, how the one
+  who asks could come to `relay:configure` (`talia-auth.md`), and `connectCommand`,
+  how `talia connect` is called on this machine: named as every command
+  (`called.rs` of `talia-service.md`), for an app to show with a button to copy it.
+- `connect` and `connect --for` have a server run in the background when none has
+  the folder, as upstream's do (`Host::background`, which is `ensure.rs` of
+  `talia-service`). `--for` starts it after the account was asked, and fetches
+  `cloudflared` at the same time; upstream fetches it before it asks. A server
+  that runs is never restarted: it sees the wish by itself, upstream's only when
+  it starts. Both refuse `sudo` before anything else (`Host::may_run`). While the
+  user has a tunnel of their own `--for` refuses, and an approval that comes then
+  waits until that is gone.
+- `talia serve` is only advised where no service for this data is there
+  (`Background::Failed`). One that is there and does not start (`Stuck`) may
+  still come up by itself: then `connect` ends with 1 and takes back the wish it
+  made, as upstream's `restoreServiceEnv`; a link from before stays. A request
+  stays too, because it waits for a yes anyway.
 - That the service is away for a moment is logged and not shown in `request
   status`, as upstream; talia then also keeps to the time in `retry-after`.
 
@@ -372,7 +414,7 @@ stand-in for the service on 127.0.0.1.
 
 - Publishing what the agents do (upstream's notifications and Live Activities).
   The switches for it are kept and told, and the service hears of them.
-- Notices on the phone: the machine's part and the page's ("Notices on the phone" above).
+- Notices on the phone: nobody has seen one arrive on a real iPhone or Android phone yet.
 - The code for another device needs the device grant of Clerk's OAuth client,
   which talia's own has. At a service without it, a machine without a browser is
   signed in with `talia connect --browser` and `ssh -L 34338:127.0.0.1:34338`.

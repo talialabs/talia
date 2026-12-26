@@ -93,6 +93,7 @@ t3_workflow_stop
 t3_worktree_handoff
 t3_worktree_list
 t3_worktree_status
+talia_import
 talia_report
 task_cancel
 task_status

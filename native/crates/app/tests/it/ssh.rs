@@ -3,16 +3,22 @@
 
 use std::cell::Cell;
 use std::os::unix::fs::PermissionsExt as _;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::json;
+use talia_native::app::settings::Page;
+use talia_native::app::ssh_many::How;
 use talia_native::app::{App, Screen};
 use talia_native::{SIZE, host_with};
-use talia_native_client::Store;
+use talia_native_client::access::Ask;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::ssh::{Options, Saved, over_ssh};
+use talia_native_client::{Action, Store};
 use talia_native_testing::{PATIENCE, server_program};
 
+use crate::keychain::Keychain;
 use crate::server::{now, until};
 use crate::{FRAME, enter};
 
@@ -38,12 +44,12 @@ fn read_it(runtime: &mut Runtime<App>) {
 }
 
 /// The scripted `ssh`, the other machine's home folder and this one's.
-struct Machines {
+pub(crate) struct Machines {
     folder: tempfile::TempDir,
 }
 
 impl Machines {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let folder = tempfile::tempdir().expect("a folder");
         let at = folder.path();
         for part in ["there/.local/share/talia-app", "here/.ssh", "temp"] {
@@ -63,14 +69,14 @@ impl Machines {
     }
 
     /// What `ssh` asks, in turn, and the answer each wants.
-    fn asks(&self, asks: &[[&str; 2]]) {
+    pub(crate) fn asks(&self, asks: &[[&str; 2]]) {
         let at = self.folder.path();
         let scenario = json!({ "home": at.join("there"), "asks": asks });
         std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
     }
 
     /// Ends the signed-in connection from outside, as a network that went does.
-    fn break_off(&self) {
+    pub(crate) fn break_off(&self) {
         let master = std::fs::read_to_string(self.folder.path().join("master")).expect("a master");
         let ended = std::process::Command::new("kill")
             .arg(master)
@@ -79,7 +85,28 @@ impl Machines {
         assert!(ended.success());
     }
 
-    fn open(&self, store: &Store) -> Runtime<App> {
+    /// Whether the last signed-in connection is still there.
+    fn is_signed_in(&self) -> bool {
+        let master = std::fs::read_to_string(self.folder.path().join("master")).expect("a master");
+        let ps = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &master])
+            .output()
+            .expect("ps");
+        let state = String::from_utf8_lossy(&ps.stdout).trim().to_owned();
+        !state.is_empty() && !state.starts_with('Z')
+    }
+
+    /// How often a connection was begun.
+    fn sign_ins(&self) -> usize {
+        let calls = std::fs::read_to_string(self.folder.path().join("calls")).expect("calls");
+        calls.lines().filter(|call| call.contains("\"-M\"")).count()
+    }
+
+    pub(crate) fn there(&self) -> std::path::PathBuf {
+        self.folder.path().join("there")
+    }
+
+    pub(crate) fn open(&self, store: &Store) -> Runtime<App> {
         let host = host_with(store.clone(), clock);
         let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
         let at = self.folder.path();
@@ -103,7 +130,7 @@ impl Machines {
         talia_native_client::first_run::record(&base).map(|record| record.pid)
     }
 
-    /// A second machine, `box2`, with a password of its own.
+    /// A second machine, `box2` and also `box2-lan`, with a password of its own.
     fn second(&self, password: &str) {
         let at = self.folder.path();
         std::fs::create_dir_all(at.join("there2/.local/share/talia-app")).expect("a folder");
@@ -111,9 +138,12 @@ impl Machines {
         std::os::unix::fs::symlink(server_program(), talia).expect("a link");
         let scenario = json!({
             "home": at.join("there"),
-            "homes": { "box2": at.join("there2") },
+            "homes": { "box2": at.join("there2"), "box2-lan": at.join("there2") },
             "asks": [[PASSWORD, ANSWER]],
-            "asks_of": { "box2": [["me@box2's password: ", password]] },
+            "asks_of": {
+                "box2": [["me@box2's password: ", password]],
+                "box2-lan": [["me@box2-lan's password: ", password]],
+            },
         });
         std::fs::write(at.join("scenario.json"), scenario.to_string()).expect("the scenario");
     }
@@ -135,13 +165,13 @@ fn asked(runtime: &Runtime<App>) -> bool {
     runtime.state.ssh.asked().is_some()
 }
 
-fn connected(runtime: &Runtime<App>) -> bool {
+pub(crate) fn connected(runtime: &Runtime<App>) -> bool {
     let main = runtime.state.main();
     main.is_some_and(|main| matches!(main.view.connection, Connection::Connected { .. }))
 }
 
 /// A machine added by its password and shown: its id.
-fn added(runtime: &mut Runtime<App>) -> String {
+pub(crate) fn added(runtime: &mut Runtime<App>) -> String {
     ask(runtime);
     answer(runtime);
     until(runtime, "the machine's screen", connected);
@@ -276,6 +306,41 @@ fn a_broken_connection_is_signed_in_again() {
     until(&mut runtime, "the connection", connected);
     assert!(runtime.state.ssh.linked(&id));
     // The server there went on by itself.
+    assert_eq!(machines.serving(), Some(pid));
+}
+
+/// Upstream stops the server there. Here only the connection ends: its agents may be at work.
+#[test]
+fn switched_off_only_the_connection_ends_and_on_it_is_signed_in_again() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    let id = added(&mut runtime);
+    let pid = machines.serving().expect("a server there");
+    let off = |runtime: &Runtime<App>| {
+        let app = &runtime.state;
+        app.is_switched_off(&id) && !app.ssh.linked(&id) && app.main().is_none()
+    };
+    runtime.update(|app, tx| app.press_switch(&id, tx));
+    until(&mut runtime, "it is off", off);
+    until(&mut runtime, "the end of the connection", |_| {
+        !machines.is_signed_in()
+    });
+    assert_eq!(machines.serving(), Some(pid));
+    assert!(Saved::read(&store).machines.contains_key(&id));
+
+    // Started again nothing signs in, and nothing is asked.
+    drop(runtime);
+    let before = machines.sign_ins();
+    let mut runtime = machines.open(&store);
+    crate::connect::some_frames(&mut runtime);
+    assert!(off(&runtime) && !asked(&runtime));
+    assert_eq!(machines.sign_ins(), before);
+
+    runtime.click(&format!("switch-on:{id}"));
+    until(&mut runtime, "the question", asked);
+    answer(&mut runtime);
+    until(&mut runtime, "the connection", connected);
     assert_eq!(machines.serving(), Some(pid));
 }
 
@@ -462,6 +527,8 @@ fn a_known_host_on_another_port_is_signed_in_to_on_that_port() {
     runtime.frame(FRAME);
     runtime.click("ssh-host:box:2222");
     until(&mut runtime, "the question", asked);
+    let (_, name) = runtime.state.ssh.asked().expect("asked");
+    assert_eq!(name, "box:2222");
     let calls = std::fs::read_to_string(machines.folder.path().join("calls")).expect("calls");
     assert!(calls.contains(r#""-p", "2222", "--", "box""#), "{calls}");
 }
@@ -640,4 +707,350 @@ fn a_second_press_does_not_trust_the_next_key() {
     let still = runtime.state.ssh.asked().map(|(one, _)| one.question.id);
     assert_eq!(still, Some(next));
     assert!(!runtime.state.ssh.linked(&first));
+}
+
+/// The first machine is in talia, and the settings name two more: `box2`, which the other app had, and
+/// `again`, which is the first one under another name.
+fn list_of_hosts(machines: &Machines, runtime: &mut Runtime<App>) {
+    let here = machines.folder.path().join("here");
+    std::fs::write(
+        here.join(".ssh/config"),
+        "Host devbox\n  User me\nHost again\nHost box2\n",
+    )
+    .expect("the settings");
+    let ssh = json!({ "alias": "box2", "hostname": "box2", "username": null, "port": null });
+    let theirs = json!({ "version": 1, "records": [{ "label": "Two", "desktopSsh": ssh }] });
+    std::fs::create_dir_all(here.join(".t3/userdata")).expect("a folder");
+    let file = here.join(".t3/userdata/saved-environments.json");
+    std::fs::write(file, theirs.to_string()).expect("its machines");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        main.open_settings(Page::Environments);
+    });
+    press(runtime, "ssh-many-open");
+}
+
+/// Presses what may be further down the page.
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    crate::settle(runtime);
+    let seen = key.to_owned();
+    runtime.update(move |_, tx| tx.scroll_into_view(seen));
+    crate::settle(runtime);
+    runtime.click(key);
+    runtime.frame(FRAME);
+}
+
+/// Ticks the row of `host`, or takes its tick away.
+fn tick(runtime: &mut Runtime<App>, host: &str) {
+    let many = runtime.state.ssh.many.as_ref().expect("the list");
+    let mut rows = many.rows.iter();
+    let row = rows.find(|row| row.host.name() == host).expect("its row");
+    let key = format!("ssh-many-tick:{}", row.host.target.key());
+    press(runtime, &key);
+}
+
+/// The hosts of the list, whether each is ticked and how far it is.
+fn listed(runtime: &Runtime<App>) -> Vec<(String, bool, How)> {
+    let many = runtime.state.ssh.many.as_ref().expect("the list");
+    { many.rows.iter() }
+        .map(|row| (row.host.target.destination(), row.ticked, row.how.clone()))
+        .collect()
+}
+
+/// Each `ssh` that was run, with its words.
+fn calls(machines: &Machines) -> Vec<String> {
+    let calls = std::fs::read_to_string(machines.folder.path().join("calls"));
+    calls.expect("calls").lines().map(str::to_owned).collect()
+}
+
+/// A question to a server goes through the sign-in that is there, by an `ssh -W` of its own. A
+/// connected app asks when it likes, so these say nothing of what is connected.
+fn is_question(call: &str) -> bool {
+    call.contains(r#""-W""#)
+}
+
+/// How often a machine was asked for its settings, signed in to or had something run there.
+fn connects(machines: &Machines) -> usize {
+    let calls = calls(machines).into_iter();
+    calls.filter(|call| !is_question(call)).count()
+}
+
+/// The hosts that were signed in to, in turn.
+fn sign_ins(machines: &Machines) -> Vec<String> {
+    let calls = calls(machines).into_iter();
+    calls
+        .map(|call| serde_json::from_str::<Vec<String>>(&call).expect("words"))
+        .filter(|words| words.iter().any(|word| word == "-M"))
+        .map(|words| {
+            let host = words.iter().skip_while(|word| *word != "--").nth(1);
+            host.expect("a host").clone()
+        })
+        .collect()
+}
+
+/// The app asks the machine that is shown something, and that has gone out.
+fn asks_something(machines: &Machines, runtime: &mut Runtime<App>) {
+    let questions = || {
+        let calls = calls(machines).into_iter();
+        calls.filter(|call| is_question(call)).count()
+    };
+    let before = questions();
+    let main = runtime.state.main_mut().expect("a screen");
+    main.act(Action::Access {
+        number: u64::MAX,
+        ask: Ask::Session,
+    });
+    until(runtime, "the question to go out", |_| questions() > before);
+}
+
+/// Nothing is ticked beforehand. The ticked ones come in turn, each says what became of it, and the
+/// screen stays where it is.
+#[test]
+fn several_machines_of_a_list_are_added_one_after_the_other() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    machines.second("the-second-password");
+    let mut runtime = machines.open(&store);
+    let first = added(&mut runtime);
+    list_of_hosts(&machines, &mut runtime);
+    // Not the one that is here.
+    let offered = |name: &str| (name.to_owned(), false, How::Offered);
+    assert_eq!(listed(&runtime), [offered("box2"), offered("again")]);
+    let many = runtime.state.ssh.many.as_ref().expect("the list");
+    let marks: Vec<bool> = many
+        .rows
+        .iter()
+        .map(|row| row.host.was_in_other_app)
+        .collect();
+    assert_eq!(marks, [true, false]);
+
+    let before = connects(&machines);
+    press(&mut runtime, "ssh-many-connect");
+    crate::settle(&mut runtime);
+    assert_eq!(listed(&runtime), [offered("box2"), offered("again")]);
+    asks_something(&machines, &mut runtime);
+    assert_eq!(connects(&machines), before);
+
+    tick(&mut runtime, "again");
+    tick(&mut runtime, "box2");
+    press(&mut runtime, "ssh-many-connect");
+    until(&mut runtime, "the second one's question", asked);
+    let (_, destination) = runtime.state.ssh.asked().expect("asked");
+    assert_eq!(destination, "box2");
+    assert_eq!(listed(&runtime)[1].2, How::Waits);
+    runtime.frame(FRAME);
+    let field = field(&runtime);
+    runtime.click(&field);
+    enter(&mut runtime, "the-second-password");
+    until(&mut runtime, "the other one's question", |runtime| {
+        let asked = runtime.state.ssh.asked();
+        asked.is_some_and(|(_, destination)| destination == "again")
+    });
+    assert!(matches!(listed(&runtime)[0].2, How::Added(_)));
+    answer(&mut runtime);
+    until(&mut runtime, "both to end", |runtime| {
+        matches!(listed(runtime)[1].2, How::Failed(_))
+    });
+    let How::Failed(why) = &listed(&runtime)[1].2 else {
+        unreachable!();
+    };
+    assert!(why.starts_with("It is in talia already, as"), "{why}");
+    assert_eq!(runtime.state.machines.current.as_ref(), Some(&first));
+    assert_eq!(Saved::read(&store).machines.len(), 2);
+    assert_eq!(store.machines().len(), 2);
+    // Each once.
+    assert_eq!(sign_ins(&machines), ["devbox", "box2", "again"]);
+
+    // Opened again, only the one is left that did not come.
+    press(&mut runtime, "ssh-many-close");
+    assert!(runtime.state.ssh.many.is_none());
+    press(&mut runtime, "ssh-many-open");
+    assert_eq!(listed(&runtime), [offered("again")]);
+}
+
+/// A machine whose question is given up says so, and the next one begins. "Close" ends the rest.
+#[test]
+fn a_list_that_is_closed_connects_nothing_more() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    machines.second("the-second-password");
+    let mut runtime = machines.open(&store);
+    added(&mut runtime);
+    list_of_hosts(&machines, &mut runtime);
+    tick(&mut runtime, "box2");
+    tick(&mut runtime, "again");
+    press(&mut runtime, "ssh-many-connect");
+    until(&mut runtime, "the first question", asked);
+    runtime.frame(FRAME);
+    runtime.click("ssh-cancel");
+    until(&mut runtime, "the next question", asked);
+    let (_, destination) = runtime.state.ssh.asked().expect("asked");
+    assert_eq!(destination, "again");
+    assert!(matches!(&listed(&runtime)[0], (_, false, How::Failed(_))));
+
+    // Closed while the one is asked about and the other waits. The question lies over the boxes:
+    // this one was ticked a moment before it came.
+    let many = runtime.state.ssh.many.as_ref().expect("the list");
+    let first = many.rows[0].host.target.key();
+    runtime.update(|app, _| {
+        app.ssh_many_tick(&first);
+        app.ssh_many_connect();
+    });
+    assert_eq!(listed(&runtime)[0].2, How::Waits);
+    let before = connects(&machines);
+    runtime.update(|app, _| app.ssh_many_close());
+    crate::settle(&mut runtime);
+    assert!(!asked(&runtime));
+    assert_eq!(connects(&machines), before);
+    assert_eq!(Saved::read(&store).machines.len(), 1);
+    assert_eq!(store.machines().len(), 1);
+}
+
+/// What is not ticked is left alone, and the form does not add what the list is adding.
+#[test]
+fn only_what_is_ticked_is_connected_and_only_once() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    machines.second("the-second-password");
+    let mut runtime = machines.open(&store);
+    added(&mut runtime);
+    list_of_hosts(&machines, &mut runtime);
+    tick(&mut runtime, "again");
+    tick(&mut runtime, "box2");
+    tick(&mut runtime, "again");
+    press(&mut runtime, "ssh-many-connect");
+    until(&mut runtime, "the question", asked);
+    assert_eq!(
+        listed(&runtime)[1],
+        ("again".to_owned(), false, How::Offered)
+    );
+
+    let before = connects(&machines);
+    runtime.update(|app, tx| {
+        app.add_environment(None);
+        app.ssh_form(true, tx);
+        let form = app.ssh.form.as_mut().expect("the form");
+        form.host.replace_text("box2");
+        app.ssh_add();
+    });
+    let form = runtime.state.ssh.form.as_ref().expect("the form");
+    let problem = form.problem.as_deref().unwrap_or_default();
+    assert!(problem.contains("still being added"), "{problem}");
+    assert_eq!(connects(&machines), before);
+
+    runtime.frame(FRAME);
+    let field = field(&runtime);
+    runtime.click(&field);
+    enter(&mut runtime, "the-second-password");
+    until(&mut runtime, "the second machine", |runtime| {
+        matches!(listed(runtime)[0].2, How::Added(_))
+    });
+    crate::settle(&mut runtime);
+    assert!(!asked(&runtime));
+    assert_eq!(listed(&runtime)[1].2, How::Offered);
+    assert_eq!(store.machines().len(), 2);
+}
+
+/// Answers the question that `host` asks.
+fn answer_of(runtime: &mut Runtime<App>, host: &str, password: &str) {
+    until(runtime, "the question", asked);
+    let (_, name) = runtime.state.ssh.asked().expect("asked");
+    assert_eq!(name, host);
+    runtime.frame(FRAME);
+    let field = field(runtime);
+    runtime.click(&field);
+    enter(runtime, password);
+}
+
+/// How far the machine `host` of the list is.
+fn how(runtime: &Runtime<App>, host: &str) -> How {
+    let mut listed = listed(runtime).into_iter();
+    let row = listed.find(|(name, ..)| name == host);
+    row.expect("its row").2
+}
+
+/// While one is on its way into the Keychain the next one waits: it can be the same machine under
+/// another name, which is known only then.
+#[test]
+fn two_names_of_a_new_machine_add_it_once() {
+    let machines = Machines::new();
+    let keychain = Arc::new(Keychain::default());
+    let store = Store::new(machines.folder.path().join("store")).kept_in(keychain.clone());
+    machines.second("the-second-password");
+    let mut runtime = machines.open(&store);
+    added(&mut runtime);
+    until(&mut runtime, "the first one saved", |_| {
+        store.machines().len() == 1
+    });
+    list_of_hosts(&machines, &mut runtime);
+    press(&mut runtime, "ssh-many-close");
+    let settings = "Host devbox\n  User me\nHost box2\nHost box2-lan\n";
+    std::fs::write(machines.folder.path().join("here/.ssh/config"), settings).expect("settings");
+    press(&mut runtime, "ssh-many-open");
+    tick(&mut runtime, "box2");
+    tick(&mut runtime, "box2-lan");
+    press(&mut runtime, "ssh-many-connect");
+
+    let asking = keychain.asking.lock().expect("held");
+    answer_of(&mut runtime, "box2", "the-second-password");
+    until(&mut runtime, "the second machine", |runtime| {
+        matches!(how(runtime, "box2"), How::Added(_))
+    });
+    crate::settle(&mut runtime);
+    assert_eq!(how(&runtime, "box2-lan"), How::Waits);
+    assert!(!asked(&runtime));
+    drop(asking);
+    answer_of(&mut runtime, "box2-lan", "the-second-password");
+    until(&mut runtime, "both to end", |runtime| {
+        matches!(how(runtime, "box2-lan"), How::Failed(_))
+    });
+    let How::Failed(why) = how(&runtime, "box2-lan") else {
+        unreachable!();
+    };
+    assert!(why.starts_with("It is in talia already, as"), "{why}");
+    assert_eq!(store.machines().len(), 2);
+}
+
+/// Nothing more is added after one that the Keychain refuses. One that was never saved is offered
+/// again after a restart, though the way to it was written down.
+#[test]
+fn a_machine_that_is_not_saved_ends_the_list_and_is_offered_again() {
+    let machines = Machines::new();
+    let keychain = Arc::new(Keychain::default());
+    let store = Store::new(machines.folder.path().join("store")).kept_in(keychain.clone());
+    machines.second("the-second-password");
+    let mut runtime = machines.open(&store);
+    added(&mut runtime);
+    until(&mut runtime, "the first one saved", |_| {
+        store.machines().len() == 1
+    });
+    list_of_hosts(&machines, &mut runtime);
+    tick(&mut runtime, "box2");
+    tick(&mut runtime, "again");
+    press(&mut runtime, "ssh-many-connect");
+    keychain.refuses_set.store(true, Ordering::SeqCst);
+    answer_of(&mut runtime, "box2", "the-second-password");
+    until(&mut runtime, "the rest to end", |runtime| {
+        matches!(how(runtime, "again"), How::Failed(_))
+    });
+    let How::Failed(why) = how(&runtime, "again") else {
+        unreachable!();
+    };
+    assert!(
+        why.starts_with("Another machine could not be saved"),
+        "{why}"
+    );
+    assert!(runtime.state.machines.unsaved());
+    assert!(!asked(&runtime));
+    drop(runtime);
+
+    keychain.refuses_set.store(false, Ordering::SeqCst);
+    assert_eq!(Saved::read(&store).machines.len(), 2);
+    let mut runtime = machines.open(&store);
+    until(&mut runtime, "the first machine", |runtime| {
+        !runtime.state.machines.known.is_empty()
+    });
+    runtime.update(|app, _| app.ssh_many_open());
+    let offered = |name: &str| (name.to_owned(), false, How::Offered);
+    assert_eq!(listed(&runtime), [offered("box2"), offered("again")]);
 }

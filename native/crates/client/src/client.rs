@@ -7,6 +7,7 @@
 mod act;
 mod calls;
 mod details;
+mod direct;
 mod early;
 mod found;
 mod kept;
@@ -28,7 +29,7 @@ pub use run::{RunView, Script};
 pub use wake::Wake;
 use wake::{LOOK_EVERY, Wakes};
 pub use ways::InUse;
-use ways::Ways;
+use ways::{Came, Ways};
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -55,6 +56,7 @@ use crate::connection::{self, Effect, State, WayOut, step};
 use crate::details_card::forward::{self, Forward};
 use crate::devices::screen::{self, Screen};
 use crate::dictation;
+use crate::failure::Failure;
 use crate::http::{self, HttpError};
 use crate::keys::{Gate, Keys, Landed, Route, Socket, Unopened};
 use crate::offline::Keeper;
@@ -176,12 +178,18 @@ pub enum Action {
     /// unless it was over one that went, and goes over to a better one that works. Without any the
     /// server keeps those it has.
     Ways(Vec<Route>),
-    /// The person has put the ways in another order, also one that the client is not told of yet: the
-    /// next start goes by it, and not by the way that worked last.
-    NewOrder,
+    /// The person has put the ways in this order, those that the server told itself among them. The
+    /// client may not be told of all of them yet. The next start goes by it, and not by the way that
+    /// worked last.
+    NewOrder(Vec<String>),
     /// The person lets the addresses of [`Unencrypted`] be used for this server, or no longer. What
     /// is connected over one ends then.
     AllowUnencrypted(bool),
+    /// Pairs this device directly with this address of [`View::found`], over the connection that is up
+    /// ([`InUse::pairs`]). Where that does not work an [`Event::FailedAt`] says why.
+    PairDirectly(String),
+    /// Takes such a pairing away.
+    Unpair(String),
     /// The connection may be dead, or a server that was not there may be.
     Wake(Wake),
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
@@ -401,6 +409,8 @@ pub struct View {
     pub way: Option<InUse>,
     /// The addresses that the server told itself, which are ways to it as well.
     pub found: Arc<FoundWays>,
+    /// The one of them that this device is being paired with directly.
+    pub pairing: Option<Arc<str>>,
     pub unencrypted: Unencrypted,
     pub shell: Arc<ShellView>,
     /// The open thread.
@@ -521,6 +531,7 @@ impl Client {
             retry_in: Duration::ZERO,
             way: None,
             found: Arc::default(),
+            pairing: None,
             unencrypted: Unencrypted::default(),
             shell: Arc::default(),
             thread: None,
@@ -560,6 +571,7 @@ impl Client {
             posting: Arc::default(),
             hurried: false,
             unapproved: 0,
+            installation: None,
         };
         // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
         // drops the client may be the thread that draws.
@@ -723,6 +735,8 @@ struct Worker {
     hurried: bool,
     /// How often in a row its owner had not approved this device yet.
     unapproved: u32,
+    /// What the server of this connection says of how it was installed.
+    installation: Option<Value>,
 }
 
 /// The app is gone.
@@ -868,7 +882,13 @@ impl Worker {
                         return Err(Closed);
                     }
                     Action::Keep(done) => self.keep_now(done),
-                    Action::NewOrder => self.forget_way(),
+                    Action::NewOrder(order) => if self.put_in_order(order) {
+                        return Ok(connection::Event::RetryNow);
+                    },
+                    Action::PairDirectly(origin) => self.pair_directly(&origin),
+                    Action::Unpair(origin) => if self.unpair(&origin) {
+                        return Ok(connection::Event::RetryNow);
+                    },
                     Action::Open(thread) => {
                         self.open(thread);
                         self.show_kept_threads().await;
@@ -947,6 +967,9 @@ impl Worker {
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
                 },
+                paired = direct::paired(&mut self.ways.pairing) => if self.take_paired(paired) {
+                    return Ok(connection::Event::RetryNow);
+                },
                 () = at(until) => return Ok(connection::Event::Due),
                 () = at(deadline) => self.expire(),
                 () = at(settling) => self.publish_shell(),
@@ -957,11 +980,8 @@ impl Worker {
 
     /// Connects and stays until the socket ends; the event says why it did.
     async fn attempt(&mut self) -> Result<connection::Event, Closed> {
-        let failed = |reason: String| connection::Event::Failed { reason, held: None };
-        let refused = |reason: &str, way_out| connection::Event::Refused {
-            reason: reason.to_owned(),
-            way_out,
-        };
+        let failed = |reason: Failure| connection::Event::Failed { reason, held: None };
+        let refused = |reason: Failure, way_out| connection::Event::Refused { reason, way_out };
         let opened = self.dial();
         tokio::pin!(opened);
         let mut woken = false;
@@ -1015,7 +1035,13 @@ impl Worker {
                         return Err(Closed);
                     }
                     Action::Keep(done) => self.keep_now(done),
-                    Action::NewOrder => self.forget_way(),
+                    Action::NewOrder(order) => if self.put_in_order(order) {
+                        opened.set(self.dial());
+                    },
+                    Action::PairDirectly(origin) => self.pair_directly(&origin),
+                    Action::Unpair(origin) => if self.unpair(&origin) {
+                        opened.set(self.dial());
+                    },
                     Action::CloseRun => self.drop_run(),
                     Action::HoldFamily {
                         thread,
@@ -1070,6 +1096,9 @@ impl Worker {
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
                 },
+                paired = direct::paired(&mut self.ways.pairing) => if self.take_paired(paired) {
+                    opened.set(self.dial());
+                },
                 () = at(settling) => self.publish_shell(),
             }
         };
@@ -1089,9 +1118,9 @@ impl Worker {
             }
             Err(Unopened::Failed(reason)) => return Ok(failed(reason)),
             Err(Unopened::SignIn) => {
-                return Ok(refused(crate::offline::SIGN_IN, WayOut::Pair));
+                return Ok(refused(Failure::sign_in(), WayOut::Pair));
             }
-            Err(Unopened::Blocked(reason, way_out)) => return Ok(refused(&reason, way_out)),
+            Err(Unopened::Blocked(reason, way_out)) => return Ok(refused(reason, way_out)),
             Err(Unopened::Unapproved(reason)) => {
                 self.unapproved = self.unapproved.saturating_add(1);
                 return Ok(connection::Event::Unapproved {
@@ -1100,14 +1129,12 @@ impl Worker {
                 });
             }
             Err(Unopened::OtherServer) => {
-                return Ok(refused(crate::keys::OTHER_SERVER, WayOut::Pair));
+                return Ok(refused(crate::keys::OTHER_SERVER.into(), WayOut::Pair));
             }
-            Err(Unopened::OtherVersion) => {
-                return Ok(refused("This server speaks another version.", WayOut::None));
-            }
+            Err(Unopened::OtherVersion(reason)) => return Ok(refused(reason, WayOut::None)),
             // Only a tunnel is told that; the client opens none.
             Err(error @ (Unopened::NothingThere | Unopened::OwnPort | Unopened::TunnelOff)) => {
-                return Ok(failed(error.words()));
+                return Ok(failed(error.words().into()));
             }
         };
         let mut tried = Some(tried);
@@ -1138,6 +1165,7 @@ impl Worker {
             capabilities,
         } = landed;
         let paired_anew = self.gate.open(route);
+        self.ways.pairs = capabilities.pairs_directly();
         self.went_over(tried.as_ref(), tried.is_none());
         if paired_anew {
             self.tell(Event::PairedAnew);
@@ -1148,6 +1176,7 @@ impl Worker {
         let conversation = Conversation::new(capabilities.ws_ack_window);
         let mut link = Link::new(socket, conversation, pages);
         link.follows_output = capabilities.command_output_streaming == Some(true);
+        self.installation = capabilities.server_installation;
         let ended = self.converse(&mut link, &mut incoming).await;
         self.gate.close();
         drop(fresh);
@@ -1172,8 +1201,13 @@ impl Worker {
             }
             Ended::Lost(reason) => {
                 self.way_broke(since.elapsed(), failures);
+                let via = self.gate.active().via();
                 Ok(Stayed::Ended(connection::Event::Failed {
-                    reason,
+                    // It was connected: what broke is not known, and the next attempt says it.
+                    reason: Failure {
+                        via,
+                        ..reason.into()
+                    },
                     held: Some(since.elapsed()),
                 }))
             }
@@ -1246,11 +1280,17 @@ impl Worker {
                 }
                 // The next try says so.
                 () = self.gate.over() => Err(Ended::Stale),
-                (looked, there) = self.ways.looked() => {
-                    self.take_looked(looked);
-                    self.take_there(there);
-                    Ok(())
-                }
+                came = self.ways.came() => match came {
+                    Came::Looked(looked, there) => {
+                        self.take_looked(looked);
+                        self.take_there(there);
+                        Ok(())
+                    }
+                    Came::Paired(paired) => {
+                        let changed = self.take_paired(paired);
+                        self.go_by_new_ways(changed)
+                    }
+                },
                 () = at(look_at) => self.switch_or_look(link),
                 () = at(deadline) => {
                     self.expire();

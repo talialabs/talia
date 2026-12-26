@@ -1,10 +1,11 @@
-//! SECURITY: a server that runs as the service looks for a newer release of its
+//! SECURITY: a server that runs as the service, or that somebody started by hand
+//! and that can be replaced all the same (`by_hand.rs`), looks for a newer release of its
 //! own channel, fetches and checks it, and keeps it (`waiting.rs`). It installs
 //! nothing, uses nobody's token, and takes the way of `talia update`
 //! (`fetch.rs`) step for step: what that refuses, this never offers.
 //! Upstream: `stageLatest` in `cloud/selfUpdate.ts`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -40,7 +41,8 @@ pub(crate) fn own_release(around: &Around) -> Option<&str> {
 }
 
 /// Why the talia that runs here cannot update itself, for the person who would
-/// press for it. `serves`: it runs as the service.
+/// press for it. `serves`: it runs as the service, or somebody started it as a
+/// server of its own, of which `by_hand.rs` says more.
 pub(crate) fn why_not(around: &Around, serves: bool) -> Option<&'static str> {
     let folder = around.program_file.as_ref().and_then(|file| file.parent());
     // Beside the app, in what its releases are on a Mac and on Linux.
@@ -118,7 +120,10 @@ pub(crate) async fn service(around: &Around) -> Result<(Service<'_>, Install), R
     let options = service
         .installed()?
         .ok_or_else(|| service.not_installed())?;
-    command::check_installed(around, &options.base_dir)?;
+    // What this program does not know in a newer one came with it.
+    if installed(around).is_none() {
+        command::check_installed(around, &options.base_dir)?;
+    }
     fetch::check_web_app(around, &options)?;
     Ok((service, options))
 }
@@ -130,6 +135,24 @@ fn current(around: &Around, own: &str) -> Option<String> {
     let installed = around.release_in(&around.installed_folder()?)?;
     let is_newer = release::compare(&installed, own).is_gt();
     Some(if is_newer { installed } else { own.to_owned() })
+}
+
+/// The installed version, when it is newer than this server, which somebody
+/// started by hand: `talia update` in a terminal restarts only the service, and
+/// another server of this installation can have brought it. Then nothing is
+/// fetched, and the restart is all that is left to do.
+pub(crate) fn installed(around: &Around) -> Option<(PathBuf, String)> {
+    around.by_hand.as_ref()?;
+    let own = own_release(around)?;
+    let folder = around.installed_folder()?;
+    let version = around.release_in(&folder)?;
+    let apps = around.home.join(APPS).canonicalize().ok()?;
+    let channel = Channel::of(own);
+    let is_newer = release::is_exact(&version)
+        && Channel::of(&version) == channel
+        && release::compare(&version, own).is_gt();
+    let is_there = is_newer && folder.parent() == Some(&*apps);
+    (is_there && forbidden(around, channel).is_none()).then_some((folder, version))
 }
 
 /// The version that waits and is newer than what is here.
@@ -261,7 +284,7 @@ pub(crate) async fn look(
 
 /// What the server of the package will say it is, which a client waits for.
 /// None: a version from before that question.
-async fn says(around: &Around, package: &Path) -> Option<String> {
+pub(crate) async fn says(around: &Around, package: &Path) -> Option<String> {
     let program = package.join("talia");
     let ran = around.ask_program(&program, &SPEAKS).await?;
     let version = ran.trim();

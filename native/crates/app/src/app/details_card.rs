@@ -982,7 +982,7 @@ mod tests {
         let number = forward(&mut main, 3000);
         told(&mut main, number, json!({"listening": 3000}));
         main.view.connection = Connection::Blocked {
-            reason: "Signed out".to_owned(),
+            reason: "Signed out".into(),
             way_out: WayOut::Pair,
         };
         main.sync_details_card();

@@ -13,6 +13,22 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 top=$PWD
 sources() { git ls-files -s -- native crates; }
+# The compiler leaves its notes of a crate again under another name when something below it changed, over 1 GB for the app alone, and
+# deletes none: with seven of them GitHub's Mac was full. Of each crate the newest stay, and what was written within 90 minutes of them,
+# which is of the same build (a program and a library can have one name).
+newest() {
+  python3 -I - native/target/release/incremental <<'P'
+import os, shutil, sys
+notes = {}
+if os.path.isdir(sys.argv[1]):
+    for entry in os.scandir(sys.argv[1]):
+        notes.setdefault(entry.name.rsplit("-", 1)[0], []).append((entry.stat().st_mtime, entry.path))
+old = [path for of in notes.values() for at, path in of if at < max(of)[0] - 90 * 60]
+for path in old:
+    shutil.rmtree(path)
+print(f"warm: {len(old)} older notes of the compiler are gone, of {sum(map(len, notes.values()))}")
+P
+}
 mark() {
   sources | LC_ALL=C sort >"$top/native/target/now"
   LC_ALL=C comm -12 "$top/native/target/sources" "$top/native/target/now" | cut -f2- |
@@ -23,12 +39,14 @@ case ${1:-} in
   pack)
     [ -z "$(git status --porcelain --untracked-files=no -- native crates)" ] || { echo "warm: the sources differ from git's" >&2; exit 1; }
     sources | LC_ALL=C sort >native/target/sources
+    newest
     # The unpacked crates come from their archives again in some seconds.
     (cd / && tar -cf - "${top#/}/native/target/sources" "${top#/}/native/target/release" \
       "${HOME#/}/.cargo/registry/index" "${HOME#/}/.cargo/registry/cache" "${HOME#/}/.cargo/git") | zstd -q -T0 -3 -o "$2"
     ls -l "$2" ;;
   unpack)
     zstd -q -dc "$2" | (cd / && tar -xpf -)
+    newest
     mark ;;
   mark) mark ;;
   *) sed -n 2,8p "$0" >&2; exit 2 ;;

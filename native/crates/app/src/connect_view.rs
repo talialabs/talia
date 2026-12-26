@@ -3,22 +3,26 @@
 //! and the account's own page (`T3ConnectSidebarSignIn.tsx`, `CloudEnvironmentConnectList.tsx`,
 //! `T3ConnectUserProfilePage.tsx` and `TunnelUsage.tsx` of the web app).
 
-use rune::{El, Tx, col, el, icon, row, text};
+use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
-use talia_native_client::connect::{Listed, Reach, SignIn, Step, TUNNELS};
+use talia_native_client::connect::{Listed, Reach, SignIn, Step};
+use talia_native_client::preferences::CONNECT_ACCOUNT;
 use talia_native_client::time;
 use talia_native_parts::button::{Button, Size, Variant};
 
-use crate::app::App;
 use crate::app::connect::{InAccount, is_of_account};
 use crate::app::settings::Page;
+use crate::app::{App, Main};
 use crate::connect_requests_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
+use crate::preferences_view;
 use crate::settings_page::{card, heading};
 
 pub(crate) const SIGN_IN: &str = "Sign in to Talia Connect";
+const ANOTHER: &str = "Use another account";
+const NO_OTHER: &str = "You are signed out of Talia Connect. No other account was signed in.";
 
 fn button(
     look: &Look,
@@ -52,6 +56,19 @@ fn plain(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) 
 
 fn small(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(TINY).color(look.muted).wrap()
+}
+
+/// After "Use another account", when that came to nothing.
+fn no_other(look: &Look, app: &App, at: &str) -> Option<El> {
+    let out = matches!(app.connect_sign_in(), Some(SignIn::Out { .. }));
+    (out && app.connect.no_other).then(|| {
+        text(NO_OTHER)
+            .key(format!("{at}-no-other"))
+            .role("status")
+            .font(SMALL)
+            .color(look.text)
+            .wrap()
+    })
 }
 
 /// What stands under the offer: that the browser waits, with a way to give up, or why nobody is
@@ -108,8 +125,23 @@ pub(crate) fn under(look: &Look, app: &App, at: &str) -> Vec<El> {
     }
 }
 
-/// The last row of the settings' list: signing in, or who is signed in, which leads to the account.
-pub(crate) fn foot(look: &Look, app: &App, current: Option<Page>) -> Option<El> {
+/// Below the settings' list, which scrolls without it: signing in, or who is signed in, which leads
+/// to the account. In a low window what stands under the sign-in scrolls by itself; `height` is the
+/// window's.
+pub(crate) fn foot(look: &Look, app: &App, current: Option<Page>, height: f32) -> Option<El> {
+    let more = || {
+        col()
+            .key("nav-connect-more")
+            .max_h(height / 3.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .px(10.0)
+            .gap(6.0)
+            // The account's page says it itself.
+            .children(no_other(look, app, "nav-connect").filter(|_| current != Some(Page::Connect)))
+            .children(under(look, app, "nav-connect"))
+    };
     let line = |sign, words: &str| {
         row()
             .role("button")
@@ -161,46 +193,54 @@ pub(crate) fn foot(look: &Look, app: &App, current: Option<Page>) -> Option<El> 
                 .items_center()
                 .child(icon(&icons::USER, 16.0).color(look.muted))
                 .child(text(SIGN_IN).font(SMALL).color(look.muted).truncate()),
-            col()
-                .key("nav-connect-more")
-                .px(10.0)
-                .gap(6.0)
-                .children(under(look, app, "nav-connect")),
+            more(),
         ],
         SignIn::Out { .. } => vec![
             line(&icons::USER, SIGN_IN)
                 .key("nav-connect-sign-in")
                 .label(SIGN_IN)
                 .on_press(|app: &mut App| app.sign_in_to_connect(|_, _, _| ())),
-            col()
-                .key("nav-connect-more")
-                .px(10.0)
-                .children(under(look, app, "nav-connect")),
+            more(),
         ],
     };
     Some(
         col()
             .key("nav-connect")
-            .pt(10.0)
+            .w_full()
+            .py(8.0)
             .gap(4.0)
             .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
             .children(shown),
     )
 }
 
-/// Signing in as a row of a page. None while somebody is signed in.
-fn offer(look: &Look, app: &App) -> Option<El> {
+/// Signing in as a row of a page. None while somebody is signed in. `another`: with another account
+/// than the browser's too, which is also offered to whoever has just wanted one and has none.
+fn offer(look: &Look, app: &App, another: bool) -> Option<El> {
     let ends = match app.connect_sign_in()? {
         SignIn::Loading | SignIn::In { .. } => return None,
-        SignIn::Under(_) => None,
-        SignIn::Out { .. } => Some(button(
-            look,
-            "connect-sign-in-here".to_owned(),
-            "Sign in",
-            SIGN_IN.to_owned(),
-            Variant::Secondary,
-            |app, _| app.sign_in_to_connect(|_, _, _| ()),
-        )),
+        SignIn::Under(_) => Vec::new(),
+        SignIn::Out { .. } => {
+            let another = (another || app.connect.no_other).then(|| {
+                button(
+                    look,
+                    "connect-another-here".to_owned(),
+                    ANOTHER,
+                    "Sign in to Talia Connect with another account".to_owned(),
+                    Variant::Ghost,
+                    |app, _| app.sign_in_as_another(),
+                )
+            });
+            let sign_in = button(
+                look,
+                "connect-sign-in-here".to_owned(),
+                "Sign in",
+                SIGN_IN.to_owned(),
+                Variant::Secondary,
+                |app, _| app.sign_in_to_connect(|_, _, _| ()),
+            );
+            another.into_iter().chain([sign_in]).collect()
+        }
     };
     let words = "The machines of your account appear here and connect by themselves.";
     Some(
@@ -224,6 +264,7 @@ fn offer(look: &Look, app: &App) -> Option<El> {
                     )
                     .children(ends),
             )
+            .children(no_other(look, app, "connect-here"))
             .children(under(look, app, "connect-here")),
     )
 }
@@ -231,7 +272,7 @@ fn offer(look: &Look, app: &App) -> Option<El> {
 /// On the first screen, for whoever has no pairing link and a machine in their account, or one that
 /// asks to be let into it.
 pub(crate) fn beside_pairing(look: &Look, app: &App) -> Option<El> {
-    let offer = offer(look, app);
+    let offer = offer(look, app, false);
     let offer = offer.map(|offer| card(look, vec![offer]).key("connect-beside-pairing"));
     offer.or_else(|| connect_requests_view::section(look, app))
 }
@@ -241,7 +282,7 @@ pub(crate) fn of_environments(look: &Look, app: &App) -> Option<El> {
     let roster = &app.connect.roster;
     let rows = match app.connect_sign_in()? {
         SignIn::Loading => return None,
-        SignIn::Under(_) | SignIn::Out { .. } => offer(look, app).into_iter().collect(),
+        SignIn::Under(_) | SignIn::Out { .. } => offer(look, app, false).into_iter().collect(),
         SignIn::In { .. } => {
             let problem = roster.problem.as_ref().filter(|_| !roster.asking);
             { problem.map(|problem| unlisted(look, &problem.to_string())) }
@@ -383,11 +424,57 @@ pub(crate) fn stays_in_account(look: &Look, app: &App, machine: &Machine) -> Opt
     )
 }
 
+/// The way to what the sign-in service has pages for. In the web app these open over the settings
+/// (Clerk's `UserProfile`); this app has no session of its own there, but the browser has. It keeps
+/// that when somebody signs out here, so another account has a way of its own.
+fn manage(look: &Look, app: &App) -> El {
+    let words = "Your name, email addresses and where you are signed in. Opens Talia Connect in your browser: press your picture at the bottom left there. “Use another account” signs you out here first.";
+    row()
+        .key("connect-manage-row")
+        .px(16.0)
+        .py(12.0)
+        .gap(12.0)
+        .items_center()
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                .child(
+                    text("Manage account")
+                        .font(SMALL_MEDIUM)
+                        .color(look.text)
+                        .wrap(),
+                )
+                .child(small(look, words)),
+        )
+        .child(
+            col()
+                .gap(6.0)
+                .items_end()
+                .child(button(
+                    look,
+                    "connect-manage".to_owned(),
+                    "Open in browser",
+                    "Manage account in your browser".to_owned(),
+                    Variant::Secondary,
+                    App::manage_connect_account,
+                ))
+                .children(app.connect.signing_out.is_none().then(|| {
+                    plain(look, "connect-another", ANOTHER, |app, _| {
+                        app.use_another_account();
+                    })
+                })),
+        )
+}
+
 /// The account: who, its machines and how many of its tunnels are in use.
-pub(crate) fn page(look: &Look, app: &App) -> El {
+pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
     let page = col().key("connect-page").gap(24.0);
+    // What the settings' search leads to.
+    let found = |card: El| preferences_view::around(look, main, CONNECT_ACCOUNT, card);
     let Some(SignIn::In { identity, .. }) = app.connect_sign_in() else {
-        return page.children(offer(look, app).map(|offer| card(look, vec![offer])));
+        return page.children(offer(look, app, true).map(|offer| found(card(look, vec![offer]))));
     };
     let who = identity.as_deref().unwrap_or("Talia Connect");
     let account = row()
@@ -421,7 +508,7 @@ pub(crate) fn page(look: &Look, app: &App) -> El {
             .key("connect-sign-out-asked")
             .px(16.0)
             .pb(12.0)
-            .child(signing_out(look, loses))
+            .child(signing_out(look, loses, app.connect.for_another))
     });
     let roster = &app.connect.roster;
     let known = roster.sign_in.is_some();
@@ -478,22 +565,29 @@ pub(crate) fn page(look: &Look, app: &App) -> El {
     }
     let account = col().child(account).children(asked);
     let requests = connect_requests_view::section(look, app);
-    let page = page.child(card(look, vec![account])).children(requests);
+    let account = found(card(look, vec![account, manage(look, app)]));
+    let page = page.child(account).children(requests);
     page.child(
         col()
             .key("connect-registered")
             .gap(12.0)
             .child(head)
-            .children(known.then(|| {
+            .children(roster.tunnels.filter(|_| known).map(|limit| {
                 let used = roster.machines.iter().filter(|one| one.linked.tunnel);
-                meter(look, used.count())
+                meter(look, used.count(), limit)
             }))
             .child(card(look, rows).key("connect-registered-rows")),
     )
 }
 
-/// Asked before a sign-out that loses something. The web app asks nothing.
-fn signing_out(look: &Look, loses: &[String]) -> El {
+/// Asked before a sign-out that loses something. The web app asks nothing. `for_another`: the
+/// sign-in with another account follows, and nothing more is asked.
+fn signing_out(look: &Look, loses: &[String], for_another: bool) -> El {
+    let title = if for_another {
+        "Sign out to use another account?"
+    } else {
+        "Sign out of Talia Connect?"
+    };
     let confirm = Button::new("Sign out")
         .variant(Variant::DestructiveOutline)
         .size(Size::Micro)
@@ -526,7 +620,7 @@ fn signing_out(look: &Look, loses: &[String]) -> El {
         .radius(8.0)
         .fill(look.raised)
         .child(
-            text("Sign out of Talia Connect?")
+            text(title)
                 .font(SMALL_MEDIUM)
                 .color(look.text)
                 .wrap(),
@@ -563,13 +657,22 @@ fn nothing(look: &Look, title: &str, words: &str) -> El {
         .child(small(look, words))
 }
 
-/// "2 of 3 tunnels in use", with one part of the bar for each.
-fn meter(look: &Look, used: usize) -> El {
-    let words = format!("{used} of {TUNNELS} tunnels in use");
-    let full = used >= TUNNELS;
+/// With more tunnels than this, one part for each is too thin to see (`MAX_SEGMENTS`).
+const PARTS: usize = 10;
+
+/// "2 of 5 tunnels in use", with one part of the bar for each. The service says how many there are.
+fn meter(look: &Look, used: usize, limit: usize) -> El {
+    let words = format!("{used} of {limit} tunnels in use");
+    let full = used >= limit;
     let ink = if full { look.waiting } else { look.text };
-    let parts = (0..TUNNELS).map(|at| {
-        let ink = if at < used { ink } else { look.line };
+    // A bar for many is cut into ten all the same, and one that is used is always seen.
+    let (parts, filled) = if limit > PARTS {
+        (PARTS, (used * PARTS).div_ceil(limit))
+    } else {
+        (limit, used)
+    };
+    let parts = (0..parts).map(|at| {
+        let ink = if at < filled { ink } else { look.line };
         el().grow(1.0).h(6.0).radius(3.0).fill(ink)
     });
     col()

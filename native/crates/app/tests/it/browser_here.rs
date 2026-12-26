@@ -908,3 +908,49 @@ fn the_persons_own_tab_is_the_servers_when_it_is_on_this_computer() {
     trial.tick();
     assert_eq!(Rc::strong_count(&page), 2, "the engine's list and this");
 }
+
+/// As when it is switched off and on again, or a server elsewhere has the same id.
+#[test]
+fn a_server_that_is_not_this_computers_any_more_has_no_app_and_gets_it_again() {
+    let mut trial = on();
+    let number = trial.hosts();
+    trial.agents("opened", "tab_7", &json!({}));
+    let page = trial.page(0);
+    trial.runtime.update(|app, _| {
+        app.main_mut().expect("main").note_server_here(None);
+    });
+    trial.tick();
+    assert_eq!(Rc::strong_count(&page), 2, "the engine's list and this");
+    let main = trial.runtime.state.main().expect("main");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let mut ends = actions.iter();
+    assert!(
+        ends.any(|action| matches!(action, Action::Unwatch { number: ended } if *ended == number))
+    );
+    // An agent's next tab is the server's own browser's.
+    trial.agents("opened", "tab_8", &json!({}));
+    assert_eq!(trial.engine.1.borrow().len(), 1);
+
+    let folder = trial.folder.path().to_owned();
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.note_server_here(Some(folder));
+    });
+    trial.tick();
+    let main = trial.runtime.state.main().expect("main");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let again = actions.iter().rev().find_map(|action| match action {
+        Action::Host { number, .. } => Some(*number),
+        _ => None,
+    });
+    let again = again.filter(|again| *again != number);
+    trial.host_says(again.expect("it comes again"), Seen::Open);
+    trial.agents("opened", "tab_9", &json!({}));
+    let opened = trial.engine.1.borrow();
+    let last = opened.last().expect("a page");
+    assert!(opened.len() > 1 && last.opened.drives);
+}

@@ -585,6 +585,9 @@ impl App {
     /// "Connect to interact": the shown server is asked for a pairing of this app with the
     /// thread's machine.
     pub fn connect_linked(&mut self, machine: &str, thread: &str) {
+        if self.is_switched_off(machine) {
+            return self.say_it_is_off(machine);
+        }
         self.dial_linked(machine, thread, false);
     }
 
@@ -786,11 +789,18 @@ impl App {
     }
 
     /// Keeps the session of a machine that was connected to from a linked thread; `thread` is
-    /// opened there. False where the person is asked first.
-    fn take_linked(&mut self, session: Session, thread: Option<&str>) -> bool {
+    /// opened there. False where the person is asked first, or the machine is switched off.
+    pub(super) fn take_linked(&mut self, session: Session, thread: Option<&str>) -> bool {
         // A machine saved with another address keeps it until the person says otherwise.
         if let Some(was) = self.store.elsewhere(&session) {
             self.ask_to_replace(was, session);
+            return false;
+        }
+        // Switched off while it was asked for, here or by another running app: what it gave is kept
+        // for when it is on.
+        self.read_machines();
+        if self.goes_off(&session.environment_id) {
+            self.save(session);
             return false;
         }
         let shown = self.machines.current.as_ref() == Some(&session.environment_id);

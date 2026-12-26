@@ -3,8 +3,10 @@
 
 mod agents;
 mod command_sessions;
+mod connect_right;
 mod desktop;
 mod devices;
+mod owners;
 mod proofs;
 mod replay;
 mod sockets;

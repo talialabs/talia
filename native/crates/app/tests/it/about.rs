@@ -5,7 +5,7 @@ use talia_native::app::App;
 use talia_native::app::about::Computer;
 
 use crate::window::toasted;
-use crate::{enter, scene, settle};
+use crate::{enter, enter_text, scene, settle};
 
 fn says(runtime: &Runtime<App>, words: &str) -> bool {
     runtime.elements().iter().any(|one| {
@@ -37,6 +37,7 @@ fn about(home: &std::path::Path) -> Runtime<App> {
         home: home.to_owned(),
         program,
         path: Some("/usr/bin".to_owned()),
+        shell: Some("/bin/zsh".to_owned()),
     };
     let mut runtime = scene("update-about");
     runtime.update(|app, _| app.about.computer = Some(computer));
@@ -54,11 +55,22 @@ fn the_command_is_installed_is_still_there_after_a_restart_and_is_removed() {
         &runtime,
         "Run talia's CLI as `talia` from any terminal."
     ));
+    assert!(says(&runtime, &link.display().to_string()), "which file");
+    assert!(!has(&runtime, "command-path-line"));
     press(&mut runtime, "command-press");
     let program = home.path().join(".local/share/talia-app/talia");
     assert_eq!(std::fs::read_link(&link).expect("a link"), program);
     assert!(says(&runtime, "Installed at "), "{:?}", toasted(&runtime));
     assert!(says(&runtime, "Remove"));
+    // Its folder is not on the PATH of this app: the line that adds it is there to copy.
+    let line = r#"printf '\n%s\n' 'export PATH="$PATH:$HOME/.local/bin"' >> "#;
+    assert!(says(&runtime, line));
+    let board = rune::clipboard::memory();
+    runtime.use_clipboard(&board);
+    press(&mut runtime, "command-path-copy");
+    let copied = board.text().expect("the line was copied");
+    assert!(copied.starts_with(line), "{:?}", *copied);
+    assert!(says(&runtime, "Copied"));
 
     drop(runtime);
     let mut runtime = about(home.path());
@@ -80,6 +92,27 @@ fn another_programs_talia_is_left_alone() {
     assert!(says(&runtime, "is something else's"));
     press(&mut runtime, "command-press");
     assert_eq!(std::fs::read_to_string(&link).expect("still"), "not ours");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_palette_leads_to_the_command() {
+    let home = tempfile::tempdir().expect("a home");
+    let mut runtime = about(home.path());
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("a screen");
+        main.close_settings();
+    });
+    settle(&mut runtime);
+    assert!(!has(&runtime, "command-press"));
+    crate::palette::chord(&mut runtime);
+    enter_text(&mut runtime, "talia command");
+    assert!(says(&runtime, "Install the talia command in your terminal"));
+    runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+    settle(&mut runtime);
+    assert!(has(&runtime, "command-press"));
+    let link = home.path().join(".local/bin/talia");
+    assert!(link.symlink_metadata().is_err(), "nothing is made unasked");
 }
 
 /// No home was said, as in every other test and in a picture: there is no row.

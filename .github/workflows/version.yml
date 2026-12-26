@@ -100,7 +100,12 @@ jobs:
       - name: The server inside the app
         env:
           BEFORE: ${{ needs.ask.outputs.server }}
-        run: native/scripts/cut/server "$RUNNER_TEMP/server" "$BEFORE"
+          # The whole-program step took 18 of 52 minutes and gives nothing that was measured: a large home as fast, a page drawn 1 to 2 %
+          # slower. The lines for a backtrace need half of the folder, and are not in the program that is given out.
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_DEBUG: "false"
+        # Its build folder goes at once: the app's build needs the room.
+        run: native/scripts/cut/server "$RUNNER_TEMP/server" "$BEFORE" && rm -rf target
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: server
@@ -141,12 +146,22 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+      # Only makes the next one quicker. The app is made, tried and kept by now: a full disk here must not cost it. Half a file is none.
       - name: The build folder for the next one
-        run: native/scripts/cut/warm pack "$RUNNER_TEMP/warm.tar.zst"
+        run: |
+          df -h / | tail -1
+          rm -rf "$RUNNER_TEMP/server" "$RUNNER_TEMP/trial" made out/talia-mac-app-arm64 out/talia-mac-app-arm64.zip
+          if ! native/scripts/cut/warm pack "$RUNNER_TEMP/warm.tar.zst"; then
+            rm -f "$RUNNER_TEMP/warm.tar.zst"
+            echo "::warning::the build folder could not be kept: the next version is built without it, and takes longer"
+          fi
+          df -h / | tail -1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        continue-on-error: true
         with:
           name: warm
           path: ${{ runner.temp }}/warm.tar.zst
+          if-no-files-found: ignore
           compression-level: 0
           retention-days: 3
       # Last: a version without it is none for the next one.

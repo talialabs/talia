@@ -7,6 +7,7 @@
 
 mod again;
 mod apps;
+mod bare;
 mod cases;
 mod codex;
 mod goals;

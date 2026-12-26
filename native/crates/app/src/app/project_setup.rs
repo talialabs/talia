@@ -6,7 +6,7 @@ pub mod files;
 pub mod folders;
 pub mod picker;
 mod pictures;
-pub(crate) use pictures::drawn;
+pub(crate) use pictures::{Found, drawn};
 
 use rune::{Pixels, TextEdit};
 use serde_json::Value;
@@ -17,6 +17,7 @@ use talia_native_client::{Call, settings, starts, wire};
 use super::Main;
 use super::action_copies::{self, There};
 use crate::app::notices::Notice;
+use crate::app::project_icons::LentIcons;
 use crate::app::settings::Page;
 
 #[derive(Default)]
@@ -28,6 +29,8 @@ pub struct State {
     /// The list has not shown that folder yet.
     wanted: Option<String>,
     pictures: pictures::Pictures,
+    /// The icons of other machines' copies that are drawn here.
+    lent: LentIcons,
     picker: Option<picker::Picker>,
     files: Option<files::Files>,
     places: folders::Places,
@@ -112,6 +115,12 @@ impl Main {
     pub fn organizes_projects(&self) -> bool {
         let capabilities = &self.server_config().value()["environment"]["capabilities"];
         capabilities["projectOrganization"] == true
+    }
+
+    /// The server keeps an uploaded picture as a project's icon; talia's own.
+    pub(crate) fn keeps_project_pictures(&self) -> bool {
+        let capabilities = &self.server_config().value()["environment"]["capabilities"];
+        capabilities["projectIconUploads"] == true
     }
 
     #[must_use]
@@ -212,6 +221,17 @@ impl Main {
     #[must_use]
     pub fn project_picture(&self, project: &wire::Project) -> Option<&Pixels> {
         self.project_setup.pictures.of(project)
+    }
+
+    pub(super) fn lent_icons(&self) -> &LentIcons {
+        &self.project_setup.lent
+    }
+
+    /// True when one is another than before.
+    pub(super) fn lend_icons(&mut self, icons: LentIcons) -> bool {
+        let changed = self.project_setup.lent != icons;
+        self.project_setup.lent = icons;
+        changed
     }
 
     /// What the project sets instead of the server's settings.

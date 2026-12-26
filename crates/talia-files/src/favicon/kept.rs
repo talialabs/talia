@@ -15,6 +15,8 @@ struct Entry {
     named: Option<String>,
     found: Option<String>,
     at: Duration,
+    /// When the file changed, with the version of it that this is said of.
+    changed: Option<(String, Option<i64>)>,
 }
 
 /// The oldest first.
@@ -60,7 +62,37 @@ impl Kept {
             named: named.map(str::to_owned),
             found: found.map(str::to_owned),
             at: now,
+            changed: None,
         });
+    }
+
+    /// When this version of the icon changed; `None` when git was not asked yet.
+    pub(crate) fn changed(
+        &self,
+        (root, named): (&str, Option<&str>),
+        version: &str,
+    ) -> Option<Option<i64>> {
+        let entries = self.entries();
+        let entry = entries
+            .iter()
+            .find(|entry| entry.root == root && entry.named.as_deref() == named)?;
+        let (of, at) = entry.changed.as_ref()?;
+        (of == version).then_some(*at)
+    }
+
+    pub(crate) fn keep_changed(
+        &self,
+        (root, named): (&str, Option<&str>),
+        version: &str,
+        at: Option<i64>,
+    ) {
+        let mut entries = self.entries();
+        let entry = entries
+            .iter_mut()
+            .find(|entry| entry.root == root && entry.named.as_deref() == named);
+        if let Some(entry) = entry {
+            entry.changed = Some((version.to_owned(), at));
+        }
     }
 
     /// The folder's files came anew, as with a clone.
@@ -89,6 +121,13 @@ mod tests {
         assert_eq!(kept.get("/a", Some("other.png"), at(0)), None);
         assert_eq!(kept.get("/b", None, at(59)), Some(None));
         assert_eq!(kept.get("/b", None, at(60)), None);
+        let of = ("/a", None);
+        assert_eq!(kept.changed(of, "v1"), None);
+        kept.keep_changed(of, "v1", Some(7));
+        assert_eq!(kept.changed(of, "v1"), Some(Some(7)));
+        assert_eq!(kept.changed(of, "v2"), None, "another file");
+        kept.keep("/a", None, Some(&icon), at(0));
+        assert_eq!(kept.changed(of, "v1"), None, "asked again with the search");
         kept.forget("/b");
         assert_eq!(kept.get("/b", None, at(0)), None);
         std::fs::remove_file(&icon).expect("removed");

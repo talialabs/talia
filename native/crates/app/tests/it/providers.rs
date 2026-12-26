@@ -482,7 +482,7 @@ fn a_secret_that_is_refused_or_cannot_be_sent_is_spoken_of_when_its_card_is_left
     type_in(&mut runtime, &value, TYPED);
     let waiting = Connection::Waiting {
         failures: 2,
-        reason: "gone".to_owned(),
+        reason: "gone".into(),
     };
     connection(&mut runtime, waiting);
     assert_eq!(quit(&mut runtime), QuitResponse::Defer);

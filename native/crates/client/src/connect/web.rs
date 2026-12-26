@@ -10,7 +10,8 @@ use hyper::{Method, Request};
 use url::Url;
 use url::form_urlencoded::Serializer;
 
-use super::refusal::Refusal;
+use super::refusal::{Kind, Refusal};
+use crate::failure::Stop;
 use crate::http::{HttpError, PROTOCOL, send_one};
 use crate::transport::Trust;
 
@@ -66,8 +67,20 @@ impl NoAnswer {
         }
     }
 
-    pub(super) fn of_machine(self) -> Refusal {
+    /// `told`: it was asked at an address that it told itself. Talia Connect has no part in that,
+    /// and may well be what the connection goes over right then.
+    pub(super) fn of_machine(self, told: bool) -> Refusal {
         match self {
+            Self::Unreachable(why) if told => Refusal::new(
+                Kind::Later,
+                format!("This address of the machine cannot be reached from here: {why}."),
+            )
+            .at(Stop::UNREACHABLE),
+            Self::Silent if told => Refusal::new(
+                Kind::Later,
+                "The machine did not answer at this address in time.",
+            )
+            .at(Stop::UNREACHABLE),
             Self::Unreachable(why) => {
                 Refusal::machine_away(&format!("The machine cannot be reached: {why}."))
             }

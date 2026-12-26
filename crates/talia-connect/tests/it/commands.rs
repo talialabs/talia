@@ -13,7 +13,7 @@ use hyper::body::Bytes;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_connect::Screen;
-use talia_connect::command::{Around, Browser, Command, run};
+use talia_connect::command::{Around, Background, Browser, Command, Doing, Host, run};
 use talia_kernel::Env;
 use talia_opencode::ledger::Ledger;
 use talia_prims::{ManualClock, SystemRandom, Uuids};
@@ -36,10 +36,33 @@ pub struct Person {
     has_no_browser: bool,
     /// What happens elsewhere while the command reads its variables.
     meanwhile: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// What comes of starting a server in the background: none can be, usually.
+    pub background: Option<Arc<dyn Fn() -> Background + Send + Sync>>,
+    /// Why this person gets no server.
+    refused: Option<&'static str>,
+    /// Why there is no program for the tunnel.
+    pub no_program: Option<&'static str>,
+}
+
+impl Host for Person {
+    fn may_run(&self) -> Result<(), String> {
+        self.refused.map_or(Ok(()), |why| Err(why.to_owned()))
+    }
+
+    fn background(&self) -> Doing<'_, Background> {
+        let started = self.background.as_ref().map(|starts| starts());
+        let started = started.unwrap_or(Background::Unavailable);
+        Box::pin(std::future::ready(started))
+    }
+
+    fn tunnel_program(&self) -> Doing<'_, Result<(), String>> {
+        let why = self.no_program.map(str::to_owned);
+        Box::pin(std::future::ready(why.map_or(Ok(()), Err)))
+    }
 }
 
 impl Person {
-    fn said(&self) -> String {
+    pub fn said(&self) -> String {
         self.said.lock().unwrap().clone()
     }
 }
@@ -75,6 +98,7 @@ pub async fn told(
     let clock = Arc::new(Patient(clock.clone()));
     let (say, browse) = (person.clone(), person.clone());
     let mut around = Around {
+        host: &person,
         state_dir,
         env: Env {
             uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone())),
@@ -207,7 +231,14 @@ async fn a_browser_here_signs_the_machine_in_and_comes_back_to_it() {
         typed.send(String::new()).unwrap();
         soon("a browser", || !person.opened.lock().unwrap().is_empty()).await;
         let address = person.opened.lock().unwrap()[0].clone();
-        assert!(person.said().contains(&address));
+        let said = person.said();
+        let places = [
+            "ON THIS MACHINE",
+            "any other computer type h and Enter",
+            &address,
+        ]
+        .map(|part| said.find(part).unwrap_or_else(|| panic!("{part}: {said}")));
+        assert!(places.is_sorted(), "the address comes last: {said}");
         let address = Url::parse(&address).unwrap();
         assert_eq!(
             address.origin().ascii_serialization(),
@@ -267,6 +298,61 @@ async fn a_browser_here_signs_the_machine_in_and_comes_back_to_it() {
     assert_eq!(mode & 0o777, 0o600);
     // Signing in is not yet letting anybody in.
     assert_eq!(machine.read("connect/wanted.json"), Value::Null);
+}
+
+#[test]
+fn the_browser_of_this_machine_is_only_for_who_sits_at_it() {
+    use Browser::{Elsewhere, Here};
+    let x = ("DISPLAY", ":0");
+    let tmux = ("TERM_PROGRAM", "tmux");
+    for (variables, terminal, on_linux, on_a_mac) in [
+        // A console, and tmux on a server.
+        (vec![], true, Elsewhere, Here),
+        (vec![tmux, ("TMUX", "/tmp/x")], true, Elsewhere, Here),
+        (vec![("TERM_PROGRAM", "vscode")], true, Elsewhere, Here),
+        (vec![x], true, Here, Here),
+        (vec![("WAYLAND_DISPLAY", "wayland-0")], true, Here, Here),
+        (vec![("DISPLAY", "")], true, Elsewhere, Here),
+        (vec![("WSL_DISTRO_NAME", "Ubuntu")], true, Here, Here),
+        (vec![("WSL_INTEROP", "/run/WSL/1")], true, Here, Here),
+        (vec![x], false, Elsewhere, Elsewhere),
+        // With X11 forwarding, too.
+        (vec![x, ("SSH_CONNECTION", "a")], true, Elsewhere, Elsewhere),
+        (
+            vec![x, ("SSH_TTY", "/dev/pts/1")],
+            true,
+            Elsewhere,
+            Elsewhere,
+        ),
+        // The terminal in a client, and tmux in it.
+        (
+            vec![x, ("TERM_PROGRAM", "t3code")],
+            true,
+            Elsewhere,
+            Elsewhere,
+        ),
+        (
+            vec![x, tmux, ("T3CODE_THREAD_ID", "t")],
+            true,
+            Elsewhere,
+            Elsewhere,
+        ),
+        // What a person exports says nothing of that.
+        (vec![x, ("T3CODE_HOME", "/data")], true, Here, Here),
+    ] {
+        for (is_mac, expected) in [(false, on_linux), (true, on_a_mac)] {
+            let variable = |name: &str| {
+                let mut all = variables.iter();
+                all.find(|(it, _)| *it == name)
+                    .map(|(_, value)| (*value).to_owned())
+            };
+            let found = Browser::at_hand(variable, terminal, is_mac);
+            assert_eq!(
+                found, expected,
+                "{variables:?}, {terminal}, a Mac: {is_mac}"
+            );
+        }
+    }
 }
 
 #[tokio::test]
@@ -331,15 +417,17 @@ async fn a_code_signs_in_from_any_device() {
         "{said}"
     );
     assert!(said.contains("Expires in 10 min"), "{said}");
+    assert!(said.ends_with("\n✓ Approved.\n"), "{said}");
 
     for (answer, why) in [
         (failed(400, "access_denied"), "denied"),
         (failed(400, "expired_token"), "in time"),
         (failed(400, "invalid_client"), "invalid_client (HTTP 400)"),
+        (json!({ "body": {} }), "talia cannot read"),
     ] {
-        let machine = Machine::new().await;
+        let (machine, person) = (Machine::new().await, Person::default());
         machine.service.answers([code.clone(), answer]);
-        let login = machine.run(Command::Login(None));
+        let login = machine.run_as(person.clone(), Command::Login(None), nothing_typed());
         let time = async {
             machine.service.hears(1).await;
             a_moment().await;
@@ -348,6 +436,7 @@ async fn a_code_signs_in_from_any_device() {
         let (login, ()) = tokio::join!(login, time);
         let refused = login.unwrap_err();
         assert!(refused.contains(why), "{refused}");
+        assert!(!person.said().contains("Approved"), "{}", person.said());
         assert_eq!(machine.read("secrets/connect-sign-in.bin"), Value::Null);
     }
 }
@@ -357,14 +446,13 @@ async fn a_token_near_its_end_is_renewed_once_for_everybody() {
     let machine = Machine::new().await;
     machine.signed_in(Duration::from_secs(299));
     machine.service.answers([granted(None)]);
-    let link = || machine.run(Command::Link(None));
-    let (one, two) = tokio::join!(link(), link());
-    for said in [one.unwrap(), two.unwrap()] {
+    let people = [Person::default(), Person::default()];
+    let link =
+        |person: &Person| machine.run_as(person.clone(), Command::Link(None), nothing_typed());
+    let (one, two) = tokio::join!(link(&people[0]), link(&people[1]));
+    for (person, said) in people.iter().zip([one.unwrap(), two.unwrap()]) {
         // The renewal does not say who it is; the sign-in did.
-        assert!(
-            said.starts_with("✓ Signed in as me@example.org\n"),
-            "{said}"
-        );
+        assert_eq!(person.said(), "✓ Signed in as me@example.org\n");
         assert!(said.contains("linked when talia starts"), "{said}");
     }
     let got = machine.service.got();
@@ -402,6 +490,114 @@ async fn a_sign_in_that_ended_asks_for_another_and_a_service_that_is_down_does_n
     let got = machine.service.got();
     let paths: Vec<&str> = got.iter().map(|got| got.path.as_str()).collect();
     assert_eq!(paths, ["/oauth/token", "/oauth/device_authorization"]);
+}
+
+/// No server runs: one is started, and then the machine is linked by it. Where
+/// that cannot be, the command to run is named.
+#[tokio::test]
+async fn a_server_is_started_in_the_background_for_the_link() {
+    let machine = Machine::new().await;
+    machine.signed_in(Duration::from_secs(3600));
+    let said = machine.run(Command::Link(None)).await.unwrap();
+    let keep = "Keep this command running: `talia serve`\nThis machine is linked when talia starts";
+    let expected = format!("Background service unavailable.\n{keep}");
+    assert!(said.starts_with(&expected), "{said}");
+    let person = Person {
+        background: Some(Arc::new(|| Background::Failed("It is full.".to_owned()))),
+        ..Person::default()
+    };
+    let said = machine.run_as(person, Command::Link(None), nothing_typed());
+    let said = said.await.unwrap();
+    let expected = format!("Service setup failed: It is full.\n{keep}");
+    assert!(said.starts_with(&expected), "{said}");
+
+    // The server that starts takes up the wish and says how it goes.
+    let (wanted, status) = (
+        machine.path("connect/wanted.json"),
+        machine.path("connect/status.json"),
+    );
+    let person = Person {
+        background: Some(Arc::new(move || {
+            let wish = std::fs::read(&wanted).expect("it is wanted before that");
+            let wish: Value = serde_json::from_slice(&wish).unwrap();
+            let told = json!({
+                "pid": 1, "wish": wish["since"], "state": "failed", "since": "then",
+                "why": "The account is full.",
+            });
+            std::fs::write(&status, told.to_string()).unwrap();
+            Background::Runs("Service installed · talia 1 · Log: /x".to_owned())
+        })),
+        ..Person::default()
+    };
+    let link = machine.run_as(person.clone(), Command::Link(None), nothing_typed());
+    assert_eq!(link.await.unwrap_err(), "The account is full.");
+    assert_eq!(
+        person.said(),
+        "✓ Signed in as me@example.org\nService installed · talia 1 · Log: /x\nLinking this \
+         machine ...\n"
+    );
+}
+
+/// As with `sudo`, whose server would be root's: no sign-in, no wish, no request.
+#[tokio::test]
+async fn whoever_may_not_run_a_server_changes_nothing() {
+    let machine = Machine::new().await;
+    machine.signed_in(Duration::from_secs(3600));
+    let person = Person {
+        refused: Some("Run this as yourself."),
+        ..Person::default()
+    };
+    let ask = Command::Ask {
+        address: "theo@example.com".parse().unwrap(),
+        json: false,
+    };
+    for command in [Command::Link(None), ask] {
+        let run = machine.run_as(person.clone(), command, nothing_typed());
+        assert_eq!(run.await.unwrap_err(), "Run this as yourself.");
+    }
+    assert_eq!(machine.service.count(), 0);
+    assert_eq!(person.said(), "");
+    assert!(!machine.path("connect/wanted.json").exists());
+    assert!(!machine.path("secrets/connect-request.bin").exists());
+    // What starts nothing is for everybody.
+    let status = Command::Status { json: false };
+    let status = machine.run_as(person, status, nothing_typed()).await;
+    assert!(status.is_ok(), "{status:?}");
+}
+
+/// The service that is there may start by itself: two servers would want the
+/// same data.
+#[tokio::test]
+async fn nobody_is_told_to_run_a_server_beside_a_service_that_does_not_start() {
+    let machine = Machine::new().await;
+    machine.signed_in(Duration::from_secs(3600));
+    let person = Person {
+        background: Some(Arc::new(|| Background::Stuck("It is broken.".to_owned()))),
+        ..Person::default()
+    };
+    let link = || machine.run_as(person.clone(), Command::Link(None), nothing_typed());
+    let not_there = json!({ "body": { "ok": false } });
+    machine.service.answers([not_there]);
+    let said = link().await.unwrap_err();
+    assert!(
+        said.starts_with("Service setup failed: It is broken.\nTalia Connect was turned on"),
+        "{said}"
+    );
+    assert!(said.contains("is off again"), "{said}");
+    assert!(said.ends_with("then run `talia connect` again."), "{said}");
+    assert!(!said.contains("serve"), "{said}");
+    assert!(!machine.path("connect/wanted.json").exists());
+
+    // What was wanted before that stays, and is named.
+    machine.run(Command::Link(None)).await.unwrap();
+    let said = link().await.unwrap_err();
+    assert!(said.contains("Talia Connect is on"), "{said}");
+    assert!(
+        said.contains("`talia connect unlink` turns it off"),
+        "{said}"
+    );
+    assert!(!said.contains("serve"), "{said}");
+    assert!(machine.path("connect/wanted.json").exists());
 }
 
 #[tokio::test]
@@ -713,6 +909,7 @@ async fn another_service_that_is_set_by_half_is_refused() {
     let dir = TempDir::new().unwrap();
     let clock = Arc::new(ManualClock::at(START));
     let mut around = Around {
+        host: &Person::default(),
         state_dir: dir.path().join("userdata"),
         env: Env {
             uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone())),

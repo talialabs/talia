@@ -30,6 +30,7 @@ use tokio::task::JoinSet;
 
 use super::web::{Answer, By, NoAnswer, Sent, ask};
 use super::{Place, World};
+use crate::failure::{Class, Hop, Stop};
 use crate::store::connect::Trouble;
 use crate::time::Millis;
 use crate::transport::Trust;
@@ -85,6 +86,20 @@ pub(super) enum Failure {
     /// The service no longer takes the token that renews.
     #[error("Your Talia Connect sign-in has ended. Sign in again.")]
     Ended,
+}
+
+impl Failure {
+    /// Where, when it was the account's token that did not come. The sign-in service counts as a
+    /// part of Talia Connect.
+    pub(super) fn stop(&self) -> Stop {
+        let service = Stop::at(Hop::Service);
+        match self {
+            Self::Unreachable | Self::Silent => service.class(Class::Unreachable),
+            Self::Refused(_) | Self::Failing(_) | Self::Unreadable => service,
+            Self::Ended => service.class(Class::Authentication),
+            Self::Late | Self::Denied | Self::NoPort | Self::Unkept(_) => Stop::at(Hop::Device),
+        }
+    }
 }
 
 impl From<NoAnswer> for Failure {
@@ -322,9 +337,11 @@ impl Asker {
         Err(Failure::NoPort)
     }
 
-    /// By the browser of this computer.
+    /// By the browser of this computer. `another`: the page waits, says who is signed in in the
+    /// browser and offers another account. Without it whoever is signed in there is sent straight on.
     pub(super) async fn sign_in(
         &self,
+        another: bool,
         browse: Browse,
         say: &(dyn Fn(Step) + Send + Sync),
     ) -> Result<(Tokens, Who), Failure> {
@@ -334,13 +351,20 @@ impl Asker {
         let state = self.world.word(16);
         // The page signs the person in first: the service's own page for that loses what is asked
         // for on the way. After the `#`, which no server is sent.
-        let asked = url::form_urlencoded::Serializer::new(String::new())
-            .append_pair("state", &state)
-            .append_pair("challenge", &challenge)
-            .append_pair("port", &port.to_string())
-            // Which of the two sign-ins: the page knows what the app is called there.
-            .append_pair("client", "app")
-            .finish();
+        // In a block: the serializer may not live over an await.
+        let asked = {
+            let mut asked = url::form_urlencoded::Serializer::new(String::new());
+            asked
+                .append_pair("state", &state)
+                .append_pair("challenge", &challenge)
+                .append_pair("port", &port.to_string())
+                // Which of the two sign-ins: the page knows what the app is called there.
+                .append_pair("client", "app");
+            if another {
+                asked.append_pair("choose", "1");
+            }
+            asked.finish()
+        };
         let address = format!("{}/connect#{asked}", self.place.page);
 
         let (codes, mut came) = mpsc::unbounded_channel();
@@ -364,8 +388,10 @@ impl Asker {
             }
             came.recv().await
         });
-        let code = came.await.ok().flatten().ok_or(Failure::Late)??;
+        let came = came.await.ok().flatten().ok_or(Failure::Late)?;
+        // Also with a no: the browser has nothing more to do.
         say(Step::Finishing);
+        let code = came?;
         let back = format!("http://127.0.0.1:{port}/callback");
         let fields = [
             ("grant_type", "authorization_code"),

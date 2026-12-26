@@ -39,13 +39,43 @@ pub use strings::{
     TrimmedString,
 };
 
-/// Methods of the redesigned upstream that the pinned one does not have. Their
-/// messages have no types here.
-pub const ADDED_METHODS: &[RpcMethod] = &[RpcMethod {
-    method: "agentSessions.importWithProgress",
-    key: "agentSessionsImportWithProgress",
-    stream: true,
-}];
+/// Methods that the pinned upstream does not have: the first is of its
+/// redesign, the others are talia's own. Their messages have no types here.
+pub const ADDED_METHODS: &[RpcMethod] = &[
+    RpcMethod {
+        method: "agentSessions.importWithProgress",
+        key: "agentSessionsImportWithProgress",
+        stream: true,
+    },
+    RpcMethod {
+        method: "agentSessions.list",
+        key: "agentSessionsList",
+        stream: false,
+    },
+    RpcMethod {
+        method: "agentSessions.importChosen",
+        key: "agentSessionsImportChosen",
+        stream: true,
+    },
+    RpcMethod {
+        method: "appImport.allowKeys",
+        key: "appImportAllowKeys",
+        stream: false,
+    },
+];
+
+/// The capabilities that upstream's contract does not have: those that go with
+/// [`ADDED_METHODS`], the notices on phones (`talia-notices`), and the pictures
+/// a server keeps as icons (`talia-projects`). The contract's type of them drops
+/// what it does not know, so whoever tells them adds these after.
+pub const ADDED_CAPABILITIES: &[&str] = &[
+    "agentSessionImportProgress",
+    "agentSessionList",
+    "appImport",
+    "appImportKeys",
+    "phoneNotices",
+    "projectIconUploads",
+];
 
 #[cfg(test)]
 mod tests {

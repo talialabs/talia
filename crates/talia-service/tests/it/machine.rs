@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, SystemClock};
-use talia_service::{Answer, Around, Command, Install, Refused};
+use talia_service::{Answer, Around, Command, Doing, Install, Link, Picked, Refused};
 use tempfile::TempDir;
 use tokio::sync::Notify;
 
@@ -219,6 +219,47 @@ fn free_port() -> u16 {
     listener.local_addr().unwrap().port()
 }
 
+/// An account that does what it is asked, and notes it.
+pub struct Account {
+    /// Why it cannot end a link, and whether the wish for it is gone all the same.
+    pub holds: Option<(&'static str, bool)>,
+}
+
+/// Where [`Account`] keeps that a machine is to be linked.
+pub fn wish(base_dir: &Path) -> PathBuf {
+    base_dir.join("wished")
+}
+
+impl Account {
+    fn does<'a>(what: String, said: &str) -> Doing<'a, Result<String, String>> {
+        TOLD.with_borrow_mut(|told| told.push_str(&format!("account: {what}\n")));
+        let said = said.to_owned();
+        Box::pin(std::future::ready(Ok(said)))
+    }
+}
+
+impl Link for Account {
+    fn want<'a>(&'a self, base_dir: &'a Path, headless: bool) -> Doing<'a, Result<(), String>> {
+        std::fs::create_dir_all(base_dir).unwrap();
+        std::fs::write(wish(base_dir), "").unwrap();
+        let done = Self::does(format!("want, headless {headless}"), "");
+        Box::pin(async { done.await.map(drop) })
+    }
+
+    fn arrive<'a>(&'a self, _: &'a Path) -> Doing<'a, Result<String, String>> {
+        Self::does("arrive".to_owned(), "It can be reached.\n")
+    }
+
+    fn end<'a>(&'a self, base_dir: &'a Path) -> Doing<'a, Result<String, String>> {
+        if self.holds.is_none_or(|(_, gone)| gone) {
+            let _ = std::fs::remove_file(wish(base_dir));
+        }
+        let ended = Self::does("end".to_owned(), "It is no longer linked.\n");
+        let holds = self.holds.map(|(why, _)| why.to_owned());
+        Box::pin(async { holds.map_or(ended.await, Err) })
+    }
+}
+
 /// The version beside a program, or that it is this test.
 fn version_of(program: &Path) -> String {
     std::fs::read_to_string(program.with_file_name("VERSION"))
@@ -272,6 +313,7 @@ impl Machine {
                 root: dir.path().join("root"),
                 sudo: false,
                 inside: false,
+                by_hand: None,
                 path: Some(bin.into()),
                 shell: Some("/bin/bash".into()),
                 zdotdir: None,
@@ -279,6 +321,7 @@ impl Machine {
                 proxy_by_option: false,
                 version_of,
                 connect: |_| None,
+                link: Arc::new(Account { holds: None }),
                 address: |host, port, _| match host {
                     "0.0.0.0" => format!("http://this-machine:{port}"),
                     host => format!("http://{host}:{port}"),
@@ -286,6 +329,7 @@ impl Machine {
                 exposure: |host, _| (host != "127.0.0.1").then(|| "Warning: open\n".to_owned()),
                 progress: |what| TOLD.with_borrow_mut(|told| told.push_str(&format!("{what}\n"))),
                 ask: |_, _| Answer::Nobody,
+                choose: |_, _| Picked::Nobody,
                 patience: 40,
                 machine: ("linux", "x86_64"),
                 own: "what the tests are".to_owned(),

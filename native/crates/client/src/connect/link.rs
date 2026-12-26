@@ -54,6 +54,8 @@ const LAST_LOOK: Duration = Duration::from_secs(10);
 pub enum Step {
     /// The service is asked for a link.
     Asking,
+    /// The machine is asked to let this app link it.
+    Allowing,
     /// The machine signs that it is the one.
     Signing,
     /// The service makes the tunnel.
@@ -73,6 +75,7 @@ impl Step {
     pub fn words(self) -> &'static str {
         match self {
             Self::Asking => "Asking Talia Connect to link this machine.",
+            Self::Allowing => "Asking the machine to let this app switch it on.",
             Self::Signing => "Waiting for the machine to confirm.",
             Self::Making => "Talia Connect is making the tunnel.",
             Self::Opening => {
@@ -203,6 +206,7 @@ pub(super) const ELSEWHERE: &str = "This machine is linked with another service,
     Connect. End that link where it was made, then turn this on here.";
 const NOT_ITSELF: &str = "The machine did not confirm that it is the one to be linked, so nothing \
     was linked.";
+const NOT_GIVEN: &str = "Could not switch Talia Connect on";
 const NO_TUNNEL: &str = "Talia Connect is not on for this machine any more.";
 const NO_HOLD: &str = "The server on this machine does not hold webhooks. Update it.";
 const NO_UNLINK: &str = "Could not unlink the environment from cloud";
@@ -512,6 +516,8 @@ fn config_request(service: &str, link: &Link) -> Value {
 pub enum Ask {
     /// How the link is.
     State,
+    /// The same, after the machine has looked anew whether it is reached from outside.
+    Look,
     /// To link it, or to end the link.
     Switch { account: Account, on: bool },
     /// Whether the service keeps webhook requests while the machine is away.
@@ -522,6 +528,7 @@ impl std::fmt::Debug for Ask {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::State => out.write_str("State"),
+            Self::Look => out.write_str("Look"),
             Self::Switch { on, .. } => write!(out, "Switch({on})"),
             Self::Hold { on } => write!(out, "Hold({on})"),
         }
@@ -542,6 +549,14 @@ pub(crate) fn begin(keys: Keys, ask: Ask, hear: impl Fn(Heard) + Send + Sync + '
     let (account, on) = match ask {
         Ask::State => {
             tokio::spawn(async move { hear(Heard::State(state(&keys).await)) });
+            return;
+        }
+        Ask::Look => {
+            tokio::spawn(async move {
+                // What it finds is in the state too, and one that cannot look says how it is.
+                let _ = machine(&keys, "/api/connect/reachability", None).await;
+                hear(Heard::State(state(&keys).await));
+            });
             return;
         }
         Ask::Hold { on } => {
@@ -636,14 +651,24 @@ impl Inner {
         let still = || self.same(turn).map_err(|_| Failure::new(CHANGED));
         tell(Told::Step(Step::Asking));
         let service = &self.asker.place.service;
-        // Asked now, and not what was heard when the page was drawn.
-        match state(keys).await {
+        // Asked now, and not what was heard when the page was drawn. What it says of a sign-in is of
+        // the one that asks, and another way may go by another: so all that needs the right goes by
+        // this one, to the end.
+        let first = keys.pinned();
+        match state(&first).await {
             Known::Read(state) if state.is_elsewhere(service) => {
                 return Err(Failure::new(ELSEWHERE));
             }
             Known::Read(state) if state.is_anothers(user) => return Err(Failure::new(ANOTHERS)),
             // Somebody else was faster.
             Known::Read(state) if !state.needs_link() => return Ok(()),
+            Known::Read(state) if state.is_given_right() => {
+                tell(Told::Step(Step::Allowing));
+                let given = machine(&first, "/api/talia/connect-right", None).await;
+                given.map_err(|not| not.failure(NOT_GIVEN))?;
+                still()?;
+                tell(Told::Step(Step::Asking));
+            }
             Known::Read(state) if !state.linkable_here() => return Err(Failure::new(NO_CONFIGURE)),
             Known::Read(_) => {}
             Known::Failed(why) => return Err(Failure::new(why)),
@@ -664,11 +689,10 @@ impl Inner {
             serde_json::from_slice(&body).map_err(|_| Refusal::unreadable())?;
 
         tell(Told::Step(Step::Signing));
-        // It names the address that it goes to. Every other request is good over any way.
-        let there = keys.pinned();
-        let wanted = proof_request(&challenge.challenge, service, &there.origin());
+        // It names the address that it goes to.
+        let wanted = proof_request(&challenge.challenge, service, &first.origin());
         let no_proof = "Could not obtain environment link proof";
-        let proof = machine(&there, "/api/connect/link-proof", Some(&wanted)).await;
+        let proof = machine(&first, "/api/connect/link-proof", Some(&wanted)).await;
         let proof = proof.map_err(|not| not.failure(no_proof))?;
         let proof: String = serde_json::from_slice(&proof)
             .map_err(|_| Not::Heard("The answer cannot be read.".to_owned()).failure(no_proof))?;
@@ -688,7 +712,7 @@ impl Inner {
                 // A connection that was lost meanwhile comes back by itself.
                 let _ = tokio::time::timeout(RETURNS, keys.connected()).await;
                 let failure = match link.is_of(id).and_then(|()| still()) {
-                    Ok(()) => match self.hand_over(&link, keys, tell).await {
+                    Ok(()) => match self.hand_over(&link, &first, keys, tell).await {
                         Ok(()) => return Ok(()),
                         // It has the link and says what is not well with it.
                         Err((failure, true)) => return Err(failure),
@@ -741,17 +765,20 @@ impl Inner {
         }
     }
 
-    /// Gives the link to the machine. A failure comes with whether the machine has it all the same.
+    /// Gives the link to the machine by the sign-in of `first`, which may do it. Whether the machine
+    /// has it is asked over whatever way there is by then: any sign-in may. A failure comes with
+    /// whether the machine has it all the same.
     async fn hand_over(
         &self,
         link: &Link,
+        first: &Keys,
         keys: &Keys,
         tell: &Tell,
     ) -> Result<(), (Failure, bool)> {
         tell(Told::Step(Step::Opening));
         let config = config_request(&self.asker.place.service, link);
         let sent = Instant::now();
-        let Err(not) = machine(keys, "/api/connect/relay-config", Some(&config)).await else {
+        let Err(not) = machine(first, "/api/connect/relay-config", Some(&config)).await else {
             return Ok(());
         };
         // The answer was lost on its way, or the machine goes on by itself. One that has answered has

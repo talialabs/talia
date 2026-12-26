@@ -290,11 +290,17 @@ pub(super) const METHODS: &[(&str, Scope)] = &[
     ("worktreeSetup.cancel", Scope::OrchestrationOperate),
 ];
 
-/// The scopes of [`talia_contracts::ADDED_METHODS`], sorted.
-const ADDED: &[(&str, Scope)] = &[(
-    "agentSessions.importWithProgress",
-    Scope::OrchestrationOperate,
-)];
+/// The scopes of [`talia_contracts::ADDED_METHODS`].
+const ADDED: &[(&str, Scope)] = &[
+    (
+        "agentSessions.importWithProgress",
+        Scope::OrchestrationOperate,
+    ),
+    ("agentSessions.list", Scope::OrchestrationRead),
+    ("agentSessions.importChosen", Scope::OrchestrationOperate),
+    // It writes keys into the settings.
+    ("appImport.allowKeys", Scope::SettingsWrite),
+];
 
 pub(super) fn scope_of(method: &str) -> Option<Scope> {
     let added = ADDED.iter().find(|(name, _)| *name == method);

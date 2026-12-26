@@ -507,7 +507,7 @@ fn again(runtime: &mut Runtime<App>) {
 fn away(main: &mut Main) {
     main.view.connection = State::Waiting {
         failures: 1,
-        reason: "The network is gone.".to_owned(),
+        reason: "The network is gone.".into(),
     };
 }
 

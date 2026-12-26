@@ -31,7 +31,12 @@ impl Worker {
         };
         for (at, found) in told.among(&saved) {
             let waits = found.asks() && !self.ways.unencrypted.allowed;
-            all.insert(at, (Route::found(found, &machine, &self.ways.yes), waits));
+            let (yes, mut direct) = (&self.ways.yes, self.ways.direct.iter());
+            let way = match direct.find(|one| one.found.origin == found.origin) {
+                Some(direct) => Route::direct(direct, &machine, yes),
+                None => Route::found(found, &machine, yes),
+            };
+            all.insert(at, (way, waits));
         }
         all
     }
@@ -62,7 +67,7 @@ impl Worker {
     /// it is found out anew.
     pub(super) fn doubt_name(&mut self) {
         let named = |origin: &str| {
-            { self.ways.told.found.iter() }.any(|one| one.origin == origin && one.is_name())
+            { self.ways.told.all() }.any(|one| one.origin == origin && one.is_name())
         };
         if self
             .ways
@@ -91,6 +96,18 @@ impl Worker {
         self.change_ways(self.own_ways())
     }
 
+    /// The person's order, in which the saved ones may be told of a moment later. Whether that changes
+    /// what an attempt does.
+    pub(super) fn put_in_order(&mut self, order: Vec<String>) -> bool {
+        self.forget_way();
+        if self.ways.told.order != order {
+            let mut told = FoundWays::clone(&self.ways.told);
+            told.order = order;
+            self.keep_told(told);
+        }
+        self.change_ways(self.own_ways())
+    }
+
     /// Those the app gave, without the one that waits behind itself with its token of before, which
     /// [`Gate::change`] keeps there by itself.
     pub(super) fn own_ways(&self) -> Vec<Route> {
@@ -103,7 +120,7 @@ impl Worker {
         own
     }
 
-    fn account_way(&self) -> Option<&str> {
+    pub(super) fn account_way(&self) -> Option<&str> {
         let mut all = self.gate.routes().iter();
         let way = all.find(|way| way.account().is_some())?;
         Some(way.saved())
@@ -114,13 +131,22 @@ impl Worker {
         let Some(kept) = &self.kept else {
             return;
         };
-        let (told, allowed) = kept.read_found().await;
+        let (told, allowed, direct) = kept.read_found().await;
         self.ways.unencrypted.allowed = allowed;
         self.ways.yes = Yes::new(allowed);
-        if let Some(told) = told {
-            self.ways.told = Arc::new(told);
-            self.gate.change(self.with_found(self.own_ways()));
+        let mut told = told.unwrap_or_default();
+        if !direct.ways.is_empty() {
+            if told.account != direct.account {
+                told.found.clear();
+                told.account = direct.account;
+            }
+            told.paired = { direct.ways.iter() }
+                .map(|one| one.found.clone())
+                .collect();
+            self.ways.direct = direct.ways;
         }
+        self.ways.told = Arc::new(told);
+        self.gate.change(self.with_found(self.own_ways()));
         self.publish_told();
     }
 
@@ -144,6 +170,10 @@ impl Worker {
         if !told.hear(endpoints, &account, opens) {
             return;
         }
+        // They came over another account.
+        self.ways
+            .direct
+            .retain(|one| told.is_paired(&one.found.origin));
         self.keep_told(told);
         self.gate.change(self.with_found(self.own_ways()));
         // Those that were silent stay so: another one was found, not another network. One that goes
@@ -156,8 +186,7 @@ impl Worker {
         if let Some(kept) = &self.kept {
             kept.keep_found(&told);
         }
-        let asks =
-            |origin: &str| { told.found.iter() }.any(|one| one.origin == origin && one.asks());
+        let asks = |origin: &str| { told.all() }.any(|one| one.origin == origin && one.asks());
         self.ways.unencrypted.answers.take_if(|one| !asks(one));
         self.ways.told = Arc::new(told);
         self.publish_told();
@@ -165,8 +194,10 @@ impl Worker {
 
     pub(super) fn publish_told(&self) {
         let (found, unencrypted) = (Arc::clone(&self.ways.told), self.ways.unencrypted.clone());
+        let pairing = self.ways.pairs_with();
         self.publish(|view| {
             view.found = found;
+            view.pairing = pairing;
             view.unencrypted = unencrypted;
         });
     }

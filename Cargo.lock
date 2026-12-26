@@ -5676,10 +5676,12 @@ dependencies = [
  "talia-schema",
  "talia-shell",
  "talia-store",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "zstd",
 ]
 
 [[package]]
@@ -6150,6 +6152,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-notices"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "p256",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-auth",
+ "talia-connect",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-net",
+ "talia-prims",
+ "talia-rules",
+ "talia-store",
+ "talia-tls",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+]
+
+[[package]]
 name = "talia-opencode"
 version = "0.1.0"
 dependencies = [
@@ -6374,6 +6412,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "talia-app",
  "talia-auth",
  "talia-contracts",
@@ -6592,6 +6631,7 @@ dependencies = [
  "talia-contracts-rpc",
  "talia-issues",
  "talia-kernel",
+ "talia-model",
  "talia-prims",
  "talia-pull-requests",
  "talia-reports",
@@ -6857,6 +6897,7 @@ dependencies = [
  "talia-milestones",
  "talia-muse",
  "talia-net",
+ "talia-notices",
  "talia-opencode",
  "talia-pages",
  "talia-peers",
@@ -6902,6 +6943,7 @@ dependencies = [
  "talia-web",
  "talia-widgets",
  "talia-workflows",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -6910,6 +6952,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "zstd",
 ]
 
 [[package]]
@@ -7004,6 +7047,7 @@ dependencies = [
  "base64 0.22.1",
  "futures-util",
  "notify",
+ "rustix",
  "serde",
  "serde_json",
  "talia-app",

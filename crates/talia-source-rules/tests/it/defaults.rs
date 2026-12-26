@@ -55,6 +55,9 @@ const KNOWN: &[&str] = &[
     // talia-acp-registry, talia-opencode and talia-pi read no checkout, as
     // upstream: no review guide is asked of them.
     "TextGenerator::investigate",
+    // Its default refuses. Those that leave it out bring tools that nothing
+    // here can take away (docs/design/as-built/talia-report-sender.md).
+    "TextGenerator::ask_without_tools",
 ];
 
 pub fn sources(folder: &Path, found: &mut Vec<PathBuf>) {

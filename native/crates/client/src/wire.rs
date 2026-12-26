@@ -57,6 +57,22 @@ pub struct Capabilities {
     /// The output of a running command can be followed.
     #[serde(default)]
     pub command_output_streaming: Option<bool>,
+    /// How the server was installed, which release it is, and what keeps it from updating itself.
+    #[serde(default)]
+    pub server_installation: Option<serde_json::Value>,
+    /// A session that is bound to a key can be renewed with that key.
+    #[serde(default)]
+    pub access_token_renewal: Option<bool>,
+    /// A pairing code can be made that is good for the key of the asking session alone.
+    #[serde(default)]
+    pub session_key_pairing: Option<bool>,
+}
+
+impl Capabilities {
+    /// Whether an address of the server's can be paired directly (`supportsDirectPairing`).
+    pub(crate) fn pairs_directly(&self) -> bool {
+        self.access_token_renewal == Some(true) && self.session_key_pairing == Some(true)
+    }
 }
 
 #[derive(Debug, Deserialize)]

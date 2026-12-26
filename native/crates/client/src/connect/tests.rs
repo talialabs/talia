@@ -18,6 +18,7 @@ use super::{
 };
 use crate::Client;
 use crate::connection::{State, WayOut};
+use crate::failure::Via;
 use crate::keys::{Gate, Landed, Route, Unopened};
 use crate::routes::Plan;
 use crate::store::connect::Kept;
@@ -228,6 +229,7 @@ async fn a_person_signs_in_by_the_browser_and_stays_signed_in() {
         account.sign_in_state(),
         SignIn::Under(Step::Browser { .. })
     ));
+    assert!(!account.takes_return(), "nobody has come back");
     let answer = get(&right).await;
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
     let answer = answer.to_ascii_lowercase();
@@ -239,11 +241,31 @@ async fn a_person_signs_in_by_the_browser_and_stays_signed_in() {
     };
     assert_eq!(user.as_deref(), Some("user_1"));
     assert_eq!(identity.as_deref(), Some("user_1@example.org"));
+    assert!(account.takes_return());
+    assert!(!account.takes_return(), "it is said once");
     assert!(finish(&account, PATIENCE).await);
 
     let again = stage.app().await;
     assert_eq!(again.sign_in_state(), signed_in);
     assert_eq!(again.machines().await.expect("the machines").len(), 1);
+}
+
+#[tokio::test]
+async fn the_page_is_told_when_the_person_wants_another_account() {
+    let stage = Stage::new().await;
+    let account = stage.app().await;
+    let (browse, address) = browser();
+    account.sign_in(browse);
+    let address = until(&address).await;
+    assert!(address.ends_with("&client=app"), "{address}");
+    account.cancel();
+
+    let (browse, address) = browser();
+    account.sign_in_as_another(browse);
+    let address = until(&address).await;
+    assert!(address.ends_with("&client=app&choose=1"), "{address}");
+    get(&stage.there.came_back(&address)).await;
+    assert!(matches!(settled(&account).await, SignIn::In { .. }));
 }
 
 #[tokio::test]
@@ -311,6 +333,7 @@ async fn a_person_who_does_not_allow_it_can_try_again() {
             "{page}"
         );
         assert_eq!(why(&settled(&account).await), words);
+        assert!(account.takes_return(), "the browser is done with a no too");
     }
     stage.sign_in(&account).await;
 }
@@ -349,6 +372,7 @@ async fn a_cancelled_sign_in_leaves_nothing() {
     let back = stage.there.came_back(&until(&address).await);
     account.cancel();
     assert_eq!(account.sign_in_state(), SignIn::Out { why: None });
+    assert!(!account.takes_return());
     // The way back is closed, and free for the next try.
     let freed = async {
         while tokio::net::TcpStream::connect(("127.0.0.1", port))
@@ -657,6 +681,27 @@ async fn a_keychain_that_keeps_the_sign_in_keeps_nothing_of_worth() {
     finish(&account, PATIENCE).await;
     assert!(why(&account.sign_in_state()).contains("could not be removed"));
     assert_eq!((stage.times(REVOKED), stage.there.renewable()), (1, 0));
+}
+
+/// The sign-in with another account that begins right after it does not cover that up.
+#[tokio::test]
+async fn a_sign_out_that_stays_on_the_disk_is_told_over_the_next_sign_in() {
+    let stage = Stage::new().await;
+    let ring = Arc::new(Ring::default());
+    let store = { stage.store() }.kept_in(Arc::clone(&ring) as Arc<dyn Vault>);
+    let account = stage.app_with(store, &[0]).await;
+    stage.sign_in(&account).await;
+    ring.1.store(true, Ordering::SeqCst);
+    // The sign-out waits for this at the disk until the next sign-in is on its way.
+    let held = stage.store().hold_connect(PATIENCE).expect("nobody has it");
+    account.sign_out();
+    let (browse, address) = browser();
+    account.sign_in_as_another(browse);
+    until(&address).await;
+    drop(held);
+    let told = account.reaches(|now| matches!(now, SignIn::Out { why: Some(_) }));
+    let told = tokio::time::timeout(PATIENCE, told).await.expect("in time");
+    assert!(why(&told).contains("could not be removed"), "{told:?}");
 }
 
 #[tokio::test]
@@ -1075,13 +1120,16 @@ async fn an_unapproved_device_says_its_code_until_it_is_approved() {
     let account = stage.signed_in().await;
     let machine = stage.machine(&account).await;
     stage.there.unapproved.store(true, Ordering::SeqCst);
-    let Err(Unopened::Unapproved(words)) = open(&gate(&machine)).await else {
+    let Err(Unopened::Unapproved(why)) = open(&gate(&machine)).await else {
         panic!("it is not approved");
     };
     let key = account.inner().key().await.expect("a key");
     let code = super::proof::device_code(key.thumbprint());
     let expected = format!("Approve this device on A machine. It shows code {code}.");
-    assert_eq!(words, expected);
+    assert_eq!(why.to_string(), expected);
+    assert!(why.awaits_approval() && why.via == Via::Connect, "{why:?}");
+    let logged = format!("{why:?}");
+    assert!(!logged.contains(&code) && !why.words.contains(&code));
     stage.there.unapproved.store(false, Ordering::SeqCst);
     assert!(open(&gate(&machine)).await.is_ok());
 }
@@ -1109,7 +1157,7 @@ async fn a_client_is_connected_until_the_person_signs_out() {
         panic!("{blocked:?}");
     };
     assert_eq!(way_out, WayOut::SignIn);
-    assert!(reason.contains("Sign in again"), "{reason}");
+    assert!(reason.words.contains("Sign in again"), "{reason}");
 }
 
 /// Waits until nothing is asked any more.
@@ -1148,6 +1196,7 @@ async fn the_list_of_the_machines_says_how_each_is_and_is_of_one_sign_in() {
         (one.label(), &one.reach, one.other_version),
         ("Renamed", &Reach::Online, false)
     );
+    assert_eq!(roster.tunnels, Some(5));
 
     // A look a moment later asks nothing. One after half a minute does.
     let list = "/v1/environments";
@@ -1189,6 +1238,26 @@ async fn the_list_of_the_machines_says_how_each_is_and_is_of_one_sign_in() {
     let failed = asked(&account).await;
     assert!(failed.problem.is_some());
     assert_eq!(failed.machines, roster.machines);
+    stage.there.instead.lock().expect("instead").clear();
+
+    // The number of tunnels is the service's. One that does not say it has upstream's, and one
+    // that does not answer changes nothing and hides no machine.
+    let limit = "/v1/client/t3chat-link";
+    for (status, body, tunnels) in [
+        (200, json!({"available": false, "link": null}), 3),
+        (503, json!({}), 3),
+        (
+            200,
+            json!({"available": false, "link": null, "maxTunnelsOverride": 8}),
+            8,
+        ),
+    ] {
+        { stage.there.instead.lock().expect("instead") }.insert(limit.to_owned(), (status, body));
+        account.refresh();
+        let roster = asked(&account).await;
+        assert_eq!((roster.tunnels, roster.machines.len()), (Some(tunnels), 1));
+        assert_eq!(roster.problem, None);
+    }
     stage.there.instead.lock().expect("instead").clear();
 
     // Taken out of the account.

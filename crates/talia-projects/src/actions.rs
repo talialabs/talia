@@ -58,11 +58,16 @@ impl ProjectActions for Actions {
         }
     }
 
+    async fn arrived(&self, project_ids: &[ProjectId]) -> Result<(), Cause> {
+        let ids = project_ids.iter().map(|id| id.as_str().to_owned());
+        self.projects.arrived(ids.collect()).await.map_err(cause)
+    }
+
     async fn mutate(&self, command: Value) -> Result<Project, Option<String>> {
         let mutation: ProjectMutation =
             serde_json::from_value(command).map_err(|error| Some(error.to_string()))?;
         let projects = Arc::clone(&self.projects);
-        let done = crate::rpc::apply(projects, Arc::clone(&self.clones), mutation).await;
+        let done = crate::rpc::apply(projects, Arc::clone(&self.clones), mutation, None).await;
         let row = done.map_err(|error| told(&error))?;
         self.shown(&row).await.map_err(|_| None)
     }

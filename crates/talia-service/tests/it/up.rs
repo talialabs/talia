@@ -2,19 +2,44 @@
 
 use std::cell::RefCell;
 
-use talia_service::{Answer, Command, Connect, Install, Up};
+use talia_service::{Answer, Command, Connect, Ensured, Install, Picked, Up, ensure};
 use talia_store::{OwnerLock, StateDir};
 
-use crate::machine::{Machine, told};
+use crate::machine::{Account, Machine, told, wish};
 use crate::options;
 
 fn up(machine: &Machine, lan: Option<bool>, yes: bool) -> Command {
     Command::Up(Up {
         fresh: options(machine),
+        connect: None,
         lan,
         yes,
+        headless: false,
     })
 }
+
+fn up_connect(machine: &Machine, connect: bool) -> Command {
+    Command::Up(Up {
+        fresh: options(machine),
+        connect: Some(connect),
+        lan: None,
+        yes: false,
+        headless: false,
+    })
+}
+
+const NEVER: Connect = Connect {
+    enabled: false,
+    revoked: false,
+    wished: false,
+    asks: false,
+};
+const OFF: Option<Connect> = Some(NEVER);
+const ON: Option<Connect> = Some(Connect {
+    enabled: true,
+    wished: true,
+    ..NEVER
+});
 
 fn status(machine: &Machine, json: bool) -> Command {
     Command::Overview {
@@ -38,19 +63,28 @@ async fn a_new_machine_gets_a_service_only_for_other_devices() {
     let mut machine = Machine::new();
     let refused = machine.run(up(&machine, None, false)).await.unwrap_err();
     assert!(refused.to_string().starts_with("No terminal."), "{refused}");
-    machine.around.ask = |_, usual| {
-        assert!(!usual);
-        Answer::Left
+    assert!(
+        refused.to_string().contains("access with --lan, or"),
+        "{refused}"
+    );
+    machine.around.choose = |question, choices| {
+        assert_eq!(question, "Allow connections through:");
+        assert_eq!((choices.len(), choices[0].chosen), (1, false));
+        Picked::Left
     };
     let said = machine.run(up(&machine, None, false)).await.unwrap();
     assert_eq!(said, "Nothing changed.\n");
     for (lan, yes) in [(Some(false), false), (None, true)] {
         let said = machine.run(up(&machine, lan, yes)).await.unwrap();
         assert!(said.starts_with("Remote access is off."), "{said}");
+        // Two ways to use it all the same.
+        for way in ["talia start`", "talia service install`"] {
+            assert!(said.contains(way), "{said}");
+        }
     }
     assert_eq!(machine.unit(), None);
 
-    machine.around.ask = |_, _| Answer::Said(true);
+    machine.around.choose = |_, _| Picked::These(vec![true]);
     let said = machine.run(up(&machine, None, false)).await.unwrap();
     assert!(said.contains("runs as a service now"), "{said}");
     assert!(said.contains("Warning: open"), "{said}");
@@ -69,7 +103,8 @@ async fn up_changes_only_who_can_reach_it() {
     let unit = machine.unit().unwrap();
 
     // Asked twice, and no to the second.
-    machine.around.ask = |question, _| Answer::Said(!question.contains("restart"));
+    machine.around.choose = |_, _| Picked::These(vec![true]);
+    machine.around.ask = |_, _| Answer::Said(false);
     let said = machine.run(up(&machine, None, false)).await.unwrap();
     assert_eq!(said, "Nothing changed.\n");
     assert_eq!(machine.unit().as_ref(), Some(&unit));
@@ -131,8 +166,10 @@ async fn the_overview_has_the_keys_of_upstream() {
     other.base_dir = "/elsewhere".into();
     let other = Command::Up(Up {
         fresh: other,
+        connect: None,
         lan: Some(true),
         yes: true,
+        headless: false,
     });
     let refused = machine.run(other).await.unwrap_err().to_string();
     // First how to change the one there is.
@@ -218,12 +255,7 @@ async fn it_says_whether_the_account_reaches_this_machine() {
     let mut machine = Machine::new();
     let said = machine.run(status(&machine, false)).await.unwrap();
     assert!(!said.contains("Talia Connect"), "{said}");
-    machine.around.connect = |_| {
-        Some(Connect {
-            enabled: true,
-            revoked: false,
-        })
-    };
+    machine.around.connect = |_| ON;
     let said = machine.run(status(&machine, false)).await.unwrap();
     assert!(
         said.contains("  Talia Connect  on · your account\n"),
@@ -234,8 +266,8 @@ async fn it_says_whether_the_account_reaches_this_machine() {
     assert!(said.contains(json), "{said}");
     machine.around.connect = |_| {
         Some(Connect {
-            enabled: false,
             revoked: true,
+            ..NEVER
         })
     };
     let said = machine.run(status(&machine, false)).await.unwrap();
@@ -245,14 +277,301 @@ async fn it_says_whether_the_account_reaches_this_machine() {
     assert!(row.ends_with("talia connect`."), "{row}");
 }
 
+/// Where nothing is yet: signed in first, then a service for this machine only,
+/// and then the wait for it.
+#[tokio::test]
+async fn a_new_machine_gets_talia_connect_and_a_service() {
+    let mut machine = Machine::new();
+    machine.around.connect = |_| OFF;
+    let refused = machine.run(up(&machine, None, false)).await.unwrap_err();
+    let refused = refused.to_string();
+    assert!(
+        refused.starts_with("No terminal. Choose access with --connect or --lan, or use --yes"),
+        "{refused}"
+    );
+    assert!(refused.ends_with("talia up --help`."), "{refused}");
+    machine.around.choose = |_, choices| {
+        let marks: Vec<_> = choices.iter().map(|it| (it.title, it.chosen)).collect();
+        assert_eq!(marks, [("Talia Connect", true), ("Local network", false)]);
+        Picked::These(marks.into_iter().map(|(_, chosen)| chosen).collect())
+    };
+    // Another program has the port, and nobody named it.
+    let _taken = std::net::TcpListener::bind(("127.0.0.1", machine.port)).unwrap();
+    told();
+    let said = machine.run(up(&machine, None, false)).await.unwrap();
+    assert!(said.starts_with("talia runs as a service now."), "{said}");
+    assert!(said.ends_with("\nIt can be reached.\n"), "{said}");
+    let unit = machine.unit().unwrap();
+    assert!(!unit.contains("--lan"), "{unit}");
+    assert!(!unit.contains(&machine.port.to_string()), "{unit}");
+    let told = told();
+    let places = ["want, headless false", "Starting talia", "arrive"]
+        .map(|step| told.find(step).unwrap_or_else(|| panic!("{step}: {told}")));
+    assert!(places.is_sorted(), "{told}");
+}
+
+/// The server sees by itself what is wanted of Talia Connect.
+#[tokio::test]
+async fn talia_connect_is_turned_on_and_off_without_a_restart() {
+    // As with another version installed than the one that runs, too.
+    for same in [true, false] {
+        let mut machine = Machine::new();
+        if same {
+            same_version(&mut machine);
+        }
+        machine.around.connect = |_| OFF;
+        machine.around.ask = |question, _| panic!("{question}");
+        machine.run(machine.install()).await.unwrap();
+        let (unit, count) = (machine.unit(), restarts(&machine));
+        let said = machine.run(up_connect(&machine, true)).await.unwrap();
+        assert_eq!(said, "It can be reached.\n");
+        machine.around.connect = |_| ON;
+        // On already: nothing to do, unless another version waits for its restart.
+        if same {
+            told();
+            let said = machine.run(up_connect(&machine, true)).await.unwrap();
+            assert!(said.starts_with("Nothing changed.\n"), "{said}");
+            assert!(!told().contains("account:"), "{said}");
+        }
+        let said = machine.run(up_connect(&machine, false)).await;
+        let said = said.unwrap();
+        assert!(said.starts_with("It is no longer linked.\n"), "{said}");
+        assert_eq!((machine.unit(), restarts(&machine)), (unit, count));
+    }
+}
+
+/// Nobody signs in for a service that cannot start.
+#[tokio::test]
+async fn what_can_be_refused_is_refused_before_the_sign_in() {
+    let mut machine = Machine::new();
+    machine.around.connect = |_| OFF;
+    machine.run(machine.install()).await.unwrap();
+    machine.run(Command::Stop).await.unwrap();
+    told();
+    let taken = std::net::TcpListener::bind(("127.0.0.1", machine.port)).unwrap();
+    let refused = machine.run(up_connect(&machine, true)).await.unwrap_err();
+    assert!(refused.to_string().starts_with("Port "), "{refused}");
+    assert!(!told().contains("account:"));
+    // A no is followed all the same.
+    machine.around.connect = |_| ON;
+    let refused = machine.run(up_connect(&machine, false)).await.unwrap_err();
+    let refused = refused.to_string();
+    assert!(
+        refused.starts_with("It is no longer linked.\nPort "),
+        "{refused}"
+    );
+    assert!(told().contains("account: end"));
+    machine.around.connect = |_| OFF;
+    drop(taken);
+    std::fs::remove_file(machine.home().join(".local/share/talia-app/talia")).unwrap();
+    let refused = machine.run(up_connect(&machine, true)).await.unwrap_err();
+    assert!(
+        refused.to_string().contains("Install a package first"),
+        "{refused}"
+    );
+    assert!(!told().contains("account:"));
+}
+
+fn both(machine: &Machine, connect: Option<bool>, lan: Option<bool>) -> Command {
+    Command::Up(Up {
+        fresh: options(machine),
+        connect,
+        lan,
+        yes: true,
+        headless: false,
+    })
+}
+
+/// After an error nobody expects a machine that can be reached.
+#[tokio::test]
+async fn when_talia_does_not_start_only_this_links_wish_is_taken_back() {
+    let fails = async |connect: fn(&std::path::Path) -> Option<Connect>, wants, holds| {
+        let mut machine = Machine::new();
+        machine.around.connect = connect;
+        machine.around.link = std::sync::Arc::new(Account { holds });
+        machine.set("bad", "lan=true");
+        told();
+        let failed = machine.run(both(&machine, wants, Some(true))).await;
+        let failed = failed.unwrap_err().to_string();
+        assert!(failed.contains("talia does not start"), "{failed}");
+        let asked: Vec<_> = told()
+            .lines()
+            .filter_map(|line| line.strip_prefix("account: "))
+            .map(str::to_owned)
+            .collect();
+        (failed, asked.join("; "))
+    };
+    let (said, asked) = fails(|_| OFF, Some(true), None).await;
+    assert_eq!(asked, "want, headless false; end");
+    assert!(said.contains("is off again"), "{said}");
+    assert!(said.ends_with("\nIt is no longer linked."), "{said}");
+
+    let kept = |base_dir: &std::path::Path| match wish(base_dir).exists() {
+        true => ON,
+        false => OFF,
+    };
+    let (said, _) = fails(kept, Some(true), Some(("Restart talia.", true))).await;
+    assert!(said.ends_with("\n\nRestart talia."), "{said}");
+    assert!(!said.contains("Talia Connect is on"), "{said}");
+    let (said, _) = fails(kept, Some(true), Some(("It is held.", false))).await;
+    assert!(said.contains("Talia Connect is on, so"), "{said}");
+    assert!(said.contains("It is held.\nTo turn it off: `"), "{said}");
+    assert!(said.ends_with("talia connect unlink`."), "{said}");
+
+    // It was on before.
+    let (said, asked) = fails(|_| ON, Some(true), None).await;
+    assert_eq!(
+        (asked.as_str(), said.contains("Connect")),
+        ("", false),
+        "{said}"
+    );
+    let by_app = |_: &std::path::Path| {
+        Some(Connect {
+            wished: true,
+            ..NEVER
+        })
+    };
+    let (said, asked) = fails(by_app, Some(true), None).await;
+    assert_eq!(asked, "want, headless false");
+    assert!(
+        said.contains("An app had linked this machine before."),
+        "{said}"
+    );
+
+    // What was turned off is said all the same.
+    let (said, asked) = fails(|_| ON, Some(false), None).await;
+    assert_eq!(asked, "end");
+    assert!(said.starts_with("It is no longer linked.\n"), "{said}");
+}
+
+/// Somebody could still approve it, and the machine would be linked after a no.
+#[tokio::test]
+async fn a_no_ends_a_request_and_what_is_not_named_leaves_it() {
+    for installed in [false, true] {
+        let mut machine = Machine::new();
+        same_version(&mut machine);
+        machine.around.connect = |_| {
+            Some(Connect {
+                asks: true,
+                ..NEVER
+            })
+        };
+        if installed {
+            machine.run(machine.install()).await.unwrap();
+        }
+        told();
+        let said = machine.run(up_connect(&machine, false)).await.unwrap();
+        assert!(said.starts_with("It is no longer linked.\n"), "{said}");
+        assert!(told().contains("account: end"));
+        machine.around.choose = |_, choices| {
+            let says = choices[0].description;
+            assert!(says.contains("also ends the request"), "{says}");
+            Picked::These(vec![false, false])
+        };
+        let said = machine.run(up(&machine, None, false)).await.unwrap();
+        assert!(said.starts_with("It is no longer linked.\n"), "{said}");
+        assert!(told().contains("account: end"));
+        machine.run(up(&machine, Some(true), true)).await.unwrap();
+        machine.run(up(&machine, Some(false), true)).await.unwrap();
+        assert!(!told().contains("account:"));
+    }
+}
+
+#[tokio::test]
+async fn without_a_service_talia_connect_waits_for_a_server() {
+    let mut machine = Machine::new();
+    machine.around.connect = |_| OFF;
+    std::fs::remove_file(machine.bin().join("systemctl")).unwrap();
+    told();
+    let said = machine.run(up_connect(&machine, true)).await.unwrap();
+    assert!(said.contains("linked when talia starts"), "{said}");
+    assert!(said.ends_with("talia serve --no-lan\n"), "{said}");
+    assert!(told().contains("account: want"));
+    // One that runs is enough.
+    let _lock = by_hand(&machine, "127.0.0.1", false);
+    let said = machine.run(up_connect(&machine, true)).await.unwrap();
+    assert!(said.ends_with("\nIt can be reached.\n"), "{said}");
+}
+
+/// For `talia connect`: a server, and nothing that somebody set up is changed.
+#[tokio::test]
+async fn a_server_in_the_background_is_there_for_whoever_needs_one() {
+    let machine = Machine::new();
+    let fresh = options(&machine);
+    let taken = std::net::TcpListener::bind(("127.0.0.1", machine.port)).unwrap();
+    let installed = match ensure(&fresh, &machine.around).await {
+        Ensured::Runs(how) => how,
+        other => panic!("{other:?}"),
+    };
+    assert!(
+        installed.starts_with("Service installed · talia 1111111 · Log: "),
+        "{installed}"
+    );
+    assert_eq!(installed.lines().count(), 1);
+    // Another program has the port.
+    let unit = machine.unit().unwrap();
+    assert!(!unit.contains(&machine.port.to_string()), "{unit}");
+    drop(taken);
+
+    let own = machine.unit().unwrap() + "MemoryMax=16G\n";
+    machine.write_unit(&own);
+    machine.run(Command::Stop).await.unwrap();
+    let count = restarts(&machine);
+    let other = Install {
+        port: 1,
+        ..fresh.clone()
+    };
+    let started = ensure(&other, &machine.around).await;
+    assert_eq!(
+        started,
+        Ensured::Runs("Background service started.".to_owned())
+    );
+    assert_eq!(restarts(&machine), count + 1);
+    assert_eq!(machine.unit().as_ref(), Some(&own));
+
+    let elsewhere = Install {
+        base_dir: "/elsewhere".into(),
+        ..fresh.clone()
+    };
+    let refused = ensure(&elsewhere, &machine.around).await;
+    assert!(
+        matches!(&refused, Ensured::Failed(why) if why.contains("one for each user")),
+        "{refused:?}"
+    );
+    assert_eq!(restarts(&machine), count + 1);
+    std::fs::remove_file(machine.bin().join("systemctl")).unwrap();
+    let none = ensure(&fresh, &machine.around).await;
+    assert_eq!(none, Ensured::Unavailable);
+}
+
+/// systemd goes on with it, or an update does: nothing should run beside it.
+#[tokio::test]
+async fn a_service_that_is_there_and_does_not_start_is_told_from_none() {
+    let machine = Machine::new();
+    machine.set("bad", "port");
+    let fresh = options(&machine);
+    let stuck = ensure(&fresh, &machine.around).await;
+    assert!(
+        matches!(&stuck, Ensured::Stuck(why) if why.contains("talia does not start")),
+        "{stuck:?}"
+    );
+    assert!(machine.unit().is_some());
+    std::fs::remove_file(machine.home().join(".local/share/talia-app/talia")).unwrap();
+    let stuck = ensure(&fresh, &machine.around).await;
+    assert!(matches!(stuck, Ensured::Stuck(_)), "{stuck:?}");
+    std::fs::remove_file(machine.units().join("talia.service")).unwrap();
+    let failed = ensure(&fresh, &machine.around).await;
+    assert!(matches!(failed, Ensured::Failed(_)), "{failed:?}");
+}
+
 /// A hint for data that is not in the usual folder is for that data.
 #[tokio::test]
 async fn hints_keep_the_data_folder_that_was_named() {
     let mut machine = Machine::new();
     machine.around.connect = |_| {
         Some(Connect {
-            enabled: false,
             revoked: true,
+            ..NEVER
         })
     };
     let base_dir = machine.home().join("data");
@@ -267,8 +586,10 @@ async fn hints_keep_the_data_folder_that_was_named() {
             base_dir,
             ..options(&machine)
         },
+        connect: None,
         lan: Some(false),
         yes: false,
+        headless: false,
     }));
     let said = said.await.unwrap();
     assert!(

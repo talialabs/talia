@@ -10,6 +10,13 @@ server asks about them.
 - The same over HTTP: `GET /api/projects` and `POST /api/projects/mutate`
   (`project/http.ts`). `upstream/http.mjs` records upstream's server answering
   them, `tests/it/http.rs` compares status, headers' framing and body.
+- `faviconUpload` of `project.update`, talia's own (`src/pictures.rs`): the id of a pending upload
+  (`attachments.createUploadUrl`) that becomes the project's icon. The server copies it to
+  `<data>/project-icons/<sha256>.<kind>` and sets that as `faviconPath`, so upstream's web app draws it like any picture
+  outside the project. No new method and no new right: both calls need `orchestration:operate`. The kind is read from the
+  contents, never from the name (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO, ICNS, SVG; up to 10 MB); an SVG is served with
+  the policy of every icon. A picture that no project names any more is removed when a project gets another icon or is
+  deleted. Only over RPC, not in `POST /api/projects/mutate`. The capability is `projectIconUploads`.
 - Repository identity (`src/identity/`): upstream's resolver (`git`, `ssh -G`
   for an SSH alias) behind its cache, asked in the background by every read,
   and once for every project when the server starts, as upstream's startup does.
@@ -37,6 +44,20 @@ server asks about them.
   `upstream/make-transcripts.mjs` records upstream's parser on 51 made-up
   session files (`import/tests.rs`); `parity/scenarios/36-agent-import.mjs`
   compares the calls.
+- `agentSessions.list` and `agentSessions.importChosen` (`history/list.rs`, capability `agentSessionList`),
+  talia's own, for a person who chooses session by session. The list has every session of every agent that is on,
+  by project, of any date (the scan's limits do not hold; 200 000 files, 8 GB read), with title, first words, time and how
+  it stands to talia: `new`, `changed` (its thread is here and it went on since), `here`, `deleted`, or `elsewhere`:
+  T3 Code has the session, so it comes with more by that import (`ImportedWork::sessions_elsewhere`, read from
+  the database of `~/.t3` or of the home that was imported). Sessions whose folder is gone, or that ran in no
+  project, are counted. The import takes the paths it is given, all messages of each instead of the last 200, as
+  text only and without what Codex itself put before a prompt (the folder, `AGENTS.md`; upstream shows it as the user's words for the releases that write no `user_message` event), says how far it is, and ends with the counts and with each session that did not come and why.
+  What `agentSessions.import` answers did not change. Test: `talia-server`, `tests/it/sessions.rs`, also on
+  `tests/agents/homes`: what five released versions each of Claude Code and Codex wrote (the newest of December 25, 2026
+  and those of two, four, six and eight weeks before) when a scripted model on the same computer answered them. A new release:
+  `scripts/heavy crates/talia-projects/tests/agents/make codex 0.181.0`, or `--recent`.
+- `ProjectActions::arrived` (`src/arrived.rs`): an event for each project whose row an import wrote, and a look for the
+  repositories in its folder.
 - `dyn NativeHistory` (kernel port, `import/native.rs`, upstream's
   `importNativeHistory`): opens the native session a thread is bound to through
   its adapter, admitted by `dyn SignInGate`, gives it two minutes, and writes

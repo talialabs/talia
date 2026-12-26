@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use super::account::{Account, Inner, SignIn, lock};
 use super::refusal::{self, Kind, Refusal};
 use super::web::{By, Sent, ask};
+use crate::failure::{Class, Hop, Stop};
 use crate::time::{Millis, millis};
 use crate::wire::Environment;
 
@@ -25,8 +26,9 @@ const FOR_CONNECT: &str = "environment:connect";
 /// A token this close to its end is not sent any more.
 const SPENT: Millis = 5 * 1000;
 
-/// How many tunnels an account has (`DEFAULT_MANAGED_TUNNEL_LIMIT`).
-pub const TUNNELS: usize = 3;
+/// How many tunnels an account has at a service that does not say it: upstream's, and ours before
+/// it gave more (`DEFAULT_MANAGED_TUNNEL_LIMIT`).
+const TUNNELS_UNSAID: usize = 3;
 
 /// What the service gave for this device's key.
 pub(super) struct Bound {
@@ -42,7 +44,7 @@ pub struct Linked {
     /// Where it is reached.
     pub origin: String,
     pub linked_at: Option<Millis>,
-    /// It is reached through a tunnel of the account, of which there are [`TUNNELS`].
+    /// It is reached through a tunnel of the account, which has only some ([`Account::tunnels`]).
     pub tunnel: bool,
 }
 
@@ -93,6 +95,14 @@ struct Record {
     label: String,
     endpoint: Endpoint,
     linked_at: String,
+}
+
+/// Of upstream's answer about a plan, which ours has no other use for.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Plan {
+    #[serde(default)]
+    max_tunnels_override: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -147,6 +157,7 @@ fn mixed_up() -> Refusal {
         Kind::Blocked,
         "Talia Connect answered for another machine than the one that was asked for.",
     )
+    .at(Stop::at(Hop::Service))
 }
 
 impl Account {
@@ -181,6 +192,19 @@ impl Account {
                 })
             })
             .collect())
+    }
+
+    /// How many tunnels the account may have. Only to be shown: whether there is a place for one
+    /// more is for the service to say, when it is asked for a link.
+    ///
+    /// # Errors
+    /// As [`Account::machines`].
+    pub async fn tunnels(&self) -> Result<usize, Refusal> {
+        let turn = self.signed_in()?;
+        let path = "/v1/client/t3chat-link";
+        let body = { self.inner().as_account(turn, Method::GET, path, None) }.await?;
+        let plan: Plan = serde_json::from_slice(&body).map_err(|_| Refusal::unreadable())?;
+        Ok(plan.max_tunnels_override.unwrap_or(TUNNELS_UNSAID))
     }
 
     /// How a machine of the account is.
@@ -383,7 +407,8 @@ impl Inner {
             return Err(Refusal::new(
                 Kind::Blocked,
                 "Talia Connect gave this device other rights than it asked for.",
-            ));
+            )
+            .at(Stop::at(Hop::Service).class(Class::Permission)));
         }
         let lasts = granted.expires_in.saturating_mul(1000);
         let mut kept = lock(&self.bound);

@@ -336,6 +336,10 @@ pub trait AdapterCatalog: Send + Sync {
     /// `None` when no such instance is configured.
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>>;
     async fn list(&self) -> Vec<ProviderInstanceId>;
+    /// Why [`Self::get`] has nothing for this instance.
+    fn missing(&self, instance: &ProviderInstanceId) -> String {
+        adapter_missing(instance, instance.as_str())
+    }
     /// The instance's settings entry, secrets filled in, for telling later
     /// whether a process was started with others. `None` when no such
     /// instance is configured, or the registry has no settings.
@@ -355,6 +359,24 @@ pub trait AdapterCatalog: Send + Sync {
     }
 }
 
+/// `ProviderAdapterRegistryLookupError`, for an instance of `driver`. An import
+/// brings threads of agents that only a T3 Code runs, and their accounts.
+#[must_use]
+pub fn adapter_missing(instance: &ProviderInstanceId, driver: &str) -> String {
+    if instance.as_str() == "grok" {
+        "The legacy Grok Build ACP integration was retired. Choose another provider to continue."
+            .to_owned()
+    } else if driver == "githubCopilot" {
+        "talia cannot use this GitHub Copilot account. Pick another agent to go on in this thread. \
+         GitHub Copilot can be added from the ACP Registry, in Settings > Providers."
+            .to_owned()
+    } else if driver == "cursor" {
+        "talia cannot run Grok Build yet. Pick another agent to go on in this thread.".to_owned()
+    } else {
+        format!("No orchestration provider adapter is registered for {instance}.")
+    }
+}
+
 /// How one configured instance relates to the others.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InstanceMetadata {
@@ -362,4 +384,29 @@ pub struct InstanceMetadata {
     /// Instances with the same key can continue each other's native threads.
     pub continuation_key: String,
     pub enabled: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_agent_that_only_another_app_runs_is_named_plainly() {
+        let told = |id: &str, driver: &str| {
+            adapter_missing(&ProviderInstanceId::new(id.to_owned()).unwrap(), driver)
+        };
+        for id in ["githubCopilot", "work"] {
+            let told = told(id, "githubCopilot");
+            assert!(told.starts_with("talia cannot use this GitHub Copilot account."));
+        }
+        for id in ["cursor", "work"] {
+            assert!(told(id, "cursor").starts_with("talia cannot run Grok Build yet."));
+        }
+        // As upstream says it.
+        assert_eq!(
+            told("claudeAgent", "claudeAgent"),
+            "No orchestration provider adapter is registered for claudeAgent."
+        );
+        assert!(told("grok", "grok").starts_with("The legacy Grok Build ACP integration"));
+    }
 }

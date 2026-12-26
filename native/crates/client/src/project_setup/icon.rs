@@ -213,6 +213,17 @@ pub fn update(command: &str, project: &str, picture: Option<&str>, icon: Option<
     Call::change("projects.mutate", payload)
 }
 
+/// Gives a project a picture that was uploaded to the server, which keeps it (`faviconUpload`,
+/// talia's own).
+#[must_use]
+pub fn update_with_upload(command: &str, project: &str, upload: &str) -> Call {
+    let payload = json!({
+        "type": "project.update", "commandId": command, "projectId": project,
+        "projectIcon": null, "faviconUpload": upload,
+    });
+    Call::change("projects.mutate", payload)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,71 @@
+# Whether the import still reads what the other programs write: the newest releases of T3 Code, Claude Code and Codex each make a
+# small home with made-up words, on this machine, and the tests of the import run on all homes there are.
+#
+# NOT SWITCHED ON: it runs only by hand (gh workflow run import-versions.yml -R talialabs/talia). To let it run every Monday, take the
+# two `#` below away.
+#
+# Red means: a new release writes something that the import does not take, or the script that makes the homes does not get on with it.
+# GitHub then writes to whoever changed the clock last. New homes are left as the artifact `homes`; they are put into the
+# repository by hand (unpack it in the root and `git add`), so that every other run has them too.
+name: Import versions
+
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "41 4 * * 1"
+
+permissions:
+  contents: read
+  actions: read # what `main` compiled last
+
+concurrency:
+  group: import-versions
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  TALIA_AGENT_SCOPES: ""
+  TALIA_HEAVY: "1" # the runner is ours: nothing to take turns with
+
+jobs:
+  versions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - id: warm
+        run: if scripts/ci-warm get server; then echo there=true >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: ./.github/actions/upstream
+        with:
+          browser: "false"
+      # Both, also when one of them fails: what the other made is tested.
+      - id: t3
+        run: crates/talia-import/tests/versions/make --recent
+        continue-on-error: true
+      - id: agents
+        run: crates/talia-projects/tests/agents/make --recent
+        continue-on-error: true
+      - name: What is new
+        run: |
+          git add -N crates
+          { echo "New homes:"; git diff --name-only --diff-filter=A | sed 's/^/- /'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: |
+          cargo test --locked -p talia-import --test it -- versions:: every_release_goes
+      - if: ${{ !cancelled() }}
+        run: |
+          cargo test --locked -p talia-server --test it -- sessions_of_every_release
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: homes
+          path: |
+            crates/talia-import/tests/versions/homes
+            crates/talia-projects/tests/agents/homes
+          retention-days: 30
+      - if: steps.t3.outcome == 'failure' || steps.agents.outcome == 'failure'
+        run: |
+          echo "A release could not be made to write a home; see the steps before the tests." >&2
+          exit 1

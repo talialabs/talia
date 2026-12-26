@@ -629,15 +629,17 @@ agent_tab() {
   shows "the person docks it" '^room Some\(\([0-9.]*, [4-9][0-9][0-9]'
   press_field
   works docked ", the fog is gone"
+  agent() { within 60 node "$here/looks/agent.mjs" "$dir/agents/buoys.json" call "$@" 2>&1; }
+  # The round ends on another page.
+  agent preview_navigate "{\"url\":\"http://127.0.0.1:$port/agent\"}" > /dev/null
   # So it is no picture of a page elsewhere.
   shows "the tab that the agent works in is the app's own" '^tab .*/agent '
-  # The person in the tab that the agent works in: both are in it at once, and each does what they do.
-  agent() { within 60 node "$here/looks/agent.mjs" "$dir/agents/buoys.json" call "$@" 2>&1; }
   # Presses the middle of what this selector names, where the page says that it is.
   person() {
     place=$(agent preview_evaluate "{\"expression\":\"(({x, y, width, height}) => 'at ' + Math.round(x + width / 2) + ' ' + Math.round(y + height / 2) + ' .')(document.querySelector('$1').getBoundingClientRect())\"}" | sed -n 's/.*at \([0-9]*\) \([0-9]*\) \..*/\1 \2/p' | head -1)
     if [ -n "$place" ]; then touch_ "${place% *}" "${place#* }"; else error "agent: the page does not say where $1 is"; fi
   }
+  # The person in the tab that the agent works in: both are in it at once, and each does what they do.
   shows "the tab is beside the conversation" '/agent "Harbour desk" loading=false .* seen=true'
   read -r _ x y width height < <(within 20 "$programs/windows" "$pid" 2>> "$out/capture.log")
   room=$(last | sed -n 's/^room Some((\([0-9]*\)[0-9.]*, \([0-9]*\).*/\1 \2/p')

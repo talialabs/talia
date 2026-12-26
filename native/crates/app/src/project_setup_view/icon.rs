@@ -1,5 +1,6 @@
 //! A project's icon, as every list draws it (`ProjectFavicon`): the one that was chosen, else the
-//! picture the server found, else the letters of its name.
+//! picture the server found, else the letters of its name; the same for every copy of the project
+//! (`app::project_icons`).
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -11,6 +12,7 @@ use talia_native_client::wire;
 
 use super::lucide::{ALIASES, ICONS};
 use crate::app::Main;
+use crate::app::project_icons::Shown;
 use crate::look::Look;
 use crate::project_mark;
 
@@ -89,11 +91,9 @@ pub(crate) fn of(look: &Look, main: &Main, project: &str, size: f32) -> El {
     let Some(project) = projects.find(|one| one.id == project) else {
         return el().w(size).h(size);
     };
-    if let Some(one) = project.project_icon.as_ref().and_then(Chosen::read) {
-        return chosen(look, &one, size);
-    }
-    match main.project_picture(project) {
-        Some(pixels) => el().w(size).h(size).radius(size * 0.25).pixels(pixels),
+    match main.shown_icon(project) {
+        Some(Shown::Chosen(one)) => chosen(look, &one, size),
+        Some(Shown::Picture(pixels)) => el().w(size).h(size).radius(size * 0.25).pixels(pixels),
         None => {
             let letters = icon::monogram(&project.title);
             tile(look, &letters, icon::color(&project.title), size)
@@ -104,21 +104,16 @@ pub(crate) fn of(look: &Look, main: &Main, project: &str, size: f32) -> El {
 /// A project's icon as a picture, for where only a picture can stand (the pill of a thread
 /// link). An emoji cannot be drawn into one, and stands as the project's letters.
 pub(crate) fn mark(look: &Look, main: &Main, project: &wire::Project) -> Option<Pixels> {
-    let chosen = project.project_icon.as_ref().and_then(Chosen::read);
-    match chosen {
-        Some(Chosen::Lucide { name, color }) => {
+    match main.shown_icon(project) {
+        Some(Shown::Picture(pixels)) => return Some(pixels.clone()),
+        Some(Shown::Chosen(Chosen::Lucide { name, color })) => {
             let drawn = drawing(&name).or_else(|| drawing(UNKNOWN))?;
             return project_mark::drawing(drawn, shade(look, &color));
         }
-        Some(Chosen::Monogram { text, color }) => {
+        Some(Shown::Chosen(Chosen::Monogram { text, color })) => {
             return project_mark::mark(&text.to_uppercase(), shade(look, &color));
         }
-        Some(Chosen::Emoji(_)) => {}
-        None => {
-            if let Some(pixels) = main.project_picture(project) {
-                return Some(pixels.clone());
-            }
-        }
+        Some(Shown::Chosen(Chosen::Emoji(_))) | None => {}
     }
     let (letters, ink) = letters(look, &project.title);
     project_mark::mark(&letters, ink)
@@ -150,8 +145,11 @@ pub(crate) fn version(main: &Main, project: &str) -> (Option<String>, String, Op
     projects.find(|one| one.id == project).map_or_else(
         || (None, String::new(), None),
         |project| {
-            let chosen = project.project_icon.as_ref().map(ToString::to_string);
-            let pictured = main.project_picture(project).map(rune::Pixels::signature);
+            let (chosen, pictured) = match main.shown_icon(project) {
+                Some(Shown::Chosen(one)) => (Some(one.value().to_string()), None),
+                Some(Shown::Picture(pixels)) => (None, Some(pixels.signature())),
+                None => (None, None),
+            };
             (chosen, project.title.clone(), pictured)
         },
     )

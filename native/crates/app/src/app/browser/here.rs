@@ -1570,15 +1570,15 @@ impl Main {
         was
     }
 
-    /// Each page in a line, for the trial on a Mac.
+    /// Each page in a line, for the trial on a Mac. Of every pane, whichever has the keyboard.
     pub(in crate::app) fn pages_in_words(&self) -> String {
-        let seen = self.watched_here().map(|(key, _)| key);
+        let seen = self.of_all_panes(|main| main.watched_here().map(|(key, _)| key));
         let mut lines: Vec<String> = { self.browser.here.pages.iter() }
             .map(|(key, page)| {
                 let at = &page.place;
                 let failure = at.failure.as_ref().map(|failure| failure.code);
                 let asks = page.asks()["type"].as_str().unwrap_or("nothing");
-                let (is_seen, waits) = (seen.as_ref() == Some(key), page.chooser.is_some());
+                let (is_seen, waits) = (seen.contains(&Some(key.clone())), page.chooser.is_some());
                 format!(
                     "tab {} {} {:?} loading={} back={} failure={failure:?} asks={asks} files={waits} \
                      seen={is_seen}\n",
@@ -1601,19 +1601,26 @@ impl Main {
             let (name, size) = (&offered.download.name, offered.download.size);
             lines.push(format!("download {name:?} {size}\n"));
         }
-        if let Some(live) = &self.page.live {
-            let area = self.page.area.map(|area| (area.width, area.height));
+        let rooms = self.of_all_panes(|main| {
+            let live = main.page.live.as_ref()?;
+            let area = main.page.area.map(|area| (area.width, area.height));
             let found = live.find.as_ref().map(|find| find.found);
-            lines.push(format!(
+            Some(format!(
                 "room {area:?} keys={} find={found:?}\n",
                 live.has_keys
-            ));
-        }
+            ))
+        });
+        lines.extend(rooms.into_iter().flatten());
         if let Some(float) = self.floating_tab().and_then(|_| self.float_frame()) {
             let (x, y, width) = (float.x, float.y, float.width);
             lines.push(format!("float {x:.0} {y:.0} {width:.0}\n"));
         }
         lines.concat()
+    }
+
+    /// This server is the one on this computer, as [`App::is_this_computer`] said last.
+    pub(in crate::app) fn is_server_here(&self) -> bool {
+        self.browser.here.with_server
     }
 
     /// The state directory of the server when that is on this computer, which is known only some time
