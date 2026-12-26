@@ -34,6 +34,8 @@ pub(crate) mod keys;
 mod of_account;
 /// What a person removed. A child for the same reason.
 mod removed;
+/// What a person switched off. A child for the same reason.
+mod switched_off;
 /// Several ways to one server. A child for the same reason.
 mod unencrypted;
 mod ways;
@@ -130,11 +132,6 @@ impl Sessions {
     fn of_mut(&mut self, environment_id: &str) -> Option<&mut Entry> {
         let mut all = self.sessions.iter_mut();
         all.find(|entry| entry.session.environment_id == environment_id)
-    }
-
-    fn current(&self) -> Option<&Session> {
-        let chosen = self.of(&self.current).or_else(|| self.sessions.first());
-        chosen.map(|entry| &entry.session)
     }
 
     fn remove(&mut self, environment_id: &str) {
@@ -570,11 +567,12 @@ impl Store {
         self.current().and_then(Result::ok)
     }
 
-    /// The server that was shown last.
+    /// The server that was shown last, or another one when that is switched off
+    /// ([`Store::switched_off`]). None when all are.
     #[must_use]
     pub fn current(&self) -> Option<Opened> {
         let all = self.read().ok()?;
-        Some(self.opened(all.current()?.clone()))
+        Some(self.opened(all.current_but(&self.switched_off())?.clone()))
     }
 
     /// A paired server, with its token.
@@ -671,7 +669,7 @@ impl Store {
     /// in the order they are tried. [`Machine::origin`] is one of them.
     #[must_use]
     pub fn machines_by_way(&self) -> MachinesByWay {
-        Self::by_way(self.read().unwrap_or_default())
+        self.by_way(self.read().unwrap_or_default())
     }
 
     /// [`Store::machines_by_way`]. None when the file cannot be read or not all of it can be
@@ -679,11 +677,12 @@ impl Store {
     #[must_use]
     pub fn all_machines_by_way(&self) -> Option<MachinesByWay> {
         let kept = self.kept().ok().filter(|kept| kept.lossy.is_none())?;
-        Some(Self::by_way(kept.all))
+        Some(self.by_way(kept.all))
     }
 
-    fn by_way(all: Sessions) -> MachinesByWay {
-        let current = { all.current() }.map(|session| session.environment_id.clone());
+    fn by_way(&self, all: Sessions) -> MachinesByWay {
+        let current =
+            { all.current_but(&self.switched_off()) }.map(|session| session.environment_id.clone());
         { all.sessions.into_iter() }
             .map(|entry| {
                 let origins = entry.origins();
@@ -1042,7 +1041,9 @@ impl Store {
                 error
             }
         })?;
-        // A filter left behind does no harm.
+        // Last, so that one that could not be removed is still off. One left behind does no harm,
+        // and neither does a filter.
+        let _ = self.forget_switched_off(environment_id);
         let _ = self.keep_project_scope(environment_id, &[]);
         Ok(())
     }

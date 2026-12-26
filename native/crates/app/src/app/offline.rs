@@ -18,12 +18,17 @@ const LAST_WRITE: Duration = Duration::from_millis(500);
 /// A reconnect that is quicker than this is not spoken of (`ENVIRONMENT_RECONNECT_WARNING_GRACE_MS`).
 const GRACE: Millis = 2_000;
 
+/// How long a server is away before it can be switched off from the banner (`DISCONNECT_DELAY_MS`).
+const AWAY_LONG: Millis = 20_000;
+
 #[derive(Default)]
 pub struct State {
     /// The connection as of the last look.
     seen: Option<Connection>,
     /// Since when it has been connecting or waiting without a break.
     since: Option<Millis>,
+    /// Since when it has not been connected, whatever became of the attempts.
+    away: Option<Millis>,
     /// When the next attempt comes.
     retry_at: Option<Millis>,
     /// Not reached for more than a moment: a second attempt failed too, or none helps. Until it is
@@ -58,6 +63,9 @@ pub struct Banner {
     /// Nothing has failed yet, so there is nothing to hurry.
     pub first: bool,
     pub trouble: Option<Trouble>,
+    /// It has been away for a while, and the person may want to be left alone with it. Not for this
+    /// computer's own server, which is not switched off so.
+    pub disconnects: bool,
 }
 
 /// The code first: the closed notice has room for no more than a few words.
@@ -137,6 +145,7 @@ impl Main {
         match &view.connection {
             Connection::Connected { .. } => {
                 offline.since = None;
+                offline.away = None;
                 offline.reason = None;
                 offline.changed = None;
                 offline.lost = false;
@@ -153,6 +162,11 @@ impl Main {
         }
     }
 
+    /// For a scene: it is away since then.
+    pub(crate) fn away_since(&mut self, since: Millis) {
+        self.offline.away = Some(since);
+    }
+
     pub(crate) fn is_lost(&self) -> bool {
         self.offline.lost
     }
@@ -164,6 +178,7 @@ impl Main {
         let Some(retry_in) = offline.changed.take() else {
             return;
         };
+        offline.away.get_or_insert(now);
         match offline.seen {
             Some(Connection::Blocked { .. }) => offline.since = None,
             Some(Connection::Waiting { .. }) => {
@@ -179,12 +194,11 @@ impl Main {
     /// When the banner says something else by itself.
     pub(crate) fn offline_changes_at(&self, now: Millis) -> Option<Millis> {
         let grace = self.offline.since.map(|since| since + GRACE);
+        let long = self.offline.away.map(|since| since + AWAY_LONG);
         let second = { self.offline.retry_at.filter(|at| *at > now) }
             .map(|at| now + (at - now - 1) % 1_000 + 1);
-        [grace.filter(|end| *end > now), second]
-            .into_iter()
-            .flatten()
-            .min()
+        let [grace, long] = [grace, long].map(|end| end.filter(|end| *end > now));
+        [grace, long, second].into_iter().flatten().min()
     }
 
     /// Why there is no connection. While the next attempt is under way it is why the last one failed.
@@ -252,6 +266,8 @@ impl Main {
             // There is something to do about a server that was given up.
             first: first && !awaits && offline.trouble.is_none(),
             trouble: offline.trouble.clone(),
+            disconnects: !self.is_server_here() && { offline.away }
+                .is_some_and(|since| offline.now - since >= AWAY_LONG),
         })
     }
 }

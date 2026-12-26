@@ -1,8 +1,7 @@
 //! The map of machines of the settings page "Environments" (`environmentsMap.logic.ts`): every
 //! machine this app knows, how it reaches each one, and which of them are linked.
 //!
-//! The web app also has machines of an account that are not added yet, and ones that are switched
-//! off. This app has neither.
+//! The web app also has machines of an account that are not added yet. This app has them elsewhere.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -48,6 +47,8 @@ pub enum Phase {
     /// It was not reached, and the next attempt starts by itself.
     Reconnecting,
     Offline,
+    /// The person switched it off: nothing tries to reach it.
+    Off,
 }
 
 /// A machine this app has saved.
@@ -103,6 +104,8 @@ pub enum RouteState {
     Trying,
     /// The machine cannot be reached now, over any way.
     Down,
+    /// The machine is switched off, so no way is tried.
+    Idle,
 }
 
 /// A way from this app to a machine.
@@ -193,6 +196,7 @@ fn route_state(machine: &Machine, route: &str) -> RouteState {
         Phase::Connected => RouteState::Standby,
         Phase::Connecting => RouteState::Trying,
         Phase::Reconnecting | Phase::Offline => RouteState::Down,
+        Phase::Off => RouteState::Idle,
     }
 }
 
@@ -358,8 +362,34 @@ pub struct Stack {
 pub enum StackKind {
     /// Machines known only through links, all linked from the same machines at the same access.
     Targets(Vec<Source>),
-    /// Saved machines that are offline and take part in no link.
+    /// Saved machines that are away for this reason and take part in no link.
+    Folded(Fold),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fold {
     Offline,
+    /// The person switched them off.
+    Off,
+}
+
+impl Fold {
+    /// In the order in which they stand.
+    const ALL: [Self; 2] = [Self::Offline, Self::Off];
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Offline => "fold:offline",
+            Self::Off => "fold:off",
+        }
+    }
+
+    fn phase(self) -> Phase {
+        match self {
+            Self::Offline => Phase::Offline,
+            Self::Off => Phase::Off,
+        }
+    }
 }
 
 /// A machine that links to every member of a stack, and what its links may do there.
@@ -371,7 +401,7 @@ pub struct Source {
 
 /// Below this many machines a group of link targets is clearer drawn one by one.
 const STACK_MIN: usize = 5;
-/// Offline machines fold only once this app knows more than this many.
+/// Machines that are away fold only once this app knows more than this many.
 const FOLD_OVER: usize = 12;
 /// Fewer of them stay as cards.
 const FOLD_MIN: usize = 3;
@@ -383,6 +413,12 @@ impl Stack {
     #[must_use]
     pub fn shown(&self) -> &[String] {
         &self.members[..self.members.len().min(SHOWN_MAX)]
+    }
+
+    /// Whether it is of saved machines that are away.
+    #[must_use]
+    pub fn is_fold(&self) -> bool {
+        matches!(self.kind, StackKind::Folded(_))
     }
 
     /// Some of its machines do not answer: its card has a line more, to say how many do.
@@ -502,29 +538,24 @@ pub fn stacks(graph: &Graph, open: &BTreeSet<String>) -> Vec<Stack> {
         let kind = StackKind::Targets(sources);
         stacks.push(Stack::new(id, kind, members, edges, reachable, open));
     }
-    stacks.extend(offline(graph, open));
+    let saved = (graph.nodes.iter()).filter(|one| matches!(one.kind, Kind::Saved { .. }));
+    if saved.count() > FOLD_OVER {
+        let folds = Fold::ALL.into_iter();
+        stacks.extend(folds.filter_map(|why| fold(graph, why, open)));
+    }
     stacks
 }
 
-fn offline(graph: &Graph, open: &BTreeSet<String>) -> Option<Stack> {
-    let saved = (graph.nodes.iter()).filter(|one| matches!(one.kind, Kind::Saved { .. }));
-    if saved.clone().count() <= FOLD_OVER {
-        return None;
-    }
+fn fold(graph: &Graph, why: Fold, open: &BTreeSet<String>) -> Option<Stack> {
     let linked: HashSet<&str> = (graph.links.iter())
         .flat_map(|one| [one.from.as_str(), one.to.as_str()])
         .collect();
     // One that is still tried stays a card: it is about to change.
     let away = |one: &&Node| {
-        matches!(
-            one.kind,
-            Kind::Saved {
-                phase: Phase::Offline,
-                ..
-            }
-        ) && !linked.contains(one.id.as_str())
+        matches!(one.kind, Kind::Saved { phase, .. } if phase == why.phase())
+            && !linked.contains(one.id.as_str())
     };
-    let mut members: Vec<&Node> = saved.filter(away).collect();
+    let mut members: Vec<&Node> = graph.nodes.iter().filter(away).collect();
     if members.len() < FOLD_MIN {
         return None;
     }
@@ -533,8 +564,8 @@ fn offline(graph: &Graph, open: &BTreeSet<String>) -> Option<Stack> {
         .flat_map(|one| graph.routes.iter().filter(|route| route.to == one.id))
         .map(|route| route.id.clone())
         .collect();
-    let id = "fold:offline".to_owned();
-    Some(Stack::new(id, StackKind::Offline, members, edges, 0, open))
+    let (id, kind) = (why.id().to_owned(), StackKind::Folded(why));
+    Some(Stack::new(id, kind, members, edges, 0, open))
 }
 
 /// What is chosen or pointed at.

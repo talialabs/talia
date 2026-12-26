@@ -126,6 +126,9 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
         } => Some(unopened(app, dark, environment_id, label, words)),
         _ => None,
     };
+    let rests = { !more && !matches!(pairing.phase, Phase::Unopened { .. }) }
+        .then(|| all_off(app, look))
+        .flatten();
     let said = app.machines.said.as_deref().or(app.machines.damaged);
     let said = said.map(|words| alert(look, words));
     // Connect is the person's answer to a link, so where it leads is said.
@@ -217,6 +220,7 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool, high: f32) -> El {
             )
             .child(text(words).font(SMALL.lh(19.0)).color(look.muted).wrap())
             .children(saved)
+            .children(rests)
             .children(
                 { connect_shown && !asking && !app.ssh.adding() && app.offers_account_way() }
                     .then(|| account(look)),
@@ -341,6 +345,9 @@ fn unopened(app: &App, dark: bool, environment_id: &str, label: &str, words: &st
         .children(
             { known.filter(|one| one.environment_id != environment_id) }.map(|machine| {
                 let id = machine.environment_id.clone();
+                if app.is_switched_off(&id) {
+                    return switch_on(look, &id, &machine.label);
+                }
                 Button::new(format!("Open {}", machine.label))
                     .variant(Variant::Ghost)
                     .size(Size::Xs)
@@ -349,6 +356,37 @@ fn unopened(app: &App, dark: bool, environment_id: &str, label: &str, words: &st
                     .key(format!("open:{}", machine.environment_id))
             }),
         )
+}
+
+/// The machines that are saved and switched off, where none is on: the settings, where they are
+/// switched on, cannot be reached from here.
+fn all_off(app: &App, look: &Look) -> Option<El> {
+    let off = app.switched_off();
+    let rows: Vec<El> = { off.iter() }
+        .map(|(id, label)| switch_on(look, id, label))
+        .collect();
+    (!rows.is_empty()).then(|| {
+        col()
+            .key("switched-off")
+            .gap(8.0)
+            .child(
+                text("Every saved environment is switched off.")
+                    .font(SMALL)
+                    .color(look.muted)
+                    .wrap(),
+            )
+            .children(rows)
+    })
+}
+
+fn switch_on(look: &Look, id: &str, label: &str) -> El {
+    let on = id.to_owned();
+    Button::new(format!("Switch on {label}"))
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
+        .on_press(move |app: &mut App, tx: &mut Tx| app.switch_on(&on, tx))
+        .key(format!("switch-on:{id}"))
 }
 
 /// Asked before the address of a saved server is replaced.

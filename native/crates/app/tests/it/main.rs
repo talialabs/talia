@@ -258,6 +258,7 @@ mod starts;
 mod still;
 mod subagent;
 mod sweep;
+mod switched_off;
 mod sync_line;
 mod tab_out;
 mod tab_strip;

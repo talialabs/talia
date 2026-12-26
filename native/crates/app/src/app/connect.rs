@@ -777,6 +777,9 @@ impl App {
     pub(super) fn put_in_place(&mut self, session: Session) {
         let id = session.environment_id.clone();
         self.connect.held.remove(&id);
+        if self.is_switched_off(&id) {
+            return self.read_machines();
+        }
         // The fields of these are not handed on to another connection.
         let screen = self.screen_of(&id);
         let card = screen.and_then(Main::being_written_anywhere);

@@ -123,7 +123,19 @@ fn unapproved(host: &str) -> Connection {
     }
 }
 
+/// It has been so for longer than a moment.
+fn long(app: &mut App, dark: bool, connection: Connection) {
+    away(app, dark, connection);
+    let now = app.now;
+    if let Some(main) = app.main_mut() {
+        main.away_since(now - 25_000);
+    }
+}
+
 pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("offline-long", |app| long(app, false, waiting())),
+    ("offline-long-dark", |app| long(app, true, waiting())),
+    ("offline-long-refused", |app| long(app, false, refused())),
     ("offline-banner", |app| away(app, false, waiting())),
     ("offline-banner-dark", |app| away(app, true, waiting())),
     ("offline-refused", |app| away(app, false, refused())),

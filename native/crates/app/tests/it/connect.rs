@@ -457,6 +457,50 @@ fn a_machine_that_was_removed_stays_away_until_it_is_added() {
     assert_eq!(ended.get(), Some(true));
 }
 
+/// The account goes on having it. Its list does not switch it on, and a sign-in anew does: a machine
+/// that is known over the account alone was forgotten with the sign-out, as upstream does it.
+#[test]
+fn a_machine_that_is_switched_off_stays_off_until_the_sign_out() {
+    let stage = Stage::new();
+    paired(&stage, "workshop");
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the connection", |runtime| {
+        is_connected(runtime, MACHINE)
+    });
+    runtime.update(|app, tx| app.press_switch(MACHINE, tx));
+    let off = |runtime: &Runtime<App>| {
+        runtime.state.is_switched_off(MACHINE) && runtime.state.machines.parked(MACHINE).is_none()
+    };
+    until(&mut runtime, "it is off", off);
+    asks_again(&mut runtime);
+    assert!(off(&runtime));
+    drop(runtime);
+    let mut runtime = stage.app();
+    until(&mut runtime, "who it is", |runtime| {
+        runtime.state.connect_who().is_some()
+    });
+    asks_again(&mut runtime);
+    assert!(off(&runtime));
+    assert_eq!(saved(&stage).len(), 2);
+
+    runtime.update(|app, tx| app.press_switch("workshop", tx));
+    until(&mut runtime, "the other one off", |runtime| {
+        runtime.state.is_switched_off("workshop")
+    });
+    runtime.state.sign_out_of_connect();
+    until(&mut runtime, "the end", |runtime| {
+        runtime.state.connect_who().is_none() && saved(&stage).len() == 1
+    });
+    until_forgotten(&stage, &mut runtime);
+    drop(runtime);
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the connection", |runtime| {
+        is_connected(runtime, MACHINE)
+    });
+    // This one has a pairing of its own, and was never forgotten.
+    assert!(runtime.state.is_switched_off("workshop"));
+}
+
 #[test]
 fn a_machine_that_is_paired_stays_as_it_is() {
     let stage = Stage::new();

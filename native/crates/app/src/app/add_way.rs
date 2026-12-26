@@ -149,8 +149,15 @@ impl App {
     }
 
     /// Keeps a way that was just paired, as one more to its server. Nobody need be on the page any
-    /// more (`left`): the code is used up, so the way is kept all the same, as the web app does.
-    pub(super) fn take_way(&mut self, session: Session, tunnel: Option<Tunnel>, left: bool) {
+    /// more (`left`): the code is used up, so the way is kept all the same, as the web app does. It
+    /// switches the server on, unless that was switched off after the request with this `number`.
+    pub(super) fn take_way(
+        &mut self,
+        session: Session,
+        tunnel: Option<Tunnel>,
+        (left, number): (bool, u64),
+    ) {
+        let stays_off = self.is_off_since(&session.environment_id, number);
         self.ssh.keeps |= tunnel.is_some() && !left;
         if left && tunnel.is_some() {
             self.ssh.keeps_aside.insert(session.environment_id.clone());
@@ -159,7 +166,13 @@ impl App {
         let saved = session.clone();
         self.keep(
             None,
-            move |store| store.add_way(&saved),
+            move |store| {
+                let added = store.add_way(&saved)?;
+                if matches!(added, Added::Saved) && !stays_off {
+                    store.switch_off(&saved.environment_id, false)?;
+                }
+                Ok::<_, std::io::Error>(added)
+            },
             move |app, added, tx| {
                 let id = &session.environment_id;
                 let over_ssh = tunnel.is_some();

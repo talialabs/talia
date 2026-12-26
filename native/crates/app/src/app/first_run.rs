@@ -1107,6 +1107,12 @@ impl App {
                 match session {
                     Some(session) if self.goes_over_to(&session) => {}
                     Some(session) => self.signed_in_here(session),
+                    // Switched off while it was not known to be this computer's, which cannot be.
+                    None if self.is_this_computer(&environment_id)
+                        && self.machines.off.contains(&environment_id) =>
+                    {
+                        self.connect_next(vec![environment_id], None);
+                    }
                     None if self.is_this_computer(&environment_id) => {
                         self.connect_now(&environment_id);
                     }
@@ -1142,6 +1148,7 @@ impl App {
             self.ask_to_replace(was, session);
             return;
         }
+        self.is_on_again(&id);
         let mut known = self.store.machines().into_iter();
         let chosen = known.find(|machine| machine.current);
         let chosen = chosen.map(|machine| machine.environment_id);
@@ -1471,6 +1478,29 @@ mod review {
             app.hear_here();
             assert_eq!(hurried(&mut app, id), 1);
         }
+    }
+
+    /// Its row had the switch until the app knew which one is this computer's.
+    #[test]
+    fn this_computers_server_is_connected_though_it_was_switched_off_before_it_was_known() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::in_home(home.path());
+        store.save(&session(1)).unwrap();
+        store.switch_off("here", true).unwrap();
+        let mut app = App::new(store, || 0);
+        app.read_machines();
+        app.connect_next(vec!["here".into()], None);
+        assert!(app.is_switched_off("here") && !app.has_screen("here"));
+        let (tell, heard) = mpsc::channel();
+        app.here.heard = Some(heard);
+        let ready = Status::Ready {
+            origin: "http://127.0.0.1:1".into(),
+            environment_id: "here".into(),
+            session: None,
+        };
+        tell.send(ready).unwrap();
+        app.hear_here();
+        assert!(!app.is_switched_off("here") && app.has_screen("here"));
     }
 
     /// `WelcomePage.tsx`: what of a history did not come is said until it is closed.
