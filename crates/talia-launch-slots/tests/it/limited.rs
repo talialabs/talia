@@ -100,9 +100,11 @@ async fn a_thread_that_cannot_be_read_does_not_hide_the_others() {
     damage(&store, sql, &damaged).await;
     assert_eq!(read().await.unwrap(), all);
 
-    // No JSON at all: nothing is found, and that does not stop the start.
+    // No JSON at all: nothing is found, and that does not stop the start. Not
+    // of a thread with a cancelled run: upstream's index of the last executed
+    // run refuses to store one without JSON.
     let sql = "UPDATE orchestration_v2_projection_runs SET payload_json = '' WHERE thread_id = ?1";
-    damage(&store, sql, &damaged).await;
+    damage(&store, sql, &all[0]).await;
     read().await.unwrap_err();
     let found = store.read(move |conn| limited::limited_at_start(conn, now));
     assert!(found.await.unwrap().is_empty());
