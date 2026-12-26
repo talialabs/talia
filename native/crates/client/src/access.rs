@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use url::{Host, Url};
 
 use crate::client::NOT_REACHED;
+use crate::connect_devices::{Request, SUBJECT, Trusted};
 use crate::http::{self, HttpError};
 use crate::keys::Keys;
 use crate::rpc::Refusal;
@@ -289,6 +290,8 @@ pub struct Device {
     pub connected: bool,
     /// This app.
     pub current: bool,
+    /// It came in through Talia Connect: revoking it ends the server's trust in the device.
+    pub through_connect: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -328,6 +331,11 @@ pub struct Access {
     pub links: Vec<Link>,
     /// This app first, then the connected, then the newest.
     pub devices: Vec<Device>,
+    /// The devices of Talia Connect that wait to be let in, the one that waits longest first, so
+    /// that a new one moves none of them.
+    pub requests: Vec<Request>,
+    /// The devices of Talia Connect that are trusted. None for a server that does not know them.
+    pub trusted: Option<Vec<Trusted>>,
 }
 
 fn words(value: &Value, key: &str) -> Option<String> {
@@ -353,7 +361,7 @@ fn scopes_of(value: &Value) -> Vec<String> {
 }
 
 fn link(value: &Value) -> Option<Link> {
-    // A device of a cloud account that waits to be let in: talia has none.
+    // A device that waits to be let in, which is no link to share: see `Request`.
     if value.get("connectDeviceRequest").is_some() {
         return None;
     }
@@ -404,6 +412,7 @@ fn device(value: &Value) -> Option<Device> {
         last_connected: moment(value, "lastConnectedAt"),
         connected: value["connected"].as_bool().unwrap_or_default(),
         current: value["current"].as_bool().unwrap_or_default(),
+        through_connect: value["subject"] == SUBJECT,
     })
 }
 
@@ -416,16 +425,24 @@ impl Access {
                 let list = |key: &str| payload[key].as_array().into_iter().flatten();
                 self.links = list("pairingLinks").filter_map(link).collect();
                 self.devices = list("clientSessions").filter_map(device).collect();
+                self.requests = list("pairingLinks").filter_map(Request::read).collect();
+                let trusted = payload["connectDevices"].as_array();
+                self.trusted = trusted.map(|all| all.iter().filter_map(Trusted::read).collect());
             }
             Some("pairingLinkUpserted") => {
                 if let Some(new) = link(payload) {
                     self.links.retain(|one| one.id != new.id);
                     self.links.push(new);
                 }
+                if let Some(new) = Request::read(payload) {
+                    self.requests.retain(|one| one.id != new.id);
+                    self.requests.push(new);
+                }
             }
             Some("pairingLinkRemoved") => {
                 let id = payload["id"].as_str();
                 self.links.retain(|one| Some(one.id.as_str()) != id);
+                self.requests.retain(|one| Some(one.id.as_str()) != id);
             }
             Some("clientUpserted") => {
                 if let Some(new) = device(payload) {
@@ -443,6 +460,8 @@ impl Access {
         self.links.sort_by_key(|one| std::cmp::Reverse(one.created));
         self.devices
             .sort_by_key(|one| std::cmp::Reverse((one.current, one.connected, one.issued)));
+        self.requests
+            .sort_by(|a, b| (a.created, &a.id).cmp(&(b.created, &b.id)));
     }
 }
 
@@ -469,6 +488,15 @@ pub enum Ask {
     },
     /// Every other device, and every open link.
     RevokeOthers,
+    /// Lets in a device of Talia Connect that waits: the one key this link is of. It is turned away
+    /// with [`Ask::RevokeLink`].
+    ApproveDevice {
+        link: String,
+    },
+    /// Ends the trust in a device of Talia Connect, and its sessions.
+    RevokeTrusted {
+        key: String,
+    },
     /// A code that approves an agent's sign-in over MCP, at one level.
     ApprovalCode {
         access: &'static str,
@@ -489,6 +517,8 @@ pub enum Reply {
     Link(NewLink),
     /// False when there was nothing left to revoke: a link was used or over, a device gone.
     Revoked(bool),
+    /// False when the device waits no longer.
+    Approved(bool),
     RevokedOthers(u64),
     /// An approval code: one use, and as short-lived as a pairing link.
     Code(Secret),
@@ -525,6 +555,8 @@ impl Ask {
             Self::RevokeLink { .. } => "/api/auth/pairing-links/revoke",
             Self::RevokeClient { .. } => "/api/auth/clients/revoke",
             Self::RevokeOthers => "/api/auth/clients/revoke-others",
+            Self::ApproveDevice { .. } => "/api/auth/connect-devices/approve",
+            Self::RevokeTrusted { .. } => "/api/auth/connect-devices/revoke",
         }
     }
 
@@ -547,6 +579,8 @@ impl Ask {
             Self::RevokeLink { id } => Some(json!({ "id": id })),
             Self::RevokeClient { session_id } => Some(json!({ "sessionId": session_id })),
             Self::RevokeOthers => Some(json!({})),
+            Self::ApproveDevice { link } => Some(json!({ "pairingLinkId": link })),
+            Self::RevokeTrusted { key } => Some(json!({ "proofKeyThumbprint": key })),
             Self::ApprovalCode { access } => Some(json!({ "access": access })),
         }
     }
@@ -569,9 +603,10 @@ impl Ask {
                 code: Secret::new(words(answer, "credential")?),
                 expires: moment(answer, "expiresAt")?,
             }),
-            Self::RevokeLink { .. } | Self::RevokeClient { .. } => {
+            Self::RevokeLink { .. } | Self::RevokeClient { .. } | Self::RevokeTrusted { .. } => {
                 Reply::Revoked(answer["revoked"].as_bool()?)
             }
+            Self::ApproveDevice { .. } => Reply::Approved(answer["approved"].as_bool()?),
             Self::RevokeOthers => Reply::RevokedOthers(answer["revokedCount"].as_u64()?),
             Self::ApprovalCode { .. } => Reply::Code(Secret::new(words(answer, "credential")?)),
             // A code for something else than what was asked for is not used.
@@ -796,6 +831,50 @@ mod tests {
         access.apply(&json!({"type": "pairingLinkRemoved", "payload": {"id": "a"}}));
         assert_eq!(access.devices.len(), 2);
         assert_eq!(access.links.len(), 1);
+    }
+
+    #[test]
+    fn devices_that_wait_and_that_are_trusted_are_folded() {
+        let request = |id: &str, created: &str, code: &str| {
+            json!({"id": id, "scopes": [], "subject": "cloud-connect", "createdAt": created,
+                "expiresAt": "2026-12-23T10:10:00.000Z",
+                "connectDeviceRequest": {"verificationCode": code, "client": {"os": "iOS"}}})
+        };
+        let trusted = |key: &str| {
+            json!({"proofKeyThumbprint": key, "verificationCode": "CODE",
+                "approvedAt": "2026-12-23T09:00:00.000Z"})
+        };
+        let mut access = Access::default();
+        // A server that does not know of them says nothing of them.
+        access.apply(&json!({"type": "snapshot", "payload": {
+            "pairingLinks": [], "clientSessions": []}}));
+        assert_eq!(access.trusted, None);
+        access.apply(&json!({"type": "snapshot", "payload": {
+            "pairingLinks": [request("late", "2026-12-23T10:01:00.000Z", "LATE")],
+            "clientSessions": [], "connectDevices": [trusted("a")]}}));
+        access.apply(&json!({"type": "pairingLinkUpserted",
+            "payload": request("early", "2026-12-23T10:00:00.000Z", "EARLY")}));
+        let codes: Vec<_> = access.requests.iter().map(|one| &one.code).collect();
+        assert_eq!(codes, ["EARLY", "LATE"]);
+        // None of them is a link that somebody could share.
+        assert!(access.links.is_empty());
+        assert_eq!(access.trusted.as_ref().map(Vec::len), Some(1));
+        access.apply(&json!({"type": "pairingLinkRemoved", "payload": {"id": "early"}}));
+        assert_eq!(access.requests.len(), 1);
+        // The change of a link says nothing of the trusted ones.
+        assert_eq!(access.trusted.as_ref().map(Vec::len), Some(1));
+
+        let ask = Ask::ApproveDevice {
+            link: "late".to_owned(),
+        };
+        assert_eq!(ask.body(), Some(json!({"pairingLinkId": "late"})));
+        let read = ask.read(&json!({"approved": false}));
+        assert_eq!(read, Some(Reply::Approved(false)));
+        assert_eq!(ask.read(&json!({"revoked": true})), None);
+        let ask = Ask::RevokeTrusted {
+            key: "a".to_owned(),
+        };
+        assert_eq!(ask.body(), Some(json!({"proofKeyThumbprint": "a"})));
     }
 
     #[test]

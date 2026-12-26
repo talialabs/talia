@@ -51,6 +51,7 @@ mod comment_help;
 mod commits;
 mod companions;
 mod composer_menus;
+mod connect_devices;
 mod conversation;
 mod covered;
 mod day;

@@ -3503,7 +3503,36 @@ words), `app/src/app/access.rs`, `access_view.rs`.
   it is HTTPS or loopback; for a private address only the apps run by commands
   and "Something else…" are offered. App links of their own schemes are not
   opened. The line of linked machines and managed-policy refusals are not built.
-- Not built: approval of T3 Connect devices (talia has none).
+
+### Devices of Talia Connect
+
+`client/src/connect_devices.rs` (rules, against the web app's own code:
+`tests/upstream/connect_devices.mjs`), `app/connect_devices.rs` (the watch and the messages), the
+rows and the question in `access_view.rs`, the switch in `access_extras_view.rs`.
+
+- Every connected server whose session has `access:read` and `access:write` is followed by its own
+  screen, shown or not (`check_connect_devices`, over every new connection). The page follows the
+  same stream for itself, as it also serves a session that may only look.
+- Approving the wrong device: a press carries the request's id and the code that was drawn, and
+  counts only while the list has both; the server binds the id to one key. After the requests, the
+  rows above them or the messages on the window changed, "Approve" and "Deny" take no press for the
+  time of a double click (`Main::approves`, by the window's clock). A new request goes under those
+  that wait already. A name loses its invisible, blank and direction-turning characters and all but
+  three marks on a letter; one with nothing left is called by the next thing known of the device.
+- A stale list: rows take no press and messages go from the moment the connection is lost until the
+  server has sent a whole list again, not only until there is a connection.
+- What was seen is kept as the web app keeps it (`t3code:connect-devices-seen-through`): up to when,
+  by the server's clock, for each server. A first look announces nothing.
+- The question before "Revoke" says that a device has to be approved again only where the switch is
+  drawn on. While the switch is being changed, or its last change was not confirmed, it says that
+  the device may come back and has the tick; with the tick, "Revoke" waits for that answer.
+- Unlike the web app: the switch is there for every server that has the setting, also one without a
+  link to Talia Connect (the web app shows it only with a tunnel), until the row that turns Talia
+  Connect on and off is built. Revoking asks first also while approval is on. The message of new
+  devices stays while a server is away. A request whose message was closed is not asked about again
+  after a new connection (it stays on the page). An answer that came too late is said, in the words
+  of the app for phones. The time of a request runs from when it was heard of, as with links.
+- The question about "Revoke others" says both what pairing links and what Talia Connect devices do.
 
 ## Settings, Tools: MCP servers
 
@@ -4146,8 +4175,11 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   server found) and the preview tunnel (`enablePreviewTunnel`, open by default as upstream has it;
   only for a server that says `previewTunnelSetting`). A change of the tunnel that failed or whose
   answer was lost, and a connection that is away, show it as open until the server says how it is.
-- Not drawn, they are the hosted account service's: approval of new devices, webhooks while the
-  server is offline, agent activity.
+- "Require approval for new devices" (`requireConnectDeviceApproval`) is the last row, for a server
+  that has the setting. After a change whose answer was lost it is drawn off, so that the next press
+  turns it on. What else is of Talia Connect goes beside it.
+- Not drawn, they are the hosted account service's: webhooks while the server is offline, agent
+  activity.
 
 ## Settings: pull request sharing
 
@@ -5744,7 +5776,7 @@ drawn over another thread or a page.
 | Threads being restored | stays | stays | stays |
 | Loading a thread's context | stays | stays | stays |
 | "Message not sent" after the field was emptied | stays, it holds the only copy | the app has no such notice: the words go back into the field, before what was typed since | |
-| A device asks to connect, devices connected through T3 Connect | stays | the app has no such notice | |
+| A device asks to connect, devices connected through T3 Connect | stays | the app had no such notice | stays |
 | "Permissions have changed" | stays | the app has no such notice | |
 | The request for a GitHub star | stays | the app has no such notice | |
 | A host asks to connect | stays | the app has no such notice | |

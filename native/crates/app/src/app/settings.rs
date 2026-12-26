@@ -679,6 +679,9 @@ impl Main {
         self.heard_themes(event);
         if event["type"] == "snapshot" {
             self.access_extras_heard();
+            self.approval_heard();
+            // Also when nothing of it is new: the connection is.
+            self.check_connect_devices();
         }
         let before = self.settings.config.value()["environment"]["label"]
             .as_str()
