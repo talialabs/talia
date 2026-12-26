@@ -114,8 +114,7 @@ jobs:
         if: inputs.keep
         run: |
           set -euo pipefail
-          before=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-try-linux.yml/runs?branch=build-try/linux&event=push&status=success&per_page=20" \
-            --jq ".workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\") | .id")
+          before=51998453755
           for run in $before; do
             tools/native/scripts/cut/fetch "$run" warm-linux-app "$RUNNER_TEMP/warm" || continue
             src/native/scripts/cut/warm unpack app "$RUNNER_TEMP/warm/warm.tar.zst"

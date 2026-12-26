@@ -2,6 +2,7 @@ name: Linux builds, tried
 on:
   push:
     branches: [build-try/linux]
+env: {TALIA_AGENT_SCOPES: ""}
 permissions:
   contents: read
   actions: read
@@ -20,7 +21,7 @@ jobs:
     steps:
       - id: it
         env: {GH_TOKEN: "${{ github.token }}"}
-        run: echo "run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-try-linux.yml/runs?branch=build-try/linux&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')" >>"$GITHUB_OUTPUT"
+        run: echo "run=51998453755" >>"$GITHUB_OUTPUT"
   servers:
     needs: before
     uses: ./.github/workflows/servers.yml
