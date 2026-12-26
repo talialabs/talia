@@ -207,19 +207,15 @@ impl Main {
         self.place_picture(thread, &picture, place);
     }
 
-    /// Puts another picture where the one with these bytes is.
-    pub fn replace_picture(&mut self, old: &Arc<[u8]>, picture: Picture) {
-        // The thread's own message, or that of a side chat beside it.
+    /// Puts another picture in the place of the one with these bytes, in the message of `thread`
+    /// alone: another message may have the same one. False when that message has it no longer.
+    pub fn replace_picture(&mut self, thread: &str, old: &Arc<[u8]>, picture: Picture) -> bool {
         let is_old = |one: &Picture| Arc::ptr_eq(&one.bytes, old);
-        let mut kept = self.field.pictures.iter();
-        let Some(thread) = kept
-            .find(|(_, kept)| kept.iter().any(is_old))
-            .map(|(thread, _)| thread.clone())
-        else {
-            return;
-        };
+        if !self.pictures_for(thread).iter().any(is_old) {
+            return false;
+        }
         self.make_thumbnail(&picture);
-        let kept = self.field.pictures.entry(thread).or_default();
+        let kept = self.field.pictures.entry(thread.to_owned()).or_default();
         if let Some(slot) = kept.iter_mut().find(|one| is_old(one)) {
             // Drawn on, it is still a picture of that window.
             let source = slot.source.take().or_else(|| picture.source.clone());
@@ -231,6 +227,7 @@ impl Main {
             };
             attached_words::note_all(std::slice::from_ref(slot), &[]);
         }
+        true
     }
 
     /// Takes dropped or chosen files. Every one that is refused is named, not only the last.

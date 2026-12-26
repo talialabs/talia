@@ -104,6 +104,8 @@ pub struct Open {
     pub(crate) closer: Closer,
     /// What is being drawn on the shown one.
     pub drawing: Option<Drawing>,
+    /// The message being written whose pictures these are, for those.
+    pub(super) message: Option<String>,
 }
 
 impl Open {
@@ -461,6 +463,17 @@ impl Main {
             .collect();
         if index < entries.len() {
             self.open_viewer(None, entries, index);
+            if let Some(open) = &mut self.viewer.open {
+                open.message = Some(thread.to_owned());
+            }
+        }
+    }
+
+    /// What the message of `from` had is now in that of `to`, also the picture that is shown.
+    pub(super) fn move_viewed(&mut self, from: &str, to: &str) {
+        let message = { self.viewer.open.as_mut() }.and_then(|open| open.message.as_mut());
+        if let Some(message) = message.filter(|message| *message == from) {
+            to.clone_into(message);
         }
     }
 
@@ -476,6 +489,7 @@ impl Main {
             tiles,
             closer: Closer::default(),
             drawing: None,
+            message: None,
         });
         self.look_at(at);
     }
