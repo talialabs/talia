@@ -199,7 +199,11 @@ impl<W: Write, N: Fn() -> Duration> Worker<'_, W, N> {
                 self.pages.remove(page);
                 Ok(())
             }
-            Ask::Resize { page, size } => self.with(*page, |shown| shown.page.resize(*size, now)),
+            Ask::Resize { page, size } => self.with(*page, |shown| {
+                shown.page.resize(*size, now);
+                // The app waits for an answer, also when it is the same.
+                shown.laid = None;
+            }),
             Ask::Hold { page, strips } => {
                 if let Some(shown) = self.pages.get_mut(page) {
                     shown.held = strips.clone();

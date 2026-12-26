@@ -74,6 +74,12 @@ pub struct Size {
 }
 
 impl Size {
+    /// How many of the screen's pixels a page of this size is wide.
+    #[must_use]
+    pub fn pixels(self) -> u32 {
+        self.physical(self.width)
+    }
+
     fn physical(self, css: f32) -> u32 {
         #[expect(
             clippy::cast_possible_truncation,

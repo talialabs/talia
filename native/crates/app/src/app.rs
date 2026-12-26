@@ -125,6 +125,7 @@ pub mod outbox;
 pub mod outside;
 pub mod own_page;
 mod own_sign_in;
+mod page_room;
 pub mod pages;
 pub mod palette;
 pub(crate) mod palette_rest;
@@ -1285,6 +1286,7 @@ impl App {
         main.set_picture_waker(self.waker.clone());
         main.set_pull_media_waker(self.waker.clone());
         main.set_page_waker(self.waker.clone());
+        main.load_page_heights(self.store.clone());
         if self.pages_here {
             main.draw_pages_here();
         }
@@ -2029,6 +2031,9 @@ impl Main {
             wakes.at(crate::terminal_view::WAKE, due);
         });
         let (turned, due) = self.own_page_tick(now);
+        wakes.at(own_page::WAKE, due);
+        let (unveiled, due) = self.page_room_tick(now);
+        changed |= unveiled;
         wakes.at(own_page::WAKE, due);
         changed | synced | turned
     }
