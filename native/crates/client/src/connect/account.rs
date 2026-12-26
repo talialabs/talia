@@ -154,7 +154,7 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// Waits until the files were read at the start.
-async fn account_read(inner: &Inner) {
+pub(super) async fn account_read(inner: &Inner) {
     let mut view = inner.view.subscribe();
     let _ = view.wait_for(|now| *now != SignIn::Loading).await;
 }
@@ -250,7 +250,7 @@ impl Account {
     /// Whether it is known that nobody is signed in, and not only that the files cannot be read.
     #[must_use]
     pub fn is_out(&self) -> bool {
-        matches!(self.sign_in_state(), SignIn::Out { .. }) && !self.0.unread.load(Ordering::SeqCst)
+        !self.0.is_unread() && matches!(self.sign_in_state(), SignIn::Out { .. })
     }
 
     /// Waits for one that `wanted` says yes to.
@@ -369,6 +369,11 @@ impl Account {
 }
 
 impl Inner {
+    /// Whether the files could not be read, so that nobody knows who is signed in.
+    pub(super) fn is_unread(&self) -> bool {
+        self.unread.load(Ordering::SeqCst)
+    }
+
     fn put(&self, state: SignIn) -> bool {
         self.view.send_if_modified(|now| {
             let news = *now != state;
@@ -652,9 +657,9 @@ impl Inner {
 
     /// Looks whether another running app has signed out or signed somebody else in, which ends
     /// `turn` here too.
-    pub(super) async fn look(self: &Arc<Self>, turn: u64) {
+    pub(super) async fn look(self: &Arc<Self>, turn: u64) -> Result<(), Refusal> {
         let account = Account(Arc::clone(self));
-        let (tell, told) = tokio::sync::oneshot::channel::<()>();
+        let (tell, told) = tokio::sync::oneshot::channel();
         account.job(|inner| async move {
             account_read(&inner).await;
             let looked = {
@@ -664,9 +669,9 @@ impl Inner {
             if looked.is_ok() {
                 inner.save().await;
             }
-            drop(tell);
+            let _ = tell.send(looked);
         });
-        let _ = told.await;
+        told.await.unwrap_or_else(|_| Err(Refusal::silent()))
     }
 
     fn unread(error: &Trouble) -> Refusal {
@@ -680,11 +685,37 @@ impl Inner {
         let (store, name) = (self.store.clone(), self.asker.place.name());
         let kept = blocking(move || store.connect_sign_in(&name)).await;
         let kept = kept.map_err(|error| Self::unread(&error))?;
+        if guard.is_none() && self.is_unread() {
+            return self.read_late(turn, guard, kept);
+        }
         let ours = guard.as_ref().map(|live| &live.kept.id);
         if ours.is_some() && ours == kept.as_ref().map(|kept| &kept.id) {
             return Ok(());
         }
         Err(self.changed(turn, guard, kept.as_ref(), None))
+    }
+
+    /// What could not be read at the start can be read by now: it goes on as if it had been then.
+    fn read_late(
+        &self,
+        turn: u64,
+        guard: &mut Option<Live>,
+        kept: Option<Kept>,
+    ) -> Result<(), Refusal> {
+        // Whoever signs in at this moment is not disturbed.
+        if !matches!(*self.view.borrow(), SignIn::Out { .. }) {
+            let words = "Somebody is signing in to Talia Connect.";
+            return Err(Refusal::new(Kind::Later, words));
+        }
+        let Some(kept) = kept else {
+            return Err(self.changed(turn, guard, None, None));
+        };
+        self.same(turn)?;
+        // In this order: between the two it would be known that nobody is.
+        self.show_under(turn, Self::shown(&kept));
+        self.unread.store(false, Ordering::SeqCst);
+        *guard = Some(Live::unread(kept));
+        Ok(())
     }
 
     async fn fresh(&self, turn: u64, refused: Option<&str>) -> Result<String, Refusal> {

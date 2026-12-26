@@ -12,7 +12,7 @@ use hyper::Method;
 use serde::Deserialize;
 
 use super::World;
-use super::account::{Account, SignIn, lock};
+use super::account::{Account, SignIn, account_read, lock};
 use super::proof::{BadKey, Key, device_code};
 use super::refusal::{Kind, Refusal};
 use super::web::{By, NoAnswer, Sent, ask};
@@ -87,7 +87,8 @@ impl std::fmt::Debug for Machine {
 
 impl Account {
     /// A machine of the account, to connect to with [`crate::Client::start_over_connect`]. None when
-    /// nobody is signed in. While the files are read at the start there is one, which waits for that.
+    /// nobody is signed in. While the files are read at the start there is one, which waits for that,
+    /// and when they could not be read there is one that says so and looks again.
     #[must_use]
     pub fn machine(&self, environment_id: &str) -> Option<Machine> {
         let turn = self.inner().turn();
@@ -95,7 +96,8 @@ impl Account {
         let roster = self.roster();
         let mut listed = roster.machines.iter().map(|one| &one.linked);
         let listed = listed.find(|one| one.environment_id == environment_id);
-        matches!(state, SignIn::In { .. } | SignIn::Loading).then(|| {
+        let used = matches!(state, SignIn::In { .. } | SignIn::Loading);
+        (used || self.inner().is_unread()).then(|| {
             Machine(Arc::new(Of {
                 account: self.clone(),
                 turn,
@@ -186,6 +188,11 @@ impl Machine {
     async fn ask(&self) -> Result<Pass, Refusal> {
         let (inner, id) = (self.0.account.inner(), &self.0.environment_id);
         let (trust, world) = (&inner.asker.trust, &inner.asker.world);
+        // Before this device's key, which is in the same file and would be made anew.
+        account_read(inner).await;
+        if inner.is_unread() {
+            inner.look(self.0.turn).await?;
+        }
         let way = inner.way(self.0.turn, id).await?;
         let origin = way.origin;
         let address = format!("{origin}/.well-known/t3/environment");
@@ -279,7 +286,8 @@ impl Machine {
             let left = Duration::from_millis(u64::try_from(left).unwrap_or(0));
             let left = if asks { left } else { LONGEST_PAUSE };
             tokio::time::sleep(left.clamp(PAUSE, LONGEST_PAUSE)).await;
-            self.0.account.inner().look(self.0.turn).await;
+            // Where the sign-in is over the loop ends.
+            let _ = self.0.account.inner().look(self.0.turn).await;
             if asks && let Err(refusal) = self.pass().await {
                 asks = refusal.kind() == Kind::Later;
             }

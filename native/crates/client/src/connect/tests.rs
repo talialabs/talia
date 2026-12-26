@@ -1192,6 +1192,49 @@ async fn a_saved_machine_waits_for_the_sign_in_to_be_read_and_needs_no_keychain(
     assert!(store().machines().is_empty());
 }
 
+/// Nobody knows who is signed in: the machine is there, says why it is not reached, and is once the
+/// file can be read.
+#[tokio::test]
+async fn a_saved_machine_says_that_the_sign_in_cannot_be_read_and_goes_on_when_it_can() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let SignIn::In { id, .. } = account.sign_in_state() else {
+        panic!("nobody");
+    };
+    assert!(finish(&account, PATIENCE).await);
+    drop(account);
+    let file = stage.folder.path().join("app/connect.json");
+    let good = stage.file();
+    std::fs::write(&file, "{ no").expect("damaged");
+
+    let account = stage.app().await;
+    assert!(matches!(
+        account.sign_in_state(),
+        SignIn::Out { why: Some(_) }
+    ));
+    assert!(!account.is_out());
+    let machine = account.machine(MACHINE).expect("it is there");
+    let refused = machine.pass().await.err().expect("no session");
+    assert_eq!(refused.kind(), super::refusal::Kind::Later);
+    let words = refused.to_string();
+    assert!(words.contains("could not be read"), "{words}");
+
+    std::fs::write(&file, good).expect("whole again");
+    let pass = machine.pass().await.expect("a session");
+    assert_eq!(pass.origin, stage.there.machine);
+    let now = account.sign_in_state();
+    assert!(matches!(now, SignIn::In { id: now, .. } if now == id));
+
+    // Not where it was somebody's who has signed out since.
+    std::fs::write(&file, "{ no").expect("damaged");
+    let account = stage.app().await;
+    let machine = account.machine(MACHINE).expect("it is there");
+    std::fs::remove_file(&file).expect("signed out");
+    assert!(machine.pass().await.is_err());
+    assert!(account.is_out());
+    assert!(account.machine(MACHINE).is_none());
+}
+
 /// Whatever goes wrong, nobody reads a secret of it.
 #[tokio::test]
 async fn no_refusal_says_what_was_sent() {
