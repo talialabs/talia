@@ -1532,6 +1532,7 @@ fn card(
         swept,
         lit,
     } = it;
+    let whole = chosen || carried || field.is_some();
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen && shown.recedes;
     let (font, ink) = if receded {
@@ -1616,19 +1617,19 @@ fn card(
         buttons,
     };
     let (lines, height) = row_layout_view::thread_card(look, layout, marks, pieces);
-    let lines = at_work(lines, chosen, shown);
+    let lines = at_work(lines, whole, shown);
     let body = col().min_h(height).px(10.0).py(8.0).child(lines);
     surface(look, body, it)
 }
 
 /// What a row shows. While its agent works it is 70 % there, and whole under the pointer: there is
-/// nothing to look at yet.
-pub(crate) fn at_work(lines: El, chosen: bool, shown: Shown) -> El {
+/// nothing to look at yet. `whole`: the open one, one on the pointer and one that is being renamed are.
+pub(crate) fn at_work(lines: El, whole: bool, shown: Shown) -> El {
     let works = matches!(
         shown.mark,
         Some(Mark::SettingUp | Mark::Goal | Mark::Working)
     );
-    if works && shown.recedes && !chosen {
+    if works && shown.recedes && !whole {
         list::over(lines).group_opacity(0.7, 1.0)
     } else {
         lines
@@ -1636,15 +1637,15 @@ pub(crate) fn at_work(lines: El, chosen: bool, shown: Shown) -> El {
 }
 
 /// The icon of a project in a row that is put away: faint, and as it is under the pointer
-/// (`DIMMED_PROJECT_ICON_CLASS_NAME`).
+/// (`DIMMED_PROJECT_ICON_CLASS_NAME`). In the light it is grey besides, a picture excepted: Rune
+/// greys drawn icons alone.
 pub(crate) fn dimmed(look: &Look, icon: El) -> El {
-    let faint = if look.is_dark() {
-        icon.clone().group_opacity(0.4, 0.0)
-    } else {
-        icon.clone().grayscale(1.0).group_opacity(0.55, 0.0)
-    };
-    let whole = list::over(el().absolute(0.0, 0.0).child(icon)).a11y_hidden();
     let motion = even(USUAL);
+    if look.is_dark() {
+        return icon.group_opacity(0.4, 1.0).group_motion(motion, motion);
+    }
+    let faint = icon.clone().grayscale(1.0).group_opacity(0.55, 0.0);
+    let whole = list::over(el().absolute(0.0, 0.0).child(icon)).a11y_hidden();
     el().child(faint.group_motion(motion, motion)).child(whole)
 }
 

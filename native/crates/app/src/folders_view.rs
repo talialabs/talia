@@ -372,8 +372,11 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         swept,
         lit,
     } = it;
+    let whole = chosen || carried || title.is_some();
     let (font, ink) = if chosen {
         (TITLE, look.title)
+    } else if shown.recedes && thread.section == Section::Settled {
+        (BODY, look.muted)
     } else if shown.recedes {
         (BODY, look.title.alpha(0.75))
     } else {
@@ -488,7 +491,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         .pl(if outline { 12.0 } else { 10.0 })
         .pr(10.0)
         .justify_center()
-        .child(sidebar::at_work(lines, chosen, shown));
+        .child(sidebar::at_work(lines, whole, shown));
     sidebar::surface(look, body, it)
 }
 
