@@ -50,6 +50,14 @@ fn switches_and_checkboxes_are_the_shared_parts() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// A source without its white space and the lines that are comments.
+fn squeezed(text: &str) -> String {
+    let code = text
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"));
+    code.flat_map(str::split_whitespace).collect()
+}
+
 /// Whether `text`, a source without its white space, names the kit's button or icon button.
 fn takes_the_kits_button(text: &str) -> bool {
     let is = |word: &str| {
@@ -63,7 +71,9 @@ fn takes_the_kits_button(text: &str) -> bool {
     };
     text.split("rune_kit::").skip(1).any(|rest| {
         if let Some(list) = rest.strip_prefix('{') {
-            return list.split('}').next().unwrap_or(list).split(',').any(is);
+            // Up to the end of the `use`, with the lists in it.
+            let list = list.split(';').next().unwrap_or(list);
+            return list.split([',', '{', '}']).any(is);
         }
         is(rest.split([';', '(', ',', ')', '{']).next().unwrap_or(rest))
     })
@@ -71,7 +81,11 @@ fn takes_the_kits_button(text: &str) -> bool {
 
 /// Whether a button of the parts gets its help after it is built, where it is never read aloud.
 fn helps_too_late(text: &str) -> bool {
-    text.split(".build(look.paint())").skip(1).any(|mut chain| {
+    text.split(".build(").skip(1).any(|built| {
+        let paints = ["look.paint())", "self.look.paint())", "paint)"];
+        let Some(mut chain) = paints.iter().find_map(|paint| built.strip_prefix(paint)) else {
+            return false;
+        };
         while let Some((call, rest)) = chain.strip_prefix('.').and_then(|one| one.split_once('(')) {
             if call == "help" {
                 return true;
@@ -95,13 +109,15 @@ fn every_button_with_words_or_an_icon_is_the_shared_part() {
         "userune_kit::{ButtonasKitButton,TextInput};",
         "rune_kit::IconButton::new(icon)",
         "userune_kit::Button;",
+        "userune_kit::{diff::{Diff},Button};",
     ] {
         assert!(takes_the_kits_button(kits), "{kits}");
     }
     assert!(!takes_the_kits_button("userune_kit::{ButtonVariant,Menu};"));
-    assert!(helps_too_late(
-        "x.build(look.paint()).on_press(|app|app.go()).help(name)"
-    ));
+    assert!(helps_too_late(&squeezed(
+        "x.build(look.paint())\n // Why.\n .on_press(|app| app.go())\n .help(name)"
+    )));
+    assert!(helps_too_late("x.build(paint).key(key).help(name)"));
     assert!(!helps_too_late(
         "x.help(name).build(look.paint()).key(key);y.help(name)"
     ));
@@ -111,7 +127,7 @@ fn every_button_with_words_or_an_icon_is_the_shared_part() {
     let mut wrong = Vec::new();
     for file in files {
         let text = fs::read_to_string(&file).expect("a source file");
-        let text: String = text.split_whitespace().collect();
+        let text = squeezed(&text);
         let name = file.strip_prefix(&folder).expect("a file of the app");
         let name = name.display();
         if takes_the_kits_button(&text) {
@@ -121,7 +137,7 @@ fn every_button_with_words_or_an_icon_is_the_shared_part() {
         }
         if helps_too_late(&text) {
             wrong.push(format!(
-                "{name}: `help` after `build` is never read aloud, set it before"
+                "{name}: `help` of a part after `build` is never read aloud, set it before"
             ));
         }
     }
