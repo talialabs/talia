@@ -55,7 +55,10 @@ impl Unary for GetTurnItem {
             failure(&thread_id, "Failed to load turn item".into(), cause)
         })?;
         let item = item.map(|item| self.output.live_output(item));
-        let item = item.map(talia_timeline::detail);
+        // One whose output was deleted is no longer available, and says so.
+        let item = item
+            .filter(|item| !talia_timeline::is_expired(item))
+            .map(talia_timeline::detail);
         Ok(json!({ "item": item }))
     }
 }

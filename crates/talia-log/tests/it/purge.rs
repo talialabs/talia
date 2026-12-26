@@ -157,6 +157,52 @@ async fn a_fork_and_an_open_task_keep_what_they_show() {
     assert_eq!(messages(&store, "thread:live").await, 1);
 }
 
+/// A damaged row stands for itself: the other deleted threads are purged, and a
+/// thread that a damaged fork shows is not (upstream 8af222f42).
+#[tokio::test]
+async fn one_damaged_row_does_not_stop_the_purge() {
+    let recorded: Value = serde_json::from_str(RECORDED).unwrap();
+    let thread = |id: &str| {
+        format!(
+            "UPDATE orchestration_v2_projection_threads SET payload_json = ''
+             WHERE thread_id = '{id}'"
+        )
+    };
+    let none = "SELECT 1".to_owned();
+    let event = "UPDATE orchestration_events SET payload_json = ''
+        WHERE stream_id = 'thread:plain'";
+    let effect = "UPDATE orchestration_v2_effect_outbox SET payload_json = ''";
+    for (damage, plain, done) in [
+        (none, 0, 0),
+        (event.to_owned(), 0, 0),
+        (effect.to_owned(), 0, 0),
+        (thread("thread:plain"), 1, 0),
+        (thread("thread:done"), 0, 1),
+        (thread("thread:chain-middle"), 0, 0),
+        (thread("thread:chain-leaf"), 0, 0),
+    ] {
+        let (store, _directory) = store_with(&recorded["rows"]).await;
+        let sql = damage.clone();
+        store
+            .exclusive(move |conn| Ok::<_, talia_store::Error>(conn.execute_batch(&sql)?))
+            .await
+            .unwrap();
+        let before = messages(&store, "thread:plain").await;
+        let log = Log::new(store.clone(), env());
+        assert!(log.purge_deleted(None).await.unwrap() > 0, "{damage}");
+        assert_eq!(
+            messages(&store, "thread:plain").await,
+            plain * before,
+            "{damage}"
+        );
+        assert_eq!(messages(&store, "thread:done").await, done, "{damage}");
+        // A live fork of a deleted fork shows these.
+        assert_eq!(messages(&store, "thread:chain").await, 1, "{damage}");
+        assert_eq!(messages(&store, "thread:chain-middle").await, 1, "{damage}");
+        assert_eq!(log.purge_deleted(None).await.unwrap(), 0, "{damage}");
+    }
+}
+
 /// The store and the clock, for the feature, and what it registered.
 pub(crate) struct Host {
     pub store: Store,

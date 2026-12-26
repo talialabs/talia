@@ -60,6 +60,33 @@ async fn read(database: &Database, only: Option<&str>, asked: Asked) -> Result<V
         .await?)
 }
 
+/// Upstream 3be75cfbc.
+#[tokio::test]
+async fn a_thread_that_cannot_be_read_does_not_hide_the_others() -> Result<()> {
+    let fixture: Value = serde_json::from_str(FIXTURE)?;
+    let now = fixture["now"].as_i64().context("now")?;
+    let database = Database::new(&fixture["tables"]).await?;
+    let asked = asked(&fixture["queries"][0], now)?;
+    let ids = |found: Vec<Limited>| -> Vec<String> {
+        let ids = found.iter().map(|one| one.thread.id.as_str().to_owned());
+        ids.collect()
+    };
+    let mut all = ids(read(&database, None, asked).await?);
+    assert!(all.len() > 1);
+    let damaged = all.remove(0);
+    let sql = "UPDATE orchestration_v2_projection_threads
+        SET payload_json = json_set(payload_json, '$.settledOverride', 'from-a-newer-build')
+        WHERE thread_id = ?1";
+    let id = damaged.clone();
+    let changed = database
+        .store
+        .write(move |tx| Ok::<_, talia_store::Error>(tx.execute(sql, [id])?));
+    assert_eq!(changed.await?, 1);
+    assert_eq!(ids(read(&database, None, asked).await?), all);
+    assert!(read(&database, Some(&damaged), asked).await?.is_empty());
+    Ok(())
+}
+
 #[tokio::test]
 async fn the_threads_and_what_to_do_about_them_are_upstreams() -> Result<()> {
     let fixture: Value = serde_json::from_str(FIXTURE)?;

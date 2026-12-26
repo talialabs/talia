@@ -16,18 +16,22 @@ mod receipts;
 mod rewrite;
 mod runs;
 mod sink;
+mod steps;
 mod subscribe;
 
 use std::sync::Arc;
 
-use talia_app::{Feature, Need, Phase, Registry};
-use talia_kernel::{DeletedContent, Env, EventSink, OrchestrationRegistry as _, Outbox};
+use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, Want};
+use talia_kernel::{
+    DeletedContent, Env, EventSink, OrchestrationRegistry as _, Outbox, SettingsReader,
+};
 use talia_model::Timestamp;
 use talia_store::Store;
 
 pub use fold::{FoldError, ReadTables, Tables};
 pub use prune::{PruneError, Pruned};
 pub use purge::PurgeError;
+pub use steps::Steps;
 
 use events::Prompts;
 use outbox::{Cancellations, Lanes, Settled};
@@ -37,6 +41,7 @@ struct Shared {
     store: Need<Store>,
     env: Need<Env>,
     tables: Arc<dyn ReadTables>,
+    settings: Want<dyn SettingsReader>,
     prompts: Prompts,
     publisher: Publisher,
     lanes: Lanes,
@@ -66,14 +71,31 @@ impl Log {
             Need::ready(Arc::new(store)),
             Need::ready(Arc::new(env)),
             tables,
+            Want::absent(),
         )
     }
 
-    fn from_needs(store: Need<Store>, env: Need<Env>, tables: Arc<dyn ReadTables>) -> Self {
+    /// With settings, which only the deletion of old tool calls asks.
+    pub fn with_settings(store: Store, env: Env, settings: Arc<dyn SettingsReader>) -> Self {
+        Self::from_needs(
+            Need::ready(Arc::new(store)),
+            Need::ready(Arc::new(env)),
+            Arc::new(Tables),
+            Want::ready(settings),
+        )
+    }
+
+    fn from_needs(
+        store: Need<Store>,
+        env: Need<Env>,
+        tables: Arc<dyn ReadTables>,
+        settings: Want<dyn SettingsReader>,
+    ) -> Self {
         Self(Arc::new(Shared {
             store,
             env,
             tables,
+            settings,
             prompts: Prompts::default(),
             publisher: Publisher::default(),
             lanes: Lanes::default(),
@@ -111,7 +133,11 @@ impl Feature for LogFeature {
     fn register(&self, app: &mut Registry) {
         let store = app.needs::<Store>();
         let env = app.needs::<Env>();
-        let log = Log::from_needs(store, env, Arc::new(Tables));
+        let settings = app.wants::<dyn SettingsReader>();
+        let log = Log::from_needs(store, env, Arc::new(Tables), settings);
+        // The setting that `steps.rs` honours.
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["deleteOldToolCalls"]);
         app.provides::<dyn EventSink>(Arc::new(log.clone()));
         app.provides::<dyn Outbox>(Arc::new(log.clone()));
         app.provides::<dyn DeletedContent>(Arc::new(log.clone()));

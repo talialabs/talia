@@ -100,8 +100,17 @@ pub fn limited(
     };
     let mut found = Vec::new();
     while let Some(row) = rows.next()? {
-        let thread = row.get::<_, Json<Thread>>("payload_json")?.0;
-        let item = row.get::<_, Json<TurnItem>>("failure_payload_json")?.0;
+        let thread = row.get::<_, Json<Thread>>("payload_json");
+        let item = row.get::<_, Json<TurnItem>>("failure_payload_json");
+        let (Json(thread), Json(item)) = match (thread, item) {
+            (Ok(thread), Ok(item)) => (thread, item),
+            // One that cannot be read must not hide the others' limits.
+            (Err(error), _) | (_, Err(error)) => {
+                let run: String = row.get("run_id")?;
+                tracing::warn!(%run, %error, "a thread at a usage limit cannot be read");
+                continue;
+            }
+        };
         let session_error: Option<String> = row.get("last_error")?;
         let failure = match &item {
             TurnItem::Error(item) => Some(&item.failure),

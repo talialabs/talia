@@ -340,6 +340,21 @@ pub enum ReadError {
     NotBuilt(&'static str),
 }
 
+/// The cause of a [`ReadError::Failed`] when the database answered, but a record
+/// in it cannot be read.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct Unreadable(pub Cause);
+
+impl ReadError {
+    /// Whether a record is to blame, and not the database: only what needs that
+    /// record cannot go on.
+    #[must_use]
+    pub fn is_unreadable(&self) -> bool {
+        matches!(self, Self::Failed { cause } if cause.is::<Unreadable>())
+    }
+}
+
 /// Narrows [`Reads::thread_records`] (`ProjectionRecordFilter`,
 /// `ProjectionStore.ts:597-690`). Every field has upstream's name. `None` does
 /// not narrow; an empty list matches nothing. The implementation must reject a

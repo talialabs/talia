@@ -85,6 +85,8 @@ pub struct ExecutionEnvironmentCapabilities {
     pub storage_cleanup: Option<bool>,
     #[serde(rename = "storageCleanupRun", default, skip_serializing_if = "Option::is_none")]
     pub storage_cleanup_run: Option<bool>,
+    #[serde(rename = "deleteOldToolCalls", default, skip_serializing_if = "Option::is_none")]
+    pub delete_old_tool_calls: Option<bool>,
     #[serde(rename = "databaseStorage", default, skip_serializing_if = "Option::is_none")]
     pub database_storage: Option<bool>,
     #[serde(rename = "otlpEndpointCheck", default, skip_serializing_if = "Option::is_none")]

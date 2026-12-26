@@ -75,6 +75,11 @@ expires (`IdleCompactionService.ts`).
 - Threads of links (another machine's) do not exist, so nothing about them is checked beyond the fence
   `talia-vcs` applies to scripts.
 
+## After the pin
+
+- A thread at a usage limit whose record cannot be read is logged and passed over (upstream 3be75cfbc). One
+  whose JSON is broken altogether still fails the query for all, as upstream's.
+
 ## Surprises
 
 - `talia-terminal` closes a settled thread's idle terminals in a reactor of its own, which can come after the

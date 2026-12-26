@@ -243,12 +243,26 @@ pub(super) fn opened(
     anchor: Option<&str>,
 ) -> Result<Vec<VisibleItem>> {
     let end = cursor.end_index(history);
-    let start = history
-        .iter()
-        .position(|row| Some(row.source_item_id.as_str()) == anchor)
-        .filter(|start| *start < end)
-        .ok_or(Error::InvalidCursor)?;
+    let anchor = anchor.ok_or(Error::InvalidCursor)?;
     let mut rows = rows_of(history, facts);
+    let found = { history.iter() }.position(|row| row.source_item_id.as_str() == anchor);
+    let Some(start) = found else {
+        // Old tool calls are deleted without an event, so a client can still
+        // show their fold. It gets the rest of the fold's run (upstream
+        // 82b9c8121, after the pin).
+        let run = { rows[..end].iter() }
+            .rfind(|row| row.thread == cursor.source_thread_id)
+            .map(|row| row.run);
+        let left = rows[..end].iter().zip(history).filter(|(row, _)| {
+            row.thread == cursor.source_thread_id
+                && Some(row.run) == run
+                && (cursor.deferred_turn || row.is_finished_work())
+        });
+        return Ok(left.map(|(_, row)| row.clone()).collect());
+    };
+    if start >= end {
+        return Err(Error::InvalidCursor);
+    }
     if !cursor.deferred_turn {
         let anchor = &rows[start];
         let attempt = |row: &Row<'_>| row.facts.attempt.as_ref().map(|it| it.id.clone());

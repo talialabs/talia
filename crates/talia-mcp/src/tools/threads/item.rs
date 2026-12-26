@@ -178,6 +178,7 @@ fn item_text(item: &Value) -> Option<String> {
                 ("toolName", item.get("toolName")),
                 ("input", input.as_ref()),
                 ("output", item.get("output")),
+                ("outputExpired", item.get("outputExpired")),
             ]))
         }
         _ => asked_text(item, kind),

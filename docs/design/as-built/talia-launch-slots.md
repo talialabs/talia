@@ -58,7 +58,9 @@ first reading, and then starts one task at a time until something is known.
   of a Go key (`InstanceUsage::workspace`, `workspaceUsage`): every pool but
   `opencode-go/` is judged by it.
 - `service.rs`: the lock, the dispatcher task, the waiting.
-- `limited.rs`: the limits that still hold when the server starts. The statement is
+- `limited.rs`: the limits that still hold when the server starts. A thread whose record cannot be read is
+  logged and passed over (upstream 3be75cfbc, after the pin); where a record is no JSON at all the statement
+  gives nothing, and the server starts without these limits, where upstream's does not start. The statement is
   upstream's own.
 - Who calls it: `talia-engine` `places.rs` (what a lane leaves out, the slot of a
   worker), `talia-turn-start` `admission.rs` (asks before the folder, checks before
