@@ -5,7 +5,8 @@
 # By hand: gh workflow run version.yml -R talialabs/talia. It asks the same questions.
 #
 #   ask    whether there is a version now (native/scripts/cut/decide). If not it ends here, green, with one line why
-#   app    builds the app and tries the package for a moment. The server inside is the last one's while its sources are the same
+#   server builds the server inside the app; it is the last one's while its sources are the same
+#   app    builds the app beside it, packs both and tries the package for a moment
 #   trial  "the app takes the next update", when that is due
 #   servers  the servers for Linux, x64 and arm64, of the same version (servers.yml). Red is told and does not hold back the app
 #   sign   asks once more and starts sign.yml on the locked branch `signing`, which alone has the key, and waits for it.
@@ -70,11 +71,51 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: native/scripts/cut/plan "$GITHUB_OUTPUT"
 
+  # The server inside the app, on a machine of its own beside it: `app` waits for it, and so does the trial. First of the three, because
+  # they wait for it.
+  server:
+    runs-on: macos-15
+    needs: ask
+    if: needs.ask.outputs.build == 'true'
+    timeout-minutes: 90
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      CARGO_BUILD_JOBS: "3"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The compiler
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal --no-self-update
+      - name: The server
+        id: server
+        env:
+          BEFORE: ${{ needs.ask.outputs.server }}
+        run: native/scripts/cut/server "$RUNNER_TEMP/server" "$BEFORE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: server
+          path: ${{ runner.temp }}/server
+          if-no-files-found: error
+          retention-days: 14
+      # For the next one that is built. `app` does not wait for it.
+      - name: Its build folder
+        if: steps.server.outputs.built == 'yes'
+        run: |
+          mkdir -p "$RUNNER_TEMP/keep"
+          native/scripts/cut/warm pack server "$RUNNER_TEMP/keep/warm.tar.zst"
+          cp target/cargo-timings/cargo-timing.html "$RUNNER_TEMP/keep/"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.server.outputs.built == 'yes'
+        with:
+          name: warm-server
+          path: ${{ runner.temp }}/keep
+          compression-level: 0
+          retention-days: 3
+
   app:
     runs-on: macos-15
     needs: ask
     if: needs.ask.outputs.build == 'true'
-    # The server alone takes 25 minutes when it changed.
     timeout-minutes: 100
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
@@ -92,33 +133,24 @@ jobs:
           WARM: ${{ needs.ask.outputs.warm }}
         run: |
           set -euo pipefail
-          gh run download "$WARM" -R "$GITHUB_REPOSITORY" -n warm -D "$RUNNER_TEMP/warm"
-          echo "fetched in $SECONDS s"
-          native/scripts/cut/warm unpack "$RUNNER_TEMP/warm/warm.tar.zst"
+          native/scripts/cut/fetch "$WARM" warm "$RUNNER_TEMP/warm"
+          native/scripts/cut/warm unpack app "$RUNNER_TEMP/warm/warm.tar.zst"
           rm "$RUNNER_TEMP/warm/warm.tar.zst"
           echo "and unpacked at $SECONDS s"
-      - name: The server inside the app
-        env:
-          BEFORE: ${{ needs.ask.outputs.server }}
-        run: native/scripts/cut/server "$RUNNER_TEMP/server" "$BEFORE"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: server
-          path: ${{ runner.temp }}/server
-          if-no-files-found: error
-          retention-days: 14
       - name: The app
-        working-directory: native
         env:
           TALIA_RELEASE_VERSION: ${{ needs.ask.outputs.version }}
-        run: cargo build --release --locked -p talia-native --timings
+        run: native/scripts/cut/warm build app -p talia-native --timings
+      - name: The server inside the app
+        run: native/scripts/cut/await server server "$RUNNER_TEMP/server"
       - name: talia.app
         env:
           VERSION: ${{ needs.ask.outputs.version }}
           NEW: ${{ needs.ask.outputs.new }}
         run: |
           set -euo pipefail
-          native/scripts/mac-app native/target/release/talia-native made "$RUNNER_TEMP/server/talia"
+          chmod +x "$RUNNER_TEMP/server/talia"
+          native/scripts/mac-app --no-zip native/target/release/talia-native made "$RUNNER_TEMP/server/talia"
           native/scripts/cut/assemble "$VERSION" "$NEW" made/talia.app "$RUNNER_TEMP/server" out
       - name: It opens, connects and shows a thread
         timeout-minutes: 5
@@ -142,7 +174,7 @@ jobs:
           compression-level: 0
           retention-days: 14
       - name: The build folder for the next one
-        run: native/scripts/cut/warm pack "$RUNNER_TEMP/warm.tar.zst"
+        run: native/scripts/cut/warm pack app "$RUNNER_TEMP/warm.tar.zst"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: warm
@@ -179,6 +211,9 @@ jobs:
     uses: ./.github/workflows/update-trial.yml
     permissions:
       contents: read
+      actions: read # the server of this run
+    with:
+      server: ${{ needs.ask.outputs.build == 'true' }}
 
   # Not `servers` in its needs. One that hangs, or that waits for a machine to build on, would hold back the Mac app. And when a failed
   # one is run again, this job would run again with it, find its version published, and `add` would be passed over.

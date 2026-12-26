@@ -1,35 +1,84 @@
 #!/usr/bin/env bash
-# Keeps cargo's build folder of the app from one machine to the next, with the compiler's own notes of the
-# build before (incremental), so that a fix compiles what it changed.
+# Keeps a build folder of cargo from one machine to the next, with the compiler's own notes of the build before
+# (incremental), so that a fix compiles what it changed. <area>: `app` (native/target) or `server` (target).
 #
-#   native/scripts/cut/warm pack <file>      after a build
-#   native/scripts/cut/warm unpack <file>    before one, in a fresh checkout
-#   native/scripts/cut/warm mark             only the last part of `unpack`, for a trial of it
+#   native/scripts/cut/warm build <area> <cargo's words>   cargo build, and notes what it used
+#   native/scripts/cut/warm pack <area> <file>             after that
+#   native/scripts/cut/warm unpack <area> <file>           before it, in a fresh checkout
+#   native/scripts/cut/warm mark <area>                    only the last part of `unpack`, for a trial of it
 #
 # Cargo goes by the time a file was written, and a checkout writes all of them now. So the pack holds the
 # list of its sources by content, and a file that is the same as then is given an old time. Every other
 # file is new to cargo. The compiler itself goes by content.
+#
+# Only what the last build used is packed: cargo never deletes anything, and in a day the folder had grown from 5 to 7.6 GB.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-top=$PWD
-sources() { git ls-files -s -- native crates; }
+top=$PWD do=${1:-} area=${2:-}
+case $area in
+  app) in=native target=native/target ;;
+  server) in=. target=target ;;
+  *) do= ;;
+esac
+sources() { git ls-files -s | LC_ALL=C sort; }
 mark() {
-  sources | LC_ALL=C sort >"$top/native/target/now"
-  LC_ALL=C comm -12 "$top/native/target/sources" "$top/native/target/now" | cut -f2- |
-    tr '\n' '\0' | xargs -0 touch -h -t 202001010000
-  echo "warm: $(LC_ALL=C comm -13 native/target/sources native/target/now | wc -l | tr -d ' ') sources differ from the build before"
+  sources >"$target/now"
+  LC_ALL=C comm -12 "$target/sources" "$target/now" | cut -f2- | tr '\n' '\0' | xargs -0 touch -h -t 202001010000
+  echo "warm: $(LC_ALL=C comm -13 "$target/sources" "$target/now" | wc -l | tr -d ' ') files differ from the build before"
 }
-case ${1:-} in
+case $do in
+  build)
+    shift 2
+    mkdir -p "$target"; touch "$target/begun"
+    (cd "$in" && cargo build --release --locked --message-format=json-render-diagnostics "$@") >"$target/used.json" ;;
   pack)
-    [ -z "$(git status --porcelain --untracked-files=no -- native crates)" ] || { echo "warm: the sources differ from git's" >&2; exit 1; }
-    sources | LC_ALL=C sort >native/target/sources
+    [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "warm: the sources differ from git's" >&2; exit 1; }
+    sources >"$target/sources"
+    python3 -I - "$target" <<'P'
+import json, os, re, shutil, sys
+target = sys.argv[1]
+begun = os.path.getmtime(f"{target}/begun")
+used = set()
+for line in open(f"{target}/used.json"):
+    said = json.loads(line)
+    for path in [*said.get("filenames", []), said.get("out_dir") or ""]:
+        used.update(re.findall(r"/release/build/([^/]+/[0-9a-f]{16})(?=/|$)", path))
+if not used:
+    sys.exit("warm: cargo named nothing that it used")
+freed = 0
+def files(path):
+    return [os.lstat(os.path.join(at, f)) for at, _, names in os.walk(path) for f in names]
+def drop(path):
+    global freed
+    freed += sum(f.st_size for f in files(path))
+    shutil.rmtree(path)
+# release/build/<crate>/<number of this build of it>. The program at the end is named without its number in cargo's words: what this
+# build wrote stays, too.
+for crate in os.scandir(f"{target}/release/build"):
+    for build in list(os.scandir(crate.path)):
+        if f"{crate.name}/{build.name}" not in used and max([f.st_mtime for f in files(build.path)], default=0) < begun:
+            drop(build.path)
+# The compiler's notes: of each crate those of the newest build.
+notes = {}
+if os.path.isdir(f"{target}/release/incremental"):
+    for entry in os.scandir(f"{target}/release/incremental"):
+        notes.setdefault(entry.name.rsplit("-", 1)[0], []).append(entry.path)
+newest = lambda path: max([f.st_mtime for f in files(path)], default=0)
+for paths in notes.values():
+    # A library and a program can have one name: what this build wrote stays whole.
+    for path in sorted(paths, key=newest)[:-1]:
+        if newest(path) < begun:
+            drop(path)
+print(f"warm: {freed / 1e6:.0f} MB were of earlier builds")
+P
+    rm -f "$target/used.json"
     # The unpacked crates come from their archives again in some seconds.
-    (cd / && tar -cf - "${top#/}/native/target/sources" "${top#/}/native/target/release" \
-      "${HOME#/}/.cargo/registry/index" "${HOME#/}/.cargo/registry/cache" "${HOME#/}/.cargo/git") | zstd -q -T0 -3 -o "$2"
-    ls -l "$2" ;;
+    (cd / && tar -cf - "${top#/}/$target/sources" "${top#/}/$target/release" \
+      "${HOME#/}/.cargo/registry/index" "${HOME#/}/.cargo/registry/cache" "${HOME#/}/.cargo/git") | zstd -q -T0 -3 -o "$3"
+    ls -l "$3" ;;
   unpack)
-    zstd -q -dc "$2" | (cd / && tar -xpf -)
+    zstd -q -dc "$3" | (cd / && tar -xpf -)
     mark ;;
   mark) mark ;;
-  *) sed -n 2,8p "$0" >&2; exit 2 ;;
+  *) sed -n 2,9p "$0" >&2; exit 2 ;;
 esac

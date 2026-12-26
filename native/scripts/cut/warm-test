@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Tries `warm` with cargo in a small workspace of its own: nothing is compiled twice, and what no build uses any more is gone.
+#
+#   native/scripts/cut/warm-test
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+top=$(mktemp -d); trap 'rm -rf "${top:?}"' EXIT
+# Nothing of the settings of whoever runs it: a build folder elsewhere would not be packed.
+export RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup} CARGO_INCREMENTAL=1
+export HOME=$top/home CARGO_HOME=$top/home/.cargo
+unset CARGO_TARGET_DIR CARGO_BUILD_BUILD_DIR
+mkdir -p "$top/repo/native/scripts/cut" "$top/repo/one/src" "$top/repo/two/src" "$top/home/.cargo/registry/index" "$top/home/.cargo/registry/cache" "$top/home/.cargo/git"
+cd "$top/repo"
+cp "$here/warm" native/scripts/cut/
+printf '[workspace]\nmembers = ["one", "two"]\nresolver = "3"\n' >Cargo.toml
+printf '/target\n' >.gitignore
+printf '[package]\nname = "one"\nversion = "0.1.0"\nedition = "2024"\n' >one/Cargo.toml
+printf 'pub const WHAT: &str = include_str!("what.txt");\n' >one/src/lib.rs; echo first >one/src/what.txt
+printf 'fn main() { println!("cargo:rustc-env=BUILT=yes"); println!("cargo:rerun-if-changed=build.rs"); }\n' >one/build.rs
+printf '[package]\nname = "two"\nversion = "0.1.0"\nedition = "2024"\n[dependencies]\none = { path = "../one" }\n' >two/Cargo.toml
+printf 'fn main() { print!("{}", one::WHAT); }\n' >two/src/main.rs
+git init -q .; git config user.name x; git config user.email x@example.com
+cargo generate-lockfile -q --offline
+commit() { git add -A; git commit -qm "$1"; }
+wrong() { echo "warm-test: $*" >&2; cat "$top/said" >&2; exit 1; }
+build() { native/scripts/cut/warm build server -p two >"$top/said" 2>&1 || wrong "it does not build"; }
+# A new machine: the sources with the time of now, and no build folder but the packed one.
+next() {
+  native/scripts/cut/warm pack server "$top/$1.zst" >"$top/packed" || wrong "it does not pack"
+  rm -rf target; sleep 1; git ls-files -z | xargs -0 touch
+  native/scripts/cut/warm unpack server "$top/$1.zst" >"$top/unpacked"
+}
+commit first; build; [ "$(target/release/two)" = first ] || wrong "the first program"
+next 1; build; ! grep -q Compiling "$top/said" || wrong "the same sources were compiled again"
+next 2; echo second >one/src/what.txt; commit second; build
+grep -q "Compiling one" "$top/said" && [ "$(target/release/two)" = second ] || wrong "a change was not taken"
+# Back to the words of before, with the old build folder: the time says nothing, what stands in it does.
+next 3; git checkout -q HEAD~1 -- one/src/what.txt; commit third; native/scripts/cut/warm mark server >/dev/null; build
+[ "$(target/release/two)" = first ] || wrong "a change back was not taken"
+# Another version of a crate leaves its old build behind.
+next 4; sed -i.old 's/0.1.0/0.2.0/' one/Cargo.toml; rm one/Cargo.toml.old; cargo generate-lockfile -q --offline; commit fourth; build
+[ "$(find target/release/build/one -name 'libone*.rlib' | wc -l)" -eq 2 ] || wrong "this tries nothing: there is no old build"
+next 5; [ "$(find target/release/build/one -name 'libone*.rlib' | wc -l)" -eq 1 ] || wrong "the old build is still there"
+build; ! grep -q Compiling "$top/said" && [ "$(target/release/two)" = first ] || wrong "too much was thrown away"
+echo "warm-test: passed"

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Waits for what another job of this run makes, and takes it. A job that `needs` the other one would begin only when that has ended,
+# and this one has its own work until then.
+#
+#   native/scripts/cut/await <job> <artifact> <folder>
+set -euo pipefail
+job=$1 name=$2 to=$3
+begin=$SECONDS
+for _ in $(seq 240); do
+  # Whether it has ended is asked first: what it left is there then.
+  ended=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq ".jobs[] | select(.name == \"$job\") | .conclusion // \"\"") || ended=
+  there=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100&name=$name" --jq '.artifacts | length') || there=0
+  if [ "$there" != 0 ]; then
+    echo "$name was there after $((SECONDS - begin)) s"
+    exec "$(dirname "$0")/fetch" "$GITHUB_RUN_ID" "$name" "$to"
+  fi
+  case $ended in "" | success) ;; *) echo "::error::$name does not come: the job $job is $ended"; exit 1 ;; esac
+  sleep 15
+done
+echo "::error::$name did not come within an hour"; exit 1
