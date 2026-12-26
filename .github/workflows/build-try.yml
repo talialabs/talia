@@ -1,0 +1,54 @@
+# Only for a measurement, never merged: what lies in the Mac app's build folder, which grew from 5.1 to 7.6 GB in a day.
+name: Build try
+on:
+  push:
+    branches: ["build-try/what-is-warm"]
+permissions:
+  contents: read
+  actions: read
+env:
+  TALIA_AGENT_SCOPES: ""
+jobs:
+  look:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 30
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - run: |
+          set -euo pipefail
+          df -h / | tail -1
+          id=$(gh api repos/$GITHUB_REPOSITORY/actions/runs/51975926089/artifacts --jq '.artifacts[]|select(.name=="warm").id')
+          url=$(curl -sS -o /dev/null -w '%{redirect_url}' -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip")
+          size=$(curl -sS -r 0-0 -D - -o /dev/null "$url" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Rr]ange: .*\///p')
+          echo "size $size"
+          n=8 part=$(( (size + 7) / 8 )); begin=$SECONDS
+          for i in $(seq 0 7); do curl -sSf -r "$((i * part))-$(( (i + 1) * part - 1 ))" -o "part$i" "$url" & done; wait
+          echo "fetched in 8 parts: $((SECONDS - begin)) s"
+          for i in $(seq 0 7); do cat part$i; rm part$i; done > warm.zip
+          begin=$SECONDS
+          unzip -p warm.zip | zstd -dc | tar -tvf - > list
+          echo "listed: $((SECONDS - begin)) s"
+          python3 - <<'P'
+          import re, collections
+          top = collections.Counter(); inc = collections.defaultdict(list); deps = collections.defaultdict(list); kinds = collections.Counter()
+          for l in open("list", errors="replace"):
+              f = l.split(None, 5)
+              if len(f) < 6: continue
+              size, name = int(f[2]), f[5].strip()
+              when = f[3] + " " + f[4]
+              at = name.split("/native/target/release/")
+              if len(at) < 2: top[re.sub(r".*/(\.cargo/[^/]+/[^/]+|\.cargo/git)/.*", r"\1", name)[:60]] += size; continue
+              p = at[1].split("/"); top["release/" + p[0]] += size
+              if p[0] == "incremental" and len(p) > 2: inc[p[1]].append((size, p[2][:20], when))
+              if p[0] == "deps" and len(p) == 2 and p[1]:
+                  m = re.match(r"(?:lib)?(.+?)-([0-9a-f]{16})(\..*)?$", p[1])
+                  if m: deps[m[1]].append((size, m[2], when)); kinds[(m[3] or "program")[-8:] if "rcgu" not in (m[3] or "") else "rcgu.o"] += size
+          for k, v in top.most_common(12): print(f"{v/1e6:9.0f} MB  {k}")
+          print("incremental:")
+          for k, v in sorted(inc.items(), key=lambda i: -sum(x[0] for x in i[1]))[:14]:
+              print(f"{sum(x[0] for x in v)/1e6:9.0f} MB  {k}  sessions {len({x[1] for x in v})}  newest {max(x[2] for x in v)}")
+          print("deps:", [(k, round(v/1e6)) for k, v in kinds.most_common(8)])
+          print("names with more than one build:", sum(1 for v in deps.values() if len({x[1] for x in v}) > 1), "of", len(deps))
+          for k, v in sorted(deps.items(), key=lambda i: -sum(x[0] for x in i[1]))[:14]:
+              print(f"{sum(x[0] for x in v)/1e6:9.0f} MB  {k}  builds {len({x[1] for x in v})}")
+          P
