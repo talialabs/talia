@@ -268,7 +268,7 @@ fn one_press_brings_this_app_and_every_server_to_the_same_release() {
     assert!(skipped[0].starts_with("Workshop: talia was started by hand"));
     assert_eq!(
         skipped[1],
-        "Cellar: not connected. It is offered when it is back."
+        "Cellar: Not connected. It is offered when it is back."
     );
     press(&mut runtime, "updates-go");
     for server in ["lighthouse", "harbour", "attic"] {
@@ -307,7 +307,7 @@ fn the_app_that_starts_says_what_failed_and_follows_what_goes_on() {
     // It asks for nothing again, and hears of that very update.
     assert_eq!(asked_of(&mut runtime, "attic"), None);
     let told = json!({"type": "ready", "payload": {"at": "new",
-        "environment": talia("Attic", &updates_to_newest(NEW))["environment"],
+        "environment": {"serverVersion": "0.1.17"},
         "updateOutcome": {"id": "attic", "status": "committed", "fromVersion": "0.1.17",
         "targetVersion": "0.1.17"}}});
     runtime.update(|app, _| {

@@ -1659,6 +1659,14 @@ mod tests {
     }
 
     #[test]
+    fn a_talia_that_is_ready_says_its_release() {
+        let environment = &talia("0.1.17", &json!({"release": "0.2.0"}))["environment"];
+        let ready = json!({"type": "ready", "payload": {"at": "b", "environment": environment}});
+        let ready = Ready::read(&ready).expect("ready");
+        assert_eq!(ready.release.as_deref(), Some("0.2.0"));
+    }
+
+    #[test]
     fn an_answer_lost_during_the_download_ends_with_the_word_on_that_update() {
         let progress = json!({"stage": "downloading", "updateId": "this"});
         let accepted = Accepted::unheard("0.1.0-rehearsal.40", &progress);

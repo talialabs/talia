@@ -272,7 +272,7 @@ fn back(app: &mut App, id: &str) {
     };
     let config = talia(&main.environment, &updates_to_newest(NEW));
     let ready = json!({"type": "ready", "payload": {"at": "later",
-        "environment": config["environment"], "updateOutcome": {"id": id, "status": "committed",
+        "environment": {"serverVersion": update::APP_VERSION}, "updateOutcome": {"id": id, "status": "committed",
         "fromVersion": update::APP_VERSION, "targetVersion": update::APP_VERSION}}});
     stream(main, update::LIFECYCLE, News::Values(vec![ready]));
     main.set_config(&config);

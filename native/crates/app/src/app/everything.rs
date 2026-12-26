@@ -28,7 +28,7 @@ const QUIET: Millis = 5_000;
 /// that it looks.
 const LOOKS: Millis = 60_000;
 /// Why nothing is done on such a machine now. It is offered again by itself.
-const AWAY: &str = "not connected. It is offered when it is back.";
+const AWAY: &str = "Not connected. It is offered when it is back.";
 
 /// What of talia a machine gets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
