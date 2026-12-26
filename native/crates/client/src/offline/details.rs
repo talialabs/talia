@@ -111,9 +111,20 @@ pub fn stages(host: &str, failure: &Failure) -> Vec<Stage> {
     way.iter().enumerate().map(stage).collect()
 }
 
-/// "What to try", the likeliest first.
+/// "What to try", as it stands under the headline: a step that begins with the same sentence goes on
+/// where that ends.
 #[must_use]
-pub fn steps(host: &str, failure: &Failure) -> Vec<String> {
+pub fn to_try(host: &str, failure: &Failure) -> Vec<String> {
+    let said = format!("{}. ", headline(host, failure));
+    let go_on = |step: String| match step.strip_prefix(&said) {
+        Some(rest) => rest.to_owned(),
+        None => step,
+    };
+    steps(host, failure).into_iter().map(go_on).collect()
+}
+
+/// The same in the web app's words, the likeliest first.
+fn steps(host: &str, failure: &Failure) -> Vec<String> {
     let relayed = over_connect(failure);
     let Some(cause) = failure.stop.cause else {
         return without_cause(host, failure, relayed);
@@ -255,14 +266,19 @@ pub fn advice(host: &str, failure: &Failure, given_up: bool) -> String {
     if speaks || failure.awaits_approval() {
         return failure.to_string();
     }
-    let mut steps = steps(host, failure).into_iter();
+    let mut steps = to_try(host, failure).into_iter();
     steps.next().unwrap_or_else(|| failure.to_string())
 }
 
-/// What is known, each with its name. On this screen the words of the failure are whole.
+/// What is known, each with its name, for this screen: the words of the failure are whole, and the
+/// next attempt is left out, as it is counted down beside "Details".
 #[must_use]
 pub fn facts(failure: &Failure, around: &Around) -> Vec<(&'static str, String)> {
-    told(failure, around, Some(failure.words.clone()))
+    let around = Around {
+        retry_at: None,
+        ..around.clone()
+    };
+    told(failure, &around, Some(failure.words.clone()))
 }
 
 fn told(failure: &Failure, around: &Around, error: Option<String>) -> Vec<(&'static str, String)> {
@@ -532,6 +548,8 @@ mod tests {
             server: Some("1.2.2".to_owned()),
         };
         assert_eq!(copied("Workshop", &asleep(), &around), theirs);
+        let shown = facts(&asleep(), &around);
+        assert!(shown.iter().all(|(name, _)| *name != "Next retry"));
     }
 
     #[test]
@@ -665,5 +683,37 @@ mod tests {
             "Make sure talia is running on Workshop."
         );
         assert_eq!(advice("Workshop", &other, true), other.words);
+    }
+
+    #[test]
+    fn what_to_try_does_not_say_the_headline_again() {
+        let ended = |cause, via| Failure {
+            via,
+            ..Failure::new(
+                "The words of it.",
+                Stop::at(Hop::Machine)
+                    .class(Class::Authentication)
+                    .cause(cause),
+            )
+        };
+        let pair = "Pair it again with a new pairing link from Workshop.";
+        for (cause, via, says) in [
+            (
+                Cause::SessionExpired,
+                Via::Connect,
+                "Retry, or sign out of Talia Connect and sign in again.",
+            ),
+            (
+                Cause::SessionRevoked,
+                Via::Connect,
+                "Retry, or approve this device again on Workshop.",
+            ),
+            (Cause::SessionExpired, Via::Direct, pair),
+            (Cause::SessionRevoked, Via::Direct, pair),
+        ] {
+            let failure = ended(cause, via);
+            assert_eq!(to_try("Workshop", &failure), [says]);
+            assert_eq!(advice("Workshop", &failure, true), says);
+        }
     }
 }

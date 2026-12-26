@@ -64,5 +64,6 @@ pub(crate) fn view(look: &Look, main: &Main) -> Option<Said> {
         body: None,
         ends: buttons,
         alert: failed,
+        brief: false,
     })
 }

@@ -38,6 +38,7 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
     let more = said.reason.filter(|_| said.trouble.is_none());
     // The first of "What to try" stands in the opened details as well.
     let open = main.shows_details();
+    let brief = said.headline.is_some();
     let lines = [said.headline, said.advice.filter(|_| !open)];
     let at = if in_pill { At::Pill } else { At::Page };
     let why = main.why_unconnected().filter(|_| !said.first);
@@ -112,5 +113,6 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
             .chain([retry])
             .collect(),
         alert: said.blocked,
+        brief,
     })
 }

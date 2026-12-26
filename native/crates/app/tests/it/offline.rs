@@ -547,6 +547,35 @@ fn details_of_a_machine_say_where_it_stopped_and_what_to_try_and_stay_while_it_t
     assert!(!is_drawn(&runtime, "Tower tunnel"));
 }
 
+/// The headline, and after it what to try, each once. The short reason is for the closed notice.
+#[test]
+fn a_session_that_ended_is_said_once() {
+    let count = |runtime: &Runtime<App>, words: &str| {
+        let all = runtime.elements();
+        let texts = all.iter().filter_map(|one| one.text.as_deref());
+        texts.filter(|text| text.contains(words)).count()
+    };
+    let mut runtime = scene("offline-expired");
+    settle(&mut runtime);
+    assert!(is_drawn(&runtime, "Session expired."));
+    reached(&mut runtime, "connection-details");
+    crate::stands(&mut runtime);
+    let once = |runtime: &Runtime<App>, host: &str| {
+        let headline = format!("This device's session on {host} expired");
+        assert_eq!(count(runtime, &headline), 1);
+        assert_eq!(count(runtime, "Retry, or sign out of Talia Connect"), 1);
+        assert_eq!(count(runtime, "Session expired."), 0);
+    };
+    once(&runtime, "Workshop");
+    runtime.click("connection-details");
+    settle(&mut runtime);
+    crate::stands(&mut runtime);
+    once(&runtime, "Workshop");
+    let mut runtime = scene("offline-row-expired");
+    settle(&mut runtime);
+    once(&runtime, "Tower");
+}
+
 #[test]
 fn a_place_that_nobody_named_has_no_cross() {
     let runtime = scene("offline-row-details-banner");

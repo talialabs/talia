@@ -58,10 +58,10 @@ pub struct Banner {
     /// "Trying again in 4s", while an attempt is waited for.
     pub countdown: Option<String>,
     pub headline: Option<String>,
-    /// Beside the title, where nothing happens by itself: why in a few words, or how the device is
-    /// approved.
+    /// Beside the title, where nothing happens by itself: why in a few words, for the closed notice
+    /// only, or how the device is approved.
     pub reason: Option<String>,
-    /// What to try first, where the reason does not say it.
+    /// What to try first.
     pub advice: Option<String>,
     /// The server has to be asked again by hand: nothing happens by itself.
     pub blocked: bool,
@@ -311,7 +311,8 @@ impl Main {
         };
         let advice = { failure.filter(|_| !awaits) }
             .map(|why| advice(host, why, blocked))
-            .filter(|advice| reason.as_ref() != Some(advice));
+            // With a trouble there is no reason beside it, and its own words say this.
+            .filter(|advice| offline.trouble.is_none() || reason.as_ref() != Some(advice));
         Some(Banner {
             title: if awaits {
                 awaiting(host)

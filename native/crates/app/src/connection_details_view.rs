@@ -4,7 +4,7 @@
 
 use rune::{El, Tx, col, el, row, text};
 use talia_native_client::failure::Failure;
-use talia_native_client::offline::details::{Mark, facts, stages, steps};
+use talia_native_client::offline::details::{Mark, facts, stages, to_try};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
@@ -112,7 +112,7 @@ pub(crate) fn panel(look: &Look, main: &Main, why: &Failure, at: At, retry: bool
     let tries = col()
         .gap(2.0)
         .child(text("What to try").font(TINY_MEDIUM).color(look.text))
-        .children(steps(host, why).into_iter().enumerate().map(numbered));
+        .children(to_try(host, why).into_iter().enumerate().map(numbered));
     let known = facts(why, &main.around()).into_iter().map(|(name, value)| {
         let said = |words: String, ink| text(words).font(TINY.mono()).color(ink);
         row()

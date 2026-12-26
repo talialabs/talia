@@ -1760,6 +1760,13 @@ is compared with its code (`tests/upstream/writing.mjs`). The app's side is
   starts a new line. No bigger field: the web's desktop app has no such control.
 
 Words in a line over the message field stand in a column, not a row: a row keeps them on one line and they run out of a narrow pane (217: the composer's notice, the warning over a link's words, "Asking <machine>…", the error of a question).
+The line of the pill may be no wider than the field (`pill_view::foot`): a child of a row does not
+shrink by itself in Rune, so without that its own `flex_wrap` never took effect and its buttons were
+cut off. The width stands on a box around the line. Rune's engine (45b360c) measures a line that
+wraps at its own `max_w`, or inside another one that wraps, one row high, and the pill, which is as
+high as what is measured, then cuts off the rest; taffy 0.17 measures the same tree right. Upstream
+hides what a notice says beside its title in a field under 400 px and gives it behind an "i"; here
+it goes under the title.
 
 ## A pasted key
 
@@ -3137,6 +3144,8 @@ thread and the width of the list stay.
     for what was seen to fail. A machine that waits for approval has neither.
   - Under the headline stands the first of "What to try", not the raw sentence: that is in the details.
     Only a connection that was given up shows the failure's own words, if they name no part of the way.
+    A step that begins with the headline's sentence goes on after it, and the short reason stands in the
+    closed notice alone (`Said::brief`).
   - What is copied leaves out words that another program wrote (`Failure::foreign`), and goes over the
     rest word by word: it hides rather too much. It has no steps, as they may hold the code.
 - A machine that waits for approval says so in the list of threads and on the map (`Main::link`), where the
