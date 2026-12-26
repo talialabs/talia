@@ -36,3 +36,4 @@ The keybinding cases (`keybinding-cases.mjs`) run upstream's service the same wa
 - Upstream announces each change of the settings twice: once after the write, and again when its watcher sees the file. So does talia. A change of the keybindings is announced once.
 - An entry upstream cannot read stays in the file through every change, and a shortcut that does not parse is still saved; it then shows as an issue.
 - A default added late is matched against the rule the user saved, so `when: "false"` on the new keys is how one is refused.
+- Tasks do not start in the order they were spawned. A change of the settings takes its place in the queue before its task is spawned (`SettingsService::change`); without that, of two changes that arrived together the older one was sometimes written last. The app sends two when a variable is typed: its name with an empty value, then the secret.
