@@ -68,6 +68,15 @@ fn an_old_sign_in_is_replaced_at_the_press_and_ends_once_the_app_goes_by_the_new
     assert_ne!(new_id, old_id);
     assert!(scopes.iter().any(|scope| scope == "relay:configure"));
 
+    // Authorized clients has the one with the right, and not the one before.
+    until(&mut runtime, "the list of clients", |runtime| {
+        let main = runtime.state.main().expect("its screen");
+        let devices = main.devices().unwrap_or_default();
+        let has = |id: &str| devices.iter().find(|one| one.session_id == id);
+        let right = "relay:configure".to_owned();
+        has(&new_id).is_some_and(|one| one.scopes.contains(&right)) && has(&old_id).is_none()
+    });
+
     // The app goes by the new one, now and after a restart.
     some_frames(&mut runtime);
     assert!(is_connected(&runtime, &id));

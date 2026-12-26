@@ -8,15 +8,16 @@ use axum::http::Request;
 use serde_json::{Value, json};
 use talia_app::ServerOptions;
 use talia_auth::{CommandSessions, ConnectDevice, standard_client_scopes};
-use talia_contracts::AuthMcpClientAccess as Access;
+use talia_contracts::{AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access};
 use talia_kernel::Env;
 
 use crate::proofs::Phone;
-use crate::support::{Answer, Server, SignedIn, get_with, post};
+use crate::support::{Answer, Server, SignedIn, post};
 
 const ASK: &str = "/api/talia/connect-right";
 const TOKEN: &str = "/oauth/token";
 const RIGHT: &str = "relay:configure";
+const CONFIGURE: Scope = Scope::RelayConfigure;
 /// What the app says of itself.
 const APP: [(&str, &str); 2] = [
     ("client_label", "talia desktop"),
@@ -175,17 +176,17 @@ async fn the_app_is_given_it_for_the_session_it_asks_with_and_loses_it_with_that
     // Nothing is given twice.
     assert_eq!(ask(&server, &mine).await.status, 200);
     let id = id_of(&server, &mine).await;
-    let seen = [("cookie", owner.cookie.as_str())];
-    let listed = server.send(get_with("/api/auth/clients", &seen)).await;
-    let listed = read(&listed);
-    let row = { listed.as_array().unwrap().iter() }.find(|row| row["sessionId"] == json!(id));
-    let scopes = row.unwrap()["permissions"].as_array().unwrap().iter();
-    assert_eq!(scopes.filter(|scope| **scope == json!(RIGHT)).count(), 1);
+    // What Authorized clients is made of.
+    let listed = commands(&server).await.sessions().await.unwrap();
+    let row = listed.iter().find(|row| row.session_id == id).unwrap();
+    let given = row.scopes.iter().filter(|scope| **scope == CONFIGURE);
+    assert_eq!(given.count(), 1);
 
     // It is in the row, so a restart keeps it, and ending the session ends it.
     let server = server.restart().await;
     assert!(has(&server, &mine).await);
     let body = json!({ "sessionId": id });
+    let seen = [("cookie", owner.cookie.as_str())];
     let revoked = { server.send(post("/api/auth/clients/revoke", &body, &seen)) }.await;
     assert_eq!(revoked.body, "{\"revoked\":true}");
     assert_eq!(ask(&server, &mine).await.status, 401);
@@ -311,7 +312,20 @@ async fn whoever_may_do_less_than_the_standard_is_never_given_it() {
         let answer = ask(&server, &mine).await;
         assert_eq!(answer.status, 403, "{lacks:?}: {}", answer.body);
         let answer: Value = serde_json::from_str(&answer.body).unwrap();
-        assert_eq!(answer["requiredScope"], json!(lacks), "{answer}");
+        // The one that is missing, and the name of it that an older client knows.
+        let known = match lacks {
+            Scope::FilesystemRead | Scope::DiagnosticsRead => Scope::OrchestrationRead,
+            Scope::SettingsWrite
+            | Scope::ProvidersManage
+            | Scope::EnvironmentMaintain
+            | Scope::PreviewOperate
+            | Scope::SourceControlWrite
+            | Scope::FilesystemWrite => Scope::OrchestrationOperate,
+            Scope::TerminalRead => Scope::TerminalOperate,
+            other => *other,
+        };
+        let said = (&answer["requiredScope"], &answer["requiredPermission"]);
+        assert_eq!(said, (&json!(known), &json!(lacks)), "{answer}");
     }
     assert_eq!(how_many(&server).await, 1);
 }
