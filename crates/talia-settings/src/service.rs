@@ -6,6 +6,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
+use std::task::Poll;
 
 use futures_util::stream::{self, BoxStream};
 use serde_json::{Value, json};
@@ -314,7 +315,7 @@ pub struct SettingsService {
     database: Option<Arc<Store>>,
     state: RwLock<Option<State>>,
     /// Held while the file is read for good or written.
-    writes: tokio::sync::Mutex<()>,
+    writes: Arc<tokio::sync::Mutex<()>>,
     /// The settings after each change, as [`Snapshot::value`].
     changes: broadcast::Sender<Arc<Value>>,
     /// Told after each write of its own, which the watcher reads again as it
@@ -334,7 +335,7 @@ impl SettingsService {
             secrets: SecretFiles::new(state_dir),
             database: None,
             state: RwLock::new(None),
-            writes: tokio::sync::Mutex::new(()),
+            writes: Arc::default(),
             changes: broadcast::Sender::new(CHANGES_HELD),
             wrote: tokio::sync::Notify::new(),
         }
@@ -410,15 +411,24 @@ impl SettingsService {
     }
 
     /// Makes `edit` of the stored settings the settings, and gives what a
-    /// reader now sees.
+    /// reader now sees. Changes are written in the order in which they were
+    /// first polled, as upstream's are.
     pub(crate) async fn change(
         self: &Arc<Self>,
         edit: impl FnOnce(&Value) -> Result<Value, ServerSettingsError> + Send + 'static,
     ) -> Result<Value, ServerSettingsError> {
         let service = self.clone();
+        // The place in the queue is taken here and not in the task: tasks do not
+        // start in the order they were spawned, and an older value would then
+        // be written over a newer one. A spent budget must not cost the place.
+        let mut turn = Box::pin(tokio::task::unconstrained(self.writes.clone().lock_owned()));
+        let first = std::future::poll_fn(|cx| Poll::Ready(turn.as_mut().poll(cx))).await;
         // It goes through even when whoever asked for it goes away.
         let task = tokio::spawn(async move {
-            let _writes = service.writes.lock().await;
+            let _writes = match first {
+                Poll::Ready(writes) => writes,
+                Poll::Pending => turn.await,
+            };
             service
                 .reload()
                 .await
