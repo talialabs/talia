@@ -21,6 +21,8 @@ use crate::params;
 use crate::settings::Instance;
 use crate::status::{Catalog, family};
 
+mod bare;
+
 const LIMIT: Duration = Duration::from_secs(180);
 /// `INVESTIGATION_TIMEOUT_MS`: reading a checkout takes longer.
 const INVESTIGATION_LIMIT: Duration = Duration::from_secs(15 * 60);
@@ -219,18 +221,28 @@ impl TextGenerator for CodexFactory {
     }
 
     async fn ask(&self, question: &TextQuestion) -> Result<Value, String> {
-        self.answer(question, LIMIT).await
+        self.answer(question, LIMIT, false).await
+    }
+
+    /// Slower, as Codex is started twice more ([`bare`]).
+    async fn ask_without_tools(&self, question: &TextQuestion) -> Result<Value, String> {
+        self.answer(question, LIMIT, true).await
     }
 
     /// Codex reads and runs what it likes in `read-only`, so only the time
     /// differs.
     async fn investigate(&self, question: &TextQuestion, _: &Path) -> Result<Value, String> {
-        self.answer(question, INVESTIGATION_LIMIT).await
+        self.answer(question, INVESTIGATION_LIMIT, false).await
     }
 }
 
 impl CodexFactory {
-    async fn answer(&self, question: &TextQuestion, limit: Duration) -> Result<Value, String> {
+    async fn answer(
+        &self,
+        question: &TextQuestion,
+        limit: Duration,
+        no_tools: bool,
+    ) -> Result<Value, String> {
         let id = &question.selection.instance_id;
         let instance = self.instance(id, &question.instance);
         let instance = instance.map_err(|error| error.to_string())?;
@@ -239,7 +251,7 @@ impl CodexFactory {
         let instance = ready.instance;
         { instance.prepare().await }.map_err(|error| error.to_string())?;
         let catalog = self.catalog(id);
-        let written = write(self.host(), &instance, &catalog, question);
+        let written = write(self.host(), &instance, &catalog, question, no_tools);
         let written = timeout(&*self.host().env.clock, limit, written);
         let written = async {
             let written = written.await;
@@ -260,6 +272,7 @@ async fn write(
     instance: &Instance,
     catalog: &Catalog,
     question: &TextQuestion,
+    no_tools: bool,
 ) -> Result<Value, String> {
     let no_file = |_| "Failed to write temp file".to_owned();
     let folder = tempfile::Builder::new()
@@ -281,7 +294,11 @@ async fn write(
         cwd: &cwd,
     };
     let servers = job.servers().await?;
-    let own = EXEC.of(&instance.settings.launch_args);
+    let mut own = EXEC.of(&instance.settings.launch_args);
+    if no_tools {
+        // A strict one refuses the switch of a tool that it does not have.
+        own.retain(|arg| arg != "--strict-config");
+    }
     let selection = &question.selection;
     let custom = &instance.settings.custom_models;
     let (model, fell_back) = model(catalog, custom, selection.model.as_str());
@@ -324,6 +341,14 @@ async fn write(
     if let Some(tier) = chosen.filter(|_| is_own).and_then(params::service_tier) {
         args.extend(config(format!("service_tier=\"{tier}\"")));
     }
+    if no_tools {
+        let models = place.join("models.json");
+        job.models_without_tools(&models).await?;
+        // After the user's own, over which they win.
+        args.extend(bare::FLAGS.into_iter().flat_map(|it| config(it.to_owned())));
+        let models = talia_json::stringify(&Value::from(models.display().to_string()));
+        args.extend(config(format!("model_catalog_json={models}")));
+    }
     for (flag, path) in [
         ("--output-schema", &schema),
         ("--output-last-message", &output),
@@ -337,6 +362,9 @@ async fn write(
         if let Some(path) = path.filter(|path| path.is_file()) {
             args.extend(["--image".to_owned(), path.display().to_string()]);
         }
+    }
+    if no_tools {
+        job.look(&args).await?;
     }
     args.push("-".to_owned());
 

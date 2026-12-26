@@ -186,13 +186,27 @@ impl TextGenerator for Writers {
     }
 
     async fn ask(&self, question: &TextQuestion) -> Result<Value, String> {
-        // A model API wins over an instance of the same name.
+        self.answered(question, true).await
+    }
+
+    /// Nobody stands in: the person has chosen who reads their words.
+    async fn ask_without_tools(&self, question: &TextQuestion) -> Result<Value, String> {
+        self.answered(question, false).await
+    }
+}
+
+impl Writers {
+    async fn answered(&self, question: &TextQuestion, as_usual: bool) -> Result<Value, String> {
+        // A model API wins over an instance of the same name. It has no tools.
         if let Some(apis) = self.health.apis.get()
             && let Some(answer) = apis.ask(question).await
         {
             return answer;
         }
-        let redirected = self.redirected(question).map_err(|error| error.0)?;
+        let redirected = match as_usual {
+            true => self.redirected(question).map_err(|error| error.0)?,
+            false => None,
+        };
         let question = redirected.as_ref().unwrap_or(question);
         // Not while the instance's program is replaced (`TextGeneration.ts`).
         let _entered = match self.health.sessions.get() {
@@ -208,7 +222,10 @@ impl TextGenerator for Writers {
         let Some(generator) = self.of(driver(question)) else {
             return Err(super::writer::NO_GENERATOR.to_owned());
         };
-        let answer = generator.ask(question).await?;
+        let answer = match as_usual {
+            true => generator.ask(question).await?,
+            false => generator.ask_without_tools(question).await?,
+        };
         // Here it is known who answered, also when another stood in.
         if !fits(question.schema, &answer) {
             return Err(invalid(question).0);

@@ -2384,6 +2384,33 @@ pub trait TextGenerator: Send + Sync {
     ) -> Result<serde_json::Value, String> {
         Err("This agent cannot investigate a checkout read-only. Choose another review guide model, or source control writer model when none is set.".to_owned())
     }
+    /// SECURITY: as [`Self::ask`], by a model that is given no tool it could act
+    /// or read with, for a prompt that has what strangers wrote. `ask` alone
+    /// promises less: some agents keep a shell or a reading tool there. The
+    /// default is for those that cannot promise it. talia's own.
+    async fn ask_without_tools(
+        &self,
+        _question: &TextQuestion,
+    ) -> Result<serde_json::Value, String> {
+        Err(KEEPS_ITS_TOOLS.to_owned())
+    }
+}
+
+/// Of an agent that cannot be asked without its tools.
+pub const KEEPS_ITS_TOOLS: &str =
+    "This agent cannot be kept from its tools, so it writes no reports. Choose another one.";
+
+/// The models that write a report about talia from a person's words alone,
+/// without any tool. talia's own, `talia-launch`.
+#[async_trait]
+pub trait ReportModel: Send + Sync {
+    /// The object that exactly this model answered with: nobody stands in for
+    /// it. Dropping the future stops it.
+    async fn write(
+        &self,
+        selection: ModelSelection,
+        prompt: String,
+    ) -> Result<serde_json::Value, String>;
 }
 
 /// One review guide to be written from a checkout of the change.

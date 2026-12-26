@@ -10,8 +10,9 @@ use serde_json::Value;
 use talia_app::{Need, Registry, ServerOptions, Want};
 use talia_contracts::ServerSettings;
 use talia_kernel::{
-    DriverList, Env, GuideAnswer, GuideQuestion, ModelQuestion, ProviderSnapshot, ReviewGuideModel,
-    SettingsReader, SourceControlModel, TextGenerator, TextQuestion, TranscriptCleanup,
+    DriverList, Env, GuideAnswer, GuideQuestion, ModelQuestion, ProviderSnapshot, ReportModel,
+    ReviewGuideModel, SettingsReader, SourceControlModel, TextGenerator, TextQuestion,
+    TranscriptCleanup,
 };
 use talia_model::ModelSelection;
 
@@ -22,6 +23,9 @@ const CLEANED: &str = r#"{"type":"object","properties":{"transcription":{"type":
 /// `TRANSCRIPTION_JSON_REPLY_INSTRUCTION`, for a model that is not held to the
 /// schema (`enforcesOutputSchema`).
 const REPLY_WITH_JSON: &str = r#"Return only a JSON object with a single "transcription" string containing the cleaned transcript. This response format overrides any output-format instructions above. Do not include Markdown fences or commentary."#;
+
+/// The fields of a report about talia. All are asked for, as Codex wants it.
+const REPORT: &str = r#"{"type":"object","properties":{"kind":{"type":"string"},"place":{"type":"string"},"title":{"type":"string"},"happened":{"type":"string"},"steps":{"type":"string"},"more":{"type":"string"},"same_as":{"type":["integer","null"]}},"required":["kind","place","title","happened","steps","more","same_as"],"additionalProperties":false}"#;
 
 /// Asks the model of the settings.
 struct Texts {
@@ -141,6 +145,37 @@ impl Texts {
 }
 
 #[async_trait]
+impl ReportModel for Texts {
+    async fn write(&self, selection: ModelSelection, prompt: String) -> Result<Value, String> {
+        let (settings, all, _) = self.now().map_err(|error| error.0)?;
+        let id = selection.instance_id.as_str();
+        // A model API has its own switch.
+        if all["textGenerators"].get(id).is_none()
+            && !talia_rules::resolve_project_provider_instance_enabled(&settings, None, id)
+        {
+            return Err("This provider is off. Turn it on in Settings → Providers.".to_owned());
+        }
+        // No project's folder: it could have instructions for agents.
+        let folder = tempfile::Builder::new().prefix("talia-report-").tempdir();
+        let folder = folder.map_err(|_| "Failed to make a folder for the report.".to_owned())?;
+        let asked = TextQuestion {
+            instance: all["providerInstances"]
+                .get(id)
+                .cloned()
+                .unwrap_or(Value::Null),
+            selection,
+            project: None,
+            cwd: folder.path().display().to_string(),
+            prompt,
+            attachments: Vec::new(),
+            schema: REPORT,
+            for_title: false,
+        };
+        self.writers().ask_without_tools(&asked).await
+    }
+}
+
+#[async_trait]
 impl ReviewGuideModel for Texts {
     async fn chosen(&self, project_id: &str) -> Result<ModelSelection, String> {
         let (settings, all, providers) = self.now().map_err(|error| error.0)?;
@@ -186,6 +221,7 @@ pub(crate) fn register(app: &mut Registry) {
     };
     let texts = Arc::new(texts);
     app.provides::<dyn SourceControlModel>(Arc::clone(&texts) as Arc<dyn SourceControlModel>);
+    app.provides::<dyn ReportModel>(Arc::clone(&texts) as Arc<dyn ReportModel>);
     app.provides::<dyn ReviewGuideModel>(Arc::clone(&texts) as Arc<dyn ReviewGuideModel>);
     app.provides::<dyn TranscriptCleanup>(texts);
 }

@@ -6592,6 +6592,7 @@ dependencies = [
  "talia-contracts-rpc",
  "talia-issues",
  "talia-kernel",
+ "talia-model",
  "talia-prims",
  "talia-pull-requests",
  "talia-reports",

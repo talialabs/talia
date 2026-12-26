@@ -29,14 +29,35 @@ impl TextGenerator for OpenCodeFactory {
     }
 
     async fn ask(&self, question: &TextQuestion) -> Result<Value, String> {
+        self.answer(question, Tools::MayRead).await
+    }
+
+    async fn ask_without_tools(&self, question: &TextQuestion) -> Result<Value, String> {
+        self.answer(question, Tools::None).await
+    }
+}
+
+/// What the model of a question is offered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tools {
+    /// Reading, or with OpenCode 2 everything, which is then refused: OpenCode
+    /// Zen refuses free models a request without tools.
+    MayRead,
+    /// SECURITY: nothing. OpenCode takes a tool out of its request that is
+    /// denied for everything; both versions were measured (`docs`).
+    None,
+}
+
+impl OpenCodeFactory {
+    async fn answer(&self, question: &TextQuestion, tools: Tools) -> Result<Value, String> {
         let id = &question.selection.instance_id;
         let instance = self.writing_instance(id, &question.instance);
         let instance = instance.map_err(|error| error.to_string())?;
         // OpenCode 2 speaks another protocol and keeps its own limit.
         let text = if v2::text::speaks_it(&instance).await {
-            v2::text::write(&instance, question).await?
+            v2::text::write(&instance, question, tools).await?
         } else {
-            let written = write(&instance, question);
+            let written = write(&instance, question, tools);
             let written = timeout(&*instance.host.env.clock, LIMIT, written).await;
             written
                 .unwrap_or_else(|| Err("OpenCode did not finish generating in time.".to_owned()))?
@@ -156,7 +177,11 @@ async fn images(instance: &Instance, attachments: &[Value]) -> Vec<Value> {
 }
 
 /// The text the model answered with.
-async fn write(instance: &Instance, question: &TextQuestion) -> Result<String, String> {
+async fn write(
+    instance: &Instance,
+    question: &TextQuestion,
+    tools: Tools,
+) -> Result<String, String> {
     let selection = &question.selection;
     let Some((provider, name)) = parse_model(selection.model.as_str()) else {
         return Err("OpenCode model selection must use the 'provider/model' format.".to_owned());
@@ -166,13 +191,13 @@ async fn write(instance: &Instance, question: &TextQuestion) -> Result<String, S
     if let Some(broken) = version::unusable(&version) {
         return Err(broken);
     }
+    let mut permission = vec![json!({"permission": "*", "pattern": "*", "action": "deny"})];
+    if tools == Tools::MayRead {
+        permission.push(json!({"permission": "read", "pattern": "*", "action": "allow"}));
+    }
     let session = json!({
         "title": format!("T3 Code {}", operation(question.schema)),
-        // OpenCode Zen refuses free models a request without tools, so it may read.
-        "permission": [
-            {"permission": "*", "pattern": "*", "action": "deny"},
-            {"permission": "read", "pattern": "*", "action": "allow"},
-        ],
+        "permission": permission,
     });
     let created = client.post("/session", Some(&session)).await;
     let created = created.map_err(|_| "OpenCode session.create request failed.".to_owned())?;
