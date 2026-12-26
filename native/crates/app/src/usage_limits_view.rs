@@ -166,6 +166,116 @@ fn names_fit(columns: &[pools::Column], width: f32) -> bool {
 
 const NO_CAP: &str = "$0 cap";
 
+/// When an account's limit is reset, as short as it goes: "now" in the last minute, for which the
+/// pop-up has a sentence. None for a window that has not begun.
+fn reset(one: &pools::Segment) -> Option<&str> {
+    let words = one.refill.as_deref().filter(|words| !words.is_empty())?;
+    Some(if words.starts_with('↻') {
+        words
+    } else {
+        "↻ now"
+    })
+}
+
+/// The room of a part after its name and its share, for what else is told in it.
+fn free(one: &pools::Segment, width: f32, several: bool, named: bool) -> f32 {
+    let mut free = width - 2.0 * EDGE - 2.0 * APART - CHIP;
+    if named {
+        let who = if several {
+            one.who()
+        } else {
+            limits::driver_name(&one.driver).to_owned()
+        };
+        free -= wide(&who).min(NAME);
+    }
+    if several {
+        free -= wide(&percent(one)) + if named { APART } else { 0.0 };
+    }
+    free
+}
+
+/// Where the times of the resets of several accounts stand. All of a bar in one way, so that one
+/// without a time is an account that has none.
+#[derive(Clone, Copy, PartialEq)]
+enum Resets {
+    /// Behind the name and the share.
+    Inside,
+    /// Each under its part.
+    Under,
+    /// The parts have no words at all: a list under the bar says whose is what.
+    Listed,
+}
+
+impl Resets {
+    fn of(columns: &[pools::Column], width: f32, named: bool) -> Self {
+        let all = |room: &dyn Fn(&pools::Segment) -> f32| {
+            columns.iter().all(|column| match column {
+                pools::Column::Segment(one) => {
+                    reset(one).is_none_or(|words| wide(words) <= room(one))
+                }
+                pools::Column::Cap(_) | pools::Column::Empty => true,
+            })
+        };
+        let behind = |one: &pools::Segment| {
+            let credits = match one.credits {
+                0 => 0.0,
+                some => wide(&some.to_string()) + TICKET + APART,
+            };
+            free(one, width, true, named) - credits
+        };
+        if width < WORDS || !all(&|_| width - 2.0 * EDGE) {
+            Self::Listed
+        } else if all(&behind) {
+            Self::Inside
+        } else {
+            Self::Under
+        }
+    }
+}
+
+/// The times of the resets, each under its part. What reads the screen aloud has them with the part.
+fn under(look: &Look, columns: &[pools::Column]) -> Option<El> {
+    let times: Vec<_> = { columns.iter() }
+        .map(|column| match column {
+            pools::Column::Segment(one) => reset(one),
+            pools::Column::Cap(_) | pools::Column::Empty => None,
+        })
+        .collect();
+    times.iter().any(Option::is_some).then(|| {
+        let times = times.into_iter().map(|time| {
+            let time = time.map(|words| text(words).font(TINY).color(look.muted));
+            row().w(0.0).grow(1.0).min_w(0.0).px(EDGE).children(time)
+        });
+        row().gap(GAP).a11y_hidden().children(times)
+    })
+}
+
+/// Every account with its share and its reset, in columns as wide as the longest needs.
+fn listed(look: &Look, columns: &[pools::Column], room: f32) -> El {
+    let accounts = columns.iter().filter_map(|column| match column {
+        pools::Column::Segment(one) => Some((one.who(), percent(one), reset(one))),
+        pools::Column::Cap(Some(name)) => Some((name.clone(), NO_CAP.to_owned(), None)),
+        pools::Column::Cap(None) | pools::Column::Empty => None,
+    });
+    let accounts: Vec<_> = accounts.collect();
+    let needs = |(who, has, time): &(String, String, Option<&str>)| {
+        let time = time.map_or(0.0, |time| APART + wide(time));
+        // What follows it in the next column stands apart from it.
+        (wide(who) + APART + wide(has) + time + 2.0 * EDGE).ceil()
+    };
+    let widest = accounts.iter().map(needs).fold(0.0, f32::max).min(room);
+    let accounts = accounts.into_iter().map(|(who, has, time)| {
+        let who = text(who).font(TINY).color(look.muted);
+        row()
+            .w(widest)
+            .gap(APART)
+            .child(who.min_w(0.0).truncate())
+            .child(text(has).font(TINY_MEDIUM).color(look.text))
+            .children(time.map(|time| text(time).font(TINY).color(look.muted)))
+    });
+    row().flex_wrap().a11y_hidden().children(accounts)
+}
+
 struct Bar {
     key: String,
     /// What its pop-up is known by.
@@ -176,6 +286,8 @@ struct Bar {
     several: bool,
     /// And which it is, where there is room for all their names.
     named: bool,
+    /// The reset is told elsewhere, for all the parts of the bar.
+    apart: bool,
     width: f32,
 }
 
@@ -232,13 +344,7 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
     };
     let has = bar.several.then(|| percent(one));
     // What is told beside the name and the share, as far as there is room.
-    let mut free = bar.width - 2.0 * EDGE - 2.0 * APART - CHIP;
-    if bar.named {
-        free -= wide(&who).min(NAME);
-    }
-    if let Some(has) = &has {
-        free -= wide(has) + if bar.named { APART } else { 0.0 };
-    }
+    let mut free = free(one, bar.width, bar.several, bar.named);
     let mut fits = |words: &str, sign: f32| {
         let left = free - wide(words) - sign;
         let fits = left >= 0.0;
@@ -248,7 +354,12 @@ fn segment(look: &Look, bar: &Bar, one: &pools::Segment) -> El {
         fits
     };
     let credits = one.credits > 0 && fits(&one.credits.to_string(), TICKET);
-    let refill = one.refill.as_deref().filter(|words| fits(words, 0.0));
+    let refill = if bar.several {
+        reset(one).filter(|_| !bar.apart)
+    } else {
+        one.refill.as_deref()
+    };
+    let refill = refill.filter(|words| !words.is_empty() && fits(words, 0.0));
     let chip = (refill.is_some() || credits).then(|| {
         row()
             .px(CHIP / 2.0)
@@ -338,6 +449,7 @@ fn window_row(
     let several = window.columns.len() > 1;
     let part_width = room.part(window.columns.len());
     let named = !several || (part_width >= WORDS && names_fit(&window.columns, part_width));
+    let resets = several.then(|| Resets::of(&window.columns, part_width, named));
     let bars = window.columns.iter().enumerate().map(|(at, column)| {
         let key = format!("usage-limit-{}-{}-{at}", pool.driver, window.key);
         match column {
@@ -367,6 +479,7 @@ fn window_row(
                         ink,
                         several,
                         named,
+                        apart: resets.is_some_and(|resets| resets != Resets::Inside),
                         width: part_width,
                     },
                     one,
@@ -396,7 +509,17 @@ fn window_row(
             pools::Column::Empty => el().w(0.0).grow(1.0),
         }
     });
-    let bars = row().gap(GAP).children(bars);
+    let resets = match resets {
+        Some(Resets::Under) => under(look, &window.columns),
+        Some(Resets::Listed) => Some(listed(look, &window.columns, room.bar)),
+        Some(Resets::Inside) | None => None,
+    };
+    let resets =
+        resets.map(|one| one.key(format!("usage-limit-resets-{}-{}", pool.driver, window.key)));
+    let bars = col()
+        .gap(GAP)
+        .child(row().gap(GAP).children(bars))
+        .children(resets);
     let label = window.label.as_deref();
     let pace = window.pace.map(|one| match one {
         Pace::Ahead => ", ahead of pace",

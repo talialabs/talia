@@ -966,6 +966,58 @@ fn eight_accounts_have_no_cut_names_and_no_mark_over_a_word() {
     }
 }
 
+/// The words of the window's row that are drawn at this width, without a pointer over anything.
+fn drawn(scene: &str, width: f32, window: &str) -> Vec<String> {
+    let runtime = crate::scene_in(scene, (width, 860.0), || talia_native::scenes::NOW);
+    let elements = runtime.elements();
+    let card = format!("usage-card-claudeAgent-{window}");
+    let card = { elements.iter() }.find(|one| one.key.as_deref() == Some(&card));
+    let card = format!("{}/", card.expect("the window's row").path);
+    let words = elements.iter().filter(|one| one.path.starts_with(&card));
+    let words = words.filter(|one| one.text.is_some());
+    let words = words.inspect(|one| {
+        let [left, _, wide, _] = one.rect;
+        assert!(!one.text_cut, "{scene} at {width}: {:?} is cut", one.text);
+        assert!(
+            left >= 0.0 && left + wide <= width,
+            "{:?} is outside",
+            one.text
+        );
+    });
+    words.filter_map(|one| one.text.clone()).collect()
+}
+
+#[test]
+fn every_accounts_reset_is_told_without_a_pointer() {
+    // The session's of the made-up accounts: 20 minutes, and 31 more for each.
+    let eight = [
+        "20m", "51m", "1h 22m", "1h 53m", "2h 24m", "2h 55m", "3h 26m", "3h 57m",
+    ];
+    for width in [1600.0, 1360.0, 1100.0, 900.0, 768.0, 600.0, 480.0, 390.0] {
+        for (scene, times) in [
+            ("usage-limits-one", &eight[..1]),
+            // The third has not begun, so nothing is said of it.
+            ("usage-limits-three", &eight[..2]),
+            ("usage-limits-eight", &eight[..]),
+        ] {
+            let words = drawn(scene, width, "session");
+            let resets: Vec<_> = { words.iter() }
+                .filter_map(|one| one.strip_prefix("↻ "))
+                .collect();
+            assert_eq!(resets, times, "{scene} at {width}: {words:?}");
+        }
+    }
+}
+
+#[test]
+fn where_the_parts_have_no_words_a_list_names_the_accounts() {
+    let words = drawn("usage-limits-eight", 480.0, "session");
+    for name in ["Claude Work", "Claude Archive"] {
+        assert!(words.iter().any(|one| one == name), "{name}: {words:?}");
+    }
+    assert_eq!({ words.iter() }.filter(|one| one.ends_with('%')).count(), 9);
+}
+
 #[test]
 fn a_name_in_a_bar_stands_whole_or_not_at_all() {
     let mut seen = [false; 2];
