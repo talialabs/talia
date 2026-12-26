@@ -180,7 +180,7 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
   (`SettingsWriter::hold_pulls`), as T3 Code's agents work in the same folders.
 - **Settings and keybindings**: `talia-settings::take_in`, entry by entry; what is set here stays, and the report has both lists.
   Settings that talia cannot read (one value of a newer T3 Code is enough) do not come at all, and the report says at which place.
-  Secrets are never read. Workflow definitions go to `workflows-imported`, where nothing runs them, but for `.env` files, which hold keys.
+  Of the secrets only API keys are read, and only with the person's tick (below). Workflow definitions go to `workflows-imported`, where nothing runs them, but for `.env` files, which hold keys.
   Scheduled tasks come switched off.
 - **The database is copied first**: `statev2.sqlite.before-import-<time>` (`talia-store`). The two newest stay. To go back: stop talia, and in
   `~/.talia/userdata` remove `statev2.sqlite-wal` and `-shm` and put the copy in the place of `statev2.sqlite`. Settings, themes and
@@ -195,14 +195,33 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
   HERE" if they differ. The whole report is `userdata/imported-<time>.txt`; an agent gets at most twenty names of a kind.
 - **What is left** (`steps.rs`), in the order to do it in: agent accounts, keys, MCP servers, issue trackers, machines, devices,
   T3 Connect, webhooks, drafts. Two only for somebody who moves for good: scheduled tasks and "Automatically pull".
-- **Not here, on purpose**: no key is copied, not even with a yes. `Report::secrets` has the names. The other app keeps a variable or a
-  header that nobody marked as a secret in `settings.json` in clear. `settings.rs` tells those that hold one by the name (a part that ends
+- **API keys** (`merge/keys.rs`, `talia-settings::take_keys`): come only where the person ticked "Also copy API keys" in the app, which
+  is off. The app names the thread that it is about to start for the import (`appImport.allowKeys`, talia's own, needs
+  `settings:write` and `providers:manage`), and only an import of that thread brings them: a tick whose thread never started is nothing to
+  another. With `allow: false` the app takes it back. It is kept in memory, for the usual home alone, and is taken when the import begins, as the caller may leave on the way; an
+  import that failed gets it back. A restart forgets it. The agent's tool has no word for it, and the question on the card says each time
+  whether keys come, how many at most and which (six names, the look has all). Only the places that the person was told of are read. If the
+  tick went to another thread between the question and the yes, nothing at all is imported.
+  - What comes: `config.apiKey` of Antigravity, variables that end in `API_KEY`, `textGenerators.*.apiKey`, the keys for speech. What does
+    not: sign-ins, OAuth and self-renewing tokens, tokens of source control, server passwords, the management key of a usage source,
+    secrets of MCP servers.
+  - A key goes from secret file to secret file, through the settings' own save, and only into the same entry (address and all) that has
+    none. An entry counts as the same when only secrets are different, so a second import with the tick can bring the keys of the first.
+    A file that is a link, a pipe or longer than 64 KiB is left. An account that keeps something else than a key, token, secret or
+    password as a secret gets none, as that may be its address.
+  - A key that is typed into the other `settings.json` by hand and was never read by that server does not come, and neither does the saved
+    one that it replaces.
+  - The report has the places, never a key, also of those that did not come and why; what came or was here is no step. Agents that run
+    with an account get its key in their environment, as with one that is typed in.
+- **Secrets that stay there**: every other one, and API keys too without the tick. `Report::secrets` has the names. The other app keeps a
+  variable or a header that nobody marked as a secret in `settings.json` in clear. `settings.rs` tells those that hold one by the name (a part that ends
   in KEY, TOKEN, SECRET, PASSWORD and the like) or by a key in the value (`sk-`, `ghp_`, `Bearer ` …), empties and names them, and marks
   them, so that what is entered again goes to the secret files. It is a list and not complete, and the question says so. None of them:
   numbers and switches (not under the name of a password), a path, and `${NAME}` alone or after a scheme, which a server fills in when a
   session starts. A server that was pasted in as other agents write one (`env` and `headers` as `{NAME: value}`) is read before the
   settings are, so its variables are listed first. A key inside of a command, its arguments, an address or a file of a workflow is not
-  looked for: cut out, the entry would not work or not even be read.
+  looked for: cut out, the entry would not work or not even be read. With the tick an unmarked key does not come either: only what lies in
+  a secret file does.
 
 Not copied and so not undone by the copy of the database: worktrees and branches, which both apps share.
 

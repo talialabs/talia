@@ -27,6 +27,14 @@ pub struct State {
     /// The server is not looked after, and no import of it was found cut short.
     none_cut_short: bool,
     pub welcome: Option<Welcome>,
+    /// "Also copy API keys", of the next import from T3 Code. Off until the person ticks it, and
+    /// after each one; it is written down nowhere.
+    pub copies_keys: bool,
+    /// The server is being told of it, and the first message goes after that.
+    pub(super) tells_keys: bool,
+    /// The thread that the server was told of, and what it was told: `None` while no answer has
+    /// said that it heard.
+    pub(super) keys_told: Option<(String, Option<bool>)>,
     /// The project to open once the list has it.
     pub(super) land: Option<String>,
     /// The agents whose installations the welcome shows.

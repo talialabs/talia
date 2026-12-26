@@ -2,12 +2,19 @@
 //! agent, in a thread that starts with the words below. The work is a tool of the server's
 //! (`talia_import`), which asks the person before it writes.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
+use crate::Call;
 use crate::outside::link::{Choice, choice};
 
 /// What a server says of itself that has the import and finds the other app.
 pub const CAPABILITY: &str = "appImport";
+/// The same of one that can copy the API keys along.
+pub const KEYS: &str = "appImportKeys";
+
+/// The person lets the API keys come with the import of one thread. Only the app says so, on a
+/// press of theirs: the agent that imports has no way to.
+pub const ALLOW_KEYS: &str = "appImport.allowKeys";
 
 /// The first message of the thread.
 pub const PROMPT: &str = "Help me bring everything from T3 Code, the app on this computer, into \
@@ -24,6 +31,16 @@ const AGENTS: [&str; 2] = ["claude", "codex"];
 #[must_use]
 pub fn offered(config: &Value) -> bool {
     config["environment"]["capabilities"][CAPABILITY] == true
+}
+
+#[must_use]
+pub fn offers_keys(config: &Value) -> bool {
+    config["environment"]["capabilities"][KEYS] == true
+}
+
+#[must_use]
+pub fn allow_keys(thread: &str, allow: bool) -> Call {
+    Call::change(ALLOW_KEYS, json!({ "threadId": thread, "allow": allow }))
 }
 
 /// The account to import with, where `instance`, which a new thread has, cannot: `None` when it
