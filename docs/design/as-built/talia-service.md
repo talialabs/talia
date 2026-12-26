@@ -167,6 +167,8 @@ program that they run once.
    None of them breaks; the words look odd.
    For talia's own app, `capabilities.serverInstallation` says at all times: `release`, and either
    `updatesTo: "newest"` or `cannotUpdate`, the reason in words for a person (`ahead::why_not`, the policy).
+   The contract's type drops a kind that upstream does not know, so `talia-config` puts it back into the
+   configuration and `ready` (`with_installation`); until 0.1.0-rehearsal.36 only the descriptor had it.
 3. **The press** (`feature.rs`): `server.updateServer` and its stream, with `environment:maintain`. A client
    can name upstream's version, which is what the web app asks for and means the one that waits, or the waiting
    version itself, or one between that and its own, because the hour can have brought a newer one than the client has

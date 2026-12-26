@@ -238,6 +238,19 @@ pub struct Offer {
     pub talia: bool,
 }
 
+/// Puts into an event with the server's environment what the server says of its installation
+/// elsewhere (`/.well-known/t3/environment`): a talia up to 0.1.0-rehearsal.36 leaves it out of its
+/// configuration and of `ready`.
+pub(crate) fn complete(event: &mut Value, installation: &Value) {
+    for place in ["/config", "/payload"] {
+        let place = format!("{place}/environment/capabilities");
+        if let Some(Value::Object(all)) = event.pointer_mut(&place) {
+            all.entry("serverInstallation")
+                .or_insert_with(|| installation.clone());
+        }
+    }
+}
+
 /// The command for a server that cannot update itself. Only for an install of upstream's that is
 /// known: any other server (talia, or a kind of a later version) would get `npx t3`, which puts
 /// another program beside it.
