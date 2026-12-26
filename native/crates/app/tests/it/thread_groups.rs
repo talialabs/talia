@@ -617,6 +617,32 @@ fn a_settled_thread_of_a_group_further_up_is_not_taken_below_the_list() {
     assert_eq!(kinds(&runtime, "t3"), ["thread.pin"]);
 }
 
+/// What is put away steps further back than what only has nothing new, in a group too.
+#[test]
+fn a_settled_thread_of_a_group_has_the_colour_of_the_other_settled_ones() {
+    let (mut runtime, _folder) = with_space(|row| {
+        if ["t3", "t4"].contains(&row.id.as_str()) {
+            settled(row);
+        }
+    });
+    for closed in ["Settled", "group-settled-g-lamps"] {
+        runtime.click(closed);
+        settle(&mut runtime);
+    }
+    runtime.pointer_move(900.0, 400.0);
+    settle(&mut runtime);
+    let ink = |id: &str| {
+        let main = runtime.state.main().expect("the main screen");
+        let title = main.view.shell.thread(id).expect("a thread").title.clone();
+        let card = format!("{id}/card/");
+        let mut all = runtime.elements().into_iter();
+        let words = all.find(|one| one.path.contains(&card) && one.text.as_ref() == Some(&title));
+        words.expect("its title").text_color
+    };
+    assert_eq!(ink("t3"), ink("t4"));
+    assert_ne!(ink("t2"), ink("t3"), "one that is not settled");
+}
+
 #[test]
 fn a_thread_dragged_between_the_members_of_a_group_joins_it() {
     let (mut runtime, _folder) = apart("thread-groups");

@@ -26,6 +26,7 @@ use talia_native_client::tidy;
 use talia_native_client::time::{Millis, age, working};
 use talia_native_parts::fold;
 use talia_native_parts::list::{self, Moves, Rows};
+use talia_native_parts::values::{USUAL, even};
 
 use crate::agent_sign;
 use crate::app::drag::DISTANCE;
@@ -716,7 +717,8 @@ fn cards(
         let (thread, server) = (&it.row, &it.server);
         let look = app.look(dark);
         let chosen = !it.there && main.thread_id() == Some(&thread.id);
-        let shown = glance::shown(thread, Link::of(&main.view.connection));
+        let mut shown = glance::shown(thread, Link::of(&main.view.connection));
+        shown.recedes &= !main.is_picked(server, &thread.id);
         // How long the word of the row has been so.
         let counted = shown.since.map(|since| working(app.now - since));
         let when = if main.is_deleting(&thread.id) {
@@ -1530,6 +1532,7 @@ fn card(
         swept,
         lit,
     } = it;
+    let whole = chosen || carried || field.is_some();
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen && shown.recedes;
     let (font, ink) = if receded {
@@ -1540,12 +1543,15 @@ fn card(
     let title = match field {
         Some(field) => field,
         None if lit => retitled(look, thread, font),
-        None if layout.title_wraps() => text(thread.title.as_str())
-            .font(font)
-            .color(ink)
-            .wrap()
-            .max_lines(2),
-        None => text(thread.title.as_str()).font(font).color(ink).truncate(),
+        None => {
+            let title = text(thread.title.as_str()).font(font).color(ink);
+            let title = list::at_once(title.group_color(look.title));
+            if layout.title_wraps() {
+                title.wrap().max_lines(2)
+            } else {
+                title.truncate()
+            }
+        }
     };
     // Over how the thread is doing: it is on its way out, or it waits to be sent.
     let corner = if swept.is_some() {
@@ -1572,7 +1578,7 @@ fn card(
             Some(keys) if ends => jump_hint(look, corner, keys),
             _ if held && ends => corner.opacity(0.0),
             _ if carried => corner,
-            _ if ends => list::under(corner),
+            _ if ends => list::at_once(list::under(corner)),
             _ => corner,
         }
     };
@@ -1590,7 +1596,7 @@ fn card(
         } else if held {
             buttons
         } else {
-            list::over(buttons)
+            list::at_once(list::over(buttons))
         }
     });
     let signs = glance_view::marks(look, (server, &thread.id), marks, thread.glance.subagents);
@@ -1611,8 +1617,36 @@ fn card(
         buttons,
     };
     let (lines, height) = row_layout_view::thread_card(look, layout, marks, pieces);
+    let lines = at_work(lines, whole, shown);
     let body = col().min_h(height).px(10.0).py(8.0).child(lines);
     surface(look, body, it)
+}
+
+/// What a row shows. While its agent works it is 70 % there, and whole under the pointer: there is
+/// nothing to look at yet. `whole`: the open one, one on the pointer and one that is being renamed are.
+pub(crate) fn at_work(lines: El, whole: bool, shown: Shown) -> El {
+    let works = matches!(
+        shown.mark,
+        Some(Mark::SettingUp | Mark::Goal | Mark::Working)
+    );
+    if works && shown.recedes && !whole {
+        list::over(lines).group_opacity(0.7, 1.0)
+    } else {
+        lines
+    }
+}
+
+/// The icon of a project in a row that is put away: faint, and as it is under the pointer
+/// (`DIMMED_PROJECT_ICON_CLASS_NAME`). In the light it is grey besides, a picture or emoji
+/// excepted: Rune does not grey those.
+pub(crate) fn dimmed(look: &Look, icon: El) -> El {
+    let motion = even(USUAL);
+    if look.is_dark() {
+        return icon.group_opacity(0.4, 1.0).group_motion(motion, motion);
+    }
+    let faint = icon.clone().grayscale(1.0).group_opacity(0.55, 0.0);
+    let whole = list::over(el().absolute(0.0, 0.0).child(icon)).a11y_hidden();
+    el().child(faint.group_motion(motion, motion)).child(whole)
 }
 
 /// The two lines of a row in a project folder, as the row layout has them.
@@ -1801,7 +1835,7 @@ pub(crate) fn sweeps(button: El, server: &Arc<str>, thread: &str, action: RowAct
 }
 
 /// The mark of a pinned thread, which takes it off again (`SidebarThreadRow`).
-fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
+pub(crate) fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
     let entry = row_entry(server, thread, RowAction::Unpin);
     row()
         .key("unpin")
@@ -1812,9 +1846,17 @@ fn unpin(look: &Look, server: &Arc<str>, thread: &str) -> El {
         .center()
         .w(16.0)
         .h(16.0)
-        .radius(4.0)
-        .hover_fill(look.hover)
-        .child(icon(&icons::PIN, 12.0).color(look.muted))
+        .hover_group()
+        .child(list::at_once(list::under(
+            icon(&icons::PIN, 12.0).color(look.muted),
+        )))
+        .child(list::at_once(list::over(
+            row()
+                .absolute(0.0, 0.0)
+                .size(16.0, 16.0)
+                .center()
+                .child(icon(&icons::PIN_OFF, 12.0).color(look.text)),
+        )))
         .on_press(entry)
 }
 
@@ -1877,6 +1919,11 @@ fn slim(
     } else {
         (BODY, look.muted)
     };
+    let sign = if chosen && thread.section != Section::Settled {
+        sign
+    } else {
+        dimmed(look, sign)
+    };
     // What the layout may hide is in one box, so that the corner keeps its place.
     let left = row()
         .gap(10.0)
@@ -1888,9 +1935,8 @@ fn slim(
         .child(match field {
             Some(field) => field,
             None if lit => retitled(look, thread, font).grow(1.0),
-            None => text(thread.title.as_str())
-                .font(font)
-                .color(ink)
+            None => list::at_once(text(thread.title.as_str()).font(font).color(ink))
+                .group_color(look.title)
                 .grow(1.0)
                 .truncate(),
         })

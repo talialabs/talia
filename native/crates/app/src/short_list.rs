@@ -159,6 +159,12 @@ fn lines(
                     }
                     _ => body,
                 });
+                // Nor do they light up under what is dragged past them.
+                let line = if app.drags_in_short() {
+                    line.inert()
+                } else {
+                    line
+                };
                 crate::sidebar::passed(app, &rows.of(at), rows.row(at, line))
             }),
         )

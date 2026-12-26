@@ -37,7 +37,7 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 | Neighbours | give way in 200 ms `ease` | = ; in the cards ours is the edge nearest to the upper edge of the row, by where the others stand without it. The web app takes the nearest middle by the places at pickup, which comes to the same |
 | Empty sections | boxes of 36 with a dashed border, stronger under the row | ~ "Drop to pin", "Drop here", without the border; "Drop here" makes way for the row once that is there |
 | What letting go does | a badge in the row | = |
-| Rows it comes past | do not light up, the dragged one lies under the pointer | = in the cards; ~ short list, and the shelves |
+| Rows it comes past | do not light up, the dragged one lies under the pointer | = ; ~ on the shelves of the cards, whose rows must hear what is let go on them |
 | Out of the list | a small copy with title and count, the row goes back in 150 ms | ~ the copy, turned by 2°; the row is seen at home, faint, as soon as it has left, so nothing glides when it is let go there |
 | Edge scrolling | 5 % of the height, 600 a second at most | = |
 | Let go | every row slides from where it was seen, 150 ms `ease-out` | = ; a project folder lands at once |
@@ -50,10 +50,10 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 | | Web app | App |
 | --- | --- | --- |
 | Row under the pointer | its ground changes at once | = |
-| Buttons of a row, and what they replace | fade in 150 ms; in the card's corner at once | = ; the card's corner fades too |
-| Receding rows (working) | 70 %, whole under the pointer, 150 ms | ~ see the last gap |
-| Project icon | 55 % and grey (dark 40 %), whole under the pointer | - |
-| Pin of a pinned row | becomes a crossed one under the pointer | = short list; ~ cards |
+| Buttons of a row, and what they replace | fade in 150 ms; in the card's corner at once | = |
+| Receding rows (working) | 70 %, whole under the pointer, 150 ms | = |
+| Project icon | 55 % and grey (dark 40 %), whole under the pointer | = ; a project's own picture or emoji is faint but not grey, as Rune does not grey pictures. The short list has none |
+| Pin of a pinned row | becomes a crossed one under the pointer | = |
 | Load a thread before it is opened | after 150 ms on its row, or as the button goes down; let go 1 s after | = ; two at the most, and not while the list scrolls under the pointer |
 | Press Settle, Un-settle or Wake and pull over other rows (from 6 on) | marks those of its section; letting go does it to all, Escape and leaving the list at a side nothing | = (`app/sweep.rs`); in the short list a section is what has a heading there. One "Undo" takes a settled pull back; un-settling and waking have none, as there |
 | A press on a row that has just moved | is not taken for 500 ms | = |
@@ -82,4 +82,4 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 4. A thread loads before it is opened (done, fourth pull request).
 5. Settle, un-settle and wake by pulling over rows (done, fifth pull request).
 6. The light over a title that is written anew (done, sixth pull request).
-7. The project icon and other small things under the pointer.
+7. The project icon and other small things under the pointer (done, seventh pull request).
