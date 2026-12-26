@@ -1123,6 +1123,11 @@ impl Keys {
             .map_err(|_| Gone)
     }
 
+    /// Whether there is no client any more. [`Keys::connected`] still gives its last connection then.
+    pub(crate) fn client_is_gone(&self) -> bool {
+        self.up.has_changed().is_err()
+    }
+
     /// Waits until the connection there is now is not any more, or there is no client. That one
     /// over another way took its place at once counts too.
     pub(crate) async fn lost(&self) {

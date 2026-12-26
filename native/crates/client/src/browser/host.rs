@@ -391,8 +391,9 @@ impl Host {
             }
         };
         tokio::select! {
-            () = serves => {}
+            biased;
             () = over => {}
+            () = serves => {}
         }
     }
 
@@ -430,11 +431,25 @@ impl Host {
     async fn connections(&self, keys: &Keys, tell: &Arc<dyn Fn(Seen) + Send + Sync>) {
         let mut pause = SOON;
         while let Ok(number) = keys.connected().await {
-            let opened = match identity(&self.0.folder) {
-                Some(id) if id == keys.environment_id() => {
-                    keys.socket_in(&self.0.folder.join(SOCKET), PATH).await
+            // The one that comes in its place has another sign-in, and this one's is over: it would
+            // take the server's one place from it for a moment.
+            if keys.client_is_gone() {
+                return;
+            }
+            let opening = async {
+                match identity(&self.0.folder) {
+                    Some(id) if id == keys.environment_id() => {
+                        keys.socket_in(&self.0.folder.join(SOCKET), PATH).await
+                    }
+                    _ => Err(Unopened::OtherServer),
                 }
-                _ => Err(Unopened::OtherServer),
+            };
+            let opened = tokio::select! {
+                opened = opening => opened,
+                () = keys.lost_after(number) => {
+                    pause = SOON;
+                    continue;
+                }
             };
             match opened {
                 Ok(socket) => {

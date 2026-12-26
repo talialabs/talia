@@ -186,6 +186,26 @@ async fn who_signs_in_anew_goes_on_as_the_one_that_draws() {
     assert!(stage.host.is_open());
 }
 
+/// The client goes before its watch does. It must not come once more with a sign-in that is over.
+#[tokio::test]
+async fn who_has_no_client_any_more_does_not_come_again() {
+    let mut stage = stage("here");
+    let _server = stage.takes_in().await;
+    let Stage {
+        listener,
+        _gate: gate,
+        _runs: runs,
+        mut seen,
+        ..
+    } = stage;
+    drop(gate);
+    assert_eq!(seen.recv().await, Some(Seen::Lost));
+    let comes = tokio::time::timeout(SOON * 3, listener.accept()).await;
+    assert!(comes.is_err());
+    // It has ended by itself.
+    assert!(runs.is_closed());
+}
+
 /// The server has not seen yet that the app's connection before is over.
 #[tokio::test]
 async fn who_is_refused_says_why_and_comes_again_soon() {
