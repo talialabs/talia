@@ -178,6 +178,9 @@ pub enum Action {
     /// The person has put the ways in another order, also one that the client is not told of yet: the
     /// next start goes by it, and not by the way that worked last.
     NewOrder,
+    /// The person lets the addresses of [`Unencrypted`] be used for this server, or no longer. What
+    /// is connected over one ends then.
+    AllowUnencrypted(bool),
     /// The connection may be dead, or a server that was not there may be.
     Wake(Wake),
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
@@ -391,6 +394,7 @@ pub struct View {
     pub way: Option<InUse>,
     /// The addresses that the server told itself, which are ways to it as well.
     pub found: Arc<FoundWays>,
+    pub unencrypted: Unencrypted,
     pub shell: Arc<ShellView>,
     /// The open thread.
     pub thread: Option<Arc<ThreadView>>,
@@ -409,6 +413,18 @@ pub struct View {
     pub catalog: Arc<Catalog>,
     /// The branches last asked for, and of which folder.
     pub branches: Arc<(String, Vec<Ref>)>,
+}
+
+/// How it is with the addresses that the server told itself and that nothing encrypts
+/// ([`crate::routes::Found::asks`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Unencrypted {
+    /// The person said yes: they are ways as the others. Else nothing goes there but the question
+    /// who it is.
+    pub allowed: bool,
+    /// The server answers at one of them, and it would come before the way in use: a yes would
+    /// change something here.
+    pub answers: bool,
 }
 
 pub struct Client {
@@ -484,7 +500,7 @@ impl Client {
         Self::launch_by(gate, kept, wake)
     }
 
-    fn launch_by(
+    pub(crate) fn launch_by(
         gate: Gate,
         kept: Option<Keeper>,
         wake: impl Fn() + Send + Sync + 'static,
@@ -498,6 +514,7 @@ impl Client {
             retry_in: Duration::ZERO,
             way: None,
             found: Arc::default(),
+            unencrypted: Unencrypted::default(),
             shell: Arc::default(),
             thread: None,
             beside: Arc::default(),
@@ -831,6 +848,9 @@ impl Worker {
                     Action::Ways(ways) => if self.change_ways(ways) {
                         return Ok(connection::Event::RetryNow);
                     },
+                    Action::AllowUnencrypted(yes) => if self.allow_unencrypted(yes) {
+                        return Ok(connection::Event::RetryNow);
+                    },
                     Action::Wake(wake) => {
                         if self.wakes.take(wake).is_some() {
                             return Ok(connection::Event::RetryNow);
@@ -972,6 +992,9 @@ impl Worker {
                     // The attempt may have begun before there was anything to reach.
                     Action::RetryNow => woken = true,
                     Action::Ways(ways) => if self.change_ways(ways) {
+                        opened.set(self.dial());
+                    },
+                    Action::AllowUnencrypted(yes) => if self.allow_unencrypted(yes) {
                         opened.set(self.dial());
                     },
                     Action::Wake(wake) => match self.wakes.take(wake) {
@@ -1214,8 +1237,9 @@ impl Worker {
                 }
                 // The next try says so.
                 () = self.gate.over() => Err(Ended::Stale),
-                looked = self.ways.looked() => {
+                (looked, there) = self.ways.looked() => {
                     self.take_looked(looked);
+                    self.take_there(there);
                     Ok(())
                 }
                 () = at(look_at) => self.switch_or_look(link),

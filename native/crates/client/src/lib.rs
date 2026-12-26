@@ -256,7 +256,7 @@ pub mod writing;
 
 pub use client::{
     Action, Beside, Call, Client, Event, Follow, InUse, NOT_CONNECTED, NOT_REACHED, News, RunView,
-    STALLED, Script, View, Wake, new_id,
+    STALLED, Script, Unencrypted, View, Wake, new_id,
 };
 pub use keys::{Route, Shut};
 pub use pairing::Pairing;

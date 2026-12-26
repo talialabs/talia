@@ -141,6 +141,11 @@ impl Place {
         self.threads().join(format!("{name}.json"))
     }
 
+    /// Whether the person lets what is not encrypted be used for this server.
+    pub(super) fn allows_unencrypted(&self) -> bool {
+        self.store.allows_unencrypted(&self.server_id)
+    }
+
     /// Whether the session this copy is of is still there.
     fn is_saved(&self) -> bool {
         let mut machines = self.store.machines().into_iter();
@@ -432,6 +437,13 @@ fn trim(folder: &Path) {
     }
 }
 
+/// The job waits until there is a folder. Each kind writes a whole file, so the newest one is enough.
+pub(super) fn wait_for_it(waits: &mut Vec<Job>, job: Job) {
+    let kind = std::mem::discriminant(&job);
+    waits.retain(|one| std::mem::discriminant(one) != kind);
+    waits.push(job);
+}
+
 /// The thread that writes, one job after another.
 pub(super) struct Writer {
     jobs: mpsc::Sender<Job>,
@@ -446,8 +458,8 @@ impl Writer {
             .spawn(move || {
                 let mut made = place.prepare();
                 // The configuration is said once, with the machine's addresses, and the way that
-                // works is known once. They may come before the session is saved, for which the system may ask first. The list is written
-                // again by itself.
+                // works is known once. They may come before the session is saved, for which the
+                // system may ask first. The list is written again by itself.
                 let mut waits = Vec::new();
                 for job in inbox {
                     if let Job::GoesBy(to) = job {
@@ -458,7 +470,7 @@ impl Writer {
                     }
                     made = made || place.prepare_late();
                     if !made && matches!(job, Job::Config(_) | Job::Found(_) | Job::Way(_)) {
-                        waits.push(job);
+                        wait_for_it(&mut waits, job);
                         continue;
                     }
                     if made {

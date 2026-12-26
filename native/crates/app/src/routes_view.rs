@@ -6,7 +6,7 @@ use talia_native_client::Machine;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::App;
-use crate::app::ways_list::Listed;
+use crate::app::ways_list::{Listed, NotEncrypted};
 use crate::environments_page::of_row;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::opened::opened;
@@ -105,6 +105,7 @@ fn one(look: &Look, id: &str, way: Listed, count: usize, asks: bool) -> El {
         refused,
         unused,
         own,
+        unencrypted,
     } = way;
     let several = count > 1;
     // What the server tells itself is told again: it has nothing to be pressed.
@@ -112,10 +113,16 @@ fn one(look: &Look, id: &str, way: Listed, count: usize, asks: bool) -> El {
     let at = own.unwrap_or(0);
     let shown = match own {
         Some(_) => address.clone(),
-        None => address
-            .as_ref()
-            .map(|address| format!("{address} · found automatically")),
+        None => address.as_ref().map(|address| match &unencrypted {
+            // The question below says so.
+            Some(one) if one.asks && !one.allowed => address.clone(),
+            Some(_) => format!("{address} · found automatically, not encrypted"),
+            None => format!("{address} · found automatically"),
+        }),
     };
+    let question_of_use = { unencrypted.as_ref() }
+        .filter(|one| one.asks)
+        .map(|one| use_or_not(look, id, &saved, &label, one));
     let said = match unused {
         Some(unused) => Some((unused.words, unused.pair)),
         None if refused && address.is_some() => {
@@ -192,7 +199,46 @@ fn one(look: &Look, id: &str, way: Listed, count: usize, asks: bool) -> El {
         .children(said.map(|(words, pair)| {
             help(look, id, &saved, &label, words, pair).pl(if several { INSIDE } else { 0.0 })
         }))
+        .children(question_of_use.map(|one| one.pl(if several { INSIDE } else { 0.0 })))
         .children(asks.then(|| question(look, id, &saved, &label, address.as_deref())))
+}
+
+/// The question whether the addresses of a server are used that nothing encrypts, or how the yes is
+/// taken back.
+fn use_or_not(look: &Look, id: &str, saved: &str, label: &str, one: &NotEncrypted) -> El {
+    let who = if one.at_home {
+        "Others in this network"
+    } else {
+        "Others on the way"
+    };
+    let risk = format!("{who} could read along and give commands.");
+    let yes = !one.allowed;
+    let words = match (yes, one.at_home) {
+        (true, true) => format!("Found at home, not encrypted. {risk}"),
+        (true, false) => format!("Found, not encrypted. {risk}"),
+        (false, _) => risk,
+    };
+    let (press, name) = if yes {
+        ("Use it", format!("Use {label} without encryption"))
+    } else {
+        (
+            "Stop using it",
+            format!("Stop using {label} without encryption"),
+        )
+    };
+    let id = id.to_owned();
+    let button = of_row(look, format!("route-unencrypted:{saved}"), press, name)
+        .on_press(move |app: &mut App| app.use_unencrypted(&id, yes));
+    said_with(look, words, button)
+}
+
+fn said_with(look: &Look, words: String, button: El) -> El {
+    col()
+        .pb(8.0)
+        .gap(4.0)
+        .items_start()
+        .child(text(words).font(TINY).color(look.muted).wrap())
+        .child(button)
 }
 
 /// Why a way is not used, and what helps.
@@ -215,12 +261,7 @@ fn help(look: &Look, id: &str, saved: &str, label: &str, words: String, pair: bo
         )
         .on_press(move |app: &mut App| app.begin_own_ways(&id))
     };
-    col()
-        .pb(8.0)
-        .gap(4.0)
-        .items_start()
-        .child(text(words).font(TINY).color(look.muted).wrap())
-        .child(button)
+    said_with(look, words, button)
 }
 
 /// Takes a way to another of the places. Escape puts it back. It is for the pointer alone: with the

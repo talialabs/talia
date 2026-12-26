@@ -153,6 +153,12 @@ impl App {
             .collect()
     }
 
+    /// Whether the person said yes to the addresses of this server that nothing encrypts.
+    pub(super) fn allows_unencrypted(&self, machine: &Machine) -> bool {
+        let screen = self.screen_of(&machine.environment_id);
+        screen.is_some_and(|main| main.view.unencrypted.allowed)
+    }
+
     fn found_way(&self, machine: &Machine, address: &str) -> Option<Found> {
         let mut found = self.found_ways(machine).into_iter();
         { found.find(|(_, one)| one.origin == address) }.map(|(_, one)| one)
@@ -182,7 +188,7 @@ impl App {
         { named.filter(|_| over_ssh) }.unwrap_or_else(|| routes::label(saved))
     }
 
-    /// What the map calls each way, and the one in use.
+    /// What the map calls each way that may be used, and the one in use.
     pub(super) fn ways_on_map(&self, machine: &Machine) -> (Vec<String>, Option<String>) {
         let own_name = self.ssh.name(&machine.environment_id);
         let name = |saved: &str| {
@@ -199,10 +205,12 @@ impl App {
             name.to_owned()
         };
         let own = self.ways_of(machine);
-        let mut all: Vec<String> = own.iter().map(|saved| name(saved)).collect();
+        let mut all: Vec<_> = own.iter().map(|saved| Some(name(saved))).collect();
+        let allowed = self.allows_unencrypted(machine);
         for (at, found) in self.found_ways(machine) {
-            all.insert(at, name(&found.origin));
+            all.insert(at, (allowed || !found.asks()).then(|| name(&found.origin)));
         }
+        let all = all.into_iter().flatten().collect();
         (all, self.way_in_use(machine).map(name))
     }
 

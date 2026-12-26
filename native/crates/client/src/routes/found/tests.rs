@@ -75,7 +75,8 @@ fn over_another_way_one_goes_and_none_comes() {
     let mut told = FoundWays::default();
     assert!(told.hear(&tells(&[one]), CONNECT, true));
     assert!(!told.hear(&tells(&[one, two]), CONNECT, false));
-    assert!(told.of(one).is_some() && told.of(two).is_none());
+    let origins: Vec<_> = told.found.iter().map(|one| &*one.origin).collect();
+    assert_eq!(origins, [one]);
     assert!(told.hear(&tells(&[two]), CONNECT, false));
     assert!(told.found.is_empty());
 
@@ -85,4 +86,58 @@ fn over_another_way_one_goes_and_none_comes() {
     assert!(told.among(std::slice::from_ref(&other)).is_empty());
     assert!(told.hear(&tells(&[one, two]), &other, false));
     assert!(told.found.is_empty());
+}
+
+#[test]
+fn a_machine_that_tells_of_very_many_is_heard_of_some() {
+    let tells = |count: usize| -> Value {
+        // Each twice, which counts once.
+        let one = |at: usize| format!("http://10.0.{}.{}:3773", at / 2 / 256, at / 2 % 256);
+        (0..count * 2)
+            .map(|at| serde_json::json!({"httpBaseUrl": one(at), "kind": "lan"}))
+            .collect()
+    };
+    let mut told = FoundWays::default();
+    assert!(told.hear(&tells(MOST), CONNECT, true));
+    assert_eq!(told.found.len(), MOST);
+    assert!(!told.hear(&tells(5_000), CONNECT, true));
+    assert_eq!(told.found.len(), MOST);
+}
+
+#[test]
+fn it_is_asked_before_an_address_that_nothing_encrypts() {
+    let one = |origin: &str, tailscale| Found {
+        origin: origin.to_owned(),
+        tailscale,
+    };
+    for asks in [
+        one("http://192.168.1.10:3773", false),
+        // What the machine says of it does not make it one of Tailscale's.
+        one("http://192.168.1.10:3773", true),
+        one("http://desk.local:3773", true),
+        one("http://desk:3773", true),
+        one("http://desk.example.com", true),
+        one("http://ts.net.example.com", true),
+        // Other networks give out these numbers too.
+        one("http://100.80.1.2:3773", false),
+        one("http://100.128.1.2:3773", true),
+        one("http://[fd00::1]:3773", true),
+        one("no address", true),
+    ] {
+        assert!(asks.asks() && !asks.needs_tailscale(), "{asks:?}");
+    }
+    for encrypted in [
+        one("https://192.168.1.10:3773", false),
+        one("https://desk.local", false),
+        one("https://desk.tail1234.ts.net", true),
+    ] {
+        assert!(!encrypted.asks() && !encrypted.needs_tailscale());
+    }
+    for by_tailscale in [
+        one("http://100.80.1.2:3773", true),
+        one("http://[fd7a:115c:a1e0::1]:3773", false),
+        one("http://desk.tail1234.ts.net:3773", false),
+    ] {
+        assert!(!by_tailscale.asks() && by_tailscale.needs_tailscale());
+    }
 }

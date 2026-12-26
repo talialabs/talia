@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use super::disk::{Job, Place, VERSION};
-use crate::routes::FoundWays;
+use crate::routes::{FoundWays, MOST_FOUND};
 
 pub(super) fn job(told: &FoundWays) -> Job {
     Job::Found(json!({"version": VERSION, "told": told}))
@@ -17,5 +17,7 @@ pub(super) fn read(place: &Place) -> Option<FoundWays> {
     if file["version"] != VERSION {
         return None;
     }
-    serde_json::from_value(file["told"].take()).ok()
+    let mut told: FoundWays = serde_json::from_value(file["told"].take()).ok()?;
+    told.found.truncate(MOST_FOUND);
+    Some(told)
 }

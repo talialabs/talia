@@ -5,7 +5,7 @@
 //! switch the check off.
 
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::pin::pin;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -42,11 +42,67 @@ pub struct Trust {
     also: Vec<CertificateDer<'static>>,
     /// Only the files of [`BUNDLES`], whatever the environment says.
     fixed: bool,
+    /// What is not encrypted goes over Tailscale, which encrypts it, or nowhere.
+    over_tailscale: bool,
     /// Made once: reading the system's certificates takes a moment.
     made: Arc<OnceLock<Arc<ClientConfig>>>,
+    /// Where these names and numbers lead in a test.
+    #[cfg(test)]
+    leads: Vec<(String, SocketAddr)>,
+    /// What counts in a test as one of Tailscale's numbers as well.
+    #[cfg(test)]
+    counts: Vec<IpAddr>,
+}
+
+/// Whether Tailscale gives this number to its devices (`100.64.0.0/10`, which others use as well, and
+/// its own `fd7a:115c:a1e0::/48`).
+pub(crate) fn is_tailscales(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(ip) => {
+            let [a, b, ..] = ip.octets();
+            a == 100 && b & 0xc0 == 64
+        }
+        IpAddr::V6(ip) => matches!(ip.segments(), [0xfd7a, 0x115c, 0xa1e0, ..]),
+    }
 }
 
 impl Trust {
+    /// `names` lead there, and Tailscale is on when `tailscale` has the numbers of both ends.
+    #[cfg(test)]
+    pub(crate) fn leading(names: &[&str], there: SocketAddr, tailscale: &[IpAddr]) -> Self {
+        Self {
+            leads: { names.iter() }
+                .map(|name| ((*name).to_owned(), there))
+                .collect(),
+            counts: tailscale.to_vec(),
+            ..Self::default()
+        }
+    }
+
+    /// The same for an address that is encrypted by Tailscale alone.
+    pub(crate) fn over_tailscale(&self) -> Self {
+        Self {
+            over_tailscale: true,
+            ..self.clone()
+        }
+    }
+
+    fn is_tailscales(&self, ip: IpAddr) -> bool {
+        #[cfg(test)]
+        if self.counts.contains(&ip) {
+            return true;
+        }
+        is_tailscales(ip)
+    }
+
+    async fn addresses(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
+        #[cfg(test)]
+        if let Some((_, there)) = self.leads.iter().find(|(name, _)| name == host) {
+            return Ok(vec![*there]);
+        }
+        Ok(lookup_host((host, port)).await?.collect())
+    }
+
     /// The system's certificates and this one (DER), which a test has made.
     #[cfg(feature = "testing")]
     #[must_use]
@@ -130,8 +186,24 @@ pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>
         .trim_end_matches(']')
         .to_owned();
     let port = url.port_or_known_default().unwrap_or(80);
-    let addresses: Vec<SocketAddr> = lookup_host((host.as_str(), port)).await?.collect();
+    let mut addresses = trust.addresses(&host, port).await?;
+    let over_tailscale = trust.over_tailscale && !encrypted;
+    let not_over_it = || {
+        let words = "It is not reached over Tailscale now.";
+        io::Error::new(io::ErrorKind::PermissionDenied, words)
+    };
+    if over_tailscale {
+        addresses.retain(|one| trust.is_tailscales(one.ip()));
+        if addresses.is_empty() {
+            return Err(not_over_it());
+        }
+    }
     let socket = connect(&addresses, TcpStream::connect).await?;
+    // While Tailscale is off, somebody else in the network may have the machine's number. What goes
+    // over Tailscale comes from a number of its own.
+    if over_tailscale && !trust.is_tailscales(socket.local_addr()?.ip()) {
+        return Err(not_over_it());
+    }
     let alive = TcpKeepalive::new()
         .with_time(IDLE)
         .with_interval(PROBE_EVERY)
@@ -280,6 +352,53 @@ mod tests {
         let made = made.expect("in time").expect("a connection");
         assert!(made.is_ipv4());
         assert_eq!(started.elapsed(), HEAD_START);
+    }
+
+    #[test]
+    fn tailscales_numbers_are_known() {
+        for one in ["100.64.0.1", "100.127.255.254", "fd7a:115c:a1e0::1"] {
+            assert!(is_tailscales(one.parse().expect("a number")), "{one}");
+        }
+        for one in ["100.63.0.1", "100.128.0.1", "192.168.1.1", "fd7a:115c::1"] {
+            assert!(!is_tailscales(one.parse().expect("a number")), "{one}");
+        }
+    }
+
+    /// The name is one of Tailscale's, and what the network says it is lies at home.
+    #[tokio::test]
+    async fn a_name_that_leads_elsewhere_is_not_even_called() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = listener.expect("a port");
+        let there = listener.local_addr().expect("an address");
+        let name = "desk.tail1234.ts.net";
+        let url = Url::parse(&format!("http://{name}:3773")).expect("an address");
+        let trust = Trust::leading(&[name], there, &[]);
+        let refused = open(&url, &trust.over_tailscale()).await.err();
+        let refused = refused.expect("nothing there is encrypted");
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+        // Whoever would have been called first is this one.
+        assert!(open(&url, &trust).await.is_ok());
+        let (_, first) = listener.accept().await.expect("a call");
+        let trust = Trust::leading(&[name], there, &[there.ip()]);
+        assert!(open(&url, &trust.over_tailscale()).await.is_ok());
+        let (_, second) = listener.accept().await.expect("a call");
+        assert_ne!(first, second);
+        let more = timeout(Duration::from_millis(1), listener.accept()).await;
+        assert!(more.is_err(), "nobody else called");
+    }
+
+    /// The number is one of Tailscale's, and this computer has none: Tailscale is off, and somebody
+    /// in this network took it.
+    #[tokio::test]
+    async fn without_a_number_of_its_own_it_is_not_over_tailscale() {
+        let listener = tokio::net::TcpListener::bind("0.0.0.0:0").await;
+        let listener = listener.expect("a port");
+        let port = listener.local_addr().expect("an address").port();
+        let other: IpAddr = [127, 0, 0, 2].into();
+        let there = SocketAddr::new(other, port);
+        let url = Url::parse("http://100.80.1.2:3773").expect("an address");
+        let trust = Trust::leading(&["100.80.1.2"], there, &[other]).over_tailscale();
+        assert!(open(&url, &trust).await.is_err());
     }
 
     #[tokio::test(start_paused = true)]

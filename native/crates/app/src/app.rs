@@ -238,6 +238,7 @@ pub mod tools;
 pub mod trackers;
 mod trial;
 pub mod turns;
+mod unencrypted;
 pub mod unsent;
 pub mod updater;
 pub mod updates;
@@ -612,6 +613,8 @@ pub struct Main {
     pub save_again: bool,
     /// So was "Restart to update".
     pub update_asked: bool,
+    /// So was "Show", for the routes to this server.
+    pub(crate) shows_routes: Option<String>,
     /// Where the server is, for one that is connected to.
     pub origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
@@ -1717,6 +1720,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_action_copies();
     changed |= app.tend_everywhere();
     changed |= app.tend_connect_devices(tx);
+    changed |= app.tend_unencrypted();
     changed |= app.tend_host_requests(tx);
     app.tend_own_sign_in();
     changed |= app.tend_connect_switch(tx);
@@ -2045,6 +2049,7 @@ impl Main {
                 retry_in: std::time::Duration::ZERO,
                 way: None,
                 found: Arc::default(),
+                unencrypted: Default::default(),
                 connection: Connection::START,
                 shell: Arc::default(),
                 thread: None,
@@ -2077,6 +2082,7 @@ impl Main {
             fresh: std::collections::HashSet::new(),
             save_again: false,
             update_asked: false,
+            shows_routes: None,
             environment: String::new(),
             details_put: HashMap::new(),
             card_floating: None,
@@ -2337,6 +2343,7 @@ impl Main {
             retry_in,
             way,
             found,
+            unencrypted,
             shell,
             thread,
             beside,
@@ -2357,6 +2364,7 @@ impl Main {
             && *retry_in == before.retry_in
             && *way == before.way
             && *found == before.found
+            && *unencrypted == before.unencrypted
             && still(thread, &before.thread)
             && (Arc::ptr_eq(beside, &before.beside) || self.beside_draws_as(&before.beside))
             && *changes == before.changes

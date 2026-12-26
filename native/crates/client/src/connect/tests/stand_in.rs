@@ -64,6 +64,8 @@ pub struct StandIn {
     pub unapproved: AtomicBool,
     /// What the machine says that it is, when not [`MACHINE`].
     pub claims: Mutex<Option<String>>,
+    /// The version that the machine says it speaks at these addresses (`host`), when not its own.
+    pub versions: Mutex<BTreeMap<String, i64>>,
     /// What the machine calls the kind of its token, when not `DPoP`.
     pub kind: Mutex<Option<String>>,
     /// Answers of the account service instead of its own, by path.
@@ -774,7 +776,9 @@ impl StandIn {
             assert!(asked.headers.get(AUTHORIZATION).is_none());
             let id = self.claims.lock().expect("the claim").clone();
             let id = id.unwrap_or_else(|| MACHINE.to_owned());
-            let body = json!({"environmentId": id, "label": "A  machine", "orchestrationProtocolVersion": 2});
+            let versions = self.versions.lock().expect("the versions");
+            let version = versions.get(asked.header("host")).copied().unwrap_or(2);
+            let body = json!({"environmentId": id, "label": "A  machine", "orchestrationProtocolVersion": version});
             return (200, body);
         }
         if asked.path == "/oauth/token" {

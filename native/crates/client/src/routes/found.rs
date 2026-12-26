@@ -9,10 +9,14 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use url::Url;
+use url::{Host, Url};
 
 use super::{Kind, same_address};
 use crate::connect::over_connect;
+use crate::transport::is_tailscales;
+
+/// So many different addresses of one machine are taken at most: each is one to try.
+pub(crate) const MOST: usize = 16;
 
 /// An address the machine told.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,6 +36,32 @@ impl Found {
             _ if self.tailscale => Kind::Tailnet,
             kind => kind,
         }
+    }
+
+    fn is_plain(&self) -> bool {
+        !self.origin.starts_with("https:")
+    }
+
+    /// Whether the person is asked before it is used. Over plain HTTP whoever is in between reads
+    /// all of it, and can change it. Tailscale encrypts what goes to its own numbers and names; the
+    /// number of an IPv4 address alone does not say that it is one.
+    #[must_use]
+    pub fn asks(&self) -> bool {
+        let by_tailscale = || {
+            let url = Url::parse(&self.origin).ok()?;
+            Some(match url.host()? {
+                Host::Domain(name) => name.trim_end_matches('.').ends_with(".ts.net"),
+                Host::Ipv4(ip) => self.tailscale && is_tailscales(ip.into()),
+                Host::Ipv6(ip) => is_tailscales(ip.into()),
+            })
+        };
+        self.is_plain() && !by_tailscale().unwrap_or(false)
+    }
+
+    /// Whether Tailscale is all that encrypts it. Then it is used only while the connection really
+    /// goes over that: another network may answer for the name or have the number.
+    pub(crate) fn needs_tailscale(&self) -> bool {
+        self.is_plain() && !self.asks()
     }
 }
 
@@ -95,16 +125,9 @@ impl FoundWays {
         among.sort_by_key(|(at, _)| *at);
         among
     }
-
-    /// Whether this address is one the machine told, and what it is.
-    #[must_use]
-    pub fn of(&self, address: &str) -> Option<&Found> {
-        let mut found = self.found.iter();
-        found.find(|one| same_address(&one.origin, address))
-    }
 }
 
-/// The addresses in `directEndpoints` that another device can use, each once.
+/// The addresses in `directEndpoints` that another device can use, each once, and [`MOST`] of them.
 fn read(endpoints: &Value) -> Vec<Found> {
     let mut told: Vec<Found> = Vec::new();
     for one in endpoints.as_array().into_iter().flatten() {
@@ -115,14 +138,16 @@ fn read(endpoints: &Value) -> Vec<Found> {
             continue;
         }
         let origin = url.origin().ascii_serialization();
-        // One of this computer names whichever device opens it, never the machine.
+        // One such as 127.0.0.1 is whichever device opens it: it does not lead to the machine from
+        // anywhere else.
         if Kind::of(&origin) == Kind::Loopback {
             continue;
         }
         let tailscale = one["kind"] == "tailnet";
         match told.iter_mut().find(|known| known.origin == origin) {
             Some(known) => known.tailscale |= tailscale,
-            None => told.push(Found { origin, tailscale }),
+            None if told.len() < MOST => told.push(Found { origin, tailscale }),
+            None => {}
         }
     }
     told

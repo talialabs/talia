@@ -18,7 +18,7 @@ use talia_native_client::connect::{
     self, Account, Listed, Place, Reach, Refusal, Roster, SignIn, Step, over_connect,
 };
 use talia_native_client::first_run::{Marker, Status};
-use talia_native_client::{Adopted, Left, Machine, Session};
+use talia_native_client::{Adopted, InUse, Left, Machine, Session};
 
 use super::add_way::GONE;
 use super::notices::Notice;
@@ -370,7 +370,11 @@ impl App {
                 continue;
             };
             if main.over_connect() {
-                main.origin.clone_from(&listed.linked.origin);
+                // Reached at an address that it told itself, it is there.
+                let over_it = |way: &InUse| over_connect(&way.saved);
+                if main.view.way.as_ref().is_none_or(over_it) {
+                    main.origin.clone_from(&listed.linked.origin);
+                }
             } else if !main.told.is_over_account() {
                 continue;
             }

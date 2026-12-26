@@ -25,11 +25,25 @@ pub struct State {
     dragged: Option<(String, Vec<String>)>,
     /// The newest order that is on its way to the file, and how many are.
     wished: HashMap<String, (Vec<String>, u32)>,
+    /// The servers of which the store was asked whether the person knows of an address that is not
+    /// encrypted.
+    told: HashSet<String>,
 }
 
 impl State {
+    /// True the first time.
+    pub(super) fn tell_once(&mut self, environment_id: &str) -> bool {
+        self.told.insert(environment_id.to_owned())
+    }
+
+    /// The ways to this server are listed.
+    pub(super) fn list(&mut self, environment_id: &str) {
+        self.open.insert(environment_id.to_owned());
+    }
+
     pub(super) fn forget(&mut self, environment_id: &str) {
         self.open.remove(environment_id);
+        self.told.remove(environment_id);
         self.removing.take_if(|(of, _)| of == environment_id);
         self.dragged.take_if(|(of, _)| of == environment_id);
     }
@@ -62,6 +76,17 @@ pub(crate) struct Listed {
     /// Its place among the person's own, which alone are put in order and taken away. None: the
     /// server told of this address itself.
     pub(crate) own: Option<usize>,
+    /// It told of it, and nothing encrypts it.
+    pub(crate) unencrypted: Option<NotEncrypted>,
+}
+
+/// What is said and asked at an address that the server told and that nothing encrypts.
+pub(crate) struct NotEncrypted {
+    /// The person said yes for this server.
+    pub(crate) allowed: bool,
+    /// It is the first one of the server's: the question stands there, once for all of them.
+    pub(crate) asks: bool,
+    pub(crate) at_home: bool,
 }
 
 impl App {
@@ -95,10 +120,18 @@ impl App {
                 refused: refused.contains(saved),
                 unused: self.unused(machine, saved),
                 own: Some(at),
+                unencrypted: None,
             })
             .collect();
         let found = { self.screen_of(id) }.map(|main| main.view.found.among(ways));
+        let allowed = self.allows_unencrypted(machine);
+        let mut asks = true;
         for (at, found) in found.unwrap_or_default() {
+            let unencrypted = found.asks().then(|| NotEncrypted {
+                allowed,
+                asks: std::mem::take(&mut asks),
+                at_home: found.kind() == Kind::Lan,
+            });
             let one = Listed {
                 saved: found.origin.clone(),
                 label: self.way_label(machine, &found.origin),
@@ -107,6 +140,7 @@ impl App {
                 refused: false,
                 unused: None,
                 own: None,
+                unencrypted,
             };
             listed.insert(at, one);
         }

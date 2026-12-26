@@ -164,13 +164,12 @@ impl Worker {
                 Ok(())
             }
             Action::Ways(ways) => {
-                if self.change_ways(ways) {
-                    if self.gate.at().is_none() {
-                        return Err(Ended::Stale);
-                    }
-                    self.look_at_new_ways();
-                }
-                Ok(())
+                let changed = self.change_ways(ways);
+                self.go_by_new_ways(changed)
+            }
+            Action::AllowUnencrypted(yes) => {
+                let changed = self.allow_unencrypted(yes);
+                self.go_by_new_ways(changed)
             }
             Action::Wake(wake) => match self.wakes.take(wake) {
                 Some(wake) => {

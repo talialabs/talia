@@ -143,12 +143,13 @@ impl Keeper {
             .ok()?
     }
 
-    /// The addresses the machine told itself, as they were kept.
-    pub(crate) async fn read_found(&self) -> Option<FoundWays> {
+    /// The addresses the machine told itself, as they were kept, and whether the person lets those
+    /// be used that are not encrypted. Not, where that cannot be read.
+    pub(crate) async fn read_found(&self) -> (Option<FoundWays>, bool) {
         let place = self.place.clone();
-        tokio::task::spawn_blocking(move || found::read(&place))
-            .await
-            .ok()?
+        let read = move || (found::read(&place), place.allows_unencrypted());
+        let read = tokio::task::spawn_blocking(read).await;
+        read.unwrap_or_default()
     }
 
     pub(crate) fn keep_found(&self, told: &FoundWays) {

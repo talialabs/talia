@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use rune::TextEdit;
 use talia_native_client::Machine;
-use talia_native_client::client::InUse;
+use talia_native_client::client::{InUse, Unencrypted};
 use talia_native_client::connect::{Linked, Listed, Reach, Roster, SignIn, Step, saved};
 use talia_native_client::machines_map::{Focus, node_id};
 use talia_native_client::routes::{Found, FoundWays};
@@ -54,6 +54,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("connect-routes-found", |app| routes_found(app, false)),
     ("connect-routes-found-dark", |app| routes_found(app, true)),
+    ("connect-routes-asks", |app| routes_ask(app, false)),
+    ("connect-routes-asks-dark", |app| routes_ask(app, true)),
     ("connect-routes-remove", |app| routes_remove(app, false)),
     ("connect-routes-remove-dark", |app| routes_remove(app, true)),
     ("connect-route-add", |app| route_add(app, false)),
@@ -229,21 +231,42 @@ fn routes_list(app: &mut App, dark: bool) {
     app.toggle_ways("workshop");
 }
 
-/// The workshop told two addresses itself, and is reached at one of them.
+/// The workshop told two addresses itself. The one at home is not encrypted, so it waits for the
+/// person's yes.
+fn routes_ask(app: &mut App, dark: bool) {
+    routes(app, dark);
+    if let Some(main) = app.main_mut()
+        && let Some(way) = &main.view.way
+    {
+        main.view.found = Arc::new(two_found(&way.saved));
+        main.view.unencrypted.answers = true;
+    }
+    app.toggle_ways("workshop");
+}
+
+fn two_found(account: &str) -> FoundWays {
+    let one = |origin: &str, tailscale| Found {
+        origin: origin.to_owned(),
+        tailscale,
+    };
+    FoundWays {
+        account: account.to_owned(),
+        found: vec![one(LAN, false), one("http://100.80.1.2:3773", true)],
+    }
+}
+
+/// The person said yes, and the workshop is reached at home.
 fn routes_found(app: &mut App, dark: bool) {
     routes(app, dark);
     if let Some(main) = app.main_mut()
         && let Some(way) = main.view.way.as_mut()
     {
-        let one = |origin: &str, tailscale| Found {
-            origin: origin.to_owned(),
-            tailscale,
+        let account = std::mem::replace(&mut way.saved, LAN.to_owned());
+        main.view.found = Arc::new(two_found(&account));
+        main.view.unencrypted = Unencrypted {
+            allowed: true,
+            answers: false,
         };
-        let found = vec![one(LAN, false), one("http://100.80.1.2:3773", true)];
-        main.view.found = Arc::new(FoundWays {
-            account: std::mem::replace(&mut way.saved, LAN.to_owned()),
-            found,
-        });
         LAN.clone_into(&mut way.origin);
     }
     app.toggle_ways("workshop");

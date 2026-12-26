@@ -9,7 +9,8 @@
 //!
 //! What this does not stop: the server's id is public, so a server that copies it still gets the
 //! token, and over plain `http` anybody on the way can read and change what is sent. `https` is
-//! the answer to both. Pairing sends the code of the link, never a token.
+//! the answer to both. An address that a machine tells itself is used over plain `http` only once
+//! the person has said yes ([`Found::asks`]), or where Tailscale encrypts it. Pairing sends the code of the link, never a token.
 //!
 //! A machine of a Talia Connect account ([`Machine`]) is one more kind of session ([`Way`]): its
 //! token is had from the account when it is needed and is bound to this device's key, so each
@@ -87,7 +88,7 @@ impl Route {
     pub(crate) fn found(found: &Found, machine: &Machine) -> Self {
         Self {
             saved: found.origin.clone(),
-            way: Way::Connect(machine.at(&found.origin)),
+            way: Way::Connect(machine.at(found)),
             kind: found.kind(),
         }
     }
@@ -182,7 +183,7 @@ impl Shut {
 /// The way the client is connected over, or was last.
 struct Active {
     route: Route,
-    /// There is no other one.
+    /// No other one is left once the sign-in is over that this one came from.
     only: bool,
 }
 
@@ -251,6 +252,15 @@ impl Gate {
         self.routes.iter().position(|one| one.is_same(route))
     }
 
+    /// Whether every way ends with the sign-in that this one came from.
+    fn ends_with(&self, route: &Route) -> bool {
+        let Way::Connect(machine) = &route.way else {
+            return false;
+        };
+        let theirs = |one: &Route| matches!(&one.way, Way::Connect(one) if one.ends_with(machine));
+        self.routes.iter().all(theirs)
+    }
+
     /// The ways are others now. False when nothing is. One in use that was paired anew stays behind
     /// itself with its token of before, until it is open with the new one.
     pub(crate) fn change(&mut self, mut routes: Vec<Route>) -> bool {
@@ -274,7 +284,7 @@ impl Gate {
             }
         }
         self.routes = routes;
-        let only = self.at().is_some() && self.routes.len() == 1;
+        let only = self.ends_with(&self.active.borrow().route);
         self.active.send_modify(|active| active.only = only);
         true
     }
@@ -289,7 +299,7 @@ impl Gate {
             self.routes.remove(at + 1);
         }
         let paired_anew = self.routes.len() < before;
-        let only = self.place_of(&route).is_some() && self.routes.len() == 1;
+        let only = self.ends_with(&route);
         // First, so that nobody who waits for the connection takes the way before.
         self.active.send_replace(Active { route, only });
         self.count += 1;
@@ -352,6 +362,17 @@ impl Gate {
         }
     }
 
+    /// Whether the machine answers over a way that is not used. It is asked who it is, and nothing of
+    /// the session or the person is sent.
+    pub(crate) fn is_there(&self, route: &Route) -> impl Future<Output = bool> + Send + use<> {
+        let keys = self.keys().fixed(route.way.clone());
+        async move {
+            let origin = keys.origin();
+            let checked = tokio::time::timeout(CHECK, keys.checked(&origin)).await;
+            matches!(checked, Ok(Ok(_)))
+        }
+    }
+
     /// Keeps the session good while the connection is up. Dropped, it stops.
     pub(crate) fn keep_fresh(&self) -> Fresh {
         let Way::Connect(machine) = self.active.borrow().route.way.clone() else {
@@ -405,6 +426,8 @@ impl Dial for Dialing {
             | Unopened::OwnPort
             | Unopened::TunnelOff
             | Unopened::Unapproved(_) => Class::Later,
+            // Whoever answers there may say anything: the other ways are tried all the same.
+            Unopened::OtherVersion if self.0[at].0.is_found() => Class::ByAccount,
             Unopened::OtherVersion => Class::Unsupported,
             _ if !own => Class::ByAccount,
             Unopened::SignIn => Class::NotTaken,
@@ -516,6 +539,14 @@ enum Way {
 }
 
 impl Way {
+    /// What is believed of a connection over it.
+    fn trust(&self, trust: &Trust) -> Trust {
+        match self {
+            Self::Connect(machine) if machine.needs_tailscale() => trust.over_tailscale(),
+            _ => trust.clone(),
+        }
+    }
+
     /// Waits until the person has signed out of the account. Never, for a server that was paired.
     async fn over(&self) {
         match self {
@@ -712,8 +743,9 @@ impl Keys {
             Unopened::Failed(error.to_string())
         };
         let url = Url::parse(origin).map_err(|error| failed(&error))?;
+        let trust = self.way().trust(&self.trust);
         let checking = async {
-            let socket = transport::open(&url, &self.trust)
+            let socket = transport::open(&url, &trust)
                 .await
                 .map_err(|error| failed(&error))?;
             let (mut sender, connection) =

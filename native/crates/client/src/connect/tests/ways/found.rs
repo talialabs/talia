@@ -5,7 +5,10 @@ use std::collections::{HashMap, HashSet};
 
 use super::*;
 use crate::Follow;
+use crate::keys::Gate;
 use crate::settings;
+
+mod unencrypted;
 
 const DESCRIPTION: &str = "machine/.well-known/t3/environment";
 
@@ -20,14 +23,33 @@ fn tells(there: &StandIn, origins: &[&str]) {
 }
 
 impl Both {
-    /// As [`Both::by`], beginning with these ways.
+    /// [`Both::begins`] with the person's yes to addresses that are not encrypted.
     async fn over_these(own: Option<&Door>, door: Door, stage: Stage, kept: bool) -> Self {
+        let both = Self::begins(own, door, stage, kept).await;
+        both.says(true, kept);
+        both
+    }
+
+    /// What the person says to addresses that are not encrypted.
+    fn says(&self, yes: bool, kept: bool) {
+        if kept {
+            let store = self.stage.store();
+            assert!(store.allow_unencrypted(MACHINE, yes).expect("written"));
+        }
+        self.client.act(Action::AllowUnencrypted(yes));
+    }
+
+    /// As [`Both::by`], beginning with these ways.
+    async fn begins(own: Option<&Door>, door: Door, stage: Stage, kept: bool) -> Self {
         *stage.there.paired.lock().expect("the token") = Some(PAIRED.to_owned());
         let account = stage.signed_in().await;
         let mut both = Self {
-            client: Client::start_over(
-                Route::over_connect(ACCOUNT, stage.machine(&account).await),
-                Vec::new(),
+            client: Client::launch_by(
+                Gate::by(
+                    Route::over_connect(ACCOUNT, stage.machine(&account).await),
+                    Vec::new(),
+                    stage.trust.clone(),
+                ),
                 None,
                 || {},
             )
@@ -274,4 +296,40 @@ async fn one_that_comes_back_is_not_held_to_what_it_was() {
     tells(&both.stage.there, &[&near]);
     both.hears(3);
     both.over(&near).await;
+}
+
+/// Whoever answers there may say so, or the machine is another one meanwhile: it ends no attempt.
+#[tokio::test]
+async fn another_version_at_an_address_it_tells_holds_up_no_other_way() {
+    let stage = Stage::new().await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let near = told_as(&door.origin);
+    let host = near.strip_prefix("http://").expect("plain").to_owned();
+    { stage.there.versions.lock().expect("the versions") }.insert(host, 3);
+    tells(&stage.there, &[&near]);
+    let mut both = Both::over_these(None, door, stage, true).await;
+    both.over(ACCOUNT).await;
+    both.hears(1);
+    both.until("it is told", |view| !found(view).is_empty())
+        .await;
+    both.on_disk().await;
+    // It is asked first now, and answers.
+    both.start_again(None, true).await;
+    both.over(ACCOUNT).await;
+}
+
+/// Every way that is left would end as well: the connection does not outlive the sign-in.
+#[tokio::test]
+async fn signed_out_at_an_address_it_told_the_connection_ends() {
+    let stage = Stage::new().await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let near = told_as(&door.origin);
+    tells(&stage.there, &[&near]);
+    let mut both = Both::over_these(None, door, stage, false).await;
+    both.over(ACCOUNT).await;
+    both.hears(1);
+    both.over(&near).await;
+    both.account.sign_out();
+    let ended = |view: &View| !matches!(view.connection, State::Connected { .. });
+    both.until("the end", ended).await;
 }

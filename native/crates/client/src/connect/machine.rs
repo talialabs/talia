@@ -17,6 +17,7 @@ use super::proof::{BadKey, Key, device_code};
 use super::refusal::{Kind, Refusal};
 use super::web::{By, NoAnswer, Sent, ask};
 use crate::keys::OTHER_SERVER;
+use crate::routes::Found;
 use crate::store::Token;
 use crate::time::Millis;
 use crate::wire::Environment;
@@ -43,7 +44,7 @@ struct Of {
     turn: u64,
     environment_id: String,
     /// The one address it is asked at, which it told itself. None: where the account says that it is.
-    at: Option<String>,
+    at: Option<Found>,
     /// Where it was last. Empty before that is known.
     origin: Mutex<String>,
     pass: Mutex<Option<Pass>>,
@@ -121,13 +122,13 @@ impl Machine {
 
     /// The same machine at an address that it told itself. The account opens it there with a session
     /// of its own: what is good at one address is sent to no other.
-    pub(crate) fn at(&self, origin: &str) -> Self {
+    pub(crate) fn at(&self, found: &Found) -> Self {
         Self(Arc::new(Of {
             account: self.0.account.clone(),
             turn: self.0.turn,
             environment_id: self.0.environment_id.clone(),
-            at: Some(origin.to_owned()),
-            origin: Mutex::new(origin.to_owned()),
+            at: Some(found.clone()),
+            origin: Mutex::new(found.origin.clone()),
             pass: Mutex::default(),
             asking: tokio::sync::Mutex::default(),
         }))
@@ -138,11 +139,23 @@ impl Machine {
         self.0.at.is_some()
     }
 
+    /// Whether it is asked at an address that Tailscale alone encrypts.
+    pub(crate) fn needs_tailscale(&self) -> bool {
+        self.0.at.as_ref().is_some_and(Found::needs_tailscale)
+    }
+
+    /// Whether it is used under the same sign-in: both end with that.
+    pub(crate) fn ends_with(&self, other: &Self) -> bool {
+        self.0.turn == other.0.turn
+    }
+
     /// Whether it is used under the same sign-in, at the same address.
     pub(crate) fn is_same(&self, other: &Self) -> bool {
-        self.0.turn == other.0.turn
+        let at = |one: &Self| one.0.at.as_ref().map(|at| at.origin.clone());
+        self.ends_with(other)
             && self.0.environment_id == other.0.environment_id
-            && self.0.at == other.0.at
+            && at(self) == at(other)
+            && self.needs_tailscale() == other.needs_tailscale()
     }
 
     /// Its address, which is no secret.
@@ -216,7 +229,11 @@ impl Machine {
     /// Asks the service for a way to the machine, and the machine for a session.
     async fn ask(&self) -> Result<Pass, Refusal> {
         let (inner, id) = (self.0.account.inner(), &self.0.environment_id);
-        let (trust, world) = (&inner.asker.trust, &inner.asker.world);
+        let world = &inner.asker.world;
+        let trust = &match self.needs_tailscale() {
+            true => inner.asker.trust.over_tailscale(),
+            false => inner.asker.trust.clone(),
+        };
         // Before this device's key, which is in the same file and would be made anew.
         account_read(inner).await;
         if inner.is_unread() {
@@ -224,7 +241,7 @@ impl Machine {
         }
         let (origin, way) = match &self.0.at {
             // The account is asked for nothing before it is known that the machine is there.
-            Some(origin) => (origin.clone(), None),
+            Some(found) => (found.origin.clone(), None),
             None => {
                 let way = inner.way(self.0.turn, id).await?;
                 (way.origin, Some(way.credential))

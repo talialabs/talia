@@ -5191,9 +5191,29 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   - They are in `found.json` beside `way.json`, with the saved address of the account's way. Without that way among the
     ways they are not used, and they stay in the file: the app may tell of the account late, and an address that was
     dropped for that would come back only after the next connection over the account.
-  - Plain HTTP on a home network is used, as upstream does. Whoever answers there and can reach the machine can pass
-    the requests on and read them while that lasts. The session is of no use to them afterwards, as each request is
-    signed with the key.
+  - **Different from upstream on purpose: the person is asked before an address that nothing encrypts is used**, once
+    for each machine (`Found::asks`, `client/found.rs`, `store/unencrypted.rs`; `app/unencrypted.rs`). Until the yes it
+    is shown and not used: whoever is there is asked who it is, and no code, proof or session is sent. Asked are plain
+    HTTP addresses at home, and every other one of plain HTTP that is not Tailscale's. HTTPS and Tailscale go unasked,
+    and so does an address that the person paired by hand, which is no yes for a found one.
+    - What counts is where the connection really goes (`Trust::over_tailscale` in `transport.rs`), not what a name
+      says: a plain address of Tailscale (`100.64.0.0/10` that the machine tells as Tailscale's, its own IPv6 numbers,
+      `*.ts.net`) is called only at a number of Tailscale's, and used only when this computer's end of the connection
+      has one too. While Tailscale is off somebody in the network may have the number, and a name can be answered by
+      anybody. Such an address is not used then, and there is no question: also where a router alone has Tailscale.
+    - The yes is of the machine's id and this device, in `unencrypted.json`, for all such addresses that it tells later.
+      "Stop using it" takes it back: the connection there ends at once. "Remove…" forgets it, as does the end of the
+      sign-in for a machine that goes with it. Another running copy of the app hears of an answer at its next start.
+    - One message for each machine leads to the question, ever, and only when the machine answers there and the address
+      would come before the way in use.
+  - What the yes means: over plain HTTP somebody in between can read everything, change it, and send commands with this
+    device's rights for as long as they are in between. Whoever only knows the machine's id, which is public, can
+    pretend to be the machine: the id is no proof of it. Somebody who can reach the machine passes the rest on to it.
+    The session is of no use to them afterwards, as each request is signed with the key. Upstream has the same gap, and
+    does not ask.
+  - A session that was opened at such an address may live up to 60 minutes after the machine was unlinked from the
+    account: the machine ends it by its time.
+  - At most 16 different addresses of a machine are taken (`MOST`).
   - Not built: their place cannot be changed. They stand before Talia Connect also where that was put first.
 - `checkHttpOrigin` is no
   check of a pairing link: upstream asks by it whether the HTTP address still answers after an upload or a picture failed.
