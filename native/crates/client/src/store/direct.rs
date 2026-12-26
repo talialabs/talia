@@ -1,0 +1,311 @@
+//! The addresses of machines of the account that this device was paired with directly
+//! ([`crate::connect::Machine::pairs`]): what each was given, which is bound to this device's key and
+//! opens nothing without it. They came over the person's account and go with the way over it, also
+//! when the next sign-in is the same person's. Beside the saved servers, so that nothing here can
+//! harm those, and an app from before leaves it alone.
+
+use std::collections::BTreeMap;
+use std::io;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize, Serializer};
+
+use super::{Sessions, Store, Token, beside, bytes_of, remove, write_private};
+use crate::routes::Found;
+use crate::time::Millis;
+
+/// One such address.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Direct {
+    #[serde(flatten)]
+    pub(crate) found: Found,
+    /// Which pairing it was, as the machine names it. No secret.
+    pub(crate) link: String,
+    #[serde(serialize_with = "written")]
+    pub(crate) token: Token,
+    pub(crate) expires_at: Millis,
+}
+
+impl Direct {
+    /// What the machine is sent for the next one, to be proven with the key it is bound to.
+    pub(crate) fn renewal(&self) -> [(&'static str, &str); 4] {
+        const ACCESS: &str = "urn:ietf:params:oauth:token-type:access_token";
+        [
+            (
+                "grant_type",
+                "urn:ietf:params:oauth:grant-type:token-exchange",
+            ),
+            ("subject_token", &self.token.0),
+            ("subject_token_type", ACCESS),
+            ("requested_token_type", ACCESS),
+        ]
+    }
+}
+
+/// Only here, so that a token is not had by writing anything else out.
+fn written<S: Serializer>(token: &Token, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_str(&token.0)
+}
+
+/// Those of one machine.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct DirectWays {
+    /// The saved way over the account that they came over.
+    pub(crate) account: String,
+    pub(crate) ways: Vec<Direct>,
+}
+
+type All = BTreeMap<String, DirectWays>;
+
+fn is_of_account(all: &Sessions, environment_id: &str, account: &str) -> bool {
+    let known = all.of(environment_id);
+    known.and_then(super::ways::Entry::over_account) == Some(account)
+}
+
+impl Store {
+    fn direct_file(&self) -> PathBuf {
+        self.folder.join("direct.json")
+    }
+
+    /// A file that cannot be read counts as empty: the person pairs once more.
+    fn all_direct(&self) -> All {
+        let bytes = bytes_of(&self.direct_file()).ok().flatten();
+        bytes
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn write_direct(&self, all: &mut All) -> io::Result<()> {
+        all.retain(|_, one| !one.ways.is_empty());
+        let file = self.direct_file();
+        let new = beside(&file, "new");
+        // What an interrupted write left.
+        remove(&new)?;
+        if all.is_empty() {
+            return remove(&file);
+        }
+        write_private(&new, &serde_json::to_value(all)?)?;
+        std::fs::rename(new, file)
+    }
+
+    /// The addresses of this machine that were paired directly. None once the way over the account
+    /// is another one.
+    pub(crate) fn direct_ways(&self, environment_id: &str) -> DirectWays {
+        let one = self.all_direct().remove(environment_id).unwrap_or_default();
+        let good =
+            { self.read() }.is_ok_and(|saved| is_of_account(&saved, environment_id, &one.account));
+        if good { one } else { DirectWays::default() }
+    }
+
+    /// Keeps what an address was given, in the place of what it had. False when the machine is not
+    /// saved over this account any more.
+    pub(crate) fn keep_direct(
+        &self,
+        environment_id: &str,
+        account: &str,
+        way: &Direct,
+    ) -> io::Result<bool> {
+        let _lock = self.lock()?;
+        if !is_of_account(&self.read()?, environment_id, account) {
+            return Ok(false);
+        }
+        let mut all = self.all_direct();
+        let one = all.entry(environment_id.to_owned()).or_default();
+        if one.account != account {
+            *one = DirectWays {
+                account: account.to_owned(),
+                ways: Vec::new(),
+            };
+        }
+        let origin = &way.found.origin;
+        match one.ways.iter_mut().find(|one| one.found.origin == *origin) {
+            Some(known) => known.clone_from(way),
+            None => one.ways.push(way.clone()),
+        }
+        self.write_direct(&mut all)?;
+        Ok(true)
+    }
+
+    /// The token of a pairing was renewed. Nothing, when that pairing is not kept any more.
+    pub(crate) fn renew_direct(&self, environment_id: &str, way: &Direct) -> io::Result<()> {
+        let _lock = self.lock()?;
+        let mut all = self.all_direct();
+        let ways = all.get_mut(environment_id).map(|one| &mut one.ways);
+        let known = ways.into_iter().flatten().find(|one| {
+            // Another running app may have renewed it since.
+            one.found.origin == way.found.origin
+                && one.link == way.link
+                && one.expires_at < way.expires_at
+        });
+        let Some(known) = known else {
+            return Ok(());
+        };
+        known.clone_from(way);
+        self.write_direct(&mut all)
+    }
+
+    /// The person takes the pairing with one address away.
+    pub(crate) fn forget_direct(&self, environment_id: &str, origin: &str) -> io::Result<()> {
+        let _lock = self.lock()?;
+        let mut all = self.all_direct();
+        if let Some(one) = all.get_mut(environment_id) {
+            one.ways.retain(|one| one.found.origin != origin);
+        }
+        self.write_direct(&mut all)
+    }
+
+    /// The saved servers are these now: what came over an account that is not among them goes.
+    /// Called with the lock held.
+    pub(super) fn tidy_direct(&self, saved: &Sessions) -> io::Result<()> {
+        if !self.direct_file().exists() {
+            return Ok(());
+        }
+        let mut all = self.all_direct();
+        all.retain(|id, one| is_of_account(saved, id, &one.account));
+        self.write_direct(&mut all)
+    }
+
+    /// Whether the machine was paired directly over this account.
+    pub(super) fn has_direct(&self, environment_id: &str, account: &str) -> bool {
+        let all = self.all_direct();
+        all.get(environment_id)
+            .is_some_and(|one| one.account == account && !one.ways.is_empty())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::{Left, Session};
+
+    const ACCOUNT: &str = "https://0123456789abcdef.connect.invalid";
+    const NEXT: &str = "https://fedcba9876543210.connect.invalid";
+
+    fn session(id: &str, origin: &str) -> Session {
+        Session {
+            origin: origin.to_owned(),
+            environment_id: id.to_owned(),
+            label: "Workshop".to_owned(),
+            token: "made-up".into(),
+        }
+    }
+
+    fn way(origin: &str, link: &str, expires_at: Millis) -> Direct {
+        Direct {
+            found: Found {
+                origin: origin.to_owned(),
+                tailscale: false,
+            },
+            link: link.to_owned(),
+            token: format!("made-up token {expires_at}").as_str().into(),
+            expires_at,
+        }
+    }
+
+    fn at(store: &Store, id: &str) -> Vec<Direct> {
+        store.direct_ways(id).ways
+    }
+
+    #[test]
+    fn a_pairing_is_kept_renewed_and_forgotten() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        for id in ["a", "b"] {
+            store.save(&session(id, ACCOUNT)).expect("saved");
+        }
+        let servers = std::fs::read(store.file()).expect("the saved servers");
+        let (near, far) = ("http://192.168.7.2:3773", "https://studio.example");
+        let keep = |id, way: &Direct| store.keep_direct(id, ACCOUNT, way).expect("written");
+        assert!(keep("a", &way(near, "one", 1)) && keep("a", &way(far, "two", 1)));
+        assert!(keep("b", &way(near, "three", 1)));
+        assert!(!keep("c", &way(near, "four", 1)), "it is not saved");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(store.direct_file()).expect("the file");
+            assert_eq!(mode.permissions().mode() & 0o777, 0o600);
+        }
+
+        // Renewed. What is older, and what is of another pairing, changes nothing.
+        store
+            .renew_direct("a", &way(near, "one", 5))
+            .expect("written");
+        store
+            .renew_direct("a", &way(near, "one", 4))
+            .expect("written");
+        store
+            .renew_direct("a", &way(near, "of before", 9))
+            .expect("written");
+        let next = Store::new(folder.path().join("app"));
+        assert_eq!(at(&next, "a"), [way(near, "one", 5), way(far, "two", 1)]);
+        assert_eq!(at(&next, "b"), [way(near, "three", 1)]);
+
+        // Paired once more.
+        assert!(keep("a", &way(near, "five", 2)));
+        assert_eq!(at(&store, "a")[0], way(near, "five", 2));
+        store.forget_direct("a", near).expect("written");
+        assert_eq!(at(&store, "a"), [way(far, "two", 1)]);
+        store.forget_direct("a", far).expect("written");
+        store.forget_direct("b", near).expect("written");
+        assert!(!store.direct_file().exists());
+        assert_eq!(
+            std::fs::read(store.file()).expect("the saved servers"),
+            servers
+        );
+    }
+
+    #[test]
+    fn it_goes_with_the_way_over_the_account() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let (own, near) = ("http://127.0.0.1:1", "http://192.168.7.2:3773");
+        let begin = || {
+            for id in ["a", "b"] {
+                store.save(&session(id, ACCOUNT)).expect("saved");
+                store.save(&session(id, own)).expect("saved");
+                let kept = store.keep_direct(id, ACCOUNT, &way(near, "one", 1));
+                assert!(kept.expect("written"));
+            }
+        };
+        begin();
+        // The way over the account alone.
+        assert!(store.remove_way("a", ACCOUNT).expect("written"));
+        assert_eq!((at(&store, "a").len(), at(&store, "b").len()), (0, 1));
+        // The machine.
+        store.remove("b").expect("removed");
+        assert!(!store.direct_file().exists());
+
+        // Another sign-in, also when it is the same person's.
+        begin();
+        store.save(&session("a", NEXT)).expect("saved");
+        assert_eq!((at(&store, "a").len(), at(&store, "b").len()), (0, 1));
+        assert!(
+            !store
+                .keep_direct("a", ACCOUNT, &way(near, "one", 1))
+                .expect("read")
+        );
+
+        // The machine is not in the account any more: the way stays that they came over, and with it
+        // what works.
+        let left = store.leave_account("b", ACCOUNT).expect("read");
+        assert_eq!((left, at(&store, "b").len()), (Left::Nothing, 1));
+        store.forget_direct("b", near).expect("written");
+        let left = store.leave_account("b", ACCOUNT).expect("written");
+        assert_eq!(left, Left::Way);
+    }
+
+    #[test]
+    fn what_cannot_be_read_is_paired_once_more() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        store.save(&session("a", ACCOUNT)).expect("saved");
+        let near = way("http://192.168.7.2:3773", "one", 1);
+        assert!(store.keep_direct("a", ACCOUNT, &near).expect("written"));
+        std::fs::write(store.direct_file(), "{\"a\":").expect("written");
+        assert_eq!(at(&store, "a"), []);
+        assert!(store.keep_direct("a", ACCOUNT, &near).expect("written"));
+        assert_eq!(at(&store, "a"), [near]);
+        assert!(!format!("{:?}", at(&store, "a")).contains("made-up token"));
+    }
+}

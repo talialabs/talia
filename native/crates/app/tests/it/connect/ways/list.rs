@@ -284,6 +284,52 @@ fn an_address_the_machine_tells_can_be_moved() {
     assert_eq!(listed(&runtime), [&*found, &*connect]);
 }
 
+/// Paired directly it is still nothing among the saved servers, and goes with the account.
+#[test]
+fn an_address_the_machine_tells_is_paired_directly() {
+    let stage = Stage::new();
+    let (_near, found) = also_tells(&stage);
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the way over the account", is_over_account);
+    runtime.state.use_unencrypted(MACHINE, true);
+    until(&mut runtime, "the address it told", at(&found));
+    let connect = account(&stage);
+    let kept = stage.folder.path().join("app/direct.json");
+    let press = format!("route-direct:{found}");
+    let remove = format!("route-remove:{found}");
+    let paired = format!("{found} · paired directly, not encrypted");
+    lists(&mut runtime);
+    assert!(says(&runtime, "Pair directly") && runtime.find(&remove).is_none());
+    runtime.click(&press);
+    until(&mut runtime, "it is paired", |runtime| {
+        says(runtime, &paired)
+    });
+    until(&mut runtime, "the button goes", |runtime| {
+        runtime.find(&press).is_none()
+    });
+    assert!(kept.exists() && at(&found)(&runtime));
+    assert_eq!(ways(&stage), [&*connect]);
+
+    // It is there at the next start, until the person takes it away.
+    drop(runtime);
+    let mut runtime = stage.app();
+    until(&mut runtime, "the address it told", at(&found));
+    lists(&mut runtime);
+    assert!(says(&runtime, &paired));
+    removes(&mut runtime, &found);
+    let alone = format!("{found} · found automatically, not encrypted");
+    until(&mut runtime, "it is found alone", |runtime| {
+        says(runtime, &alone) && runtime.find(&press).is_some()
+    });
+    until(&mut runtime, "nothing is kept", |_| !kept.exists());
+
+    // Signed out, nothing of it is left.
+    runtime.click(&press);
+    until(&mut runtime, "it is paired", |_| kept.exists());
+    signs_out(&mut runtime);
+    until(&mut runtime, "the end of it", |_| !kept.exists());
+}
+
 /// What the account says of the machine is not where it is reached.
 #[test]
 fn news_of_the_account_leave_an_address_in_use_as_it_is() {

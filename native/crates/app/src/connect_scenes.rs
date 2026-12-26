@@ -54,6 +54,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("connect-routes-found", |app| routes_found(app, false)),
     ("connect-routes-found-dark", |app| routes_found(app, true)),
+    ("connect-routes-paired", |app| routes_paired(app, false)),
+    ("connect-routes-paired-dark", |app| routes_paired(app, true)),
     ("connect-routes-asks", |app| routes_ask(app, false)),
     ("connect-routes-asks-dark", |app| routes_ask(app, true)),
     ("connect-routes-remove", |app| routes_remove(app, false)),
@@ -197,6 +199,7 @@ fn routes(app: &mut App, dark: bool) {
             saved: over_account,
             origin,
             refused: Vec::new(),
+            pairs: true,
         });
     }
 }
@@ -271,6 +274,16 @@ fn routes_found(app: &mut App, dark: bool) {
         LAN.clone_into(&mut way.origin);
     }
     app.toggle_ways("workshop");
+}
+
+/// The one at home was paired directly, and the other is being paired.
+fn routes_paired(app: &mut App, dark: bool) {
+    routes_found(app, dark);
+    if let Some(main) = app.main_mut() {
+        let found = Arc::make_mut(&mut main.view.found);
+        found.paired = vec![found.found[0].clone()];
+        main.view.pairing = Some(found.found[1].origin.as_str().into());
+    }
 }
 
 /// The same in the details of the map.

@@ -25,6 +25,9 @@ use crate::routes::gives_way;
 
 /// What Talia Connect keeps. A child, so that its files are written as the sessions are.
 pub(crate) mod connect;
+/// What this device was given at other addresses of the account's machines. A child for the same
+/// reason.
+mod direct;
 /// The one place that sends the token. A child of this module, so that it can read it.
 pub(crate) mod keys;
 /// The machines of an account. A child for the same reason.
@@ -35,12 +38,14 @@ mod removed;
 mod unencrypted;
 mod ways;
 
+pub(crate) use direct::{Direct, DirectWays};
 pub use of_account::{Adopted, Left};
 pub use ways::Added;
 use ways::Entry;
 
 /// What a server gave for one device. Only the store, which keeps it, and `keys`, which sends it,
-/// can read it: whoever else holds a session hands it to one of them. An empty one was not given by
+/// can read it: whoever else holds a session hands it to one of them. One that is good with this
+/// device's key alone is also given out to be renewed ([`Direct::renewal`]). An empty one was not given by
 /// the Keychain ([`Unopened::session`]).
 #[derive(Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(transparent)]
@@ -477,9 +482,17 @@ impl Store {
         Ok(())
     }
 
+    /// Writes the servers down, and lets go of what was theirs beside them.
+    fn write(&self, all: &mut Sessions, set_aside: bool) -> io::Result<()> {
+        self.write_servers(all, set_aside)?;
+        // One left behind is not used ([`Store::direct_ways`]), and goes at the next change.
+        let _ = self.tidy_direct(all);
+        Ok(())
+    }
+
     /// Writes the new file whole before the old one goes. `set_aside` keeps a copy of a file of
     /// which not all could be understood.
-    fn write(&self, all: &mut Sessions, set_aside: bool) -> io::Result<()> {
+    fn write_servers(&self, all: &mut Sessions, set_aside: bool) -> io::Result<()> {
         if let Some(vault) = &self.vault {
             for entry in &mut all.sessions {
                 let id = entry.session.environment_id.clone();

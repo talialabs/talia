@@ -20,6 +20,8 @@ pub enum Kind {
     Unapproved,
     /// The sign-in is over.
     SignedOut,
+    /// The machine does not take what it gave when an address of it was paired directly.
+    NotTaken,
 }
 
 /// A failure in people's words.
@@ -32,7 +34,7 @@ pub struct Refusal {
     pub(crate) kind: Kind,
     /// What the service calls this request.
     trace: Option<String>,
-    /// The service does not take the token that was sent.
+    /// The service, or the machine, does not take the token that was sent.
     pub(super) bad_token: bool,
     /// The account has this many machines, and may have no more.
     pub(super) full: Option<u32>,
@@ -141,6 +143,10 @@ impl Refusal {
             && let Some((kind, words)) = said.of_machine()
         {
             return Self {
+                // Where it is the proof, the token may be good.
+                bad_token: said.tag == "EnvironmentAuthInvalidError"
+                    && said.reason.as_deref() != Some("missing_credential")
+                    && said.dpop_failure_reason.is_none(),
                 trace: said.trace_id,
                 ..Self::new(kind, words)
             };

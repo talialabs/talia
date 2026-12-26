@@ -29,7 +29,7 @@ pub use disk::{sweep, sweep_later};
 
 use crate::routes::FoundWays;
 use crate::shell::ShellFold;
-use crate::store::{Session, Store};
+use crate::store::{DirectWays, Session, Store};
 use crate::thread::ThreadFold;
 use config::ConfigCopy;
 use disk::{Job, Place, Writer};
@@ -144,12 +144,26 @@ impl Keeper {
     }
 
     /// The addresses the machine told itself, as they were kept, and whether the person lets those
-    /// be used that are not encrypted. Not, where that cannot be read.
-    pub(crate) async fn read_found(&self) -> (Option<FoundWays>, bool) {
+    /// be used that are not encrypted. Not, where that cannot be read. And those that this device was
+    /// paired with directly.
+    pub(crate) async fn read_found(&self) -> (Option<FoundWays>, bool, DirectWays) {
         let place = self.place.clone();
-        let read = move || (found::read(&place), place.allows_unencrypted());
+        let read = move || {
+            let allowed = place.allows_unencrypted();
+            (found::read(&place), allowed, place.direct_ways())
+        };
         let read = tokio::task::spawn_blocking(read).await;
         read.unwrap_or_default()
+    }
+
+    /// The person takes the pairing with this address away. Not on the worker's thread: another
+    /// running app may hold the files.
+    pub(crate) fn forget_direct(
+        &self,
+        origin: String,
+    ) -> impl FnOnce() -> std::io::Result<()> + Send + 'static + use<> {
+        let place = self.place.clone();
+        move || place.forget_direct(&origin)
     }
 
     pub(crate) fn keep_found(&self, told: &FoundWays) {

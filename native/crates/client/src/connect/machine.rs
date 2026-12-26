@@ -4,6 +4,9 @@
 //!
 //! The session is bound to this device's key, lasts an hour, is only in memory, and is had anew
 //! ahead of its end: an open socket goes on with the next session of the same key.
+//!
+//! At an address that this device was paired with directly the machine itself gives the next session
+//! for the last one, so the account service is not needed there ([`Direct`]). That one is kept.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -17,9 +20,10 @@ use super::account::{Account, SignIn, account_read, lock};
 use super::proof::{BadKey, Key, device_code};
 use super::refusal::{Kind, Refusal};
 use super::web::{By, NoAnswer, Sent, ask};
-use crate::keys::OTHER_SERVER;
+use crate::http;
+use crate::keys::{Keys, OTHER_SERVER};
 use crate::routes::Found;
-use crate::store::Token;
+use crate::store::{Direct, Token};
 use crate::time::Millis;
 use crate::transport::{Over, Trust};
 use crate::wire::Environment;
@@ -47,6 +51,8 @@ struct Of {
     environment_id: String,
     /// The one address it is asked at, which it told itself. None: where the account says that it is.
     at: Option<Found>,
+    /// What pairing with this address gave. None: the account opens it.
+    direct: Option<Mutex<Direct>>,
     /// The yes that this address needs. None: it needs none.
     yes: Option<Yes>,
     /// Where it was last. Empty before that is known.
@@ -117,6 +123,13 @@ impl Pass {
     }
 }
 
+/// What the machine lets a device in with once. It names itself nowhere.
+#[derive(Deserialize)]
+struct Code {
+    id: String,
+    credential: String,
+}
+
 #[derive(Deserialize)]
 struct Given {
     access_token: String,
@@ -156,6 +169,7 @@ impl Account {
                 turn,
                 environment_id: environment_id.to_owned(),
                 at: None,
+                direct: None,
                 yes: None,
                 origin: Mutex::new(listed.map_or_else(String::new, |one| one.origin.clone())),
                 pass: Mutex::default(),
@@ -175,11 +189,21 @@ impl Machine {
     /// of its own: what is good at one address is sent to no other. `yes` counts where the person is
     /// asked about the address.
     pub(crate) fn at(&self, found: &Found, yes: &Yes) -> Self {
+        self.found(found, yes, None)
+    }
+
+    /// The same machine at an address that this device was paired with directly, over this account.
+    pub(crate) fn direct(&self, way: &Direct, yes: &Yes) -> Self {
+        self.found(&way.found, yes, Some(way.clone()))
+    }
+
+    fn found(&self, found: &Found, yes: &Yes, direct: Option<Direct>) -> Self {
         Self(Arc::new(Of {
             account: self.0.account.clone(),
             turn: self.0.turn,
             environment_id: self.0.environment_id.clone(),
             at: Some(found.clone()),
+            direct: direct.map(Mutex::new),
             yes: found.asks().then(|| yes.clone()),
             origin: Mutex::new(found.origin.clone()),
             pass: Mutex::default(),
@@ -190,6 +214,21 @@ impl Machine {
     /// Whether it is asked at an address that it told itself.
     pub(crate) fn is_found(&self) -> bool {
         self.0.at.is_some()
+    }
+
+    /// Which pairing with its address it goes by. None: the account opens it.
+    fn link(&self) -> Option<String> {
+        let direct = self.0.direct.as_ref()?;
+        Some(lock(direct).link.clone())
+    }
+
+    pub(crate) fn is_direct(&self) -> bool {
+        self.0.direct.is_some()
+    }
+
+    /// Whether it goes by a pairing with its address that `before` does not.
+    pub(crate) fn is_paired_since(&self, before: &Self) -> bool {
+        self.is_direct() && self.ends_with(before) && self.link() != before.link()
     }
 
     /// Over what alone it is asked at an address that it told itself ([`Found::over`]).
@@ -216,6 +255,7 @@ impl Machine {
         self.ends_with(other)
             && self.0.environment_id == other.0.environment_id
             && at(self) == at(other)
+            && self.link() == other.link()
             && self.over_what() == other.over_what()
             && match (&self.0.yes, &other.0.yes) {
                 (Some(one), Some(other)) => Arc::ptr_eq(&one.0, &other.0),
@@ -274,19 +314,27 @@ impl Machine {
         if let Some(pass) = self.held()? {
             return Ok(pass);
         }
-        let asked = tokio::select! {
-            biased;
-            () = self.taken_back() => return Err(not_let()),
-            asked = tokio::time::timeout(PATIENCE, self.ask()) => asked,
-        };
-        let silent = || Refusal::machine_away("Timed out renewing the environment credential.");
-        let given = asked.unwrap_or_else(|_| Err(silent()));
+        let given = self.in_time(self.ask()).await;
         let mut pass = lock(&self.0.pass);
         self.may_be_sent().inspect_err(|_| *pass = None)?;
         let given = given?;
         lock(&self.0.origin).clone_from(&given.origin);
         *pass = Some(given.clone());
         Ok(given)
+    }
+
+    /// What is asked of the machine ends after a while, and when this address must not be used.
+    async fn in_time<T>(
+        &self,
+        asked: impl Future<Output = Result<T, Refusal>>,
+    ) -> Result<T, Refusal> {
+        let asked = tokio::select! {
+            biased;
+            () = self.taken_back() => return Err(not_let()),
+            asked = tokio::time::timeout(PATIENCE, asked) => asked,
+        };
+        let silent = || Refusal::machine_away("Timed out renewing the environment credential.");
+        asked.unwrap_or_else(|_| Err(silent()))
     }
 
     /// Lets go of a session that did not work, unless there is another one by now.
@@ -309,6 +357,12 @@ impl Machine {
         if self.is_new(refused) {
             return None;
         }
+        if let Some(direct) = &self.0.direct {
+            let mut way = lock(direct);
+            if way.token == refused.token {
+                way.expires_at = 0;
+            }
+        }
         self.drop_pass(refused);
         Some(self.pass().await)
     }
@@ -316,12 +370,13 @@ impl Machine {
     /// Asks the service for a way to the machine, and the machine for a session.
     async fn ask(&self) -> Result<Pass, Refusal> {
         let (inner, id) = (self.0.account.inner(), &self.0.environment_id);
-        let world = &inner.asker.world;
-        let trust = &self.trust(&inner.asker.trust);
         // Before this device's key, which is in the same file and would be made anew.
         account_read(inner).await;
         if inner.is_unread() {
             inner.look(self.0.turn).await?;
+        }
+        if let Some(direct) = &self.0.direct {
+            return self.renewed(direct).await;
         }
         let (origin, way) = match &self.0.at {
             // The account is asked for nothing before it is known that the machine is there.
@@ -331,6 +386,17 @@ impl Machine {
                 (way.origin, Some(way.credential))
             }
         };
+        let there = self.who_is_there(&origin).await?;
+        let credential = match way {
+            Some(credential) => credential,
+            None => inner.way(self.0.turn, id).await?.credential,
+        };
+        self.redeem(origin, &there, &credential).await
+    }
+
+    /// Asks the machine at this address who it is. Nothing else is sent before that is known.
+    async fn who_is_there(&self, origin: &str) -> Result<Environment, Refusal> {
+        let trust = &self.trust(&self.0.account.inner().asker.trust);
         let address = format!("{origin}/.well-known/t3/environment");
         let answer = ask(trust, Method::GET, &address, By::Nobody, Sent::Nothing);
         let answer = answer.await.map_err(NoAnswer::of_machine)?;
@@ -343,23 +409,25 @@ impl Machine {
                 "The machine gave an answer that cannot be read.",
             )
         })?;
-        if there.environment_id != *id {
+        if there.environment_id != self.0.environment_id {
             return Err(Refusal::new(Kind::Blocked, OTHER_SERVER));
         }
-        let credential = match way {
-            Some(credential) => credential,
-            None => inner.way(self.0.turn, id).await?.credential,
-        };
-        let key = inner.key().await?;
-        let address = format!("{origin}/oauth/token");
-        let proof = key.prove("POST", &address, None, &world.once());
-        let proof = proof.map_err(|bad| Refusal::new(Kind::Blocked, bad.to_string()))?;
+        Ok(there)
+    }
+
+    /// A session for what lets this device in once.
+    async fn redeem(
+        &self,
+        origin: String,
+        there: &Environment,
+        credential: &str,
+    ) -> Result<Pass, Refusal> {
         let fields = [
             (
                 "grant_type",
                 "urn:ietf:params:oauth:grant-type:token-exchange",
             ),
-            ("subject_token", credential.as_str()),
+            ("subject_token", credential),
             (
                 "subject_token_type",
                 "urn:t3:params:oauth:token-type:environment-bootstrap",
@@ -371,12 +439,129 @@ impl Machine {
             ("client_label", "talia desktop"),
             ("client_device_type", "desktop"),
         ];
+        self.exchange(origin, there, &fields).await
+    }
+
+    /// The session that pairing with this address gave, or the next one, which the machine gives for
+    /// it and the proof of the key (`directDpopToken` in upstream's `authorization/service.ts`).
+    async fn renewed(&self, direct: &Mutex<Direct>) -> Result<Pass, Refusal> {
+        let inner = self.0.account.inner();
+        let way = lock(direct).clone();
+        let origin = way.found.origin.clone();
+        if way.expires_at - EARLY > self.now() {
+            return Ok(Pass {
+                origin,
+                token: way.token,
+                key: inner.key().await?,
+                world: inner.asker.world.clone(),
+                // It is not known here: one that is refused is renewed.
+                given_at: 0,
+                expires_at: way.expires_at,
+            });
+        }
+        let there = self.who_is_there(&origin).await?;
+        let given = self.exchange(origin, &there, &way.renewal()).await;
+        let given = given.map_err(|mut refusal| {
+            if refusal.bad_token {
+                refusal.kind = Kind::NotTaken;
+            }
+            refusal
+        })?;
+        let next = Direct {
+            token: given.token.clone(),
+            expires_at: given.expires_at,
+            ..way
+        };
+        *lock(direct) = next.clone();
+        let (store, id) = (inner.store.clone(), self.0.environment_id.clone());
+        let kept = tokio::task::spawn_blocking(move || store.renew_direct(&id, &next));
+        // Where it is not kept, the one before is renewed at the next start.
+        let _ = kept.await;
+        Ok(given)
+    }
+
+    /// Pairs this device with `found`, an address that this machine of the `account` told
+    /// (`pairDirectlyConnection` in upstream's `connection/onboarding.ts`). The code comes over
+    /// `keys`, a connection to the machine that is up, and is good for this device's key alone. It
+    /// is asked for once the machine is there at the address, and sent nowhere else.
+    pub(crate) async fn pairs(
+        &self,
+        keys: &Keys,
+        found: &Found,
+        yes: &Yes,
+        account: &str,
+    ) -> Result<Direct, Refusal> {
+        let at = self.at(found, yes);
+        at.may_be_sent()?;
+        let there = at.in_time(at.who_is_there(&found.origin)).await?;
+        if !there.capabilities.pairs_directly() {
+            let words = "Update talia on this machine to pair directly.";
+            return Err(Refusal::new(Kind::Blocked, words));
+        }
+        at.may_be_sent()?;
+        let bound = serde_json::json!({"bindToSessionKey": true});
+        let code = http::own_json(keys, "/api/auth/pairing-token", Some(bound)).await;
+        let no_code = |why: &dyn std::fmt::Display| {
+            let words = format!("The machine could not issue a pairing code: {why}");
+            Refusal::new(Kind::Later, words)
+        };
+        let code = code.map_err(|error| no_code(&error))?;
+        let code: Code =
+            serde_json::from_slice(&code).map_err(|_| no_code(&"its answer cannot be read."))?;
+        let redeeming = at.redeem(found.origin.clone(), &there, &code.credential);
+        let given = match at.in_time(redeeming).await {
+            Ok(given) => given,
+            Err(refusal) => {
+                // It may be unused. It is over in a few minutes if this does not get there.
+                let unused = serde_json::json!({"id": code.id});
+                let _ = http::own_json(keys, "/api/auth/pairing-links/revoke", Some(unused)).await;
+                return Err(refusal);
+            }
+        };
+        let direct = Direct {
+            found: found.clone(),
+            link: code.id,
+            token: given.token,
+            expires_at: given.expires_at,
+        };
+        let store = self.0.account.inner().store.clone();
+        let (id, account, way) = (
+            self.0.environment_id.clone(),
+            account.to_owned(),
+            direct.clone(),
+        );
+        let kept = tokio::task::spawn_blocking(move || store.keep_direct(&id, &account, &way));
+        let kept = kept.await.map_err(std::io::Error::other).flatten();
+        let kept = kept.map_err(|error| {
+            Refusal::new(Kind::Later, format!("It could not be saved: {error}"))
+        })?;
+        if !kept || self.signed_in().is_err() {
+            let words = "You signed out of Talia Connect while pairing.";
+            return Err(Refusal::new(Kind::Blocked, words));
+        }
+        Ok(direct)
+    }
+
+    /// Asks the machine at `origin`, which said that it is this one, for a session with `fields`.
+    async fn exchange(
+        &self,
+        origin: String,
+        there: &Environment,
+        fields: &[(&str, &str)],
+    ) -> Result<Pass, Refusal> {
+        let inner = self.0.account.inner();
+        let world = &inner.asker.world;
+        let trust = &self.trust(&inner.asker.trust);
+        let key = inner.key().await?;
+        let address = format!("{origin}/oauth/token");
+        let proof = key.prove("POST", &address, None, &world.once());
+        let proof = proof.map_err(|bad| Refusal::new(Kind::Blocked, bad.to_string()))?;
         self.may_be_sent()?;
         let by = By::Key {
             proof: &proof,
             token: None,
         };
-        let answer = ask(trust, Method::POST, &address, by, Sent::Form(&fields)).await;
+        let answer = ask(trust, Method::POST, &address, by, Sent::Form(fields)).await;
         let answer = answer.map_err(NoAnswer::of_machine)?;
         if !answer.is_yes() {
             let refusal = Refusal::of_machine(answer.status, &answer.body);

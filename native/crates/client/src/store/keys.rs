@@ -16,7 +16,8 @@
 //! A machine of a Talia Connect account ([`Machine`]) is one more kind of session ([`Way`]): its
 //! token is had from the account when it is needed and is bound to this device's key, so each
 //! request also carries a proof made for it alone. Who asks for something is not concerned: files,
-//! uploads, pictures and streams go over either kind.
+//! uploads, pictures and streams go over either kind. Where this device was paired with an address of
+//! such a machine directly, its token is the machine's own and is bound to the key as well.
 //!
 //! A server can be reached in several ways ([`Route`]). Each is opened with what it was given and
 //! nothing else: one request or socket takes its address, its token and what is had after a refusal
@@ -45,7 +46,7 @@ use crate::connection::WayOut;
 use crate::http::{HttpError, PROTOCOL};
 use crate::routes::{self, CHECK, Check, Class, Dial, Found, Plan, Tried};
 use crate::rpc::socket_url;
-use crate::store::Session;
+use crate::store::{Direct, Session};
 use crate::transport::{self, Trust};
 use crate::wire::{Capabilities, Environment};
 
@@ -94,6 +95,15 @@ impl Route {
         }
     }
 
+    /// At an address that this device was paired with directly over the account.
+    pub(crate) fn direct(direct: &Direct, machine: &Machine, yes: &Yes) -> Self {
+        Self {
+            saved: direct.found.origin.clone(),
+            way: Way::Connect(machine.direct(direct, yes)),
+            kind: direct.found.kind(),
+        }
+    }
+
     /// The machine, for a way over the account itself.
     pub(crate) fn account(&self) -> Option<&Machine> {
         match &self.way {
@@ -104,6 +114,16 @@ impl Route {
 
     pub(crate) fn is_found(&self) -> bool {
         matches!(&self.way, Way::Connect(machine) if machine.is_found())
+    }
+
+    pub(crate) fn is_direct(&self) -> bool {
+        matches!(&self.way, Way::Connect(machine) if machine.is_direct())
+    }
+
+    /// Whether the account opens it, with a session that can bring this device in elsewhere
+    /// (`signsInThroughConnect`).
+    pub(crate) fn is_opened_by_account(&self) -> bool {
+        matches!(&self.way, Way::Connect(machine) if !machine.is_direct())
     }
 
     /// The server's own way, where it cannot be begun on this computer now. It has its place among
@@ -152,6 +172,17 @@ impl Route {
             }
             _ => None,
         }
+    }
+
+    /// Whether this is the same way as `before`, with what another pairing gave.
+    fn takes_over(&self, before: &Self) -> bool {
+        self.paired_anew(before).is_some()
+            || match (&before.way, &self.way) {
+                (Way::Connect(old), Way::Connect(new)) => {
+                    self.saved == before.saved && new.is_paired_since(old)
+                }
+                _ => false,
+            }
     }
 }
 
@@ -268,8 +299,7 @@ impl Gate {
         let active = self.active.borrow().route.clone();
         routes.retain(|route| route.environment_id() == active.environment_id());
         if self.place_of(&active).is_some()
-            && let Some(at) =
-                { routes.iter() }.position(|route| route.paired_anew(&active).is_some())
+            && let Some(at) = { routes.iter() }.position(|route| route.takes_over(&active))
         {
             routes.insert(at + 1, active);
         }
@@ -295,7 +325,7 @@ impl Gate {
     pub(crate) fn open(&mut self, route: Route) -> bool {
         let before = self.routes.len();
         if let Some(at) = self.place_of(&route)
-            && { self.routes.get(at + 1) }.is_some_and(|behind| route.paired_anew(behind).is_some())
+            && { self.routes.get(at + 1) }.is_some_and(|behind| route.takes_over(behind))
         {
             self.routes.remove(at + 1);
         }
@@ -430,6 +460,8 @@ impl Dial for Dialing {
             // Whoever answers there may say anything: the other ways are tried all the same.
             Unopened::OtherVersion if self.0[at].0.is_found() => Class::ByAccount,
             Unopened::OtherVersion => Class::Unsupported,
+            // The person can pair it once more.
+            Unopened::SignIn if self.0[at].0.is_direct() => Class::NotTaken,
             _ if !own => Class::ByAccount,
             Unopened::SignIn => Class::NotTaken,
             Unopened::OtherServer | Unopened::Blocked(..) => Class::Refused,
@@ -477,6 +509,7 @@ impl From<Refusal> for Unopened {
             Kind::SignedOut => Self::Blocked(refusal.to_string(), WayOut::SignIn),
             Kind::Unlinked => Self::Blocked(refusal.to_string(), WayOut::Link),
             Kind::Unapproved => Self::Unapproved(refusal.to_string()),
+            Kind::NotTaken => Self::SignIn,
         }
     }
 }
@@ -693,7 +726,9 @@ impl Keys {
             machine.drop_pass(pass);
             // Pairing it anew is not the way out.
             match why {
-                Unopened::SignIn => Unopened::Blocked(NOT_TAKEN.to_owned(), WayOut::None),
+                Unopened::SignIn if !machine.is_direct() => {
+                    Unopened::Blocked(NOT_TAKEN.to_owned(), WayOut::None)
+                }
                 Unopened::OtherServer if machine.is_new(pass) => {
                     Unopened::Blocked(OTHER_SERVER.to_owned(), WayOut::None)
                 }

@@ -18,6 +18,7 @@ use super::*;
 use crate::connect::Yes;
 use crate::keys::Landed;
 use crate::routes::{Plan, Tried};
+use crate::store::Direct;
 
 /// `BETTER_ROUTE_CHECK_INTERVAL_MS`.
 const LOOK_AFTER: Duration = Duration::from_secs(60);
@@ -42,6 +43,9 @@ pub struct InUse {
     pub origin: String,
     /// The addresses of the ways on which it does not take this device's sign-in.
     pub refused: Vec<String>,
+    /// This device can be paired with the machine's other addresses over it
+    /// ([`crate::Action::PairDirectly`]).
+    pub pairs: bool,
 }
 
 /// What came of opening a connection over each of these ways. None: nobody answered there.
@@ -75,6 +79,11 @@ pub(super) struct Ways {
     pub(super) unencrypted: Unencrypted,
     /// The same as the addresses have it.
     pub(super) yes: Yes,
+    /// What this device was given at addresses that it was paired with directly.
+    pub(super) direct: Vec<Direct>,
+    pub(super) pairing: Option<direct::Pairing>,
+    /// The machine that is connected can pair its addresses directly.
+    pub(super) pairs: bool,
 }
 
 /// Given up when dropped.
@@ -118,9 +127,8 @@ impl Ways {
 
     /// Nothing is held against a way that is not there any more, should it come back.
     pub(super) fn forget_gone(&mut self, gate: &Gate) {
-        let told = &self.told.found;
         let there = |saved: &str| {
-            place_of(gate, saved).is_some() || told.iter().any(|one| one.origin == saved)
+            place_of(gate, saved).is_some() || self.told.all().any(|one| one.origin == saved)
         };
         self.cooled.retain(|saved, _| there(saved));
         self.silent.retain(|saved, _| there(saved));
@@ -182,8 +190,12 @@ impl Worker {
     /// The ways are these now. Whether that changes what an attempt does.
     pub(super) fn change_ways(&mut self, routes: Vec<Route>) -> bool {
         let before = self.gate.routes().to_vec();
+        let had_account = self.account_way().is_some();
         if !self.gate.change(self.with_found(routes)) {
             return false;
+        }
+        if had_account && self.account_way().is_none() {
+            self.forget_paired();
         }
         if let Some(kept) = &mut self.kept {
             // The new token is saved: the next start looks for the copy under its name.
@@ -279,6 +291,7 @@ impl Worker {
             saved: active.saved().to_owned(),
             origin: self.gate.keys().origin(),
             refused: self.ways.refused.clone(),
+            pairs: self.ways.pairs && active.is_opened_by_account(),
         });
         if self.publisher.borrow().way != way {
             self.publish(|view| view.way = way);

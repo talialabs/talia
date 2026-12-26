@@ -163,6 +163,14 @@ impl Worker {
                 let changed = self.put_in_order(order);
                 self.go_by_new_ways(changed)
             }
+            Action::PairDirectly(origin) => {
+                self.pair_directly(&origin);
+                Ok(())
+            }
+            Action::Unpair(origin) => {
+                let changed = self.unpair(&origin);
+                self.go_by_new_ways(changed)
+            }
             Action::Ways(ways) => {
                 let changed = self.change_ways(ways);
                 self.go_by_new_ways(changed)
