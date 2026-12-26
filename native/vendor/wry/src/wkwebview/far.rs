@@ -72,6 +72,15 @@ pub trait Names {
   fn shown(&self, address: &str) -> Option<String>;
 }
 
+/// WebKit's "content rules", which keep pages from what is not theirs: the local network, and `localhost`
+/// when it is another computer's. Without them no page is loaded.
+#[derive(Clone, Debug)]
+pub struct Rules {
+  /// While `localhost` is this computer's.
+  pub here: String,
+  pub elsewhere: String,
+}
+
 /// Where an address leads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lead {
@@ -130,7 +139,7 @@ struct There {
 
 pub(super) struct Far {
   names: Box<dyn Names>,
-  rules: String,
+  rules: Rules,
   /// The server is on this computer: there is no other one.
   is_here: Cell<bool>,
   way: Cell<Way>,
@@ -148,30 +157,62 @@ pub(super) struct Far {
 thread_local! {
   /// Wishes count for the whole app: a store can go and come again.
   static LAST_WISH: Cell<u64> = const { Cell::new(0) };
-  static RULES: RefCell<Rules> = const { RefCell::new(Rules::None) };
+  static KNOWN: RefCell<Known> = const { RefCell::new(Known::None) };
 }
 
-enum Rules {
+/// None for what WebKit did not take.
+#[derive(Clone, Default)]
+struct Lists {
+  here: Option<Retained<WKContentRuleList>>,
+  elsewhere: Option<Retained<WKContentRuleList>>,
+}
+
+enum Known {
   None,
   /// WebKit reads them, and these wait.
   Read(Vec<Box<dyn FnOnce()>>),
-  /// None when it did not take them.
-  Are(Option<Retained<WKContentRuleList>>),
+  Are(Lists),
+}
+
+/// Has WebKit read rules, and gives them to `then`.
+fn reads(name: &str, rules: &str, then: impl FnOnce(Option<Retained<WKContentRuleList>>) + 'static) {
+  let store = MainThreadMarker::new().and_then(|mtm| unsafe { WKContentRuleListStore::defaultStore(mtm) });
+  let Some(store) = store else {
+    return then(None);
+  };
+  let then = Cell::new(Some(then));
+  let done = RcBlock::new(move |list: *mut WKContentRuleList, error: *mut NSError| {
+    // SAFETY: WebKit gives one of them, which is there while the block runs.
+    let (list, error) = unsafe { (Retained::retain(list), error.as_ref()) };
+    if let Some(error) = error {
+      eprintln!("talia: no rules for pages: {}", error.localizedDescription());
+    }
+    if let Some(then) = then.take() {
+      then(list);
+    }
+  });
+  unsafe {
+    store.compileContentRuleListForIdentifier_encodedContentRuleList_completionHandler(
+      Some(&NSString::from_str(name)),
+      Some(&NSString::from_str(rules)),
+      Some(&done),
+    );
+  }
 }
 
 /// Calls `then` when the rules are read, or were not taken.
-fn with_rules(rules: &str, then: impl FnOnce() + 'static) {
+fn with_rules(rules: &Rules, then: impl FnOnce() + 'static) {
   let mut waits = Some(Box::new(then) as Box<dyn FnOnce()>);
-  let is_first = RULES.with_borrow_mut(|known| match known {
-    Rules::None => {
-      *known = Rules::Read(waits.take().into_iter().collect());
+  let is_first = KNOWN.with_borrow_mut(|known| match known {
+    Known::None => {
+      *known = Known::Read(waits.take().into_iter().collect());
       true
     }
-    Rules::Read(all) => {
+    Known::Read(all) => {
       all.extend(waits.take());
       false
     }
-    Rules::Are(_) => false,
+    Known::Are(_) => false,
   });
   if let Some(then) = waits {
     return then();
@@ -179,37 +220,22 @@ fn with_rules(rules: &str, then: impl FnOnce() + 'static) {
   if !is_first {
     return;
   }
-  let are = |list: Option<Retained<WKContentRuleList>>| {
-    let waits = RULES.with_borrow_mut(|known| std::mem::replace(known, Rules::Are(list)));
-    if let Rules::Read(waits) = waits {
-      waits.into_iter().for_each(|then| then());
-    }
-  };
-  let store = MainThreadMarker::new().and_then(|mtm| unsafe { WKContentRuleListStore::defaultStore(mtm) });
-  let Some(store) = store else {
-    return are(None);
-  };
-  let done = RcBlock::new(move |list: *mut WKContentRuleList, error: *mut NSError| {
-    // SAFETY: WebKit gives one of them, which is there while the block runs.
-    let (list, error) = unsafe { (Retained::retain(list), error.as_ref()) };
-    if let Some(error) = error {
-      eprintln!("talia: no rules for localhost: {}", error.localizedDescription());
-    }
-    are(list);
+  let elsewhere = rules.elsewhere.clone();
+  reads("talia-here", &rules.here, move |here| {
+    reads("talia-elsewhere", &elsewhere, move |elsewhere| {
+      let are = Known::Are(Lists { here, elsewhere });
+      let waits = KNOWN.with_borrow_mut(|known| std::mem::replace(known, are));
+      if let Known::Read(waits) = waits {
+        waits.into_iter().for_each(|then| then());
+      }
+    });
   });
-  unsafe {
-    store.compileContentRuleListForIdentifier_encodedContentRuleList_completionHandler(
-      Some(ns_string!("talia-localhost")),
-      Some(&NSString::from_str(rules)),
-      Some(&done),
-    );
-  }
 }
 
-fn the_rules() -> Option<Retained<WKContentRuleList>> {
-  RULES.with_borrow(|rules| match rules {
-    Rules::Are(list) => list.clone(),
-    _ => None,
+fn the_rules() -> Lists {
+  KNOWN.with_borrow(|known| match known {
+    Known::Are(lists) => lists.clone(),
+    _ => Lists::default(),
   })
 }
 
@@ -333,7 +359,7 @@ fn lets_workers(preferences: &WKPreferences, are: bool) -> bool {
 }
 
 impl Far {
-  pub(super) fn new(store: &WKWebsiteDataStore, names: Box<dyn Names>, rules: String, is_here: bool) -> Self {
+  pub(super) fn new(store: &WKWebsiteDataStore, names: Box<dyn Names>, rules: Rules, is_here: bool) -> Self {
     if !is_here {
       goes_nowhere(store);
     }
@@ -378,9 +404,6 @@ impl Far {
   /// Has the rules hold for this view, and calls `then` once they do: what it loads before could ask
   /// what it must not.
   pub(super) fn keeps(self: &Rc<Self>, view: &Retained<View>, then: impl FnOnce() + 'static) {
-    if self.is_here.get() {
-      return then();
-    }
     let (far, view) = (Rc::downgrade(self), objc2::rc::Weak::from_retained(view));
     with_rules(&self.rules, move || {
       if let (Some(far), Some(view)) = (far.upgrade(), view.load()) {
@@ -390,22 +413,35 @@ impl Far {
     });
   }
 
+  /// Whether WebKit refused the rules without which nothing is loaded.
+  pub(super) fn has_no_rules(&self) -> bool {
+    KNOWN.with_borrow(|known| {
+      matches!(known, Known::Are(lists) if lists.here.is_none() || lists.elsewhere.is_none())
+    })
+  }
+
   /// Whether other sites are kept out.
   fn is_guarded(&self) -> bool {
-    the_rules().is_some() && !self.is_open_to_workers.get()
+    the_rules().elsewhere.is_some() && !self.is_open_to_workers.get()
   }
 
   fn rules_hold(&self, view: &WKWebView) {
-    let Some(list) = the_rules() else {
-      return;
-    };
+    let lists = the_rules();
     // SAFETY: of a view, on the main thread.
     unsafe {
       let of = view.configuration().userContentController();
-      // A page's new tab has them from the one it came from.
-      of.removeContentRuleList(&list);
-      if !self.is_here.get() {
-        of.addContentRuleList(&list);
+      let (holds, ends) = if self.is_here.get() {
+        (&lists.here, &lists.elsewhere)
+      } else {
+        (&lists.elsewhere, &lists.here)
+      };
+      // Never without either. A page's new tab has it from the one it came from, and a second time
+      // is as once.
+      if let Some(list) = holds {
+        of.addContentRuleList(list);
+      }
+      if let Some(list) = ends {
+        of.removeContentRuleList(list);
       }
       if !lets_workers(&view.configuration().preferences(), self.is_here.get())
         && !self.is_open_to_workers.replace(true)

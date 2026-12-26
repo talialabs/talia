@@ -9,6 +9,7 @@
 pub mod door;
 pub mod here;
 pub mod history;
+pub mod rules;
 pub mod stand_in;
 pub mod stream;
 

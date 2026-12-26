@@ -62,38 +62,6 @@ pub(crate) fn sent_room() -> Arc<Semaphore> {
     Arc::new(Semaphore::new(64 * 1024))
 }
 
-/// What the engine lets no page ask for: `localhost` of this computer by whatever name, and the
-/// server's, except for a page that is from there.
-#[must_use]
-pub fn rules() -> String {
-    const START: &str = "^[a-z]+://([^/@]*@)?";
-    const END: &str = "(:[0-9]+)?/";
-    let own = [
-        r"localhost\.*",
-        r"[^/:@]*\.localhost\.*",
-        r"localhost\.localdomain\.*",
-        r"ip6-localhost\.*",
-        r"ip6-loopback\.*",
-        r"127\.[0-9.]+",
-        r"0\.0\.0\.0\.*",
-        r"\[::1?\]",
-        r"\[::ffff:7f[0-9a-f:]+\]",
-        r"\[::ffff:0:0\]",
-    ];
-    let mut rules: Vec<_> = { own.iter() }
-        .map(|host| {
-            serde_json::json!({"trigger": {"url-filter": format!("{START}{host}{END}")},
-                "action": {"type": "block"}})
-        })
-        .collect();
-    let there = format!(r"{START}([^/:@]*\.)?talia-[a-z2-7]+\.localhost{END}");
-    rules.push(serde_json::json!({
-        "trigger": {"url-filter": there, "if-top-url": [there]},
-        "action": {"type": "ignore-previous-rules"},
-    }));
-    serde_json::Value::from(rules).to_string()
-}
-
 impl StandIn {
     /// One that nobody has had.
     #[must_use]
@@ -1308,73 +1276,6 @@ mod tests {
             answer,
             long("HTTP/1.1 302 x\r\nLocation: http://LO/\r\n\r\n").as_bytes()
         );
-    }
-
-    /// As WebKit reads them: without regard to upper and lower case, the last that fits counts.
-    #[test]
-    fn no_page_but_one_of_there_gets_anything_from_localhost() {
-        let rules: serde_json::Value = serde_json::from_str(&rules()).expect("rules");
-        let fits = |pattern: &serde_json::Value, url: &str| {
-            let pattern = format!("(?i){}", pattern.as_str().expect("a pattern"));
-            regex::Regex::new(&pattern).expect(&pattern).is_match(url)
-        };
-        let is_let = |url: &str, page: &str| {
-            let mut is = true;
-            for rule in rules.as_array().expect("a list") {
-                let trigger = &rule["trigger"];
-                let top = trigger["if-top-url"].as_array();
-                if fits(&trigger["url-filter"], url)
-                    && top.is_none_or(|all| all.iter().any(|one| fits(one, page)))
-                {
-                    is = rule["action"]["type"] == "ignore-previous-rules";
-                }
-            }
-            is
-        };
-        let there = long("http://LO:3000/a");
-        let site = "https://example.com/?http://talia-aaaaaaaa.localhost/";
-        for own in [
-            "http://localhost/",
-            "http://LOCALHOST:3000/a",
-            "https://localhost./",
-            "http://me:word@localhost:1/",
-            "ws://app.localhost:3000/",
-            "http://app.localhost../",
-            "http://localhost.localdomain/",
-            "http://ip6-localhost/",
-            "http://127.0.0.1:3000/",
-            "http://127.1.2.3/",
-            "http://0.0.0.0:3000/",
-            "http://[::1]:3000/",
-            "http://[::]/",
-            "http://[::ffff:7f00:1]/",
-            "http://[::ffff:0:0]/",
-        ] {
-            assert!(!is_let(own, &there), "{own}");
-            assert!(!is_let(own, site), "{own}");
-        }
-        for other in [
-            "http://LO:3000/",
-            "ws://app.LO:1/",
-            "http://ip-127-0-0-1.LO/",
-        ] {
-            let other = long(other);
-            assert!(is_let(&other, &there), "{other}");
-            assert!(is_let(&other, &other), "{other}");
-            assert!(!is_let(&other, site), "{other}");
-            assert!(!is_let(&other, "http://localhost/"), "{other}");
-        }
-        for foreign in [
-            "https://example.com/",
-            "https://localhost.example.com/",
-            "https://mylocalhost/",
-            "https://example.com/?to=http://localhost/",
-            "https://example.com/@localhost/",
-            "http://128.0.0.1/",
-        ] {
-            assert!(is_let(foreign, site), "{foreign}");
-            assert!(is_let(foreign, &there), "{foreign}");
-        }
     }
 
     const ASK: &str = "GET / HTTP/1.1\r\n\r\n";

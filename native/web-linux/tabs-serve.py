@@ -39,6 +39,17 @@ THERE = """<!doctype html><title>?</title><h1>From the server's computer</h1><sc
   document.title = ['there', own, name, heard, said, isSecureContext, past, workers].join(' ');
 })()</script>"""
 
+# A public page asks this machine by its address in the local network, which is behind the `?`.
+NEAR = """<!doctype html><title>?</title><script>
+(async () => {
+  const at = location.search.slice(1) + ':' + location.port;
+  const fetches = to => fetch(to, {mode: 'no-cors'}).then(() => 'got', () => 'nothing');
+  const all = [await fetches('http://' + at + '/near-asked'), await fetches('/leads-near?' + at),
+    await new Promise(done => { const s = new WebSocket('ws://' + at + '/near-socket');
+      s.onopen = () => done('got'); s.onerror = () => done('nothing') })];
+  document.title = 'near ' + all.join(' ');
+})()</script>"""
+
 PAGES = {
     "/": HOME,
     "/two": "<!doctype html><title>Two</title><h1>Two",
@@ -98,6 +109,10 @@ class Site(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
         elif self.path == "/there":
             self.answer(200, THERE.replace("PORT", str(self.server.server_port)).encode())
+        elif self.path.startswith("/near?"):
+            self.answer(200, NEAR.encode())
+        elif self.path.startswith("/leads-near?"):
+            self.answer(302, b"", Location=f"http://{self.path.split('?')[1]}/near-asked")
         elif self.path == "/leads":
             to = f"localhost:{self.server.server_port}/two"
             at = "style='position:absolute;left:10px;top:"

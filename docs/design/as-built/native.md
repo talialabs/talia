@@ -469,8 +469,8 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
   - Any program here can connect to the port. Those of other users are turned away, and the key is 128 random
     bits, new for each door, which go to the engine over its own socket only. The port of a door that is shut is held
     for three seconds more, so that nobody is told the key in its place.
-  - Two lists of rules in the engine (`make_rules`): a page of another site gets nothing from any `localhost`, by
-    whatever it asks and also after a redirect, and without a door no page does. A door that is lost while a page
+  - Rules in the engine (`make_rules`, the hosts in `web-linux/own-hosts.h`): a page of another site gets nothing from any `localhost`, by
+    whatever it asks and also after a redirect (but for one way, see "The local network" below), and without a door no page does. A door that is lost while a page
     still counts on it leaves the engine at a port where nothing can listen (`SHUT`), for ten seconds: then other
     sites load again, and the page needs a reload if a door comes later. Before WebKitGTK 2.52 such rules
     do not hold for service workers, so there a page has none while the server is on another computer.
@@ -505,7 +505,7 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     `localhost` does not run. A page reads the other name in `location.hostname`, shows it where it shows an address, and
     a link that is copied has it. Sites that it loads from can learn it. A `blob:` page in a tab of its own gets nothing
     from the server.
-  - Rules in the engine (`stand_in::rules`): no page gets anything from this computer's `localhost`, and only a page
+  - Rules in the engine (`browser::rules::server_elsewhere`): no page gets anything from this computer's `localhost`, and only a page
     of the other name gets something from there. A page of another site can send the whole tab there, as on Linux.
     WebKit before 624 (Safari 26.4) has no service workers in such a tab while the server is elsewhere, since the rules are
     not known to hold for them: `lets_workers`, by a list of features that is not public. Without the list there is no
@@ -518,6 +518,25 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     a store. An address of that kind that is typed opens in the server's browser; for one that a page leads to, the
     tab says so, with a button to go on there.
   - Tried on macOS 15 and 26. There is no macOS 14 to try it on.
+- The local network (a router, a printer, another computer at home) is for pages that are there. Chromium asks before a
+  public page may reach it, and upstream's desktop app says no to that (`BrowserSession.ts`); WebKit has no such question.
+  So a list of rules does it, on both systems and wherever the server is: `client/src/browser/rules.rs` for a Mac,
+  `make_rules` in `tabs.c`, both from `web-linux/local-hosts.h`. Without the list no page is loaded at all.
+  - What counts: the ranges of the Local Network Access draft, names of one word, and endings that no public name has
+    (`.local`, `.lan`, `.internal` and others). A page on such an address may ask as before, and so may one on
+    `localhost` when the server is on this computer; `localhost` of another computer is not near this one's network. The
+    person can go there from anywhere. It holds for what a page loads, frames, redirects, sockets, workers and service workers,
+    these as tried on macOS 15 and 26 and WebKitGTK 2.50 and 2.52. A public page gets to `localhost` as in Chromium when the
+    server is on this computer.
+  - The two places of the server have one whole list each, and the tab is never without either.
+  - What is left. WebKit follows a redirect of a synchronous `XMLHttpRequest` without asking the rules
+    (`NetworkLoadChecker.cpp` asks them for pings only). So a public page can send requests that way, also to
+    `localhost`, and read an answer if the device lets every site read it. Nothing in WebKit switches that off, and its own
+    `LocalNetworkAccess` does nothing yet (tried on 2.50).
+  - A rule sees the name and not the address it leads to, so a public name that leads into the network gets through
+    (Chromium looks at the address). The page in the address field counts, so a public frame inside a page of there may ask, and an
+    empty window that such a page opens may not. A page can send the whole tab there, as in Chromium. WebRTC is not
+    covered. Not tried: a video in parts (HLS) on a Mac, whose parts the system may fetch past the rules.
 - The page is not trusted. Lines from the engine have a length, a number of tabs, news and downloads
   that is kept to; an address is `http`, `https` or `about:blank`; a window opens only after a press; camera,
   microphone, place and notifications are refused. A download goes into a folder of this run, under a
