@@ -59,7 +59,9 @@ stop() {
     kill -9 "$world" 2>/dev/null
   fi
   rm -rf "$dir"
+  [ -z "$agents_home" ] || rm -rf "$agents_home"
 }
+agents_home=
 trap stop EXIT
 site=
 
@@ -85,7 +87,7 @@ mkdir -p "$dir/web"
 echo '<!doctype html><title>talia</title>' > "$dir/web/index.html"
 mkfifo "$dir/hold"
 mkdir -p "$dir/agents"
-LOOKS_MEDIA=1 LOOKS_AGENT=$dir/agents node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
+LOOKS_MEDIA=1 LOOKS_AGENT=$dir/agents node "$here/looks/serve.mjs" "$server" "$dir/web" "$dir/session.json" "$dir/agent-session.json" < "$dir/hold" > "$dir/world" 2> "$out/server.log" &
 world=$!
 exec 9> "$dir/hold"
 for _ in $(seq 300); do [ -s "$dir/world" ] && break; kill -0 "$world" 2>/dev/null || break; sleep 1; done
@@ -574,12 +576,16 @@ SWIFT
   kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null
 }
 
-# An agent in such a tab, by the server's own tools (looks/agent.mjs): first where nobody sees it, then beside the
-# conversation while a person writes a message.
+# An agent in such a tab, by the server's own tools (looks/agent.mjs): over the conversation, beside it, and
+# where nobody sees it, while a person writes a message.
 agent_tab() {
-  local home=$dir/agent log=$out/agent.log port base written
+  local home log=$out/agent.log port base written
+  # The app reaches the server's socket through this folder, and a Mac takes no way there of more than 103 letters.
+  home=$(mktemp -d /tmp/talia.XXXXXX) || { error "agent: no folder"; return; }
+  agents_home=$home
   mkdir -p "$home/Library/Application Support/talia desktop"
-  cp "$dir/session.json" "$home/Library/Application Support/talia desktop/session.json"
+  # Its own: for a server of this computer the app makes itself another one and ends this.
+  cp "$dir/agent-session.json" "$home/Library/Application Support/talia desktop/session.json"
   echo '{"browserOnThisComputer":true}' > "$home/Library/Application Support/talia desktop/preferences.json"
   # So the server is the one of this computer for the app, which finds it by what it wrote down there.
   base=$(sed -n 's/.*"base":"\([^"]*\)".*/\1/p' "$dir/world")
@@ -622,6 +628,8 @@ agent_tab() {
   shows "the person docks it" '^room Some\(\([0-9.]*, [4-9][0-9][0-9]'
   press_field
   works docked ", the fog is gone"
+  # So it is no picture of a page elsewhere.
+  shows "the tab that the agent works in is the app's own" '^tab .*/agent '
   # The person in the tab that the agent works in: both are in it at once, and each does what they do.
   agent() { within 60 node "$here/looks/agent.mjs" "$dir/agents/buoys.json" call "$@" 2>&1; }
   # Presses the middle of what this selector names, where the page says that it is.

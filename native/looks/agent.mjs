@@ -82,7 +82,11 @@ const opened = await call("preview_open", { url: `${site}/agent`, show: process.
 holds("a page opens", opened.value?.url === `${site}/agent` && opened.value.loading === false && !opened.failed, opened.text);
 // The answer waits a quarter of a second for the title, and a page's first script can take longer.
 await comes("and has its title", async () => (await call("preview_status")).value?.title, (title) => title === "Harbour desk");
-holds("it is the app's, not a browser of the server's", !opened.text.includes("profileWarning"), opened.text);
+// The page says itself what draws it. In the server's Chromium every other step would prove nothing of the app.
+const engine = await run("('userAgentData' in navigator ? 'Chromium: ' : '') + navigator.userAgent");
+const isTheApps = /AppleWebKit\/605/.test(engine) && !/Chrom/.test(engine);
+holds("it is the app's, not a browser of the server's", isTheApps, engine);
+if (!isTheApps) process.exit(1);
 const tab = opened.value?.tabId;
 let shot = await call("preview_snapshot", { includeImage: true });
 keep("agent-first", shot);
