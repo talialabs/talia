@@ -166,8 +166,8 @@ fn names_fit(columns: &[pools::Column], width: f32) -> bool {
 
 const NO_CAP: &str = "$0 cap";
 
-/// When an account's limit is reset, as short as it goes: "now" in the last minute, for which the
-/// pop-up has a sentence. None for a window that has not begun.
+/// When an account's limit is reset, as short as it goes: "now" in the last minute and after it,
+/// for which the pop-up has a sentence. None for a window that has not begun.
 fn reset(one: &pools::Segment) -> Option<&str> {
     let words = one.refill.as_deref().filter(|words| !words.is_empty())?;
     Some(if words.starts_with('↻') {
@@ -202,7 +202,8 @@ enum Resets {
     Inside,
     /// Each under its part.
     Under,
-    /// The parts have no words at all: a list under the bar says whose is what.
+    /// The parts have no words, or one of them is narrower than its time: a list under the bar says
+    /// whose is what.
     Listed,
 }
 
@@ -223,7 +224,7 @@ impl Resets {
             };
             free(one, width, true, named) - credits
         };
-        if width < WORDS || !all(&|_| width - 2.0 * EDGE) {
+        if width < WORDS || !all(&|_| width - EDGE) {
             Self::Listed
         } else if all(&behind) {
             Self::Inside
@@ -244,7 +245,7 @@ fn under(look: &Look, columns: &[pools::Column]) -> Option<El> {
     times.iter().any(Option::is_some).then(|| {
         let times = times.into_iter().map(|time| {
             let time = time.map(|words| text(words).font(TINY).color(look.muted));
-            row().w(0.0).grow(1.0).min_w(0.0).px(EDGE).children(time)
+            row().w(0.0).grow(1.0).min_w(0.0).pl(EDGE).children(time)
         });
         row().gap(GAP).a11y_hidden().children(times)
     })

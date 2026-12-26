@@ -966,15 +966,16 @@ fn eight_accounts_have_no_cut_names_and_no_mark_over_a_word() {
     }
 }
 
-/// The words of the first window's row, the session's, that are drawn at this width without a
-/// pointer over anything.
-fn drawn(scene: &str, width: f32) -> Vec<String> {
+/// The words of a window's row, the session's first, that are drawn at this width without a pointer
+/// over anything.
+fn drawn(scene: &str, width: f32, window: usize) -> Vec<String> {
     let runtime = crate::scene_in(scene, (width, 860.0), || talia_native::scenes::NOW);
     let elements = runtime.elements();
-    let card = elements.iter().find(|one| {
+    let mut cards = elements.iter().filter(|one| {
         let key = one.key.as_deref().unwrap_or_default();
         key.starts_with("usage-card-claudeAgent-")
     });
+    let card = cards.nth(window);
     let card = format!("{}/", card.expect("the window's row").path);
     let words = elements.iter().filter(|one| one.path.starts_with(&card));
     let words = words.filter(|one| one.text.is_some());
@@ -996,14 +997,21 @@ fn every_accounts_reset_is_told_without_a_pointer() {
     let eight = [
         "20m", "51m", "1h 22m", "1h 53m", "2h 24m", "2h 55m", "3h 26m", "3h 57m",
     ];
-    for width in [1600.0, 1360.0, 1100.0, 900.0, 768.0, 600.0, 480.0, 390.0] {
+    let widths = [
+        1600.0, 1360.0, 1100.0, 1000.0, 960.0, 930.0, 900.0, 768.0, 600.0, 480.0, 390.0,
+    ];
+    for width in widths {
+        // The week's times are the longer ones.
+        let week = drawn("usage-limits-eight", width, 1);
+        let resets = week.iter().filter(|one| one.starts_with("↻ ")).count();
+        assert_eq!(resets, 8, "at {width}: {week:?}");
         for (scene, times) in [
             ("usage-limits-one", &eight[..1]),
             // The third has not begun, so nothing is said of it.
             ("usage-limits-three", &eight[..2]),
             ("usage-limits-eight", &eight[..]),
         ] {
-            let words = drawn(scene, width);
+            let words = drawn(scene, width, 0);
             let resets: Vec<_> = { words.iter() }
                 .filter_map(|one| one.strip_prefix("↻ "))
                 .collect();
@@ -1014,7 +1022,7 @@ fn every_accounts_reset_is_told_without_a_pointer() {
 
 #[test]
 fn where_the_parts_have_no_words_a_list_names_the_accounts() {
-    let words = drawn("usage-limits-eight", 480.0);
+    let words = drawn("usage-limits-eight", 480.0, 0);
     for name in ["Claude Work", "Claude Archive"] {
         assert!(words.iter().any(|one| one == name), "{name}: {words:?}");
     }

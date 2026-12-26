@@ -1997,8 +1997,8 @@ counted from its lines, not measured (scene `usage-pointed`).
   banked credits only in the room that is left. The mark of the pace is two notches at the edges, as a line
   across lay over the words.
   Unlike refurnish and T3, every account's reset is told without a pointer (`Resets`): in the parts where all of
-  a bar's fit there, else each under its part, and where the parts have no words in a list under the bar with
-  names and shares. A window that has not begun has no time, and nothing is said of it.
+  a bar's fit there, else each under its part, and where the parts have no words (or one is narrower than its
+  time) in a list under the bar with names and shares. A window that has not begun has no time, and nothing is said of it.
 - The thread list has a row at its foot while the lowest limit of all paired servers is at a fifth or
   less (`app/low_limits.rs`, `low_limits_view.rs`; what counts is `limits::tightest`, recorded by
   `tests/upstream/details_limits.mjs`): "Claude session", the share and the time until the reset. It
