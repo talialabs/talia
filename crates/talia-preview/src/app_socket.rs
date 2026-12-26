@@ -122,7 +122,11 @@ async fn carry(socket: WebSocket, line: Line, mut messages: mpsc::UnboundedRecei
     let up = async {
         while let Some(Ok(message)) = from_app.next().await {
             match message {
-                Message::Text(said) => line.hear(&said),
+                Message::Text(said) if line.hear(&said) => {}
+                Message::Text(_) => {
+                    tracing::warn!("the app that draws browser tabs sent what is no JSON");
+                    break;
+                }
                 Message::Close(_) => break,
                 _ => {}
             }

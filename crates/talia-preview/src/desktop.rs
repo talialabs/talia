@@ -397,11 +397,18 @@ pub struct Line {
 }
 
 impl Line {
-    /// Something the app says. What is no `DesktopBrowserEvent` is passed over.
-    pub fn hear(&self, text: &str) {
-        if let Ok(said) = serde_json::from_str(text) {
+    /// Something the app says. What is no `DesktopBrowserEvent` is passed over;
+    /// false for what is no JSON, after which nothing more is to be heard, as
+    /// upstream's channel stops at it.
+    #[must_use]
+    pub fn hear(&self, text: &str) -> bool {
+        let Ok(value) = serde_json::from_str::<Value>(text) else {
+            return false;
+        };
+        if let Ok(said) = serde_json::from_value(value) {
             self.desktop.receive(said);
         }
+        true
     }
 }
 
