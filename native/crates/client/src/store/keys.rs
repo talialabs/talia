@@ -874,6 +874,43 @@ impl Keys {
         Ok(socket)
     }
 
+    /// A socket through a file of this computer, which the caller knows to be this server's. Only a
+    /// sign-in of its own goes there, not what the account gives for it.
+    #[cfg(unix)]
+    pub(crate) async fn socket_in(
+        &self,
+        file: &std::path::Path,
+        path: &str,
+    ) -> Result<Socket, Unopened> {
+        let failed = |error: &dyn std::fmt::Display| Unopened::Failed(error.to_string());
+        self.up().map_err(Unopened::Failed)?;
+        let opens = match self.pass().await? {
+            opens @ Opens::Paired(_) => opens,
+            Opens::Connect(_) => return Err(Unopened::SignIn),
+        };
+        let opening = async {
+            let stream = tokio::net::UnixStream::connect(file)
+                .await
+                .map_err(|error| failed(&error))?;
+            let own = rustix::process::getuid().as_raw();
+            if stream.peer_cred().map_err(|error| failed(&error))?.uid() != own {
+                return Err(Unopened::OtherServer);
+            }
+            let mut request = format!("ws://localhost{path}")
+                .into_client_request()
+                .map_err(|error| failed(&error))?;
+            opens
+                .sign(request.headers_mut(), &Method::GET, path)
+                .map_err(Unopened::Failed)?;
+            let stream: Box<dyn transport::Stream> = Box::new(stream);
+            let opened = tokio_tungstenite::client_async(request, stream).await;
+            Ok(opened.map_err(|error| failed(&error))?.0)
+        };
+        tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opening)
+            .await
+            .unwrap_or_else(|_| Err(Unopened::Failed(HttpError::Silent.to_string())))
+    }
+
     async fn upgrade(
         &self,
         address: &str,

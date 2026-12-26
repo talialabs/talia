@@ -10,6 +10,7 @@ pub mod door;
 pub mod driver;
 pub mod here;
 pub mod history;
+pub mod host;
 pub mod rules;
 pub mod stand_in;
 pub mod stream;

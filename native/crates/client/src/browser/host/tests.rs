@@ -1,0 +1,182 @@
+//! The server is played here: a socket in a folder, as `talia-preview` has it.
+
+use tokio::net::UnixListener;
+use tokio_tungstenite::accept_hdr_async;
+use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+
+use super::*;
+use crate::keys::{Gate, Route};
+use crate::store::Session;
+
+type Server = tokio_tungstenite::WebSocketStream<tokio::net::UnixStream>;
+
+struct Stage {
+    folder: tempfile::TempDir,
+    listener: UnixListener,
+    host: Host,
+    /// The connection to the server, which is up as long as this is there.
+    _gate: Gate,
+    /// Dropped, it ends the host.
+    _runs: mpsc::UnboundedSender<String>,
+    seen: mpsc::UnboundedReceiver<Seen>,
+}
+
+fn key(tab: &str) -> Key {
+    ("thread".into(), tab.into())
+}
+
+fn stage(environment: &str) -> Stage {
+    let folder = tempfile::tempdir().expect("a folder");
+    std::fs::write(folder.path().join(IDENTITY), format!("{environment}\n")).expect("an identity");
+    let listener = UnixListener::bind(folder.path().join(SOCKET)).expect("a socket");
+    let host = Host::new(folder.path().to_owned(), || {});
+    let session = Session {
+        origin: "http://127.0.0.1:1".into(),
+        environment_id: "here".into(),
+        label: String::new(),
+        token: "words".into(),
+    };
+    let (runs, inbox) = mpsc::unbounded_channel();
+    let (told, seen) = mpsc::unbounded_channel();
+    let tell = Arc::new(move |seen| {
+        let _ = told.send(seen);
+    });
+    let mut gate = Gate::new(session.clone(), crate::Trust::default());
+    gate.open(Route::paired(&session.origin.clone(), session));
+    tokio::spawn(host.clone().run(gate.keys(), inbox, tell));
+    Stage {
+        folder,
+        listener,
+        host,
+        _gate: gate,
+        _runs: runs,
+        seen,
+    }
+}
+
+impl Stage {
+    #[expect(clippy::result_large_err, reason = "the library's own")]
+    async fn takes_in(&mut self) -> Server {
+        let (stream, _) = self.listener.accept().await.expect("it comes");
+        let mut signed = None;
+        let hears = |asked: &Request, answer: Response| {
+            assert_eq!(asked.uri().path(), PATH);
+            signed = asked.headers().get("authorization").cloned();
+            Ok(answer)
+        };
+        let server = accept_hdr_async(stream, hears).await.expect("a socket");
+        assert_eq!(signed.expect("signed"), "Bearer words");
+        assert_eq!(self.seen.recv().await, Some(Seen::Open));
+        server
+    }
+}
+
+async fn next(server: &mut Server) -> Value {
+    let message = server.next().await.expect("a message").expect("a message");
+    serde_json::from_str(message.to_text().expect("words")).expect("JSON")
+}
+
+async fn says(server: &mut Server, message: Value) {
+    server
+        .send(Message::text(message.to_string()))
+        .await
+        .expect("sent");
+}
+
+fn cdp(tab: &str, message: &Value) -> Value {
+    json!({"type": "cdp", "threadId": "thread", "tabId": tab, "message": message.to_string()})
+}
+
+#[tokio::test]
+async fn the_server_drives_the_tabs_that_the_app_has_and_no_other() {
+    let mut stage = stage("here");
+    // Before there is a connection.
+    let _driver = stage.host.attach(&key("1"), || {});
+    stage.host.shown(&key("1"), true);
+    let mut server = stage.takes_in().await;
+    assert_eq!(
+        next(&mut server).await,
+        json!({"type": "attached", "threadId": "thread", "tabId": "1"})
+    );
+    assert_eq!(next(&mut server).await["shown"], true);
+
+    let ask = json!({"id": 5, "method": "Target.attachToTarget", "params": {}});
+    says(&mut server, cdp("2", &ask)).await;
+    says(&mut server, cdp("1", &ask)).await;
+    let answer = next(&mut server).await;
+    assert_eq!(
+        (&answer["type"], &answer["tabId"]),
+        (&json!("cdp"), &json!("1"))
+    );
+    let answer: Value =
+        serde_json::from_str(answer["message"].as_str().expect("words")).expect("JSON");
+    assert_eq!(
+        (&answer["id"], &answer["result"]["sessionId"]),
+        (&json!(5), &json!("page"))
+    );
+    assert!(!stage.host.is_used(&key("1")));
+
+    says(&mut server, json!({"type": "pointer", "threadId": "thread", "tabId": "2", "phase": "move", "x": 1, "y": 2})).await;
+    says(&mut server, json!({"type": "viewerSize", "threadId": "thread", "tabId": "1", "size": {"width": 0, "height": 5}})).await;
+    says(&mut server, json!({"type": "pointer", "threadId": "thread", "tabId": "1", "phase": "click", "x": 3, "y": 4.5})).await;
+    says(
+        &mut server,
+        cdp(
+            "1",
+            &json!({"id": 6, "method": "Page.navigate", "params": {"url": "file:///"}}),
+        ),
+    )
+    .await;
+    assert!(
+        next(&mut server).await["message"]
+            .as_str()
+            .is_some_and(|why| why.contains("error"))
+    );
+    let pointer = Said::Pointer {
+        key: key("1"),
+        x: 3.0,
+        y: 4.5,
+        presses: true,
+    };
+    assert_eq!(stage.host.said(), [Said::Size(key("1"), None), pointer]);
+    assert!(stage.host.is_used(&key("1")));
+
+    stage.host.detach(&key("1"));
+    assert_eq!(next(&mut server).await["type"], "detached");
+    drop(server);
+    assert_eq!(stage.seen.recv().await, Some(Seen::Lost));
+    assert!(!stage.host.is_open());
+}
+
+#[tokio::test]
+async fn another_server_is_not_given_the_sign_in() {
+    let stage = stage("another");
+    assert!(!is_here(stage.folder.path(), "here"));
+    assert!(is_here(stage.folder.path(), "another"));
+    let comes = tokio::time::timeout(Duration::from_millis(300), stage.listener.accept()).await;
+    assert!(comes.is_err());
+}
+
+#[test]
+fn what_is_asked_of_a_page_all_the_time_is_no_work_in_it() {
+    for (method, params, is) in [
+        (
+            "Runtime.evaluate",
+            json!({"expression": "document.title"}),
+            false,
+        ),
+        (
+            "Runtime.evaluate",
+            json!({"expression": "1", "awaitPromise": false}),
+            true,
+        ),
+        ("Page.getNavigationHistory", json!({}), false),
+        ("Input.insertText", json!({}), true),
+    ] {
+        assert_eq!(
+            is_work(&json!({"method": method, "params": params}).to_string()),
+            is,
+            "{method}"
+        );
+    }
+}

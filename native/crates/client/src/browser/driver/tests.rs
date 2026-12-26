@@ -438,7 +438,7 @@ async fn presses_wait_for_each_other_and_a_dialog_for_none() {
 #[tokio::test(start_paused = true)]
 async fn a_page_that_hangs_is_ended_and_comes_back() {
     let mut stage = Stage::on_a_page();
-    stage.driver.orders();
+    let _ = stage.driver.orders();
     stage.asks(1, "Runtime.terminateExecution", json!({}));
     Stage::rest().await;
     tokio::time::sleep(STUCK * 2).await;
