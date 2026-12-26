@@ -16,11 +16,12 @@ use objc2::runtime::{AnyObject, Bool, NSObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
   NSBackingStoreType, NSBitmapImageFileType, NSBitmapImageRep, NSColor, NSEvent, NSEventMask,
-  NSEventModifierFlags, NSEventType, NSImage, NSResponder, NSScreen, NSView, NSWindow,
+  NSEventModifierFlags, NSEventType, NSImage, NSMenu, NSMenuDidBeginTrackingNotification, NSResponder,
+  NSScreen, NSView, NSWindow,
   NSWindowCollectionBehavior, NSWindowDidBecomeKeyNotification, NSWindowStyleMask,
 };
 use objc2_foundation::{
-  MainThreadMarker, NSDataBase64EncodingOptions, NSDictionary, NSError, NSNotificationCenter,
+  MainThreadMarker, NSDataBase64EncodingOptions, NSDictionary, NSError, NSNotification, NSNotificationCenter,
   NSObjectProtocol, NSPoint, NSProcessInfo, NSRect, NSSize, NSString, ns_string,
 };
 use objc2_web_kit::{
@@ -96,6 +97,25 @@ pub enum MenuEdit {
   Redo,
 }
 
+thread_local! {
+  /// Which drive pressed, typed or ran a script last, by its address; none once the person did.
+  static LAST: Cell<usize> = const { Cell::new(0) };
+}
+
+/// After these seconds the list of a `<select>` that an agent opened is closed. As it opens it cannot be:
+/// AppKit then waits for its end for ever. So it is done from within, and again if that was too soon.
+const CLOSES: [f64; 3] = [0.0, 0.1, 0.5];
+
+/// WebKit shows the list of a `<select>` as the menu of a button.
+fn is_list(menu: &NSMenu) -> bool {
+  let last = menu.numberOfItems() - 1;
+  if last < 0 {
+    return false;
+  }
+  let target = menu.itemAtIndex(last).and_then(|item| unsafe { item.target() });
+  target.is_some_and(|target| target.class().name() == c"NSPopUpButtonCell")
+}
+
 type Reply = RcBlock<dyn Fn(*mut AnyObject, *mut NSString)>;
 
 pub(super) struct Drive {
@@ -111,6 +131,7 @@ pub(super) struct Drive {
   is_killed: Cell<bool>,
   strokes: RefCell<Vec<(Retained<NSEvent>, Option<MenuEdit>)>>,
   monitor: RefCell<Option<Retained<AnyObject>>>,
+  lists: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
   room: RefCell<Option<Retained<Room>>>,
   view: RefCell<objc2::rc::Weak<View>>,
 }
@@ -162,6 +183,7 @@ impl Drive {
       is_killed: Cell::new(false),
       strokes: RefCell::default(),
       monitor: RefCell::default(),
+      lists: RefCell::default(),
       room: RefCell::default(),
       view: RefCell::default(),
     })
@@ -200,15 +222,63 @@ impl Drive {
     }
     let weak = Rc::downgrade(self);
     // A key that the page left comes once more, to the app as a whole: it would go to whatever has the
-    // keyboard there, and as a shortcut to the menu bar.
+    // keyboard there, and as a shortcut to the menu bar. All else that comes here is the person's: what an
+    // agent does is given to the page itself.
     let hears = RcBlock::new(move |event: std::ptr::NonNull<NSEvent>| -> *mut NSEvent {
       // SAFETY: AppKit gives one that is there while the block runs.
-      let is_ours = weak.upgrade().is_some_and(|drive| drive.came_back(unsafe { event.as_ref() }));
-      if is_ours { null_mut() } else { event.as_ptr() }
+      let one = unsafe { event.as_ref() };
+      let is_key = one.r#type() == NSEventType::KeyDown;
+      if is_key && weak.upgrade().is_some_and(|drive| drive.came_back(one)) {
+        return null_mut();
+      }
+      // Another tab's agent has its key back: it is of no window, or of that one's room.
+      let of = MainThreadMarker::new().and_then(|mtm| one.window(mtm));
+      if !is_key || of.is_some_and(|of| of.downcast_ref::<Room>().is_none()) {
+        LAST.set(0);
+      }
+      event.as_ptr()
     });
     // SAFETY: the block gives back the event it was given, or none.
-    let monitor = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &hears) };
+    let monitor = unsafe {
+      let all = NSEventMask::KeyDown
+        | NSEventMask::LeftMouseDown
+        | NSEventMask::RightMouseDown
+        | NSEventMask::OtherMouseDown;
+      NSEvent::addLocalMonitorForEventsMatchingMask_handler(all, &hears)
+    };
     self.monitor.replace(monitor);
+    // The list holds the whole app until the person closes it, wherever the tab is.
+    let weak = Rc::downgrade(self);
+    let opens = RcBlock::new(move |news: std::ptr::NonNull<NSNotification>| {
+      let is_ours = weak.upgrade().is_some_and(|drive| LAST.get() == drive.address());
+      // SAFETY: AppKit gives one that is there while the block runs.
+      let of = unsafe { news.as_ref() }.object();
+      let menu = of.and_then(|of| of.downcast::<NSMenu>().ok());
+      if let Some(menu) = menu.filter(|menu| is_ours && is_list(menu)) {
+        for after in CLOSES {
+          let menu = menu.clone();
+          let _ = once(after, move || menu.cancelTrackingWithoutAnimation());
+        }
+      }
+    });
+    // SAFETY: AppKit says it on this thread, where the block was made.
+    let lists = unsafe {
+      NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+        Some(NSMenuDidBeginTrackingNotification),
+        None,
+        None,
+        &opens,
+      )
+    };
+    self.lists.replace(Some(lists));
+  }
+
+  fn address(&self) -> usize {
+    std::ptr::from_ref(self).addr()
+  }
+
+  fn acts(&self) {
+    LAST.set(self.address());
   }
 
   fn hears(&self, words: String, reply: &DynBlock<dyn Fn(*mut AnyObject, *mut NSString)>) -> Option<Said> {
@@ -256,6 +326,7 @@ impl Drive {
 
   pub(super) fn runs(&self, state: &Rc<State>, number: u64, body: &str) {
     let Some(view) = self.view() else { return };
+    self.acts();
     let state = Rc::downgrade(state);
     let done = RcBlock::new(move |value: *mut AnyObject, error: *mut NSError| {
       let Some(state) = state.upgrade() else { return };
@@ -339,6 +410,7 @@ impl Drive {
     );
     let Some(event) = event else { return };
     if at.press == Press::Down {
+      self.acts();
       self.presses.set(true);
     }
     match kind {
@@ -384,6 +456,7 @@ impl Drive {
       (strokes.len() > MOST_STROKES).then(|| strokes.remove(0))
     };
     drop(old);
+    self.acts();
     self.types.set(true);
     view.keyDown(&event);
     self.types.set(false);
@@ -472,6 +545,11 @@ impl Drive {
     if let Some(monitor) = monitor {
       // SAFETY: it is one of AppKit's, taken away once.
       unsafe { NSEvent::removeMonitor(&monitor) };
+    }
+    let lists = self.lists.take();
+    if let Some(lists) = lists {
+      // SAFETY: it is the one that `listens` was given, taken away once.
+      unsafe { NSNotificationCenter::defaultCenter().removeObserver(lists.as_ref()) };
     }
     self.ended();
     let room = self.room.take();

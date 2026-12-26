@@ -587,6 +587,9 @@ never an agent's; its agents have that server's Chromium, as upstream.
 - An unseen tab that is worked in goes on being drawn, and for a minute after: on Linux its window stays mapped, on
   a Mac the page moves into a window of its own far from every screen (`vendor/wry/src/wkwebview/drive.rs`), which claims to have the keyboard:
   WebKit gives no page of another window the movements of the pointer. A tab nobody has seen is 1280 by 800.
+- The list of a `<select>` that an agent opens is closed at once: on a Mac it holds the whole app, and closing it as
+  AppKit says that it opens makes that for ever (tried on macOS 15 and 26), so it is done a moment later. It may be seen to blink.
+- A page that did not load is none for an agent: below what the app says of it is still the one before.
 - On a Mac a key that a page has no use for comes back to the app as a whole, which would type it into the message field, or
   take ⌘Q for the person's. A monitor takes out the agent's (tried on macOS 15 and 26). A field that an agent presses does not
   take the keyboard from where the person types.

@@ -251,6 +251,7 @@ features = [
     "NSStream",
     "NSDictionary",
     "NSObject",
+    "NSOperation",
     "NSData",
     "NSEnumerator",
     "NSKeyValueObserving",
