@@ -1127,8 +1127,8 @@ own code (`tests/upstream/details_limits.mjs`, which reads that checkout): the t
 through (pooled by `usage/pools.rs`), and no row where the server never reported limits. One provider with one account
 and at most two windows has plain rows; else a row folds them, shut at first where there is a week, remembered per
 server and login. "Set up" shows to a session that may allow the access: it opens the Usage page while that page's
-question is open, and else the login's card in the settings, which has the switch. Not drawn: the reset beside a short window's name (the web's row is too narrow
-for it too), the fold's movement (`parts::fold` of fix/native-motion was not on `next`) and the context bar's tick
+question is open, and else the login's card in the settings, which has the switch. The time until the reset stands before the share ("↻ 2h 5m") where it cuts no name; the
+web's row has it only in the tooltip. Not drawn: the fold's movement (`parts::fold` of fix/native-motion was not on `next`) and the context bar's tick
 where the agent compacts by itself (the threshold is on the wire and not read).
 
 The machine's row ends with the preferred editor's button and what opens the list of editors (`git_actions.rs`); where
@@ -1999,6 +1999,9 @@ counted from its lines, not measured (scene `usage-pointed`).
   Unlike refurnish and T3, every account's reset is told without a pointer (`Resets`): in the parts where all of
   a bar's fit there, else each under its part, and where the parts have no words (or one is narrower than its
   time) in a list under the bar with names and shares. A window that has not begun has no time, and nothing is said of it.
+  These times and those of the details card go down (`app/limits_clock.rs`): one wake at each full minute, and only
+  while one of them is on the screen of a window that is seen. A window whose reset has passed says "now", and its
+  machine is asked once for fresh limits (`resets_asked`), not again while it still reports the same reset.
 - The thread list has a row at its foot while the lowest limit of all paired servers is at a fifth or
   less (`app/low_limits.rs`, `low_limits_view.rs`; what counts is `limits::tightest`, recorded by
   `tests/upstream/details_limits.mjs`): "Claude session", the share and the time until the reset. It
@@ -5391,6 +5394,26 @@ check on every connection that it is that one.
   (`cloud.installRelayClient`) are not built.
 - Compared with upstream by `tests/upstream/connect_switch.mjs`: how a link state is read, the row's
   sentences, the bodies of the requests.
+
+#### The right to it
+
+Different from upstream on purpose. A paired sign-in has no `relay:configure`, so upstream's switch works at the
+desktop app's own server alone and is dead or missing everywhere else. Here it works for each machine that the app
+is paired with: talia's server gives the right to the session that asks ("The right to link a machine" in
+`talia-auth.md`), and the app asks only as a part of a press. The server decides; `connectRight` in the
+link state says beforehand whether it would.
+
+- However the machine was paired: with the printed link, `talia pair`, over SSH or with a link that has a name.
+- The right is for this app alone. "Configure relay (admin)" stays in the dialog for a new link, as only the
+  server knows where the right came from; when it refuses, the dialog says why.
+- Everything else has no switch but the command to run there, with a button to copy it: an older server, a
+  sign-in over the account, one for less, one that `talia auth session issue` made. That last one may do as much
+  as a paired one, but it is no sign-in of the app's kind; the row says to pair the machine again.
+- The command is what the server says it is (`connectCommand`), else the usual place with what to do when it is
+  not there. While it stands on the page or in the setup, the machine is asked every 5 s and not every 30, so
+  that the switch comes by itself once it was run.
+- The words say where to run it: "this computer" is the server that the setup names so (`App::this_computer`),
+  any other goes by the name it has in the app.
 
 ### The setup after a sign-in (`app/connect_setup.rs`, `connect_setup_view.rs`)
 

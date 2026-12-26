@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use talia_native_client::time::Millis;
 use talia_native_client::usage::{self, Ask, Provider, Usage, Window};
-use talia_native_client::{Call, settings};
+use talia_native_client::{Call, NOT_REACHED, settings};
 
 use super::Main;
 use super::pages::Page;
@@ -146,9 +146,13 @@ pub struct State {
     pub(super) price_tries: u64,
     /// The server is asked about this session.
     checking: bool,
-    /// The time the limits are counted from: that of the last look, not a running clock.
-    limits_now: Millis,
-    limits_refreshing: bool,
+    /// The time the limits are counted from: that of the last look, and then once a minute while
+    /// they are on the screen (`limits_clock.rs`).
+    pub(super) limits_now: Millis,
+    pub(super) limits_refreshing: bool,
+    /// The resets up to here were asked after: a server that still reports one of them is not
+    /// asked again.
+    pub(super) resets_asked: Millis,
     /// Before this the page asks for no limits by itself.
     limits_rest: Millis,
     /// The open pop-up of one login's part of a bar.
@@ -196,6 +200,7 @@ impl Default for State {
             checking: false,
             limits_now: 0,
             limits_refreshing: false,
+            resets_asked: 0,
             limits_rest: 0,
             segment: super::usage_segment::State::default(),
         }
@@ -513,6 +518,15 @@ impl Main {
 
     /// Has the server read the limits again: `fresh` when the user asked.
     pub fn refresh_limits(&mut self, now: Millis, automatic: bool) {
+        self.read_limits(now, !automatic, !automatic);
+    }
+
+    /// The same because a window was reset: a recent read is from before that and does not do.
+    pub(super) fn refresh_after_reset(&mut self, now: Millis) {
+        self.read_limits(now, true, false);
+    }
+
+    fn read_limits(&mut self, now: Millis, fresh: bool, by_hand: bool) {
         // The look at the session that failed is made again.
         self.check_session();
         if self.usage.limits_refreshing {
@@ -520,22 +534,31 @@ impl Main {
         }
         self.usage.limits_refreshing = true;
         self.usage.limits_now = now;
+        let asked_before = self.usage.resets_asked;
+        if fresh {
+            self.usage.resets_asked = now;
+        }
         // Only what the person asked for says anything about a credit that may be used.
-        let due = if automatic {
-            Vec::new()
-        } else {
+        let due = if by_hand {
             self.credit_refresh_begins(now)
+        } else {
+            Vec::new()
         };
         // Where a lock may open, the answer has to list the providers, as a full check's does.
         let payload = if due.is_empty() {
-            json!({"limitsOnly": true, "fresh": !automatic})
+            json!({"limitsOnly": true, "fresh": fresh})
         } else {
             json!({"fresh": true, "workspaceSnapshotsOnDemand": true})
         };
         let call = Call::read(usage::pools::REFRESH, payload).within(SCAN);
         self.call(call, move |main, answer| {
-            if let Ok(answer) = answer {
-                main.credit_refreshed(&due, &answer);
+            match answer {
+                Ok(answer) => main.credit_refreshed(&due, &answer),
+                // The server never heard it, or could not say what came of it.
+                Err(refusal) if refusal.tag == NOT_REACHED => {
+                    main.usage.resets_asked = asked_before;
+                }
+                Err(_) => {}
             }
             // What it read arrives with the configuration.
             main.usage.limits_refreshing = false;

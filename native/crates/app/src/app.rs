@@ -91,6 +91,7 @@ mod kept_list;
 pub mod keyboard;
 mod label_times;
 pub mod layout_page;
+mod limits_clock;
 pub mod limits_panel;
 pub mod link;
 pub mod link_menu;
@@ -449,6 +450,8 @@ pub struct App {
     pub(crate) away: bool,
     /// The system asks for less motion, as the last frame was told.
     pub(crate) still: std::cell::Cell<bool>,
+    /// The details card was last drawn with the time of a reset in it (`limits_clock.rs`).
+    pub(crate) card_times: std::cell::Cell<bool>,
     pub(crate) kept_list: kept_list::Kept,
     ahead: load_ahead::Ahead,
     /// The window is covered or put away.
@@ -1017,6 +1020,7 @@ impl App {
             closing: closing::State::default(),
             away: false,
             still: std::cell::Cell::new(false),
+            card_times: std::cell::Cell::new(false),
             kept_list: kept_list::Kept::default(),
             ahead: load_ahead::Ahead::default(),
             unseen: false,
@@ -1765,6 +1769,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tasks_tick(app.time(), tx);
     let now = app.time();
     changed |= app.usage_tick(now);
+    changed |= app.limits_tick(now, tx);
     changed |= app.ssh_tick(tx);
     let now = (app.clock)();
     changed |= app.each_on_window(|app| {

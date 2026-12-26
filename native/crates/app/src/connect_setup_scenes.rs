@@ -11,7 +11,9 @@ use crate::app::first_run::Welcome;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::connect_devices_scenes::requires;
-use crate::connect_switch_scenes::{linked, may_everything, no_place, says, unlinked};
+use crate::connect_switch_scenes::{
+    linked, may_everything, no_place, says, unlinked, unlinked_for,
+};
 use crate::scenes::Scene;
 use crate::{connect_scenes, first_run_scenes, settings_scenes};
 
@@ -26,6 +28,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-setup-unlisted-dark", |app| unlisted(app, true)),
     ("connect-setup-left-out", |app| left_out(app, false)),
     ("connect-setup-left-out-dark", |app| left_out(app, true)),
+    ("connect-setup-command", |app| command(app, false)),
+    ("connect-setup-command-dark", |app| command(app, true)),
     ("welcome-sign-in", |app| welcome(app, false)),
     ("welcome-sign-in-dark", |app| welcome(app, true)),
 ];
@@ -82,6 +86,12 @@ fn left_out(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         denies(main);
     }
+    app.show_setup(Step::Devices);
+}
+
+/// This app may do too little on this computer's server.
+fn command(app: &mut App, dark: bool) {
+    stands(app, dark, &unlinked_for("never"));
     app.show_setup(Step::Devices);
 }
 

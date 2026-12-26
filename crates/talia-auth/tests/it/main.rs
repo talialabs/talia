@@ -3,6 +3,7 @@
 
 mod agents;
 mod command_sessions;
+mod connect_right;
 mod desktop;
 mod devices;
 mod proofs;

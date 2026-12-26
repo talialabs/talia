@@ -46,7 +46,7 @@ pub use saved::{is_of, over_connect, saved};
 pub use service::{Linked, Status, TUNNELS};
 pub use sign_in::Step;
 pub use switch::{
-    Control, Facts, Hold, Known, LinkState, May, Reachability, Row, looks_like_a_tunnel,
+    Command, Control, Facts, Hold, Known, LinkState, May, Reachability, Row, looks_like_a_tunnel,
 };
 
 type Clock = dyn Fn() -> Millis + Send + Sync;

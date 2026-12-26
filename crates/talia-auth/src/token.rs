@@ -30,7 +30,8 @@ pub(crate) enum TicketKind {
 }
 
 /// What a session token says. Its expiry and its scopes are not the last word:
-/// the session's row is.
+/// the session's row is. The scopes are those that the session was made with, also
+/// in a renewed token: `Verified::pressed` goes by that.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct SessionClaims {
     #[serde(deserialize_with = "one_or_two")]

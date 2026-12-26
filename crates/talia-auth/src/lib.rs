@@ -10,6 +10,7 @@ mod changes;
 mod check;
 mod command_sessions;
 mod connect;
+mod connect_right;
 mod control;
 mod core;
 mod desktop;
@@ -32,6 +33,7 @@ pub use command_sessions::{
     standard_client_scopes,
 };
 pub use connect::{ConnectCode, ConnectCodes, ConnectDevice, NoConnectCode};
+pub use connect_right::{ConnectRight, ConnectRights};
 pub use control::{ConnectDevices, ListedSession, NewPairingLink, NewSession, PairingLink};
 pub use dpop::checked_twice;
 pub use feature::AuthFeature;

@@ -11,6 +11,7 @@ mod hooks;
 mod linking;
 mod questions;
 mod requests;
+mod rights;
 mod routes;
 mod service;
 mod support;
