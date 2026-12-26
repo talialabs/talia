@@ -16,6 +16,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::preferences_view::around;
 use crate::rows::copy_button;
 use crate::settings_page::{Pick, card, heading, pick, setting, setting_noted, switch};
+use crate::updates_view::server_version;
 
 const ABOUT_TUNNEL: &str = "Lets other devices open this machine's local servers: browser tabs \
     loaded on the device, Open on this device, and port forwarding. Off: browser tabs stream from \
@@ -305,6 +306,7 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
     main.server_config().loaded().then(|| {
         let icon = icon_row(look, main, layer);
         let mut rows = vec![around(look, main, "environment-icon", icon)];
+        rows.push(server_version(look, main, "Version", "access-").key("environment-version"));
         if main.tunnel_offered() {
             rows.push(around(look, main, "preview-tunnel", tunnel_row(look, main)));
         }

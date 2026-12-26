@@ -1,0 +1,187 @@
+//! Settings, "Environments": what a machine's row says of its version, and the update of that one
+//! machine. Against made-up servers: nothing here runs an installer.
+
+use std::cell::Cell;
+
+use rune::{ElementInfo, Runtime};
+use serde_json::json;
+use talia_native::app::{App, Main, Server};
+use talia_native::scenes;
+use talia_native::updates_scenes::{NEW, OLD, talia, updates_to_newest};
+use talia_native_client::Action;
+use talia_native_client::updates::{APP_VERSION, UPDATE_SERVER_PROGRESS};
+
+use crate::updates::{label, press, says};
+use crate::{scene, scene_timed, settle};
+
+thread_local! {
+    /// How long the question has been there, in milliseconds.
+    static PASSED: Cell<i64> = const { Cell::new(0) };
+}
+
+fn element(runtime: &Runtime<App>, key: &str) -> Option<ElementInfo> {
+    let mut all = runtime.elements().into_iter();
+    all.find(|one| !one.exiting && one.key.as_deref() == Some(key))
+}
+
+/// The second line of a machine's row.
+fn state_of(runtime: &Runtime<App>, id: &str) -> String {
+    let found = element(runtime, &format!("machine-state:{id}"));
+    found.and_then(|one| one.text).unwrap_or_default()
+}
+
+fn screen<'a>(runtime: &'a Runtime<App>, id: &str) -> &'a Main {
+    let app = &runtime.state;
+    let screen = match id {
+        "lighthouse" => app.main(),
+        id => app.machines.parked(id),
+    };
+    screen.expect("a screen")
+}
+
+/// How often the server of this machine was asked to update itself.
+fn asked(runtime: &Runtime<App>, id: &str) -> usize {
+    let Server::Scripted(actions) = &screen(runtime, id).server else {
+        return 0;
+    };
+    let updates = actions.iter().filter(|action| {
+        matches!(action, Action::Follow { follow, .. } if follow.method == UPDATE_SERVER_PROGRESS)
+    });
+    updates.count()
+}
+
+#[test]
+fn a_row_names_the_version_of_a_machine_that_is_behind_and_what_can_be_done() {
+    let runtime = scene("machines-behind");
+    let said = state_of(&runtime, "harbour");
+    assert!(said.starts_with("Connected · "), "{said}");
+    assert!(said.ends_with(&format!(" · talia {OLD}")), "{said}");
+    let help = element(&runtime, "machine-state:harbour").and_then(|one| one.help);
+    assert_eq!(
+        help.as_deref(),
+        Some(format!("Update available: talia {OLD} → {NEW}").as_str())
+    );
+    assert_eq!(
+        label(&runtime, "machine-update:harbour").as_deref(),
+        Some(format!("Update Harbour to {NEW}").as_str())
+    );
+    // One that was started by hand says what to do there, and one without a connection nothing.
+    assert!(runtime.find("machine-update:workshop").is_none());
+    assert!(runtime.find("machine-update-says:workshop").is_some());
+    assert!(!state_of(&runtime, "cellar").contains("talia "));
+    assert!(runtime.find("machine-update:cellar").is_none());
+}
+
+#[test]
+fn a_machine_as_new_as_this_app_says_no_version() {
+    let mut runtime = scene("machines-behind");
+    runtime.update(|app, _| {
+        let main = app.scripted_aside("harbour").expect("a screen");
+        main.set_config(&talia("Harbour", &updates_to_newest(NEW)));
+    });
+    settle(&mut runtime);
+    assert!(!state_of(&runtime, "harbour").contains("talia "));
+    assert!(runtime.find("machine-update:harbour").is_none());
+    assert!(runtime.find("machine-update:attic").is_some());
+}
+
+#[test]
+fn the_press_updates_the_machine_of_its_row_alone() {
+    let mut runtime = scene("machines-behind");
+    press(&mut runtime, "machine-update:harbour");
+    assert_eq!(asked(&runtime, "harbour"), 1);
+    assert_eq!(
+        (asked(&runtime, "lighthouse"), asked(&runtime, "attic")),
+        (0, 0)
+    );
+    // The shown machine is the same one as before.
+    assert_eq!(
+        runtime.state.machines.current.as_deref(),
+        Some("lighthouse")
+    );
+    assert!(runtime.find("machine-update:harbour").is_none());
+    assert_eq!(
+        label(&runtime, "machine-harbour-update-stage").as_deref(),
+        Some("Downloading…")
+    );
+    assert!(runtime.find("machine-update:attic").is_some());
+}
+
+#[test]
+fn a_restart_for_an_update_is_not_a_failed_connection() {
+    let runtime = scene("machines-behind-running");
+    let said = state_of(&runtime, "attic");
+    assert!(said.starts_with("Restarting · "), "{said}");
+    assert!(runtime.find("machine-why:attic").is_none());
+    assert!(runtime.find("machine-pair:attic").is_none());
+    assert_eq!(
+        label(&runtime, "machine-attic-update-stage").as_deref(),
+        Some("Restarting…")
+    );
+    // The machine that is not updated and cannot be reached is not said to restart.
+    assert!(state_of(&runtime, "cellar").starts_with("Not connected · "));
+}
+
+#[test]
+fn a_failed_update_is_said_in_its_row_and_tried_again_or_put_away_there() {
+    let mut runtime = scene("machines-behind-running");
+    assert!(says(&runtime, "The download did not finish."));
+    press(&mut runtime, "machine-harbour-retry-update");
+    assert_eq!(asked(&runtime, "harbour"), 2);
+    assert_eq!(asked(&runtime, "lighthouse"), 1);
+
+    let mut runtime = scene("machines-behind-running");
+    press(&mut runtime, "machine-harbour-dismiss-update");
+    assert!(screen(&runtime, "harbour").updates.run().is_none());
+    assert!(screen(&runtime, "lighthouse").updates.run().is_some());
+    assert!(runtime.find("machine-update:harbour").is_some());
+}
+
+/// Its press would restart an app on another machine, so it is asked about, also when that machine
+/// is not the shown one.
+#[test]
+fn a_desktop_app_of_another_machine_is_asked_about_and_that_one_hears_the_answer() {
+    let mut runtime = scene("machines-behind-desktop");
+    assert!(runtime.find("update-question").is_some());
+    assert!(!screen(&runtime, "lighthouse").updates.confirming());
+    press(&mut runtime, "update-question-cancel");
+    assert!(runtime.find("update-question").is_none());
+    assert!(!screen(&runtime, "harbour").updates.confirming());
+    assert_eq!(asked(&runtime, "harbour"), 0);
+
+    let mut runtime = scene_timed("machines-behind-desktop", || scenes::NOW + PASSED.get());
+    // Time to read it.
+    PASSED.set(600);
+    press(&mut runtime, "update-question-confirm");
+    assert_eq!(asked(&runtime, "harbour"), 1);
+    assert_eq!(asked(&runtime, "lighthouse"), 0);
+}
+
+#[test]
+fn a_session_that_may_not_update_a_machine_cannot_press_in_its_row() {
+    let mut runtime = scene("machines-behind");
+    runtime.update(|app, _| {
+        let main = app.scripted_aside("harbour").expect("a screen");
+        main.updates = Default::default();
+        let mut config = talia("Harbour", &json!({"kind": "npx"}));
+        config["environment"]["serverVersion"] = json!("0.1.16");
+        config["environment"]["capabilities"]["serverSelfUpdate"] = json!("respawn");
+        config["environment"]["capabilities"]["serverSelfUpdateProgress"] = json!(true);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    // What the session may do is not known.
+    press(&mut runtime, "machine-update:harbour");
+    assert_eq!(asked(&runtime, "harbour"), 0);
+    assert!(says(&runtime, "Checking what this session may do…"));
+}
+
+#[test]
+fn sharing_and_access_names_the_version_and_updates_the_server() {
+    let mut runtime = scene("access-behind");
+    assert!(runtime.find("environment-version").is_some());
+    let named = label(&runtime, "access-update-server");
+    assert_eq!(named, Some(format!("Update to {APP_VERSION}")));
+    press(&mut runtime, "access-update-server");
+    assert_eq!(asked(&runtime, "lighthouse"), 1);
+}

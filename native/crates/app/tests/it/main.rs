@@ -124,6 +124,7 @@ mod live_words;
 mod load_ahead;
 mod local_env;
 mod logo;
+mod machine_rows;
 mod machines;
 mod machines_map;
 mod made_up_people;

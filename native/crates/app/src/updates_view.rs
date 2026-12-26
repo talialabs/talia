@@ -8,6 +8,7 @@ mod install;
 pub(crate) use install::install;
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::driver_name;
 use talia_native_client::updates::{self as update, Offer, Offered, Tone, Way};
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
@@ -15,8 +16,10 @@ use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use crate::app::notices::Notice;
 use crate::app::updates::Run;
 use crate::app::{App, Main};
+use crate::environments_page::of_row;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::pane_view::own_machine;
 use crate::release_view::version_row;
 use crate::settings_page::{card, heading, setting};
 
@@ -227,6 +230,59 @@ fn run_block(look: &Look, main: &Main, run: &Run, prefix: &str) -> El {
                     .label(run.says().to_owned()),
             )
             .child(line(format!("{} to {}", run.label, run.to), look.muted)),
+    }
+}
+
+/// What a machine's row in the settings has of an update of its server.
+#[derive(Default)]
+pub(crate) struct InRow {
+    /// "Update", for the end of the row.
+    pub press: Option<El>,
+    /// How the update goes, or what stands in its way.
+    pub below: Option<El>,
+}
+
+/// The update of the server of machine `id`, whose screen is `main` and need not be the shown one.
+pub(crate) fn in_row(look: &Look, id: &str, main: &Main, offer: Option<&Offer>) -> InRow {
+    let prefix = format!("machine-{id}-");
+    let block = || col().key(format!("machine-update-says:{id}")).gap(4.0);
+    if let Some(run) = main.updates.run() {
+        let below = block()
+            .max_w(448.0)
+            .child(run_block(look, main, run, &prefix));
+        return InRow {
+            press: None,
+            below: Some(own_machine(id, below)),
+        };
+    }
+    let connected = matches!(main.view.connection, Connection::Connected { .. });
+    let Some(offer) = offer.filter(|_| connected) else {
+        return InRow::default();
+    };
+    if offer.denial.is_some() || !matches!(offer.way, Way::Run { .. }) {
+        let says = action(look, main, offer, &prefix, "Update");
+        let below = block().items_start().child(says);
+        return InRow {
+            press: None,
+            below: Some(own_machine(id, below)),
+        };
+    }
+    let why = main.why_not_update_server();
+    let named = format!("Update {} to {}", main.environment, offer.to);
+    let press = of_row(look, format!("machine-update:{id}"), "Update", named);
+    let press = match &why {
+        Some(why) => press.aria_disabled(true).opacity(0.5).help(why.clone()),
+        None => press.on_press(|app: &mut App| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.note_time(now);
+                main.update_server();
+            }
+        }),
+    };
+    InRow {
+        press: Some(own_machine(id, press)),
+        below: why.map(|why| block().child(line(why.clone(), look.muted).label(why))),
     }
 }
 
@@ -470,21 +526,8 @@ fn version(look: &Look, main: &Main, instance: &str) -> Option<El> {
     Some(card(look, rows).key("provider-program"))
 }
 
-/// The About page: this app's version and the server's.
-pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
-    if app.about.licenses {
-        return crate::about_view::licenses_page(look, app, main);
-    }
-    // A build with a release version says that one and looks for newer ones.
-    let own = version_row(look, app).unwrap_or_else(|| {
-        setting(
-            look,
-            "Version",
-            "Current version of the application.",
-            None,
-            vec![text(update::APP_VERSION).font(SMALL).color(look.muted)],
-        )
-    });
+/// The server's version as a row of a page, with what updates it.
+pub(crate) fn server_version(look: &Look, main: &Main, title: &str, prefix: &str) -> El {
     let version = update::said(&main.server_config().value()["environment"]);
     let version = version.unwrap_or_else(|| "Loading…".to_owned());
     let mut control = Vec::new();
@@ -500,19 +543,35 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
             );
         }
         let words = format!("Update to {}", offer.to);
-        control.push(action(look, main, &offer, "about-", &words));
+        control.push(action(look, main, &offer, prefix, &words));
     }
-    let server = setting(look, "Server version", &about, None, control);
-    let own = own.key("about-version");
-    let server = col()
-        .key("about-server")
-        .child(server)
+    col()
+        .child(setting(look, title, &about, None, control))
         .children(run.map(|run| {
             col()
                 .px(16.0)
                 .pb(14.0)
-                .child(run_block(look, main, run, "about-"))
-        }));
+                .child(run_block(look, main, run, prefix))
+        }))
+}
+
+/// The About page: this app's version and the server's.
+pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
+    if app.about.licenses {
+        return crate::about_view::licenses_page(look, app, main);
+    }
+    // A build with a release version says that one and looks for newer ones.
+    let own = version_row(look, app).unwrap_or_else(|| {
+        setting(
+            look,
+            "Version",
+            "Current version of the application.",
+            None,
+            vec![text(update::APP_VERSION).font(SMALL).color(look.muted)],
+        )
+    });
+    let own = own.key("about-version");
+    let server = server_version(look, main, "Server version", "about-").key("about-server");
     col()
         .key("about-page")
         .gap(10.0)
@@ -543,9 +602,15 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
 /// The question before the desktop app of a server is updated.
 pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     removal(app.look(dark), main, layer);
-    if !main.updates.confirming() {
+    // Another machine can be asked about too, from its row in the settings.
+    let asks = |main: &Main| main.updates.confirming();
+    let (machine, main) = if asks(main) {
+        (None, main)
+    } else if let Some((id, main)) = app.all_screens().find(|(_, main)| asks(main)) {
+        (Some(id), main)
+    } else {
         return;
-    }
+    };
     let look = &app.look(dark);
     let said = format!(
         "Update the desktop app that runs the {}? It will close and relaunch on that \
@@ -592,13 +657,17 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     answer("update-question-confirm", "Update", Variant::Default, true).autofocus(),
                 ),
         );
-    layer.push(question(
+    let question = question(
         look,
         "update-question",
         "Update the desktop app?",
         |main| main.answer_update_question(false),
         body,
-    ));
+    );
+    layer.push(match machine {
+        Some(id) => own_machine(id, question),
+        None => question,
+    });
 }
 
 /// A question in the middle of the window, over a shade.

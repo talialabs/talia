@@ -5548,6 +5548,16 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - This computer's own server has no switch, as upstream's has none, and an entry for it in the file does nothing.
 - With none on there is no window to have the settings in, so the pairing screen offers to switch each on.
 
+### The version of a machine in its row (`updates_view::in_row`)
+
+- A machine that is behind has its version after its address, and "Update" in its row: it updates that machine alone.
+  Its press runs on that machine's screen (`pane_view::own_machine`), which need not be the shown one. How it goes, and
+  why it failed, stands under the row.
+- The server that this app replaces with itself has no "Update" there: it comes with the app.
+- While a server restarts for its update the row says "Restarting", and neither the failure nor "Pair again".
+- The question before a desktop app restarts is drawn for whichever machine asks it.
+- "Version" on "Sharing & access" is the row of the About page.
+
 ### Linking a machine (`connect/link.rs`)
 
 The service gives a challenge, the machine signs it, the service makes the tunnel, the machine takes
