@@ -7,7 +7,8 @@ use talia_native_client::time::Millis;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY_MEDIUM};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::panel::CARD;
 
 /// The session and week rows of the card, or none where the server never reported limits.
 pub fn section(look: &Look, main: &Main, now: Millis) -> Option<El> {
@@ -39,15 +40,26 @@ pub fn section(look: &Look, main: &Main, now: Millis) -> Option<El> {
     })
 }
 
+/// A row: before its first and after its last part, its icon, and between two parts.
+const SIDE: f32 = 10.0;
+const SIGN: f32 = 16.0;
+const GAP: f32 = 10.0;
+/// Between the words of a name, and between those of a share with its sign.
+const INNER: f32 = 6.0;
+const SHARE: f32 = 4.0;
+const AHEAD: f32 = 12.0;
+/// What the card has around its rows on both sides together, and a point to spare.
+const AROUND: f32 = 17.0;
+
 /// A row of the card with its icon.
 fn line(look: &Look, sign: &'static Icon) -> El {
     row()
         .h(28.0)
-        .px(10.0)
-        .gap(10.0)
+        .px(SIDE)
+        .gap(GAP)
         .items_center()
         .radius(8.0)
-        .child(icon(sign, 16.0).color(look.muted))
+        .child(icon(sign, SIGN).color(look.muted))
 }
 
 fn kind_sign(weekly: bool) -> &'static Icon {
@@ -62,7 +74,29 @@ fn used_word() -> &'static str {
     if limits::shows_used() { "used" } else { "left" }
 }
 
-/// One window: its name, and how much of it is left.
+/// When the window is reset, as the usage page says it: "now" in the last minute.
+fn refill(one: &Row, now: Millis) -> Option<String> {
+    let (_, at) = one.reset.as_ref()?;
+    Some(if at - now >= 60_000 {
+        format!("↻ {}", limits::duration(at - now))
+    } else {
+        "↻ now".to_owned()
+    })
+}
+
+/// Whether the time stands in the row without cutting the name.
+fn refill_fits(one: &Row, refill: &str) -> bool {
+    let wide = |words: &str, font| rune::text::measure(words, &[], font, None).0;
+    let share = format!("{}%", limits::share_shown(one.left));
+    let name = wide(&one.label, SMALL_MEDIUM)
+        + (one.who.as_deref()).map_or(0.0, |who| INNER + wide(who, SMALL));
+    let ahead = if one.ahead { AHEAD + SHARE } else { 0.0 };
+    let share = ahead + wide(&share, SMALL_MEDIUM) + SHARE + wide(used_word(), SMALL);
+    let taken = 2.0 * SIDE + SIGN + 3.0 * GAP;
+    taken + name + wide(refill, TINY) + share <= CARD - AROUND
+}
+
+/// One window: its name, when it is reset where there is room, and how much of it is left.
 fn window(look: &Look, group: &Group, one: &Row, now: Millis) -> El {
     let at = |then| limits::clock_time(then, now);
     let mut help = vec![one.title.clone(), group.label.clone()];
@@ -73,7 +107,7 @@ fn window(look: &Look, group: &Group, one: &Row, now: Millis) -> El {
     let name = row()
         .grow(1.0)
         .min_w(0.0)
-        .gap(6.0)
+        .gap(INNER)
         .items_center()
         .child(
             text(one.label.as_str())
@@ -86,12 +120,15 @@ fn window(look: &Look, group: &Group, one: &Row, now: Millis) -> El {
                 .as_deref()
                 .map(|who| text(who).font(SMALL).color(look.muted).truncate()),
         );
+    let time = refill(one, now)
+        .filter(|words| refill_fits(one, words))
+        .map(|words| text(words).font(TINY).color(look.muted));
     let share = row()
-        .gap(4.0)
+        .gap(SHARE)
         .items_center()
         .children(
             one.ahead
-                .then(|| icon(&icons::TRENDING, 12.0).color(look.waiting)),
+                .then(|| icon(&icons::TRENDING, AHEAD).color(look.waiting)),
         )
         .child(
             text(format!("{}%", limits::share_shown(one.left)))
@@ -108,6 +145,7 @@ fn window(look: &Look, group: &Group, one: &Row, now: Millis) -> El {
         .focusable(true)
         .on_press(open_limits)
         .child(name)
+        .children(time)
         .child(share)
 }
 

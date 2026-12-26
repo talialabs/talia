@@ -1,0 +1,240 @@
+//! The times until a limit is reset go down while they are on the screen.
+
+use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
+use std::time::Duration;
+
+use rune::Runtime;
+use serde_json::{Value, json};
+use talia_native::app::{App, Main, Server};
+use talia_native::scenes;
+use talia_native_client::Action;
+use talia_native_client::usage::pools::REFRESH;
+
+use crate::settle;
+use crate::usage_credit::{answer, answer_reads, reported, scene_timed, sent, set_up, tower};
+use crate::window::main_of;
+
+const MINUTE: i64 = 60_000;
+
+/// The times of resets among the words inside the element with `key`.
+fn times(runtime: &Runtime<App>, key: &str) -> Vec<String> {
+    let all = runtime.elements();
+    let holder = { all.iter() }.find(|one| one.key.as_deref() == Some(key));
+    let inside = format!("{}/", holder.unwrap_or_else(|| panic!("no {key}")).path);
+    { all.iter() }
+        .filter(|one| one.path.starts_with(&inside))
+        .filter_map(|one| one.text.clone())
+        .filter(|words| words.starts_with('↻'))
+        .collect()
+}
+
+fn card_of_codex(runtime: &Runtime<App>) -> String {
+    let all = runtime.elements().into_iter();
+    let mut keys = all.filter_map(|one| one.key);
+    keys.find(|key| key.starts_with("usage-card-codex-"))
+        .expect("the row of a window of Codex")
+}
+
+/// What was asked of `main` because of a reset: fresh limits, and nothing else.
+fn asked(main: &Main) -> usize {
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    let wanted = json!({"limitsOnly": true, "fresh": true});
+    { actions.iter() }
+        .filter(|one| {
+            matches!(one, Action::Call { call, .. }
+                if call.method == REFRESH && call.payload == wanted)
+        })
+        .count()
+}
+
+fn next(runtime: &mut Runtime<App>, seen: bool) -> Option<Duration> {
+    let now = runtime.state.time();
+    runtime.state.count_limits_down(now, seen).1
+}
+
+#[test]
+fn the_times_on_the_usage_page_go_down_each_minute_while_it_is_seen() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    let card = card_of_codex(&runtime);
+    assert_eq!(times(&runtime, &card), ["↻ 1h 36m"]);
+    PASSED.store(20_000, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(times(&runtime, &card), ["↻ 1h 36m"]);
+    assert_eq!(next(&mut runtime, true), Some(Duration::from_secs(40)));
+    assert_eq!(next(&mut runtime, false), None, "nobody sees the window");
+    PASSED.store(MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(times(&runtime, &card), ["↻ 1h 35m"]);
+    PASSED.store(31 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(times(&runtime, &card), ["↻ 1h 5m"]);
+    // Nothing was asked for it, and the closed page wakes nobody.
+    assert_eq!(asked(main_of(&runtime)), 0);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_settings(talia_native::app::settings::Page::Providers);
+    });
+    settle(&mut runtime);
+    assert_eq!(next(&mut runtime, true), None);
+}
+
+#[test]
+fn a_reset_that_has_passed_is_asked_after_once() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    let card = card_of_codex(&runtime);
+    answer_reads(&mut runtime);
+    PASSED.store(95 * MINUTE + 30_000, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(times(&runtime, &card), ["↻ now"]);
+    assert_eq!(asked(main_of(&runtime)), 0);
+    PASSED.store(96 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(times(&runtime, &card), ["↻ now"]);
+    assert_eq!(asked(main_of(&runtime)), 1);
+    // The server still says the old reset: it is not asked again, and no time is negative.
+    answer(&mut runtime, REFRESH, Ok(json!({"providers": []})));
+    for minutes in [97, 98, 110] {
+        PASSED.store(minutes * MINUTE, SeqCst);
+        settle(&mut runtime);
+        assert_eq!(times(&runtime, &card), ["↻ now"]);
+        assert_eq!(asked(main_of(&runtime)), 1);
+    }
+    // The next window's reset is another.
+    reported(&mut runtime, |provider: &mut Value| {
+        if provider["driver"] == "codex" {
+            let windows = &mut provider["usageLimits"]["windows"];
+            windows[0]["resetsAt"] = json!("2026-12-21T13:55:00.000Z");
+        }
+    });
+    assert_eq!(times(&runtime, &card), ["↻ 5m"]);
+    PASSED.store(115 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), 2);
+}
+
+#[test]
+fn a_reset_is_not_asked_after_while_a_read_runs() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    assert_eq!(sent(&runtime, REFRESH).len(), 1, "the page's own read");
+    PASSED.store(96 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime, REFRESH).len(), 1);
+    // It may have been from before the reset, so its end does not settle it.
+    answer_reads(&mut runtime);
+    PASSED.store(97 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), 1);
+}
+
+#[test]
+fn another_chosen_machine_is_asked_after_its_own_resets() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let timed = scene_timed("usage-many", || scenes::NOW + PASSED.load(SeqCst));
+    let at = "2026-12-21T11:59:00.000Z";
+    let told = [(at, "one@example.com"), (at, "two@example.com")];
+    let mut runtime = set_up(timed, told);
+    let finish = |main: &mut Main| {
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scripted server");
+        };
+        let numbers: Vec<u64> = { actions.iter() }
+            .filter_map(|one| match one {
+                Action::Call { number, call } if call.method == REFRESH => Some(*number),
+                _ => None,
+            })
+            .collect();
+        for number in numbers {
+            main.heard(talia_native_client::Event::Answered {
+                number,
+                answer: Ok(json!({"providers": []})),
+            });
+        }
+    };
+    finish(runtime.state.main_mut().expect("the main screen"));
+    finish(tower(&mut runtime));
+    settle(&mut runtime);
+    let before = [asked(main_of(&runtime)), asked(tower(&mut runtime))];
+    for minutes in [96, 97] {
+        PASSED.store(minutes * MINUTE, SeqCst);
+        settle(&mut runtime);
+        let now = [asked(main_of(&runtime)), asked(tower(&mut runtime))];
+        assert_eq!(now, before.map(|count| count + 1));
+    }
+}
+
+#[test]
+fn the_rows_of_the_details_card_say_when_and_go_down() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("limits-plain", || scenes::NOW + PASSED.load(SeqCst));
+    assert_eq!(times(&runtime, "limit-five_hour"), ["↻ 3h 0m"]);
+    assert_eq!(times(&runtime, "limit-seven_day"), ["↻ 2d 19h"]);
+    assert_eq!(next(&mut runtime, true), Some(Duration::from_secs(60)));
+    PASSED.store(MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(times(&runtime, "limit-five_hour"), ["↻ 2h 59m"]);
+    PASSED.store(180 * MINUTE - 1, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(times(&runtime, "limit-five_hour"), ["↻ now"]);
+    PASSED.store(180 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert!(times(&runtime, "limit-five_hour").is_empty());
+    runtime.update(|app, _| {
+        app.main_mut().expect("the main screen").hide_details(true);
+    });
+    settle(&mut runtime);
+    assert_eq!(next(&mut runtime, true), None, "the card is put away");
+}
+
+#[test]
+fn rows_behind_a_shut_fold_wake_nobody() {
+    let mut runtime = scene_timed("limits", || scenes::NOW);
+    assert_eq!(next(&mut runtime, true), None);
+    runtime.click("limits-fold-0");
+    settle(&mut runtime);
+    assert!(next(&mut runtime, true).is_some());
+}
+
+/// The time gives way to a name, never the other way round.
+#[test]
+fn a_time_in_the_card_cuts_nothing() {
+    for scene in [
+        "limits-plain",
+        "limits",
+        "limits-two",
+        "limits-long",
+        "limits-ninety",
+    ] {
+        let mut runtime = scene_timed(scene, || scenes::NOW);
+        for fold in ["limits-fold-0", "limits-fold-1"] {
+            let shut = runtime
+                .elements()
+                .into_iter()
+                .any(|one| one.key.as_deref() == Some(fold) && one.expanded == Some(false));
+            if shut {
+                runtime.click(fold);
+                settle(&mut runtime);
+            }
+        }
+        let all = runtime.elements();
+        let rows = all.iter().filter(|one| {
+            { one.key.as_deref() }
+                .is_some_and(|key| key.starts_with("limit-") && !key.starts_with("limits-"))
+        });
+        let mut seen = 0;
+        for row in rows {
+            seen += 1;
+            let inside = format!("{}/", row.path);
+            let words = || { all.iter() }.filter(|one| one.path.starts_with(&inside));
+            let time =
+                words().any(|one| { one.text.as_deref() }.is_some_and(|it| it.contains('↻')));
+            let cut = words().any(|one| one.text_cut);
+            assert!(!(time && cut), "{scene}: {:?}", row.label);
+        }
+        assert!(seen > 0, "{scene}");
+    }
+}
