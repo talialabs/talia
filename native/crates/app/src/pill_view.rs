@@ -288,9 +288,15 @@ fn foot(look: &Look, main: &Main, line: El) -> El {
         .key("pill-foot")
         .items_center()
         .min_w(0.0)
-        // Without a width of its own it would be as wide as its words and buttons in one line, and
-        // run out of a narrow pane.
-        .child(line.max_w((room(look, main) - taken).max(1.0)))
+        // It would be as wide as its words and buttons in one line, and run out of a narrow pane. The
+        // width is that of a box around it: Rune takes a line that wraps at a width of its own for
+        // as high as one line.
+        .child(
+            col()
+                .min_w(0.0)
+                .max_w((room(look, main) - taken).max(1.0))
+                .child(line),
+        )
         .children(leads.then_some(to_end))
 }
 
@@ -334,7 +340,7 @@ fn notice(
                 }
             })
     });
-    let line = said.line(look, open).min_h(HIGH);
+    let line = said.line(look, open, room(look, main)).min_h(HIGH);
     let line = line.children(time).children(turn).pr(4.0);
     foot(look, main, line)
 }
