@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Is this plan so small that nobody has to be asked? Reads what `deploy plan` printed. Ends with 0 when
+# nothing but the service's program changes: the Worker `Api`, and the limits on how often something may
+# be asked, which are a part of it. Everything else ends with 1 and is named: something made new, taken
+# away or replaced, a step for the tables, and also every line that is not known here.
+#
+#   connect/service/deploy plan 2>&1 | connect/service/small
+set -euo pipefail
+summary=0 worker=0 tables=0 large=0
+number='[1-9][0-9]*'
+summaries="^Plan: (no changes|1 to update|$number binding changes|1 to update, $number binding changes)$"
+while IFS= read -r line || [ -n "$line" ]; do
+  # Without colours, and without the time that alchemy puts before each line.
+  line=$(sed $'s/\x1b\\[[0-9;]*m//g; s/\r$//' <<<"$line")
+  [[ ! $line =~ ^\[[0-9:.]+\]\ INFO:\ (.*)$ ]] || line=${BASH_REMATCH[1]}
+  # What stands before the plan says what is being done.
+  [ "$summary" -gt 0 ] || [[ $line == Plan:* ]] || continue
+  if [[ $line == Plan:* ]]; then
+    summary=$((summary + 1))
+    [[ $line =~ $summaries ]] && continue
+  elif [[ $line =~ ^\[Api\]\ (noop|update)$ ]]; then
+    worker=$((worker + 1))
+    continue
+  elif [[ $line =~ ^\[Api/[A-Z_]+_RATE_LIMIT\]\ (create|update)$ || $line =~ ^\[[^]]+\]\ noop$ ]]; then
+    continue
+  elif [[ $line =~ ^tables:\ [0-9]+\ steps,\ missing:\ none$ ]]; then
+    tables=$((tables + 1))
+    continue
+  elif [[ -z $line || $line == "(node:"* || $line == '(Use `node '* ]]; then
+    continue
+  fi
+  echo "small: a person has to look at this: $line" >&2
+  large=1
+done
+if [ "$summary:$worker:$tables" != 1:1:1 ]; then
+  echo "small: this is not one whole plan with its tables" >&2
+  large=1
+fi
+exit "$large"

@@ -54,34 +54,74 @@ said=$(check CONNECT_PUSH_KEY=) || fail "deploy refused to go without a key for 
 [[ $(check) != *"$push_key"* && $(check "CONNECT_PUSH_KEY=${push_key:0:183}" || true) != *"${push_key:0:183}"* ]] ||
   fail "deploy showed the key for phone notices"
 
-# The guard of the GitHub environment, with a stand-in for `gh` that knows one environment.
+# The guard of the GitHub environments, with a stand-in for `gh` that knows two.
 stand_in=$(mktemp -d)
 trap 'rm -rf "$stand_in"' EXIT
 cat >"$stand_in/gh" <<'GH'
 #!/bin/sh
-[ -n "$RULES" ] || exit 1
 case "$2" in
-  repos/example/talia/environments/connect) echo "$RULES" ;;
-  repos/example/talia/environments/connect/deployment-branch-policies) echo "$BRANCHES" ;;
-  *) exit 1 ;;
+  repos/example/talia/environments/connect) answer=$RULES ;;
+  repos/example/talia/environments/connect/deployment-branch-policies) answer=$BRANCHES ;;
+  repos/example/talia/environments/connect-approve) answer=$ASKING ;;
+  repos/example/talia/environments/connect-approve/deployment-branch-policies) answer=$ASKING_BRANCHES ;;
 esac
+[ -n "$answer" ] && echo "$answer"
 GH
 chmod +x "$stand_in/gh"
 person='{"type":"required_reviewers","prevent_self_review":false,"reviewers":[{"type":"User","reviewer":{"id":1}}]}'
-rules='{"can_admins_bypass":false,"protection_rules":['$person',{"type":"branch_policy"}],
+asking='{"can_admins_bypass":false,"protection_rules":['$person',{"type":"branch_policy"}],
   "deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
+rules=${asking/"$person",/}
 main='{"branch_policies":[{"name":"main","type":"branch"}]}'
-guard() { RULES=$1 BRANCHES=$2 GITHUB_REPOSITORY=example/talia PATH="$stand_in:$PATH" "$here/guard" 2>&1; }
-said=$(guard "$rules" "$main") || fail "the guard refused a protected environment: $said"
-nobody=${rules/"$person"/'{"type":"required_reviewers","reviewers":[]}'}
-for wrong in '' '{"can_admins_bypass":false,"protection_rules":[],"deployment_branch_policy":null}' "$nobody" \
-  "${rules/bypass\":false/bypass\":true}" "${rules/policies\":true/policies\":false}"; do
-  ! guard "$wrong" "$main" >/dev/null || fail "the guard accepted $wrong"
+guard() {
+  RULES=$1 BRANCHES=$2 ASKING=$3 ASKING_BRANCHES=$4 GITHUB_REPOSITORY=example/talia PATH="$stand_in:$PATH" "$here/guard" 2>&1
+}
+said=$(guard "$rules" "$main" "$asking" "$main") || fail "the guard refused protected environments: $said"
+nobody=${asking/"$person"/'{"type":"required_reviewers","reviewers":[]}'}
+for wrong in "$rules" "$nobody"; do
+  ! guard "$rules" "$main" "$wrong" "$main" >/dev/null || fail "the guard accepted that nobody is asked: $wrong"
+done
+for wrong in '' '{"can_admins_bypass":false,"protection_rules":[],"deployment_branch_policy":null}' \
+  "${asking/bypass\":false/bypass\":true}" "${asking/policies\":true/policies\":false}"; do
+  ! guard "$wrong" "$main" "$asking" "$main" >/dev/null || fail "the guard accepted $wrong"
+  ! guard "$rules" "$main" "$wrong" "$main" >/dev/null || fail "the guard accepted $wrong for the approval"
 done
 for wrong in '{"branch_policies":[]}' '{"branch_policies":[{"name":"*","type":"branch"}]}' \
   '{"branch_policies":[{"name":"main","type":"branch"},{"name":"v*","type":"tag"}]}' ''; do
-  ! guard "$rules" "$wrong" >/dev/null || fail "the guard accepted the branches $wrong"
+  ! guard "$rules" "$wrong" "$asking" "$main" >/dev/null || fail "the guard accepted the branches $wrong"
+  ! guard "$rules" "$main" "$asking" "$wrong" >/dev/null || fail "the guard accepted the branches $wrong for the approval"
 done
+
+# Which plans go on without a person. The lines are those of a real one.
+plan() {
+  printf '%s\n' "[10:09:07.593] INFO: Computing plan" "[10:09:11.964] INFO: Plan ready (8.6s)" "[10:09:11.966] INFO: Plan: $1" \
+    "[10:09:11.966] INFO: [Api] ${2:-update}" "[10:09:11.967] INFO: [Api/Cron(* * * * *)] noop" \
+    "[10:09:11.967] INFO: [Api/HOOK_RATE_LIMIT] noop" "[10:09:11.968] INFO: [RelayHyperdrive] noop" "${@:4}" \
+    "tables: 22 steps, missing: ${3:-none}" '(node:2632) [DEP0040] DeprecationWarning: made up' \
+    '(Use `node --trace-deprecation ...` to show where the warning was created)'
+}
+small() { "$here/small" 2>&1; }
+said=$(plan "1 to update" | small) || fail "a person was asked about a new program: $said"
+said=$(plan "no changes" noop | small) || fail "a person was asked about nothing: $said"
+said=$(plan "1 to update, 1 binding changes" update none "[10:09:11.967] INFO: [Api/NEW_THING_RATE_LIMIT] create" | small) ||
+  fail "a person was asked about a new limit: $said"
+said=$(plan $'\x1b[36m1 to update\x1b[39m' $'\x1b[36mupdate\x1b[39m' | small) || fail "colours were not understood: $said"
+large() { ! small >/dev/null || fail "nobody was asked about $1"; }
+for wrong in "1 to create" "2 to update" "1 to delete" "1 to update, 1 to delete" "1 to update, 1 to replace" \
+  "1 to update, 1 tasks" "no resources" ""; do
+  plan "$wrong" | large "the plan $wrong"
+done
+for wrong in create replace delete adopted orphaned "update (live → local)" "update (renamed from Other)"; do
+  plan "1 to update" "$wrong" | large "$wrong of the program"
+done
+plan "1 to update" update 20270101000000_made_up | large "a step for the tables"
+for wrong in "[RelayHyperdrive] update" "[Api/HookInboxObject] unbind" "[Api/HOOK_RATE_LIMIT] unbind" "[Api/HookInboxObject] create" \
+  "[Other/HOOK_RATE_LIMIT] create" "[Clean] run [action]" "[Api] update" "Plan: 1 to update" "tables: 22 steps, missing: none" "something else"; do
+  plan "1 to update" update none "[10:09:11.967] INFO: $wrong" | large "the line $wrong"
+done
+large "nothing at all" </dev/null
+plan "1 to update" | grep -v "^tables" | large "a plan without the tables"
+plan "1 to update" | grep -v "Plan: " | large "a plan without its first line"
 
 # The key for phone notices is stored whole or not at all, and `gh` gets it where nobody can read it.
 cat >"$stand_in/gh" <<'GH'

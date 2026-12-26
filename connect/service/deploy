@@ -7,7 +7,9 @@
 #                                      agreed on? Asks no account anything.
 #   connect/service/deploy prepare     once, at the very beginning: the place for the deployment's state
 #   connect/service/deploy plan        what would change, the tables too; changes nothing, and ends if `prepare` never ran
-#   connect/service/deploy deploy      change it (--yes: without asking, as on GitHub)
+#   connect/service/deploy deploy      change it (--yes: without asking. --small: without asking too, but
+#                                      only when `small` finds that nothing but the program changes; else
+#                                      it ends with 3 and nothing was changed)
 #
 # Each of them begins with the check, and nothing is asked of an account when it fails.
 set -euo pipefail
@@ -16,10 +18,11 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 [ ! -x "$TALIA_NODE_DIR/bin/node" ] || export PATH="$TALIA_NODE_DIR/bin:$PATH"
 
 what=${1:-}
-yes=()
+yes=() small=
 case "$what:${2:-}" in
   check: | prepare: | plan: | deploy:) ;;
   deploy:--yes) yes=(--yes) ;;
+  deploy:--small) yes=(--yes) small=1 ;;
   *) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' "$0" >&2; exit 2 ;;
 esac
 
@@ -117,20 +120,26 @@ echo "deploy: the settings are complete and the order is as agreed; at most $REL
 cd "$("$here/copy")/infra/relay"
 # --env-file: a file .env must not be read either.
 alchemy() { node_modules/.bin/alchemy "$@" --env-file /dev/null; }
+# Without CI, alchemy makes a missing place for the state on the way, and does not ask.
+plan() {
+  CI=1 alchemy plan --stage prod && "$here/run-in-copy" tables.ts look
+}
 case "$what" in
   prepare) alchemy state bootstrap ;;
-  # Without CI, alchemy makes a missing place for the state on the way, and does not ask.
-  plan)
-    CI=1 alchemy plan --stage prod
-    "$here/run-in-copy" tables.ts look
-    ;;
+  plan) plan ;;
   deploy)
     # Before the service: a new one needs its new tables. T3's steps are such that the old one still runs with them.
     if [ "${#yes[@]}" = 0 ]; then
       read -rp "deploy: this changes the database first, and then asks about the service. Go on? (yes) " answer
       [ "$answer" = yes ] || exit 1
     fi
-    "$here/run-in-copy" tables.ts update
+    if [ -n "$small" ]; then
+      planned=$(plan 2>&1) || { echo "$planned"; exit 1; }
+      echo "$planned"
+      "$here/small" <<<"$planned" || { echo "deploy: nothing was changed; a person has to allow this one" >&2; exit 3; }
+    else
+      "$here/run-in-copy" tables.ts update
+    fi
     alchemy deploy --stage prod "${yes[@]}"
     # A new name needs a moment until its certificate is there.
     curl --fail --silent --show-error --retry 30 --retry-delay 10 --retry-all-errors --max-time 10 "https://$RELAY_DOMAIN/health"
