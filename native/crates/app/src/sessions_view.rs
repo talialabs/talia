@@ -1,12 +1,12 @@
 //! The sessions that the agents had on this computer before talia, folder by folder, with boxes to
 //! tick, and what an import of them came to. talia's own: the web app has whole folders only.
 
-use rune::{El, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, TextEdit, Tx, col, el, row, text};
 use rune_kit::TextInput;
 use talia_native_client::first_run::sessions::{Came, Folder, List, Session, Which, import_words};
 use talia_native_client::first_run::welcome::{self, Git};
 use talia_native_client::time::{self, Millis};
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::first_run::Welcome;
@@ -109,15 +109,15 @@ fn shown_folder(
         .count();
     let arrow = {
         let path = path.to_owned();
-        let label = if open { "Hide" } else { "Show" };
-        el().size(20.0, 20.0)
-            .center()
-            .radius(4.0)
-            .hover_fill(look.hover)
-            .role("button")
-            .label(format!("{label} the sessions of {}", project.title))
-            .focusable(true)
-            .press_on_return()
+        let does = if open { "Hide" } else { "Show" };
+        let glyph = if open {
+            &icons::CHEVRON_DOWN
+        } else {
+            &icons::CHEVRON
+        };
+        IconButton::new(glyph, format!("{does} the sessions of {}", project.title))
+            .size(Square::Micro)
+            .build(look.paint())
             .expanded(open)
             .key(format!("open-folder:{path}"))
             .on_press(move |app: &mut App| {
@@ -125,17 +125,6 @@ fn shown_folder(
                     main.open_sessions_of(&path);
                 }
             })
-            .child(
-                icon(
-                    if open {
-                        &icons::CHEVRON_DOWN
-                    } else {
-                        &icons::CHEVRON
-                    },
-                    12.0,
-                )
-                .color(look.muted),
-            )
     };
     let pick = {
         let path = path.to_owned();
