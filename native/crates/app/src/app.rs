@@ -1635,6 +1635,8 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.hand_out_settings();
     app.tend_project_copies();
     app.flush_parked();
+    // Before the copies, which are written only for a server that is saved.
+    app.finish_keeping();
     app.keep_before_quit();
     app.ssh.shut();
     app.leave_connect();

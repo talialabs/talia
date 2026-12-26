@@ -99,7 +99,7 @@ a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: 
 - **Settings with their default again**: those that make a server remove, pull or update something shared by itself,
   and those that hold a path or an address outwards.
 - **Parked**: `Recovery::recover` with continuation off ends the turns as after a crash. Then the queue, unread
-  steers, delegated tasks, limit waits, guest links and pull request watches are ended by events. Schedules are
+  steers, delegated tasks, limit waits (also the note that a settled thread keeps of one), guest links and pull request watches are ended by events. Schedules are
   switched off, and so is "Automatically pull" of each project (in the settings; in the project's row until T3 Code has
   moved it there). The report names both, and the webhooks, which lose address and secret; outbox effects, wakes, workflow runs and settle scripts that wait are deleted. Queued messages are
   cancelled, not held: a held queue goes on with the next message.

@@ -22,8 +22,8 @@ use std::sync::Arc;
 
 use talia_app::{EnvironmentCapabilities, Need, Phase, Registry, ServerOptions, Want};
 use talia_kernel::{
-    AppImport, Env, EventSink, ProjectActions, Reads as _, RecordFilter, ScheduledTaskTools,
-    SettingsTaken, SettingsWriter, Write, cause,
+    AppImport, Env, EventSink, OF_AN_OLD_IMPORT, ProjectActions, Reads as _, RecordFilter,
+    ScheduledTaskTools, SettingsTaken, SettingsWriter, Write, cause,
 };
 use talia_log::Log;
 use talia_model::{EventBody, EventDraft, ProjectId, ThreadId};
@@ -566,7 +566,12 @@ impl Merger {
             None => Err("this talia has no settings".to_owned()),
         };
         if let Ok(settings) = &settings {
-            self.change_note(|shared| shared.came.settings.extend(settings.seen().cloned()))?;
+            self.change_note(|shared| {
+                if settings.settings_failed.is_none() {
+                    shared.came.settings.remove(OF_AN_OLD_IMPORT);
+                }
+                shared.came.settings.extend(settings.seen().cloned());
+            })?;
         }
         let came = serde_json::json!(threads.brought).to_string();
         let checked =

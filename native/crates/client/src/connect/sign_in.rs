@@ -30,6 +30,7 @@ use tokio::task::JoinSet;
 
 use super::web::{Answer, By, NoAnswer, Sent, ask};
 use super::{Place, World};
+use crate::failure::{Class, Hop, Stop};
 use crate::store::connect::Trouble;
 use crate::time::Millis;
 use crate::transport::Trust;
@@ -85,6 +86,20 @@ pub(super) enum Failure {
     /// The service no longer takes the token that renews.
     #[error("Your Talia Connect sign-in has ended. Sign in again.")]
     Ended,
+}
+
+impl Failure {
+    /// Where, when it was the account's token that did not come. The sign-in service counts as a
+    /// part of Talia Connect.
+    pub(super) fn stop(&self) -> Stop {
+        let service = Stop::at(Hop::Service);
+        match self {
+            Self::Unreachable | Self::Silent => service.class(Class::Unreachable),
+            Self::Refused(_) | Self::Failing(_) | Self::Unreadable => service,
+            Self::Ended => service.class(Class::Authentication),
+            Self::Late | Self::Denied | Self::NoPort | Self::Unkept(_) => Stop::at(Hop::Device),
+        }
+    }
 }
 
 impl From<NoAnswer> for Failure {

@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, NetworkKind, NetworkStatus, Runtime};
-use talia_native::app::{App, Server as Screen};
+use talia_native::app::offline::Banner;
+use talia_native::app::{App, Main, Server as Screen};
 use talia_native::{SIZE, host_with};
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::thread::Kind;
 use talia_native_client::unsent::file_name;
 use talia_native_client::{Action, Store, Wake};
@@ -392,6 +393,102 @@ fn the_banner_says_why_and_when() {
         banner.headline.as_deref(),
         Some("talia on Workshop did not accept this device")
     );
+}
+
+fn banner(runtime: &Runtime<App>) -> Banner {
+    let main = runtime.state.main().expect("a server");
+    main.connection_banner().expect("a banner")
+}
+
+/// Text that is drawn, and not only read out.
+fn is_drawn(runtime: &Runtime<App>, words: &str) -> bool {
+    let all = runtime.elements();
+    all.iter()
+        .any(|one| { one.text.as_deref() }.is_some_and(|text| text.contains(words)))
+}
+
+#[test]
+fn the_banner_names_the_part_that_failed() {
+    let tunnel = banner(&scene("offline-tunnel"));
+    assert_eq!(tunnel.title, "Workshop is reconnecting");
+    assert_eq!(
+        tunnel.headline.as_deref(),
+        Some("Workshop's tunnel is offline")
+    );
+    let service = banner(&scene("offline-service"));
+    assert_eq!(
+        service.headline.as_deref(),
+        Some("This device can't reach Talia Connect")
+    );
+    let expired = banner(&scene("offline-expired"));
+    assert_eq!(
+        expired.headline.as_deref(),
+        Some("This device's session on Workshop expired")
+    );
+    // Where it stopped is known, and why is not.
+    let unknown = banner(&scene("offline-unknown"));
+    assert_eq!(
+        unknown.headline.as_deref(),
+        Some("Talia Connect could not reach Workshop's tunnel")
+    );
+}
+
+#[test]
+fn a_device_that_waits_to_be_approved_shows_no_fault_and_keeps_its_words_while_it_asks() {
+    const TITLE: &str = "Workshop is waiting to approve this device";
+    const WORDS: &str = "The code is K7QX-29MD. Approve this device on Workshop.";
+    let mut runtime = scene("offline-unapproved");
+    let look = |runtime: &Runtime<App>| {
+        let said = banner(runtime);
+        assert_eq!(said.title, TITLE);
+        assert_eq!(said.reason.as_deref(), Some(WORDS));
+        assert_eq!((said.headline, said.countdown), (None, None));
+        assert!(!said.blocked && !said.pair && !said.first);
+        assert!(is_drawn(runtime, TITLE) && is_drawn(runtime, "K7QX-29MD"));
+    };
+    look(&runtime);
+    let shows = |runtime: &mut Runtime<App>, connection: Connection| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("a server");
+            let mut view = main.view.clone();
+            view.connection = connection;
+            main.show_at_once(view);
+        });
+        settle(runtime);
+    };
+    // It asks again every few seconds.
+    shows(&mut runtime, Connection::Connecting { failures: 0 });
+    look(&runtime);
+    // Another reason takes its place, also after an attempt that a person asked for.
+    let gone = Connection::Blocked {
+        reason: "Another server answers at this address now.".into(),
+        way_out: WayOut::None,
+    };
+    shows(&mut runtime, gone);
+    assert_eq!(banner(&runtime).title, "Workshop is offline");
+    shows(&mut runtime, Connection::Connecting { failures: 0 });
+    let waits = runtime.state.main().and_then(Main::connection_banner);
+    assert!(waits.is_none_or(|said| said.title == "Workshop is reconnecting"));
+}
+
+#[test]
+fn the_row_of_a_machine_says_what_failed() {
+    let row = |name: &str| {
+        let mut runtime = scene(name);
+        settle(&mut runtime);
+        assert!(runtime.find("machine-why:env-tower").is_some());
+        runtime
+    };
+    let runtime = row("offline-row-tunnel");
+    assert!(is_drawn(&runtime, "Tower's tunnel is offline"));
+    assert!(is_drawn(&runtime, "(endpoint_request_failed)"));
+    let runtime = row("offline-row-unapproved");
+    assert!(is_drawn(&runtime, "Waiting for approval"));
+    assert!(is_drawn(
+        &runtime,
+        "Tower is waiting to approve this device"
+    ));
+    assert!(is_drawn(&runtime, "It shows code K7QX-29MD."));
 }
 
 fn wakes(runtime: &Runtime<App>) -> Vec<Wake> {

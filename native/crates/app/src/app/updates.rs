@@ -1015,7 +1015,7 @@ impl Main {
         // Trying again would fail again: another protocol version, not a session that ran out.
         let hopeless = match &self.view.connection {
             Connection::Blocked { reason, way_out } if *way_out != WayOut::Pair => {
-                Some(reason.clone())
+                Some(reason.to_string())
             }
             _ => None,
         };

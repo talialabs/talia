@@ -248,13 +248,20 @@ pub trait SettingsWriter: Send + Sync {
         Err(crate::cause("these settings take none of another server"))
     }
 
-    /// Where "Automatically pull" is on for all projects, switches it off for
-    /// these, which another server pulls. Says whether it is on for all.
+    /// Before the rows of `projects`, new ones of another server, are here: where
+    /// "Automatically pull" is on for all projects, switches it off for these,
+    /// which that server pulls, and sees to it that no old setting is read from
+    /// their rows. Says whether it is on for all.
     async fn hold_pulls(&self, projects: &[String]) -> Result<bool, Cause> {
         let _ = projects;
         Err(crate::cause("these settings pull nothing"))
     }
 }
+
+/// An import before December 27, 2026 noted this as seen, and with it
+/// `idleCompaction`, which it could not bring though nobody had set it here. The
+/// next one that reads the settings brings that, and forgets this.
+pub const OF_AN_OLD_IMPORT: &str = "providerDisplayNamesMigrated";
 
 /// What became of the settings of another server, each by its path in the
 /// settings, or by its command and keys.

@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 
 use talia_native_client::View;
 use talia_native_client::connection::{State as Connection, WayOut};
-use talia_native_client::offline::{countdown, headline};
+use talia_native_client::failure::Failure;
+use talia_native_client::offline::{awaiting, countdown, headline};
 use talia_native_client::time::Millis;
 
 use super::first_run::Trouble;
@@ -29,7 +30,7 @@ pub struct State {
     /// connected, as each look at the window begins the attempts anew.
     lost: bool,
     /// Why the last attempt failed, for while the next one is under way.
-    reason: Option<String>,
+    reason: Option<Failure>,
     /// The connection changed, and the next tick says when: to the next attempt from then.
     changed: Option<Millis>,
     now: Millis,
@@ -48,6 +49,8 @@ pub struct Banner {
     pub reason: Option<String>,
     /// The server has to be asked again by hand: nothing happens by itself.
     pub blocked: bool,
+    /// Somebody has to approve this device on the machine: `reason` says how, and nothing is wrong.
+    pub awaits: bool,
     /// "Pair again" is a way out.
     pub pair: bool,
     /// Signing in to Talia Connect is a way out.
@@ -55,6 +58,14 @@ pub struct Banner {
     /// Nothing has failed yet, so there is nothing to hurry.
     pub first: bool,
     pub trouble: Option<Trouble>,
+}
+
+/// The code first: the closed notice has room for no more than a few words.
+fn approval(why: &Failure) -> String {
+    match &why.code {
+        Some(code) => format!("The code is {}. {}", code.as_str(), why.words),
+        None => why.words.clone(),
+    }
 }
 
 impl App {
@@ -135,7 +146,10 @@ impl Main {
                 offline.lost |= *failures > 1;
             }
             Connection::Connecting { .. } => {}
-            Connection::Blocked { .. } => offline.lost = true,
+            Connection::Blocked { reason, .. } => {
+                offline.reason = Some(reason.clone());
+                offline.lost = true;
+            }
         }
     }
 
@@ -173,39 +187,60 @@ impl Main {
             .min()
     }
 
+    /// Why there is no connection. While the next attempt is under way it is why the last one failed.
+    pub(crate) fn why_unconnected(&self) -> Option<&Failure> {
+        match &self.view.connection {
+            Connection::Waiting { reason, .. } | Connection::Blocked { reason, .. } => Some(reason),
+            Connection::Connecting { .. } => self.offline.reason.as_ref(),
+            Connection::Connected { .. } => None,
+        }
+    }
+
+    /// Whether the machine waits for somebody to approve this device.
+    pub(crate) fn awaits_approval(&self) -> bool {
+        self.why_unconnected().is_some_and(Failure::awaits_approval)
+    }
+
     #[must_use]
     pub fn connection_banner(&self) -> Option<Banner> {
         let state = &self.view.connection;
         let offline = &self.offline;
-        let quick = match offline.since {
-            Some(since) => offline.now - since < GRACE,
-            // At the start nobody has said yet how it stands.
-            None => offline.changed.is_some() || offline.seen.is_none(),
-        };
+        let awaits = self.awaits_approval();
+        let quick = !awaits
+            && match offline.since {
+                Some(since) => offline.now - since < GRACE,
+                // At the start nobody has said yet how it stands.
+                None => offline.changed.is_some() || offline.seen.is_none(),
+            };
         let (blocked, pair, first) = match state {
             Connection::Connected { .. } => return None,
             Connection::Connecting { .. } | Connection::Waiting { .. } if quick => return None,
             Connection::Connecting { failures } => (false, false, *failures == 0),
-            Connection::Waiting { .. } => (false, !self.over_connect(), false),
+            Connection::Waiting { .. } => (false, !awaits && !self.over_connect(), false),
             Connection::Blocked { way_out, .. } => (true, *way_out == WayOut::Pair, false),
         };
         let host = self.environment.as_str();
-        let reason = match state {
-            Connection::Waiting { reason, .. } | Connection::Blocked { reason, .. } => {
-                Some(reason.clone())
-            }
-            _ => None,
-        };
+        let connecting = matches!(state, Connection::Connecting { .. });
+        // An attempt that somebody asked for begins anew.
+        let failure = self.why_unconnected().filter(|_| awaits || !first);
         Some(Banner {
-            title: if blocked {
+            title: if awaits {
+                awaiting(host)
+            } else if blocked {
                 format!("{host} is offline")
             } else {
                 format!("{host} is reconnecting")
             },
-            countdown: offline.retry_at.map(|at| countdown(at - offline.now)),
-            headline: headline(state, host, offline.reason.as_deref()),
-            reason,
+            countdown: { offline.retry_at.filter(|_| !awaits) }
+                .map(|at| countdown(at - offline.now)),
+            headline: failure.filter(|_| !awaits).map(|why| headline(host, why)),
+            reason: if awaits {
+                failure.map(approval)
+            } else {
+                failure.filter(|_| !connecting).map(Failure::to_string)
+            },
             blocked,
+            awaits,
             pair,
             sign_in: matches!(
                 state,
@@ -215,7 +250,7 @@ impl Main {
                 }
             ),
             // There is something to do about a server that was given up.
-            first: first && offline.trouble.is_none(),
+            first: first && !awaits && offline.trouble.is_none(),
             trouble: offline.trouble.clone(),
         })
     }

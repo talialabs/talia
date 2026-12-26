@@ -376,7 +376,7 @@ fn asked_for() -> String {
 }
 
 fn has_no_token(view: &View) -> bool {
-    matches!(&view.connection, State::Blocked { reason, .. } if reason == NO_TOKEN)
+    matches!(&view.connection, State::Blocked { reason, .. } if reason.words == NO_TOKEN)
 }
 
 #[tokio::test]

@@ -18,6 +18,7 @@ use super::{
 };
 use crate::Client;
 use crate::connection::{State, WayOut};
+use crate::failure::Via;
 use crate::keys::{Gate, Landed, Route, Unopened};
 use crate::routes::Plan;
 use crate::store::connect::Kept;
@@ -1080,13 +1081,16 @@ async fn an_unapproved_device_says_its_code_until_it_is_approved() {
     let account = stage.signed_in().await;
     let machine = stage.machine(&account).await;
     stage.there.unapproved.store(true, Ordering::SeqCst);
-    let Err(Unopened::Unapproved(words)) = open(&gate(&machine)).await else {
+    let Err(Unopened::Unapproved(why)) = open(&gate(&machine)).await else {
         panic!("it is not approved");
     };
     let key = account.inner().key().await.expect("a key");
     let code = super::proof::device_code(key.thumbprint());
     let expected = format!("Approve this device on A machine. It shows code {code}.");
-    assert_eq!(words, expected);
+    assert_eq!(why.to_string(), expected);
+    assert!(why.awaits_approval() && why.via == Via::Connect, "{why:?}");
+    let logged = format!("{why:?}");
+    assert!(!logged.contains(&code) && !why.words.contains(&code));
     stage.there.unapproved.store(false, Ordering::SeqCst);
     assert!(open(&gate(&machine)).await.is_ok());
 }
@@ -1114,7 +1118,7 @@ async fn a_client_is_connected_until_the_person_signs_out() {
         panic!("{blocked:?}");
     };
     assert_eq!(way_out, WayOut::SignIn);
-    assert!(reason.contains("Sign in again"), "{reason}");
+    assert!(reason.words.contains("Sign in again"), "{reason}");
 }
 
 /// Waits until nothing is asked any more.

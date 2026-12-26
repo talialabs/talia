@@ -88,7 +88,7 @@ fn refused(stage: &Stage, keychain: &Keychain) -> Runtime<App> {
 
 fn why(runtime: &Runtime<App>) -> Option<(String, WayOut)> {
     match &runtime.state.main()?.view.connection {
-        Connection::Blocked { reason, way_out } => Some((reason.clone(), *way_out)),
+        Connection::Blocked { reason, way_out } => Some((reason.to_string(), *way_out)),
         _ => None,
     }
 }

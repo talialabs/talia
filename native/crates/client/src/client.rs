@@ -55,6 +55,7 @@ use crate::connection::{self, Effect, State, WayOut, step};
 use crate::details_card::forward::{self, Forward};
 use crate::devices::screen::{self, Screen};
 use crate::dictation;
+use crate::failure::Failure;
 use crate::http::{self, HttpError};
 use crate::keys::{Gate, Keys, Landed, Route, Socket, Unopened};
 use crate::offline::Keeper;
@@ -971,11 +972,8 @@ impl Worker {
 
     /// Connects and stays until the socket ends; the event says why it did.
     async fn attempt(&mut self) -> Result<connection::Event, Closed> {
-        let failed = |reason: String| connection::Event::Failed { reason, held: None };
-        let refused = |reason: &str, way_out| connection::Event::Refused {
-            reason: reason.to_owned(),
-            way_out,
-        };
+        let failed = |reason: Failure| connection::Event::Failed { reason, held: None };
+        let refused = |reason: Failure, way_out| connection::Event::Refused { reason, way_out };
         let opened = self.dial();
         tokio::pin!(opened);
         let mut woken = false;
@@ -1111,9 +1109,9 @@ impl Worker {
             }
             Err(Unopened::Failed(reason)) => return Ok(failed(reason)),
             Err(Unopened::SignIn) => {
-                return Ok(refused(crate::offline::SIGN_IN, WayOut::Pair));
+                return Ok(refused(Failure::sign_in(), WayOut::Pair));
             }
-            Err(Unopened::Blocked(reason, way_out)) => return Ok(refused(&reason, way_out)),
+            Err(Unopened::Blocked(reason, way_out)) => return Ok(refused(reason, way_out)),
             Err(Unopened::Unapproved(reason)) => {
                 self.unapproved = self.unapproved.saturating_add(1);
                 return Ok(connection::Event::Unapproved {
@@ -1122,14 +1120,12 @@ impl Worker {
                 });
             }
             Err(Unopened::OtherServer) => {
-                return Ok(refused(crate::keys::OTHER_SERVER, WayOut::Pair));
+                return Ok(refused(crate::keys::OTHER_SERVER.into(), WayOut::Pair));
             }
-            Err(Unopened::OtherVersion) => {
-                return Ok(refused("This server speaks another version.", WayOut::None));
-            }
+            Err(Unopened::OtherVersion(reason)) => return Ok(refused(reason, WayOut::None)),
             // Only a tunnel is told that; the client opens none.
             Err(error @ (Unopened::NothingThere | Unopened::OwnPort | Unopened::TunnelOff)) => {
-                return Ok(failed(error.words()));
+                return Ok(failed(error.words().into()));
             }
         };
         let mut tried = Some(tried);
@@ -1196,8 +1192,13 @@ impl Worker {
             }
             Ended::Lost(reason) => {
                 self.way_broke(since.elapsed(), failures);
+                let via = self.gate.active().via();
                 Ok(Stayed::Ended(connection::Event::Failed {
-                    reason,
+                    // It was connected: what broke is not known, and the next attempt says it.
+                    reason: Failure {
+                        via,
+                        ..reason.into()
+                    },
                     held: Some(since.elapsed()),
                 }))
             }

@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use super::account::{Account, Inner, SignIn, lock};
 use super::refusal::{self, Kind, Refusal};
 use super::web::{By, Sent, ask};
+use crate::failure::{Class, Hop, Stop};
 use crate::time::{Millis, millis};
 use crate::wire::Environment;
 
@@ -156,6 +157,7 @@ fn mixed_up() -> Refusal {
         Kind::Blocked,
         "Talia Connect answered for another machine than the one that was asked for.",
     )
+    .at(Stop::at(Hop::Service))
 }
 
 impl Account {
@@ -405,7 +407,8 @@ impl Inner {
             return Err(Refusal::new(
                 Kind::Blocked,
                 "Talia Connect gave this device other rights than it asked for.",
-            ));
+            )
+            .at(Stop::at(Hop::Service).class(Class::Permission)));
         }
         let lasts = granted.expires_in.saturating_mul(1000);
         let mut kept = lock(&self.bound);

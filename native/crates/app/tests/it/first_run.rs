@@ -680,6 +680,20 @@ fn beside_the_other_app(providers: Value) -> Runtime<App> {
     runtime
 }
 
+/// What the one thread that was started was asked for with.
+fn the_launch(runtime: &Runtime<App>) -> Value {
+    let mut launches: Vec<Value> = { actions(runtime).iter() }
+        .filter_map(|action| match action {
+            Action::Call { call, .. } if call.method == "orchestration.launchThread" => {
+                Some(call.payload.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(launches.len(), 1, "threads were started");
+    launches.remove(0)
+}
+
 /// The button starts a thread in which an agent that can ask the person imports.
 #[test]
 fn t3_code_is_imported_by_an_agent_in_a_new_thread() {
@@ -691,22 +705,51 @@ fn t3_code_is_imported_by_an_agent_in_a_new_thread() {
     ]));
     press(&mut runtime, "import-app");
     assert_eq!(main_of(&runtime).settings_page(), None);
-    let all = actions(&runtime);
-    let launches: Vec<&Value> = { all.iter() }
-        .filter_map(|action| match action {
-            Action::Call { call, .. } if call.method == "orchestration.launchThread" => {
-                Some(&call.payload)
-            }
-            _ => None,
-        })
-        .collect();
-    let [launch] = launches[..] else {
-        panic!("{} threads were started", launches.len());
-    };
+    let launch = the_launch(&runtime);
     let words = launch["initialMessage"]["text"].as_str().expect("words");
     assert!(words.contains("`talia_import`"), "{words}");
     assert_eq!(launch["modelSelection"]["instanceId"], "codex");
     assert_eq!(launch["modelSelection"]["model"], "codex-model");
+}
+
+/// On a server without a folder for threads of no project it is a thread of the first project. That
+/// one works in the project's own folder: a new worktree would wait for a branch.
+#[test]
+fn the_import_from_t3_code_waits_for_no_branch() {
+    let models = json!({"models": [{"slug": "claude-model", "name": "It"}]});
+    let mut runtime = beside_the_other_app(json!([provider("claudeAgent", "Claude", models)]));
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["settings"]["defaultThreadEnvMode"] = json!("worktree");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    let project = main.view.shell.projects[0].id.clone();
+    settle(&mut runtime);
+    press(&mut runtime, "import-app");
+    assert!(!says(&runtime, "Select a base branch"));
+    let launch = the_launch(&runtime);
+    assert_eq!(launch["projectId"], json!(project));
+    assert_eq!(launch["workspaceStrategy"], json!({"type": "root"}));
+}
+
+/// An empty new thread that is still open is taken for it. It may be for several models, each in a
+/// worktree of the default branch: the import is one agent, on the branch that the folder is on.
+#[test]
+fn one_agent_imports_from_t3_code_where_several_models_were_chosen() {
+    let mut runtime = crate::many::writing_in(&json!([
+        {"name": "feature", "current": true},
+        {"name": "main", "isDefault": true},
+    ]));
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["environment"]["capabilities"]["appImport"] = json!(true);
+    config["settings"]["defaultThreadEnvMode"] = json!("worktree");
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.several_models().map(<[_]>::len), Some(2));
+    main.set_config(&config);
+    main.open_settings(Page::Projects);
+    settle(&mut runtime);
+    press(&mut runtime, "import-app");
+    let launch = the_launch(&runtime);
+    assert_eq!(launch["workspaceStrategy"], json!({"type": "root"}));
 }
 
 /// The first start, at the end of its agents and projects, on a server that found T3 Code.
@@ -853,6 +896,11 @@ fn imports(runtime: &Runtime<App>) -> Vec<(u64, Value)> {
 #[test]
 fn sessions_are_chosen_and_what_did_not_come_is_said() {
     let mut runtime = scene("import-sessions");
+    assert!(says(&runtime, "4 of 8 selected"));
+    // Those of the last 30 days, which its button therefore brings back.
+    press(&mut runtime, "sessions-None");
+    assert!(says(&runtime, "0 of 8 selected"));
+    press(&mut runtime, "sessions-Recent");
     assert!(says(&runtime, "4 of 8 selected"));
     assert!(says(&runtime, "14 more sessions ran in folders"));
     press(&mut runtime, "pick-session:4");

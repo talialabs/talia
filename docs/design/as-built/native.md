@@ -3127,6 +3127,17 @@ thread and the width of the list stay.
   web app.
 - It is only shown: no stream goes on from it, and if the server's list or a
   thread cannot be read, what came from the copy is emptied.
+- Why there is no connection is a `failure::Failure`: the sentence, and the part of the way and the
+  cause as far as somebody said them. `offline/diagnosis.rs` makes the web app's headline of it
+  (`tests/upstream/diagnosis.mjs`). Three things are other than there, on purpose:
+  - A cause such as `dns` or `tls` comes from Talia Connect alone. What this device meets itself at the
+    tunnel's address is "This device can't reach …'s tunnel".
+  - An answer over the tunnel that is not talia's own (a 502, a 530) names no part of the way: it may
+    be the tunnel's outer end. The web app takes it for the machine.
+  - Where Talia Connect answers no without a known cause, it "returned an error". The web app says that
+    it cannot be reached.
+- The code that a device shows while it waits for approval is a field of its own (`Failure::code`). It is
+  in no `Debug`, and does not belong into anything that is copied.
 - Written as seldom as the web app writes (list 10 s, open thread 2 min and at
   leaving it), and also at the end of a turn and when the app closes, which
   waits half a second for it.
@@ -4104,6 +4115,9 @@ Missing or not tried:
 - **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
   the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
   fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
+  A pairing, a removal or a saved address that still waits for the Keychain, or for another running app that holds the lock, is
+  waited for (two seconds at most, `App::finish_keeping`), and so is the order of the addresses, with each server's copy (half a
+  second). Not waited for: taking away an address that was paired directly, which is back at the next start then.
 - A version that ends at once: the one before is back within a second on Linux, tried by hand; on GitHub's Mac 16 seconds after
   the broken version was put there, which counts the look, the fetch and the checks too. One that hangs without a window: after a minute
   (`swap::PATIENCE`), in which there is no app.
@@ -4766,7 +4780,9 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
   picked before is through, with "Import" and "Skip for now"; a row in Settings, Projects;
   and a card in the welcome that is opened from there. On that page "Import" is written down and begins after the last page, whose place its
   thread would take otherwise; the page is forgotten before it begins, so it begins once. Its button opens a new thread and sends the first message (`client/src/first_run/app_import.rs`,
-  `app/src/app/app_import.rs`); the agent does the rest with `talia_import`. The thread takes the default model if that is one of
+  `app/src/app/app_import.rs`); the agent does the rest with `talia_import`. It is one agent on this machine, in the project's
+  own folder on the branch that is there, whatever new threads usually get: a new worktree would wait for a branch, and
+  "Auto balance" for a machine. The thread takes the default model if that is one of
   Claude or Codex, else the first of these that is ready, as only their adapters can ask the person. None: the button says so.
 - While the welcome is in front, keys and menu entries for what is behind it do nothing (zoom, full
   screen and quit work).
