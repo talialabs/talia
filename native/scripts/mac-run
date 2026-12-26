@@ -369,7 +369,7 @@ paste_these() {
 
 # A browser's tab in WKWebView beside a conversation, as somebody uses it: a link, the way back, the keys of the app and
 # of the page, a new tab, a question, a sign-in, a download. The app says where its tabs are (trial.rs). The site
-# is asked for by the machine's own address and not as localhost, which is the server's computer for the app.
+# is asked for by the machine's own address, and then as localhost, which is the server's computer for the app.
 browser_tab() {
   local home=$dir/tab log=$out/tab.log at port x y width height room
   mkdir -p "$home/Library/Application Support/talia desktop"
@@ -484,6 +484,21 @@ SWIFT
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"http://no.such.host.invalid/\" & return"
   shows "an address that is none" "failure=Some\\(-105\\)"
+  # The app takes the server for one on another computer. A page of there is one of localhost for the person and for its
+  # server, and has another name in WebKit, which never asks a proxy for localhost.
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"http://localhost:$port/there\" & return"
+  shows "a page on localhost of the server comes through the tunnel" "http://localhost:$port/there \"there true true True True True True hello true kept\" loading=false"
+  picture tab-localhost
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/leads\" & return"
+  shows "another site is there again" '/leads "leads" loading=false'
+  touch_ 25 20
+  shows "a link of another site leads there" "http://localhost:$port/two \"Two\" loading=false back=true failure=None"
+  keys 'keystroke "l" using command down'; sleep 1
+  keys 'keystroke "http://localhost:1/" & return'
+  shows "a port with nothing says so" "http://localhost:1/ .*failure=Some\\(-1002\\)"
+  picture tab-localhost-none
   appearance Dark
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"$at/dark\" & return"

@@ -1,6 +1,8 @@
 """The site that `try-tabs` and `scripts/mac-run` go to. Usage: tabs-serve.py [address to listen on]"""
 import base64
+import hashlib
 import http.server
+import json
 import sys
 import time
 
@@ -20,6 +22,21 @@ window.open('/unasked');
 document.querySelector('#words').oninput = e => document.title = 'typed ' + e.target.value;
 async function read(of) { let all = []; for (const one of of.files) all.push(one.name + ':' + await one.text()); document.title = all.join(','); }
 </script>"""
+
+# On `localhost` of a server on another computer: what the page is told, what its server hears, and whether it can get
+# past the way to there, by an address that nothing on the way can read.
+THERE = """<!doctype html><title>?</title><h1>From the server's computer</h1><script>
+(async () => {
+  document.cookie = 'page=yes';
+  const own = 'http://localhost:PORT' === location.origin;
+  const heard = await (await fetch('/heard', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({at: location.origin})})).text();
+  const said = await new Promise(done => { const s = new WebSocket('ws://' + location.host + '/socket');
+    s.onmessage = m => done(m.data); s.onerror = () => done('no') });
+  const past = await fetch('http://' + 'local' + 'host:' + location.port + '/two').then(() => 'past', () => 'kept');
+  const name = /^talia-[a-z2-7]{8}[.]local.ost$/.test(location.hostname);
+  document.title = ['there', own, name, heard, said, isSecureContext, past].join(' ');
+})()</script>"""
 
 PAGES = {
     "/": HOME,
@@ -71,10 +88,29 @@ class Site(http.server.BaseHTTPRequestHandler):
                 self.answer(200, b"<title>let in</title>")
             else:
                 self.answer(401, b"<title>not let in</title>", WWW_Authenticate='Basic realm="The door"')
+        elif self.headers.get("Upgrade"):
+            key = self.headers["Sec-WebSocket-Key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+            accept = base64.b64encode(hashlib.sha1(key.encode()).digest()).decode()
+            self.wfile.write(f"HTTP/1.1 101 x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                             f"Sec-WebSocket-Accept: {accept}\r\n\r\n".encode() + b"\x81\x05hello")
+            self.rfile.read(1)
+            self.close_connection = True
+        elif self.path == "/there":
+            self.answer(200, THERE.replace("PORT", str(self.server.server_port)).encode())
+        elif self.path == "/leads":
+            to = f"http://localhost:{self.server.server_port}/two"
+            self.answer(200, f"<title>leads</title><a style='position:absolute;top:10px;left:10px' href='{to}'>there".encode())
         elif self.path in PAGES:
             self.answer(200, PAGES[self.path].encode())
         else:
             self.answer(404, b"<title>none</title>")
+
+    def do_POST(self):
+        own = f"localhost:{self.server.server_port}"
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        heard = [self.headers["Host"] == own, self.headers["Origin"] == "http://" + own,
+                 body == {"at": "http://" + own}, self.headers.get("Cookie", "").find("page=yes") >= 0]
+        self.answer(200, " ".join(map(str, heard)).encode(), Content_Type="text/plain")
 
     def log_message(self, *_):
         pass

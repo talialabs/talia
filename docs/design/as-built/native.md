@@ -478,10 +478,26 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     `localhost` can knock at that port of this computer. Nothing is sent.
   - The tabs of a server that is not on the window are not listened to, so its door stays until it is shown.
   - The server refuses its own port. What did not come through is said by its reason (`Why`).
-- On a Mac such an address opens in the server's browser still: WKWebView never asks a proxy for `localhost`. A
-  page that leads there itself (a link, a redirect, a script) is stopped and the tab says so, with a button
-  to go on in the server's browser. What it only loads from there, such as a frame, comes from this
-  computer, as in any browser.
+- On a Mac the same door is used in another way (`Door::standing_in`), for WKWebView never asks a proxy for
+  `localhost`, but does for names below it. So the engine knows the server's `localhost` as
+  `talia-xxxxxxxx.localhost` (`client/src/browser/stand_in.rs`): eight signs of the profile's number, so what a
+  page keeps is found again; in Incognito they are random. The person, the panel and the server see `localhost`.
+  - `mac_tabs.rs` and the vendored `wry/src/wkwebview/far.rs`: whatever leads a tab to `localhost` is stopped and
+    asked for again under the other name, with its method and body. The store's proxy counts for names below
+    `localhost` only, so other sites go their own way, and it has no way around: without a door it is a port where
+    nothing listens. A change of it breaks off no load, so a door goes at once.
+  - The door serves only the names of its own profile. In plain HTTP it puts `localhost` for the other name on
+    the way to the server, and back on the way from it: in heads, and in texts, which it asks for uncompressed. A
+    body of a request is changed up to 1 MB. WebSocket messages and TLS go through as they are.
+  - What stays as it is: names in WebSocket messages, in answers compressed all the same, and those a script puts
+    together. A script with a checksum that names `localhost` does not run. A page reads the other name in
+    `location.hostname`, and sites it loads from can learn it.
+  - Rules in the engine (`stand_in::rules`): no page gets anything from this computer's `localhost`, and only a page
+    of the other name gets something from there. A page of another site can send the whole tab there, as on Linux.
+  - `https://localhost` has a certificate for `localhost` and not for the other name, and macOS 13 has no proxy for
+    a store. An address of that kind that is typed opens in the server's browser; for one that a page leads to, the
+    tab says so, with a button to go on there.
+  - Tried on macOS 15 and 26. There is no macOS 14 to try it on.
 - The page is not trusted. Lines from the engine have a length, a number of tabs, news and downloads
   that is kept to; an address is `http`, `https` or `about:blank`; a window opens only after a press; camera,
   microphone, place and notifications are refused. A download goes into a folder of this run, under a
@@ -510,8 +526,8 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen; `tabs-door.py` is the
   door, the server's page and this computer's port, which must hear nothing. On a Mac
   `scripts/mac-run <app> <server> <folder> tab` does so in the app itself, with keys and presses.
-- Against the server's tab it lacks: agents, drawing on the page, marking, recording, touch for the sizes
-  of phones, and on a Mac `localhost` of another machine. It has a find bar, sound and the system's scrolling.
+- Against the server's tab it lacks: agents, drawing on the page, marking, recording, and touch for the sizes
+  of phones. It has a find bar, sound and the system's scrolling.
 
 **The page over the chat** (`browser_float*`). A button beside the address, or
 putting the panel away with a page in front, leaves it as a small player in the

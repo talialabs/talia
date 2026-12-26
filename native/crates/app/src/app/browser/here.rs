@@ -14,6 +14,7 @@ use rune::{TextEdit, Tx};
 use serde_json::{Value, json};
 use talia_native_client::browser::door::{Door, Why};
 use talia_native_client::browser::here::{self, Own, Place};
+use talia_native_client::browser::stand_in::StandIn;
 use talia_native_client::browser::{self, Failure, Input, Seen, Tab as Known};
 use talia_native_client::browser_extras::{Adjust, Download, Scheme};
 use talia_native_client::browser_files::{self, Job, safe_name};
@@ -170,6 +171,8 @@ struct Doorway {
     /// The number of its watch. None when that ended, or was another connection's.
     number: Option<u64>,
     door: Door,
+    /// What the engine calls the server's `localhost`, where it has another name for it.
+    names: Option<StandIn>,
     /// Why there is none, whatever the port.
     why: Option<Why>,
     /// It listened, and the engine has it.
@@ -308,11 +311,13 @@ impl Main {
 
     /// Whether the address is one of another computer that nothing leads to from here.
     fn is_of_the_server(&self, url: &str) -> bool {
-        self.is_far(url)
-            && !self
-                .web_engine()
-                .0
-                .is_some_and(|engine| engine.takes_doors())
+        if !self.is_far(url) {
+            return false;
+        }
+        let whole = here::whole(url);
+        let url = whole.as_deref().unwrap_or(url);
+        let engine = self.web_engine().0;
+        !engine.is_some_and(|engine| engine.takes_door_to(url))
     }
 
     /// Whether the address is `localhost` of a server on another computer.
@@ -819,7 +824,8 @@ impl Main {
     }
 
     /// A tab of the profile goes to `localhost` of the server's computer and waits.
-    fn wishes_door(&mut self, profile: Profile, wish: u64, cannot: Option<Cannot>) {
+    fn wishes_door(&mut self, key: &Key, wish: u64, cannot: Option<Cannot>) {
+        let profile = self.profile_here(key);
         // The engine goes there by itself.
         if self.browser.here.with_server {
             return;
@@ -833,10 +839,12 @@ impl Main {
             Cannot::Proxy => Why::Proxy,
             Cannot::Guard => Why::Shut,
         });
+        let web = { self.browser.here.pages.get(key) }.and_then(|page| page.web.clone());
         let doorway = Doorway {
             wish,
             number: None,
             door: Door::default(),
+            names: web.and_then(|web| web.names()),
             why,
             is_given: false,
             again: false,
@@ -855,7 +863,8 @@ impl Main {
             return;
         };
         doorway.number = Some(number);
-        doorway.door = Door::default();
+        let names = doorway.names.clone();
+        doorway.door = names.map_or_else(Door::default, Door::standing_in);
         doorway.why = None;
         doorway.is_given = false;
         doorway.again = false;
@@ -1068,8 +1077,7 @@ impl Main {
                 self.is_at(key);
             }
             News::Local { wish, cannot } => {
-                let profile = self.profile_here(key);
-                self.wishes_door(profile, wish, cannot);
+                self.wishes_door(key, wish, cannot);
             }
             News::Free(wish) => {
                 let profile = self.profile_here(key);

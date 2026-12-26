@@ -25,7 +25,7 @@ use objc2_app_kit::{
   NSResponder, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{
-  MainThreadMarker, NSArray, NSDate, NSDictionary, NSError, NSHTTPURLResponse, NSInteger,
+  MainThreadMarker, NSArray, NSDate, NSDictionary, NSError, NSHTTPURLResponse, NSInteger, NSMutableCopying,
   NSKeyValueChangeKey, NSKeyValueObservingOptions, NSMutableSet, NSObjectNSKeyValueObserverRegistration,
   NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSet, NSSize, NSString, NSTimer, NSURL,
   NSURLAuthenticationChallenge, NSURLAuthenticationMethodDefault, NSURLAuthenticationMethodHTTPBasic,
@@ -42,6 +42,9 @@ use objc2_web_kit::{
   WKWebsiteDataTypeFetchCache, WKWebsiteDataTypeMemoryCache, WKWindowFeatures,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+use super::far::{Decision, Far};
+pub use super::far::{Lead, Names};
 
 /// Tabs that pages opened and nobody has asked for yet.
 const MOST_NEW: usize = 8;
@@ -65,8 +68,16 @@ const NAME: &str = "Version/17.4 Safari/605.1.15";
 /// The keys that say where a page is.
 const PLACE: [&str; 5] = ["URL", "title", "loading", "canGoBack", "canGoForward"];
 
+/// `_WKNavigationActionPolicyAllowWithoutTryingAppLink`: a link to a site whose program is on this
+/// computer opens here, and not that program.
+pub(super) const GOES_ON: WKNavigationActionPolicy =
+  WKNavigationActionPolicy(WKNavigationActionPolicy::Allow.0 + 2);
+
 /// Whose cookies and storage a tab has.
-pub struct Store(Retained<WKWebsiteDataStore>);
+pub struct Store {
+  data: Retained<WKWebsiteDataStore>,
+  far: Option<Rc<Far>>,
+}
 
 /// What of a store is thrown away.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,16 +103,48 @@ impl Store {
       return None;
     }
     let id = NSUUID::from_bytes(number);
-    Some(Self(unsafe {
+    Some(Self::with(unsafe {
       WKWebsiteDataStore::dataStoreForIdentifier(&id, mtm)
     }))
+  }
+
+  fn with(data: Retained<WKWebsiteDataStore>) -> Self {
+    Self { data, far: None }
+  }
+
+  /// Whether macOS lets its tabs go to `localhost` of another computer ([`Store::door`]).
+  #[must_use]
+  pub fn takes_door() -> bool {
+    super::far::takes_proxy()
+  }
+
+  /// What `localhost` is for its tabs: that of another computer unless `is_here`. `rules` are WebKit's
+  /// "content rules" that keep pages from what is not theirs.
+  #[must_use]
+  pub fn of_another(mut self, names: impl Names + 'static, rules: String, is_here: bool) -> Self {
+    self.far = Some(Rc::new(Far::new(&self.data, Box::new(names), rules, is_here)));
+    self
+  }
+
+  /// See [`Store::of_another`].
+  pub fn is_here(&self, is: bool) {
+    if let Some(far) = &self.far {
+      far.is_here(&self.data, is);
+    }
+  }
+
+  /// The answer to [`Said::Local`] of this number: `socks5://name:key@host:port`, or none.
+  pub fn door(&self, wish: u64, address: Option<&str>) {
+    if let Some(far) = &self.far {
+      far.door(&self.data, wish, address);
+    }
   }
 
   /// One that is in memory only, and gone with the last tab that has it.
   #[must_use]
   pub fn passing() -> Option<Self> {
     let mtm = MainThreadMarker::new()?;
-    Some(Self(unsafe {
+    Some(Self::with(unsafe {
       WKWebsiteDataStore::nonPersistentDataStore(mtm)
     }))
   }
@@ -126,7 +169,7 @@ impl Store {
       }
     }
     unsafe {
-      self.0.removeDataOfTypes_modifiedSince_completionHandler(
+      self.data.removeDataOfTypes_modifiedSince_completionHandler(
         &types,
         &NSDate::distantPast(),
         &RcBlock::new(|| {}),
@@ -179,7 +222,7 @@ fn forgets(
 }
 
 /// A timer that also runs while a menu is open or the window is made larger.
-fn timer(every: f64, repeats: bool, does: impl Fn() + 'static) -> Retained<NSTimer> {
+pub(super) fn timer(every: f64, repeats: bool, does: impl Fn() + 'static) -> Retained<NSTimer> {
   let does = RcBlock::new(move |_: NonNull<NSTimer>| does());
   // SAFETY: it is of the main thread's loop, and so is all that the block has.
   unsafe {
@@ -292,6 +335,14 @@ pub enum Said {
   Broken(String),
   /// Whether the words are in the page.
   Found(bool),
+  /// It goes to `localhost` of the other computer and waits for [`Store::door`]. Without rules that
+  /// keep others out it takes none.
+  Local {
+    wish: u64,
+    is_guarded: bool,
+  },
+  /// The door of this wish is not used any more.
+  Free(u64),
 }
 
 impl Said {
@@ -306,6 +357,8 @@ impl Said {
       Self::Files(_) | Self::Filed => 5,
       Self::Broken(_) => 6,
       Self::Found(_) => 7,
+      Self::Local { .. } => 8,
+      Self::Free(_) => 9,
       Self::At { .. } | Self::Popup(_) | Self::Opens(_) | Self::Downloaded { .. } => return None,
     })
   }
@@ -352,7 +405,7 @@ struct Running {
   _delegate: Retained<Load>,
 }
 
-struct State {
+pub(super) struct State {
   store: Rc<Store>,
   downloads: Rc<Downloads>,
   wakes: Rc<dyn Fn()>,
@@ -369,6 +422,11 @@ struct State {
   pressed: Cell<Option<Instant>>,
   new: Cell<Option<New>>,
   ended: Cell<bool>,
+  /// The page that is there, not the one that is to come, is of the other computer.
+  pub(super) is_there: Cell<bool>,
+  /// The rules do not hold yet, and it is to go here once they do.
+  waits_for: RefCell<Option<String>>,
+  keeps_rules: Cell<bool>,
   /// The app's own element has the keyboard with the page.
   has_keys: Cell<bool>,
   /// The app is asked whether a key is its own, and whether it left it.
@@ -388,7 +446,7 @@ fn text(words: Option<Retained<NSString>>, most: usize) -> String {
   words.map_or_else(String::new, |words| cut(&words.to_string(), most))
 }
 
-fn address(url: Option<Retained<NSURL>>) -> String {
+pub(super) fn address(url: Option<Retained<NSURL>>) -> String {
   text(url.and_then(|url| url.absoluteString()), LONGEST_ADDRESS)
 }
 
@@ -424,6 +482,9 @@ impl State {
       pressed: Cell::new(None),
       new: Cell::new(None),
       ended: Cell::new(false),
+      is_there: Cell::new(false),
+      waits_for: RefCell::default(),
+      keeps_rules: Cell::new(false),
       has_keys: Cell::new(false),
       undo: OnceCell::new(),
       offers: Cell::new(false),
@@ -432,7 +493,7 @@ impl State {
     })
   }
 
-  fn say(&self, news: Said) {
+  pub(super) fn say(&self, news: Said) {
     if self.ended.get() {
       return;
     }
@@ -567,11 +628,37 @@ impl State {
       .and_then(|url| url.downcast::<NSString>().ok());
     self.say(Said::Failed {
       begun: self.begun.get(),
-      url: text(url, LONGEST_ADDRESS),
+      url: self.shown(text(url, LONGEST_ADDRESS)),
       kind,
       code: code as i64,
       words: cut(&error.localizedDescription().to_string(), LONGEST_TITLE),
     });
+  }
+
+  fn far(&self) -> Option<&Rc<Far>> {
+    self.store.far.as_ref()
+  }
+
+  fn leads(&self, address: &str) -> Lead {
+    self.far().map_or(Lead::Elsewhere, |far| far.leads(address))
+  }
+
+  /// The address as the app knows it.
+  fn shown(&self, address: String) -> String {
+    self.far().and_then(|far| far.shown(&address)).unwrap_or(address)
+  }
+
+  /// This address of the other computer was not loaded, and WebKit does not say so.
+  pub(super) fn goes_not(self: &Rc<Self>, address: &str) {
+    self.begun.set(self.begun.get().wrapping_add(1));
+    self.say(Said::Failed {
+      begun: self.begun.get(),
+      url: self.shown(cut(address, LONGEST_ADDRESS)),
+      kind: "NSURLErrorDomain".to_owned(),
+      code: -1004,
+      words: "Could not connect to the server.".to_owned(),
+    });
+    self.moves();
   }
 
   fn downloads_it(self: &Rc<Self>, download: &Retained<WKDownload>, mtm: MainThreadMarker) {
@@ -846,7 +933,7 @@ define_class!(
   #[thread_kind = MainThreadOnly]
   #[name = "TaliaTabView"]
   #[ivars = Rc<State>]
-  struct View;
+  pub(super) struct View;
 
   unsafe impl NSObjectProtocol for View {}
 
@@ -1067,28 +1154,69 @@ define_class!(
     #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
     fn may_go(
       &self,
-      _view: &WKWebView,
+      view: &WKWebView,
       action: &WKNavigationAction,
       done: &DynBlock<dyn Fn(WKNavigationActionPolicy)>,
     ) {
       let state = self.ivars();
       let to = address(unsafe { action.request() }.URL());
-      let policy = if !may_go(&to) {
-        WKNavigationActionPolicy::Cancel
-      } else if unsafe { action.shouldPerformDownload() } {
-        WKNavigationActionPolicy::Download
-      } else if is_web(&to) && beside(action) {
+      if !may_go(&to) {
+        return done.call((WKNavigationActionPolicy::Cancel,));
+      }
+      let is_download = unsafe { action.shouldPerformDownload() };
+      if !is_download && is_web(&to) && beside(action) {
         // The wheel's button, or ⌘ with the click.
         if state.takes_press() && state.may_open() {
-          state.say(Said::Opens(to));
+          state.say(Said::Opens(state.shown(to)));
         }
-        WKNavigationActionPolicy::Cancel
-      } else {
-        // `_WKNavigationActionPolicyAllowWithoutTryingAppLink`: a link to a site whose program is on this
-        // computer opens here, and not that program.
-        WKNavigationActionPolicy(WKNavigationActionPolicy::Allow.0 + 2)
-      };
-      done.call((policy,));
+        return done.call((WKNavigationActionPolicy::Cancel,));
+      }
+      // Without one it is on its way to a window, which asks again.
+      let frame = unsafe { action.targetFrame() };
+      let is_main = frame.as_ref().is_some_and(|frame| unsafe { frame.isMainFrame() });
+      let is_window = frame.is_none() && !is_download;
+      match state.leads(&to) {
+        _ if is_window => {}
+        Lead::Elsewhere if is_main && !is_download => {
+          if let Some(far) = state.far() {
+            far.forgets(state);
+          }
+        }
+        Lead::Elsewhere => {}
+        Lead::There if state.far().is_some_and(|far| far.is_open()) => {
+          // A frame of a page that is from there too. No rule asks for a frame's address yet.
+          if !is_main && !state.is_there.get() {
+            return done.call((WKNavigationActionPolicy::Cancel,));
+          }
+        }
+        Lead::There if is_main && !is_download => {
+          if let (Some(far), Some(view)) = (state.far(), view.downcast_ref::<View>()) {
+            let decision = Decision::new(done.copy());
+            far.holds(state, view.retain(), decision, to, &state.store.data);
+            return;
+          }
+        }
+        Lead::Under(there) => {
+          done.call((WKNavigationActionPolicy::Cancel,));
+          if is_main {
+            // With what a form sends.
+            let request = unsafe { action.request() }.mutableCopy();
+            if let Some(url) = NSURL::URLWithString(&NSString::from_str(&there)) {
+              request.setURL(Some(&url));
+              let _ = unsafe { view.loadRequest(&request) };
+            }
+          }
+          return;
+        }
+        Lead::There | Lead::Nowhere => {
+          done.call((WKNavigationActionPolicy::Cancel,));
+          if is_main {
+            state.goes_not(&to);
+          }
+          return;
+        }
+      }
+      done.call((if is_download { WKNavigationActionPolicy::Download } else { GOES_ON },));
     }
 
     #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
@@ -1133,7 +1261,10 @@ define_class!(
     }
 
     #[unsafe(method(webView:didCommitNavigation:))]
-    fn commits(&self, _view: &WKWebView, _navigation: Option<&WKNavigation>) {
+    fn commits(&self, view: &WKWebView, _navigation: Option<&WKNavigation>) {
+      let state = self.ivars();
+      let at = address(unsafe { view.URL() });
+      state.is_there.set(state.far().is_some_and(|far| far.shown(&at).is_some()));
       // The page that wanted files is gone, and one that was left may have asked for a name since.
       self.ivars().gives(&[]);
       self.ivars().signs_in(None);
@@ -1190,8 +1321,11 @@ define_class!(
         return;
       }
       state.sign_in.replace(Some(done.copy()));
+      let host = cut(&space.host().to_string(), LONGEST_TITLE);
+      let shown = state.shown(format!("http://{host}/"));
+      let host = shown.strip_prefix("http://").map_or(&*host, |shown| shown.trim_end_matches('/'));
       state.say(Said::SignIn {
-        host: format!("{}:{}", cut(&space.host().to_string(), LONGEST_TITLE), space.port()),
+        host: format!("{host}:{}", space.port()),
         realm: text(space.realm(), LONGEST_TITLE),
         again: challenge.previousFailureCount() > 0,
       });
@@ -1303,6 +1437,13 @@ fn popup(
   Some(Retained::into_super(view))
 }
 
+/// Sends a view there.
+pub(super) fn loads(view: &WKWebView, address: &str) {
+  if let Some(url) = NSURL::URLWithString(&NSString::from_str(address)) {
+    let _ = unsafe { view.loadRequest(&NSURLRequest::requestWithURL(&url)) };
+  }
+}
+
 /// Whether the person wants the link in a tab of its own.
 fn beside(action: &WKNavigationAction) -> bool {
   let is_link = unsafe { action.navigationType() } == WKNavigationType::LinkActivated;
@@ -1349,13 +1490,27 @@ impl Tab {
     let mtm = MainThreadMarker::new()?;
     let configuration = unsafe { WKWebViewConfiguration::new(mtm) };
     unsafe {
-      configuration.setWebsiteDataStore(&store.0);
+      configuration.setWebsiteDataStore(&store.data);
       configuration.setApplicationNameForUserAgent(Some(&NSString::from_str(NAME)));
       configuration.setMediaTypesRequiringUserActionForPlayback(WKAudiovisualMediaTypes::All);
       let preferences = configuration.preferences();
       preferences.setJavaScriptCanOpenWindowsAutomatically(false);
     }
     let tab = Self::with(mtm, State::new(store, downloads, wakes), &configuration);
+    if let Some(far) = tab.state.far() {
+      tab.state.keeps_rules.set(true);
+      let state = Rc::downgrade(&tab.state);
+      let view = objc2::rc::Weak::from_retained(&tab.view);
+      far.keeps(&tab.view, move || {
+        if let (Some(state), Some(view)) = (state.upgrade(), view.load()) {
+          state.keeps_rules.set(false);
+          let to = state.waits_for.take();
+          if let Some(to) = to {
+            loads(&view, &to);
+          }
+        }
+      });
+    }
     tab.go(address);
     Some(tab)
   }
@@ -1385,6 +1540,9 @@ impl Tab {
     view.setAutoresizingMask(
       NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
     );
+    if let Some(far) = state.far() {
+      far.comes(&state, &view);
+    }
     Self {
       state,
       view,
@@ -1416,11 +1574,18 @@ impl Tab {
   pub fn go(&self, address: &str) {
     self.state.answers(false, "");
     let whole = url::Url::parse(address).ok().map(String::from);
-    let url = whole.filter(|whole| may_go(whole));
-    let url = url.and_then(|url| NSURL::URLWithString(&NSString::from_str(&url)));
-    match url {
-      Some(url) => {
-        let _ = unsafe { self.view.loadRequest(&NSURLRequest::requestWithURL(&url)) };
+    match whole.filter(|whole| may_go(whole)) {
+      Some(whole) => {
+        let to = match self.state.leads(&whole) {
+          Lead::Nowhere => return self.state.goes_not(&whole),
+          Lead::Under(there) => there,
+          Lead::Elsewhere | Lead::There => whole,
+        };
+        if self.state.keeps_rules.get() {
+          self.state.waits_for.replace(Some(to));
+        } else {
+          loads(&self.view, &to);
+        }
       }
       None => {
         self.state.begun.set(self.state.begun.get().wrapping_add(1));
@@ -1447,6 +1612,12 @@ impl Tab {
 
   pub fn stop(&self) {
     self.state.signs_in(None);
+    self.state.waits_for.take();
+    if let Some(far) = self.state.far() {
+      far.forgets(&self.state);
+      // Nothing may load yet that says so.
+      self.state.moves();
+    }
     unsafe { self.view.stopLoading() };
   }
 
@@ -1564,7 +1735,7 @@ impl Tab {
       let view = &self.view;
       news.push(Said::At {
         begun: self.state.begun.get(),
-        url: address(unsafe { view.URL() }),
+        url: self.state.shown(address(unsafe { view.URL() })),
         title: text(unsafe { view.title() }, LONGEST_TITLE),
         loading: unsafe { view.isLoading() },
         back: unsafe { view.canGoBack() },
@@ -1583,6 +1754,9 @@ impl Drop for Tab {
     state.answers(false, "");
     state.signs_in(None);
     state.gives(&[]);
+    if let Some(far) = state.far() {
+      far.leaves(state, &state.store.data);
+    }
     let running = state.running.take();
     for one in &running {
       if let Some(timer) = one._delegate.ivars().measures.get() {

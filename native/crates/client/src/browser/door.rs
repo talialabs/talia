@@ -27,6 +27,7 @@ use tokio::task::JoinSet;
 use url::Host;
 
 use super::here::{is_own, is_own_address};
+use super::stand_in::{StandIn, Talk};
 use super::stream::Seen;
 use crate::details_card::forward::{carry, own_connection, stopped};
 use crate::keys::{Keys, Socket, Unopened};
@@ -109,6 +110,7 @@ struct Told {
 pub struct Door {
     key: Arc<str>,
     told: Arc<Mutex<Told>>,
+    names: Option<StandIn>,
 }
 
 impl fmt::Debug for Door {
@@ -124,6 +126,7 @@ impl Default for Door {
         Self {
             key: crate::client::random_word().into(),
             told: Arc::default(),
+            names: None,
         }
     }
 }
@@ -135,6 +138,16 @@ fn is_same(given: &[u8], key: &[u8]) -> bool {
 }
 
 impl Door {
+    /// For an engine that asks for the server's `localhost` under these names, and goes to other sites
+    /// by itself: nothing but these names is served.
+    #[must_use]
+    pub fn standing_in(names: StandIn) -> Self {
+        Self {
+            names: Some(names),
+            ..Self::default()
+        }
+    }
+
     /// Where the engine finds it, the key with it; none while it does not listen. For the engine
     /// alone.
     #[must_use]
@@ -308,6 +321,11 @@ impl Door {
         (host, port): (&Host, u16),
         mut shut: watch::Receiver<()>,
     ) -> io::Result<()> {
+        if let Some(names) = &self.names
+            && !matches!(host, Host::Domain(name) if names.host(name).is_some())
+        {
+            return answer(&mut connection, 2).await;
+        }
         // No system knows such a name, and the engine's rules need not know it either.
         if matches!(host, Host::Domain(name) if name.ends_with("..")) {
             return answer(&mut connection, 4).await;
@@ -322,8 +340,9 @@ impl Door {
                 Ok((socket, over)) => {
                     self.note(port, None);
                     answer(&mut connection, 0).await?;
+                    let talk = self.names.clone().map(Talk::new);
                     tokio::select! {
-                        () = carry(connection, socket) => {}
+                        () = carry(connection, socket, talk.as_ref()) => {}
                         // Its sender is gone.
                         _ = shut.changed() => {}
                         // The person signed out, though the door may stay for a paired way.

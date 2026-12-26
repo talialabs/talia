@@ -110,7 +110,14 @@ pub(crate) fn notice(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
     if is_elsewhere {
         return Some(instead(vec![
             title(look, "This address is on the server's computer."),
-            line(look, "Pages on this computer can't reach it yet."),
+            line(
+                look,
+                if tab.url.starts_with("https:") {
+                    "With https it can't be opened in this computer's web engine."
+                } else {
+                    "This computer's web engine can't reach it. On a Mac that takes macOS 14."
+                },
+            ),
         ]));
     }
     None

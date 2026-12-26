@@ -1,0 +1,1080 @@
+//! `localhost` of the server's computer under another name, for a web engine that never asks a proxy
+//! for `localhost` itself (`T3SocksListener.swift`, `T3TunnelWebView.swift`). That is `WKWebView`, which
+//! does ask one for the names below `localhost` and takes such a page for a safe one, as it does
+//! `localhost`.
+//!
+//! The page has the other name, the server hears its own: what goes through a [`Talk`] is changed
+//! both ways. Only plain HTTP is, and in it only the heads, and texts that nothing has packed. What
+//! goes over a WebSocket or with TLS stays as it is.
+//!
+//! The name has a part that no page of another site can guess: before WebKit 26.2 the rules that keep
+//! such pages out ([`RULES`]) do not hold for their service workers.
+
+use std::borrow::Cow;
+use std::collections::VecDeque;
+use std::net::Ipv4Addr;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use url::{Host, Url};
+
+use super::here::is_own;
+
+const LOCALHOST: &[u8] = b"localhost";
+/// What of the server's computer a text of its may name.
+const NAMES: [&[u8]; 3] = [LOCALHOST, b"127.0.0.1", b"[::1]"];
+/// Where one of them begins is looked for this far back: a name is no longer.
+const LONGEST_NAME: usize = 256;
+const LONGEST_REQUEST: usize = 64 * 1024;
+const LONGEST_ANSWER: usize = 256 * 1024;
+/// What a page sends is held until it is whole, since its length is said before it. More goes as it is.
+const LONGEST_SENT: u64 = 1024 * 1024;
+/// Requests that wait for their answer on one connection. An engine sends one after the other.
+const MOST_ASKED: usize = 64;
+
+/// The name of one profile's `localhost`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StandIn(Arc<str>);
+
+/// What the engine lets no page ask for: `localhost` of this computer by whatever name, and the
+/// server's, except for a page that is from there.
+#[must_use]
+pub fn rules() -> String {
+    const START: &str = "^[a-z]+://([^/@]*@)?";
+    const END: &str = "(:[0-9]+)?/";
+    let own = [
+        r"localhost\.*",
+        r"[^/:@]*\.localhost\.*",
+        r"localhost\.localdomain\.*",
+        r"ip6-localhost\.*",
+        r"ip6-loopback\.*",
+        r"127\.[0-9.]+",
+        r"0\.0\.0\.0\.*",
+        r"\[::1?\]",
+        r"\[::ffff:7f[0-9a-f:]+\]",
+        r"\[::ffff:0:0\]",
+    ];
+    let mut rules: Vec<_> = { own.iter() }
+        .map(|host| {
+            serde_json::json!({"trigger": {"url-filter": format!("{START}{host}{END}")},
+                "action": {"type": "block"}})
+        })
+        .collect();
+    let there = format!(r"{START}([^/:@]*\.)?talia-[a-z2-7]+\.localhost{END}");
+    rules.push(serde_json::json!({
+        "trigger": {"url-filter": there, "if-top-url": [there]},
+        "action": {"type": "ignore-previous-rules"},
+    }));
+    serde_json::Value::from(rules).to_string()
+}
+
+impl StandIn {
+    /// One that nobody has had.
+    #[must_use]
+    pub fn passing() -> Self {
+        let word = crate::client::random_word();
+        Self::new(u128::from_str_radix(&word, 16).unwrap_or_default())
+    }
+
+    /// The same number gives the same name, so that what a page keeps is there the next time.
+    #[must_use]
+    pub fn new(number: u128) -> Self {
+        // Its upper bits, which nobody makes another's of who knows them of one.
+        let sign = |at: u32| {
+            char::from(b"abcdefghijklmnopqrstuvwxyz234567"[(number >> (88 + at * 5)) as usize & 31])
+        };
+        Self(format!("talia-{}", (0..8).map(sign).collect::<String>()).into())
+    }
+
+    /// The name that the engine asks for instead. None for what has none.
+    fn of(&self, host: &Host<&str>) -> Option<String> {
+        let before = match host {
+            Host::Domain(name) => {
+                let name = name.trim_end_matches('.');
+                name.strip_suffix("localhost")?.to_owned()
+            }
+            Host::Ipv4(ip) => {
+                let [a, b, c, d] = ip.octets();
+                format!("ip-{a}-{b}-{c}-{d}.")
+            }
+            Host::Ipv6(ip) if ip.is_loopback() => "ip6.".to_owned(),
+            Host::Ipv6(_) => return None,
+        };
+        (before.is_empty() || before.ends_with('.'))
+            .then(|| format!("{before}{}.localhost", self.0))
+    }
+
+    /// The host of the server's computer that this name stands for.
+    #[must_use]
+    pub fn host(&self, name: &str) -> Option<String> {
+        let before = name.strip_suffix(".localhost")?.strip_suffix(&*self.0)?;
+        if !(before.is_empty() || before.ends_with('.')) {
+            return None;
+        }
+        String::from_utf8(self.undone(name.as_bytes()).into_owned()).ok()
+    }
+
+    /// The address that the engine is sent to for one of the server's computer. None for one it can
+    /// not be sent to, and for those of others. With TLS there is none: no certificate has the name.
+    #[must_use]
+    pub fn address(&self, url: &str) -> Option<String> {
+        let mut url = Url::parse(url).ok()?;
+        let host = url.host().filter(is_own)?;
+        if url.scheme() != "http" || self.is_there(&url) {
+            return None;
+        }
+        let name = self.of(&host)?;
+        url.set_host(Some(&name)).ok()?;
+        Some(url.into())
+    }
+
+    fn is_there(&self, url: &Url) -> bool {
+        url.host_str().is_some_and(|name| self.host(name).is_some())
+    }
+
+    /// What the address stands for. None for one that stands for itself.
+    #[must_use]
+    pub fn shown(&self, address: &str) -> Option<String> {
+        if let Some(inner) = address.strip_prefix("blob:") {
+            return Some(format!("blob:{}", self.shown(inner)?));
+        }
+        let mut url = Url::parse(address).ok()?;
+        let host = self.host(url.host_str()?)?;
+        url.set_host(Some(&host)).ok()?;
+        Some(url.into())
+    }
+
+    /// `text` of a page for the server.
+    fn undone<'a>(&self, text: &'a [u8]) -> Cow<'a, [u8]> {
+        let name = [self.0.as_bytes(), b".", LOCALHOST].concat();
+        let mut done = Vec::new();
+        let mut from = 0;
+        while let Some(at) = find(&text[from..], &name) {
+            done.extend_from_slice(&text[from..from + at]);
+            from += at + name.len();
+            if let Some((length, ip)) = number_at_end(&done) {
+                done.truncate(done.len() - length);
+                done.extend_from_slice(ip.as_bytes());
+            } else {
+                done.extend_from_slice(LOCALHOST);
+            }
+        }
+        if from == 0 {
+            return text.into();
+        }
+        done.extend_from_slice(&text[from..]);
+        done.into()
+    }
+
+    /// The part `from..to` of the server's `text` for the page. No name may be cut off at `to`.
+    fn done(&self, text: &[u8], (from, to): (usize, usize), kind: Text) -> Vec<u8> {
+        let mut done = Vec::with_capacity(to - from + 64);
+        let mut at = from;
+        while at < to {
+            let name = NAMES.iter().find(|name| text[at..].starts_with(name));
+            let Some(name) = name.filter(|name| {
+                is_whole(&text[at + name.len()..]) && self.may_begin(text, at, name, kind)
+            }) else {
+                done.push(text[at]);
+                at += 1;
+                continue;
+            };
+            match name.first() {
+                Some(b'1') => done.extend_from_slice(b"ip-127-0-0-1."),
+                Some(b'[') => done.extend_from_slice(b"ip6."),
+                _ => {}
+            }
+            done.extend_from_slice(self.0.as_bytes());
+            done.push(b'.');
+            done.extend_from_slice(LOCALHOST);
+            at += name.len();
+        }
+        done
+    }
+
+    /// Whether a host's name can begin or go on here.
+    fn may_begin(&self, text: &[u8], at: usize, name: &[u8], kind: Text) -> bool {
+        let far = at.saturating_sub(LONGEST_NAME);
+        let is_of_name =
+            |sign: &u8| sign.is_ascii_alphanumeric() || matches!(sign, b'-' | b'.' | b'_');
+        let mut start = at
+            - text[far..at]
+                .iter()
+                .rev()
+                .take_while(|sign| is_of_name(sign))
+                .count();
+        // The two signs after a % are not of the name.
+        if start > 0 && text[start - 1] == b'%' {
+            start = (start + 2).min(at);
+        }
+        if start < at {
+            let before = &text[start..at];
+            let is_below = name == LOCALHOST && before.ends_with(b".");
+            if !is_below || before[..before.len() - 1].ends_with(self.0.as_bytes()) {
+                return false;
+            }
+        }
+        match kind {
+            Text::Head => true,
+            Text::Body => {
+                let before = &text[..start];
+                let is_escaped = || {
+                    let escape = before.len().checked_sub(3).map(|from| &before[from..]);
+                    escape.is_some_and(|escape| {
+                        [&b"%2F"[..], b"%40", b"%22", b"%27"]
+                            .iter()
+                            .any(|one| one.eq_ignore_ascii_case(escape))
+                    })
+                };
+                matches!(before.last(), Some(b'/' | b'"' | b'\'' | b'`' | b'@')) || is_escaped()
+            }
+        }
+    }
+
+    /// From where on the end of `text` may be the beginning of a name, or needs what comes after it.
+    fn uncertain(&self, text: &[u8], from: usize) -> usize {
+        for name in NAMES {
+            for length in (1..=name.len() + 1).rev() {
+                let Some(at) = text.len().checked_sub(length).filter(|at| *at >= from) else {
+                    continue;
+                };
+                let is = text[at..]
+                    .iter()
+                    .zip(name.iter().chain(b"."))
+                    .all(|(one, other)| one == other);
+                if is && self.may_begin(text, at, name, Text::Body) {
+                    return at;
+                }
+            }
+        }
+        text.len()
+    }
+}
+
+/// Where in a text a name counts. In a head everywhere. In a body only where an address or a string
+/// begins: a script may well have something else of that name.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Text {
+    Head,
+    Body,
+}
+
+fn find(text: &[u8], what: &[u8]) -> Option<usize> {
+    text.windows(what.len()).position(|one| one == what)
+}
+
+/// Whether a host's name ends where this comes after it.
+fn is_whole(after: &[u8]) -> bool {
+    let goes_on = |sign: Option<&u8>| {
+        sign.is_some_and(|sign| sign.is_ascii_alphanumeric() || matches!(sign, b'-' | b'_'))
+    };
+    !(goes_on(after.first()) || after.first() == Some(&b'.') && goes_on(after.get(1)))
+}
+
+/// The number that `text` ends in as [`StandIn::of`] writes it, and how long that is there.
+fn number_at_end(text: &[u8]) -> Option<(usize, String)> {
+    if text.ends_with(b"ip6.") {
+        return Some((4, "[::1]".to_owned()));
+    }
+    let digits = { text.iter().rev().skip(1) }
+        .take_while(|sign| sign.is_ascii_digit() || **sign == b'-')
+        .count();
+    let start = text.len().checked_sub(digits + 1)?;
+    let (before, number) = text.split_at(start);
+    let number = std::str::from_utf8(number).ok()?.strip_prefix('-')?;
+    let ip: Ipv4Addr = number.strip_suffix('.')?.replace('-', ".").parse().ok()?;
+    before
+        .ends_with(b"ip")
+        .then(|| (digits + 3, ip.to_string()))
+}
+
+/// What is said over one connection to a port of the server's computer.
+#[derive(Debug)]
+pub(crate) struct Talk(Mutex<Both>);
+
+#[derive(Debug)]
+struct Both {
+    names: StandIn,
+    up: Up,
+    down: Down,
+    /// Of those that have no answer yet, whether it has no body.
+    asked: VecDeque<bool>,
+    is_begun: bool,
+}
+
+#[derive(Debug)]
+enum Up {
+    Head(Vec<u8>),
+    Body(Body),
+    /// A text that is not whole yet, its head and how much is missing.
+    Text(Vec<u8>, Vec<u8>, u64),
+    /// Whatever it is, it goes as it is.
+    Raw,
+}
+
+#[derive(Debug)]
+enum Down {
+    Head(Vec<u8>),
+    Body(Body),
+    /// A text whose names are changed, and whether it is sent in pieces that say their length.
+    Text(Body, Changed, bool),
+    Raw,
+}
+
+/// How a body ends.
+#[derive(Debug)]
+enum Body {
+    After(u64),
+    InPieces(Pieces),
+    WithConnection,
+}
+
+/// Of a body in pieces (`Transfer-Encoding: chunked`), where it is.
+#[derive(Debug)]
+enum Pieces {
+    Length(Vec<u8>),
+    In(u64),
+    /// The end of a line, after this much of a piece.
+    After,
+    /// Lines after the last piece. This much of one was heard.
+    Last(usize),
+}
+
+/// A text on its way to the page.
+#[derive(Debug, Default)]
+struct Changed {
+    /// What was not sent yet from `from` on, and before it what stands before that.
+    text: Vec<u8>,
+    from: usize,
+}
+
+impl Changed {
+    fn goes_on(&mut self, names: &StandIn, more: &[u8], is_all: bool) -> Vec<u8> {
+        self.text.extend_from_slice(more);
+        let to = if is_all {
+            self.text.len()
+        } else {
+            names.uncertain(&self.text, self.from)
+        };
+        let done = names.done(&self.text, (self.from, to), Text::Body);
+        let gone = to.saturating_sub(LONGEST_NAME + 3);
+        self.text.drain(..gone);
+        self.from = to - gone;
+        done
+    }
+}
+
+impl Body {
+    /// Takes what is of it from the front of `data`, without the lengths of its pieces. True when it
+    /// is over. `Err` where it is not as it must be.
+    fn takes<'a>(
+        &mut self,
+        data: &mut &'a [u8],
+        mut each: impl FnMut(&'a [u8]),
+    ) -> Result<bool, ()> {
+        match self {
+            Self::WithConnection => {
+                each(std::mem::take(data));
+                Ok(false)
+            }
+            Self::After(left) => {
+                each(cut(data, left));
+                Ok(*left == 0)
+            }
+            Self::InPieces(pieces) => loop {
+                match pieces {
+                    Pieces::In(left) => {
+                        each(cut(data, left));
+                        if *left > 0 {
+                            return Ok(false);
+                        }
+                        *pieces = Pieces::After;
+                    }
+                    Pieces::Length(line) => {
+                        let Some((sign, rest)) = data.split_first() else {
+                            return Ok(false);
+                        };
+                        *data = rest;
+                        if *sign != b'\n' {
+                            line.push(*sign);
+                            if line.len() > 1024 {
+                                return Err(());
+                            }
+                            continue;
+                        }
+                        let length = line.split(|sign| *sign == b';').next().unwrap_or_default();
+                        let length = std::str::from_utf8(length).map_err(|_| ())?;
+                        let length = u64::from_str_radix(length.trim(), 16).map_err(|_| ())?;
+                        *pieces = if length == 0 {
+                            Pieces::Last(0)
+                        } else {
+                            Pieces::In(length)
+                        };
+                    }
+                    Pieces::After | Pieces::Last(_) => {
+                        let Some((sign, rest)) = data.split_first() else {
+                            return Ok(false);
+                        };
+                        *data = rest;
+                        match (&mut *pieces, *sign) {
+                            (_, b'\r') => {}
+                            (Pieces::After, b'\n') => *pieces = Pieces::Length(Vec::new()),
+                            (Pieces::Last(0), b'\n') => return Ok(true),
+                            (Pieces::Last(heard), b'\n') => *heard = 0,
+                            (Pieces::Last(heard), _) if *heard < 8192 => *heard += 1,
+                            _ => return Err(()),
+                        }
+                    }
+                }
+            },
+        }
+    }
+}
+
+/// So much of `data` as is left, at most.
+fn cut<'a>(data: &mut &'a [u8], left: &mut u64) -> &'a [u8] {
+    let length = usize::try_from(*left).unwrap_or(usize::MAX).min(data.len());
+    let (own, rest) = data.split_at(length);
+    *data = rest;
+    *left -= length as u64;
+    own
+}
+
+/// One piece of a body in pieces.
+fn piece(to: &mut Vec<u8>, data: &[u8]) {
+    if !data.is_empty() {
+        to.extend_from_slice(format!("{:x}\r\n", data.len()).as_bytes());
+        to.extend_from_slice(data);
+        to.extend_from_slice(b"\r\n");
+    }
+}
+
+/// The head of a request or an answer: its first line and the others.
+struct Head<'a> {
+    first: &'a str,
+    fields: Vec<(&'a str, &'a str)>,
+}
+
+impl<'a> Head<'a> {
+    fn read(head: &'a [u8]) -> Option<Self> {
+        let mut lines = std::str::from_utf8(head).ok()?.lines();
+        let first = lines.next()?;
+        let mut fields = Vec::new();
+        for line in lines.filter(|line| !line.is_empty()) {
+            let (name, value) = line.split_once(':')?;
+            // Also not one that goes on from the line before.
+            if name.is_empty() || name.contains(|sign: char| sign.is_ascii_whitespace()) {
+                return None;
+            }
+            fields.push((name, value.trim()));
+        }
+        Some(Self { first, fields })
+    }
+
+    fn field(&self, name: &str) -> Option<&'a str> {
+        let mut fields = self.fields.iter();
+        let field = fields.find(|(of, _)| of.eq_ignore_ascii_case(name));
+        field.map(|(_, value)| *value)
+    }
+
+    /// How its body ends. `Err` where two that read it could think two things.
+    fn body(&self) -> Result<Option<Body>, ()> {
+        let all = |name: &str| {
+            let of = self
+                .fields
+                .iter()
+                .filter(|(of, _)| of.eq_ignore_ascii_case(name));
+            of.map(|(_, value)| *value).collect::<Vec<_>>()
+        };
+        match (&all("transfer-encoding")[..], &all("content-length")[..]) {
+            ([], []) => Ok(None),
+            ([how], []) if how.eq_ignore_ascii_case("chunked") => {
+                Ok(Some(Body::InPieces(Pieces::Length(Vec::new()))))
+            }
+            ([], [length]) if length.bytes().all(|sign| sign.is_ascii_digit()) => length
+                .parse()
+                .map(|length| Some(Body::After(length)))
+                .map_err(|_| ()),
+            _ => Err(()),
+        }
+    }
+
+    /// Whether the body is a text that can be read as it is.
+    fn has_text(&self) -> bool {
+        let kind = self.field("content-type").unwrap_or_default();
+        let kind = kind
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_ascii_lowercase();
+        let is_text = kind.starts_with("text/")
+            || kind.strip_prefix("application/").is_some_and(|kind| {
+                [
+                    "json",
+                    "javascript",
+                    "x-javascript",
+                    "xml",
+                    "x-www-form-urlencoded",
+                ]
+                .contains(&kind)
+                    || kind.ends_with("+json")
+                    || kind.ends_with("+xml")
+            });
+        let is_plain = { self.field("content-encoding") }
+            .is_none_or(|how| how.is_empty() || how.eq_ignore_ascii_case("identity"));
+        let is_file = { self.field("content-disposition") }
+            .is_some_and(|how| how.to_ascii_lowercase().starts_with("attachment"));
+        is_text && is_plain && !is_file
+    }
+
+    /// It again, without the fields `but`, with those of `more`.
+    fn written(&self, first: &str, but: &[&str], more: &[&str]) -> Vec<u8> {
+        let mut head = format!("{first}\r\n");
+        for (name, value) in &self.fields {
+            if !but.iter().any(|one| one.eq_ignore_ascii_case(name)) {
+                head.push_str(&format!("{name}: {value}\r\n"));
+            }
+        }
+        for one in more {
+            head.push_str(one);
+            head.push_str("\r\n");
+        }
+        head.push_str("\r\n");
+        head.into_bytes()
+    }
+}
+
+/// Takes the rest of a head from `data`: how long it is, once it is whole.
+fn takes_head(head: &mut Vec<u8>, data: &mut &[u8]) -> bool {
+    while let Some((sign, rest)) = data.split_first() {
+        *data = rest;
+        head.push(*sign);
+        if *sign == b'\n' && (head.ends_with(b"\r\n\r\n") || head.ends_with(b"\n\n")) {
+            return true;
+        }
+    }
+    false
+}
+
+impl Talk {
+    pub(crate) fn new(names: StandIn) -> Self {
+        Self(Mutex::new(Both {
+            names,
+            up: Up::Head(Vec::new()),
+            down: Down::Head(Vec::new()),
+            asked: VecDeque::new(),
+            is_begun: false,
+        }))
+    }
+
+    /// What the server gets of what the page sends.
+    pub(crate) fn up(&self, data: &[u8]) -> Vec<u8> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .up(data)
+    }
+
+    /// What the page gets of what the server sends.
+    pub(crate) fn down(&self, data: &[u8]) -> Vec<u8> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .down(data)
+    }
+
+    /// The server has said all: what was still held of it.
+    pub(crate) fn ends(&self) -> Vec<u8> {
+        let mut both = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let both = &mut *both;
+        match &mut both.down {
+            Down::Head(head) => std::mem::take(head),
+            Down::Text(Body::WithConnection, text, _) => text.goes_on(&both.names, b"", true),
+            // It broke off: the page sees that too.
+            _ => Vec::new(),
+        }
+    }
+}
+
+impl Both {
+    /// It is not understood, or is something else from here on.
+    fn is_raw(&mut self) {
+        self.up = Up::Raw;
+        self.down = Down::Raw;
+    }
+
+    fn up(&mut self, mut data: &[u8]) -> Vec<u8> {
+        let mut sent = Vec::new();
+        if !self.is_begun && !data.is_empty() {
+            self.is_begun = true;
+            // Not TLS, whose first byte is 0x16, and nothing else that is no HTTP.
+            if !data[0].is_ascii_uppercase() {
+                self.is_raw();
+            }
+        }
+        while !data.is_empty() {
+            match &mut self.up {
+                Up::Raw => {
+                    sent.extend_from_slice(data);
+                    break;
+                }
+                Up::Head(head) => {
+                    if takes_head(head, &mut data) {
+                        let head = std::mem::take(head);
+                        self.asks(&head, &mut sent);
+                    } else if head.len() > LONGEST_REQUEST {
+                        sent.append(head);
+                        self.is_raw();
+                    }
+                }
+                Up::Body(body) => {
+                    let is_in_pieces = matches!(body, Body::InPieces(_));
+                    let taken = body.takes(&mut data, |part| {
+                        if is_in_pieces {
+                            piece(&mut sent, part);
+                        } else {
+                            sent.extend_from_slice(part);
+                        }
+                    });
+                    match taken {
+                        Ok(false) => {}
+                        Ok(true) => {
+                            if is_in_pieces {
+                                sent.extend_from_slice(b"0\r\n\r\n");
+                            }
+                            self.up = Up::Head(Vec::new());
+                        }
+                        Err(()) => self.is_raw(),
+                    }
+                }
+                Up::Text(head, text, left) => {
+                    text.extend_from_slice(cut(&mut data, left));
+                    if *left == 0 {
+                        let (head, text) = (std::mem::take(head), std::mem::take(text));
+                        self.sends(&head, &text, &mut sent);
+                    }
+                }
+            }
+        }
+        sent
+    }
+
+    fn sends(&mut self, head: &[u8], text: &[u8], sent: &mut Vec<u8>) {
+        let text = self.names.undone(text).into_owned();
+        let length = format!("Content-Length: {}", text.len());
+        if let Some(head) = Head::read(head) {
+            let written = head.written(head.first, &["content-length"], &[&length]);
+            sent.extend_from_slice(&written);
+        }
+        sent.extend_from_slice(&text);
+        self.up = Up::Head(Vec::new());
+    }
+
+    fn asks(&mut self, whole: &[u8], sent: &mut Vec<u8>) {
+        let undone = self.names.undone(whole).into_owned();
+        let head = Head::read(&undone);
+        let Some((head, Ok(body))) = head.and_then(|head| {
+            let body = head.body();
+            (self.asked.len() < MOST_ASKED).then_some((head, body))
+        }) else {
+            sent.extend_from_slice(&undone);
+            return self.is_raw();
+        };
+        self.asked.push_back(head.first.starts_with("HEAD "));
+        // Nobody hears here any more whether the server agrees.
+        let is_other = matches!(self.down, Down::Raw) && head.field("upgrade").is_some();
+        // An answer that is packed could not be read here.
+        let head_only = head.written(head.first, &["accept-encoding"], &[]);
+        match body {
+            Some(Body::After(length @ 1..=LONGEST_SENT)) if head.has_text() => {
+                self.up = Up::Text(head_only, Vec::new(), length);
+            }
+            None | Some(Body::After(0)) => {
+                sent.extend_from_slice(&head_only);
+                self.up = if is_other {
+                    Up::Raw
+                } else {
+                    Up::Head(Vec::new())
+                };
+            }
+            Some(body) => {
+                sent.extend_from_slice(&head_only);
+                self.up = Up::Body(body);
+            }
+        }
+    }
+
+    fn down(&mut self, mut data: &[u8]) -> Vec<u8> {
+        let mut sent = Vec::new();
+        while !data.is_empty() {
+            match &mut self.down {
+                Down::Raw => {
+                    sent.extend_from_slice(data);
+                    break;
+                }
+                Down::Head(head) => {
+                    if takes_head(head, &mut data) {
+                        let head = std::mem::take(head);
+                        self.answers(&head, &mut sent);
+                    } else if head.len() > LONGEST_ANSWER {
+                        sent.append(head);
+                        self.down = Down::Raw;
+                    }
+                }
+                Down::Body(body) => {
+                    let is_in_pieces = matches!(body, Body::InPieces(_));
+                    let taken = body.takes(&mut data, |part| {
+                        if is_in_pieces {
+                            piece(&mut sent, part);
+                        } else {
+                            sent.extend_from_slice(part);
+                        }
+                    });
+                    self.down_is(taken, is_in_pieces, &mut sent);
+                }
+                Down::Text(body, text, is_in_pieces) => {
+                    let (names, is_in_pieces) = (&self.names, *is_in_pieces);
+                    let mut say = |part: &[u8]| {
+                        if is_in_pieces {
+                            piece(&mut sent, part);
+                        } else {
+                            sent.extend_from_slice(part);
+                        }
+                    };
+                    let taken =
+                        body.takes(&mut data, |part| say(&text.goes_on(names, part, false)));
+                    if taken == Ok(true) {
+                        say(&text.goes_on(names, b"", true));
+                    }
+                    self.down_is(taken, is_in_pieces, &mut sent);
+                }
+            }
+        }
+        sent
+    }
+
+    fn down_is(&mut self, taken: Result<bool, ()>, is_in_pieces: bool, sent: &mut Vec<u8>) {
+        match taken {
+            Ok(false) => {}
+            Ok(true) => {
+                if is_in_pieces {
+                    sent.extend_from_slice(b"0\r\n\r\n");
+                }
+                self.down = Down::Head(Vec::new());
+            }
+            Err(()) => self.down = Down::Raw,
+        }
+    }
+
+    fn answers(&mut self, whole: &[u8], sent: &mut Vec<u8>) {
+        let done = self.names.done(whole, (0, whole.len()), Text::Head);
+        let head = Head::read(&done).and_then(|head| {
+            let code: u16 = head
+                .first
+                .strip_prefix("HTTP/1.")?
+                .get(2..5)?
+                .parse()
+                .ok()?;
+            Some((code, head.body().ok()?, head))
+        });
+        let Some((code, body, head)) = head else {
+            sent.extend_from_slice(&done);
+            self.down = Down::Raw;
+            return;
+        };
+        // One before the answer itself.
+        if (100..200).contains(&code) && code != 101 {
+            sent.extend_from_slice(&done);
+            return;
+        }
+        let is_empty = { self.asked.pop_front() }.unwrap_or_default();
+        if code == 101 {
+            sent.extend_from_slice(&done);
+            // Nothing of a request is held: the page waits for this.
+            return self.is_raw();
+        }
+        if is_empty || matches!(code, 204 | 304) || matches!(body, Some(Body::After(0))) {
+            sent.extend_from_slice(&done);
+            return;
+        }
+        let body = body.unwrap_or(Body::WithConnection);
+        if code == 206 || !head.has_text() {
+            sent.extend_from_slice(&done);
+            self.down = Down::Body(body);
+            return;
+        }
+        // Its length is another one, which nobody knows yet.
+        let is_in_pieces = !matches!(body, Body::WithConnection);
+        if is_in_pieces {
+            let first = format!("HTTP/1.1{}", &head.first[8..]);
+            let is_old = !head.first.starts_with("HTTP/1.1") && head.field("connection").is_none();
+            let more = ["Transfer-Encoding: chunked", "Connection: close"];
+            let more = &more[..if is_old { 2 } else { 1 }];
+            let but = ["content-length", "transfer-encoding"];
+            sent.extend_from_slice(&head.written(&first, &but, more));
+        } else {
+            sent.extend_from_slice(&done);
+        }
+        self.down = Down::Text(body, Changed::default(), is_in_pieces);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names() -> StandIn {
+        let names = StandIn::new(0);
+        assert_eq!(&*names.0, "talia-aaaaaaaa");
+        names
+    }
+
+    /// `LO` is short for the other name.
+    fn long(text: &str) -> String {
+        text.replace("LO", "talia-aaaaaaaa.localhost")
+    }
+
+    fn talks(up: &[&str], down: &[&str]) -> (String, String) {
+        let talk = Talk::new(names());
+        let text = |all: Vec<Vec<u8>>| String::from_utf8(all.concat()).expect("a text");
+        let up = up
+            .iter()
+            .map(|part| talk.up(long(part).as_bytes()))
+            .collect();
+        let mut heard: Vec<_> = down.iter().map(|part| talk.down(part.as_bytes())).collect();
+        heard.push(talk.ends());
+        (text(up), text(heard))
+    }
+
+    /// The body of an answer in pieces.
+    fn whole(answer: &str) -> String {
+        let (_, mut rest) = answer.split_once("\r\n\r\n").expect("a head");
+        let mut all = String::new();
+        loop {
+            let (length, more) = rest.split_once("\r\n").expect("a length");
+            let length = usize::from_str_radix(length, 16).expect("a number");
+            if length == 0 {
+                assert_eq!(more, "\r\n");
+                return all;
+            }
+            all.push_str(&more[..length]);
+            rest = more[length..].strip_prefix("\r\n").expect("an end");
+        }
+    }
+
+    #[test]
+    fn an_address_has_another_name_for_the_engine_and_its_own_for_the_person() {
+        let names = StandIn::new(0x0123_4567_89ab_cdef << 64);
+        for (own, other) in [
+            ("http://localhost:3000/a?b#c", ""),
+            ("http://localhost.:3000/", ""),
+            ("http://app.localhost:3000/", "app."),
+            ("http://127.0.0.1:3000/", "ip-127-0-0-1."),
+            ("http://0.0.0.0:3000/", "ip-0-0-0-0."),
+            ("http://[::1]:3000/", "ip6."),
+        ] {
+            let there = names.address(own).expect(own);
+            let url = Url::parse(&there).expect("an address");
+            assert_eq!(
+                url.host_str(),
+                Some(&*format!("{other}{}.localhost", names.0)),
+                "{own}"
+            );
+            assert_eq!(url.port(), Some(3000));
+            assert_eq!(names.address(&there), None, "it is there already");
+            assert_eq!(
+                names.shown(&there),
+                Some(own.replace("localhost.:", "localhost:"))
+            );
+            let blob = names.shown(&format!("blob:{there}"));
+            assert_eq!(
+                blob,
+                Some(format!("blob:{}", own.replace("localhost.:", "localhost:")))
+            );
+        }
+        for none in [
+            "https://localhost/",
+            "http://example.com/",
+            "http://ip6-localhost/",
+            "http://[::ffff:127.0.0.1]/",
+            "about:blank",
+        ] {
+            assert_eq!(names.address(none), None, "{none}");
+            assert_eq!(names.shown(none), None, "{none}");
+        }
+        // The name of another profile's, and one that only ends in it.
+        for other in [
+            "talia-aaaaaaaa.localhost",
+            &format!("x{}.localhost", names.0),
+            "localhost",
+        ] {
+            assert_eq!(names.host(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn the_server_hears_its_own_name() {
+        let (up, _) = talks(
+            &[
+                "GET /a?to=http%3A%2F%2FLO%3A3000 HTTP/1.1\r\nHost: LO:3000\r\nAccept-Encoding: gzip\r\n\
+               Origin: http://LO:3000\r\nReferer: http://ip-127-0-0-1.LO:3000/x\r\nX: http://ip6.LO, app.LO\r\n\r\n",
+            ],
+            &[],
+        );
+        assert_eq!(
+            up,
+            "GET /a?to=http%3A%2F%2Flocalhost%3A3000 HTTP/1.1\r\nHost: localhost:3000\r\n\
+             Origin: http://localhost:3000\r\nReferer: http://127.0.0.1:3000/x\r\nX: http://[::1], app.localhost\r\n\r\n"
+        );
+    }
+
+    #[test]
+    fn a_text_that_a_page_sends_has_the_length_it_has_then() {
+        let body = long(r#"{"back":"http://LO:3000/"}"#);
+        let head = format!(
+            "POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        let (one, two) = body.split_at(20);
+        let next = "GET /next HTTP/1.1\r\nHost: LO\r\n\r\n";
+        let (up, _) = talks(&[&head, one, two, next], &[]);
+        let sent = r#"{"back":"http://localhost:3000/"}"#;
+        assert_eq!(
+            up,
+            format!(
+                "POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{sent}\
+                 GET /next HTTP/1.1\r\nHost: localhost\r\n\r\n",
+                sent.len()
+            )
+        );
+        // What is no text, or is packed, goes as it is.
+        for kind in [
+            "Content-Type: image/png",
+            "Content-Type: text/plain\r\nContent-Encoding: gzip",
+        ] {
+            let ask = long(&format!(
+                "PUT / HTTP/1.1\r\n{kind}\r\nContent-Length: 24\r\n\r\nLO"
+            ));
+            assert_eq!(talks(&[&ask], &[]).0, ask);
+        }
+        let ask = "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n";
+        assert_eq!(
+            talks(&[ask, "GET / HTTP/1.1\r\nHost: LO\r\n\r\n"], &[]).0,
+            format!("{ask}GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        );
+    }
+
+    const ASK: &str = "GET / HTTP/1.1\r\n\r\n";
+
+    #[test]
+    fn the_page_hears_the_other_name() {
+        let body = r#"<a href="http://localhost:3000/x">localhost:3000</a><script>
+            const localhost = 'localhost', to = "ws://127.0.0.1:1", ip = `http:\/\/[::1]:2`;
+            if (location.hostname === "localhost" || /mylocalhost/) x("http://app.localhost", "localhost.example.com",
+            "127.0.0.10", "?a=http%3A%2F%2Flocalhost%3A1", 'a@localhost.')</script>"#;
+        let expected = long(
+            r#"<a href="http://LO:3000/x">localhost:3000</a><script>
+            const localhost = 'LO', to = "ws://ip-127-0-0-1.LO:1", ip = `http:\/\/ip6.LO:2`;
+            if (location.hostname === "LO" || /mylocalhost/) x("http://app.LO", "localhost.example.com",
+            "127.0.0.10", "?a=http%3A%2F%2FLO%3A1", 'a@LO.')</script>"#,
+        );
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nLocation: http://localhost:3000/\r\n\
+             Set-Cookie: a=b; Domain=localhost\r\nContent-Security-Policy: connect-src *.localhost:* localhost:1 'self'\r\n\
+             Access-Control-Allow-Origin: http://127.0.0.1:3000\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        let (_, down) = talks(&[ASK], &[&head, body]);
+        let (heard, _) = down.split_once("\r\n\r\n").expect("a head");
+        assert_eq!(
+            heard,
+            long(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nLocation: http://LO:3000/\r\n\
+                 Set-Cookie: a=b; Domain=LO\r\nContent-Security-Policy: connect-src *.LO:* LO:1 'self'\r\n\
+                 Access-Control-Allow-Origin: http://ip-127-0-0-1.LO:3000\r\nTransfer-Encoding: chunked"
+            )
+        );
+        assert_eq!(whole(&down), expected);
+        // However it is cut.
+        for size in [1, 2, 7, 50] {
+            let all = format!("{head}{body}");
+            let parts: Vec<_> = { all.as_bytes().chunks(size) }
+                .map(|part| std::str::from_utf8(part).expect("plain"))
+                .collect();
+            assert_eq!(whole(&talks(&[ASK], &parts).1), expected, "{size}");
+            let mut pieces = String::new();
+            for part in &parts {
+                pieces.push_str(&format!("{:x};x=y\r\n{part}\r\n", part.len()));
+            }
+            let head =
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\n\r\n";
+            let pieces = pieces + "0\r\nA: b\r\n\r\n";
+            let heard = whole(&talks(&[ASK], &[head, &pieces]).1);
+            assert!(heard.ends_with(&expected), "{size}");
+        }
+    }
+
+    #[test]
+    fn nothing_waits_that_can_be_no_name() {
+        let talk = Talk::new(names());
+        talk.up(ASK.as_bytes());
+        talk.down(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n");
+        assert_eq!(talk.down(b"data: one l"), b"data: one l");
+        assert_eq!(talk.down(b"\ndata: \"lo"), b"\ndata: \"");
+        assert_eq!(talk.down(b"ng"), b"long");
+        assert_eq!(talk.down(b" http://local"), b" http://");
+        assert_eq!(talk.ends(), b"local");
+    }
+
+    #[test]
+    fn an_answer_ends_where_the_next_begins() {
+        let old = "HTTP/1.0 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n\r\nok";
+        assert_eq!(
+            talks(&[ASK], &[old]).1,
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n\
+             2\r\nok\r\n0\r\n\r\n"
+        );
+        // HEAD, then one without a body, one that is no text, and one after another that came before.
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 9\r\n\r\n";
+        let none = "HTTP/1.1 304 Not Modified\r\nLocation: localhost\r\n\r\n";
+        let picture =
+            "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 11\r\n\r\n\"localhost\"";
+        let early = "HTTP/1.1 103 Early Hints\r\nLink: http://localhost/a\r\n\r\n";
+        let error = "HTTP/1.1 500 No\r\nContent-Length: 0\r\n\r\n";
+        let (_, down) = talks(
+            &["HEAD / HTTP/1.1\r\n\r\n", ASK, ASK, ASK],
+            &[&[head, none, picture, early, error].concat()],
+        );
+        let none = none.replace("localhost", &long("LO"));
+        let early = early.replace("localhost", &long("LO"));
+        assert_eq!(down, [head, &none, picture, &early, error].concat());
+    }
+
+    #[test]
+    fn what_is_no_http_goes_as_it_is() {
+        let tls = "\u{16}\u{3}\u{1} LO \"localhost\"";
+        assert_eq!(
+            talks(&[tls, "LO"], &["\"localhost\""]),
+            (long(&format!("{tls}LO")), "\"localhost\"".to_owned())
+        );
+        let up = "GET /ws HTTP/1.1\r\nHost: LO\r\nUpgrade: websocket\r\n\r\n";
+        let taken = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n";
+        let talk = Talk::new(names());
+        talk.up(long(up).as_bytes());
+        assert_eq!(
+            talk.down(format!("{taken}\"localhost\"").as_bytes()),
+            format!("{taken}\"localhost\"").as_bytes()
+        );
+        assert_eq!(
+            talk.up(b"\x01talia-aaaaaaaa.localhost"),
+            b"\x01talia-aaaaaaaa.localhost"
+        );
+        // Two lengths: nobody here says which is right.
+        let two = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n\"localhost\"";
+        assert_eq!(talks(&[ASK], &[two]).1, two);
+        // A head without an end is not kept.
+        let talk = Talk::new(names());
+        let sent: usize = (0..100).map(|_| talk.up(&[b'A'; 1024]).len()).sum();
+        assert_eq!(sent, 100 * 1024);
+    }
+}
