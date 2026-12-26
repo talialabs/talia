@@ -670,7 +670,6 @@ impl App {
         self.ssh.due.retain(|id| id != environment_id);
         // Until now the door led nowhere, and what tried it waits, longer each time.
         self.connect_now(environment_id);
-        self.begin_own_way(environment_id);
     }
 
     /// Keeps an added machine and shows it.
@@ -839,7 +838,12 @@ impl App {
                 Heard::Up(mut up) => {
                     let attempt = self.ssh.attempts.remove(at);
                     match (attempt.purpose, up.session.take()) {
-                        (Purpose::Again(id), _) => self.ssh_hold(&id, attempt.target, *up),
+                        (Purpose::Again(id), _) => {
+                            self.ssh_hold(&id, attempt.target, *up);
+                            if self.ssh.linked(&id) {
+                                self.ssh_mends_own_way(&id, attempt.wanted);
+                            }
+                        }
                         (Purpose::Add, Some(session)) => match self.store.elsewhere(&session) {
                             // As with a pasted link: it gets no saved server's place unasked.
                             Some(was) => {

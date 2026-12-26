@@ -751,6 +751,13 @@ impl App {
         }
     }
 
+    /// Whether the account is being asked for its machines at this moment.
+    #[must_use]
+    pub fn asks_connect(&self) -> bool {
+        let account = self.connect.account.as_ref();
+        account.is_some_and(|account| account.roster().asking)
+    }
+
     pub fn refresh_connect(&self) {
         if let Some(account) = &self.connect.account {
             account.refresh();

@@ -4991,8 +4991,11 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - An own way that cannot be begun here (the Keychain does not give its token, or no port can be listened on
   for SSH's door) keeps its place among the ways as one that only says why (`Route::shut`, upstream's
   `credentialMissingError`), so the client begins with what remains. `Main::own_shut` has the reason for the
-  row in the settings. `App::begin_own_way` begins it later (`Action::Own`): when SSH is up, and at a press
-  on "Try again", "Reconnect" or "Retry now", never by itself, as the Keychain may ask the person each time.
+  row in the settings. `App::begin_own_way` begins it later (`Action::Own`) and asks the Keychain once more,
+  which may ask the person each time. So a refusal is followed by another question only at a press ("Try
+  again", "Reconnect", "Retry now", or "Connect" of SSH). Where only a port was missing, it is asked
+  without one when SSH is up, once (`ssh_mends_own_way`). A machine that is added again brings a new token,
+  and is not asked for the old one. Where there is no token to ask for, the row has "Pair again" instead.
   When the way over the account goes, that machine has none it can use: it stays with its screen, its pairing
   and the reason (`State::Blocked`), as one that is away. Without a way over the account a machine whose
   token is not given has no client at the start, as before.

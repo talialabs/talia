@@ -210,8 +210,7 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                     }
             )
         );
-    let (again, renamed, asked, connects) =
-        (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned());
+    let (renamed, asked, connects) = (id.to_owned(), id.to_owned(), id.to_owned());
     // One that turned the app away, say for its version, is not tried again by itself.
     let refused = !connecting
         && matches!(
@@ -247,6 +246,16 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                 .color(look.muted)
                 .wrap_anywhere(),
         );
+    let pair_again = || {
+        let id = id.to_owned();
+        of_row(
+            look,
+            format!("machine-pair:{id}"),
+            "Pair again",
+            format!("Pair {label} again"),
+        )
+        .on_press(move |app: &mut App, tx: &mut Tx| app.pair_machine_again(&id, tx))
+    };
     let actions = row()
         .gap(6.0)
         .items_center()
@@ -282,15 +291,7 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
             )
             .on_press(move |app: &mut App| app.reconnect_machine(&retried))
         }))
-        .children(pair.then(|| {
-            of_row(
-                look,
-                format!("machine-pair:{id}"),
-                "Pair again",
-                format!("Pair {label} again"),
-            )
-            .on_press(move |app: &mut App, tx: &mut Tx| app.pair_machine_again(&again, tx))
-        }))
+        .children(pair.then(pair_again))
         .child(
             of_row(
                 look,
@@ -325,21 +326,28 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                 .child(actions),
         )
         .children(why.map(|words| text(words).font(TINY).color(look.failed).wrap()))
-        .children(shut.map(|words| {
+        .children(shut.map(|own| {
+            let try_again = || {
+                of_row(
+                    look,
+                    format!("machine-own-again:{id}"),
+                    "Try again",
+                    format!("Try the own route of {label} again"),
+                )
+                .on_press(move |app: &mut App| app.begin_own_way(&begins))
+            };
+            // Once in a row is enough.
+            let helps = if own.pair {
+                (!pair).then(pair_again)
+            } else {
+                Some(try_again())
+            };
             col()
                 .key(format!("machine-own:{id}"))
                 .gap(4.0)
                 .items_start()
-                .child(text(words).font(TINY).color(look.muted).wrap())
-                .child(
-                    of_row(
-                        look,
-                        format!("machine-own-again:{id}"),
-                        "Try again",
-                        format!("Try the own route of {label} again"),
-                    )
-                    .on_press(move |app: &mut App| app.begin_own_way(&begins)),
-                )
+                .child(text(own.words).font(TINY).color(look.muted).wrap())
+                .children(helps)
         }))
         .children(ssh.map(|words| {
             col()

@@ -354,15 +354,19 @@ async fn without_the_account_an_own_way_that_cannot_be_begun_says_why() {
 #[tokio::test]
 async fn while_the_account_is_away_it_is_tried_again() {
     let mut both = Both::shut(Some((503, json!({})))).await;
-    let mut waits = 0;
-    both.until("two waits", |view| {
-        assert!(!has_no_token(view));
-        waits += usize::from(matches!(view.connection, State::Waiting { .. }));
-        waits > 1
-    })
-    .await;
-    let instead = &both.stage.there.instead;
-    { instead.lock().expect("instead") }.remove(&asked_for());
-    both.client.act(Action::RetryNow);
+    let there = Arc::clone(&both.stage.there);
+    for times in 1..=2 {
+        both.until("a wait", |view| {
+            assert!(!has_no_token(view));
+            let waits = matches!(view.connection, State::Waiting { .. });
+            waits && there.count(&asked_for()) >= times
+        })
+        .await;
+        if times == 2 {
+            { there.instead.lock().expect("instead") }.remove(&asked_for());
+        }
+        // The wait itself is not sat through.
+        both.client.act(Action::RetryNow);
+    }
     both.over(ACCOUNT).await;
 }

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicUsize;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 use talia_native::app::{Phase, Screen};
@@ -126,14 +127,23 @@ fn a_machine_whose_token_is_not_given_begins_over_the_account_and_goes_over_when
     assert!(runtime.find(&own).is_some());
 
     keychain.refuses.store(false, Ordering::SeqCst);
-    runtime.click(&again);
-    let broke = Cell::new(false);
-    until(&mut runtime, "its own way", |runtime| {
-        let way = over(runtime);
-        broke.set(broke.get() || way.is_none());
-        way.as_ref() == Some(&door.origin)
-    });
-    assert!(!broke.get(), "it was connected all the while");
+    // The refusal may be on its way to the window yet: until then a press asks for nothing.
+    let mut broke = false;
+    let start = Instant::now();
+    loop {
+        let way = over(&runtime);
+        if way.as_ref() == Some(&door.origin) {
+            break;
+        }
+        broke |= way.is_none();
+        assert!(start.elapsed() < PATIENCE, "its own way did not come");
+        if runtime.find(&again).is_some() {
+            runtime.click(&again);
+        }
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!broke, "it was connected all the while");
     runtime.frame(FRAME);
     assert!(runtime.find(&own).is_none());
     let main = runtime.state.main().expect("its screen");
@@ -184,8 +194,9 @@ fn taken_out_of_the_account_it_stays_and_says_why() {
     until(&mut runtime, "the way over the account", is_over_account);
     stage.there.unlinked.store(true, Ordering::SeqCst);
     stage.there.end_sessions();
-    until(&mut runtime, "its own way alone", |runtime| {
-        runtime.state.refresh_connect();
+    asks_again(&mut runtime);
+    // It asks once more by itself before it believes that.
+    until(&mut runtime, "its own way alone", |_| {
         ways(&stage) == [&*door.origin]
     });
     until(&mut runtime, "why it is away", is_denied);
@@ -206,8 +217,8 @@ fn another_copy_that_signs_out_leaves_it_with_its_pairing() {
     until(&mut runtime, "its own way alone", |_| {
         ways(&stage) == [&*door.origin]
     });
+    asks_again(&mut other);
     until(&mut other, "the end there", |runtime| {
-        runtime.state.refresh_connect();
         runtime.state.connect_who().is_none()
     });
     for runtime in [&mut runtime, &mut other] {
@@ -300,13 +311,17 @@ impl Ssh {
         let at = folder.path();
         let home = at.join("there");
         for part in [
+            "here/.ssh",
             "there/.local/share/talia-app",
             "there/.talia/userdata",
             "temp",
         ] {
             std::fs::create_dir_all(at.join(part)).expect("a folder");
         }
-        program(&home.join(".local/share/talia-app/talia"), "#!/bin/sh\n");
+        std::fs::write(at.join("here/.ssh/config"), "Host workshop\n").expect("the settings");
+        // What it is asked for is a code to pair with.
+        let talia = "#!/bin/sh\necho 'Token: a-code'\n";
+        program(&home.join(".local/share/talia-app/talia"), talia);
         let port = machine.rsplit(':').next().expect("a port");
         // It runs for as long as this test does.
         let record = format!("{{\"pid\":{},\"port\":{port}}}", std::process::id());
@@ -418,4 +433,101 @@ fn without_a_door_for_ssh_it_is_reached_over_the_account_until_ssh_is_up() {
     until(&mut runtime, "SSH", |runtime| {
         over(runtime).as_ref() == Some(&origin)
     });
+}
+
+/// What the machine gives when it is paired once more.
+const NEW: &str = "made-up token of the new pairing";
+
+/// The machine is added over SSH while the token of its old pairing cannot be had. What is new
+/// stays: nobody asks for the old token, and how the machine is reached is not forgotten.
+fn added_over_ssh(stage: &Stage, runtime: &mut Runtime<App>) {
+    let ssh = Ssh::to(&stage.there.machine);
+    runtime.state.ssh.options = ssh.options(true);
+    runtime.state.ssh.home = Some(ssh.folder.path().join("here"));
+    let given = (200, json!({ "access_token": NEW }));
+    let path = "machine/oauth/token".to_owned();
+    { stage.there.instead.lock().expect("instead") }.insert(path, given);
+    *stage.there.paired.lock().expect("the token") = Some(NEW.to_owned());
+
+    runtime.state.add_machine();
+    runtime.frame(FRAME);
+    runtime.click("ssh-open");
+    runtime.frame(FRAME);
+    runtime.click("ssh-host:workshop");
+    until(runtime, "the question", |runtime| {
+        runtime.find("replace-confirm").is_some()
+    });
+    let start = Instant::now();
+    // A press in the first moment is not taken for an answer.
+    while runtime.find("replace-confirm").is_some() {
+        assert!(start.elapsed() < PATIENCE, "the question is not answered");
+        runtime.click("replace-confirm");
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let origin = Target::typed("workshop", "", "")
+        .expect("a name")
+        .saved_origin();
+    until(runtime, "SSH", |runtime| {
+        over(runtime).as_ref() == Some(&origin)
+    });
+    some_frames(runtime);
+    assert_eq!(over(runtime).as_ref(), Some(&origin));
+    assert!(runtime.state.ssh.linked(MACHINE));
+    assert!(ways(stage).contains(&origin));
+    assert!(Saved::read(&stage.store()).machines.contains_key(MACHINE));
+}
+
+#[test]
+fn added_again_over_ssh_the_keychain_is_not_asked_for_the_old_token() {
+    let (stage, _door, keychain) = locked_stage();
+    let mut runtime = refused(&stage, &keychain);
+    until(&mut runtime, "the way over the account", is_over_account);
+    added_over_ssh(&stage, &mut runtime);
+    assert_eq!(keychain.refused.load(Ordering::SeqCst), 1);
+    let entries = keychain.entries.lock().expect("entries");
+    let mut tokens = entries.iter().filter(|(account, _)| of_machine(account));
+    assert!(tokens.any(|(_, token)| token == NEW));
+}
+
+fn has_the_new_token(stage: &Stage) -> bool {
+    let opened = stage.store().open(MACHINE).expect("saved");
+    opened.expect("its token").token == NEW.into()
+}
+
+#[test]
+fn a_token_that_is_gone_is_mended_by_a_new_pairing_alone() {
+    let (stage, _door, keychain) = locked_stage();
+    drop(with_both(&stage));
+    { keychain.entries.lock().expect("entries") }.retain(|account, _| !of_machine(account));
+    let mut runtime = stage.app();
+    until(&mut runtime, "the way over the account", is_over_account);
+    page(&mut runtime, Page::Environments);
+    runtime.frame(FRAME);
+    let why = "Its token is not in the Keychain any more. Pair it again.";
+    let said = format!("This device is not used. {why}");
+    assert!(is_said(&runtime, &said));
+    let again = format!("machine-own-again:{MACHINE}");
+    assert!(runtime.find(&again).is_none(), "asking again cannot help");
+    runtime.click(&format!("machine-pair:{MACHINE}"));
+    runtime.frame(FRAME);
+    assert!(matches!(&runtime.state.screen, Screen::Pairing(_)));
+
+    added_over_ssh(&stage, &mut runtime);
+    assert!(has_the_new_token(&stage));
+}
+
+/// This copy of the app has no Keychain, and the file says that the token is in one, as is the
+/// sign-in.
+#[test]
+fn added_again_over_ssh_without_a_keychain_it_is_known_how_it_is_reached() {
+    let (mut stage, _door, _keychain) = locked_stage();
+    drop(with_both(&stage));
+    stage.vault = None;
+    let mut runtime = stage.app();
+    until(&mut runtime, "its screen", |runtime| {
+        runtime.state.main().is_some()
+    });
+    added_over_ssh(&stage, &mut runtime);
+    assert!(has_the_new_token(&stage));
 }
