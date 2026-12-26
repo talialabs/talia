@@ -374,7 +374,7 @@ fn stream(main: &mut Main, method: &str, news: News) {
 /// A Mac that nobody has, with this shell.
 fn mac(shell: &str) -> Computer {
     Computer {
-        home: "/Users/you".into(),
+        home: "/Users/keeper/".into(),
         program: "/Applications/talia.app/Contents/MacOS/talia".into(),
         path: None,
         shell: Some(shell.to_owned()),
