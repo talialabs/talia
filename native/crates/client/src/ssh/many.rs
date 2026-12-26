@@ -33,7 +33,7 @@ impl Host {
     }
 }
 
-fn port(target: &Target) -> u16 {
+fn port_of(target: &Target) -> u16 {
     target.port.unwrap_or(22)
 }
 
@@ -95,8 +95,8 @@ pub fn hosts(home: &Path, other: &Path) -> Vec<Host> {
         };
         let is_same = |host: &Host| {
             let has = &host.target;
-            (&has.alias, &has.username, port(has))
-                == (&target.alias, &target.username, port(&target))
+            (&has.alias, &has.username, port_of(has))
+                == (&target.alias, &target.username, port_of(&target))
         };
         if !all.iter().any(is_same) {
             all.push(Host {
