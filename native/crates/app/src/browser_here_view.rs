@@ -190,9 +190,9 @@ pub(crate) fn find_bar(look: &Look, main: &Main, live: Option<&Live>) -> Option<
             .size(Square::Xs)
             .icon_size(14.0)
             .disabled(!on)
+            .help(label)
             .build(look.paint())
             .key(key)
-            .help(label)
     };
     let previous = button(
         "browser-find-previous",

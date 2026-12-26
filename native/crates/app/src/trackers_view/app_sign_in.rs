@@ -2,9 +2,9 @@
 //! typed on GitHub, signed in, or failed.
 
 use rune::{El, Tx, WakeKey, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::app_sign_in::{self, APP_NAME, Prompt};
 use talia_native_client::trackers::{self, Tool};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use super::link;
 use crate::app::notices::Notice;
@@ -56,7 +56,7 @@ fn card(look: &Look, main: &Main, github: &Tool) -> El {
             look,
             "app-sign-out",
             "Sign out",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             off,
             Main::app_sign_out,
         );
@@ -66,7 +66,7 @@ fn card(look: &Look, main: &Main, github: &Tool) -> El {
             look,
             "app-cancel",
             "Cancel",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             false,
             Main::cancel_app_sign_in,
         );
@@ -83,7 +83,7 @@ fn card(look: &Look, main: &Main, github: &Tool) -> El {
             look,
             "app-sign-in",
             label,
-            ButtonVariant::Contrast,
+            Variant::Default,
             off || starting,
             Main::start_app_sign_in,
         );
@@ -161,7 +161,7 @@ fn signed_in_as(look: &Look, main: &Main, github: &Tool) -> El {
             look,
             "app-show-account",
             label,
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             false,
             move |main| main.show_app_account(!shown),
         ))
@@ -200,13 +200,16 @@ fn approval(look: &Look, main: &Main, prompt: &Prompt) -> El {
     };
     let copied = prompt.code.clone();
     let copy = Button::new(label)
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| copy_code(app, tx, &copied))
-        .build(&look.kit)
         .key("app-copy");
     let (copied, page) = (prompt.code.clone(), prompt.page.clone());
     let open = Button::new("Copy code & open GitHub")
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             copy_code(app, tx, &copied);
             if tx.open_url(&page).is_err()
@@ -215,7 +218,6 @@ fn approval(look: &Look, main: &Main, prompt: &Prompt) -> El {
                 main.notify(Notice::error("Unable to open link").text(page.clone()));
             }
         })
-        .build(&look.kit)
         .key("app-open");
     let until = format!(
         "Waiting for approval · code expires at {}",

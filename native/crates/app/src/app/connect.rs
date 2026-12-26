@@ -8,6 +8,7 @@
 //! nowhere else does not go from under the person (the web app takes it at once): they agree to lose
 //! that when they sign out, and after an end that nobody asked for its screen stays.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -46,6 +47,9 @@ type Then = Box<dyn FnOnce(&mut App, bool, &mut Tx)>;
 pub struct State {
     /// None in a picture, and where the variables of the service are wrong.
     account: Option<Account>,
+    /// What a person asked of the account where there is none, as in a picture: nothing else tells
+    /// such a press from one that does nothing.
+    unheard: RefCell<Vec<&'static str>>,
     /// As of the last look.
     seen: Option<SignIn>,
     /// Somebody asked for the sign-in, which has not begun.
@@ -192,6 +196,21 @@ impl App {
         self.connect.account.as_ref()
     }
 
+    /// The same for what a person asks of it: `what` is noted where nobody is there to hear it.
+    pub(super) fn ask_account(&self, what: &'static str) -> Option<&Account> {
+        let account = self.connect_account();
+        if account.is_none() {
+            self.connect.unheard.borrow_mut().push(what);
+        }
+        account
+    }
+
+    /// What was asked of the account in a scene, which has none.
+    #[must_use]
+    pub fn asked_of_no_account(&self) -> Vec<&'static str> {
+        self.connect.unheard.borrow().clone()
+    }
+
     /// Whether somebody is signed in to Talia Connect in this app, and as whom. None also while the
     /// sign-in is read at the start.
     #[must_use]
@@ -224,6 +243,8 @@ impl App {
         self.connect.wanted = false;
         if let Some(account) = &self.connect.account {
             account.cancel();
+        } else if matches!(self.connect.seen, Some(SignIn::Under(_))) {
+            self.ask_account("cancel");
         }
     }
 
@@ -269,7 +290,7 @@ impl App {
     /// something on its screen that the person did not agree to lose.
     pub fn sign_out_of_connect(&mut self) {
         self.connect.wanted = false;
-        if let Some(account) = &self.connect.account {
+        if let Some(account) = self.ask_account("sign out") {
             account.sign_out();
         }
     }
@@ -290,8 +311,10 @@ impl App {
             }
             changed = connect.seen.as_ref() != Some(&now);
             connect.seen = Some(now);
-        } else {
-            connect.wanted = false;
+        } else if std::mem::take(&mut connect.wanted)
+            && matches!(connect.seen, Some(SignIn::Out { .. }))
+        {
+            connect.unheard.get_mut().push("sign in");
         }
         if let Some(SignIn::Under(Step::Browser { address, .. })) = &connect.seen
             && connect.opened.as_ref() != Some(address)
@@ -609,7 +632,7 @@ impl App {
     /// something else with it meanwhile. `asked`: the person pressed "Add", or "Add route" for one
     /// that is saved with a way of its own, which goes on as it is and has one more.
     fn take_of_account(&mut self, listed: &Listed, asked: bool) -> bool {
-        let account = self.connect.account.as_ref().map(Account::place);
+        let account = self.ask_account("add").map(Account::place);
         let Some((of, place)) = self.connect.of.clone().zip(account) else {
             return false;
         };
@@ -787,7 +810,7 @@ impl App {
     }
 
     pub fn refresh_connect(&self) {
-        if let Some(account) = &self.connect.account {
+        if let Some(account) = self.ask_account("refresh") {
             account.refresh();
         }
     }
@@ -808,13 +831,14 @@ impl App {
     /// "Deregister" of the question: the machine is taken out of the account, for every device. The
     /// saved server stays, as upstream's does.
     pub(crate) fn deregister(&mut self, environment_id: &str) {
-        let connect = &mut self.connect;
+        let connect = &self.connect;
         if connect.going_out.is_some() || connect.asked_out.as_deref() != Some(environment_id) {
             return;
         }
-        let Some(account) = &connect.account else {
+        let Some(account) = self.ask_account("deregister").cloned() else {
             return;
         };
+        let connect = &mut self.connect;
         connect.going_out = Some(environment_id.to_owned());
         let (tell, _) = connect.left.get_or_insert_with(channel);
         let tell = tell.clone();

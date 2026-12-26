@@ -5,8 +5,9 @@
 //! and ends above the button ([`BELOW`]).
 
 use rune::{ClipboardContent, El, FileDialogOptions, KeyEvent, Span, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
+use rune_kit::TextArea;
 use talia_native_client::report_box::WRITING;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::about_view::open_link;
 use crate::app::report_box::{FIELD, Report, Sign, Stage, WAKE};
@@ -131,11 +132,11 @@ fn quiet(look: &Look, words: &str) -> El {
 
 fn press(look: &Look, key: &str, words: &str, off: bool, act: impl Fn(&mut Main) + 'static) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
         .disabled(off)
+        .build(look.paint())
         .on_press(meant_for(act))
-        .build(&look.kit)
         .key(key.to_owned())
         .press_on_return()
 }
@@ -149,11 +150,11 @@ fn primary(
     act: impl Fn(&mut Main) + 'static,
 ) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Submit)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Default)
+        .size(Size::Micro)
         .disabled(off)
+        .build(look.paint())
         .on_press(meant_for(act))
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -498,10 +499,10 @@ fn one(look: &Look, report: &Report, said: Option<String>, rows: usize) -> El {
 /// Opens a page on GitHub.
 fn to_page(look: &Look, key: &str, words: &str, address: String) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| open_link(app, &address, tx))
-        .build(&look.kit)
         .key(key.to_owned())
         .press_on_return()
 }

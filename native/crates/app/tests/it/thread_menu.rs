@@ -579,16 +579,6 @@ fn the_menu_under_the_title_works_on_the_real_server() {
     let tokio = tokio::runtime::Runtime::new().expect("a runtime");
     let home = Home::new();
     let (mut runtime, server, session) = on_a_real_server(&tokio, &home);
-    let quay = home.path().join("quay");
-    std::fs::create_dir_all(&quay).expect("a folder");
-    tokio.block_on(async {
-        let project = json!({
-            "type": "project.create", "commandId": "command-quay",
-            "projectId": "project-quay", "title": "Quay",
-            "workspaceRoot": quay.display().to_string(),
-        });
-        call(&session, "projects.mutate", &project).await;
-    });
     runtime.click("new-thread");
     crate::take_the_current(&mut runtime);
     until(&mut runtime, "what to run it with", |runtime| {
@@ -603,6 +593,23 @@ fn the_menu_under_the_title_works_on_the_real_server() {
         })
     });
     let id = row(&runtime).expect("the thread").id.clone();
+
+    // Only now, so that the thread cannot have started in it.
+    let quay = home.path().join("quay");
+    std::fs::create_dir_all(&quay).expect("a folder");
+    tokio.block_on(async {
+        let project = json!({
+            "type": "project.create", "commandId": "command-quay",
+            "projectId": "project-quay", "title": "Quay",
+            "workspaceRoot": quay.display().to_string(),
+        });
+        call(&session, "projects.mutate", &project).await;
+    });
+    until(&mut runtime, "the other project", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        let mut projects = main.view.shell.projects.iter();
+        projects.any(|project| project.id == "project-quay")
+    });
 
     open(&mut runtime);
     choose(&mut runtime, "Auto-settle behavior");

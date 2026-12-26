@@ -6,11 +6,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use rune::{El, Image, IntersectionEntry, IntersectionSpec, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
+use rune_kit::Markdown;
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pictures::held::{self, Held, Place};
 use talia_native_client::pull_shelf::{MOST_PER_PAGE, Miss};
 use talia_native_client::{pull_html, pull_media};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::pull_code::{Code, File};
 use crate::app::pull_media::Key;
@@ -105,15 +106,16 @@ fn missed(look: &Look, main: &Main, keys: &[Key], over: usize) -> Vec<El> {
     let mut lines = Vec::new();
     let again = |keys: Vec<Key>, words: String, id: &'static str| {
         let button = Button::new("Try again")
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Ghost)
+            .size(Size::Micro)
+            .build(look.paint())
             .on_press(move |app: &mut App| {
                 act(app, |main| {
                     keys.iter().for_each(|key| main.retry_pull_picture(key));
                 });
             });
         let line = row().key(id).gap(8.0).items_center();
-        line.child(said(words)).child(button.build(&look.kit))
+        line.child(said(words)).child(button)
     };
     let failed = missing(Miss::Failed);
     if !failed.is_empty() {

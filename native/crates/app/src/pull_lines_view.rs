@@ -2,10 +2,11 @@
 //! that wait for the review and the one being written.
 
 use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune_kit::TextArea;
 use rune_kit::diff::Annotation;
-use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_code::comments::{self, Held};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::comment_help::Field;
 use crate::app::dictation::Press;
@@ -168,17 +169,17 @@ pub fn stale(look: &Look, main: &Main) -> Option<El> {
     } else {
         "Send them as they are"
     };
-    let yes = button(label, ButtonVariant::Neutral, looking)
+    let yes = button(label, Variant::Secondary, looking)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             act(app, |main| main.accept_pull_stale(&page, head.as_deref()));
         })
-        .build(&look.kit)
         .key("pull-stale-accept")
         .checked(accepted);
     let again = looking.then(|| {
-        button("Read again", ButtonVariant::Ghost, false)
+        button("Read again", Variant::Ghost, false)
+            .build(look.paint())
             .on_press(|app: &mut App| act(app, Main::refresh_pull))
-            .build(&look.kit)
             .key("pull-stale-read")
     });
     Some(
@@ -196,10 +197,10 @@ pub fn stale(look: &Look, main: &Main) -> Option<El> {
     )
 }
 
-fn button(words: &str, variant: ButtonVariant, off: bool) -> Button {
+fn button(words: &str, variant: Variant, off: bool) -> Button {
     Button::new(words)
         .variant(variant)
-        .control_size(ControlSize::Small)
+        .size(Size::Micro)
         .disabled(off)
 }
 
@@ -236,22 +237,22 @@ fn field(look: &Look, main: &Main, writing: &Writing) -> El {
     });
     let area = opened_once_in_pane(area, Field::Line, FIELD);
     let off = empty || main.field_prepares(Field::Line);
-    let add = button("Add to review", ButtonVariant::Contrast, off)
+    let add = button("Add to review", Variant::Default, off)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, add_to_review))
-        .build(&look.kit)
         .key("pull-line-add");
     let agent = main.pull_key().map(|page| {
-        button("Add to agent", ButtonVariant::Neutral, empty)
+        button("Add to agent", Variant::Secondary, empty)
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 act(app, |main| main.add_lines_to_agent(&page));
                 app.hand_over(tx);
             })
-            .build(&look.kit)
             .key("pull-line-agent")
     });
-    let cancel = button("Cancel", ButtonVariant::Ghost, false)
+    let cancel = button("Cancel", Variant::Ghost, false)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::cancel_pull_comment))
-        .build(&look.kit)
         .key("pull-line-cancel");
     card_of(look)
         .key("pull-line-new")

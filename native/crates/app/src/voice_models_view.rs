@@ -2,12 +2,13 @@
 //! order, and what a row says of its model (`ModelBenchmarks`, the badges).
 
 use rune::{El, Icon, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::dictation::browser::{
     Role, Sort, Tier, decimal, language_label, order_languages,
 };
 use talia_native_client::dictation::{Model, Models};
 use talia_native_client::pull_edit::fold;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::dictation::Pick;
 use crate::app::{App, Main};
@@ -33,8 +34,9 @@ fn menu_button(
 ) -> El {
     let open = main.voice_picking() == Some(pick);
     Button::new(words.to_owned())
-        .variant(ButtonVariant::Outline)
-        .build(&look.kit)
+        .variant(Variant::Outline)
+        .size(Size::Xs)
+        .build(look.paint())
         .key(key)
         .label(label)
         .expanded(open)

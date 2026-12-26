@@ -5,10 +5,10 @@
 
 use rune::{El, col, el, row, text};
 use rune_kit::SelectOption;
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::connect::Control;
 use talia_native_client::preferences::TALIA_CONNECT;
 use talia_native_client::settings::Machine;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
@@ -114,10 +114,10 @@ fn connect_row(look: &Look, main: &Main) -> Option<El> {
     let shown = main.connect_row()?;
     let button = |key: &'static str, words: &str, press: fn(&mut App)| {
         Button::new(words)
-            .variant(ButtonVariant::Neutral)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Secondary)
+            .size(Size::Micro)
+            .build(look.paint())
             .on_press(press)
-            .build(&look.kit)
             .key(key)
             .press_on_return()
     };
@@ -246,10 +246,10 @@ fn approval_row(look: &Look, main: &Main) -> Option<El> {
 /// The heading of the shown machine's part of the page, with "Rename…" at its end.
 pub(crate) fn machine_heading(look: &Look, main: &Main) -> El {
     let rename = Button::new("Rename…")
-        .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Ghost)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(App::ask_to_rename_shown)
-        .build(&look.kit)
         .key("rename-this-machine");
     row()
         .key("this-machine-head")
@@ -317,30 +317,30 @@ pub(crate) fn this_app(look: &Look, app: &App) -> Option<El> {
         let button = |key: &str, words: &str, variant, press: fn(&mut App)| {
             Button::new(words)
                 .variant(variant)
-                .control_size(ControlSize::Regular)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(press)
-                .build(&look.kit)
                 .key(key.to_owned())
                 .press_on_return()
         };
         let cancel = button(
             "local-environment-cancel",
             "Cancel",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             |app| app.ask_local_environment(false),
         );
         let answer = if on {
             button(
                 "local-environment-confirm",
                 confirm,
-                ButtonVariant::Danger,
+                Variant::DestructiveOutline,
                 |app| app.set_local_environment(false),
             )
         } else {
             button(
                 "local-environment-confirm",
                 confirm,
-                ButtonVariant::Contrast,
+                Variant::Default,
                 |app| app.set_local_environment(true),
             )
         };

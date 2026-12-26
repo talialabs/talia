@@ -7,9 +7,10 @@
 //! dump.
 
 use rune::{El, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant};
+use rune_kit::ButtonVariant;
 use talia_native_client::access::Secret;
 use talia_native_client::mcp_apps::{self, APPS, AgentApp, Handover, OTHER_STEPS};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::access_view::copy;
 use crate::app::access::{Choice, Gate, Step, Wizard};
@@ -321,9 +322,10 @@ fn text_button(
     // The two ways to connect have other lines before it.
     row().key(format!("{key}-row")).child(
         Button::new(label)
-            .variant(ButtonVariant::Ghost)
+            .variant(Variant::Ghost)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(press)
-            .build(&look.kit)
             .key(key.to_owned()),
     )
 }
@@ -386,9 +388,10 @@ fn main_action(look: &Look, app: &AgentApp, url: &str) -> El {
         .gap(6.0)
         .child(
             Button::new(&label)
-                .variant(ButtonVariant::Contrast)
+                .variant(Variant::Default)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(move |app: &mut App, tx: &mut Tx| hand_over(app, tx, &handover))
-                .build(&look.kit)
                 .key("hand-over"),
         )
         .children(note)

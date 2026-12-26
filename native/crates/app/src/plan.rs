@@ -2,9 +2,10 @@
 //! where in the workspace to save it (the web app's `ProposedPlanCard.tsx`).
 
 use rune::{Align, El, ScrollSpec, Side, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Dialog, TextInput};
+use rune_kit::{Dialog, TextInput};
 use talia_native_client::thread::Item;
 use talia_native_client::turns::plan;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main, Screen};
 use crate::floats::Floats as _;
@@ -168,22 +169,22 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
                 .child(text(words.as_str()).font(TINY).color(look.failed).wrap())
         });
         let cancel = Button::new("Cancel")
-            .variant(ButtonVariant::Neutral)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Secondary)
+            .size(Size::Micro)
             .disabled(save.saving)
+            .build(look.paint())
             .on_press(close)
-            .build(&look.kit)
             .key("plan-cancel");
         let go = Button::new(if save.saving { "Saving..." } else { "Save" })
-            .variant(ButtonVariant::Contrast)
-            .control_size(ControlSize::Small)
+            .variant(Variant::Default)
+            .size(Size::Micro)
             .disabled(save.saving)
+            .build(look.paint())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.save_plan();
                 }
             })
-            .build(&look.kit)
             .key("plan-confirm");
         Dialog::new("plan-save", "Save plan to workspace")
             .open(true)

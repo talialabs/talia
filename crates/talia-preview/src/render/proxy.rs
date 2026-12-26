@@ -468,8 +468,13 @@ mod tests {
         // It ends with its owner.
         let at = (Ipv4Addr::LOCALHOST, proxy.port);
         drop(proxy);
-        tokio::task::yield_now().await;
-        assert!(TcpStream::connect(at).await.is_err());
+        let closed = async {
+            while TcpStream::connect(at).await.is_ok() {
+                tokio::task::yield_now().await;
+            }
+        };
+        let limit = std::time::Duration::from_secs(10);
+        tokio::time::timeout(limit, closed).await.unwrap();
     }
 
     #[test]

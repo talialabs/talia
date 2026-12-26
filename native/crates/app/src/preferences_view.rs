@@ -1,14 +1,14 @@
 //! The general, chat, thread and diff settings, for whom they hold, and finding one: what is drawn.
 
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Select, SelectOption, TextArea, TextInput};
+use rune_kit::{Select, SelectOption, TextArea, TextInput};
 use serde_json::Value;
 use talia_native_client::browser_settings;
 use talia_native_client::everywhere;
 use talia_native_client::preferences::{self, Control, Held, Setting, TABLE};
 use talia_native_client::project_setup::ACCESS;
 use talia_native_client::shell::groups::Mode;
-use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 use talia_native_parts::switch::Switch;
 
 use crate::alerts_view;
@@ -222,14 +222,14 @@ fn overriders(look: &Look, main: &Main, key: &str, count: usize) -> El {
     };
     let cleared = key.to_owned();
     let reset = Button::new(if count == 1 { "Reset it" } else { "Reset all" })
-        .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Ghost)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.clear_overriders(&cleared);
             }
         })
-        .build(&look.kit)
         .key(format!("reset-overriders-{key}"));
     col()
         .gap(3.0)
@@ -293,15 +293,16 @@ fn said_differs(look: &Look, main: &Main, key: &str) -> Option<El> {
     let aligns = varied.aligns && (key != ACCESS || !main.access_aligns_on(varied).is_empty());
     let key = key.to_owned();
     let button = Button::new("Use this everywhere")
-        .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Small);
-    let id = format!("everywhere-{key}");
-    let button = button.on_press(move |app: &mut App| {
-        if let Some(main) = app.main_mut() {
-            main.use_everywhere(&key);
-        }
-    });
-    let button = aligns.then(|| button.build(&look.kit).key(id));
+        .variant(Variant::Ghost)
+        .size(Size::Micro)
+        .build(look.paint())
+        .key(format!("everywhere-{key}"))
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.use_everywhere(&key);
+            }
+        });
+    let button = aligns.then_some(button);
     Some(
         row()
             .key("differs")
@@ -639,9 +640,9 @@ fn arrow(
     IconButton::new(&icons::RESET, label)
         .size(Square::Micro)
         .icon_size(12.0)
+        .help(label)
         .build(look.paint())
         .key(format!("reset-{id}"))
-        .help(label)
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);

@@ -132,9 +132,9 @@ pub(crate) fn back(look: &Look, key: &str, name: &str, press: impl Fn(&mut App) 
     IconButton::new(&icons::RESET, name)
         .size(Square::Micro)
         .icon_size(12.0)
+        .help(name)
         .build(look.paint())
         .key(format!("reset-{key}"))
-        .help(name)
         .on_press(press)
 }
 

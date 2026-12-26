@@ -5,12 +5,13 @@ use rune::{
     Cursor, Drag, El, Icon, Ime, Key, KeyEvent, Mods, Phase, PhysicalInput, SurfaceFit, Tx, col,
     el, icon, row, text,
 };
-use rune_kit::{Button, ButtonVariant, Menu, MenuItem};
+use rune_kit::{Menu, MenuItem};
 use talia_native_client::devices::input::{self, Held, Key as Press, Touch};
 use talia_native_client::devices::words;
 use talia_native_client::devices::{
     Configure, Device, Host, HostKind, Platform, Service, Status, Target,
 };
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::devices::{DeviceTab, FLOAT_OVER, Live, MenuOf};
 use crate::app::right::Surface;
@@ -161,19 +162,20 @@ fn waiting(look: &Look, name: &str, lines: &[&str], words: &str) -> Vec<El> {
 fn button(
     look: &Look,
     words: &'static str,
-    variant: ButtonVariant,
+    variant: Variant,
     disabled: bool,
     press: impl Fn(&mut Main) + 'static,
 ) -> El {
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
         .disabled(disabled)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
             }
         })
-        .build(&look.kit)
 }
 
 /// A button that is a sign.
@@ -253,7 +255,7 @@ fn host_updates(look: &Look, main: &Main, service: &Service) -> Vec<El> {
             button(
                 look,
                 if mine { "Retrying…" } else { "Retry" },
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 main.devices.retrying.is_some(),
                 move |main| main.retry_device_host(&id),
             )
@@ -391,7 +393,7 @@ fn setup(look: &Look, main: &Main, service: &Service) -> El {
         let check = button(
             look,
             words,
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             !enabled || locked || checking,
             Main::refresh_devices,
         );
@@ -445,7 +447,7 @@ fn setup(look: &Look, main: &Main, service: &Service) -> El {
         );
     }
     let back = (step > 0).then(|| {
-        button(look, "Back", ButtonVariant::Neutral, locked, move |main| {
+        button(look, "Back", Variant::Secondary, locked, move |main| {
             main.devices.step = step - 1;
         })
         .key("device-back")
@@ -454,7 +456,7 @@ fn setup(look: &Look, main: &Main, service: &Service) -> El {
         button(
             look,
             "Continue",
-            ButtonVariant::Contrast,
+            Variant::Default,
             !ready || waiting.is_some(),
             move |main| main.devices.step = step + 1,
         )
@@ -464,7 +466,7 @@ fn setup(look: &Look, main: &Main, service: &Service) -> El {
         button(
             look,
             words,
-            ButtonVariant::Contrast,
+            Variant::Default,
             !ready || waiting.is_some(),
             |main| main.configure_devices(Configure::Done),
         )
@@ -612,7 +614,7 @@ fn list(look: &Look, main: &Main, service: &Service, layer: &mut Vec<El>) -> El 
             button(
                 look,
                 "Refresh devices",
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 false,
                 Main::refresh_devices,
             )
@@ -669,7 +671,7 @@ fn list(look: &Look, main: &Main, service: &Service, layer: &mut Vec<El>) -> El 
         let refresh = button(
             look,
             "Refresh devices",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             false,
             Main::refresh_devices,
         );
@@ -680,7 +682,7 @@ fn list(look: &Look, main: &Main, service: &Service, layer: &mut Vec<El>) -> El 
             button(
                 look,
                 "Stop all devices",
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 done,
                 move |main| main.stop_devices(&stoppable),
             )
@@ -736,7 +738,7 @@ fn notices(look: &Look, main: &Main, service: &Service) -> Vec<El> {
             button(
                 look,
                 words,
-                ButtonVariant::Ghost,
+                Variant::Ghost,
                 main.devices.checking,
                 Main::refresh_devices,
             )
@@ -929,7 +931,7 @@ fn entry(look: &Look, main: &Main, device: &Device, pool: bool) -> El {
     } else if !device.physical && device.booted {
         let words = if pool { "Return to pool" } else { "Stop" };
         let words = if stopping { "Stopping…" } else { words };
-        button(look, words, ButtonVariant::Neutral, stopping, move |main| {
+        button(look, words, Variant::Secondary, stopping, move |main| {
             main.stop_devices(std::slice::from_ref(&target));
         })
         .key(format!("device-stop:{}", device.id))
@@ -944,7 +946,7 @@ fn entry(look: &Look, main: &Main, device: &Device, pool: bool) -> El {
             (false, true) => ("Lease", format!("Lease {name}")),
             (false, false) => ("Boot", format!("Boot {name}")),
         };
-        button(look, words, ButtonVariant::Neutral, busy, move |main| {
+        button(look, words, Variant::Secondary, busy, move |main| {
             main.open_device(&target);
         })
         .key(format!("device-boot:{}", device.id))
@@ -1187,7 +1189,7 @@ fn reconnect(look: &Look) -> El {
     button(
         look,
         "Reconnect",
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         false,
         Main::reconnect_device,
     )

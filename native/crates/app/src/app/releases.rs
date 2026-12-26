@@ -161,12 +161,18 @@ impl App {
             }
             self.update_looked();
         }
+        let is_on_a_run = self.is_on_a_run();
         let state = &mut self.releases;
         if state.this.is_none() || state.download.is_none() {
             return (None, changed);
         }
         let due = *state.due.get_or_insert(now + FIRST);
         if now >= due {
+            if is_on_a_run {
+                // Soon after it.
+                state.due = Some(now + RETRY);
+                return (state.due, changed);
+            }
             if !self.updater.is_busy() {
                 state.ask();
                 self.updater.look_started();
@@ -178,7 +184,7 @@ impl App {
 
     /// The user asks now.
     pub fn check_releases(&mut self) {
-        if self.updater.is_busy() {
+        if self.is_on_a_run() || self.updater.is_busy() {
             return;
         }
         self.updater.look_started();

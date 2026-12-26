@@ -2,10 +2,10 @@
 //! app's `TextGeneratorsSettings`.
 
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{ButtonVariant, Menu, MenuItem, Select, SelectOption, TextInput};
+use rune_kit::{Menu, MenuItem, Select, SelectOption, TextInput};
 use talia_native_client::providers;
 use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TASKS};
-use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::providers::SourceAt;
 use crate::app::text_generators::{List, Wizard};
@@ -62,7 +62,7 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
             look,
             "generators-add",
             "Add generator",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             false,
             |main| main.open_generator_form(None),
         )
@@ -537,7 +537,7 @@ fn task(
             look,
             &format!("generator-test-{key}"),
             "Test",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             running,
             move |main| main.test_task_model(key),
         )
@@ -625,7 +625,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                 look,
                 "generator-cancel",
                 "Cancel",
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 false,
                 Main::close_generator_form,
             ))
@@ -633,7 +633,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                 look,
                 "generator-connect",
                 words,
-                ButtonVariant::Contrast,
+                Variant::Default,
                 !main.can_connect_generator(),
                 Main::connect_generator,
             ))
@@ -645,7 +645,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                 look,
                 "generator-back",
                 "Back",
-                ButtonVariant::Ghost,
+                Variant::Ghost,
                 false,
                 Main::generator_back,
             ))
@@ -655,7 +655,7 @@ fn wizard(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
                     look,
                     "generator-done",
                     "Done",
-                    ButtonVariant::Contrast,
+                    Variant::Default,
                     false,
                     Main::close_generator_form,
                 )
@@ -723,7 +723,7 @@ fn question(look: &Look, main: &Main) -> Option<El> {
                         look,
                         "generator-keep",
                         "Cancel",
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                         false,
                         Main::keep_generator,
                     )
@@ -731,14 +731,15 @@ fn question(look: &Look, main: &Main) -> Option<El> {
                     .press_on_return(),
                 )
                 .child(
-                    rune_kit::Button::new("Remove")
-                        .variant(ButtonVariant::Danger)
+                    Button::new("Remove")
+                        .variant(Variant::DestructiveOutline)
+                        .size(Size::Xs)
+                        .build(look.paint())
                         .on_press(|app: &mut App, tx: &mut Tx| {
                             if let Some(main) = app.main_mut() {
                                 main.remove_generator(tx.clock(), tx.double_click_interval());
                             }
                         })
-                        .build(&look.kit)
                         .key("generator-remove-confirm")
                         .press_on_return(),
                 ),
@@ -852,7 +853,7 @@ fn models(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             look,
             "generator-refresh",
             "Refresh",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             viewing.refreshing,
             Main::refresh_generator_models,
         ))
@@ -861,7 +862,7 @@ fn models(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             look,
             "generator-models-done",
             "Done",
-            ButtonVariant::Contrast,
+            Variant::Default,
             false,
             Main::close_generator_models,
         ));

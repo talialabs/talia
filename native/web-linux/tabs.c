@@ -112,8 +112,8 @@ static WebKitWebContext *context;
 static WebKitSettings *settings;
 static const char *downloads;
 static WebKitUserContentManager *content;
-/* Nothing of localhost for other sites, and nothing for any page. */
-static WebKitUserContentFilter *for_others, *for_all;
+/* What pages may ask for, by where the server is, and the third while no page gets anything of localhost. */
+static WebKitUserContentFilter *for_here, *for_elsewhere, *for_all;
 /* The way to localhost. SHUT is what is left of a door that is gone while a page still counts on it. */
 static gboolean is_here, is_closed;
 typedef enum { STRAIGHT, OPEN, SHUT } Way;
@@ -560,8 +560,9 @@ static void server_is_here(gboolean is) {
   if (is == is_here) return;
   is_here = is;
   lets_workers(is);
-  if (for_others && is) webkit_user_content_manager_remove_filter(content, for_others);
-  if (for_others && !is) webkit_user_content_manager_add_filter(content, for_others);
+  /* Never without either. */
+  webkit_user_content_manager_add_filter(content, is ? for_here : for_elsewhere);
+  webkit_user_content_manager_remove_filter(content, is ? for_elsewhere : for_here);
   closes_off(!is);
   if (!is) return;
   needs_no_door();
@@ -578,30 +579,59 @@ static void compiled(GObject *store, GAsyncResult *result, gpointer data) {
   GError *error = NULL;
   to->filter = webkit_user_content_filter_store_save_finish(WEBKIT_USER_CONTENT_FILTER_STORE(store),
                                                             result, &error);
-  if (error) g_printerr("talia: no rules for localhost: %s\n", error->message);
+  if (error) g_printerr("talia: no rules for pages: %s\n", error->message);
   g_clear_error(&error);
   to->is_done = TRUE;
 }
 
-static WebKitUserContentFilter *filter(WebKitUserContentFilterStore *store, const char *name,
-                                       const char *more) {
-  /* A name ends in any number of dots, as the app reads it. */
-  static const char *hosts[] = {
-      "localhost\\\\.*", "[^/:@]*\\\\.localhost\\\\.*", "localhost\\\\.localdomain\\\\.*",
-      "ip6-localhost\\\\.*", "ip6-loopback\\\\.*", "127\\\\.[0-9.]+", "0\\\\.0\\\\.0\\\\.0\\\\.*",
-      "\\\\[::1?\\\\]", "\\\\[::ffff:7f[0-9a-f:]+\\\\]", "\\\\[::ffff:0:0\\\\]"};
-  GString *all_hosts = g_string_new(NULL), *json = g_string_new("[");
-  for (gsize at = 0; at < G_N_ELEMENTS(hosts); at++)
-    g_string_append_printf(all_hosts, "%s\"^[a-z]+://([^/@]*@)?%s(:[0-9]+)?/\"", at ? "," : "",
-                           hosts[at]);
-  for (gsize at = 0; at < G_N_ELEMENTS(hosts); at++) {
-    g_string_append_printf(json, "%s{\"trigger\":{\"url-filter\":\"^[a-z]+://([^/@]*@)?%s(:[0-9]+)?/\"",
-                           at ? "," : "", hosts[at]);
-    if (more) g_string_append_printf(json, ",\"%s\":[%s]", more, all_hosts->str);
-    g_string_append(json, "},\"action\":{\"type\":\"block\"}}");
+/* Hosts as the engine writes them; a name ends in any number of dots, as the app reads it. */
+static const char *own_hosts[] = {
+#include "own-hosts.h"
+};
+static const char *local_hosts[] = {
+#include "local-hosts.h"
+};
+
+/* The addresses of all these, as words of a JSON list. */
+static void add_hosts(GPtrArray *to, const char **hosts, gsize count) {
+  for (gsize at = 0; at < count; at++) {
+    char *host = g_strescape(hosts[at], NULL);
+    g_ptr_array_add(to, g_strdup_printf("\"^[a-z]+://([^/@]*@)?%s(:[0-9]+)?/\"", host));
+    g_free(host);
   }
+}
+
+static GPtrArray *hosts(gboolean own, gboolean local) {
+  GPtrArray *all = g_ptr_array_new_with_free_func(g_free);
+  if (own) add_hosts(all, own_hosts, G_N_ELEMENTS(own_hosts));
+  if (local) add_hosts(all, local_hosts, G_N_ELEMENTS(local_hosts));
+  return all;
+}
+
+/* One rule for each address. `more` stands in each. */
+static void add_rules(GString *json, gboolean own, const char *more, const char *does) {
+  GPtrArray *all = hosts(own, !own);
+  for (guint at = 0; at < all->len; at++)
+    g_string_append_printf(json, "%s{\"trigger\":{\"url-filter\":%s%s},\"action\":{\"type\":\"%s\"}}",
+                           json->len > 1 ? "," : "", (char *)all->pdata[at], more, does);
+  g_ptr_array_unref(all);
+}
+
+/* `, "unless-top-url": [...]`, or "if-top-url" */
+static char *from(const char *are, gboolean own, gboolean local) {
+  GPtrArray *all = hosts(own, local);
+  g_ptr_array_add(all, NULL);
+  char *joined = g_strjoinv(",", (char **)all->pdata);
+  char *words = g_strdup_printf(",\"%s-top-url\":[%s]", are, joined);
+  g_free(joined);
+  g_ptr_array_unref(all);
+  return words;
+}
+
+/* Takes the list of rules, which is not closed. */
+static WebKitUserContentFilter *filter(WebKitUserContentFilterStore *store, const char *name,
+                                       GString *json) {
   g_string_append_c(json, ']');
-  g_string_free(all_hosts, TRUE);
   GBytes *source = g_string_free_to_bytes(json);
   Compiled one = {0};
   webkit_user_content_filter_store_save(store, name, source, NULL, compiled, &one);
@@ -610,14 +640,34 @@ static WebKitUserContentFilter *filter(WebKitUserContentFilterStore *store, cons
   return one.filter;
 }
 
-/* A page of another site gets nothing from localhost, by whatever it asks: only a page of localhost
- * does, and that only while there is a door. */
+/* As crates/client/src/browser/rules.rs has them for a Mac. Nothing of the local network for a page
+ * that is not from there. With the server on this computer one of localhost is, and localhost is
+ * open to every page. With the server elsewhere a page of localhost is far from here, and only such
+ * a one gets anything from localhost, while there is a door. */
 static void make_rules(void) {
   char *folder = g_dir_make_tmp("talia-rules-XXXXXX", NULL);
   if (!folder) return;
   WebKitUserContentFilterStore *store = webkit_user_content_filter_store_new(folder);
-  for_others = filter(store, "others", "unless-top-url");
-  for_all = filter(store, "all", NULL);
+  char *own = from("unless", TRUE, FALSE), *local = from("unless", FALSE, TRUE);
+  char *both = from("unless", TRUE, TRUE), *of_own = from("if", TRUE, FALSE);
+  GString *json = g_string_new("[");
+  add_rules(json, FALSE, local, "block");
+  /* "localhost" is a word like the name of a router: as a page, and as what one asks for. */
+  add_rules(json, FALSE, of_own, "block");
+  add_rules(json, TRUE, "", "ignore-previous-rules");
+  add_rules(json, TRUE, own, "block");
+  for_elsewhere = filter(store, "elsewhere", json);
+  json = g_string_new("[");
+  add_rules(json, FALSE, both, "block");
+  add_rules(json, TRUE, "", "ignore-previous-rules");
+  for_here = filter(store, "here", json);
+  json = g_string_new("[");
+  add_rules(json, TRUE, "", "block");
+  for_all = filter(store, "all", json);
+  g_free(own);
+  g_free(local);
+  g_free(both);
+  g_free(of_own);
   g_object_unref(store);
   /* The engine has them open. */
   GDir *files = g_dir_open(folder, 0, NULL);
@@ -629,7 +679,7 @@ static void make_rules(void) {
   if (files) g_dir_close(files);
   g_rmdir(folder);
   g_free(folder);
-  if (for_others) webkit_user_content_manager_add_filter(content, for_others);
+  if (for_elsewhere) webkit_user_content_manager_add_filter(content, for_elsewhere);
   closes_off(TRUE);
 }
 
@@ -1146,12 +1196,14 @@ int tabs(int count, char **words, gboolean boxed) {
   held = g_ptr_array_new_with_free_func(drop_held);
   content = webkit_user_content_manager_new();
   make_rules();
+  /* No tab without them: a public page could reach the router. */
+  if (!for_here || !for_elsewhere || !for_all) return 1;
 
   settings = webkit_settings_new_with_settings(
       "enable-developer-extras", FALSE, "javascript-can-open-windows-automatically", FALSE,
       "media-playback-requires-user-gesture", TRUE, "enable-back-forward-navigation-gestures", FALSE,
       "enable-smooth-scrolling", FALSE, "enable-fullscreen", FALSE, NULL);
-  is_guarded = lets_workers(FALSE) && for_others && for_all;
+  is_guarded = lets_workers(FALSE);
 
   listen(told);
   gtk_main();

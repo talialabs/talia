@@ -641,3 +641,38 @@ pub fn processes_under(directory: &std::path::Path) -> Vec<u32> {
         })
         .collect()
 }
+
+/// What the page of a tab in the app answers the server: one that shows
+/// `http://localhost:5173/`, called "In the app", and is 1000 by 600.
+pub fn app_page(message: &str) -> anyhow::Result<(String, String)> {
+    let asked: Value = serde_json::from_str(message)?;
+    let method = asked["method"].as_str().unwrap_or_default().to_owned();
+    let result = match method.as_str() {
+        "Target.getTargets" => {
+            json!({ "targetInfos": [{ "type": "page", "targetId": "page" }] })
+        }
+        "Target.attachToTarget" => json!({ "sessionId": "session" }),
+        "Page.getFrameTree" => json!({
+            "frameTree": { "frame": { "id": "main", "url": "http://localhost:5173/" } }
+        }),
+        "Page.getNavigationHistory" => json!({ "currentIndex": 0, "entries": [{ "id": 1 }] }),
+        "Page.createIsolatedWorld" => json!({ "executionContextId": 9 }),
+        "Runtime.evaluate" => {
+            let expression = asked["params"]["expression"].as_str().unwrap_or_default();
+            let value = match expression {
+                "document.readyState" => json!("complete"),
+                "document.title" => json!("In the app"),
+                "navigator.pdfViewerEnabled" => json!(true),
+                size if size.contains("innerWidth") => json!({ "width": 1000, "height": 600 }),
+                _ => Value::Null,
+            };
+            json!({ "result": { "value": value } })
+        }
+        _ => json!({}),
+    };
+    let mut answer = json!({ "id": asked["id"], "result": result });
+    if let Some(session) = asked.get("sessionId") {
+        answer["sessionId"] = session.clone();
+    }
+    Ok((method, answer.to_string()))
+}

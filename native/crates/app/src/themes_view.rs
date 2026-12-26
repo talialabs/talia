@@ -6,10 +6,10 @@ use std::path::PathBuf;
 use rune::{
     Color, El, FileDialogOptions, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, row, text,
 };
-use rune_kit::{Button, ButtonVariant, ControlSize, TextArea, TextInput};
+use rune_kit::{TextArea, TextInput};
 use talia_native_client::theme_preview::Colors;
 use talia_native_client::themes::{self, Mode, Theme};
-use talia_native_parts::button::{IconButton, Square, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::appearance::{Answer, Editor, GROUPS, SIMPLE, own_look};
 use crate::app::theme_previews::CLASSIC;
@@ -27,10 +27,10 @@ use crate::theme_search_view;
 const ACROSS: usize = 2;
 const PANEL: f32 = 340.0;
 
-fn button(words: &str, variant: ButtonVariant) -> Button {
+fn button(words: &str, variant: Variant) -> Button {
     Button::new(words.to_owned())
         .variant(variant)
-        .control_size(ControlSize::Small)
+        .size(Size::Micro)
 }
 
 /// A button that does `act` to the app.
@@ -40,9 +40,9 @@ pub(crate) fn act(
     words: &str,
     act: impl Fn(&mut App) + Clone + 'static,
 ) -> El {
-    button(words, ButtonVariant::Neutral)
+    button(words, Variant::Secondary)
+        .build(look.paint())
         .on_press(act)
-        .build(&look.kit)
         .key(key)
 }
 
@@ -187,21 +187,21 @@ fn entry(
         let gone = id.to_owned();
         vec![
             text("Remove?").font(TINY).color(look.text),
-            button("Remove", ButtonVariant::Danger)
+            button("Remove", Variant::DestructiveOutline)
+                .build(look.paint())
                 .on_press(move |app: &mut App| app.remove_theme(&gone))
-                .build(&look.kit)
                 .key(format!("theme-remove-yes-{key}"))
                 .label(format!("Remove {label}")),
             // It has the keyboard, so that a second press of the key that asked says no.
             opened(
-                button("Keep", ButtonVariant::Neutral)
+                button("Keep", Variant::Secondary)
+                    .build(look.paint())
                     .on_press(move |app: &mut App, tx: &mut Tx| {
                         if let Some(main) = app.main_mut() {
                             main.ask_to_remove_theme(None);
                             tx.focus_when_shown(ask.as_str(), false);
                         }
                     })
-                    .build(&look.kit)
                     .key(keep.clone())
                     .press_on_return(),
                 keep,
@@ -228,9 +228,9 @@ fn entry(
         if !id.is_empty() {
             let export = save_file(id.to_owned());
             actions.push(
-                button("Export", ButtonVariant::Neutral)
+                button("Export", Variant::Secondary)
+                    .build(look.paint())
                     .on_press(export)
-                    .build(&look.kit)
                     .key(format!("theme-export-{key}"))
                     .label(format!("Export {label}")),
             );
@@ -238,14 +238,14 @@ fn entry(
         if installed {
             let gone = id.to_owned();
             actions.push(
-                button("Remove", ButtonVariant::Neutral)
+                button("Remove", Variant::Secondary)
+                    .build(look.paint())
                     .on_press(move |app: &mut App, tx: &mut Tx| {
                         if let Some(main) = app.main_mut() {
                             main.ask_to_remove_theme(Some(&gone));
                             tx.focus_when_shown(keep.as_str(), false);
                         }
                     })
-                    .build(&look.kit)
                     .key(ask)
                     .label(format!("Remove {}", theme.label)),
             );
@@ -289,10 +289,10 @@ fn classic_button(look: &Look, classic: bool) -> El {
         .icon_size(14.0)
         .variant(Variant::GhostMuted)
         .on(classic)
+        .help(words)
         .build(look.paint())
         .key("theme-classic")
         .absolute(8.0, 8.0)
-        .help(words)
         .checked(classic)
         .on_press(App::toggle_classic_theme)
 }
@@ -325,7 +325,8 @@ fn installed_extensions() -> Option<PathBuf> {
 
 /// Where a theme's file is dropped, or chosen.
 fn drop_box(look: &Look, file: Option<&str>) -> El {
-    let choose = button("Choose files", ButtonVariant::Neutral)
+    let choose = button("Choose files", Variant::Secondary)
+        .build(look.paint())
         .on_press(|_: &mut App, tx: &mut Tx| {
             let options = FileDialogOptions {
                 directory: installed_extensions(),
@@ -334,7 +335,6 @@ fn drop_box(look: &Look, file: Option<&str>) -> El {
             };
             dialogs::open_several(tx, options, |app, paths| app.import_theme_files(&paths));
         })
-        .build(&look.kit)
         .key("theme-import");
     let words = file
         .unwrap_or("Drop talia or VS Code .json files")
@@ -420,10 +420,10 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
             App::close_add_theme,
         )
     };
-    let answer = |key: &str, words: &str, variant: ButtonVariant, answer: Answer| {
+    let answer = |key: &str, words: &str, variant: Variant, answer: Answer| {
         button(words, variant)
+            .build(look.paint())
             .on_press(move |app: &mut App| app.answer_import(answer))
-            .build(&look.kit)
             .key(key.to_owned())
     };
     let mut body = Vec::new();
@@ -466,10 +466,10 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
                 .justify_end()
                 .child(cancel())
                 .child(
-                    button("Add theme", ButtonVariant::Contrast)
+                    button("Add theme", Variant::Default)
                         .disabled(empty)
+                        .build(look.paint())
                         .on_press(App::import_pasted_theme)
-                        .build(&look.kit)
                         .key("theme-add"),
                 ),
         );
@@ -501,13 +501,13 @@ pub(crate) fn adding(app: &App, main: &Main, dark: bool) -> Option<El> {
                 .child(answer(
                     update,
                     "Update existing",
-                    ButtonVariant::Contrast,
+                    Variant::Default,
                     Answer::Update,
                 ))
                 .child(answer(
                     "theme-keep-both",
                     "Keep both",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     Answer::Keep,
                 ))
                 .child(act(
@@ -715,20 +715,13 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
     let appearance = |one: Mode, words: &str| {
         let on = one == mode;
         let held = editor.has(one);
-        button(
-            words,
-            if on {
-                ButtonVariant::Contrast
-            } else {
-                ButtonVariant::Ghost
-            },
-        )
-        .disabled(!held)
-        .on_press(move |app: &mut App| app.theme_editor_mode(one))
-        .build(&look.kit)
-        .key(format!("theme-mode-{}", one.name()))
-        .role("radio")
-        .checked(on)
+        button(words, if on { Variant::Default } else { Variant::Ghost })
+            .disabled(!held)
+            .build(look.paint())
+            .on_press(move |app: &mut App| app.theme_editor_mode(one))
+            .key(format!("theme-mode-{}", one.name()))
+            .role("radio")
+            .checked(on)
     };
     let advanced = editor.advanced;
     let mut body = vec![
@@ -832,9 +825,9 @@ pub(crate) fn editor(app: &App, dark: bool, height: f32) -> Option<El> {
             },
         ));
     let foot = row().key("theme-editor-foot").px(14.0).py(10.0).child(
-        button(app.theme_save_words(mode), ButtonVariant::Contrast)
+        button(app.theme_save_words(mode), Variant::Default)
+            .build(look.paint())
             .on_press(move |app: &mut App| app.save_theme(mode))
-            .build(&look.kit)
             .key("theme-save")
             .grow(1.0),
     );

@@ -9,7 +9,7 @@ use rune::{
     Color, Cursor, Drag, El, Icon, Key, KeyEvent, LineCap, MagnifyEvent, Path, Phase as Hold,
     PointerEvent, ScrollSpec, Shape, TextEdit, TextStyle, Tx, col, el, icon, row, text,
 };
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::handoff::{Health, Link};
 use talia_native_client::linking;
 use talia_native_client::machines_map::{
@@ -18,6 +18,7 @@ use talia_native_client::machines_map::{
 };
 use talia_native_client::time::millis;
 use talia_native_client::usage::date_time_local;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::machines_map::Frame;
 use crate::app::map_links::{Over, PLUS, over, plus};
@@ -1730,10 +1731,10 @@ fn note(look: &Look, words: impl Into<String>) -> El {
 
 fn button(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key(key.to_owned())
         .press_on_return()
 }
@@ -2115,11 +2116,11 @@ fn link_details(drawn: &Drawn, main: &Main, edge: &Edge) -> El {
         });
         let asked = edge.clone();
         Button::new(if busy { "Forgetting…" } else { "Forget" })
-            .variant(ButtonVariant::Danger)
-            .control_size(ControlSize::Small)
+            .variant(Variant::DestructiveOutline)
+            .size(Size::Micro)
             .disabled(busy)
+            .build(look.paint())
             .on_press(move |app: &mut App, _: &mut Tx| app.ask_forget_on_map(&asked))
-            .build(&look.kit)
             .key(format!("map-link-forget:{}", edge.id))
             .press_on_return()
             .label(format!("Forget the link from {from} to {to}"))

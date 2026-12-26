@@ -3,10 +3,10 @@
 //! the code is what counts, so it is drawn largest, and a machine without one cannot be added.
 
 use rune::{Color, El, ElementInfo, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::connect::requests::{COMPARE, CONNECTING, HEADING, NO_MATCH, TITLE};
 use talia_native_client::connect::{Decision, HostRequest};
 use talia_native_client::issues;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::App;
 use crate::broadcast_view::Mask;
@@ -50,25 +50,27 @@ pub(crate) fn question(app: &App, dark: bool) -> Option<El> {
         let request = request.clone();
         Button::new(words)
             .variant(variant)
+            .size(Size::Xs)
             .disabled(busy)
+            .build(look.paint())
             .on_press(meant(move |app: &mut App, tx: &mut Tx| {
                 if app.takes_request_answer(tx) {
                     app.answer_host_request(&request, decision);
                 }
             }))
-            .build(&look.kit)
             .key(key.to_owned())
             .press_on_return()
     };
     let later = Button::new("Not now")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
         .disabled(busy)
+        .build(look.paint())
         .on_press(meant(|app: &mut App, tx: &mut Tx| {
             if app.takes_request_answer(tx) {
                 app.leave_request_question();
             }
         }))
-        .build(&look.kit)
         .key("join-later")
         .press_on_return()
         // It has the keyboard when the question opens, so that Return lets nothing in.
@@ -90,12 +92,7 @@ pub(crate) fn question(app: &App, dark: bool) -> Option<El> {
         } else {
             "Add machine"
         };
-        answer(
-            "join-add",
-            words,
-            ButtonVariant::Contrast,
-            Decision::Approve,
-        )
+        answer("join-add", words, Variant::Default, Decision::Approve)
     });
     let card = col()
         // Another request is another card, which takes no press at first.
@@ -129,7 +126,7 @@ pub(crate) fn question(app: &App, dark: bool) -> Option<El> {
                 .child(answer(
                     "join-reject",
                     "Reject",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     Decision::Reject,
                 ))
                 .children(add),
@@ -172,10 +169,10 @@ pub(crate) fn section(look: &Look, app: &App) -> Option<El> {
             )
             .child(
                 Button::new("Retry")
-                    .variant(ButtonVariant::Neutral)
-                    .control_size(ControlSize::Small)
+                    .variant(Variant::Secondary)
+                    .size(Size::Micro)
+                    .build(look.paint())
                     .on_press(|app: &mut App, _: &mut Tx| app.ask_host_requests())
-                    .build(&look.kit)
                     .key("join-retry")
                     .press_on_return(),
             )
@@ -233,8 +230,9 @@ fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64) -> El {
         let key = format!("{key}:{id}:{}", request.code.as_deref().unwrap_or_default());
         let button = Button::new(words)
             .variant(variant)
-            .control_size(ControlSize::Small)
+            .size(Size::Micro)
             .disabled(busy)
+            .build(look.paint())
             .on_press(meant_here(move |app: &mut App, tx: &mut Tx| {
                 if app.takes_request_presses(tx) {
                     match decision {
@@ -243,7 +241,6 @@ fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64) -> El {
                     }
                 }
             }))
-            .build(&look.kit)
             .key(key.clone())
             .label(format!("{words}: {}", request.host))
             .press_on_return();
@@ -253,7 +250,7 @@ fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64) -> El {
         answer(
             "join-add",
             "Add machine",
-            ButtonVariant::Contrast,
+            Variant::Default,
             Decision::Approve,
         )
     });
@@ -307,7 +304,7 @@ fn waiting(look: &Look, app: &App, request: &HostRequest, now: i64) -> El {
         .child(answer(
             "join-reject",
             "Reject",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             Decision::Reject,
         ))
         .children(add)

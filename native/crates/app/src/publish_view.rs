@@ -2,8 +2,9 @@
 //! and the place said before the press.
 
 use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, SegmentedControl, TextInput};
+use rune_kit::{SegmentedControl, TextInput};
 use talia_native_client::publish::Published;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::publish::{Dialog, Field};
 use crate::app::{App, Main, Screen};
@@ -158,9 +159,10 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
         "Anyone on the web can see it."
     };
     let advanced = Button::new("Remote name")
-        .variant(ButtonVariant::GhostMuted)
+        .variant(Variant::GhostMuted)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::publish_advanced))
-        .build(&look.kit)
         .key("publish-advanced")
         .expanded(dialog.advanced);
     let place = place(main, dialog);
@@ -169,17 +171,19 @@ fn form(look: &Look, main: &Main, dialog: &Dialog) -> Vec<El> {
     } else {
         "Publish"
     })
-    .variant(ButtonVariant::Submit)
+    .variant(Variant::Default)
+    .size(Size::Xs)
+    .disabled(main.publish_request().is_none())
+    .build(look.paint())
     .on_press(|app: &mut App| act(app, Main::submit_publish))
-    .build(&look.kit)
-    .key("publish-submit")
-    .disabled(main.publish_request().is_none());
+    .key("publish-submit");
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .disabled(pending.is_some())
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_publish_dialog))
-        .build(&look.kit)
-        .key("publish-cancel")
-        .disabled(pending.is_some());
+        .key("publish-cancel");
 
     let mut parts = vec![
         col()
@@ -320,11 +324,12 @@ fn overtaken(look: &Look, main: &Main) -> El {
         None
     };
     let mut push = Button::new("Push")
-        .variant(ButtonVariant::Outline)
+        .variant(Variant::Outline)
+        .size(Size::Xs)
+        .disabled(why.is_some() || main.git_busy())
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::publish_push))
-        .build(&look.kit)
-        .key("publish-push")
-        .disabled(why.is_some() || main.git_busy());
+        .key("publish-push");
     if let Some(why) = why {
         push = push.help(why);
     }
@@ -365,7 +370,9 @@ fn done(look: &Look, published: &Published) -> Vec<El> {
     let host = talia_native_client::publish::of(&published.repository.provider);
     let url = published.repository.url.clone();
     let open = Button::new(format!("Open on {}", host.label))
-        .variant(ButtonVariant::Outline)
+        .variant(Variant::Outline)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if tx.open_url(&url).is_err() {
                 act(app, |main| {
@@ -388,12 +395,13 @@ fn done(look: &Look, published: &Published) -> Vec<El> {
             .key("publish-done-buttons")
             .gap(8.0)
             .child(el().grow(1.0))
-            .child(open.build(&look.kit).key("publish-open"))
+            .child(open.key("publish-open"))
             .child(
                 Button::new("Done")
-                    .variant(ButtonVariant::Submit)
+                    .variant(Variant::Default)
+                    .size(Size::Xs)
+                    .build(look.paint())
                     .on_press(|app: &mut App| act(app, Main::close_publish_dialog))
-                    .build(&look.kit)
                     .key("publish-close"),
             ),
     ]

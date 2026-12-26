@@ -2,10 +2,10 @@
 //! saved server with what can be done to it, and "Add environment".
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::Machine;
 use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::machines_map::node_id;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::connect::is_of_account;
 use crate::app::{App, Main, pins};
@@ -151,10 +151,10 @@ fn list(look: &Look, app: &App, main: &Main) -> El {
 
 fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx)) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key(key.to_owned())
         .press_on_return()
 }

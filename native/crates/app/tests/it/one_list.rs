@@ -117,8 +117,9 @@ fn the_threads_of_every_server_are_in_one_list_and_a_press_goes_to_its_server() 
         Connection::Connected { .. }
     ));
     settle(&mut runtime);
-    // A settle that cannot be sent to its server waits for it, and its row says so.
-    runtime.click("two/card/row-settle");
+    // A settle that cannot be sent to its server waits for it, and its row says so. The row is of the
+    // kept list, which is read beside the first server's and can come after it.
+    press_once_live(&mut runtime, "two/card/row-settle");
     // The answer comes from the connection's own thread, which no count of frames waits for.
     until(&mut runtime, "the waiting change", |runtime| {
         let kept = runtime.state.machines.parked(&id_b).expect("beside");

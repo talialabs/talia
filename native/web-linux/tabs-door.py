@@ -38,6 +38,25 @@ const tries = () => { document.querySelector('iframe')?.remove();
   document.body.append(Object.assign(document.createElement('iframe'), {src: 'http://localhost:PORT/tried'})) };
 tries(); setInterval(tries, 2500)</script>"""
 
+# A public page asks the local network, where only the door hears what gets through.
+NEAR = """<!doctype html><title>?</title><script>
+const all = [];
+const one = (name, does) => new Promise(done => { const say = how => { all.push(name + ' ' + how); done() };
+  setTimeout(() => say('nothing'), 2000); does(() => say('got'), () => say('nothing')) });
+const fetches = (name, to) => one(name, (yes, no) => fetch(to, {mode: 'no-cors'}).then(yes, no));
+(async () => {
+  await fetches('number', 'http://192.168.77.1/near'); await fetches('hex', 'http://0xa000001/near');
+  await fetches('six', 'http://[fd00::77]/near'); await fetches('name', 'http://printer.local/near');
+  await fetches('word', 'http://router/near'); await fetches('redirect', '/leads-near');
+  await one('picture', (yes, no) => Object.assign(new Image(), {onload: yes, onerror: no, src: 'http://10.1.2.3/near'}));
+  await one('socket', (yes, no) => { const s = new WebSocket('ws://172.20.1.1/near'); s.onopen = yes; s.onerror = no });
+  await one('worker', (yes, no) => { const w = new Worker(URL.createObjectURL(new Blob(["fetch('http://192.168.77.1/near', {mode: 'no-cors'}).then(() => postMessage(1), () => postMessage(0))"])));
+    w.onmessage = m => m.data ? yes() : no(); w.onerror = no });
+  document.body.append(Object.assign(document.createElement('iframe'), {src: 'http://192.168.77.1/near'}));
+  await fetches('public', 'http://other.example/public');
+  document.title = all.join(', ');
+})()</script><body>"""
+
 # A download that is led there, and one whose host is far back in its address.
 TAKES = """<!doctype html><title>takes</title><a id=led download href="/leads/taken">a</a>
 <a id=long download href="http://LONG@localhost:PORT/taken-long">b</a><script>
@@ -110,6 +129,11 @@ def site(name, connection):
             return
         elif path == "/tries":
             body = TRIES.replace("PORT", str(PORT))
+        elif path == "/leads-near":
+            code, body = "302 Found", ""
+            more += "Location: http://192.168.77.1/near\r\n"
+        elif path == "/asks-near":
+            body = NEAR
         elif path == "/takes":
             body = TAKES.replace("LONG", "a" * 16400).replace("PORT", str(PORT))
         elif path == "/steals":

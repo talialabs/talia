@@ -2,9 +2,10 @@
 //! reviewers.
 
 use rune::{El, Key, KeyEvent, ScrollSpec, Side, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, TextArea, TextInput};
+use rune_kit::{TextArea, TextInput};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pull_edit::{self, Person};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::comment_help::Field;
 use crate::app::pull_edit::{Kind, Part, Picker};
@@ -33,10 +34,11 @@ fn saving(look: &Look, main: &Main, page: &str, part: Part, ready: bool) -> El {
         Part::Body => "pull-body",
     };
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
         .disabled(busy)
+        .build(look.paint())
         .on_press(cancel_press(page, part))
-        .build(&look.kit)
         .key(format!("{key}-cancel"));
     let changed = main.pull_field_changed(part);
     let words = if busy {
@@ -47,10 +49,11 @@ fn saving(look: &Look, main: &Main, page: &str, part: Part, ready: bool) -> El {
         "Save"
     };
     let save = Button::new(words)
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .disabled(busy || !ready)
+        .build(look.paint())
         .on_press(save(page, part))
-        .build(&look.kit)
         .key(format!("{key}-save"));
     let buttons = row()
         .key(format!("{key}-buttons"))
@@ -97,9 +100,10 @@ pub(crate) fn title(look: &Look, main: &Main, detail: &Detail) -> El {
             .min_w(0.0);
         let edit = (main.pull_may_write() && pull_edit::can_edit(detail)).then(|| {
             Button::new("Edit title")
-                .variant(ButtonVariant::Ghost)
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(|app: &mut App| act(app, |main| main.edit_pull(Part::Title)))
-                .build(&look.kit)
                 .key("pull-title-edit")
         });
         return row().key("pull-title").gap(8.0).child(words).children(edit);
@@ -153,9 +157,10 @@ pub(crate) fn description(look: &Look, main: &Main, detail: &Detail) -> [El; 2] 
     let shut = crate::pull_description_view::shut(main);
     let edit = (typed.is_none() && may && !shut).then(|| {
         Button::new("Edit description")
-            .variant(ButtonVariant::Ghost)
+            .variant(Variant::Ghost)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| act(app, |main| main.edit_pull(Part::Body)))
-            .build(&look.kit)
             .key("pull-body-edit")
     });
     let head = row()
@@ -461,12 +466,13 @@ fn picker_button(
 ) -> El {
     let page = page.to_owned();
     let button = Button::new(words)
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
         .disabled(!allowed)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             act(app, |main| main.toggle_pull_picker(&page, kind));
         })
-        .build(&look.kit)
         .key(key);
     pane_view::opens(main, key, button)
 }

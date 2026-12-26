@@ -6,9 +6,9 @@
 use std::sync::Arc;
 
 use rune::{Color, El, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::threads::delete;
 use talia_native_client::tidy;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::threads::delete::{Asking, Step};
 use crate::app::tidy as tidy_state;
@@ -26,7 +26,7 @@ struct Question {
     /// What that button and Escape do.
     no: fn(&mut Main),
     confirm: fn(&mut Main),
-    variant: ButtonVariant,
+    variant: Variant,
     /// Where it is about several threads, whose servers' screens are reached from the app.
     several: Option<fn(&mut App, &str)>,
 }
@@ -61,7 +61,7 @@ fn question(asking: &Asking) -> Question {
                 yes: "Delete thread",
                 no: Main::keep_thread,
                 confirm: Main::delete_confirmed,
-                variant: ButtonVariant::Danger,
+                variant: Variant::DestructiveOutline,
                 several: None,
             }
         }
@@ -82,7 +82,7 @@ fn question(asking: &Asking) -> Question {
                 yes: "Delete worktree",
                 no: |main| main.answer_worktree(false),
                 confirm: |main| main.answer_worktree(true),
-                variant: ButtonVariant::Danger,
+                variant: Variant::DestructiveOutline,
                 several: None,
             }
         }
@@ -100,7 +100,7 @@ fn question(asking: &Asking) -> Question {
                 yes,
                 no: Main::keep_thread,
                 confirm: |_| {},
-                variant: ButtonVariant::Danger,
+                variant: Variant::DestructiveOutline,
                 several: Some(tidy_state::delete_confirmed),
             }
         }
@@ -114,7 +114,7 @@ fn question(asking: &Asking) -> Question {
                 yes: "Confirm",
                 no: Main::keep_thread,
                 confirm: Main::unpin_confirmed,
-                variant: ButtonVariant::Contrast,
+                variant: Variant::Default,
                 several: count.map(|_| tidy_state::unpin_confirmed as fn(&mut App, &str)),
             }
         }
@@ -126,7 +126,7 @@ fn question(asking: &Asking) -> Question {
             yes: "Confirm",
             no: Main::keep_thread,
             confirm: Main::archive_confirmed,
-            variant: ButtonVariant::Contrast,
+            variant: Variant::Default,
             several: None,
         },
     }
@@ -137,12 +137,14 @@ fn button(
     server: &Arc<str>,
     key: &str,
     label: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     press: impl Fn(&mut App) + 'static,
 ) -> El {
     let server = Arc::clone(server);
     Button::new(label)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(keys::meant(move |app: &mut App, tx: &mut Tx| {
             let (clock, double) = (tx.clock(), tx.double_click_interval());
             let answers = |main: &mut Main| main.takes_an_answer(clock, double);
@@ -150,7 +152,6 @@ fn button(
                 press(app);
             }
         }))
-        .build(&look.kit)
         .key(key.to_owned())
         // As a button of a web page: Return presses the one that has the keyboard.
         .press_on_return()
@@ -216,7 +217,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                         &server,
                         "delete-cancel",
                         question.keep,
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                         {
                             let server = Arc::clone(&server);
                             move |app| {

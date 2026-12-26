@@ -5,18 +5,23 @@
 //! Nothing is updated here in a new way: a run presses what the machines' own pages have
 //! ([`super::updates`]) and what installs a version of this app ([`super::updater`]), in upstream's
 //! order: the agents' programs of a machine, then its server, and this app after all others,
-//! because it restarts.
+//! because it restarts. It waits until each server has taken its update on, and not for the end of
+//! that. What is left of a run is written down whenever it changes, and the app that starts goes on
+//! with it and says how it went (`startDesktopUpdateLaunchNotice`). A machine that failed holds no
+//! other up; this app then restarts only when the person says so.
 
 use rune::WakeKey;
 use serde_json::json;
 use talia_native_client::Call;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::driver_name;
+use talia_native_client::releases;
 use talia_native_client::time::Millis;
 use talia_native_client::updater::states::{Action, Failed as AppFailed, Status};
-use talia_native_client::updates::{self as update, Method, Way};
+use talia_native_client::updates::kept::{self, Kept, KeptApp, KeptRun};
+use talia_native_client::updates::{self as update, Handed, Method, Stage, Way};
 
-use super::{App, Main};
+use super::{App, Main, Notice};
 
 pub(crate) const WAKE: WakeKey = WakeKey::new(259);
 /// How long no agent may work before what waited for that starts.
@@ -24,6 +29,13 @@ const QUIET: Millis = 5_000;
 /// How long the machines may take to look for newer programs. After it the window says no longer
 /// that it looks.
 const LOOKS: Millis = 60_000;
+/// Why nothing is done on such a machine now. It is offered again by itself.
+const AWAY: &str = "Not connected. It is offered when it is back.";
+/// How long the machines may take to be there after a start, before it is said how the run went that
+/// the start before it began.
+const SOON: Millis = 10_000;
+/// How long that is said.
+const SAID: Millis = 30_000;
 
 /// What of talia a machine gets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +68,8 @@ pub struct Row {
     pub programs: Vec<String>,
     /// What stays as it is, and why.
     pub skipped: Vec<String>,
+    /// Some of that is the person's to do, on that machine or on a page.
+    pub by_hand: bool,
     /// Threads whose run the restart ends, and whether they go on by themselves after it.
     pub running: usize,
     pub continues: bool,
@@ -83,6 +97,12 @@ impl Plan {
     pub fn skipped(&self) -> impl Iterator<Item = (&Row, &str)> {
         let rows = self.rows.iter();
         rows.flat_map(|row| row.skipped.iter().map(move |why| (row, why.as_str())))
+    }
+
+    /// Something stays old until the person does it by hand.
+    #[must_use]
+    pub fn needs_a_hand(&self) -> bool {
+        self.rows.iter().any(|row| row.by_hand)
     }
 
     /// The version this app goes to.
@@ -162,12 +182,89 @@ pub struct Step {
     pub interrupts: bool,
     /// What its restart waits for.
     pub after: Option<String>,
+    /// How far its server is.
+    pub stage: Option<Stage>,
+    /// What it says of that itself: "Its files are being published…".
+    pub note: Option<String>,
+    /// Its server has taken the update on, so it ends without this app.
+    pub handed: Option<Handed>,
+    /// Its server is at it and would go on without this app, but has not taken it on.
+    pub begun: Option<Handed>,
+    /// That was before this app restarted.
+    pub before: bool,
+    /// And nobody follows it yet.
+    pub left: bool,
 }
 
 impl Step {
+    /// One with nothing to do.
+    #[must_use]
+    pub fn of(server: &str, label: &str) -> Self {
+        Self {
+            server: server.to_owned(),
+            label: label.to_owned(),
+            programs: Part::No,
+            itself: Part::No,
+            interrupts: false,
+            after: None,
+            stage: None,
+            note: None,
+            handed: None,
+            begun: None,
+            before: false,
+            left: false,
+        }
+    }
+
+    /// As it is written down for the next start.
+    fn kept(&self) -> Kept {
+        const EARLY: &str = "talia was closed before this was done.";
+        let goes_on = self.handed.clone().or_else(|| self.begun.clone());
+        let goes_on = goes_on.filter(|_| self.itself == Part::Runs);
+        let why = |part: &Part, ends: bool| {
+            let early = (part.is_open() && ends).then_some(EARLY);
+            part.failure().or(early).map(str::to_owned)
+        };
+        Kept {
+            server: self.server.clone(),
+            label: self.label.clone(),
+            programs: why(&self.programs, true),
+            failed: why(&self.itself, goes_on.is_none()),
+            handed: goes_on,
+        }
+    }
+
+    fn taken_up(kept: Kept) -> Self {
+        let itself = match (kept.failed, &kept.handed) {
+            (Some(why), _) => Part::Failed(why),
+            (None, Some(_)) => Part::Runs,
+            (None, None) => Part::Done,
+        };
+        let goes_on = itself == Part::Runs;
+        Self {
+            programs: kept.programs.map_or(Part::No, Part::Failed),
+            itself,
+            stage: goes_on.then_some(Stage::Resuming),
+            handed: kept.handed,
+            before: true,
+            left: goes_on,
+            ..Self::of(&kept.server, &kept.label)
+        }
+    }
+
+    /// Somebody else began the update of its server.
+    fn is_joined(&self) -> bool {
+        { self.handed.as_ref() }.is_some_and(|one| one.talia && one.update_id.is_none())
+    }
+
     #[must_use]
     pub fn is_open(&self) -> bool {
         self.programs.is_open() || self.itself.is_open()
+    }
+
+    /// This app has something to do for it yet.
+    fn needs_the_app(&self) -> bool {
+        self.is_open() && self.handed.is_none()
     }
 
     #[must_use]
@@ -176,31 +273,94 @@ impl Step {
     }
 }
 
+/// How this app itself stands in a run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Own {
+    /// For the servers, and for its own download.
+    Waits,
+    /// It restarts at a free moment, or the person is being asked.
+    Restarts,
+    /// It is ready. Not everything went well, so the person says when it restarts.
+    Asks,
+    Done,
+    Failed(String),
+}
+
+/// This app in a run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnStep {
+    pub to: String,
+    pub stands: Own,
+}
+
+impl OwnStep {
+    #[must_use]
+    pub fn failure(&self) -> Option<&str> {
+        match &self.stands {
+            Own::Failed(why) => Some(why),
+            _ => None,
+        }
+    }
+
+    fn is_open(&self) -> bool {
+        matches!(self.stands, Own::Waits | Own::Restarts)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Run {
     pub steps: Vec<Step>,
-    /// The version this app restarts into once the others are done.
-    pub app: Option<String>,
+    /// This app, unless it stays as it is or the person put its restart off.
+    pub app: Option<OwnStep>,
+    /// The version that everything goes to, as it was at the press.
+    pub goal: Option<String>,
     /// The same for this app's restart as [`Step::interrupts`].
     pub interrupts: bool,
+    /// The person said that this app restarts although not everything went well.
+    pub agreed: bool,
+    /// The version that this app did not go to: its restart was put off, or it was closed before.
+    pub behind: Option<String>,
 }
 
 impl Run {
+    /// Something of it still goes on by itself.
     #[must_use]
     pub fn is_open(&self) -> bool {
-        self.steps.iter().any(Step::is_open)
+        self.steps.iter().any(Step::is_open) || self.app.as_ref().is_some_and(OwnStep::is_open)
+    }
+
+    fn needs_the_app(&self) -> bool {
+        self.steps.iter().any(Step::needs_the_app)
+    }
+
+    /// How this app stands in it.
+    #[must_use]
+    pub fn own(&self) -> Option<&Own> {
+        self.app.as_ref().map(|app| &app.stands)
     }
 
     #[must_use]
     pub fn has_failed(&self) -> bool {
-        self.steps.iter().any(|step| step.failure().is_some())
+        let own = self.app.as_ref().and_then(OwnStep::failure);
+        own.is_some() || self.steps.iter().any(|step| step.failure().is_some())
     }
 
-    /// "1 of 2 updated".
+    /// "1 of 2 updated", with this app.
     #[must_use]
     pub fn words(&self) -> String {
         let done = { self.steps.iter() }.filter(|step| !step.is_open() && step.failure().is_none());
-        format!("{} of {} updated", done.count(), self.steps.len())
+        let done = done.count() + usize::from(self.own() == Some(&Own::Done));
+        let all = self.steps.len() + usize::from(self.app.is_some());
+        format!("{done} of {all} updated")
+    }
+
+    fn is_empty(&self) -> bool {
+        self.steps.is_empty() && self.app.is_none()
+    }
+
+    /// Nobody has to look at it any more.
+    fn is_through(&self) -> bool {
+        !self.is_open() && !self.has_failed() && self.own() != Some(&Own::Asks)
     }
 }
 
@@ -208,9 +368,19 @@ impl Run {
 pub struct State {
     /// The window is open.
     pub open: bool,
-    /// So is its list of what is skipped.
-    pub unfolded: bool,
+    /// So is its list of what is skipped, where the person has pressed it.
+    pub unfolded: Option<bool>,
     run: Option<Run>,
+    /// The run as it is written down.
+    kept: Option<KeptRun>,
+    /// The person has been told how it went.
+    told: bool,
+    /// They are to be told, by then at the latest.
+    tells: Option<Option<Millis>>,
+    /// The message that this app will restart, and on which server's screen it stands.
+    restarts: Option<(String, u64)>,
+    /// A look for newer versions answered while a run was open.
+    looked: bool,
     /// Until when the machines are waited for that look for newer programs.
     looks: Option<Millis>,
     /// The arrow was pressed to look.
@@ -266,6 +436,37 @@ fn is_connected(main: &Main) -> bool {
 }
 
 impl App {
+    /// The version this app goes to by a press.
+    fn updates_to(&self) -> Option<&str> {
+        let update = self.updater.update()?;
+        let offered = matches!(update.action(), Action::Download | Action::Install)
+            || update.status == Status::Downloading;
+        update.version().filter(|_| offered)
+    }
+
+    /// Every server of talia goes to the release that this app is, or goes to by the same press.
+    /// Not the app's own: it is replaced with the app. A run goes where it went at the press. True
+    /// when that is another one than before.
+    pub(crate) fn aim_servers(&mut self) -> bool {
+        let run = { self.everything.run.as_ref() }.filter(|run| run.is_open());
+        let run = run.and_then(|run| run.goal.as_deref());
+        let goal = run.or_else(|| self.updates_to());
+        let goal = goal.or(self.releases.this.as_deref());
+        let goal = goal.map(str::to_owned);
+        let own = { self.here.environment_id() }.filter(|id| self.here.ends_with_the_app(id));
+        let own = own.map(str::to_owned);
+        let goal_of = |server: &str| { goal.as_deref() }.filter(|_| own.as_deref() != Some(server));
+        let shown = self.shown_server().to_owned();
+        let mut changed = false;
+        if let Some(main) = self.main_mut() {
+            changed |= main.go_for(goal_of(&shown));
+        }
+        for (server, main) in self.machines.parked_mut() {
+            changed |= main.go_for(goal_of(server));
+        }
+        changed
+    }
+
     /// What is behind on every machine.
     #[must_use]
     pub fn everything(&self) -> Plan {
@@ -284,7 +485,7 @@ impl App {
             let id = known.environment_id.as_str();
             if !rows.iter().any(|row| row.server.as_deref() == Some(id)) {
                 rows.push(Row {
-                    skipped: vec!["not connected".to_owned()],
+                    skipped: vec![AWAY.to_owned()],
                     ..Row::of(Some(id), known.label.clone())
                 });
             }
@@ -308,7 +509,7 @@ impl App {
     fn row(&self, server: &str, screen: &Main) -> Row {
         let mut row = Row::of(Some(server), self.machine(server, screen));
         if !is_connected(screen) {
-            row.skipped.push("not connected".to_owned());
+            row.skipped.push(AWAY.to_owned());
             return row;
         }
         // One of this app's own is replaced with the app.
@@ -329,8 +530,10 @@ impl App {
                     None
                 }
                 (None, Way::Run { .. }) => screen.why_not_even_later(),
-                (None, Way::Copy { .. } | Way::Note(_)) => Some("needs a manual update".to_owned()),
+                (None, Way::Copy { .. }) => Some("needs a manual update".to_owned()),
+                (None, Way::Note(why)) => Some(why.clone()),
             };
+            row.by_hand = offer.denial.is_none() && !matches!(offer.way, Way::Run { .. });
             row.skipped.extend(why);
         }
         let name = |one: &serde_json::Value| {
@@ -346,6 +549,7 @@ impl App {
             if row.programs.contains(&name) || update::active(one) {
                 continue;
             }
+            row.by_hand |= screen.updates.may_manage();
             row.skipped.push(if screen.updates.may_manage() {
                 format!("{name} needs a manual update")
             } else {
@@ -360,12 +564,13 @@ impl App {
         let Some(update) = self.updater.update() else {
             if let Some(newer) = self.releases.told() {
                 let words = format!("This app to {}: get it from its page", newer.version);
-                self.row_of_this_computer(rows).skipped.push(words);
+                let row = self.row_of_this_computer(rows);
+                row.skipped.push(words);
+                row.by_hand = true;
             }
             return;
         };
-        let offered = matches!(update.action(), Action::Download | Action::Install)
-            || update.status == Status::Downloading;
+        let offered = self.updates_to().is_some();
         if !offered && update.refused.is_none() {
             return;
         }
@@ -399,12 +604,14 @@ impl App {
     pub fn update_sign(&self) -> Option<(Sign, String)> {
         let state = &self.everything;
         if let Some(run) = &state.run {
-            return Some(if run.is_open() {
+            return Some(if run.steps.iter().any(Step::is_open) {
                 (Sign::Updating, run.words())
+            } else if run.is_open() {
+                self.own_sign()
             } else if run.has_failed() {
                 (Sign::Failed, format!("{}. See what failed.", run.words()))
-            } else if run.app.is_some() {
-                (Sign::Updating, "Restarting…".to_owned())
+            } else if run.own() == Some(&Own::Asks) {
+                (Sign::Downloaded, "Restart this app to update it".to_owned())
             } else {
                 let programs = run.steps.iter().all(|step| step.itself == Part::No);
                 let sign = if programs {
@@ -412,7 +619,7 @@ impl App {
                 } else {
                     Sign::Everything
                 };
-                (sign, "Everything is updated".to_owned())
+                (sign, self.updated().to_owned())
             });
         }
         if state.waits() {
@@ -420,15 +627,8 @@ impl App {
             return Some((Sign::Updating, words));
         }
         let update = self.updater.update();
-        if let Some(update) = update.filter(|update| update.status == Status::Downloading) {
-            return Some((Sign::Downloading(update.percent), update.words()));
-        }
-        if self.updater.versions.waits() {
-            let version = { update }.and_then(|update| update.version());
-            let version = version.unwrap_or_default();
-            let when = self.updater.versions.waits_for();
-            let words = format!("Update {version} is installed {when}.");
-            return Some((Sign::Updating, words));
+        if self.updater.is_downloading() || self.updater.versions.waits() {
+            return Some(self.own_sign());
         }
         let plan = self.everything();
         if plan.has_others() {
@@ -460,6 +660,39 @@ impl App {
         }
         let why = self.releases.failed()?;
         Some((Sign::Failed, format!("Check for updates: {why}")))
+    }
+
+    /// While only this app itself is at something.
+    fn own_sign(&self) -> (Sign, String) {
+        let update = self.updater.update();
+        if let Some(update) = update.filter(|update| update.status == Status::Downloading) {
+            return (Sign::Downloading(update.percent), update.words());
+        }
+        let words = if self.updater.versions.waits() {
+            let version = { update }.and_then(|update| update.version());
+            let version = version.unwrap_or_default();
+            let when = self.updater.versions.waits_for();
+            format!("Update {version} is installed {when}.")
+        } else {
+            "Restarting…".to_owned()
+        };
+        (Sign::Updating, words)
+    }
+
+    /// What is said of a run that went well.
+    #[must_use]
+    pub fn updated(&self) -> &'static str {
+        self.updated_by(self.everything.run.as_ref())
+    }
+
+    /// Right after a start it is not known yet that there is a newer version, but the run knows.
+    fn updated_by(&self, run: Option<&Run>) -> &'static str {
+        let behind = run.is_some_and(|run| run.behind.is_some());
+        if behind || self.updates_to().is_some() || self.everything().needs_a_hand() {
+            "Everything else is updated"
+        } else {
+            "Everything is updated"
+        }
     }
 
     /// The arrow was pressed.
@@ -511,16 +744,52 @@ impl App {
 
     pub fn close_updates(&mut self) {
         self.everything.open = false;
+        self.everything.unfolded = None;
         // One that is through has been seen.
-        if { self.everything.run.as_ref() }.is_some_and(|run| !run.is_open() && !run.has_failed()) {
+        if self.everything.run.as_ref().is_some_and(Run::is_through) {
             self.everything.run = None;
         }
+        self.keep_run();
     }
 
-    /// "Dismiss" of a run that failed.
+    /// "Dismiss" of a run that failed. This app does not restart after it: the arrow offers that.
     pub fn dismiss_updates(&mut self) {
         self.everything.run = None;
+        self.updater.versions.wait_no_more();
+        self.close_updates();
+    }
+
+    /// "Later": this app stays as it is until somebody presses the arrow (`postponeUpdateRestart`).
+    pub fn restart_later(&mut self) {
+        if let Some(run) = &mut self.everything.run {
+            run.leaves_the_app();
+        }
+        self.update_later();
+        self.close_updates();
+        self.go_on(self.time());
+    }
+
+    /// "Restart to update" of a run in which not everything went well.
+    pub fn restart_after_all(&mut self) {
+        let update = self.updater.update();
+        let is_ready = update.is_some_and(|update| update.action() == Action::Install);
+        let Some(run) = &mut self.everything.run else {
+            return;
+        };
+        let Some(app) = run.app.as_mut().filter(|app| app.stands == Own::Asks) else {
+            return;
+        };
         self.everything.open = false;
+        // The app that starts says how the rest went.
+        self.everything.told = false;
+        run.agreed = true;
+        if is_ready {
+            app.stands = Own::Restarts;
+            self.restart_as_told();
+        } else {
+            // A newer one was found since, and is not there yet.
+            app.stands = Own::Waits;
+        }
     }
 
     /// "When they are done": the run starts once no agent works that it would interrupt.
@@ -546,12 +815,22 @@ impl App {
         if self.everything.run.as_ref().is_some_and(Run::is_open) {
             return;
         }
+        let before = self.everything.run.take();
         self.everything.waits = None;
+        self.everything.told = false;
+        self.everything.tells = None;
+        self.aim_servers();
         let plan = self.everything();
         let now = self.time();
         let own = { plan.rows.iter() }.find(|row| row.what == Some(What::ThisApp));
+        let own_step = |to: &str| OwnStep {
+            to: to.to_owned(),
+            stands: Own::Waits,
+        };
+        let goal = self.updates_to().or(self.releases.this.as_deref());
         let mut run = Run {
-            app: plan.app().map(str::to_owned),
+            app: plan.app().map(own_step),
+            goal: goal.map(str::to_owned),
             interrupts: agreed && own.is_some_and(|row| row.running > 0),
             ..Run::default()
         };
@@ -573,30 +852,44 @@ impl App {
                 programs = Part::Runs;
             }
             run.steps.push(Step {
-                server: server.clone(),
-                label: row.label.clone(),
                 programs,
                 itself: if itself { Part::Waits } else { Part::No },
                 interrupts: agreed && row.running > 0,
-                after: None,
+                ..Step::of(server, &row.label)
             });
+        }
+        if let Some(before) = before {
+            run.keeps(before, &plan);
         }
         // One that is not fetched yet is, while the others are updated.
         let action = self.updater.update().map(|update| update.action());
         if run.app.is_some() && action == Some(Action::Download) {
             self.press_update();
         }
-        if run.steps.is_empty() && run.app.is_none() {
-            return;
+        if run.app.is_some() {
+            // What was agreed to for this app's restart before is not any more.
+            self.updater.versions.wait_no_more();
         }
         self.everything.run = Some(run);
         self.go_on(now);
     }
 
+    /// A look for newer versions changes nothing now: a run brings everything to the version that it
+    /// began with.
+    pub(super) fn is_on_a_run(&self) -> bool {
+        self.everything.run.as_ref().is_some_and(Run::is_open)
+    }
+
+    /// What was found meanwhile is taken up after the run.
+    pub(super) fn looks_after_the_run(&mut self) -> bool {
+        self.everything.looked |= self.is_on_a_run();
+        self.is_on_a_run()
+    }
+
     /// Looks how far the run is. Answers when to be woken next, and whether there is something new
     /// to draw.
-    pub(super) fn everything_tick(&mut self, now: Millis) -> (Option<Millis>, bool) {
-        let mut changed = false;
+    pub(crate) fn everything_tick(&mut self, now: Millis) -> (Option<Millis>, bool) {
+        let mut changed = self.aim_servers();
         if let Some(until) = self.everything.looks {
             let mut main = self.main().into_iter();
             let looking = main.any(|main| main.updates.looks) || { self.machines.parked_screens() }
@@ -617,69 +910,378 @@ impl App {
             }
         }
         changed |= self.go_on(now);
+        if !self.is_on_a_run() && std::mem::take(&mut self.everything.looked) {
+            self.update_looked();
+            changed = true;
+        }
         let quiet = self.everything.waits.flatten().map(|since| since + QUIET);
-        let due = [self.everything.looks, quiet];
+        let due = [
+            self.everything.looks,
+            quiet,
+            self.everything.tells.flatten(),
+        ];
         (due.into_iter().flatten().min(), changed)
     }
 
     fn go_on(&mut self, now: Millis) -> bool {
         let Some(mut run) = self.everything.run.take() else {
+            self.say_of_restart(false);
+            self.keep_run();
             return false;
         };
         let before = run.clone();
-        for step in run.steps.iter_mut().filter(|step| step.is_open()) {
-            match self.server_mut(&step.server) {
-                Some(main) => main.go_on_with(step, now),
-                None => {
-                    let gone = || Part::Failed("The machine was removed.".to_owned());
-                    for part in [&mut step.programs, &mut step.itself] {
-                        if part.is_open() {
-                            *part = gone();
-                        }
-                    }
-                }
+        for step in &mut run.steps {
+            if step.is_open() {
+                self.go_on_with_step(step, now);
             }
+            self.settle(step, run.goal.as_deref());
+        }
+        if !run.needs_the_app() {
+            self.go_on_with_own(&mut run);
         }
         let mut changed = run != before;
-        let through = !run.is_open();
-        let closes = through && !run.has_failed();
-        if closes && run.app.is_some() {
-            changed |= self.restart_after(&mut run);
+        self.say_of_restart(run.own() == Some(&Own::Restarts));
+        changed |= self.tell_how_it_went(&run, now);
+        if before.is_open() && !run.is_open() && !run.is_empty() {
+            self.tell_the_end(&run);
         }
-        // What is through and not looked at is told by the machines' own messages.
-        if !(closes && run.app.is_none() && !self.everything.open) {
+        let is_seen = self.everything.open && !run.is_empty();
+        if !run.is_through() || is_seen || self.everything.tells.is_some() {
             self.everything.run = Some(run);
         }
+        self.keep_run();
         changed
     }
 
-    /// Everything else is done: this app restarts into its new version.
-    fn restart_after(&mut self, run: &mut Run) -> bool {
+    fn go_on_with_step(&mut self, step: &mut Step, now: Millis) {
+        // The app has just started, and its screens come one after the other.
+        let known = { self.machines.known.iter() }.any(|one| one.environment_id == step.server);
+        let comes = step.left && step.handed.as_ref().is_some_and(|one| now < one.until);
+        let why = match self.server_mut(&step.server) {
+            Some(main) => {
+                if std::mem::take(&mut step.left)
+                    && let Some(handed) = step.handed.clone()
+                {
+                    main.note_time(now);
+                    main.follow_handed_over(handed);
+                }
+                main.go_on_with(step, now);
+                return;
+            }
+            None if known && comes => return,
+            None if known && step.left => "It did not come back.",
+            None if known => "It is not connected any more.",
+            None => "The machine was removed.",
+        };
+        for part in [&mut step.programs, &mut step.itself] {
+            if part.is_open() {
+                *part = Part::Failed(why.to_owned());
+            }
+        }
+    }
+
+    /// What failed is done once the machine is up to date, whoever did that
+    /// (`retryFailedUpdateRunServers`), and so is what an earlier start of this app began.
+    fn settle(&mut self, step: &mut Step, goal: Option<&str>) {
+        let itself = match step.itself {
+            Part::Failed(_) => true,
+            Part::Runs => step.before || step.is_joined(),
+            _ => false,
+        };
+        if !itself && step.programs.failure().is_none() {
+            return;
+        }
+        let Some(main) = self.server_mut(&step.server) else {
+            return;
+        };
+        if itself && main.has_reached(goal) {
+            main.update_is_there();
+            step.itself = Part::Done;
+        }
+        if step.programs.failure().is_some() && main.has_new_programs() {
+            step.programs = Part::Done;
+        }
+    }
+
+    /// This app, once every server has its update (`waitForUpdateRestart`).
+    fn go_on_with_own(&mut self, run: &mut Run) {
+        let asks = run.has_failed() && !run.agreed;
+        let version = self.updates_to().map(str::to_owned);
+        let Some(app) = &mut run.app else {
+            return;
+        };
         let state = &self.updater;
-        if state.is_downloading() || state.asking() {
+        let update = state.update();
+        let refused = update.and_then(|update| update.refused.clone());
+        match app.stands {
+            Own::Waits if state.is_downloading() || state.is_restarting() => {}
+            Own::Waits if update.is_none_or(|update| update.action() != Action::Install) => {
+                let failed = update.filter(|update| update.failed.is_some());
+                let why = refused.or_else(|| failed?.message.clone());
+                let unknown = || "Its new version was not downloaded.".to_owned();
+                app.stands = Own::Failed(why.unwrap_or_else(unknown));
+            }
+            Own::Waits if asks => app.stands = Own::Asks,
+            Own::Waits => {
+                app.stands = Own::Restarts;
+                self.everything.open = false;
+                let unknown = self.threads_running().0 == 0 && !self.is_quiet();
+                if unknown && !run.interrupts {
+                    // This app's own server does not say who works: the person is asked.
+                    self.begin_restart();
+                } else {
+                    self.restart_when_free(run.interrupts);
+                }
+            }
+            // A server that had taken its update on failed after all.
+            Own::Restarts if asks && !state.is_replaced() => {
+                app.stands = Own::Asks;
+                self.update_later();
+            }
+            // The person said "Later", or it cannot be installed any more.
+            Own::Restarts if !state.is_restarting() => match refused {
+                Some(why) => app.stands = Own::Failed(why),
+                None => run.leaves_the_app(),
+            },
+            // A newer one may have been found since.
+            Own::Asks => app.to = version.unwrap_or_else(|| app.to.clone()),
+            _ => {}
+        }
+    }
+
+    /// The new version could not be installed, and why.
+    pub(super) fn own_update_failed(&mut self, why: &str) {
+        let app = { self.everything.run.as_mut() }.and_then(|run| run.app.as_mut());
+        if let Some(app) = app.filter(|app| app.stands == Own::Restarts) {
+            app.stands = Own::Failed(why.to_owned());
+        }
+    }
+
+    /// The message with "Later", for as long as this app is about to restart by itself.
+    fn say_of_restart(&mut self, restarts: bool) {
+        let restarts = restarts && self.updater.versions.waits();
+        if !restarts {
+            if let Some((server, number)) = self.everything.restarts.take()
+                && let Some(main) = self.server_mut(&server)
+            {
+                main.dismiss_notice(number);
+            }
+            return;
+        }
+        if self.everything.restarts.is_some() {
+            return;
+        }
+        let version = self.updates_to().unwrap_or_default();
+        let title = format!("talia {version} is ready");
+        let server = self.shown_server().to_owned();
+        if let Some(main) = self.main_mut() {
+            let notice = Notice::info(title)
+                .text("This app restarts into it at the next free moment.")
+                .action("Later", |main| main.restart_later = true)
+                .stays();
+            self.everything.restarts = Some((server, main.notify(notice)));
+        }
+    }
+
+    /// Once nothing of it goes on any more, to whoever has closed the window.
+    fn tell_the_end(&mut self, run: &Run) {
+        self.everything.told = true;
+        self.everything.tells = None;
+        // The programs of the agents have a message of their own.
+        let has_servers = run.steps.iter().any(|step| step.itself != Part::No);
+        if self.everything.open || !(has_servers || run.has_failed()) {
+            return;
+        }
+        let notice = run.told(self.updated_by(Some(run)));
+        if let (Some(notice), Some(main)) = (notice, self.main_mut()) {
+            main.notify(notice.lasting(SAID));
+        }
+    }
+
+    /// After a start: how the run went that the start before it began.
+    fn tell_how_it_went(&mut self, run: &Run, now: Millis) -> bool {
+        let Some(until) = self.everything.tells else {
+            return false;
+        };
+        if self.main().is_none() {
             return false;
         }
-        let ready = { state.update() }.is_some_and(|update| update.action() == Action::Install);
-        // Asked once: when it fails, that is said and the arrow offers it again.
-        run.app = None;
-        if ready {
-            self.everything.open = false;
-            let unknown = self.threads_running().0 == 0 && !self.is_quiet();
-            if unknown && !run.interrupts {
-                // This app's own server does not say who works: the person is asked.
-                self.begin_restart();
-            } else {
-                self.restart_when_free(run.interrupts);
-            }
+        let until = until.unwrap_or(now + SOON);
+        self.everything.tells = Some(Some(until));
+        // One that failed may be up to date by now.
+        let unheard = { run.steps.iter() }
+            .filter(|step| step.failure().is_some())
+            .any(|step| { self.server_mut(&step.server) }.is_none_or(|main| !is_connected(main)));
+        if unheard && now < until {
+            return false;
+        }
+        self.everything.tells = None;
+        self.everything.told = true;
+        let notice = run.told(self.updated_by(Some(run)));
+        if let (Some(notice), Some(main)) = (notice, self.main_mut()) {
+            main.notify(notice.lasting(SAID));
         }
         true
     }
 
-    /// "Restart to update" of a run that failed on another machine.
-    pub fn restart_after_all(&mut self) {
-        self.dismiss_updates();
-        // It asks when agents work.
-        self.begin_restart();
+    /// A restart now would end something that this app does on another machine.
+    pub(super) fn is_updating_others(&self) -> bool {
+        self.everything.run.as_ref().is_some_and(Run::needs_the_app)
+    }
+
+    /// Writes down what the next start has to say or to follow, whenever that changes: the app may
+    /// be replaced, be quit or crash. Only the app that runs alone does.
+    pub(super) fn keep_run(&mut self) {
+        if !self.updater.is_ours() {
+            return;
+        }
+        let run = self.kept_run();
+        if run == self.everything.kept {
+            return;
+        }
+        if let Err(error) = kept::keep(&self.store, run.as_ref()) {
+            eprintln!("talia: how the updates of other machines went was not kept: {error}");
+        }
+        self.everything.kept = run;
+    }
+
+    /// What the next start would find.
+    #[must_use]
+    pub fn kept_run(&self) -> Option<KeptRun> {
+        let run = { self.everything.run.as_ref() }.filter(|run| !run.is_through())?;
+        let kept = |to: &str, failed: Option<&str>| KeptApp {
+            to: to.to_owned(),
+            failed: failed.map(str::to_owned),
+            replaced: self.updater.is_replaced(),
+        };
+        let app = { run.app.as_ref() }.map(|app| kept(&app.to, app.failure()));
+        let app = app.or_else(|| Some(kept(run.behind.as_deref()?, None)));
+        Some(KeptRun {
+            goal: run.goal.clone(),
+            app,
+            steps: run.steps.iter().map(Step::kept).collect(),
+            told: self.everything.told,
+        })
+    }
+
+    /// Once the machines are known: what an earlier start left, whatever it says.
+    pub(super) fn take_up_run(&mut self) {
+        if self.updater.is_ours()
+            && let Some(kept) = kept::take(&self.store)
+        {
+            self.go_on_with_run(kept);
+            self.keep_run();
+        }
+    }
+
+    pub fn go_on_with_run(&mut self, kept: KeptRun) {
+        let this = self.releases.this.clone().unwrap_or_default();
+        let mut behind = None;
+        let own = |app: KeptApp| {
+            let stands = if !releases::offered(&this, &app.to) {
+                Own::Done
+            } else if let Some(why) = app.failed {
+                Own::Failed(why)
+            } else if app.replaced {
+                Own::Failed("The new version was not installed.".to_owned())
+            } else {
+                // It was closed before that: the arrow offers it.
+                behind = Some(app.to);
+                return None;
+            };
+            Some(OwnStep { to: app.to, stands })
+        };
+        let app = kept.app.and_then(own);
+        self.everything.run = Some(Run {
+            steps: kept.steps.into_iter().map(Step::taken_up).collect(),
+            app,
+            goal: kept.goal,
+            behind,
+            ..Run::default()
+        });
+        self.everything.told = kept.told;
+        self.everything.tells = (!kept.told).then_some(None);
+    }
+}
+
+impl Run {
+    /// "Retry": the machines of the run before that have nothing to do now stay in it. What failed
+    /// says why it cannot be tried again.
+    fn keeps(&mut self, before: Run, plan: &Plan) {
+        let place = |server: &str| before.steps.iter().position(|step| step.server == server);
+        let mut steps = std::mem::take(&mut self.steps);
+        for old in &before.steps {
+            if steps.iter().any(|step| step.server == old.server) {
+                continue;
+            }
+            let mut step = old.clone();
+            if step.failure().is_some() {
+                let row = { plan.rows.iter() }.find(|row| row.server.as_ref() == Some(&old.server));
+                let why = row.and_then(|row| row.skipped.first().cloned());
+                if let Some(why) = why {
+                    let itself = step.itself.failure().is_some();
+                    let part = if itself {
+                        &mut step.itself
+                    } else {
+                        &mut step.programs
+                    };
+                    *part = Part::Failed(why);
+                }
+            }
+            steps.push(step);
+        }
+        steps.sort_by_key(|step| place(&step.server).unwrap_or(usize::MAX));
+        self.steps = steps;
+        if self.app.is_none() {
+            self.app = before.app;
+            self.behind = before.behind;
+        }
+    }
+
+    /// This app stays as it is until the person presses the arrow.
+    fn leaves_the_app(&mut self) {
+        if let Some(app) = self.app.take() {
+            self.behind = Some(app.to);
+        }
+    }
+
+    /// What is said of it in a message (`getUpdateEverythingToastView`). `well`: when all of it went
+    /// well.
+    fn told(&self, well: &str) -> Option<Notice> {
+        const BEHIND: &str = "This app is not updated yet: press the arrow in the sidebar.";
+        // This app alone was to be updated, and was closed before: the arrow says it.
+        if self.is_empty() {
+            return None;
+        }
+        let mut lines: Vec<String> = Vec::new();
+        for step in &self.steps {
+            lines.extend(step.failure().map(|why| format!("{}: {why}", step.label)));
+        }
+        let own = self.app.as_ref().and_then(OwnStep::failure);
+        lines.extend(own.map(|why| format!("This app: {why}")));
+        let failed = !lines.is_empty();
+        let open = self.steps.iter().filter(|step| step.is_open());
+        let open: Vec<String> = open.map(|step| step.label.clone()).collect();
+        let is = if open.len() == 1 { "is" } else { "are" };
+        if !open.is_empty() {
+            let names = update::listed(&open);
+            lines.push(format!("{names} {is} still being updated."));
+        }
+        lines.extend(self.behind.as_ref().map(|_| BEHIND.to_owned()));
+        let title = match (failed, self.own()) {
+            (true, _) => {
+                return Some(Notice::error("Not everything was updated").text(lines.join("\n")));
+            }
+            (false, _) if open.is_empty() => {
+                let notice = Notice::success(well);
+                let behind = self.behind.is_some();
+                return Some(if behind { notice.text(BEHIND) } else { notice });
+            }
+            (false, Some(Own::Done)) => "This app is updated",
+            // It is said when they are done.
+            (false, _) => return None,
+        };
+        Some(Notice::success(title).text(lines.join("\n")))
     }
 }
 
@@ -692,6 +1294,7 @@ impl Row {
             to: None,
             programs: Vec::new(),
             skipped: Vec::new(),
+            by_hand: false,
             running: 0,
             continues: false,
             after: None,
@@ -709,6 +1312,12 @@ impl Main {
             return None;
         }
         self.why_not_update_server()
+    }
+
+    /// None of its agents' programs is behind.
+    fn has_new_programs(&self) -> bool {
+        let said = !self.server_says().is_empty() && is_connected(self) && !self.is_installing();
+        said && update::outdated(self.providers_said()).is_empty()
     }
 
     /// Asks the machine to look for newer programs of its agents.
@@ -743,7 +1352,7 @@ impl Main {
         match step.itself {
             // The end of an installer is heard a moment after its answer.
             Part::Waits if !self.is_installing() => {
-                self.start_server_update();
+                self.start_quiet_update();
                 step.itself = if self.server_updating() {
                     Part::Runs
                 } else if self.server_offer().is_none() {
@@ -760,6 +1369,12 @@ impl Main {
                 step.itself = failed.map_or(Part::Done, Part::Failed);
             }
             _ => {}
+        }
+        if step.itself == Part::Runs {
+            step.stage = self.updates.run().map(|run| run.stage);
+            step.note = self.updates.run().and_then(|run| run.note.clone());
+            step.handed = self.handed_over();
+            step.begun = self.begun_there();
         }
     }
 }

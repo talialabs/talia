@@ -2,11 +2,12 @@
 //! `t3.json` sets up worktrees with, and its removal.
 
 use rune::{El, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{ButtonVariant, ScrollBar, ScrollBarStyle, TextInput};
+use rune_kit::{ScrollBar, ScrollBarStyle, TextInput};
 use talia_native_client::places::{projects, removal};
 use talia_native_client::project_setup::folders::{self, Declared, MAX_FOLDERS};
 use talia_native_client::starts::approval;
 use talia_native_client::wire;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::project_setup::folders::Adding;
 use crate::app::{App, Main};
@@ -35,7 +36,7 @@ pub(super) fn repositories(look: &Look, main: &Main, project: &wire::Project) ->
         look,
         "add-folder",
         "Add folder",
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         off || tracked.len() >= MAX_FOLDERS,
         Main::open_add_folder,
     );
@@ -68,7 +69,7 @@ pub(super) fn repositories(look: &Look, main: &Main, project: &wire::Project) ->
                 look,
                 &format!("untrack-{}", folder.path),
                 "Remove",
-                ButtonVariant::Ghost,
+                Variant::Ghost,
                 off,
                 move |main| main.untrack_folder(&project, &path),
             );
@@ -84,7 +85,7 @@ pub(super) fn repositories(look: &Look, main: &Main, project: &wire::Project) ->
             look,
             &format!("track-{}", folder.path),
             "Add",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             off,
             move |main| main.track_folder(&project_id, &offered),
         )
@@ -107,25 +108,26 @@ fn command_row(look: &Look, one: &Declared, off: bool, allowed: bool) -> El {
     let command = &one.command;
     let drawn = one.clone();
     let (words, variant, label) = if approved {
-        ("Revoke", ButtonVariant::Ghost, "Revoke approval of the")
+        ("Revoke", Variant::Ghost, "Revoke approval of the")
     } else {
-        ("Approve", ButtonVariant::Neutral, "Approve the")
+        ("Approve", Variant::Secondary, "Approve the")
     };
     let state = text(match (allowed, approved) {
         (false, _) => "Off",
         (true, true) => "Approved",
         (true, false) => "Needs approval",
     });
-    let act = rune_kit::Button::new(words)
+    let act = Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
         .disabled(off || (!approved && !allowed))
+        .build(look.paint())
         .on_press(move |app: &mut App, _: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.approve_command(&drawn, now);
             }
         })
-        .build(&look.kit)
         .key(format!("approve-{}", command.kind))
         .label(format!("{label} {} command", command.kind));
     let title = match command.kind.as_str() {
@@ -188,7 +190,7 @@ pub(super) fn worktree(look: &Look, main: &Main) -> Vec<El> {
                 look,
                 "retry-commands",
                 "Retry",
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 false,
                 Main::read_commands_again,
             );
@@ -230,10 +232,11 @@ pub(super) fn elsewhere(look: &Look, project: &wire::Project) -> Vec<El> {
     }
     let id = project.id.clone();
     // Where it can go is found at the press, which says when there is nowhere.
-    let add = rune_kit::Button::new("Add to another machine…")
-        .variant(ButtonVariant::Neutral)
+    let add = Button::new("Add to another machine…")
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| app.ask_add_project(&id, None, None))
-        .build(&look.kit)
         .key("project-add-elsewhere");
     let said = "Clones its repository on a machine this app is connected to.";
     let row = setting(look, "Add to another machine", said, None, vec![add]);
@@ -247,15 +250,16 @@ pub(super) fn danger(look: &Look, main: &Main, project: &wire::Project) -> Vec<E
         &project.workspace_root,
         &project.id,
     );
-    let remove = rune_kit::Button::new("Remove project")
-        .variant(ButtonVariant::Danger)
+    let remove = Button::new("Remove project")
+        .variant(Variant::DestructiveOutline)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App, _: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.ask_removal(&id, now);
             }
         })
-        .build(&look.kit)
         .key("remove-project");
     vec![
         heading(look, "Danger"),
@@ -358,7 +362,7 @@ pub(super) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
         look,
         "folder-cancel",
         "Cancel",
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         false,
         Main::close_add_folder,
     );
@@ -366,7 +370,7 @@ pub(super) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
         look,
         "folder-add",
         "Add folder",
-        ButtonVariant::Contrast,
+        Variant::Default,
         adding.folder().is_none() || main.project_places().saving,
         Main::add_written_folder,
     );

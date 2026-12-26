@@ -1,9 +1,10 @@
 //! The dialog that chooses a project's icon: the web app's `ProjectIconPickerDialog`.
 
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::project_setup::icon::{self as rules, Chosen};
 use talia_native_client::project_setup::offered::{COLORS, EMOJI_CATEGORIES, ICON_CATEGORIES};
+use talia_native_parts::button::Variant;
 
 use super::icon::{chosen, drawing, names, shade};
 use crate::app::project_setup::picker::{Picker, Tab};
@@ -83,7 +84,7 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                     look,
                     "icon-cancel",
                     "Cancel",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     false,
                     Main::close_icon_picker,
                 ))
@@ -91,7 +92,7 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                     look,
                     "icon-save",
                     "Save",
-                    ButtonVariant::Contrast,
+                    Variant::Default,
                     blocked,
                     Main::save_icon,
                 )),

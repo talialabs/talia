@@ -227,8 +227,14 @@ fn use_or_not(look: &Look, id: &str, saved: &str, label: &str, one: &NotEncrypte
         )
     };
     let id = id.to_owned();
-    let button = of_row(look, format!("route-unencrypted:{saved}"), press, name)
-        .on_press(move |app: &mut App| app.use_unencrypted(&id, yes));
+    let button = Button::new(press)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
+        .key(format!("route-unencrypted:{saved}"))
+        .label(name)
+        .on_press(move |app: &mut App| app.use_unencrypted(&id, yes))
+        .press_on_return();
     said_with(look, words, button)
 }
 

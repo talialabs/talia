@@ -354,6 +354,11 @@ impl State {
         self.release = release;
     }
 
+    /// The app that a scene's update is of.
+    pub(crate) fn show_installed(&mut self, installed: Installed) {
+        self.installed = Some(installed);
+    }
+
     /// The same with a version that lies ready. It is looked at before it is installed as any is.
     pub fn show_ready(&mut self, installed: Installed, ready: Ready) {
         let mut update = Update::new(&installed.this, true, true);
@@ -365,6 +370,21 @@ impl State {
 
     pub(crate) fn ask(&mut self) {
         self.asking = true;
+    }
+
+    /// The restart into the new version is asked about, waited for or under way.
+    pub(super) fn is_restarting(&self) -> bool {
+        self.asking || self.preparing || self.versions.waits() || self.watcher.is_some()
+    }
+
+    /// This app was installed, and it is the one that runs: its files are its own.
+    pub(super) fn is_ours(&self) -> bool {
+        self.installed.is_some()
+    }
+
+    /// The app ends to be replaced by the version that lies ready.
+    pub(super) fn is_replaced(&self) -> bool {
+        self.watcher.is_some()
     }
 
     /// The quit did not happen: the watcher ends without having done anything.
@@ -494,10 +514,10 @@ impl App {
     /// A look has answered.
     pub(super) fn update_looked(&mut self) {
         let now = self.time();
-        let state = &mut self.updater;
-        if state.is_busy() {
+        if self.looks_after_the_run() || self.updater.is_busy() {
             return;
         }
+        let state = &mut self.updater;
         let Some(update) = &mut state.update else {
             return;
         };
@@ -780,6 +800,7 @@ impl App {
                         state.ready = None;
                     }
                 }
+                self.own_update_failed(&words);
                 self.update_error("Could not install update", words);
             }
         }

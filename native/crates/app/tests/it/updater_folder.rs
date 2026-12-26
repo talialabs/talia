@@ -9,15 +9,20 @@ use std::time::{Duration, Instant};
 
 use rune::{Key, KeyEvent, PowerEvent, Runtime, Shell};
 use talia_native::app::alerts::{Told, clicked};
+use talia_native::app::everything::Own;
 use talia_native::app::settings::Page;
 use talia_native::app::{App, closing};
 use talia_native::scenes;
 use talia_native_client::dictation::{Failure, Heard};
 use talia_native_client::shell::ThreadState;
 use talia_native_client::updater::{LINUX, STAND_IN};
+use talia_native_client::updates::{LIFECYCLE, UPDATE_SERVER_PROGRESS};
+use talia_native_client::{Event, News, Refusal};
 
+use crate::everything::program_ends;
 use crate::updater::restart::{Copy, WATCHES, ask, prepared, program};
 use crate::updater::says;
+use crate::updates::{followed, hear, says_to};
 use crate::window::{main_of, toast, toasted};
 use crate::{scene, scene_timed, settle};
 
@@ -364,6 +369,38 @@ fn what_others_can_write_to_or_what_is_not_its_sum_is_refused_aloud() {
     }
 }
 
+/// The window of a run in which this app failed: its "Retry" is the only thing that downloads again.
+#[test]
+fn a_retry_of_a_run_downloads_again_what_this_app_could_not_download() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut folder = Folder::new(scene("light"));
+    folder.put("0.2.0", "Lists", FITS);
+    let version = folder.versions.join("0.2.0");
+    let mode = std::fs::Permissions::from_mode(0o775);
+    std::fs::set_permissions(&version, mode).expect("its mode");
+    folder.until("failure", |runtime| {
+        says(runtime, "Could not download update")
+    });
+    folder.runtime.update(|app, _| {
+        app.update_everything();
+        app.open_updates();
+    });
+    let own = |runtime: &Runtime<App>| {
+        let run = runtime.state.everything.run();
+        run.and_then(|run| run.own().cloned())
+    };
+    let failed = |runtime: &Runtime<App>| matches!(own(runtime), Some(Own::Failed(_)));
+    folder.until("end of the run", failed);
+    close(&version);
+    for _ in 0..5 {
+        folder.pass(60_000);
+    }
+    assert!(failed(&folder.runtime), "nothing tries again by itself");
+    folder.click("updates-go");
+    folder.is_ready("0.2.0");
+    assert!(!failed(&folder.runtime), "{:?}", own(&folder.runtime));
+}
+
 /// The scene's server is the one the app started: its threads would be interrupted.
 fn with_agents() -> Folder {
     let mut folder = Folder::new(scene("light"));
@@ -649,13 +686,145 @@ fn everything_now_agrees_only_to_what_the_window_said() {
     pressed_while_quiet(App::update_everything, 1_000);
 }
 
-#[test]
-fn a_restart_after_a_run_that_failed_asks_about_agents() {
-    let mut folder = with_agents();
-    folder.runtime.update(|app, _| app.restart_after_all());
+/// Everything is updated, and this app waits for a free moment.
+fn about_to_restart() -> Folder {
+    let mut folder = Folder::new(scene("light"));
+    folder.runtime.update(|app, _| app.show_as_own());
+    folder.put("0.2.0", "Lists", FITS);
+    folder.is_ready("0.2.0");
+    agents_work(&mut folder, false);
+    folder.runtime.update(|app, _| app.update_everything());
     settle(&mut folder.runtime);
+    assert!(folder.runtime.state.updater.versions.waits());
+    folder
+}
+
+#[test]
+fn later_keeps_the_app_from_its_restart_in_the_window_and_in_the_message() {
+    for from in ["window", "message"] {
+        let mut folder = about_to_restart();
+        if from == "window" {
+            folder.runtime.update(|app, _| app.open_updates());
+            settle(&mut folder.runtime);
+            folder.click("updates-later");
+        } else {
+            let shown = folder.runtime.elements();
+            let later = { shown.iter() }.find(|one| {
+                let said = [&one.text, &one.label, &one.accessible_name];
+                one.role == "button" && said.into_iter().flatten().any(|said| said == "Later")
+            });
+            let path = later.expect("Later").path.clone();
+            drop(shown);
+            folder.runtime.click(&path);
+            settle(&mut folder.runtime);
+        }
+        assert!(folder.runtime.state.everything.run().is_none());
+        assert!(!says(&folder.runtime, "at the next free moment"), "{from}");
+        folder.pass(0);
+        folder.pass(60_000);
+        assert!(!folder.runtime.state.updater.preparing(), "{from}");
+        assert!(!folder.runtime.state.updater.versions.waits(), "{from}");
+        // The arrow still offers it.
+        assert!(folder.runtime.find("release").is_some());
+        folder.press_update();
+        folder.is_restarting(from);
+    }
+}
+
+/// A run in which one machine has begun, and this app has a version ready.
+fn with_a_machine() -> Folder {
+    let mut folder = Folder::new(scene("update-server"));
+    folder.put("0.2.0", "Lists", FITS);
+    folder.is_ready("0.2.0");
+    agents_work(&mut folder, false);
+    folder.runtime.update(|app, _| app.update_everything());
+    settle(&mut folder.runtime);
+    let run = folder.runtime.state.everything.run().expect("a run");
+    assert!(run.is_open());
+    folder
+}
+
+/// The programs of that machine are not updated, and neither is its server.
+fn it_fails(folder: &mut Folder) {
+    let failed = serde_json::json!({"status": "failed", "message": "npm failed."});
+    program_ends(&mut folder.runtime, &failed);
+    let (number, _) = followed(&folder.runtime, UPDATE_SERVER_PROGRESS).expect("the server's");
+    let refusal = Refusal {
+        tag: "ServerSelfUpdateError".to_owned(),
+        text: serde_json::json!({"reason": "There is no room."}).to_string(),
+    };
+    let news = News::Ended(Some(refusal));
+    hear(&mut folder.runtime, Event::Streamed { number, news });
+}
+
+#[test]
+fn after_a_failure_the_app_restarts_only_when_the_person_says_so() {
+    let mut folder = with_a_machine();
+    it_fails(&mut folder);
+    let own = |folder: &Folder| {
+        let run = folder.runtime.state.everything.run().expect("a run");
+        run.own().cloned()
+    };
+    assert_eq!(own(&folder), Some(Own::Asks));
+    folder.pass(0);
+    folder.pass(60_000);
     assert!(!folder.runtime.state.updater.preparing());
-    assert!(says(&folder.runtime, "will be interrupted"));
+    folder.runtime.update(|app, _| app.open_updates());
+    settle(&mut folder.runtime);
+    folder.click("updates-restart");
+    folder.is_restarting("the person's word");
+}
+
+/// The server had taken its update on, and says only then that it failed.
+#[test]
+fn a_late_failure_keeps_the_app_from_its_restart_until_the_person_says_so() {
+    let mut folder = with_a_machine();
+    let done = serde_json::json!({"status": "succeeded", "message": null});
+    program_ends(&mut folder.runtime, &done);
+    let complete = serde_json::json!({"type": "complete", "result": {"targetVersion": "0.1.17",
+        "method": "boot-service", "updateId": "this"}});
+    says_to(&mut folder.runtime, UPDATE_SERVER_PROGRESS, complete);
+    let own = |folder: &Folder| {
+        let run = folder.runtime.state.everything.run().expect("a run");
+        run.own().cloned()
+    };
+    assert_eq!(own(&folder), Some(Own::Restarts));
+    assert!(folder.runtime.state.updater.versions.waits());
+    let ready = serde_json::json!({"type": "ready", "payload": {"at": "later",
+        "environment": {"serverVersion": "0.1.16"}, "updateOutcome": {"id": "this",
+        "status": "rolled-back", "fromVersion": "0.1.16", "targetVersion": "0.1.17",
+        "reason": "It did not start."}}});
+    says_to(&mut folder.runtime, LIFECYCLE, ready);
+    assert_eq!(own(&folder), Some(Own::Asks));
+    folder.pass(0);
+    folder.pass(60_000);
+    assert!(!folder.runtime.state.updater.versions.waits());
+    assert!(!folder.runtime.state.updater.preparing());
+    folder.runtime.update(|app, _| app.open_updates());
+    settle(&mut folder.runtime);
+    folder.click("updates-restart");
+    folder.is_restarting("the person's word");
+}
+
+#[test]
+fn a_run_goes_to_the_version_that_it_began_with() {
+    let mut folder = with_a_machine();
+    folder.put("0.3.0", "More", FITS);
+    let available = |runtime: &Runtime<App>| {
+        let update = runtime.state.updater.update().expect("an update");
+        update.available.clone()
+    };
+    for _ in 0..10 {
+        folder.pass(20_000);
+        assert_eq!(available(&folder.runtime).as_deref(), Some("0.2.0"));
+    }
+    let run = folder.runtime.state.everything.run().expect("a run");
+    assert_eq!(run.goal.as_deref(), Some("0.2.0"));
+    // After it the newer one is taken up.
+    it_fails(&mut folder);
+    folder.until("the newer version", |runtime| {
+        available(runtime).as_deref() == Some("0.3.0")
+    });
 }
 
 #[test]

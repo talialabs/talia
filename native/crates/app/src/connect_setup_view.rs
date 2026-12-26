@@ -2,9 +2,9 @@
 //! the page of the first start that asks to sign in (`DesktopSignInStep.tsx`).
 
 use rune::{Align, Color, El, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::access;
 use talia_native_client::connect::{Control, SignIn};
+use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 
 use crate::access_extras_view::approval_words;
@@ -44,16 +44,17 @@ fn button(
     look: &Look,
     key: &str,
     words: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     off: bool,
     press: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> El {
     let button = Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
         // Not switched off for the keyboard: that would go to the button beside it.
-        .aria_disabled(off)
+        .unavailable(off)
+        .build(look.paint())
         .on_press(takes(press))
-        .build(&look.kit)
         .key(key.to_owned())
         .press_on_return();
     comes(button, key.to_owned())
@@ -71,13 +72,14 @@ pub(crate) fn dialog(app: &App, dark: bool, window: (f32, f32)) -> Option<El> {
             let on = setup.step == to;
             let step = Button::new(words)
                 .variant(if on {
-                    ButtonVariant::Neutral
+                    Variant::Secondary
                 } else {
-                    ButtonVariant::Ghost
+                    Variant::Ghost
                 })
-                .control_size(ControlSize::Small)
-                .pressed(on)
-                .aria_disabled(busy)
+                .size(Size::Micro)
+                .unavailable(busy)
+                .build(look.paint())
+                .checked(on)
                 .on_press(takes(move |app, tx| {
                     if app
                         .connect_setup
@@ -88,7 +90,6 @@ pub(crate) fn dialog(app: &App, dark: bool, window: (f32, f32)) -> Option<El> {
                         app.setup_goes_to(to, tx.clock());
                     }
                 }))
-                .build(&look.kit)
                 .key(key.to_owned())
                 .press_on_return();
             comes(step, key.to_owned())
@@ -127,7 +128,7 @@ pub(crate) fn dialog(app: &App, dark: bool, window: (f32, f32)) -> Option<El> {
                 look,
                 "setup-later",
                 "Not now",
-                ButtonVariant::Ghost,
+                Variant::Ghost,
                 busy,
                 |app, tx| app.setup_goes_to(Step::Devices, tx.clock()),
             )
@@ -137,7 +138,7 @@ pub(crate) fn dialog(app: &App, dark: bool, window: (f32, f32)) -> Option<El> {
                 look,
                 "setup-continue",
                 words,
-                ButtonVariant::Contrast,
+                Variant::Default,
                 busy || !ready,
                 |app, tx| app.apply_setup(tx.clock()),
             ),
@@ -147,7 +148,7 @@ pub(crate) fn dialog(app: &App, dark: bool, window: (f32, f32)) -> Option<El> {
             look,
             "setup-done",
             "Done",
-            ButtonVariant::Contrast,
+            Variant::Default,
             busy,
             |app, _| app.leave_setup(),
         );
@@ -317,7 +318,7 @@ fn publish_step(look: &Look, app: &App, main: &Main, setup: &Setup) -> El {
                 look,
                 "setup-account",
                 words,
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 busy,
                 |app, _| app.leave_setup_for_account(),
             )
@@ -367,7 +368,7 @@ fn devices_step(look: &Look, app: &App) -> El {
                 look,
                 "setup-again",
                 "Try again",
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 false,
                 |app, _| app.refresh_connect(),
             ))
@@ -398,14 +399,9 @@ fn devices_step(look: &Look, app: &App) -> El {
                 let (words, add) = not_yet(app, listed);
                 let add = add.map(|(add, named)| {
                     let key = format!("setup-add:{id}");
-                    button(
-                        look,
-                        &key,
-                        add,
-                        ButtonVariant::Neutral,
-                        false,
-                        move |app, _| app.add_of_account(&id),
-                    )
+                    button(look, &key, add, Variant::Secondary, false, move |app, _| {
+                        app.add_of_account(&id)
+                    })
                     .label(named)
                 });
                 machine_row(look, listed.label(), words, add).key(key)
@@ -438,24 +434,26 @@ pub(crate) fn first_step(look: &Look, app: &App) -> El {
     let under_way = matches!(sign_in, Some(SignIn::Under(_)));
     let offer = (!under_way).then(|| {
         Button::new(SIGN_IN)
-            .variant(ButtonVariant::Contrast)
+            .variant(Variant::Default)
+            .size(Size::Xs)
             // Until it is known whether somebody is signed in.
-            .aria_disabled(matches!(sign_in, Some(SignIn::Loading)))
+            .unavailable(matches!(sign_in, Some(SignIn::Loading)))
+            .build(look.paint())
             .on_press(meant(|app: &mut App, _: &mut Tx| {
                 if matches!(app.connect_sign_in(), Some(SignIn::Out { .. })) {
                     app.sign_in_to_connect(|_, _, _| ());
                 }
             }))
-            .build(&look.kit)
             .key("welcome-sign-in")
             .press_on_return()
     });
     let skip = Button::new("Skip for now")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(meant(|app: &mut App, tx: &mut Tx| {
             app.skip_welcome_sign_in(tx.clock());
         }))
-        .build(&look.kit)
         .key("welcome-skip")
         .press_on_return();
     col()

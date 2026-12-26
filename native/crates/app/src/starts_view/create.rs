@@ -1,8 +1,9 @@
 //! The rows that add a project, and the forms of a new project and of a repository looked up.
 
 use rune::{El, Tx, col, el, icon, row, text};
-use rune_kit::{ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::starts::projects::{self, Host};
+use talia_native_parts::button::Variant;
 
 use super::pull::button;
 use super::{over, switch_line};
@@ -106,7 +107,7 @@ fn buttons(look: &Look, words: &str, waits: bool, go: fn(&mut Main)) -> El {
             look,
             "making-cancel",
             "Cancel",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             false,
             close,
         ))
@@ -114,7 +115,7 @@ fn buttons(look: &Look, words: &str, waits: bool, go: fn(&mut Main)) -> El {
             look,
             "making-go",
             words,
-            ButtonVariant::Contrast,
+            Variant::Default,
             waits,
             move |app: &mut App, _: &mut Tx| {
                 app.on_adding(go);
@@ -159,7 +160,7 @@ fn publish(look: &Look, main: &Main, on: bool, root: &str) -> Vec<El> {
                 look,
                 &format!("publish:{kind}"),
                 one.host.label,
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 false,
                 move |app: &mut App, _: &mut Tx| {
                     if let Some(main) = app.adding_main() {

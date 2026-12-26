@@ -9,7 +9,7 @@ use serde_json::json;
 use talia_native::app::App;
 use talia_native_client::thread::{Kind, ThreadView};
 
-use crate::double_press::{has, middle, only_approvals, places, press, wait};
+use crate::double_press::{has, middle, now, only_approvals, places, press, wait, wait_until};
 use crate::forks::side_faults::{ASIDE, asked, hear, request, waits};
 use crate::no_second_approve::{another, aside, beside, may, sent};
 use crate::window::main_of;
@@ -170,8 +170,9 @@ fn a_press_on_a_button_that_has_just_come_to_a_resting_pointer_answers_nothing()
                 if stands(name, &runtime, button, at) {
                     continue;
                 }
+                let start = now(&mut runtime);
                 change(&mut runtime);
-                wait(&mut runtime, pause);
+                wait_until(&mut runtime, start + pause);
                 hits += usize::from(under(&runtime, button, at));
                 let before = said(&runtime);
                 press(&mut runtime, at);

@@ -2,10 +2,9 @@
 //! scripts of its `t3.json` that can be imported (`ProjectActionsSettings`).
 
 use rune::{El, Tx, col, row, text};
-use rune_kit::ButtonVariant;
 use talia_native_client::places::actions::visible;
 use talia_native_client::shell::ProjectAction;
-use talia_native_parts::button::{Button, Variant};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use super::inherited;
 use crate::actions::{NAME, form, icon_of, offers, pinned, sign, small};
@@ -26,7 +25,7 @@ pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
             look,
             "import-scripts",
             "Import scripts",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             busy,
             Main::toggle_import_scripts,
         )
@@ -74,16 +73,17 @@ pub(super) fn section(look: &Look, main: &Main, project: &str) -> El {
                 .child(text("No actions configured.").font(SMALL).color(look.muted)),
         );
     }
-    let add = rune_kit::Button::new("Add")
-        .variant(ButtonVariant::Neutral)
+    let add = Button::new("Add")
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(busy)
+        .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.new_page_action();
                 to_form(tx);
             }
         })
-        .build(&look.kit)
         .key("add-page-action")
         .label("Add action");
     let reset = inherited(look, main, project, KEY, "actions");

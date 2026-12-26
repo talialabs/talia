@@ -224,9 +224,9 @@ fn button(
         .icon_size(14.0)
         .icon_color(color)
         .unavailable(busy)
+        .help(words)
         .build(look.paint())
         .key(key)
-        .help(words)
         .on_press(move |app: &mut App| act(app, &press))
         .press_on_return()
 }

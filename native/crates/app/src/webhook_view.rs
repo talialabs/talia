@@ -2,10 +2,10 @@
 //! before its address is replaced.
 
 use rune::{El, Tx, col, row, text};
-use rune_kit::{ButtonVariant, SelectOption};
+use rune_kit::SelectOption;
 use talia_native_client::time::Millis;
 use talia_native_client::webhook::{MAX_FILTERS, Op};
-use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::schedule_form::{Editor, Field, List};
 use crate::app::webhook::Hook;
@@ -145,23 +145,24 @@ fn address(look: &Look, main: &Main, editor: &Editor, now: Millis) -> El {
     let buttons = row()
         .gap(6.0)
         .child(
-            rune_kit::Button::new(copy)
-                .variant(ButtonVariant::Neutral)
+            Button::new(copy)
+                .variant(Variant::Secondary)
+                .size(Size::Xs)
                 .disabled(!copyable)
+                .build(look.paint())
                 .on_press(|app: &mut App, tx: &mut Tx| {
                     let server = app.shown_server().to_owned();
                     if let Some(main) = app.main_mut() {
                         main.copy_webhook_address(server, tx);
                     }
                 })
-                .build(&look.kit)
                 .key("webhook-copy"),
         )
         .child(button(
             look,
             "webhook-rotate",
             "Rotate",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             editor.hook.rotating() || !main.may_operate(),
             Main::ask_rotate_webhook,
         ));
@@ -232,7 +233,7 @@ fn filters(look: &Look, editor: &Editor, layer: &mut Vec<El>) -> El {
             look,
             "task-form-add-filter",
             "Add filter",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             keys.len() >= MAX_FILTERS,
             Main::add_task_filter,
         ));
@@ -330,7 +331,7 @@ pub fn rotate_question(look: &Look, editor: &Editor, window: (f32, f32)) -> Opti
                     look,
                     "webhook-rotate-no",
                     "Cancel",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     false,
                     |main| main.answer_rotate_webhook(false),
                 ))
@@ -338,7 +339,7 @@ pub fn rotate_question(look: &Look, editor: &Editor, window: (f32, f32)) -> Opti
                     look,
                     "webhook-rotate-yes",
                     "Rotate",
-                    ButtonVariant::Danger,
+                    Variant::DestructiveOutline,
                     false,
                     |main| main.answer_rotate_webhook(true),
                 )),

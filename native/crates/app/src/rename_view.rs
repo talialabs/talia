@@ -1,7 +1,8 @@
 //! The dialog "Rename environment".
 
 use rune::{Color, El, Key, KeyEvent, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::TextInput;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::App;
 use crate::look::{SMALL, TINY, TINY_MEDIUM, TITLE};
@@ -41,17 +42,17 @@ pub(crate) fn dialog(app: &App, dark: bool, layer: &mut Vec<El>) {
     let note = (shown.blocked.map(|why| (why.to_owned(), look.muted)))
         .or_else(|| shown.failed.map(|why| (why, look.failed)));
     let save = Button::new(if shown.saving { "Saving…" } else { "Save" })
-        .variant(ButtonVariant::Contrast)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Default)
+        .size(Size::Micro)
         .disabled(!shown.can_save)
+        .build(look.paint())
         .on_press(App::save_rename)
-        .build(&look.kit)
         .key("rename-save");
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(App::close_rename)
-        .build(&look.kit)
         .key("rename-cancel");
     let card = col()
         .key("rename-question")

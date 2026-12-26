@@ -2,7 +2,7 @@
 //! the sidebar's project filter opens (`find_view`).
 
 use rune::{Color, El, Key, KeyEvent, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::keys;
@@ -94,21 +94,25 @@ fn question(look: &Look, lines: &[String], busy: bool) -> El {
     // What was sent cannot be called back, but the window need not wait for the answer.
     let cancel = if busy {
         Button::new("Hide")
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.hide_project();
                 }
             })
-            .build(&look.kit)
             .key("hide-project")
     } else {
         Button::new("Cancel")
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.keep_project();
                 }
             })
-            .build(&look.kit)
             .key("keep-project")
             .autofocus()
     };
@@ -118,15 +122,16 @@ fn question(look: &Look, lines: &[String], busy: bool) -> El {
         "Remove project"
     };
     let confirm = Button::new(words)
-        .variant(ButtonVariant::Danger)
+        .variant(Variant::DestructiveOutline)
+        .size(Size::Xs)
         .disabled(busy)
+        .build(look.paint())
         .on_press(keys::meant(|app: &mut App, _: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
                 main.remove_project(now);
             }
         }))
-        .build(&look.kit)
         .key("confirm-remove");
     // On the left: the button that asked was on the right, and a double click must not answer what
     // it asked.

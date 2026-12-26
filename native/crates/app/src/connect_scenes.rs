@@ -290,6 +290,8 @@ fn route_add(app: &mut App, dark: bool) {
     let mut page = Pairing::default();
     page.expected = Some(("laptop".to_owned(), "Laptop".to_owned()));
     page.adds_route = true;
+    // Where "Cancel" leads.
+    app.put_aside_scripted("workshop");
     app.screen = Screen::Pairing(Box::new(page));
 }
 

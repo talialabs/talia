@@ -1,8 +1,8 @@
 //! In the pill over the message field while the project's repository is being cloned, or after it could not be.
 
 use rune::Tx;
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::places::clones::Phase;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::icons;
@@ -27,9 +27,10 @@ pub(crate) fn view(look: &Look, main: &Main) -> Option<Said> {
     let failed = clone.phase == Phase::Failed;
     let button = |words: &str, key: &str, press: fn(&mut App, &mut Tx)| {
         Button::new(words)
-            .variant(ButtonVariant::Ghost)
+            .variant(Variant::Ghost)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(once_still(press))
-            .build(&look.kit)
             .key(key.to_owned())
     };
     let buttons = if clone.phase == Phase::Running {
