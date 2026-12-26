@@ -813,31 +813,43 @@ async fn a_thread_that_both_had_is_nobodys_copy() {
     assert_eq!(threads, &[json!("made-new")]);
 }
 
+/// A thread here that was made of the session `session`.
+const MADE_OF_ONE: &str = "
+INSERT INTO orchestration_v2_projection_threads
+  (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+   created_at, updated_at, payload_json)
+VALUES ('import:claudeAgent:session', 'own', 'From its session', 'claudeAgent',
+  'full-access', 'default', '2026-12-02T00:00:00.000Z', '2026-12-02T00:00:00.000Z',
+  json_object('id', 'import:claudeAgent:session', 'projectId', 'own'));
+INSERT INTO orchestration_v2_projection_provider_threads
+  (provider_thread_id, thread_id, provider, status, updated_at, payload_json)
+VALUES ('of-session', 'import:claudeAgent:session', 'claudeAgent', 'idle',
+  '2026-12-02T00:00:00.000Z',
+  json_object('id', 'of-session', 'nativeThreadRef', json_object('nativeId', 'session')));";
+
+/// The thread `id` there goes on in that session.
+fn of_session(id: &str) -> String {
+    format!(
+        "UPDATE orchestration_v2_projection_provider_threads
+         SET payload_json = json_set(payload_json, '$.nativeThreadRef', json_object(
+               'driver', 'claudeAgent', 'nativeId', 'session', 'strength', 'strong'))
+         WHERE thread_id = '{id}';"
+    )
+}
+
 /// A session of Claude Code that the first start made a thread of, and that the
 /// other app has a thread of, too. The other way round the list of the sessions
 /// has it as here already (`talia-server`, `tests/it/sessions.rs`).
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_that_is_here_does_not_come_twice() {
-    const HERE: &str = "
-        INSERT INTO orchestration_v2_projection_threads
-          (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
-           created_at, updated_at, payload_json)
-        VALUES ('import:claudeAgent:session', 'own', 'From its session', 'claudeAgent',
-          'full-access', 'default', '2026-12-02T00:00:00.000Z', '2026-12-02T00:00:00.000Z',
-          json_object('id', 'import:claudeAgent:session', 'projectId', 'own'));
-        INSERT INTO orchestration_v2_projection_provider_threads
-          (provider_thread_id, thread_id, provider, status, updated_at, payload_json)
-        VALUES ('of-session', 'import:claudeAgent:session', 'claudeAgent', 'idle',
-          '2026-12-02T00:00:00.000Z',
-          json_object('id', 'of-session', 'nativeThreadRef', json_object('nativeId', 'session')));";
     let home = unpacked(NEWEST);
-    let of_session = "UPDATE orchestration_v2_projection_provider_threads
-        SET payload_json = json_set(payload_json, '$.nativeThreadRef', json_object(
-          'driver', 'claudeAgent', 'nativeId', 'session', 'strength', 'strong'))
-        WHERE thread_id = 'made-archived'";
-    assert!(home.database().execute(of_session, []).unwrap() > 0);
+    home.database()
+        .execute_batch(&of_session("made-archived"))
+        .unwrap();
     let talia = Talia::of(&home).await;
-    talia.sql(HERE).await;
+    talia.sql(MADE_OF_ONE).await;
+    let looked = talia.merger.look(&home.from()).await.unwrap();
+    assert_eq!((looked.threads_new, looked.threads_here), (6, 1));
     let merged = talia.merge(&home).await;
     let left: Vec<(&str, &str)> = { merged.left_out.iter() }
         .map(|one| (one.title.as_str(), one.why.as_str()))
@@ -852,6 +864,55 @@ async fn a_session_that_is_here_does_not_come_twice() {
     talia.sql(deleted).await;
     let merged = talia.merge(&home).await;
     assert_eq!((merged.threads, merged.left_out.len()), (1, 0));
+}
+
+/// Nothing stays there that is not here: a thread that says more comes, and so
+/// does one that another needs.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_stays_there_only_when_all_of_it_is_here() {
+    // The thread also goes on in, or its subagent has, a session that is not here.
+    let another = |owner: &str| {
+        format!(
+            "INSERT INTO orchestration_v2_projection_provider_threads
+               (provider_thread_id, thread_id, owner_node_id, provider, status, updated_at,
+                payload_json)
+             VALUES ('another', 'made-archived', {owner}, 'codex', 'idle',
+               '2026-12-02T00:00:00.000Z', json_object('id', 'another', 'nativeThreadRef',
+                 json_object('nativeId', 'not here')));"
+        )
+    };
+    let archived = of_session("made-archived");
+    let both = [&*archived, &of_session("made-settled")].concat();
+    let cases = [
+        (another("NULL"), 7, vec![]),
+        (another("'node'"), 6, vec!["Put away"]),
+        (forks("made-tree", "made-archived"), 7, vec![]),
+        // Nobody needs the one that only another one needs that is here.
+        (
+            both.clone() + &forks("made-settled", "made-archived"),
+            5,
+            vec!["Done with", "Put away"],
+        ),
+        (
+            both + &forks("made-settled", "made-archived") + &forks("made-tree", "made-settled"),
+            7,
+            vec![],
+        ),
+    ];
+    for (at, (sql, came, stays)) in cases.into_iter().enumerate() {
+        let home = unpacked(NEWEST);
+        home.database()
+            .execute_batch(&[&*archived, &sql].concat())
+            .unwrap();
+        let talia = Talia::of(&home).await;
+        talia.sql(MADE_OF_ONE).await;
+        let merged = talia.merge(&home).await;
+        let mut left: Vec<&str> = { merged.left_out.iter() }
+            .map(|one| one.title.as_str())
+            .collect();
+        left.sort_unstable();
+        assert_eq!((merged.threads, left), (came, stays), "case {at}");
+    }
 }
 
 /// Settings that were told what came before, each time.

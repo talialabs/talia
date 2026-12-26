@@ -11,7 +11,7 @@ use talia_store::rusqlite::{self, Connection, OptionalExtension as _};
 use talia_store::{HEAD, StateDir, Store};
 
 use super::journal;
-use super::rows::folder;
+use super::rows::{self, Holder, folder};
 use crate::access::{self, Access};
 use crate::error::{Error, Result};
 use crate::files;
@@ -80,6 +80,8 @@ struct There {
     /// Id, title and folder.
     projects: Vec<(String, String, String)>,
     threads: Vec<Thread>,
+    /// The sessions that its threads go on in.
+    sessions: Vec<Holder>,
     messages: i64,
     schedules: Vec<Schedule>,
     access: Access,
@@ -96,6 +98,7 @@ fn there(conn: &Connection, now: &str) -> rusqlite::Result<There> {
     let mut found = There {
         projects: Vec::new(),
         threads: Vec::new(),
+        sessions: Vec::new(),
         messages: 0,
         schedules: Vec::new(),
         access: Access::default(),
@@ -131,6 +134,7 @@ fn there(conn: &Connection, now: &str) -> rusqlite::Result<There> {
              JOIN orchestration_v2_projection_threads AS thread USING (thread_id)
              WHERE thread.deleted_at IS NULL",
         )?;
+        found.sessions = rows::sessions(conn, "main", false)?;
     }
     if has(conn, "projection_threads")? {
         // Those that were not converted yet.
@@ -178,6 +182,8 @@ fn there(conn: &Connection, now: &str) -> rusqlite::Result<There> {
 /// The threads and projects here, and whether each was deleted.
 struct Here {
     threads: BTreeMap<String, bool>,
+    /// The sessions that threads here were made of.
+    sessions: Vec<Holder>,
     schedules: HashSet<String>,
     /// Id, folder, whether deleted.
     projects: Vec<(String, String, bool)>,
@@ -202,6 +208,7 @@ async fn here(store: &Store) -> Result<Here, talia_store::Error> {
             let schedules = schedules.collect::<Result<_, _>>()?;
             Ok(Here {
                 threads,
+                sessions: rows::sessions(conn, "main", true)?,
                 schedules,
                 projects,
             })
@@ -292,7 +299,11 @@ pub(super) async fn look(
             let is_so = move |thread: &&Thread| mine.get(&thread.id).copied() == state;
             there.threads.iter().filter(is_so)
         };
-        let comes = |thread: &&Thread| open.contains(&thread.project);
+        // The import still brings one of these where another thread needs it.
+        let made_here = rows::made_of(&here.sessions, &there.sessions);
+        let made_here = |thread: &&Thread| made_here.contains(&thread.id);
+        let as_session = state_of(None).filter(made_here).count();
+        let comes = |thread: &&Thread| open.contains(&thread.project) && !made_here(thread);
         let new: HashSet<&str> = { state_of(None).filter(comes) }
             .map(|thread| &*thread.id)
             .collect();
@@ -319,9 +330,9 @@ pub(super) async fn look(
             is_newer: before.migration > HEAD,
             threads: there.threads.len(),
             threads_new: new.len(),
-            threads_here: state_of(Some(false)).count(),
+            threads_here: state_of(Some(false)).count() + as_session,
             threads_deleted_here: state_of(Some(true)).count(),
-            threads_without_project: state_of(None).count() - new.len(),
+            threads_without_project: state_of(None).count() - as_session - new.len(),
             messages: there.messages,
             schedules: { there.schedules.iter().filter(is_to_come) }
                 .map(|task| task.title.clone())

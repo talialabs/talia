@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use talia_store::rusqlite::{Connection, OptionalExtension as _, Params, params};
+use talia_store::rusqlite::{self, Connection, OptionalExtension as _, Params, params};
 use talia_store::{Error, WriteTx};
 
 /// What becomes of a table's rows.
@@ -557,14 +557,20 @@ fn rows_of(tx: &WriteTx<'_>, id: &str, project: &str) -> Result<(), Error> {
 /// How the id of a thread begins that was made of an agent's own session.
 const OF_SESSION: &str = "import:";
 
-/// The threads of `database` that are not deleted, and the session of its agent
-/// that each holds: only those made of a session, or only the others.
-fn sessions(conn: &Connection, database: &str, made_of_one: bool) -> Result<Vec<Holder>, Error> {
+/// The threads of `database` that are not deleted, and the sessions of its
+/// agents that each goes on in: only those made of a session, or only the
+/// others. A session of a subagent is not the thread's.
+pub(super) fn sessions(
+    conn: &Connection,
+    database: &str,
+    made_of_one: bool,
+) -> rusqlite::Result<Vec<Holder>> {
     let mut statement = conn.prepare(&format!(
         "SELECT thread.thread_id, thread.title, session.payload_json ->> '$.nativeThreadRef.nativeId'
          FROM {database}.orchestration_v2_projection_provider_threads AS session
          JOIN {database}.{THREADS} AS thread USING (thread_id)
          WHERE (substr(thread_id, 1, length(?1)) = ?1) = ?2 AND thread.deleted_at IS NULL
+           AND session.owner_node_id IS NULL
            AND json_valid(session.payload_json)
            AND json_type(session.payload_json, '$.nativeThreadRef.nativeId') = 'text'"
     ))?;
@@ -575,26 +581,33 @@ fn sessions(conn: &Connection, database: &str, made_of_one: bool) -> Result<Vec<
             session: row.get(2)?,
         })
     })?;
-    Ok(rows.collect::<Result<_, _>>()?)
+    rows.collect()
 }
 
-struct Holder {
+pub(super) struct Holder {
     thread: String,
     title: String,
     session: String,
 }
 
-/// The threads there whose session a thread here was made of already
-/// (`agentSessions.importChosen`): with them it would be here twice.
+/// The threads of `there` that are here as threads made of sessions, `here`
+/// (`agentSessions.importChosen`): with them these would be here twice. One that
+/// also has a session that is not here is not among them: it says more.
+pub(super) fn made_of(here: &[Holder], there: &[Holder]) -> HashSet<String> {
+    let here: HashSet<&str> = here.iter().map(|one| &*one.session).collect();
+    let (known, new): (Vec<&Holder>, _) =
+        { there.iter() }.partition(|one| here.contains(&*one.session));
+    let new: HashSet<&str> = { new.iter() }.map(|one: &&Holder| &*one.thread).collect();
+    { known.into_iter() }
+        .filter(|one| !new.contains(&*one.thread))
+        .map(|one| one.thread.clone())
+        .collect()
+}
+
+/// Those of the copy.
 pub(super) fn made_here(conn: &Connection) -> Result<HashSet<String>, Error> {
-    let here: HashSet<String> = { sessions(conn, "main", true)?.into_iter() }
-        .map(|one| one.session)
-        .collect();
-    let there = sessions(conn, "stage", false)?.into_iter();
-    Ok(there
-        .filter(|one| here.contains(&one.session))
-        .map(|one| one.thread)
-        .collect())
+    let here = sessions(conn, "main", true)?;
+    Ok(made_of(&here, &sessions(conn, "stage", false)?))
 }
 
 /// Threads here that were made of an agent's own session and are now here a

@@ -196,8 +196,8 @@ struct Refusals<'a> {
     unreadable: BTreeMap<&'a str, &'a str>,
     /// Old ones whose messages were not all converted.
     half: BTreeSet<String>,
-    /// Those whose session is a thread here already, and that no other one there
-    /// needs: that one would not come either.
+    /// Those whose sessions are threads here already, and that no other one that
+    /// comes needs: that one would not come either.
     made_here: HashSet<String>,
     /// Threads there that are not here afterwards, and whether somebody deleted
     /// them here.
@@ -212,11 +212,21 @@ impl<'a> Refusals<'a> {
         half: BTreeSet<String>,
         mut made_here: HashSet<String>,
     ) -> Self {
-        for thread in threads.iter().filter(|thread| thread.here.is_none()) {
-            let needs = { thread.parent.iter() }
-                .chain(&thread.begins_in)
-                .chain(&thread.begins_in_deleted);
-            for id in needs {
+        // One that comes for another may need one itself.
+        loop {
+            let needed: Vec<&String> = { threads.iter() }
+                .filter(|thread| thread.here.is_none() && !made_here.contains(&thread.id))
+                .flat_map(|thread| {
+                    { thread.parent.iter() }
+                        .chain(&thread.begins_in)
+                        .chain(&thread.begins_in_deleted)
+                })
+                .filter(|id| made_here.contains(*id))
+                .collect();
+            if needed.is_empty() {
+                break;
+            }
+            for id in needed {
                 made_here.remove(id);
             }
         }
