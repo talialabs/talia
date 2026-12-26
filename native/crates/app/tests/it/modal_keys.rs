@@ -238,20 +238,15 @@ fn at_rest(runtime: &mut Runtime<App>, takes_all: bool) -> String {
     if takes_all {
         return settled;
     }
-    let kept = |runtime: &Runtime<App>| {
-        let focused = { runtime.elements().into_iter() }.find(|one| one.focused);
-        (
-            actions(runtime).len(),
-            main_of(runtime).thread_id().map(str::to_owned),
-            dialogs(runtime),
-            focused.map(|one| one.path),
-        )
-    };
-    let before = kept(runtime);
     let still = unchanged_by(runtime, |runtime| {
         press(runtime, with(Key::Function(20), false, false, true));
     });
-    assert_eq!(kept(runtime), before, "a key without a command did that");
+    let kept = |shown: &str| {
+        let lines = shown.lines().filter(|one| !one.contains("/timeline/rows/"));
+        lines.collect::<Vec<_>>().join("\n")
+    };
+    let (before, after) = (kept(&settled), kept(&still));
+    assert!(before == after, "{}", difference(&before, &after));
     still
 }
 
