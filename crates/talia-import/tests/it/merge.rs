@@ -876,13 +876,16 @@ async fn a_thread_stays_there_only_when_all_of_it_is_here() {
     let another = |owner: &str, session: &str| {
         format!(
             "INSERT INTO orchestration_v2_projection_provider_threads
-               (provider_thread_id, thread_id, owner_node_id, provider, status, updated_at,
-                payload_json)
-             VALUES ('another', 'made-archived', {owner}, 'codex', 'idle',
-               '2026-12-02T00:00:00.000Z', json_object('id', 'another', 'nativeThreadRef',
-                 json_object('nativeId', {session})));"
+               (provider_thread_id, thread_id, owner_node_id, provider, driver,
+                provider_instance_id, status, updated_at, payload_json)
+             SELECT 'another', thread_id, {owner}, provider, driver, provider_instance_id, status,
+               updated_at, json_set(payload_json, '$.id', 'another', '$.ownerNodeId', {owner},
+                 '$.nativeThreadRef', {session})
+             FROM orchestration_v2_projection_provider_threads WHERE thread_id = 'made-archived';"
         )
     };
+    let not_here =
+        "json_object('driver', 'claudeAgent', 'nativeId', 'not here', 'strength', 'strong')";
     let archived = of_session("made-archived");
     let both = [&*archived, &of_session("made-settled")].concat();
     // What it said in the old format is in no session.
@@ -891,10 +894,10 @@ async fn a_thread_stays_there_only_when_all_of_it_is_here() {
          VALUES ('made-archived', '2026-06-01T00:00:00.000Z', '2026-07-01T00:00:00.000Z',
            '2026-07-01T00:00:00.000Z');";
     let cases = [
-        (another("NULL", "'not here'"), 7, vec![]),
+        (another("NULL", not_here), 7, vec![]),
         // It did not begin, or waits.
         (another("NULL", "NULL"), 7, vec![]),
-        (another("'node'", "'not here'"), 6, vec!["Put away"]),
+        (another("'node'", not_here), 6, vec!["Put away"]),
         (old.to_owned(), 7, vec![]),
         (forks("made-tree", "made-archived"), 7, vec![]),
         // Nobody needs the one that only another one needs that is here.
