@@ -164,6 +164,7 @@ features = [
     "NSControl",
     "NSEvent",
     "NSBitmapImageRep",
+    "NSGraphicsContext",
     "NSColor",
     "NSImage",
     "NSImageRep",

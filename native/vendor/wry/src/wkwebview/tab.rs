@@ -1985,7 +1985,8 @@ impl Drop for Tab {
     }
     self.view.removeFromSuperview();
     if let Some(drive) = state.drive.get() {
-      drive.ends(&unsafe { self.view.configuration().userContentController() });
+      let content = unsafe { self.view.configuration().userContentController() };
+      drive.ends(&content);
     }
     // Tabs and files that nobody has heard of go too.
     let said = state.said.take();

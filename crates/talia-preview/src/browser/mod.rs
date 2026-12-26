@@ -738,7 +738,9 @@ impl ServerBrowser {
 
     /// Whether the app on this computer takes the tab (`desktopRenders`).
     async fn app_draws(&self, snapshot: &Snapshot, key: &Key) -> bool {
-        if snapshot.headless == Some(true) || !self.desktop.available() {
+        // One that no person is to see and no agent asked for is read by the server alone.
+        let is_hidden = snapshot.reveal == Some(false) && snapshot.automation_owner.is_none();
+        if is_hidden || snapshot.headless == Some(true) || !self.desktop.available() {
             return false;
         }
         // An app that has just started may have missed the tab: it is told of

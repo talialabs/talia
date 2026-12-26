@@ -269,6 +269,27 @@ async fn the_app_gets_the_tabs_upstreams_gets() -> anyhow::Result<()> {
     Ok(())
 }
 
+#[tokio::test]
+async fn a_page_that_nobody_is_to_see_is_not_the_apps() -> anyhow::Result<()> {
+    let world = World::start("hidden", None)?;
+    let (_line, mut messages) = world.desktop.connect().expect("the only app");
+    let tab = world.sessions.open(Open {
+        thread_id: "thread-1".to_owned(),
+        runtime: Some(Runtime::Server),
+        reveal: Some(false),
+        ..Open::default()
+    })?;
+    // At once, and not after the time that an app has.
+    let is_the_servers = || {
+        let session = world.sessions.get("thread-1", &tab.tab_id);
+        session.is_none_or(|session| session.headless == Some(true))
+    };
+    world.settle().await;
+    until("the server takes it", is_the_servers).await?;
+    assert!(messages.try_recv().is_err());
+    Ok(())
+}
+
 fn attached(tab: &str) -> Value {
     json!({ "type": "attached", "threadId": "thread-1", "tabId": tab })
 }
