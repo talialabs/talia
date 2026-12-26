@@ -52,7 +52,10 @@ jobs:
     needs: build
     if: ${{ !cancelled() }}
     runs-on: ubuntu-22.04-arm
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { round: [1, 2, 3, 4] }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/upstream
@@ -68,8 +71,12 @@ jobs:
           node crates/talia-server/tests/web/large/seed.mjs "$RUNNER_TEMP/large"
           node crates/talia-server/tests/web/large/grow.mjs "$RUNNER_TEMP/large"
           du -sm "$RUNNER_TEMP/large"
-          built/talia-thin-1 import "$RUNNER_TEMP/large/origin/base" "$RUNNER_TEMP/ready" || built/talia-thin-1 import --help
-          for round in 1 2 3 4; do for one in built/talia-*; do
+          built/talia-thin-1 import --from "$RUNNER_TEMP/large/origin/base" --to "$RUNNER_TEMP/ready"
+          # Each round on a machine of its own, and in another order.
+          round=${{ matrix.round }}
+          all=(built/talia-*); n=${#all[@]}
+          for turn in 1 2; do for i in $(seq 0 $((n - 1))); do
+            one=${all[$(((i + round) % n))]}
             rm -rf "$RUNNER_TEMP/base"; cp -r "$RUNNER_TEMP/ready" "$RUNNER_TEMP/base"
-            echo "RESULT $(basename "$one") $round $(node crates/talia-server/tests/web/large/measure.mjs "$RUNNER_TEMP/large" --base "$RUNNER_TEMP/base" --binary "$one" 2>"$RUNNER_TEMP/err" || { tail -5 "$RUNNER_TEMP/err"; echo failed; })"
+            echo "RESULT $(basename "$one") $round.$turn $(node crates/talia-server/tests/web/large/measure.mjs "$RUNNER_TEMP/large" --base "$RUNNER_TEMP/base" --binary "$one" 2>"$RUNNER_TEMP/err" || { tail -5 "$RUNNER_TEMP/err"; echo failed; })"
           done; done
