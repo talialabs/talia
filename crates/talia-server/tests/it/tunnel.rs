@@ -253,7 +253,7 @@ async fn a_tunnel_is_taken_up_shown_and_let_go_while_talia_runs() {
 
     let (well, said) = bench.set_up().await;
     assert!(
-        well && said.contains("The tunnel is open: https://talia.example.org"),
+        well && said.contains(&format!("The tunnel is open: https://{HOST}")),
         "{said}"
     );
     let kept = bench.state("secrets/tunnel-run-token.bin");
@@ -264,7 +264,7 @@ async fn a_tunnel_is_taken_up_shown_and_let_go_while_talia_runs() {
     std::fs::remove_file(bench.home.path().join("key")).unwrap();
     let (well, said) = bench.tunnel(&["status"]).await;
     assert!(
-        well && said.starts_with("https://talia.example.org: it is open, since "),
+        well && said.starts_with(&format!("https://{HOST}: it is open, since ")),
         "{said}"
     );
     let pids = bench.pids();
@@ -368,7 +368,7 @@ async fn a_tunnel_that_leads_elsewhere_is_ended_and_says_why() {
     *bench.service.lock().unwrap() = "ssh://127.0.0.1:22".to_owned();
     let (well, said) = bench.set_up().await;
     assert!(
-        !well && said.contains("talia.example.org to ssh://127.0.0.1:22"),
+        !well && said.contains(&format!("{HOST} to ssh://127.0.0.1:22")),
         "{said}"
     );
     assert!(!runs(&bench.pids()[0], false));
@@ -498,11 +498,12 @@ async fn nobody_gets_in_from_the_internet_without_a_code() {
     }
     // The printed code opens it, once.
     let (address, code) = link.split_once("#token=").unwrap();
-    assert_eq!(address, "https://talia.example.org/pair");
+    assert_eq!(address, format!("https://{HOST}/pair"));
     let credential = format!(r#"{{"credential":"{code}"}}"#);
+    let origin = format!("https://{HOST}");
     let from = [
         ("Content-Type", "application/json"),
-        ("Origin", "https://talia.example.org"),
+        ("Origin", origin.as_str()),
     ];
     let pair = "POST /api/auth/browser-session";
     let paired = tunnel.ask(pair, &from, &credential).await;

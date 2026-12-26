@@ -13,7 +13,7 @@ use talia_prims::DateTimeUtc;
 
 use crate::client::Client;
 use crate::connect_request::Service;
-use crate::server::PATIENCE;
+use crate::server::{PATIENCE, Server};
 use crate::tunnel::{Answer, Bench, Tunnel};
 
 const PERSON: &str = "theo@example.com";
@@ -100,18 +100,17 @@ async fn shows(client: &mut Client, list: &str, wanted: Option<&str>) {
 }
 
 /// Until what comes over the tunnel is taken.
-async fn opens(bench: &Bench) {
-    let opening = async {
-        loop {
-            let (_, status) = bench.talia(&["connect", "status", "--json"], &[]).await;
-            if talia_json::parse(&status).is_ok_and(|status| status["state"] == "open") {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
+async fn opens(bench: &Bench, server: &Server) {
+    let end = tokio::time::Instant::now() + PATIENCE;
+    loop {
+        let (_, status) = bench.talia(&["connect", "status", "--json"], &[]).await;
+        if talia_json::parse(&status).is_ok_and(|status| status["state"] == "open") {
+            return;
         }
-    };
-    let opened = tokio::time::timeout(PATIENCE, opening).await;
-    opened.expect("the tunnel opens");
+        let log = || server.log.text();
+        assert!(tokio::time::Instant::now() < end, "{status}\n{}", log());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 #[tokio::test]
@@ -166,7 +165,7 @@ async fn a_webhook_has_a_lasting_address_while_the_machine_is_linked() {
     let hook = path.strip_prefix("/api/hooks/").unwrap();
     let url = format!("{}/v1/hooks/0123456789abcdef/{hook}", service.address);
     shows(&mut client, &list, Some(&url)).await;
-    opens(&bench).await;
+    opens(&bench, &server).await;
 
     let pass = |id, ago| Passed::on(&service, environment_id, "scheduled-task:hook", id, ago);
     let first = pass("one", 0);
@@ -195,7 +194,7 @@ async fn a_webhook_has_a_lasting_address_while_the_machine_is_linked() {
     drop(client);
     server.kill().await;
     let (server, tunnel) = bench.start().await;
-    opens(&bench).await;
+    opens(&bench, &server).await;
     let again = pass("one", 0).send(&tunnel, &path).await;
     assert_eq!((again.0, again.2.as_str()), (202, "duplicate"));
 
