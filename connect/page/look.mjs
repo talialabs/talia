@@ -153,6 +153,23 @@ if (command?.get("client_id") === app?.get("client_id")) problems.push("/connect
 for (const rest of ["port=34341&client=app", "port=34338&client=another", "port=34338&client="]) {
   if (await sentTo(rest)) problems.push(`/connect sends somebody on with ${rest}`);
 }
+// A text of ours in another language (texts.mjs).
+const german = await browser.newContext();
+await german.route((url) => url.hostname !== "127.0.0.1", (route) => route.abort());
+await german.addInitScript(() =>
+  localStorage.setItem("t3code:client-settings:v1", JSON.stringify({ language: "de" })),
+);
+const translated = await german.newPage();
+await translated.goto(`${base}/connect#state=abc&challenge=abc&port=34338&client=app`);
+await translated.waitForTimeout(4_000);
+const words = await translated.evaluate(() => document.body.innerText);
+console.log(`--- in German\n${words}`);
+for (const text of [
+  "Die Desktop-App wird angemeldet",
+  "Melde dich an, um mit der Autorisierung von Talia Connect für die Desktop-App fortzufahren.",
+]) {
+  if (!words.includes(text)) problems.push(`not translated: ${text}`);
+}
 await browser.close();
 server.close();
 if (problems.length > 0) {
