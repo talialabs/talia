@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod apps;
+mod closing;
 mod commands;
 mod endings;
 mod linking;

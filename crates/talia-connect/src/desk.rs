@@ -5,10 +5,11 @@
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use tokio::sync::{Notify, oneshot, watch};
 
-use crate::files::{FileError, Files};
+use crate::files::{FileError, Files, Link, Wish};
 use crate::service::ServiceError;
 
 /// The tunnel that the service told an app of. Its run token is not kept: the
@@ -49,6 +50,15 @@ pub(crate) enum NotLinked {
     /// Somebody ended it or made another one meanwhile.
     #[error("another act took its place")]
     Superseded,
+    /// It was never begun with.
+    #[error("the server is still at work on what came before it")]
+    Busy,
+    /// The program of the tunnel before it does not end.
+    #[error("the tunnel before it is still open")]
+    StillOpen,
+    /// The link is there, and the service has not said all that it takes.
+    #[error("the service has not answered yet")]
+    Overdue,
     /// The service does not know the link, or wants another tunnel.
     #[error("the service did not confirm the tunnel")]
     Unconfirmed,
@@ -70,17 +80,49 @@ pub(crate) enum NotLinked {
 pub(crate) type Linked = Result<Option<Runs>, NotLinked>;
 
 pub(crate) struct Act {
+    id: u64,
     pub brought: Brought,
-    /// How often an app had ended the link before.
-    pub unlinks: u64,
+    /// Which [`Now::turn`] it is of.
+    pub turn: u64,
+    /// When the app has to have an answer, on the clock that never goes back.
+    pub until: Duration,
     pub answer: oneshot::Sender<Linked>,
 }
 
+/// An act that was handed in.
+pub(crate) struct Pending {
+    pub id: u64,
+    pub answer: oneshot::Receiver<Linked>,
+}
+
+#[derive(Default)]
+struct Now {
+    waiting: VecDeque<Act>,
+    /// How many were handed in.
+    acts: u64,
+    /// The wish that there was at the last look, or that was written since. The
+    /// commands change it without a word to the server.
+    wish: Option<String>,
+    /// Counts up whenever somebody else ended the wish or said another. What was
+    /// brought before that is not wanted any more.
+    turn: u64,
+}
+
+impl Now {
+    /// Somebody else said something newer than all that waits.
+    fn overtake(&mut self) {
+        self.turn += 1;
+        for act in self.waiting.drain(..) {
+            let _ = act.answer.send(Err(NotLinked::Superseded));
+        }
+    }
+}
+
+/// Every change of the wish is made under [`Files::lock_wish`], so that an end is
+/// never lost between a look at it and what is written then.
 pub(crate) struct Desk {
-    waiting: Mutex<VecDeque<Act>>,
-    /// Held while the wish is changed, so that an end is never lost between a
-    /// look at it and what is written then.
-    writing: Mutex<()>,
+    /// Never held while a disk is waited for.
+    now: Mutex<Now>,
     unlinks: watch::Sender<u64>,
     /// How many of these the keeper has followed.
     followed: watch::Sender<u64>,
@@ -90,8 +132,7 @@ pub(crate) struct Desk {
 impl Default for Desk {
     fn default() -> Self {
         Self {
-            waiting: Mutex::default(),
-            writing: Mutex::default(),
+            now: Mutex::default(),
             unlinks: watch::channel(0).0,
             followed: watch::channel(0).0,
             news: Notify::new(),
@@ -99,45 +140,148 @@ impl Default for Desk {
     }
 }
 
-fn locked<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
-    of.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 impl Desk {
+    fn now(&self) -> MutexGuard<'_, Now> {
+        self.now.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Hands `brought` to the keeper.
-    pub(crate) fn bring(&self, brought: Brought) -> oneshot::Receiver<Linked> {
+    pub(crate) fn bring(
+        &self,
+        files: &Files,
+        brought: Brought,
+        until: Duration,
+    ) -> Result<Pending, FileError> {
+        let _one = files.lock_wish()?;
+        // What was ended before this does not end it. A wish that cannot be read
+        // makes way for that of this link.
+        let _ = self.notice(files);
         let (answer, answered) = oneshot::channel();
-        let unlinks = self.unlinks();
-        locked(&self.waiting).push_back(Act {
+        let mut now = self.now();
+        now.acts += 1;
+        let act = Act {
+            id: now.acts,
             brought,
-            unlinks,
+            turn: now.turn,
+            until,
             answer,
-        });
+        };
+        let pending = Pending {
+            id: act.id,
+            answer: answered,
+        };
+        now.waiting.push_back(act);
         self.news.notify_one();
-        answered
+        Ok(pending)
     }
 
     pub(crate) fn take(&self) -> Option<Act> {
-        locked(&self.waiting).pop_front()
+        self.now().waiting.pop_front()
     }
 
-    pub(crate) fn is_waiting(&self) -> bool {
-        !locked(&self.waiting).is_empty()
+    /// Whether the act was still waiting. It is not taken up any more.
+    pub(crate) fn withdraw(&self, id: u64) -> bool {
+        let mut now = self.now();
+        let before = now.waiting.len();
+        now.waiting.retain(|act| act.id != id);
+        now.waiting.len() < before
     }
 
-    pub(crate) fn writes(&self) -> MutexGuard<'_, ()> {
-        locked(&self.writing)
+    /// Whether a link waits that `is_such`.
+    pub(crate) fn awaits(&self, is_such: impl Fn(&Brought) -> bool) -> bool {
+        self.now().waiting.iter().any(|act| is_such(&act.brought))
+    }
+
+    /// The wish there is now. If somebody else ended or changed it, that counts
+    /// from here on. For the keeper, and for others under [`Files::lock_wish`].
+    pub(crate) fn notice(&self, files: &Files) -> Result<Option<Wish>, FileError> {
+        let mut now = self.now();
+        let wish = files.wish()?;
+        let since = wish.as_ref().map(|wish| wish.since.clone());
+        if now.wish != since {
+            now.wish = since;
+            now.overtake();
+            if wish.is_none() {
+                self.ended();
+            }
+        }
+        Ok(wish)
+    }
+
+    fn ended(&self) {
+        self.unlinks.send_modify(|count| *count += 1);
+        self.news.notify_one();
+    }
+
+    /// Keeps `link` and that it is wanted, unless somebody else said something
+    /// newer since `turn`. Says how many ends there were before it.
+    pub(crate) fn link(
+        &self,
+        files: &Files,
+        turn: u64,
+        link: &Link,
+        wish: &Wish,
+    ) -> Result<Option<u64>, FileError> {
+        let _one = files.lock_wish()?;
+        let _ = self.notice(files);
+        {
+            let mut now = self.now();
+            if now.turn != turn {
+                return Ok(None);
+            }
+            // Where this breaks off, nobody wants a link, and what there is of
+            // one goes.
+            files.forget_wish()?;
+            now.wish = None;
+        }
+        files.make_room()?;
+        files.set_link(link)?;
+        files.set_wish(wish)?;
+        self.now().wish = Some(wish.since.clone());
+        Ok(Some(self.unlinks()))
     }
 
     /// Nobody wants a link any more. What an app brought before this is not
     /// taken up either. Says which end it is, for [`Self::follows`].
     pub(crate) fn unlink(&self, files: &Files) -> Result<u64, FileError> {
-        let _one = self.writes();
-        files.forget_wish()?;
+        let _one = files.lock_wish()?;
+        {
+            let mut now = self.now();
+            files.forget_wish()?;
+            now.wish = None;
+            now.overtake();
+            self.ended();
+        }
+        let unlinks = self.unlinks();
         files.forget_preferences()?;
-        self.unlinks.send_modify(|count| *count += 1);
-        self.news.notify_one();
-        Ok(self.unlinks())
+        Ok(unlinks)
+    }
+
+    /// What `read` finds, and how many ends there were before it.
+    pub(crate) fn with_ends<T>(
+        &self,
+        files: &Files,
+        read: impl FnOnce(&Files) -> Result<T, FileError>,
+    ) -> Result<(T, u64), FileError> {
+        let _one = files.lock_wish()?;
+        let _ = self.notice(files);
+        Ok((read(files)?, self.unlinks()))
+    }
+
+    /// Does `write` unless there was an end since `unlinks`. Whether it did.
+    pub(crate) fn unless_ended(
+        &self,
+        files: &Files,
+        unlinks: u64,
+        write: impl FnOnce(&Files) -> Result<(), FileError>,
+    ) -> Result<bool, FileError> {
+        let _one = files.lock_wish()?;
+        let _ = self.notice(files);
+        if self.unlinks() != unlinks {
+            return Ok(false);
+        }
+        write(files)?;
+        Ok(true)
     }
 
     pub(crate) fn unlinks(&self) -> u64 {
@@ -148,13 +292,18 @@ impl Desk {
         self.unlinks.subscribe()
     }
 
-    /// The files were followed as they were after this many ends.
+    /// The way in was closed after this many ends.
     pub(crate) fn has_followed(&self, unlinks: u64) {
         self.followed.send_if_modified(|now| {
             let is_new = unlinks > *now;
             *now = unlinks.max(*now);
             is_new
         });
+    }
+
+    /// Whether there was an end that was not followed yet.
+    pub(crate) fn is_behind(&self) -> bool {
+        *self.followed.borrow() < self.unlinks()
     }
 
     /// Until the keeper has done what this end asks for.

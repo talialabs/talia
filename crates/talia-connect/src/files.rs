@@ -30,6 +30,7 @@ const KEY: &str = "connect-key.bin";
 const SIGN_IN: &str = "connect-sign-in.bin";
 /// The run token of the tunnel, alone in its file: `cloudflared` reads it.
 const TUNNEL: &str = "connect-tunnel-token.bin";
+const WISH_LOCK: &str = "wish.lock";
 /// What is not secret.
 const FOLDER: &str = "connect";
 /// A marker only matters while its note passes the time check, some minutes.
@@ -256,7 +257,7 @@ impl Files {
 
     /// The token first: a link without it is given a new one.
     pub(crate) fn set_link_and_token(&self, link: &Link, token: &str) -> Result<(), FileError> {
-        write(&self.tunnel_token(), format!("{token}\n").as_bytes())?;
+        write(&self.tunnel_token(), format!("{token}\n").as_bytes(), true)?;
         self.set_link(link)
     }
 
@@ -264,6 +265,12 @@ impl Files {
     pub(crate) fn forget_link(&self) -> Result<(), FileError> {
         self.make_room()?;
         self.forget_preferences()
+    }
+
+    /// Whether anything is left of a link, readable or not.
+    pub(crate) fn has_remains(&self) -> bool {
+        let is_there = |path: PathBuf| path.try_exists().unwrap_or(true);
+        is_there(self.secret(LINK)) || is_there(self.tunnel_token())
     }
 
     /// For a link that takes the place of this one: what a person chose stays.
@@ -318,9 +325,43 @@ impl Files {
         read(&self.open("status.json")).ok().flatten()
     }
 
+    /// Not waited for until the disk has it: it is about a server that runs.
     pub(crate) fn tell(&self, told: Option<&Told>) -> Result<(), FileError> {
         let path = self.open("status.json");
-        told.map_or_else(|| forget(&path), |told| write_json(&path, told))
+        let Some(told) = told else {
+            return forget(&path);
+        };
+        write(&path, text_of(&path, told)?.as_bytes(), false)
+    }
+
+    /// Does `work` off the async threads: what is written is waited for until the
+    /// disk has it.
+    pub(crate) async fn aside<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Self) -> Result<T, FileError> + Send + 'static,
+    ) -> Result<T, FileError> {
+        let files = self.clone();
+        let done = tokio::task::spawn_blocking(move || work(&files)).await;
+        done.unwrap_or_else(|error| {
+            Err(FileError {
+                path: self.state_dir.clone(),
+                why: error.to_string(),
+                damaged: false,
+            })
+        })
+    }
+
+    /// While it is kept, neither the server nor a command changes the wish or
+    /// what goes with it. Waits for one that does.
+    pub(crate) fn lock_wish(&self) -> Result<File, FileError> {
+        self.lock(WISH_LOCK)
+    }
+
+    /// As [`Self::lock_wish`], unless somebody has it now.
+    pub(crate) fn try_lock_wish(&self) -> Option<File> {
+        let file = lock_file(&self.open(WISH_LOCK)).ok()?;
+        file.try_lock().ok()?;
+        Some(file)
     }
 
     pub(crate) fn sign_in(&self) -> Result<Option<SignedIn>, FileError> {
@@ -340,19 +381,16 @@ impl Files {
     /// For as long as it is kept, no other process changes the sign-in. Waits
     /// for one that does.
     pub(crate) fn lock_sign_in(&self) -> Result<File, FileError> {
-        let path = self.open("sign-in.lock");
-        let locked = || -> io::Result<File> {
-            folder_of(&path)?;
-            let file = std::fs::OpenOptions::new()
-                .create(true)
-                .write(true)
-                .truncate(false)
-                .mode(0o600)
-                .open(&path)?;
+        self.lock("sign-in.lock")
+    }
+
+    fn lock(&self, name: &str) -> Result<File, FileError> {
+        let path = self.open(name);
+        let locked = lock_file(&path).and_then(|file| {
             file.lock()?;
             Ok(file)
-        };
-        locked().map_err(failed(&path))
+        });
+        locked.map_err(failed(&path))
     }
 
     /// The key this server signs with, made when it is first asked for.
@@ -450,26 +488,41 @@ fn folder_of(path: &Path) -> io::Result<&Path> {
 
 /// A file with `bytes` that has no name of its own yet and is for the owner
 /// only from the first byte on.
-fn unnamed(path: &Path, bytes: &[u8]) -> io::Result<NamedTempFile> {
+fn unnamed(path: &Path, bytes: &[u8], lasting: bool) -> io::Result<NamedTempFile> {
     let mut file = NamedTempFile::new_in(folder_of(path)?)?;
     file.write_all(bytes)?;
-    file.as_file().sync_all()?;
+    if lasting {
+        file.as_file().sync_all()?;
+    }
     Ok(file)
 }
 
-/// Whole or not at all.
-fn write(path: &Path, bytes: &[u8]) -> Result<(), FileError> {
-    let written = unnamed(path, bytes).and_then(|file| Ok(file.persist(path)?));
+/// Whole or not at all. `lasting`: also when the machine loses its power.
+fn write(path: &Path, bytes: &[u8], lasting: bool) -> Result<(), FileError> {
+    let written = unnamed(path, bytes, lasting).and_then(|file| Ok(file.persist(path)?));
     written.map(drop).map_err(failed(path))
 }
 
-fn write_json(path: &Path, value: &impl Serialize) -> Result<(), FileError> {
-    let text = talia_json::to_string(value).map_err(|error| FileError {
+fn text_of(path: &Path, value: &impl Serialize) -> Result<String, FileError> {
+    talia_json::to_string(value).map_err(|error| FileError {
         path: path.to_owned(),
         why: error.to_string(),
         damaged: false,
-    })?;
-    write(path, text.as_bytes())
+    })
+}
+
+fn write_json(path: &Path, value: &impl Serialize) -> Result<(), FileError> {
+    write(path, text_of(path, value)?.as_bytes(), true)
+}
+
+fn lock_file(path: &Path) -> io::Result<File> {
+    folder_of(path)?;
+    std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path)
 }
 
 fn forget(path: &Path) -> Result<(), FileError> {
@@ -481,7 +534,7 @@ fn write_once(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if path.try_exists()? {
         return Ok(());
     }
-    match unnamed(path, bytes)?.persist_noclobber(path) {
+    match unnamed(path, bytes, true)?.persist_noclobber(path) {
         Err(error) if error.error.kind() != ErrorKind::AlreadyExists => Err(error.error),
         _ => Ok(()),
     }

@@ -27,6 +27,8 @@ const AGAIN: Duration = Duration::from_secs(3);
 /// How long the server may take to end the tunnel. Longer than it gives its
 /// program.
 const CLOSES: Duration = Duration::from_secs(30);
+/// How long the server may be writing.
+const LOCKED: Duration = Duration::from_secs(5);
 const LOOK: Duration = Duration::from_millis(250);
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -164,6 +166,13 @@ impl Around<'_> {
         }
     }
 
+    /// The server has it only while it writes. One that hangs does not keep a
+    /// person from ending the link.
+    async fn lock_wish(&self) -> Option<std::fs::File> {
+        let files = self.files();
+        self.wait(LOCKED, || files.try_lock_wish()).await
+    }
+
     async fn environment_id(&self) -> Result<String, Refused> {
         let (folder, uuids) = (self.state_dir.clone(), Arc::clone(&self.env.uuids));
         let id = tokio::task::spawn_blocking(move || {
@@ -271,7 +280,10 @@ async fn link(around: &mut Around<'_>, browser: Browser) -> Result<String, Refus
         place: Some(place.clone()),
     };
     let files = around.files();
-    files.set_wish(&wish)?;
+    {
+        let _one = around.lock_wish().await;
+        files.set_wish(&wish)?;
+    }
     let signed = format!("✓ Signed in{}", by(&signed_in));
     match around.running()? {
         None => {
@@ -428,7 +440,7 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
     };
     let address = host.map_or_else(|| "none".to_owned(), |host| format!("https://{host}"));
     let state = match (&wish, &told) {
-        (None, _) if link.is_none() => "not linked. `talia connect` links it".to_owned(),
+        (None, None) if link.is_none() => "not linked. `talia connect` links it".to_owned(),
         (None, _) => "its link is being ended".to_owned(),
         (Some(_), None) if link.as_ref().is_some_and(|link| link.revoked) => {
             "it was taken out of the account. `talia connect` links it again".to_owned()
@@ -477,6 +489,16 @@ fn place_of(
 const NOT_LINKED: &str = "This machine is not linked.\n";
 const NOT_SIGNED_IN: &str = "this machine is not signed in.";
 
+const LINKED_AGAIN: &str = "The link was ended, and meanwhile this machine was linked again, so it \
+    can be reached. `talia connect unlink` ends that link too.";
+
+/// What came of the end of a link while a server runs.
+enum End {
+    Closed,
+    /// By an app, or another `talia connect`.
+    LinkedAgain,
+}
+
 /// Ends the link here, then in the account, and with `sign_out` the sign-in.
 async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
     let files = around.files();
@@ -494,14 +516,34 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
     if !linked && !signed_in {
         return Ok(NOT_LINKED.to_owned());
     }
-    files.forget_wish()?;
-    files.forget_preferences()?;
+    {
+        let _one = around.lock_wish().await;
+        files.forget_wish()?;
+        files.forget_preferences()?;
+    }
     let mut said = String::new();
     let mut open = false;
     match around.running()? {
         Some(running) if !running.test_session => {
-            let gone = || matches!(files.link(), Ok(None)) && files.told().is_none();
-            open = around.wait(CLOSES, || gone().then_some(())).await.is_none();
+            let ended = around.wait(CLOSES, || {
+                if !matches!(files.wish(), Ok(None)) {
+                    return Some(End::LinkedAgain);
+                }
+                let gone = matches!(files.link(), Ok(None)) && files.told().is_none();
+                gone.then_some(End::Closed)
+            });
+            match ended.await {
+                Some(End::Closed) => {}
+                // What the account has now is that link, and stays.
+                Some(End::LinkedAgain) => {
+                    if sign_out {
+                        files.forget_sign_in()?;
+                        said += "✓ Signed out on this machine.\n";
+                    }
+                    return Err(Refused::Failed(said + LINKED_AGAIN));
+                }
+                None => open = true,
+            }
         }
         _ => files.forget_link()?,
     }

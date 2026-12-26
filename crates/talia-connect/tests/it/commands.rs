@@ -789,7 +789,10 @@ async fn with_a_server_the_command_waits_for_the_tunnel_and_for_its_end() {
         "{said}"
     );
 
-    server.service.answers([json!({ "body": { "ok": true } })]);
+    // Whatever the server asks meanwhile, this is the answer to the command.
+    server
+        .service
+        .always([(ID, json!({ "body": { "ok": true } }))]);
     let unlink = told(
         &server.service,
         &server.clock,
@@ -865,4 +868,29 @@ async fn a_machine_that_an_app_linked_says_so_and_is_let_go() {
     told(&said);
     assert!(!machine.path("connect/wanted.json").exists());
     assert_eq!(machine.service.got().len(), 1);
+}
+
+/// An app was quicker than `unlink` could say that the machine is closed.
+#[tokio::test]
+async fn a_machine_that_is_linked_again_meanwhile_is_not_called_closed() {
+    let machine = Machine::new().await;
+    machine.linked(false);
+    let _runs = OwnerLock::acquire(&StateDir::new(machine.path(""))).unwrap();
+    let wish = machine.path("connect/wanted.json");
+    let meanwhile = async {
+        soon("the wish is gone", || !wish.exists()).await;
+        std::fs::write(&wish, json!({ "since": "later" }).to_string()).unwrap();
+        loop {
+            a_moment().await;
+            machine.clock.advance(Duration::from_secs(1)).await;
+        }
+    };
+    let said = tokio::select! {
+        said = machine.run(Command::Unlink) => said.unwrap_err(),
+        () = meanwhile => unreachable!(),
+    };
+    assert!(said.contains("was linked again"), "{said}");
+    assert!(!said.contains("no longer be reached"), "{said}");
+    // The account has the link of the app now.
+    assert_eq!(machine.service.count(), 0);
 }

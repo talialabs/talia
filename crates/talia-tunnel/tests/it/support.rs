@@ -25,7 +25,7 @@ pub const RECONFIGURED: &str = "INF Updated to new configuration config=\"{}\" v
 /// `HOME` is talia's folder for the tunnel; so is the working directory.
 const PROGRAM: &str = r#"#!/bin/sh
 if [ "$1" = version ]; then echo "cloudflared version 2026.12.2 (built today)"; exit 0; fi
-trap 'echo ended >> ends; exit 0' TERM
+trap 'echo ended >> ends; [ -e lingers ] || exit 0' TERM
 env > environment
 echo "$*" >> starts
 cat says >&2

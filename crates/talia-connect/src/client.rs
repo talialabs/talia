@@ -21,7 +21,7 @@ use talia_auth::SessionCheck;
 use talia_prims::timeout;
 
 use crate::asked::Asked;
-use crate::desk::{Brought, Desk, Linked, NotLinked, Offered, Runs};
+use crate::desk::{Brought, Desk, Linked, NotLinked, Offered, Pending, Runs};
 use crate::feature::Shared;
 use crate::files::{FileError, Files, Link, Preferences};
 use crate::http::{Told, json, malformed, object, unkept};
@@ -38,6 +38,11 @@ const CONFIGURE: &str = "relay:configure";
 /// How long the server may take to end the tunnel. Longer than it gives its
 /// program.
 const ENDS: Duration = Duration::from_secs(30);
+/// How long the server may take to link, from what it does to what the service
+/// says: the app gives up after a minute. Then it goes on by itself.
+const LINKS: Duration = Duration::from_secs(50);
+/// How long of that an app's link may wait for what came before it.
+const WAITS: Duration = Duration::from_secs(20);
 
 /// What the routes work with.
 pub(crate) struct Clients {
@@ -244,6 +249,20 @@ fn not_linked(why: NotLinked) -> Response {
         NotLinked::Superseded => {
             conflict("The managed tunnel configuration changed during registration.")
         }
+        NotLinked::Busy => conflict(
+            "This machine is still busy with an earlier change of Talia Connect. Nothing was \
+             changed. Try again in a minute.",
+        ),
+        NotLinked::StillOpen => failed(
+            "The tunnel before this one does not close, so this link is not used. Restart talia, \
+             then try again.",
+            &"Its program does not end.",
+        ),
+        NotLinked::Overdue => failed(
+            "Talia Connect has not answered in time. This machine is linked and goes on opening \
+             its tunnel by itself.",
+            &"The app does not wait longer.",
+        ),
         NotLinked::Unconfirmed => unavailable(
             "Managed endpoint origin could not be confirmed.",
             &json!({"status": "disabled"}),
@@ -422,8 +441,19 @@ impl Clients {
     async fn relay_config(&self, request: Request) -> Result<Response, Response> {
         let (config, _): (Config, _) = self.sent(request, CONFIGURE).await?;
         let brought = config.checked(self.here)?;
+        let clock = self.asked.env.clock.as_ref();
+        let until = clock.monotonic() + LINKS;
+        let pending = self.on_files(NOT_WRITTEN, move |files, desk| {
+            desk.bring(files, brought, until)
+        });
         // The keeper goes on when this is dropped.
-        match self.desk.bring(brought).await {
+        let Pending { id, mut answer } = pending.await?;
+        let done = match timeout(clock, WAITS, &mut answer).await {
+            Some(done) => done,
+            None if self.desk.withdraw(id) => Ok(Err(NotLinked::Busy)),
+            None => answer.await,
+        };
+        match done {
             Ok(done) => Ok(linked(done)),
             Err(_) => Err(failed(NOT_WRITTEN, &"The server is stopping.")),
         }
@@ -512,26 +542,23 @@ impl Clients {
     /// Unless the link was ended since `unlinks`: nothing of it may come back.
     async fn write(&self, preferences: Preferences, unlinks: u64) -> Result<(), Response> {
         let written = self.on_files(NOT_PREFERRED, move |files, desk| {
-            let _one = desk.writes();
-            let ended = desk.unlinks() != unlinks;
-            if !ended {
-                files.set_preferences(preferences)?;
-            }
-            Ok(ended)
+            desk.unless_ended(files, unlinks, |files| files.set_preferences(preferences))
         });
         if written.await? {
-            return Err(bad(NOT_LINKED));
+            Ok(())
+        } else {
+            Err(bad(NOT_LINKED))
         }
-        Ok(())
     }
 
     /// All of `wanted`, or nothing of it.
     async fn prefer(&self, wanted: Preferred) -> Result<(), Response> {
         let _one = self.preferring.lock().await;
-        let unlinks = self.desk.unlinks();
         let message = "Could not read environment cloud preferences.";
-        let before = self.on_files(message, |files, _| files.preferences());
-        let before = before.await?;
+        let before = self.on_files(message, |files, desk| {
+            desk.with_ends(files, Files::preferences)
+        });
+        let (before, unlinks) = before.await?;
         let publish = Preferences {
             publish_agent_activity: wanted.publish_agent_activity,
             ..before

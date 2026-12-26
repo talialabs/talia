@@ -12,7 +12,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::calls;
-use crate::connector::{Connector, Program, State};
+use crate::connector::{Connector, GIVES_UP, Program, State};
 use crate::files::{Chosen, Files, Told, Word};
 use crate::lent::{Held, Lent, Loan};
 use crate::relay_client::{RelayClient, Variables};
@@ -268,10 +268,21 @@ impl Keeper {
                 }
             }
         };
-        tokio::pin!(run, watch);
+        let ends = async {
+            tokio::pin!(run, watch);
+            tokio::select! {
+                () = &mut run => {}
+                () = &mut watch => run.await,
+            }
+        };
+        // What does not end stays written down for the next start.
+        let gives_up = async {
+            stop.cancelled().await;
+            self.env.clock.sleep(GIVES_UP).await;
+        };
         tokio::select! {
-            () = &mut run => {}
-            () = &mut watch => run.await,
+            () = ends => {}
+            () = gives_up => {}
         }
     }
 }

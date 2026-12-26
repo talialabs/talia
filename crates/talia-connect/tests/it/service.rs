@@ -20,7 +20,7 @@ use talia_prims::{Clock, DateTimeUtc, ManualClock, SeededRandom};
 use talia_tunnel::{Held, Lent, Loan, Program, State};
 use tempfile::TempDir;
 use tokio::net::TcpListener;
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::support::{Answer, START, Script, Surroundings, options, router, send};
@@ -203,6 +203,8 @@ pub struct Linked {
     pub dir: TempDir,
     /// What runs as soon as a tunnel is lent.
     pub program: Arc<Mutex<Option<Program>>>,
+    /// Whether it does not end when it should.
+    pub lingers: watch::Sender<bool>,
     app: Option<App>,
     router: Router,
     /// Holds a lent tunnel open, in place of talia-tunnel.
@@ -231,6 +233,7 @@ impl Linked {
             files: Files::of(&state),
             dir,
             program: Arc::default(),
+            lingers: watch::channel(false).0,
             app: None,
             router: Router::new(),
             holds: None,
@@ -297,8 +300,17 @@ impl Linked {
         let (lent, program) = (Arc::clone(&self.lent), Arc::clone(&self.program));
         let mut wanted = lent.wanted();
         wanted.mark_changed();
+        let mut lingers = self.lingers.subscribe();
         self.holds = Some(tokio::spawn(async move {
             while wanted.changed().await.is_ok() {
+                let id = wanted
+                    .borrow_and_update()
+                    .as_ref()
+                    .map(|loan| loan.id.clone());
+                let was = lent.held().borrow().as_ref().map(|held| held.id.clone());
+                if was.is_some() && was != id {
+                    lingers.wait_for(|lingers| !lingers).await.unwrap();
+                }
                 let loan = wanted.borrow_and_update().clone();
                 lent.tell(loan.map(|loan| Held {
                     id: loan.id,
@@ -332,6 +344,12 @@ impl Linked {
     /// Has the lent tunnel be in `state`.
     pub async fn tunnel_is(&self, state: State) {
         let held = self.lent.held();
+        // The link is written first, and its tunnel lent after that.
+        soon("the tunnel of the link is lent", || {
+            let tunnel = self.files.link().unwrap().and_then(|link| link.tunnel);
+            self.loan().map(|loan| loan.id) == tunnel.map(|tunnel| tunnel.since)
+        })
+        .await;
         let loan = self.loan().expect("a tunnel is lent");
         soon("the tunnel is taken up", || {
             held.borrow()

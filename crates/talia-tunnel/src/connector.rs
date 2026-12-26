@@ -45,6 +45,9 @@ const NOT_READY_CHECKS: u32 = 6;
 const NOT_READY_CHECKS_MOST: u32 = 60;
 /// A stuck connector can ignore `SIGTERM` for minutes.
 const KILL_AFTER: Duration = Duration::from_secs(5);
+/// How long a server that stops waits for the end of the program: longer than
+/// both signals take.
+pub(crate) const GIVES_UP: Duration = Duration::from_secs(15);
 const GROUP_POLL: Duration = Duration::from_millis(10);
 /// How long Cloudflare's own settings may take to come after a connection. A
 /// tunnel that has none there keeps talia's.
@@ -776,7 +779,14 @@ impl Connector {
                 }
             }
         };
-        let gone = started.end(&*self.clock).await;
+        let mut gone = started.end(&*self.clock).await;
+        if !gone && self.lent {
+            tracing::error!(pid, "The relay client of the lent tunnel does not end");
+            // Whoever lent it says that it is closed once it is.
+            while !gone {
+                gone = started.end(&*self.clock).await;
+            }
+        }
         self.program.send_replace(None);
         if gone {
             if let Some(entry) = &started.entry {

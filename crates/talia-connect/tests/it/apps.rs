@@ -14,23 +14,23 @@ use crate::linking::{given, paths, text};
 use crate::service::{LOOK, Linked, a_moment, descriptor, soon};
 use crate::support::{Answer, SCOPES};
 
-const ID: &str = "7a11a000-0000-4000-8000-000000000001";
-const HOST: &str = "prod-0123456789.connect.example";
-const SECOND: Duration = Duration::from_secs(1);
-const MINUTE: Duration = Duration::from_secs(60);
+pub const ID: &str = "7a11a000-0000-4000-8000-000000000001";
+pub const HOST: &str = "prod-0123456789.connect.example";
+pub const SECOND: Duration = Duration::from_secs(1);
+pub const MINUTE: Duration = Duration::from_secs(60);
 const KEY: &str = "-----BEGIN PUBLIC KEY-----\n\
     MCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\n-----END PUBLIC KEY-----\n";
 
-fn ready() -> Value {
+pub fn ready() -> Value {
     json!({ "body": { "status": "ready" } })
 }
 
-fn held(mut answer: Value) -> Value {
+pub fn held(mut answer: Value) -> Value {
     answer["held"] = true.into();
     answer
 }
 
-fn runs(connections: u32) -> Option<Program> {
+pub fn runs(connections: u32) -> Option<Program> {
     Some(Program {
         pid: 42,
         connections,
@@ -39,7 +39,7 @@ fn runs(connections: u32) -> Option<Program> {
     })
 }
 
-async fn server() -> Linked {
+pub async fn server() -> Linked {
     let mut server = Linked::new(ID, &[3; 32], descriptor(ID)).await;
     server.has_ids();
     *server.program.lock().unwrap() = runs(0);
@@ -48,13 +48,13 @@ async fn server() -> Linked {
 }
 
 impl Answer {
-    fn json(&self) -> Value {
+    pub fn json(&self) -> Value {
         serde_json::from_str(&self.body).unwrap()
     }
 }
 
 impl Linked {
-    fn asks(&self, name: &str, body: &Value) -> impl Future<Output = Answer> + use<> {
+    pub fn asks(&self, name: &str, body: &Value) -> impl Future<Output = Answer> + use<> {
         let method = if name == "link-state" { "GET" } else { "POST" };
         let request = Request::builder()
             .method(method)
@@ -63,11 +63,11 @@ impl Linked {
         self.send(request.body(Body::from(body.to_string())).unwrap())
     }
 
-    fn brings(&self, user: &str) -> impl Future<Output = Answer> + use<> {
+    pub fn brings(&self, user: &str) -> impl Future<Output = Answer> + use<> {
         self.asks("relay-config", &self.config(user))
     }
 
-    fn config(&self, user: &str) -> Value {
+    pub fn config(&self, user: &str) -> Value {
         json!({
             "relayUrl": self.service.address,
             "cloudUserId": user,
@@ -79,12 +79,12 @@ impl Linked {
         })
     }
 
-    async fn state(&self) -> Value {
+    pub async fn state(&self) -> Value {
         self.asks("link-state", &Value::Null).await.json()
     }
 
     /// Linked by an app, and open.
-    async fn app_links(&self) {
+    pub async fn app_links(&self) {
         self.service.answers([given("tunnel-1"), ready()]);
         let answer = self.brings("user_1").await;
         assert_eq!(answer.status, 200, "{answer:?}");
@@ -94,7 +94,7 @@ impl Linked {
         self.service.got();
     }
 
-    fn user(&self) -> Option<String> {
+    pub fn user(&self) -> Option<String> {
         self.files.link().unwrap().map(|link| link.user)
     }
 }

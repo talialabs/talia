@@ -2,16 +2,18 @@
 //! app asked the account service for it with its own sign-in, so nobody needs to
 //! be signed in on this machine.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use talia_prims::timeout;
 use talia_tunnel::State;
 
-use super::{Course, Keeper, OWN_TUNNEL, REPAIR_FIRST, REPAIR_MOST};
+use super::{CLOSES, Course, Keeper, OWN_TUNNEL, REPAIR_FIRST, REPAIR_MOST};
 use crate::desk::{Act, Brought, Linked, NotLinked, Offered, Runs};
 use crate::files::{Link, Tunnel, Wish, Word};
 use crate::link::LinkError;
-use crate::service::{Kind, Registered};
+use crate::service::{Kind, Registered, ServiceError};
+use crate::web::NoAnswer;
 
 /// How often a service that does not answer is asked while the app waits.
 const TRIES: u32 = 3;
@@ -48,9 +50,22 @@ where
     }
 }
 
+/// `None` is a service that is still at it when the app has to have an answer.
+/// To the keeper it is one that did not answer, which it asks again later.
+fn in_time<T>(answer: Option<Result<T, LinkError>>) -> Result<T, (LinkError, NotLinked)> {
+    match answer {
+        Some(answer) => answer.map_err(|error| (error.clone(), error.into())),
+        None => {
+            let error = ServiceError::from(NoAnswer::Late);
+            Err((error.into(), NotLinked::Overdue))
+        }
+    }
+}
+
 impl Keeper {
     pub(super) async fn take_up(&self, course: &mut Course, act: Act) {
-        let done = self.link_brought(course, act.brought, act.unlinks).await;
+        let done = self.link_brought(course, act.brought, act.turn, act.until);
+        let done = done.await;
         if let Err(why) = &done {
             tracing::warn!("Talia Connect: the link that an app made is not in use: {why}");
         }
@@ -58,7 +73,18 @@ impl Keeper {
         let _ = act.answer.send(done);
     }
 
-    async fn link_brought(&self, course: &mut Course, brought: Brought, unlinks: u64) -> Linked {
+    fn left(&self, until: Duration) -> Duration {
+        until.saturating_sub(self.now())
+    }
+
+    /// Has said by `until` what came of it, but for what the disk takes.
+    async fn link_brought(
+        &self,
+        course: &mut Course,
+        brought: Brought,
+        turn: u64,
+        until: Duration,
+    ) -> Linked {
         let before = match self.files.link() {
             Err(error) if error.damaged => None,
             before => before?,
@@ -81,7 +107,10 @@ impl Keeper {
             });
         }
 
-        self.shut().await;
+        if !self.shut(CLOSES.min(self.left(until))).await {
+            // What there was is as it was, and the next look goes on with it.
+            return Err(NotLinked::StillOpen);
+        }
         let wish = Wish {
             since: self.env.now().to_string(),
             place: None,
@@ -101,18 +130,15 @@ impl Keeper {
             wish: wish.since.clone(),
             revoked: false,
         };
-        {
-            let _one = self.desk.writes();
-            if self.desk.unlinks() != unlinks {
-                return Err(NotLinked::Superseded);
-            }
-            // Where this breaks off, nobody wants a link, and what there is of
-            // one goes.
-            self.files.forget_wish()?;
-            self.files.make_room()?;
-            self.files.set_link(&link)?;
-            self.files.set_wish(&wish)?;
-        }
+        let (desk, kept, wished) = (Arc::clone(&self.desk), link.clone(), wish.clone());
+        let written = self
+            .files
+            .aside(move |files| desk.link(files, turn, &kept, &wished));
+        let Some(unlinks) = written.await? else {
+            return Err(NotLinked::Superseded);
+        };
+        // The one that was ended before is closed, and gone.
+        self.desk.has_followed(unlinks);
         *course = Course {
             wish: Some(wish.since),
             told: course.told.take(),
@@ -123,8 +149,8 @@ impl Keeper {
             return Ok(None);
         };
         self.tell(course, Word::Linking, None, None);
-        let link = self.confirmed(course, link).await?;
-        self.start(course, link, offered).await.map(Some)
+        let link = self.confirmed(course, link, until).await?;
+        self.start(course, link, offered, until).await.map(Some)
     }
 
     /// What comes of `asked`, unless the link is not wanted any more: then it
@@ -143,7 +169,7 @@ impl Keeper {
         match brought {
             Some(brought) if !self.is_unwanted(wish) => Ok(brought),
             _ => {
-                self.end(course, true).await?;
+                self.end(course).await?;
                 Err(NotLinked::Superseded)
             }
         }
@@ -151,32 +177,41 @@ impl Keeper {
 
     /// `link` with the tunnel that the service has for it, once the service has
     /// said that it leads here.
-    async fn confirmed(&self, course: &mut Course, mut link: Link) -> Result<Link, NotLinked> {
+    async fn confirmed(
+        &self,
+        course: &mut Course,
+        mut link: Link,
+        until: Duration,
+    ) -> Result<Link, NotLinked> {
+        let clock = self.env.clock.as_ref();
         let found = asked(|| self.linker.recover(&link));
-        match self.unless_ended(course, found).await? {
+        let found = timeout(clock, self.left(until), found);
+        match in_time(self.unless_ended(course, found).await?) {
             Ok((with_tunnel, token)) => {
                 link = with_tunnel;
-                self.files.set_link_and_token(&link, &token)?;
+                self.keeps(&link, Some(token)).await?;
             }
-            Err(error) => {
+            Err((error, why)) => {
                 course.repair.grow(self.now(), REPAIR_FIRST, REPAIR_MOST);
-                self.not_repaired(course, &mut link, error.clone().into())?;
-                return Err(error.into());
+                self.not_repaired(course, &mut link, error.into()).await?;
+                return Err(why);
             }
         }
         let registered = asked(|| self.linker.register(&link));
-        match self.unless_ended(course, registered).await? {
+        let registered = timeout(clock, self.left(until), registered);
+        match in_time(self.unless_ended(course, registered).await?) {
             Ok((registered, clock)) => {
-                self.registered(course, &mut link, registered, clock)?;
+                self.registered(course, &mut link, registered, clock)
+                    .await?;
                 match registered {
                     Registered::Ready => Ok(link),
                     // The next look has it repaired.
                     Registered::RecoveryRequired => Err(NotLinked::Unconfirmed),
                 }
             }
-            Err(error) => {
-                self.refused(course, &mut link, error.clone().into())?;
-                Err(error.into())
+            Err((error, why)) => {
+                self.refused(course, &mut link, error.into()).await?;
+                Err(why)
             }
         }
     }
@@ -186,6 +221,7 @@ impl Keeper {
         course: &mut Course,
         link: Link,
         offered: Offered,
+        until: Duration,
     ) -> Result<Runs, NotLinked> {
         self.lend(&link)?;
         self.tell(course, Word::Opening, link.host.as_deref(), None);
@@ -205,7 +241,11 @@ impl Keeper {
             });
             begun.await.ok().and_then(|held| held.clone())
         };
-        let begins = timeout(self.env.clock.as_ref(), STARTS, begins);
+        let begins = timeout(
+            self.env.clock.as_ref(),
+            STARTS.min(self.left(until)),
+            begins,
+        );
         let held = self.unless_ended(course, begins).await?;
         let Some(held) = held.flatten() else {
             return Err(NotLinked::NotStarted {

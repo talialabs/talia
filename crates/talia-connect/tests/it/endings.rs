@@ -350,7 +350,7 @@ async fn a_link_that_waits_for_another_is_still_asked_about() {
     server.service.always([("recovery", gone)]);
     server.clock.advance(75 * MINUTE).await;
     soon("the tunnel is ended", || server.loan().is_none()).await;
-    assert!(link().revoked);
+    soon("that is written down", || link().revoked).await;
     passes(&server, 2 * LOOK).await;
     assert_eq!(server.loan(), None);
     assert!(says("3 machines already") && !says("Until"));
