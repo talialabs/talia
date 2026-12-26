@@ -23,6 +23,7 @@ use talia_native_client::{Pairing as Code, Session};
 
 use super::notices::Notice;
 use super::server_ways::gives_way;
+use super::ssh_many::{How, Many};
 use super::{App, Pairing, Phase, Screen};
 
 /// The key of the answer's field: one for each question, so that what is typed for one machine
@@ -655,17 +656,23 @@ impl App {
 
     /// The next one of the list.
     pub(super) fn ssh_start_of_many(&mut self, target: Target) {
+        if self.ssh.adds_aside(None, &target) {
+            return self.ssh_many_ended(&target.key(), How::Failed(STILL_ADDED.to_owned()));
+        }
         let here = { self.machines.known.iter() }
             .map(|one| (one.environment_id.clone(), one.label.clone()))
             .collect();
         self.ssh_start(Purpose::Many(target.key(), here), target);
     }
 
-    /// The list was closed.
+    /// The list was closed. One whose code is used is kept once it is there.
     pub(super) fn ssh_gives_up_many(&mut self) {
-        self.ssh.attempts.retain(|attempt| {
-            !matches!(attempt.purpose, Purpose::Many(..))
-                || !attempt.code.becomes(OneCode::GIVEN_UP)
+        self.ssh.attempts.retain_mut(|attempt| {
+            if !matches!(attempt.purpose, Purpose::Many(..)) {
+                return true;
+            }
+            attempt.left = true;
+            !attempt.code.becomes(OneCode::GIVEN_UP)
         });
         let now = self.time();
         self.ssh.show_next(now);

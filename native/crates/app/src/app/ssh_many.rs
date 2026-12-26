@@ -64,7 +64,8 @@ impl App {
         let other = own.map_or_else(|| home.join(".t3"), PathBuf::from);
         let saved = Saved::read(&self.store).machines;
         let is_here = |target: &Target| {
-            (saved.values()).any(|here| here.alias == target.alias && here.port == target.port)
+            let port = |of: &Target| of.port.unwrap_or(22);
+            { saved.values() }.any(|here| here.alias == target.alias && port(here) == port(target))
         };
         let rows = hosts(&home, &other.join("userdata"))
             .into_iter()
