@@ -471,10 +471,10 @@ fn added_over_ssh(stage: &Stage, runtime: &mut Runtime<App>) {
     until(runtime, "SSH", |runtime| {
         over(runtime).as_ref() == Some(&origin)
     });
+    until(runtime, "it saved", |_| ways(stage).contains(&origin));
     some_frames(runtime);
     assert_eq!(over(runtime).as_ref(), Some(&origin));
     assert!(runtime.state.ssh.linked(MACHINE));
-    assert!(ways(stage).contains(&origin));
     assert!(Saved::read(&stage.store()).machines.contains_key(MACHINE));
 }
 
