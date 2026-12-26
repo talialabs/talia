@@ -18,7 +18,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
 use crate::settings_page::{card, heading};
 
-const SIGN_IN: &str = "Sign in to Talia Connect";
+pub(crate) const SIGN_IN: &str = "Sign in to Talia Connect";
 
 fn button(
     look: &Look,
@@ -56,7 +56,7 @@ fn small(look: &Look, words: impl Into<String>) -> El {
 
 /// What stands under the offer: that the browser waits, with a way to give up, or why nobody is
 /// signed in.
-fn under(look: &Look, app: &App, at: &str) -> Vec<El> {
+pub(crate) fn under(look: &Look, app: &App, at: &str) -> Vec<El> {
     match app.connect_sign_in() {
         Some(SignIn::Under(step)) => {
             let words = match step {

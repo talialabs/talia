@@ -1,6 +1,6 @@
 //! What comes after a sign-in to Talia Connect: the dialog that offers to link this computer's server
 //! and shows the other machines (`ConnectOnboardingDialog.tsx` and `connectOnboarding.ts` of the web
-//! app).
+//! app), and the question at the first start whether to sign in at all (`DesktopSignInStep.tsx`).
 //!
 //! The dialog opens by itself, so it must take nothing that was meant for something else: it waits
 //! until no menu and no other dialog is open, nothing is being typed and the person has rested for a
@@ -25,6 +25,8 @@ const WAKE: WakeKey = WakeKey::new(292);
 /// The web app's `CONNECT_ONBOARDING_OPT_OUT_STORAGE_KEY`, and the name of its list.
 const OPT_OUT: &str = "t3code:connect-onboarding-opt-out:v1";
 const ACCOUNTS: &str = "optOutAccounts";
+/// The web app's `SKIPPED_STORAGE_KEY`.
+const SKIPPED: &str = "t3code:desktop-welcome-sign-in-skipped:v1";
 /// How long it is waited until this computer's server has said how it stands. The web app waits for
 /// ever, and a server that is away would keep the other machines from being shown.
 const PATIENCE: Millis = 10_000;
@@ -127,6 +129,15 @@ pub struct State {
     pub(crate) open: Option<Setup>,
     /// Those that want no dialog, where that could not be written down.
     opted_out: Vec<String>,
+    /// "Skip for now" was pressed, now or before. None until that was read.
+    skipped: Option<bool>,
+    /// Somebody was signed in since the start: the welcome does not go back to its question.
+    passed: bool,
+    /// The welcome asked at the last look.
+    asked: bool,
+    /// When the question of the welcome went, by the window's clock, for as long as a press can
+    /// have been meant for it.
+    went: Option<f64>,
 }
 
 /// Why the organization that manages this server does not allow Talia Connect, if so
@@ -161,7 +172,8 @@ impl App {
     /// After the switches of the servers were tended.
     pub(super) fn tend_connect_setup(&mut self, tx: &mut Tx) -> bool {
         let now = self.time();
-        let changed = self.follow_setup_account(now);
+        let mut changed = self.follow_setup_account(now);
+        changed |= self.follow_welcome_question(tx);
         self.look_at_own_link(now);
         if self.connect_setup.requested.is_some() {
             self.wait_for_setup(now, tx);
@@ -186,15 +198,15 @@ impl App {
         let same =
             |setup: &mut Setup| matches!(&seen, Seen::In(account) if *account == setup.account);
         let closed = state.open.take_if(|setup| !same(setup)).is_some();
-        if let Seen::In(account) = &seen
-            && wants
-            && state.seen != Seen::NotYet
-        {
-            state.looked = None;
-            state.requested = Some(Requested {
-                account: account.clone(),
-                since: now,
-            });
+        if let Seen::In(account) = &seen {
+            state.passed = true;
+            if wants && state.seen != Seen::NotYet {
+                state.looked = None;
+                state.requested = Some(Requested {
+                    account: account.clone(),
+                    since: now,
+                });
+            }
         }
         state.seen = seen;
         closed
@@ -566,6 +578,58 @@ impl App {
         if let Some(main) = self.main_mut() {
             main.open_settings(Page::Connect);
         }
+    }
+
+    /// Whether the welcome asks to sign in, before it shows the agents.
+    pub(crate) fn welcome_asks_sign_in(&self) -> bool {
+        let state = &self.connect_setup;
+        let Some(main) = self.main() else {
+            return false;
+        };
+        let first = { main.first_run.welcome.as_ref() }
+            .is_some_and(|welcome| !welcome.review && !welcome.importing);
+        let out = matches!(
+            self.connect_sign_in(),
+            Some(SignIn::Loading | SignIn::Out { .. } | SignIn::Under(_))
+        );
+        first
+            && out
+            && !state.passed
+            && state.skipped == Some(false)
+            && denied(main.server_config().value()).is_none()
+    }
+
+    fn follow_welcome_question(&mut self, tx: &mut Tx) -> bool {
+        if self.connect_setup.skipped.is_none() {
+            let kept = self.store.device().value(SKIPPED);
+            self.connect_setup.skipped = Some(kept == true);
+        }
+        let asks = self.welcome_asks_sign_in();
+        let (clock, double) = (tx.clock(), tx.double_click_interval());
+        let now = self.time();
+        let state = &mut self.connect_setup;
+        if std::mem::replace(&mut state.asked, asks) && !asks {
+            state.went.get_or_insert(clock);
+        }
+        let over = state.went.take_if(|went| settled(*went, clock, double));
+        if state.went.is_some() {
+            tx.wake_at_unix_key(WAKE, now + 100);
+        }
+        over.is_some()
+    }
+
+    /// Whether the welcome's question has only just gone: what is there now takes no press.
+    pub(crate) fn welcome_question_went(&self) -> bool {
+        self.connect_setup.went.is_some()
+    }
+
+    /// "Skip for now". A sign-in that is under way is given up.
+    pub(crate) fn skip_welcome_sign_in(&mut self, clock: f64) {
+        self.cancel_connect_sign_in();
+        self.connect_setup.skipped = Some(true);
+        self.connect_setup.went = Some(clock);
+        // One that cannot be written down is asked again after the next start.
+        let _ = self.store.change_device(SKIPPED, |_| json!(true));
     }
 }
 

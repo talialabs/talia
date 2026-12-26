@@ -488,6 +488,7 @@ const NO_THREADS: &[&str] = &[
     "ssh-password",
     "welcome",
     "welcome-projects",
+    "welcome-sign-in",
 ];
 
 /// Each part tries at least so many dialogs. Fewer: the controls are no longer found or pressed.

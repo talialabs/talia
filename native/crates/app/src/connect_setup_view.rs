@@ -1,19 +1,21 @@
-//! The dialog after a sign-in to Talia Connect (`ConnectOnboardingDialog.tsx` of the web app).
+//! The dialog after a sign-in to Talia Connect (`ConnectOnboardingDialog.tsx` of the web app), and
+//! the page of the first start that asks to sign in (`DesktopSignInStep.tsx`).
 
 use rune::{Align, Color, El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::access;
-use talia_native_client::connect::Control;
+use talia_native_client::connect::{Control, SignIn};
 use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::connect_setup::{Offer, Setup, Step};
 use crate::app::{App, Main};
-use crate::connect_view::{machine_row, not_yet};
+use crate::connect_view::{SIGN_IN, machine_row, not_yet, under};
 use crate::environments::{address_of, connection_of};
 use crate::environments_page::state_words;
 use crate::icons;
-use crate::keys::{comes, meant_here};
-use crate::look::{self, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::keys::{comes, meant, meant_here};
+use crate::logo;
+use crate::look::{self, HEADING, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
 use crate::settings_page::{card, setting_noted, switch};
 
@@ -425,4 +427,62 @@ fn devices_step(look: &Look, app: &App) -> El {
         .gap(12.0)
         .child(card(look, rows).key("setup-machines"))
         .children(left_out)
+}
+
+/// The first page of the welcome, for whoever is signed out.
+pub(crate) fn first_step(look: &Look, app: &App) -> El {
+    let sign_in = app.connect_sign_in();
+    let under_way = matches!(sign_in, Some(SignIn::Under(_)));
+    let offer = (!under_way).then(|| {
+        Button::new(SIGN_IN)
+            .variant(ButtonVariant::Contrast)
+            // Until it is known whether somebody is signed in.
+            .aria_disabled(matches!(sign_in, Some(SignIn::Loading)))
+            .on_press(meant(|app: &mut App, _: &mut Tx| {
+                if matches!(app.connect_sign_in(), Some(SignIn::Out { .. })) {
+                    app.sign_in_to_connect(|_, _, _| ());
+                }
+            }))
+            .build(&look.kit)
+            .key("welcome-sign-in")
+            .press_on_return()
+    });
+    let skip = Button::new("Skip for now")
+        .variant(ButtonVariant::Ghost)
+        .on_press(meant(|app: &mut App, tx: &mut Tx| {
+            app.skip_welcome_sign_in(tx.clock());
+        }))
+        .build(&look.kit)
+        .key("welcome-skip")
+        .press_on_return();
+    col()
+        .key("welcome-question")
+        .w_full()
+        .max_w(420.0)
+        .px(24.0)
+        .py(64.0)
+        .gap(12.0)
+        .items_center()
+        .child(logo::large(look).mb(12.0))
+        .child(
+            text("Welcome to talia")
+                .role("heading")
+                .font(HEADING)
+                .color(look.text),
+        )
+        .child(
+            text("Sign in below for the best experience")
+                .font(SMALL)
+                .color(look.muted)
+                .wrap(),
+        )
+        .children(offer)
+        .child(
+            col()
+                .key("welcome-sign-in-more")
+                .gap(8.0)
+                .items_center()
+                .children(under(look, app, "welcome-connect")),
+        )
+        .child(skip)
 }

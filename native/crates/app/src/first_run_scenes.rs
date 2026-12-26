@@ -41,7 +41,7 @@ fn config() -> Value {
     config
 }
 
-fn shown(app: &mut App, welcome: Welcome) {
+pub(crate) fn shown(app: &mut App, welcome: Welcome) {
     // A shown server, which the other scenes make.
     settings_scenes::limits(app, true, 46);
     if let Some(main) = app.main_mut() {

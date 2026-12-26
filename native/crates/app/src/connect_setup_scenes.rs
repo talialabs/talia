@@ -1,14 +1,17 @@
-//! What comes after a sign-in to Talia Connect: made-up states for the pictures and tests.
+//! What comes after a sign-in to Talia Connect, and the question of the first start: made-up states
+//! for the pictures and tests.
 
 use serde_json::Value;
+use talia_native_client::connect::SignIn;
 
 use crate::app::connect_setup::Step;
+use crate::app::first_run::Welcome;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::connect_devices_scenes::requires;
 use crate::connect_switch_scenes::{linked, may_everything, no_place, says, unlinked};
 use crate::scenes::Scene;
-use crate::{connect_scenes, settings_scenes};
+use crate::{connect_scenes, first_run_scenes, settings_scenes};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-setup", |app| publish(app, false)),
@@ -19,6 +22,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-setup-devices-dark", |app| devices(app, true)),
     ("connect-setup-left-out", |app| left_out(app, false)),
     ("connect-setup-left-out-dark", |app| left_out(app, true)),
+    ("welcome-sign-in", |app| welcome(app, false)),
+    ("welcome-sign-in-dark", |app| welcome(app, true)),
 ];
 
 /// The server on this computer is "Workshop", it is shown, and it has said that it stands so.
@@ -77,4 +82,10 @@ fn denies(main: &mut Main) {
         "organization": "Example Corp", "limits": {"connect": false},
     });
     main.set_config(&config);
+}
+
+fn welcome(app: &mut App, dark: bool) {
+    first_run_scenes::shown(app, Welcome::default());
+    app.dark = Some(dark);
+    app.connect.shows(SignIn::Out { why: None });
 }

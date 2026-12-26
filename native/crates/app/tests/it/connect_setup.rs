@@ -1,5 +1,6 @@
 //! What comes after a sign-in to Talia Connect: the dialog that offers to link this computer's
-//! server. The machine's answers are made up; the sign-in is that of a stand-in on this computer.
+//! server, and the question of the first start. The machine's answers are made up; the sign-in is
+//! that of a stand-in on this computer.
 
 use std::cell::Cell;
 use std::sync::atomic::Ordering;
@@ -328,4 +329,44 @@ fn where_it_cannot_be_linked_the_step_is_left_out_and_says_why() {
     // The machines of the account are there all the same, and one that is saved says how it is.
     assert!(has(&runtime, "setup-add:attic"));
     assert!(!has(&runtime, "setup-add:studio"));
+}
+
+/// "Skip for now" is kept, and the second press of a double click does nothing on what comes.
+#[test]
+fn the_first_start_asks_once_and_can_be_skipped() {
+    let mut runtime = scene_timed("welcome-sign-in", goes_on);
+    assert!(shows(&runtime, "Sign in below for the best experience"));
+    assert!(!has(&runtime, "agents"));
+    let skip = middle(element(&runtime, "welcome-skip").expect("the button").rect);
+    let before = actions(&runtime).len();
+    hand(&mut runtime, skip);
+    assert!(has(&runtime, "agents"));
+    for _ in 0..2 {
+        hand(&mut runtime, skip);
+        runtime.key(KeyEvent::from(Key::Enter));
+    }
+    assert_eq!(actions(&runtime).len(), before);
+    assert!(has(&runtime, "agents"));
+    wait(&mut runtime, 1.5);
+    // Now it is pressed.
+    press(&mut runtime, "more");
+    assert!(shows(&runtime, "Fewer agents"));
+}
+
+#[test]
+fn a_sign_in_at_the_first_start_leads_to_the_agents() {
+    let stage = Stage::new();
+    stage.there.unlinked.store(true, Ordering::SeqCst);
+    let mut runtime = scene_timed("welcome-sign-in", goes_on);
+    stage.give_account(&mut runtime);
+    until(&mut runtime, "the files", |runtime| {
+        element(runtime, "welcome-sign-in").is_some_and(|one| !one.disabled)
+    });
+    press(&mut runtime, "welcome-sign-in");
+    stage.say_yes(&mut runtime);
+    until(&mut runtime, "the agents", |runtime| has(runtime, "agents"));
+    // The end of the sign-in does not bring the question back.
+    runtime.state.sign_out_of_connect();
+    some_frames(&mut runtime);
+    assert!(has(&runtime, "agents"));
 }

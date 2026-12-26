@@ -13,7 +13,9 @@ use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::logo;
 use crate::look::{HEADING, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
-use crate::{notices_view, offline_view, rows, settings_page, sign_in_view, updates_view};
+use crate::{
+    connect_setup_view, notices_view, offline_view, rows, settings_page, sign_in_view, updates_view,
+};
 
 /// The width of the welcome's column, as the web app's (`max-w-3xl`).
 const WIDTH: f32 = 768.0;
@@ -57,6 +59,12 @@ pub(crate) fn welcome(
     window: (f32, f32),
 ) -> El {
     let look = &app.look(dark);
+    let mut questions = Vec::new();
+    updates_view::dialog(app, main, dark, &mut questions);
+    if app.welcome_asks_sign_in() {
+        let page = connect_setup_view::first_step(look, app);
+        return frame(app, main, dark, window, page, questions);
+    }
     let config = main.server_config().value();
     let (first, others) = welcome::agents(config);
     let all = first.iter().chain(&others);
@@ -96,8 +104,6 @@ pub(crate) fn welcome(
         )
     });
     let shown = (first.iter()).chain((others.iter()).filter(|one| welcome.more || found(one)));
-    let mut questions = Vec::new();
-    updates_view::dialog(app, main, dark, &mut questions);
     let page = col()
         .key("welcome-page")
         .w_full()
@@ -129,6 +135,25 @@ pub(crate) fn welcome(
                 .map(|sources| projects(app, look, main, welcome, &sources)),
         )
         .child(footer(app, main, look, welcome, ready));
+    // The second of two quick presses on "Skip for now" was not meant for what is there since.
+    let page = if app.welcome_question_went() {
+        page.inert()
+    } else {
+        page
+    };
+    frame(app, main, dark, window, page, questions)
+}
+
+/// What stands around either page of the welcome.
+fn frame(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    window: (f32, f32),
+    page: El,
+    questions: Vec<El>,
+) -> El {
+    let look = &app.look(dark);
     col()
         .key("welcome")
         .role("main")

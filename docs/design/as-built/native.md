@@ -4537,6 +4537,7 @@ Where the server on this computer has no projects and no threads, the window say
 `client/src/first_run/welcome.rs` has the web app's rules (what an agent is, which folders are
 picked, groups, the words), `app/src/first_run_view.rs` draws.
 
+- Before the agents: signing in to Talia Connect, with "Skip for now" (see "The setup after a sign-in").
 - Agents: the three first ones always, the others once they are on this computer (else behind "Add
   more agents"). Sign in (the app's dialog, else the command for a terminal, with the settings' own
   program), Turn on, Check again, "Update" (the providers' page) for a version that is known not to
@@ -4984,8 +4985,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - Other machines are offered the address that the account has (`App::link_urls`), never the one that
   leads nowhere; over SSH there is none to offer.
 - Deregister takes a machine out of the account; the saved server stays, as upstream's does.
-- Not built: upstream's question about T3 Connect at the first start with its "Skip for now". The first
-  screen offers the sign-in beside pairing.
+- The first screen (no server yet) offers the sign-in beside pairing.
 
 ### Several ways to one machine (`routes.rs`, `client/ways.rs`, `store/ways.rs`, the app's `server_ways.rs`)
 
@@ -5115,6 +5115,10 @@ check on every connection that it is that one.
   say how it stands (upstream waits for ever, and nobody would see the other machines). A press counts only
   once what it is on has stood for a double click; "Not now" has the keyboard; a press beside it does nothing.
 - Left out: "Publish agent activity", which this app cannot do.
+- `DesktopSignInStep.tsx` is the first page of the welcome, with one button for the browser's page in place of
+  upstream's methods. It is not shown when the welcome is opened from the settings, when the policy forbids
+  Talia Connect, or once somebody was signed in during this run. "Skip for now" gives up a sign-in that is
+  under way and is kept under the web app's key. The page after it takes no press for a moment.
 
 ### Machines that ask to join (`connect/requests.rs`)
 
