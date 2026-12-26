@@ -16,7 +16,8 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::events::Failure;
 use talia_native_client::fault_reports::{Public, asks_to_pair, refused, sent};
 use talia_native_client::report_box::{
-    self as rules, Answer, Around, Checked, NoModel, Refused, THREAD, TITLE, WRITING,
+    self as rules, ALONE, Answer, Around, BUTTON, Checked, NoModel, NoWriter, Refused, THREAD,
+    TITLE, WRITER, WRITING, Writer,
 };
 use talia_native_client::requests::Decision;
 use talia_native_client::send::{Outgoing, with_sources};
@@ -26,7 +27,7 @@ use talia_native_client::threads::{self as start, Launch, Workspace};
 use talia_native_client::time::{Millis, millis};
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Action, Call, Follow, NOT_REACHED, News, Refusal};
-use talia_native_client::{catalog, limits, readable_error, retry};
+use talia_native_client::{catalog, limits, readable_error, retry, settings};
 
 use super::fault_reports::Failure as NotFiled;
 use super::pages::Page;
@@ -39,7 +40,6 @@ const OLD_SERVER: &str = "This server cannot write reports yet. Update it.";
 const NO_TEXT: &str = "The agent ended without a text for the issue.";
 /// The most letters of an agent's error that the box shows; the thread has all of it.
 const ERROR: usize = 200;
-const NO_CLAUDE: &str = "Writing a report needs Claude on this server.";
 const AGAIN: &str = "Go on, and end with the JSON block.";
 const MAY_BE_SENT: &str =
     "The app closed before the server answered. This may have been sent already.";
@@ -64,6 +64,25 @@ pub struct State {
     too_old: bool,
     /// The time as of the last tick, for what a server's answer sets off.
     now: Millis,
+    /// Another one than the chosen writes the next report: the person pressed for that.
+    instead: bool,
+    /// The server knows no other way than Claude.
+    only_claude: bool,
+}
+
+/// Where the words come from that a model without tools writes a report of.
+#[derive(Clone)]
+enum From {
+    Box(Box<Outgoing>),
+    /// A report whose agent has stopped, by its thread. It goes when the new text is there.
+    Stopped(String, Turn),
+}
+
+/// What the box says of who writes, before anything is sent.
+pub(crate) enum Note {
+    Says(String),
+    /// The chosen one is at its limit, and whether another one could write.
+    Full(String, bool),
 }
 
 /// Why an agent stopped without a text.
@@ -248,6 +267,11 @@ impl Report {
         self.turn().map(|(_, status)| status)
     }
 
+    /// A model without tools wrote it: it has no thread.
+    fn is_alone(&self) -> bool {
+        self.thread.starts_with(ALONE)
+    }
+
     fn runs(&self) -> bool {
         matches!(self.last_run(), Some(RunStatus::Held | RunStatus::Running))
     }
@@ -393,9 +417,132 @@ impl Main {
         rules::model(self.server_config().value(), own, refused.as_ref(), now)
     }
 
+    /// The model that is chosen for reports of this server; none for any that has usage left.
+    #[must_use]
+    pub fn report_choice(&self) -> Option<ModelSelection> {
+        settings::selection(&self.device().value(WRITER)[&self.machine])
+    }
+
+    /// Keeps the choice for this server.
+    pub fn choose_report_writer(&mut self, model: Option<&ModelSelection>) {
+        let (machine, model) = (self.machine.clone(), model.map(catalog::selection));
+        self.report_box.instead = false;
+        self.change_preference(WRITER, move |kept| {
+            let mut kept = kept.as_object().cloned().unwrap_or_default();
+            match model {
+                Some(model) => kept.insert(machine, model),
+                None => kept.remove(&machine),
+            };
+            match kept.is_empty() {
+                true => Value::Null,
+                false => kept.into(),
+            }
+        });
+    }
+
+    #[must_use]
+    pub fn has_report_button(&self) -> bool {
+        self.device().value(BUTTON) != false
+    }
+
+    pub fn show_report_button(&mut self, on: bool) {
+        self.keep_preference(BUTTON, if on { Value::Null } else { json!(false) });
+    }
+
+    /// Who writes the next report. `project` is where a Claude would read.
+    fn report_writer(&self, project: &str, alone: bool, now: Millis) -> Result<Writer, NoWriter> {
+        let config = self.server_config().value();
+        let chosen = self.report_choice().filter(|_| !self.report_box.instead);
+        let configured = start::configured_model(config, project);
+        rules::writer(config, chosen.as_ref(), configured, alone, now)
+    }
+
+    /// What this server calls a provider or a model API.
+    pub(crate) fn writer_name(&self, instance: &str) -> String {
+        let api = self.generators().into_iter().find(|one| one.id == instance);
+        let providers = settings::providers(self.server_config());
+        let own = || providers.into_iter().find(|one| one.instance == instance);
+        { api.map(|one| one.name()) }
+            .or_else(|| own().map(|one| one.name))
+            .unwrap_or_else(|| instance.to_owned())
+    }
+
+    /// What there is to say of who writes, if anything.
+    pub(crate) fn report_note(&self, now: Millis) -> Option<Note> {
+        let writer = |chosen: bool| {
+            let config = self.server_config().value();
+            let choice = self.report_choice().filter(|_| chosen);
+            let alone = !self.report_box.only_claude;
+            let configured = start::configured_model(config, "");
+            rules::writer(config, choice.as_ref(), configured, alone, now)
+        };
+        match writer(!self.report_box.instead) {
+            Ok(writer) if writer.alone => Some(Note::Says(format!(
+                "{} writes it from your words only. It does not see pictures, files or talia's \
+                 source.",
+                self.writer_name(&writer.model.instance_id)
+            ))),
+            Ok(writer) if self.report_box.instead => Some(Note::Says(format!(
+                "{} writes this one.",
+                self.writer_name(&writer.model.instance_id)
+            ))),
+            Ok(_) => None,
+            Err(why @ NoWriter::Full(_)) => {
+                Some(Note::Full(self.no_writer(&why, now), writer(false).is_ok()))
+            }
+            Err(_) => None,
+        }
+    }
+
+    /// The person has another one write the next report than the one they chose.
+    pub(crate) fn write_report_with_another(&mut self) {
+        self.report_box.instead = true;
+        self.report_box.error = None;
+    }
+
+    fn no_writer(&self, why: &NoWriter, now: Millis) -> String {
+        let chosen = self.report_choice();
+        let name = chosen.map(|one| self.writer_name(&one.instance_id));
+        let name = name.unwrap_or_default();
+        match why {
+            NoWriter::Nothing => {
+                "Nothing on this server can write a report. Settings, Reports says what can."
+                    .to_owned()
+            }
+            NoWriter::NoRoom(opens) => no_room(*opens, now),
+            NoWriter::Full(Some(until)) => format!(
+                "{name} is at its usage limit. It resets {}.",
+                limits::clock_time(*until, now)
+            ),
+            NoWriter::Full(None) => format!("{name} is at its usage limit."),
+            NoWriter::Gone => format!(
+                "{name} cannot write reports on this server now. Choose another one in Settings, \
+                 Reports."
+            ),
+            NoWriter::OldServer => {
+                format!("This server can have only Claude write reports, not {name}. Update it.")
+            }
+        }
+    }
+
+    /// Who goes on where no Claude can: one without tools that has room.
+    fn report_stand_in(&self, now: Millis) -> Option<Writer> {
+        let config = self.server_config().value();
+        let alone = !self.report_box.only_claude;
+        let writer = rules::writer(config, None, None, alone, now).ok()?;
+        writer.alone.then_some(writer)
+    }
+
     /// Why a report stopped, and whether "Try again" can help.
     pub(crate) fn report_stopped(&self, report: &Report, now: Millis) -> Stopped {
         let model = self.report_model(report, now);
+        if let (Err(NoModel::NoRoom(_)), Some(other)) = (&model, self.report_stand_in(now)) {
+            let why = format!(
+                "No Claude account has room now. “Try again” has {} write it, from your words only.",
+                self.writer_name(&other.model.instance_id)
+            );
+            return Stopped { why, again: true };
+        }
         if let Err(NoModel::NoRoom(opens)) = model {
             let why = no_room(opens, now);
             return Stopped { why, again: false };
@@ -558,6 +705,7 @@ impl Main {
         self.call(rules::look(), move |main, answer| match answer {
             Ok(look) if look["repository"].is_string() => {
                 main.report_box.too_old = false;
+                main.report_box.only_claude = !rules::writes_alone(&look);
                 main.place_report(message, around, look);
             }
             Ok(_) => {
@@ -579,6 +727,13 @@ impl Main {
     fn place_report(&mut self, message: Outgoing, mut around: Around, look: Value) {
         let source = rules::checkout(&self.view.shell.projects).map(|it| it.id.clone());
         around.source = source.is_some();
+        // One without tools needs no folder.
+        let now = self.report_box.now;
+        let writer = self.report_writer(source.as_deref().unwrap_or_default(), true, now);
+        if writer.is_ok_and(|one| one.alone) && !self.report_box.only_claude {
+            self.launch_report(message, &around, &look, source.unwrap_or_default());
+            return;
+        }
         if let Some(project) = source.or_else(|| self.scratch_project()) {
             self.launch_report(message, &around, &look, project);
             return;
@@ -595,16 +750,17 @@ impl Main {
     }
 
     fn launch_report(&mut self, message: Outgoing, around: &Around, look: &Value, project: String) {
-        let config = self.server_config().value();
         let now = self.report_box.now;
-        let model = match rules::model(config, start::configured_model(config, &project), None, now)
-        {
-            Ok(model) => model,
+        let model = match self.report_writer(&project, !self.report_box.only_claude, now) {
+            Ok(Writer { model, alone: true }) => {
+                let unseen = message.pictures.len() + message.files.len();
+                let prompt = rules::prompt_alone(&message.text, around, look, unseen);
+                self.write_alone(From::Box(Box::new(message)), &model, prompt);
+                return;
+            }
+            Ok(Writer { model, .. }) => model,
             Err(why) => {
-                let why = match why {
-                    NoModel::NoClaude => NO_CLAUDE.to_owned(),
-                    NoModel::NoRoom(opens) => no_room(opens, now),
-                };
+                let why = self.no_writer(&why, now);
                 self.report_failed(&message, why);
                 return;
             }
@@ -638,6 +794,115 @@ impl Main {
         });
     }
 
+    /// Has a model without tools write the text. There is no thread: what comes back is kept here
+    /// as a text that the person changed is.
+    fn write_alone(&mut self, from: From, model: &ModelSelection, prompt: String) {
+        self.call(rules::write(model, &prompt), move |main, answer| {
+            let said = match answer {
+                Ok(said) => rules::written(&said, &prompt),
+                Err(refusal) => Err(refusal_words(&refusal)),
+            };
+            let (public, same) = match said {
+                Ok(written) => written,
+                Err(why) => return main.not_written(&from, why),
+            };
+            let thread = format!("{ALONE}{}", main.uuid());
+            let kept = format!("{}\n{}", public.title, public.body);
+            main.keep_report_words(&rules::changed_key(&thread), kept);
+            main.show_kept_reports();
+            if let Some(one) = main.report_mut(&thread) {
+                one.same = same;
+            }
+            main.report_box.instead = false;
+            match &from {
+                From::Box(message) => main.report_left(message),
+                From::Stopped(old, _) => {
+                    let shown = main.report_box.shown.as_deref() == Some(old);
+                    main.put_report_away(old);
+                    if shown {
+                        main.report_box.shown = Some(thread.clone());
+                    }
+                }
+            }
+            main.check_report(&thread);
+        });
+    }
+
+    fn not_written(&mut self, from: &From, why: String) {
+        match from {
+            From::Box(message) => self.report_failed(message, why),
+            From::Stopped(thread, turn) => {
+                if let Some(one) = self.report_mut(thread) {
+                    one.replied = None;
+                    one.not_asked = Some((turn.clone(), format!("Not written. {why}")));
+                }
+            }
+        }
+    }
+
+    /// The words of a report that stopped go to a model without tools.
+    fn write_stopped_alone(&mut self, thread: &str, model: ModelSelection) {
+        let around = Around {
+            app: super::releases::built_as().map(str::to_owned),
+            screen: "not known any more".to_owned(),
+            source: false,
+        };
+        let Some(one) = self.report_mut(thread) else {
+            return;
+        };
+        let Some(words) = one.prompt().and_then(rules::words).map(str::to_owned) else {
+            return;
+        };
+        let turn = one.turn();
+        one.replied = Some(turn.clone());
+        one.not_asked = None;
+        let from = From::Stopped(thread.to_owned(), turn);
+        self.call(rules::look(), move |main, answer| match answer {
+            Ok(look) if rules::writes_alone(&look) => {
+                let prompt = rules::prompt_alone(&words, &around, &look, 0);
+                main.write_alone(from, &model, prompt);
+            }
+            Ok(_) => {
+                main.report_box.only_claude = true;
+                main.not_written(&from, OLD_SERVER.to_owned());
+            }
+            Err(refusal) => {
+                let why = refused(&refusal, &main.environment);
+                main.not_written(&from, why);
+            }
+        });
+    }
+
+    /// The texts without a thread that this device keeps, also from before a restart.
+    fn show_kept_reports(&mut self) {
+        let kept: Vec<String> = { self.drafts.keys() }
+            .filter_map(|key| rules::changed_thread(key))
+            .filter(|thread| thread.starts_with(ALONE))
+            .map(str::to_owned)
+            .collect();
+        for thread in kept {
+            if self.report_mut(&thread).is_none() {
+                let report = self.kept_report(&thread);
+                self.report_box.all.push(report);
+            }
+        }
+    }
+
+    /// A report with the text of it that is kept here, if there is one.
+    fn kept_report(&self, thread: &str) -> Report {
+        let mut report = Report::new(thread);
+        if let Some(changed) = self.drafts.get(&rules::changed_key(thread)) {
+            let (title, body) = changed.split_once('\n').unwrap_or((changed, ""));
+            // One that was emptied is written by the agent's answer again.
+            if !body.trim().is_empty() || report.is_alone() {
+                report.title.replace_text(title);
+                report.body.replace_text(body);
+                report.has_text = true;
+            }
+        }
+        report
+    }
+
     fn start_report(&mut self, message: Outgoing, launch: &Launch, attachments: Value) {
         let command = self.new_id("command");
         let mut payload = launch.payload(&command, TITLE, attachments);
@@ -652,6 +917,7 @@ impl Main {
                 Err(refusal) if !there => main.report_failed(&message, refusal_words(&refusal)),
                 _ => {
                     main.report_left(&message);
+                    main.report_box.instead = false;
                     main.follow_report(&thread);
                 }
             }
@@ -724,6 +990,7 @@ impl Main {
         for one in left {
             self.leave_report(one);
         }
+        self.show_kept_reports();
         for thread in there {
             if !self.report_box.gone.contains(&thread) {
                 self.follow_report(&thread);
@@ -779,16 +1046,7 @@ impl Main {
 
     fn follow_report(&mut self, thread: &str) {
         if self.report_mut(thread).is_none() {
-            let mut report = Report::new(thread);
-            if let Some(changed) = self.drafts.get(&rules::changed_key(thread)) {
-                let (title, body) = changed.split_once('\n').unwrap_or((changed, ""));
-                // One that was emptied is written by the agent's answer again.
-                if !body.trim().is_empty() {
-                    report.title.replace_text(title);
-                    report.body.replace_text(body);
-                    report.has_text = true;
-                }
-            }
+            let mut report = self.kept_report(thread);
             if let Some(reply) = self.drafts.get(thread) {
                 report.reply.replace_text(reply.clone());
             }
@@ -1080,8 +1338,13 @@ impl Main {
             };
             let chosen = match self.report_model(one, now) {
                 Ok(chosen) => Some(chosen),
-                // The box says so.
-                Err(NoModel::NoRoom(_)) => return,
+                Err(NoModel::NoRoom(_)) => {
+                    // The box says who, or that there is nobody.
+                    if let Some(other) = self.report_stand_in(now) {
+                        self.write_stopped_alone(thread, other.model);
+                    }
+                    return;
+                }
                 Err(NoModel::NoClaude) => None,
             };
             let row = self.view.shell.thread(thread);
@@ -1147,6 +1410,11 @@ impl Main {
             return;
         };
         let report = self.report_box.all.remove(at);
+        if report.is_alone() {
+            // The server has nothing of it to put away.
+            self.leave_report(report);
+            return;
+        }
         let runs = report.runs();
         let kept = self.drafts.get(&rules::changed_key(thread)).cloned();
         self.leave_report(report);
@@ -1197,7 +1465,7 @@ impl Main {
 
 /// What is said when no account can write.
 fn no_room(opens: Option<Millis>, now: Millis) -> String {
-    let full = "No Claude account on this server has room now.";
+    let full = "No account on this server that can write reports has room now.";
     match opens {
         Some(at) => format!(
             "{full} The first one resets {}.",
@@ -1269,6 +1537,19 @@ impl App {
             main.close_report_box();
         } else {
             self.show_report_box(tx);
+        }
+    }
+
+    /// Opens the box from the settings: the one of the server that they are of.
+    pub(crate) fn write_report_here(&mut self, tx: &mut Tx) {
+        let Some(main) = self.main_mut() else {
+            return;
+        };
+        if !main.report_box_open() {
+            main.open_report_box();
+        }
+        if main.report_shown().is_none() {
+            tx.focus(FIELD, false);
         }
     }
 

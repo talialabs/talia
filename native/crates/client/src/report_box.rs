@@ -66,6 +66,12 @@ pub fn changed_key(thread: &str) -> String {
     format!("report-text:{thread}")
 }
 
+/// The report whose changed text is kept under this name.
+#[must_use]
+pub fn changed_thread(key: &str) -> Option<&str> {
+    key.strip_prefix("report-text:")
+}
+
 /// Not seen by who reads a text, but by an agent: `HIDDEN` of `autofix/form.py`. The server files
 /// nothing with one of these (`talia-reports`).
 fn is_unseen(c: char) -> bool {
@@ -202,7 +208,7 @@ pub fn model(
 const ASKED_ALONE: [&str; 3] = ["codex", "opencode", "pi"];
 
 /// What writes a report, and how.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Writer {
     pub model: ModelSelection,
     /// It gets the person's words and nothing else, and has no tools. Otherwise it is a Claude in a
