@@ -660,6 +660,10 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
 
 /// "Also copy API keys" and what that means. `on` is only ever the person's own press.
 fn copies_keys(look: &Look, on: bool) -> El {
+    copies_keys_as(look, on, muted(look, KEYS_COPIED))
+}
+
+fn copies_keys_as(look: &Look, on: bool, about: El) -> El {
     col()
         .key("import-keys")
         .pt(6.0)
@@ -675,7 +679,7 @@ fn copies_keys(look: &Look, on: bool) -> El {
                 .build(look.paint())
                 .key("import-keys-box"),
         )
-        .child(muted(look, KEYS_COPIED))
+        .child(about)
 }
 
 /// The second page of the first start, where T3 Code is on this computer. `keys` is the box for
@@ -739,7 +743,7 @@ fn other_app_page(look: &Look, config: &Value, keys: Option<bool>) -> El {
             Ok(_) => words("An agent shows you what would come and asks before it starts."),
             Err(why) => words(why).role("status"),
         })
-        .children(keys.map(|on| copies_keys(look, on).items_center()))
+        .children(keys.map(|on| copies_keys_as(look, on, words(KEYS_COPIED)).items_center()))
         .children(import)
         .children(back)
         .child(skip)
