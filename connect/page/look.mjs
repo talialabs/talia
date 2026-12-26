@@ -68,14 +68,20 @@ const { userAgent } = devices["iPhone 13"];
 const SIZES = [
   ["phone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent }],
   ["laptop", { viewport: { width: 1280, height: 800 } }],
+  ["phone-dark", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent, colorScheme: "dark" }],
+  ["laptop-dark", { viewport: { width: 1280, height: 800 }, colorScheme: "dark" }],
 ];
+// What the page without a computer says to run there.
+const FIRST = ["$curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/talialabs/talia/main/scripts/get | sh", "$talia connect",
+  "Skip the install if you already have talia.", "Or download the desktop app"];
 const expected = /clerk|talia\.invalid|relay\.talialabs\.dev|ERR_FAILED|ERR_NAME_NOT_RESOLVED|failed_to_load_clerk/i;
 
 mkdirSync(pictures, { recursive: true });
 const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] });
 const problems = [];
-for (const [size, device] of SIZES) {
-  for (const [name, path] of PAGES) {
+// The sizes at the same time: most of it is waiting.
+await Promise.all(SIZES.map(async ([size, device]) => {
+  for (const [name, path] of size.endsWith("-dark") ? PAGES.slice(0, 1) : PAGES) {
     const context = await browser.newContext(device);
     await context.route(
       (url) => url.hostname !== "127.0.0.1",
@@ -98,9 +104,18 @@ for (const [size, device] of SIZES) {
     await page.screenshot({ path: join(pictures, `${size}-${name}.png`) });
     const text = await page.evaluate(() => document.body.innerText);
     console.log(`--- ${size} ${name} (${page.url().replace(base, "")})\n${text.slice(0, 700)}`);
+    if (name === "home") {
+      const said = text.replace(/\s+/g, " ").replaceAll("$ ", "$");
+      for (const words of FIRST) if (!said.includes(words)) problems.push(`${size} ${name}: it does not say: ${words}`);
+      if (/powershell/i.test(said)) problems.push(`${size} ${name}: a line for Windows, which talia has no version for`);
+    }
     await context.close();
   }
-}
+}));
+// What a phone draws on its home screen.
+const { icons } = JSON.parse(readFileSync(join(dist, "manifest.webmanifest"), "utf8"));
+for (const { src } of icons) if (!existsSync(join(dist, src))) problems.push(`the manifest names ${src}, which is not there`);
+if (!icons.some(({ purpose }) => purpose === "maskable")) problems.push("no icon that Android can cut");
 
 // As much of Clerk's script as the page asks of it before it sends a signed-in person on.
 const SIGNED_IN = `(() => {

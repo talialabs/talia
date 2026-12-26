@@ -88,6 +88,8 @@ for icon in favicon.ico favicon-16x16.png favicon-32x32.png apple-touch-icon.png
   [ -f "$work/apps/web/public/$icon" ] || die "upstream has no public/$icon any more"
   cp "$page/brand/$icon" "$work/apps/web/public/$icon"
 done
+# Ours alone (patches/09).
+cp "$page/brand/icon-maskable-512x512.png" "$work/apps/web/public/icon-maskable-512x512.png"
 cp "$page/brand/app-icon.png" "$work/apps/web/src/assets/talia-app-icon.png"
 # These tie their phone apps to their address.
 rm -r "$work/apps/web/public/.well-known"

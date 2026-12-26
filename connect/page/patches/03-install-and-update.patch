@@ -1,75 +1,84 @@
-diff --git a/apps/web/src/components/HostedEmptyState.tsx b/apps/web/src/components/HostedEmptyState.tsx
-index 5d2ab1b73b..493b46e18a 100644
---- a/apps/web/src/components/HostedEmptyState.tsx
-+++ b/apps/web/src/components/HostedEmptyState.tsx
-@@ -161,6 +161,7 @@ function RunOnComputer({ command }: { readonly command: string }) {
-       <InstallT3Commands command={command} className="mt-2" />
-       <a
-         className="mt-2 inline-block text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-+        hidden
-         href={DESKTOP_DOWNLOAD_URL}
-         target="_blank"
-         rel="noreferrer noopener"
 diff --git a/apps/web/src/components/InstallT3Commands.tsx b/apps/web/src/components/InstallT3Commands.tsx
-index 0206f22c3b..7f5aeba6c6 100644
+index 0206f22c3b..3f7814c524 100644
 --- a/apps/web/src/components/InstallT3Commands.tsx
 +++ b/apps/web/src/components/InstallT3Commands.tsx
-@@ -1,4 +1,5 @@
- import { T } from "gt-react";
-+import { DESKTOP_DOWNLOAD_URL } from "~/branding";
- import { cn } from "~/lib/utils";
- 
+@@ -4,8 +4,8 @@ import { cn } from "~/lib/utils";
  import { CommandBlock } from "./CommandBlock";
-@@ -16,21 +17,20 @@ export function InstallT3Commands({
- }) {
+ 
+ /**
+- * Setup steps for another computer: install `t3`, then run `command`. Both installers are shown
+- * because the browser showing this is often not the computer being set up.
++ * Setup steps for another computer: install `t3`, then run `command`. There is no version for
++ * Windows.
+  */
+ export function InstallT3Commands({
+   command,
+@@ -17,9 +17,7 @@ export function InstallT3Commands({
    return (
      <div className={cn("space-y-2", className)}>
--      <p className="text-xs text-muted-foreground">macOS, Linux</p>
+       <p className="text-xs text-muted-foreground">macOS, Linux</p>
 -      <CommandBlock command="curl -fsSL https://t3.codes/install.sh | sh" />
 -      <p className="text-xs text-muted-foreground">Windows (PowerShell)</p>
 -      <CommandBlock command="irm https://t3.codes/install.ps1 | iex" />
-+      <p className="text-xs">
-+        <a
-+          className="underline underline-offset-2 hover:text-foreground"
-+          href={DESKTOP_DOWNLOAD_URL}
-+          target="_blank"
-+          rel="noreferrer noopener"
-+        >
-+          <T>Get T3 Code</T>
-+        </a>
-+      </p>
++      <CommandBlock command="curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/talialabs/talia/main/scripts/get | sh" />
        <p className="text-xs text-muted-foreground">
          <T>Then</T>
        </p>
-       <CommandBlock command={command} />
--      <p className="text-xs text-muted-foreground">
--        <T>
--          Skip the install if you already have <code className="font-mono">t3</code>. If{" "}
--          <code className="font-mono">t3</code> is not found after installing, add the folder the
--          installer names to your PATH.
--        </T>
--      </p>
-     </div>
-   );
+diff --git a/apps/web/src/components/ServerUpdateAction.browser.test.tsx b/apps/web/src/components/ServerUpdateAction.browser.test.tsx
+index 6b2efad3bc..b65c7d6a1b 100644
+--- a/apps/web/src/components/ServerUpdateAction.browser.test.tsx
++++ b/apps/web/src/components/ServerUpdateAction.browser.test.tsx
+@@ -132,6 +132,17 @@ function renderAction(props: Partial<Parameters<typeof ServerUpdateAction>[0]> =
  }
+ 
+ describe("ServerUpdateAction", () => {
++  it("copies the command for a machine that cannot update itself", async () => {
++    using _ = setup();
++    const screen = await renderAction({ selfUpdate: null });
++    await click(screen, "Copy update command");
++    expect(testState.clipboard).toHaveBeenCalledWith("t3 update");
++    expect(testState.updateServer).not.toHaveBeenCalled();
++    expect(testState.toast).toHaveBeenCalledWith(
++      expect.objectContaining({ type: "success", title: "Update command copied" }),
++    );
++  });
++
+   it.each([
+     { serverUpdateScope: undefined, scopes: ["orchestration:operate"], allowed: true },
+     {
 diff --git a/apps/web/src/components/ServerUpdateAction.tsx b/apps/web/src/components/ServerUpdateAction.tsx
-index 8113b30294..060e0db414 100644
+index 8113b30294..a7accbed21 100644
 --- a/apps/web/src/components/ServerUpdateAction.tsx
 +++ b/apps/web/src/components/ServerUpdateAction.tsx
-@@ -381,6 +381,13 @@ export function ServerUpdateAction({
+@@ -38,7 +38,6 @@ import { useServerConfigs } from "~/state/entities";
+ import { useManagedPolicy } from "~/state/managedPolicy";
+ import { environmentPresentations } from "~/state/presentation";
+ import { ManagedControl } from "./ManagedPolicy";
+-import { manualServerUpdateCommand } from "~/versionSkew";
+ import { crossesReleaseTrack } from "@t3tools/shared/cliRelease";
+ import { Button } from "./ui/button";
+ import { toastManager } from "./ui/toast";
+@@ -298,8 +297,7 @@ export function ServerUpdateAction({
+   const canUpdate = useAtomValue(sessionStateAtom, canUpdateServer);
+   const updatesDenial = managedUpdatesDenial(useManagedPolicy(environmentId), messages);
+   const update = useServerUpdate();
+-  const updatesInstall =
+-    installation?.kind === "npm-global" || installation?.kind === "t3-launcher";
++  const updatesInstall = true;
+   const { copyToClipboard } = useCopyToClipboard<{ command: string }>({
+     target: updatesInstall
+       ? {
+@@ -381,8 +379,8 @@ export function ServerUpdateAction({
      return <CrossTrackNote />;
    }
  
-+  if (selfUpdate === null) {
-+    return (
-+      <span className="inline-block text-muted-foreground text-xs first-letter:uppercase">
-+        {messages(msg("update T3 Code on that machine"))}
-+      </span>
-+    );
-+  }
-   const manualCommand =
-     selfUpdate === null ? manualServerUpdateCommand(targetVersion, installation) : null;
+-  const manualCommand =
+-    selfUpdate === null ? manualServerUpdateCommand(targetVersion, installation) : null;
++  // The command takes the newest release for that machine by itself.
++  const manualCommand = selfUpdate === null ? "t3 update" : null;
    const actionLabel =
+     manualCommand !== null
+       ? updatesInstall
 diff --git a/apps/web/src/components/sidebar/updateEverything.logic.ts b/apps/web/src/components/sidebar/updateEverything.logic.ts
 index d091a702b7..4049062797 100644
 --- a/apps/web/src/components/sidebar/updateEverything.logic.ts
