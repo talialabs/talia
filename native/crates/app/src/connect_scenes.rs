@@ -190,7 +190,7 @@ fn routes_on_map(app: &mut App, dark: bool) {
 fn own_shut(app: &mut App, dark: bool) {
     routes(app, dark);
     if let Some(main) = app.main_mut() {
-        main.shuts_own_way("The Keychain did not give the token: The user name or passphrase you entered is not correct.");
+        main.shuts_own_way("https://workshop.example.ts.net:8443", "The Keychain did not give the token: The user name or passphrase you entered is not correct.");
     }
 }
 

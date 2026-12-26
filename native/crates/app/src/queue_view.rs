@@ -336,7 +336,7 @@ fn chip(keys: &str) -> String {
     keys.replace('+', "").replace("Enter", "↵")
 }
 
-fn sign(look: &Look, drawn: &'static Icon, on: bool) -> El {
+pub(crate) fn sign(look: &Look, drawn: &'static Icon, on: bool) -> El {
     let ink = if on { look.muted } else { look.faint };
     let button = el()
         .role("button")

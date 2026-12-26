@@ -310,6 +310,7 @@ pub mod rest_scenes;
 mod restore_view;
 pub mod rewind_scenes;
 mod rewind_view;
+mod routes_view;
 mod row_layout_view;
 mod row_menu;
 mod row_samples_view;

@@ -8,6 +8,7 @@ use serde_json::json;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Outcome, Scan, Selection};
 use talia_native_client::first_run::{self, Local, Marker, Status, Supervisor};
+use talia_native_client::ssh::over_ssh;
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Call, NOT_REACHED, Session, usage};
 
@@ -949,7 +950,7 @@ impl App {
     }
 
     /// Whether this saved server is the one on this computer.
-    pub(super) fn is_this_computer(&self, environment_id: &str) -> bool {
+    pub(crate) fn is_this_computer(&self, environment_id: &str) -> bool {
         let mut known = self.machines.known.iter();
         self.here.environment_id.as_deref() == Some(environment_id)
             && known
@@ -1089,7 +1090,7 @@ impl App {
             main.act(Action::RetryNow);
         }
         if let Some(shown) = self.machines.current.clone() {
-            self.begin_own_way(&shown);
+            self.begin_own_ways(&shown);
         }
     }
 
@@ -1100,7 +1101,7 @@ impl App {
             self.retry_connection();
         } else if let Some(main) = self.server_mut(id) {
             main.act(Action::RetryNow);
-            self.begin_own_way(id);
+            self.begin_own_ways(id);
         }
     }
 
@@ -1120,18 +1121,25 @@ impl App {
 
     /// "Pair again" of one server's row. For this computer the app does it itself.
     pub fn pair_machine_again(&mut self, environment_id: &str, tx: &mut rune::Tx) {
+        self.pair_way_again(environment_id, None, tx);
+    }
+
+    /// The same for the way that is saved at this address: it alone gets the new token.
+    pub fn pair_way_again(&mut self, environment_id: &str, way: Option<&str>, tx: &mut rune::Tx) {
         if let Some(supervisor) = &self.here.supervisor
             && self.is_this_computer(environment_id)
         {
             return supervisor.pair_again();
         }
         let mut known = self.machines.known.iter();
-        // The address of a tunnel is of no use for another pairing.
-        let origin = known
+        let first = known
             .find(|one| one.environment_id == environment_id)
-            .filter(|_| self.ssh.name(environment_id).is_none())
-            .map(|one| one.origin.trim_end_matches('/').to_owned());
-        let again = ByHand::Machine(environment_id.to_owned());
+            .map(|one| one.origin.as_str());
+        // The address of a tunnel is of no use for another pairing.
+        let origin = { way.or(first) }
+            .filter(|way| !over_ssh(way))
+            .map(|way| way.trim_end_matches('/').to_owned());
+        let again = ByHand::Machine(environment_id.to_owned(), way.map(str::to_owned));
         if self
             .main_mut()
             .is_some_and(|main| main.ask_before_pairing(again))
@@ -1139,7 +1147,9 @@ impl App {
             return;
         }
         self.add_environment(origin.as_deref());
-        self.ssh_pair_anew(environment_id, tx);
+        if origin.is_none() {
+            self.ssh_pair_anew(environment_id, tx);
+        }
     }
 
     /// From the pairing screen: tries the server on this computer again.

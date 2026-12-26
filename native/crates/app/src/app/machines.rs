@@ -69,8 +69,11 @@ pub struct State {
     /// That not all of the file with the paired servers could be read. The pairing screen says it,
     /// and then the first server's screen.
     pub(crate) damaged: Option<&'static str>,
-    /// Why the token of a server was not given when it was last asked for.
-    pub(super) locked: HashMap<String, Locked>,
+    /// Why the token of a way to a server was not given when it was last asked for, by the server
+    /// and the address of the way.
+    pub(super) locked: HashMap<(String, String), Locked>,
+    /// What is done with the ways to them.
+    pub(super) routes: super::ways_list::State,
     /// What a server said as it was put aside, until another is shown.
     pub(super) unsaid: Option<String>,
     /// The server and the thread last looked at for whether another server's filter hides them.
@@ -292,7 +295,7 @@ impl App {
                 }
                 let session = match opened {
                     Some(Ok(session)) => Some(session),
-                    Some(Err(unopened)) if app.has_second_way(&id) => {
+                    Some(Err(unopened)) if app.has_other_way(&unopened) => {
                         Some(app.without_token(unopened))
                     }
                     _ => None,
@@ -990,7 +993,10 @@ impl App {
             self.let_go_unkept();
         }
         self.connect.forgets(environment_id);
-        self.machines.locked.remove(environment_id);
+        self.machines
+            .locked
+            .retain(|(of, _), _| of != environment_id);
+        self.machines.routes.forget(environment_id);
         let parked = self.machines.take(environment_id);
         let mut lost = Vec::new();
         if let Some(mut main) = parked {

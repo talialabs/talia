@@ -313,7 +313,7 @@ impl App {
         changed |= self.hear_left();
         changed |= self.follow_roster();
         changed |= self.keep_with_account();
-        self.send_second_ways();
+        self.send_ways();
         changed
     }
 
@@ -367,7 +367,7 @@ impl App {
             };
             if main.over_connect() {
                 main.origin.clone_from(&listed.linked.origin);
-            } else if main.second_way.is_none() {
+            } else if !main.told.is_over_account() {
                 continue;
             }
             // It is reached again: its screen does not wait until it tries by itself.
@@ -566,7 +566,7 @@ impl App {
                 match opened {
                     Some(Ok(session)) => app.put_in_place(session),
                     // Its screen goes over to that all the same where nothing else is left for it.
-                    Some(Err(unopened)) if app.has_second_way(&id) || app.is_cut_off(&id) => {
+                    Some(Err(unopened)) if app.has_other_way(&unopened) || app.is_cut_off(&id) => {
                         let session = app.without_token(unopened);
                         app.put_in_place(session);
                     }

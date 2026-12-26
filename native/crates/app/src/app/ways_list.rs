@@ -1,0 +1,197 @@
+//! The list of the ways to a saved server, in the settings: which there are, the one in use, their
+//! order, and taking one away (`EnvironmentRoutesList.tsx`, and `removeRoute` and `reorderRoutes`
+//! in upstream's `connection/registry.ts`). Upstream offers no removal of the last one, as the
+//! server would go with it.
+
+use std::collections::HashSet;
+
+use rune::Tx;
+use talia_native_client::Machine;
+use talia_native_client::routes::Kind;
+use talia_native_client::ssh::over_ssh;
+
+use super::App;
+use super::server_ways::Unused;
+
+/// What is done with the ways, by the environment id of their server.
+#[derive(Default)]
+pub struct State {
+    /// The servers whose ways are listed.
+    open: HashSet<String>,
+    /// The way whose removal waits to be confirmed.
+    removing: Option<(String, String)>,
+    /// The order that a drag gives them until it is let go.
+    dragged: Option<(String, Vec<String>)>,
+}
+
+impl State {
+    pub(super) fn forget(&mut self, environment_id: &str) {
+        self.open.remove(environment_id);
+        self.removing.take_if(|(of, _)| of == environment_id);
+        self.dragged.take_if(|(of, _)| of == environment_id);
+    }
+}
+
+/// One way in the list.
+pub(crate) struct Listed {
+    pub(crate) saved: String,
+    pub(crate) label: String,
+    /// What the label does not say.
+    pub(crate) address: Option<String>,
+    pub(crate) in_use: bool,
+    /// The server does not take this device's sign-in there.
+    pub(crate) refused: bool,
+    pub(crate) unused: Option<Unused>,
+}
+
+impl App {
+    pub(crate) fn lists_ways(&self, environment_id: &str) -> bool {
+        self.machines.routes.open.contains(environment_id)
+    }
+
+    pub fn toggle_ways(&mut self, environment_id: &str) {
+        let routes = &mut self.machines.routes;
+        if !routes.open.remove(environment_id) {
+            routes.open.insert(environment_id.to_owned());
+        }
+        routes.removing = None;
+    }
+
+    /// The ways to a server, the first one first.
+    pub(crate) fn listed_ways(&self, machine: &Machine) -> Vec<Listed> {
+        let id = &machine.environment_id;
+        let dragged = { self.machines.routes.dragged.as_ref() }.filter(|(of, _)| of == id);
+        let ways = dragged.map_or_else(|| self.ways_of(machine), |(_, ways)| ways);
+        let used = self.way_in_use(machine);
+        let refused = { self.screen_of(id) }.and_then(|main| main.view.way.as_ref());
+        let refused = refused.map_or(&[][..], |way| &way.refused);
+        { ways.iter() }
+            .map(|saved| Listed {
+                saved: saved.clone(),
+                label: self.way_label(machine, saved),
+                address: (!matches!(Kind::of(saved), Kind::Ssh | Kind::Connect))
+                    .then(|| saved.trim_end_matches('/').to_owned()),
+                in_use: used == Some(saved),
+                refused: refused.contains(saved),
+                unused: self.unused(machine, saved),
+            })
+            .collect()
+    }
+
+    /// The question before a way is taken away, or its Cancel.
+    pub fn ask_to_remove_way(&mut self, way: Option<(&str, &str)>) {
+        self.machines.routes.removing = way.map(|(id, saved)| (id.to_owned(), saved.to_owned()));
+    }
+
+    pub(crate) fn asks_to_remove_way(&self, environment_id: &str) -> Option<&str> {
+        let (of, saved) = self.machines.routes.removing.as_ref()?;
+        (of == environment_id).then_some(saved)
+    }
+
+    /// Takes one way to a server away, with its own token. A connection over it goes over to the
+    /// ways that are left.
+    pub fn remove_way(&mut self, environment_id: &str, saved: &str, tx: &mut Tx) {
+        self.machines.routes.removing = None;
+        let (id, way) = (environment_id.to_owned(), saved.to_owned());
+        let (of, at) = (id.clone(), way.clone());
+        self.keep(
+            Some(tx),
+            move |store| store.remove_way(&of, &at),
+            move |app, removed, _| {
+                app.read_machines();
+                match removed {
+                    Ok(true) => app.goes_without(&id, &way),
+                    // It is gone already, or the only one by now: the list says so.
+                    Ok(false) => {}
+                    Err(error) => app.say(format!("Could not remove the route: {error}")),
+                }
+            },
+        );
+    }
+
+    /// A way is not saved any more.
+    fn goes_without(&mut self, environment_id: &str, way: &str) {
+        let known = |app: &Self| {
+            let mut known = app.machines.known.iter();
+            { known.find(|one| one.environment_id == environment_id) }.cloned()
+        };
+        let Some(machine) = known(self) else {
+            return;
+        };
+        let place = (environment_id.to_owned(), way.to_owned());
+        self.machines.locked.remove(&place);
+        if over_ssh(way) && !self.ways_of(&machine).iter().any(|way| over_ssh(way)) {
+            self.ssh_unlink(environment_id);
+        }
+        let target = self.ssh.target(environment_id);
+        if let Some(main) = self.screen_of_mut(environment_id) {
+            main.open_in.ssh = target;
+            // Not where it was paired anew meanwhile.
+            if main.sharing.saved.as_deref() == Some(way) {
+                main.sharing.saved = Some(machine.origin);
+            }
+        }
+        self.tell_ways(environment_id);
+    }
+
+    /// A way is dragged to another place in the list.
+    pub fn drag_way(&mut self, environment_id: &str, saved: &str, to: usize) {
+        let mut known = self.machines.known.iter();
+        let Some(machine) = known.find(|one| one.environment_id == environment_id) else {
+            return;
+        };
+        let mut ways = self.ways_of(machine).to_vec();
+        let Some(from) = ways.iter().position(|way| way == saved) else {
+            return;
+        };
+        let way = ways.remove(from);
+        ways.insert(to.min(ways.len()), way);
+        self.machines.routes.dragged = Some((environment_id.to_owned(), ways));
+    }
+
+    /// The drag is over: the order is kept, unless it was given up.
+    pub fn let_way_go(&mut self, keep: bool) {
+        if let Some((id, ways)) = self.machines.routes.dragged.take()
+            && keep
+        {
+            self.order_ways(&id, ways);
+        }
+    }
+
+    /// "Move up" and "Move down".
+    pub fn move_way(&mut self, environment_id: &str, saved: &str, down: bool) {
+        let mut known = self.machines.known.iter();
+        let machine = known.find(|one| one.environment_id == environment_id);
+        let at = machine.and_then(|one| self.ways_of(one).iter().position(|way| way == saved));
+        let to = at.and_then(|at| {
+            if down {
+                at.checked_add(1)
+            } else {
+                at.checked_sub(1)
+            }
+        });
+        if let Some(to) = to {
+            self.drag_way(environment_id, saved, to);
+            self.let_way_go(true);
+        }
+    }
+
+    /// The order is shown at once, and is the saved one again when it cannot be kept.
+    fn order_ways(&mut self, environment_id: &str, ways: Vec<String>) {
+        let id = environment_id.to_owned();
+        if self.machines.ways.get(&id) == Some(&ways) {
+            return;
+        }
+        self.machines.ways.insert(id.clone(), ways.clone());
+        self.keep(
+            None,
+            move |store| store.order_ways(&id, &ways),
+            |app, kept, _| {
+                app.read_machines();
+                if let Err(error) = kept {
+                    app.say(format!("Could not keep the order of the routes: {error}"));
+                }
+            },
+        );
+    }
+}

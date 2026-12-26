@@ -194,7 +194,7 @@ pub mod second_machine;
 pub mod secrets;
 pub mod secrets_page;
 pub(crate) mod selected_place;
-mod server_ways;
+pub(crate) mod server_ways;
 pub mod settings;
 pub mod settings_chat;
 pub mod settings_machine;
@@ -248,6 +248,7 @@ pub mod usage_sources;
 pub mod viewer;
 mod waking;
 pub mod ways;
+pub(crate) mod ways_list;
 pub mod webhook;
 pub mod window_frame;
 pub mod workflows;
@@ -554,10 +555,8 @@ pub struct Main {
     pub field: Field,
     pub(crate) spread: spread::Machine,
     pub(crate) sharing: pull_sharing::Held,
-    /// The way over the account that the client was told of beside the server's own.
-    second_way: Option<String>,
-    /// Why the server's own way is not begun.
-    pub(crate) own_shut: Option<server_ways::OwnShut>,
+    /// The ways to the server that its client was told of.
+    told: server_ways::Told,
     pub server: Server,
     /// What a scripted server was asked.
     #[cfg(debug_assertions)]
@@ -1174,7 +1173,7 @@ impl App {
     fn show_opened(&mut self, opened: Opened, tx: Option<&mut Tx>) {
         match opened {
             Ok(session) => self.show_machine(session, tx),
-            Err(unopened) if self.has_second_way(&unopened.environment_id) => {
+            Err(unopened) if self.has_other_way(&unopened) => {
                 let session = self.without_token(unopened);
                 self.show_machine(session, tx);
             }
@@ -1228,25 +1227,21 @@ impl App {
                 waker();
             }
         };
-        let (origin, way, own_shut) = if talia_native_client::connect::over_connect(&saved.origin) {
-            self.ssh_unlink(&environment_id);
-            let machine = self.machine_of_account(&environment_id)?;
-            // Empty until the account has said where it is: then nothing makes a link to it.
-            let origin = machine.origin();
-            (origin, Route::over_connect(&saved.origin, machine), None)
-        } else {
-            self.own_way(session)
-        };
-        // One over the account beside its own is told of soon (`App::send_second_ways`), but where
-        // it is the only one that can be begun.
-        let second = own_shut.as_ref();
-        let second = second.and_then(|_| self.second_route(&environment_id));
-        let second_way = second.as_ref().map(|way| way.saved().to_owned());
+        let (origin, way, others, told) =
+            if talia_native_client::connect::over_connect(&saved.origin) {
+                self.ssh_unlink(&environment_id);
+                let machine = self.machine_of_account(&environment_id)?;
+                // Empty until the account has said where it is: then nothing makes a link to it.
+                let origin = machine.origin();
+                let way = Route::over_connect(&saved.origin, machine);
+                (origin, way, Vec::new(), server_ways::Told::default())
+            } else {
+                self.first_ways(session)
+            };
         let kept = Some((&saved, self.store.clone()));
-        let client = Client::start_over(way, second.into_iter().collect(), kept, wake)?;
+        let client = Client::start_over(way, others, kept, wake)?;
         let mut main = Main::new(Server::Live(client));
-        main.second_way = second_way;
-        main.own_shut = own_shut;
+        main.told = told;
         main.sharing.on = self.sharing_on();
         main.sharing.saved = Some(saved.origin.clone());
         main.environment = environment;
@@ -1297,7 +1292,7 @@ impl App {
         main.set_clips(self.clips.clone(), self.waker.clone());
         main.set_web_engine(self.web_engine.clone(), self.waker.clone());
         main.open_in.here = self.editors_here.clone();
-        if talia_native_client::ssh::over_ssh(&saved.origin) {
+        if self.is_over_ssh(&environment_id, &saved.origin) {
             main.open_in.ssh = self.ssh.target(&environment_id);
         }
         main.read_aloud = read_aloud::State::of(self.speaker.clone(), self.waker.clone(), reading);
@@ -2004,8 +1999,7 @@ impl Main {
             field: Field::default(),
             spread: spread::Machine::default(),
             sharing: pull_sharing::Held::default(),
-            second_way: None,
-            own_shut: None,
+            told: server_ways::Told::default(),
             server,
             #[cfg(debug_assertions)]
             asked: crate::wire_guard::Asked::default(),
