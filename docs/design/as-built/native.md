@@ -4991,9 +4991,10 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 
 - The order, how long each way gets and what a failure of one says about the others are upstream's
   (`connection/routes.ts`, `connectOverRoutes`), and `tests/upstream/routes.mjs` runs that code.
-- The client's one worker for a machine chooses the way; the app only says whether there is one over the
-  account (`Action::Account`) and reads which one is used (`View::way`). So there is one screen and
-  one set of drafts, whichever way it goes.
+- The client's one worker for a machine chooses the way; the app only says which there are, in their
+  order (`Action::Ways`, all of them each time), and reads which one is used (`View::way`). So there is
+  one screen and one set of drafts, whichever way it goes. `App::tell_ways` compares what is saved with
+  what the client was told (`Main::told`) and is the one place that tells it.
 - Going back to a better way is looked at every 60 s, and at once when the network came back, the machine
   woke, SSH is up again or somebody presses "Retry now". Unlike upstream the better connection is
   opened **beside** the old one, and takes its place only when nothing is under way that could not be
@@ -5010,18 +5011,30 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   which upstream does not do.
 - A refusal by the account says nothing about the machine: its own way goes on being tried, and "Sign in" is
   offered only where there is no other way.
-- `sessions.json`: an entry keeps its four fields for the machine's own way (over the account only when
-  there is no other) and has `routes`, all ways in their order, once there are several. An older app
-  does not know `routes`: it goes by the own way, and drops the others when it writes the file. In a Keychain
-  each own way has its own entry; the way over the account has no secret.
+- `sessions.json`: an entry keeps its four fields for the first of the machine's own ways (over the account
+  only when there is no other) and has `routes`, all ways in their order, once there are several. An older app
+  does not know `routes`: it goes by that own way, and drops the others when it writes the file. In a Keychain
+  each own way has its own entry, which goes with that way alone (`Store::remove_way`); what an older app
+  dropped is cleared from the Keychain at the next start of this one. The way over the account has no secret.
+- The list in the settings ("Routes", `ways_list.rs`, `routes_view.rs`) is upstream's
+  `EnvironmentRoutesList`: the order by drag or by a button, what is in use, what the machine does not take,
+  and removal, which is not offered for the last way. Without ways of its own the machine is one of the
+  account from then on and goes with the sign-in. Upstream makes a new connection after each change; here the
+  one that is there stays while its way does. What is put first is then tried beside it, the way over the
+  account too, which is otherwise not looked at while another one works, as nothing can be asked before it
+  is tried.
+- A pairing at the address of a known way renews the token of that way alone. At a new address it takes the
+  place of one after a question (`Entry::gives_way`): that over SSH for one over SSH, else the first own one.
+- One way over SSH for each machine: `ssh.json` and all that the app holds for SSH go by the machine. Upstream
+  can have several. It ends when no way over SSH is left (`App::keeps_ssh`).
 - It comes by a press alone, as upstream, and not to this computer's own server. It goes alone: at the end of
   the sign-in (`Store::remove_left`), and when the account does not list the machine any more
   (`Store::leave_account`), which a second list has to say, asked for after the first: another running
   app may have linked it in between. "Remove…" takes the machine with all its ways.
 - An own way that cannot be begun here (the Keychain does not give its token, or no port can be listened on
   for SSH's door) keeps its place among the ways as one that only says why (`Route::shut`, upstream's
-  `credentialMissingError`), so the client begins with what remains. `Main::own_shut` has the reason for the
-  row in the settings. `App::begin_own_way` begins it later (`Action::Own`) and asks the Keychain once more,
+  `credentialMissingError`), so the client begins with what remains. `Main::told` has the reason for the
+  row in the settings. `App::begin_own_ways` begins it later and asks the Keychain once more,
   which may ask the person each time. So a refusal is followed by another question only at a press ("Try
   again", "Reconnect", "Retry now", or "Connect" of SSH). Where only a port was missing, it is asked
   without one when SSH is up, once (`ssh_mends_own_way`). A machine that is added again brings a new token,
@@ -5029,15 +5042,15 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   When the way over the account goes, that machine has none it can use: it stays with its screen, its pairing
   and the reason (`State::Blocked`), as one that is away. Without a way over the account a machine whose
   token is not given has no client at the start, as before.
-- One refusal of the Keychain is not followed by a question for each machine (`Store::open_unasked`); those
-  that need no token of its are connected all the same.
+- One refusal of the Keychain is not followed by a question for each machine (`Store::open_unasked`) nor for
+  each way (`Store::open_ways`); those that need no token of its are connected all the same.
 - The copy on the disk is named by the token. Without one the copy that is there is used (`Place::new`).
+  After another own way has become the first, the next start has no copy to show until it is connected.
 - SSH that does not get there (away from home) is no such case: the door is open and leads nowhere, so the
   client is there and the account is the next way.
-- Not built, and to come with the list of routes: `InUse::refused`, the ways on which the machine does not
-  take this device's sign-in, is not shown yet.
-- Not built: upstream's memory of the way that worked last, for the start; its check of the address of a pairing
-  link (`checkHttpOrigin`); learned routes; the list of routes in the settings.
+- Not built: adding a further way of its own to a machine from the list; upstream's memory of the way that
+  worked last, for the start; learned routes. `checkHttpOrigin` is no check of a pairing link: upstream asks
+  by it whether the HTTP address still answers after an upload or a picture failed.
 
 ### Linking a machine (`connect/link.rs`)
 

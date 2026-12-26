@@ -34,14 +34,14 @@ fn is_over(door: &Door) -> impl Fn(&Runtime<App>) -> bool {
     move |runtime| over(runtime).as_ref() == Some(&origin)
 }
 
-fn lists(runtime: &mut Runtime<App>) {
+pub(super) fn lists(runtime: &mut Runtime<App>) {
     page(runtime, Page::Environments);
     runtime.frame(FRAME);
     runtime.click(&format!("machine-routes:{MACHINE}"));
     runtime.frame(FRAME);
 }
 
-fn removes(runtime: &mut Runtime<App>, way: &str) {
+pub(super) fn removes(runtime: &mut Runtime<App>, way: &str) {
     runtime.click(&format!("route-remove:{way}"));
     crate::double_press::wait(runtime, 0.6);
     runtime.click("remove-route-confirm");

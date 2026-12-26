@@ -483,6 +483,32 @@ fn without_a_door_for_ssh_it_is_reached_over_the_account_until_ssh_is_up() {
     });
 }
 
+/// The way over SSH is one of several: another one leaves it alone, and it goes alone.
+#[test]
+fn a_way_over_ssh_beside_another_address_ends_with_its_own_removal() {
+    let (mut stage, ssh, origin) = ssh_stage(|_| ());
+    drop(with_both(&stage));
+    let door = Door::to(&stage.there.machine);
+    door.opens();
+    super::list::also_at(&stage, &door, TOKEN);
+    stage.ssh = Some((ssh.options(true), false));
+    let mut runtime = stage.app();
+    until(&mut runtime, "SSH", |runtime| {
+        over(runtime).as_ref() == Some(&origin)
+    });
+    some_frames(&mut runtime);
+    assert!(Saved::read(&stage.store()).machines.contains_key(MACHINE));
+    super::list::lists(&mut runtime);
+    super::list::removes(&mut runtime, &origin);
+    until(&mut runtime, "the address", |runtime| {
+        over(runtime).as_ref() == Some(&door.origin)
+    });
+    assert!(!runtime.state.ssh.linked(MACHINE));
+    assert!(Saved::read(&stage.store()).machines.is_empty());
+    assert_eq!(ways(&stage).len(), 2);
+    assert!(token(&stage));
+}
+
 /// What the machine gives when it is paired once more.
 const NEW: &str = "made-up token of the new pairing";
 
