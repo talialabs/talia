@@ -2336,6 +2336,7 @@ impl Main {
             connection,
             retry_in,
             way,
+            found,
             shell,
             thread,
             beside,
@@ -2355,6 +2356,7 @@ impl Main {
         *connection == before.connection
             && *retry_in == before.retry_in
             && *way == before.way
+            && *found == before.found
             && still(thread, &before.thread)
             && (Arc::ptr_eq(beside, &before.beside) || self.beside_draws_as(&before.beside))
             && *changes == before.changes

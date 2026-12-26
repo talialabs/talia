@@ -1299,6 +1299,7 @@ pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
     main.show_at_once(View {
         retry_in: std::time::Duration::ZERO,
         way: None,
+        found: Arc::default(),
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(first)),
         thread: Some(Arc::new(thread)),
