@@ -446,6 +446,7 @@ mod writing_scenes;
 mod writing_view;
 
 use app::beside::Shown;
+use app::welcome_pages::Place;
 use app::{App, Main, Screen};
 
 pub const SIZE: (f32, f32) = (1360.0, 860.0);
@@ -1055,7 +1056,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     {
         // The button that has the keyboard goes as it is pressed: the one beside it, or on the next
         // page, would have it unasked.
-        if app.welcome_asks_sign_in() || app.welcome_question_went() || welcome.other_app {
+        if welcome.place != Place::Agents {
             cx.no_focus_rescue();
         }
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);

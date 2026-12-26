@@ -258,6 +258,7 @@ mod waking;
 pub mod ways;
 pub(crate) mod ways_list;
 pub mod webhook;
+pub(crate) mod welcome_pages;
 pub mod window_frame;
 pub mod workflows;
 pub mod writing;

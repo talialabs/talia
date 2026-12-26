@@ -11,6 +11,7 @@ use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::first_run::{Pick, Scanned, Welcome};
 use crate::app::settings::Page;
+use crate::app::welcome_pages::Place;
 use crate::app::{App, Main};
 use crate::keys::{comes, meant, meant_here};
 use crate::logo;
@@ -63,13 +64,13 @@ pub(crate) fn welcome(
     let look = &app.look(dark);
     let mut questions = Vec::new();
     updates_view::dialog(app, main, dark, &mut questions);
-    if app.welcome_asks_sign_in() {
-        let page = connect_setup_view::first_step(look, app);
-        return frame(app, main, dark, window, page, questions);
-    }
     let config = main.server_config().value();
-    if welcome.other_app {
-        let page = other_app_page(look, config);
+    let later = match welcome.place {
+        Place::Agents => None,
+        Place::OtherApp => Some(other_app_page(look, config)),
+        Place::Connect => Some(connect_setup_view::last_page(look, app)),
+    };
+    if let Some(page) = later {
         return frame(app, main, dark, window, page, questions);
     }
     let (first, others) = welcome::agents(config);
@@ -90,7 +91,7 @@ pub(crate) fn welcome(
             "Import projects and their threads",
             format!("From your {sources} history."),
         ),
-        _ => (title, words),
+        _ => ("Welcome to talia", format!("{title} {words}")),
     };
     let problem = main.settings_problem().map(|words| {
         text(words.to_owned())
@@ -155,12 +156,6 @@ pub(crate) fn welcome(
         )
         .children(problem)
         .children(parts);
-    // The second of two quick presses on "Skip for now" was not meant for what is there since.
-    let page = if app.welcome_question_went() {
-        page.inert()
-    } else {
-        page
-    };
     frame(app, main, dark, window, page, questions)
 }
 
@@ -643,7 +638,7 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
     settings_page::card(look, settings)
 }
 
-/// The last page of the first start, where T3 Code is on this computer.
+/// The second page of the first start, where T3 Code is on this computer.
 fn other_app_page(look: &Look, config: &Value) -> El {
     let agent = app_import::agent(config, "");
     let words = |words: &str| muted(look, words).align(Align::Center);
@@ -653,7 +648,7 @@ fn other_app_page(look: &Look, config: &Value) -> El {
             .size(Size::Xs)
             .build(look.paint())
             .on_press(meant_here(|app: &mut App, _: &mut Tx| {
-                app.import_other_app();
+                app.answer_other_app(true);
             }))
             .key("other-app-import")
             .press_on_return();
@@ -674,7 +669,7 @@ fn other_app_page(look: &Look, config: &Value) -> El {
         .variant(Variant::Ghost)
         .size(Size::Xs)
         .build(look.paint())
-        .on_press(meant(|app: &mut App, _: &mut Tx| app.skip_other_app()))
+        .on_press(meant(|app: &mut App, _: &mut Tx| app.answer_other_app(false)))
         .key("other-app-skip")
         .press_on_return();
     col()

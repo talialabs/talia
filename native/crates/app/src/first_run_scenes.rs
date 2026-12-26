@@ -6,6 +6,7 @@ use talia_native_client::first_run::welcome as rules;
 
 use crate::app::App;
 use crate::app::first_run::{Scanned, Welcome};
+use crate::app::welcome_pages::Place;
 use crate::scenes::Scene;
 use crate::settings_scenes;
 
@@ -148,7 +149,7 @@ fn other_app(app: &mut App) {
     sessions(app);
     let main = app.main_mut();
     if let Some(welcome) = main.and_then(|main| main.first_run.welcome.as_mut()) {
-        (welcome.review, welcome.other_app) = (false, true);
+        (welcome.review, welcome.place) = (false, Place::OtherApp);
     }
 }
 
