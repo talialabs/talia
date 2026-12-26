@@ -7,7 +7,7 @@
 #   ask    whether there is a version now (native/scripts/cut/decide). If not it ends here, green, with one line why
 #   server builds the server inside the app; it is the last one's while its sources are the same
 #   app    builds the app beside it, packs both and tries the package for a moment
-#   trial  "the app takes the next update", when that is due
+#   trial  "the app takes the next update", when that is due, and always in a push to version-try
 #   servers  the servers for Linux, x64 and arm64, of the same version (servers.yml). Red is told and does not hold back the app
 #   sign   asks once more and starts sign.yml on the locked branch `signing`, which alone has the key, and waits for it.
 #          Then it starts site-pictures.yml
@@ -215,7 +215,7 @@ jobs:
   # The same trial that a push to ci-update/<name> makes, of this commit.
   trial:
     needs: ask
-    if: needs.ask.outputs.trial == 'true'
+    if: needs.ask.outputs.trial == 'true' || github.event_name == 'push'
     uses: ./.github/workflows/update-trial.yml
     permissions:
       contents: read
