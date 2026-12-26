@@ -32,6 +32,8 @@ pub(crate) type Place = (Option<String>, Option<String>);
 pub struct State {
     /// Every paired server, without its token. Read from the store when it changes.
     pub known: Vec<Machine>,
+    /// The ways to each of them, read with them.
+    pub(super) ways: super::server_ways::Ways,
     /// Of the settings page "Environments".
     pub map: super::machines_map::State,
     /// The environment whose removal waits to be confirmed.
@@ -117,6 +119,11 @@ impl State {
     pub(crate) fn hold_screen(&mut self, environment_id: &str, mut main: Box<Main>) {
         main.aside = true;
         self.parked.push((environment_id.to_owned(), main));
+    }
+
+    /// The addresses of the ways to a scene's server.
+    pub(crate) fn has_ways(&mut self, environment_id: &str, ways: Vec<String>) {
+        self.ways.insert(environment_id.to_owned(), ways);
     }
 
     /// A server waits to be saved again.
@@ -232,7 +239,7 @@ impl State {
 
 impl App {
     pub(super) fn read_machines(&mut self) {
-        let mut known = self.store.machines();
+        let (mut known, ways) = self.store.machines_by_way();
         // It is listed also while the store does not have it.
         if let Some(Unkept { session, .. }) = &self.machines.unkept
             && !{ known.iter() }.any(|one| one.environment_id == session.environment_id)
@@ -245,6 +252,7 @@ impl App {
             });
         }
         self.machines.known = known;
+        self.machines.ways = ways;
     }
 
     /// Connects every saved server that has no screen yet: its list is followed while another one
@@ -1049,6 +1057,7 @@ impl App {
         // Paired again it starts untrusted.
         self.drop_pull_sharing(environment_id);
         self.removed_here(environment_id);
+        self.forgets_pages_of(environment_id);
         self.start_here();
         self.sync_forwards();
         // A redemption sent from there is not waited for any more.

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use talia_native_client::Machine;
+use talia_native_client::client::InUse;
 use talia_native_client::connect::{Linked, Listed, Reach, Roster, SignIn, Step, saved};
 
 use crate::app::App;
@@ -35,6 +36,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-sign-out-dark", |app| sign_out(app, true)),
     ("connect-map", |app| on_map(app, false)),
     ("connect-map-dark", |app| on_map(app, true)),
+    ("connect-routes", |app| routes(app, false)),
+    ("connect-routes-dark", |app| routes(app, true)),
+    ("connect-routes-map", |app| routes_on_map(app, false)),
+    ("connect-routes-map-dark", |app| routes_on_map(app, true)),
     ("connect-first", |app| first(app, false)),
     ("connect-first-dark", |app| first(app, true)),
 ];
@@ -145,6 +150,37 @@ fn sign_out(app: &mut App, dark: bool) {
 
 fn on_map(app: &mut App, dark: bool) {
     signed_in(app, dark, Page::Environments);
+    app.machines.map.as_list = false;
+}
+
+/// The workshop is reached over the account while its own address is away; the laptop could be too.
+fn routes(app: &mut App, dark: bool) {
+    signed_in(app, dark, Page::Environments);
+    let online = |id, label| machine(id, label, "2026-12-20T09:00:00Z", Reach::Online);
+    let (workshop, laptop) = (online("workshop", "Workshop"), online("laptop", "Laptop"));
+    let over_account = saved(SIGN_IN, &workshop.linked).origin;
+    let mut known = app.machines.known.iter_mut();
+    if let Some(laptop) = known.find(|one| one.environment_id == "laptop") {
+        "http://192.168.1.20:3773".clone_into(&mut laptop.origin);
+    }
+    let own = "https://workshop.example.ts.net:8443".to_owned();
+    app.machines
+        .has_ways("workshop", vec![own, over_account.clone()]);
+    let origin = workshop.linked.origin.clone();
+    let roster = Arc::make_mut(&mut app.connect.roster);
+    roster.machines.truncate(1);
+    roster.machines.extend([workshop, laptop]);
+    if let Some(main) = app.main_mut() {
+        main.view.way = Some(InUse {
+            saved: over_account,
+            origin,
+            refused: Vec::new(),
+        });
+    }
+}
+
+fn routes_on_map(app: &mut App, dark: bool) {
+    routes(app, dark);
     app.machines.map.as_list = false;
 }
 

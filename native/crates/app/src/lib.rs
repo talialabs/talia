@@ -523,6 +523,7 @@ fn host_in(
         app.speaker = notify.then(speaker::machine);
         app.clips = notify.then(clips::machine);
         app.web_engine = notify.then(web_engine::machine).flatten();
+        app.sweep_pages();
         app.pages_here = notify;
         // Only the app itself: a test presses a row as soon as it is there.
         app.shift_guard = notify;

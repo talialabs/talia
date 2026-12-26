@@ -12,12 +12,16 @@
 //! are given neither camera nor microphone nor place.
 
 use std::fmt::Debug;
+use std::io;
+use std::path::Path;
 use std::rc::Rc;
 
 use rune::{El, WakeKey, Waker};
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod mac_tabs;
 pub mod mcp;
 pub mod scripted;
 pub mod tab;
@@ -85,13 +89,23 @@ pub trait Engine {
     }
     /// Throws away what a profile keeps, also where none of its tabs runs.
     fn clear(&self, _profile: &tab::Profile, _what: tab::Clear) {}
+    /// Throws away all that is kept of the profiles in this folder, which is one server's
+    /// ([`tab::Profile::folder_of`]), and the folder.
+    ///
+    /// # Errors
+    /// When something of it is still there.
+    fn forget(&self, server: &Path) -> io::Result<()> {
+        tab::remove(server)
+    }
+    /// At the start of the app: what is left in here of servers that were removed before.
+    fn sweep(&self, _profiles: &Path) {}
 }
 
 /// The system's, where there is one.
 #[must_use]
 pub fn machine() -> Option<Rc<dyn Engine>> {
     #[cfg(target_os = "macos")]
-    return Some(Rc::new(system::System));
+    return Some(Rc::new(system::System::default()));
     #[cfg(target_os = "linux")]
     return linux::System::here();
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -126,14 +140,28 @@ mod system {
     use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, WebView, WebViewBuilder};
 
     use super::mcp::{Heard, Opened, Said, script};
-    use super::{Engine, LEAVES, Lost, Web, folder, is_web};
+    use super::{Engine, LEAVES, Lost, Web, folder, is_web, mac_tabs, tab};
 
-    pub(super) struct System;
+    #[derive(Default)]
+    pub(super) struct System {
+        browsers: mac_tabs::Browsers,
+    }
+
+    /// How often a page's corners are looked at before they are left as they are.
+    const LOOKS: u8 = 20;
+
+    /// Whether the round corners of the place are where they belong, or will not come there.
+    pub(super) fn has_corners(place: &NativeView, looks: &Cell<u8>) -> bool {
+        let is_done = wry::tab::turns_corners(place);
+        looks.set(looks.get().saturating_add(1));
+        is_done || looks.get() > LOOKS
+    }
 
     struct Page {
         slot: NativeView,
         /// Made once the slot is in a window.
         view: RefCell<Option<WebView>>,
+        looks: Cell<u8>,
         address: RefCell<String>,
         links: Rc<RefCell<Vec<String>>>,
         /// When it is an MCP app.
@@ -161,6 +189,7 @@ mod system {
             Rc::new(Page {
                 slot: NativeView::new(),
                 view: RefCell::new(None),
+                looks: Cell::new(0),
                 address: RefCell::new(address.to_owned()),
                 links: Rc::default(),
                 app: None,
@@ -172,6 +201,7 @@ mod system {
             Rc::new(Page {
                 slot: NativeView::new(),
                 view: RefCell::new(None),
+                looks: Cell::new(0),
                 address: RefCell::new(app.address),
                 links: Rc::default(),
                 app: Some(App {
@@ -181,6 +211,22 @@ mod system {
                 }),
                 waker: app.waker,
             })
+        }
+
+        fn browse(&self, opened: tab::Opened) -> Result<Rc<dyn tab::Tab>, Lost> {
+            self.browsers.open(&opened)
+        }
+
+        fn clear(&self, profile: &tab::Profile, what: tab::Clear) {
+            self.browsers.clear(profile, what);
+        }
+
+        fn forget(&self, server: &std::path::Path) -> std::io::Result<()> {
+            self.browsers.forget(server)
+        }
+
+        fn sweep(&self, profiles: &std::path::Path) {
+            mac_tabs::sweep(profiles);
         }
     }
 
@@ -273,7 +319,7 @@ mod system {
                 return Err(Lost::Page("The app said too much at once.".to_owned()));
             }
             if self.view.borrow().is_some() {
-                return Ok(true);
+                return Ok(has_corners(&self.slot, &self.looks));
             }
             if !self.slot.in_window() {
                 return Ok(false);
@@ -282,7 +328,7 @@ mod system {
                 .start()
                 .map_err(|error| Lost::Engine(error.to_string()))?;
             *self.view.borrow_mut() = Some(view);
-            Ok(true)
+            Ok(has_corners(&self.slot, &self.looks))
         }
 
         fn said(&self) -> Vec<Said> {

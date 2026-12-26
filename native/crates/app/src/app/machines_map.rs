@@ -10,10 +10,9 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::machines_map::moves::{self, Before, Held};
 use talia_native_client::machines_map::{
     Focus, Graph, Layout, Machine, Outgoing, Phase, Place, Rect, Stack, View, canvas_height, fit,
-    layout, layout_width, node_id, stacks, way,
+    layout, layout_width, node_id, stacks,
 };
 
-use super::connect::is_of_account;
 use super::map_links::{Boxed, Pull};
 use super::{App, Main};
 use crate::environments::connection_of;
@@ -111,30 +110,24 @@ impl App {
             .map(|one| {
                 let id = one.environment_id.as_str();
                 let screen = self.screen_of(id);
-                let connecting = self.ssh.connecting(id);
                 let phase = match connection_of(self, main, id) {
-                    _ if connecting => Phase::Connecting,
+                    // Over the account, say, while the connection by SSH is made.
                     Some(Connection::Connected { .. }) => Phase::Connected,
+                    _ if self.ssh.connecting(id) => Phase::Connecting,
                     Some(Connection::Connecting { failures: 0 }) => Phase::Connecting,
                     Some(Connection::Connecting { .. } | Connection::Waiting { .. }) => {
                         Phase::Reconnecting
                     }
                     Some(Connection::Blocked { .. }) | None => Phase::Offline,
                 };
-                let route = if self.ssh.name(id).is_some() {
-                    "SSH"
-                } else if is_of_account(one) {
-                    "Talia Connect"
-                } else {
-                    way(&one.origin)
-                };
+                let (routes, active) = self.ways_on_map(one);
                 let connected = phase == Phase::Connected;
                 Machine {
                     environment_id: id.to_owned(),
                     label: screen.map_or(&one.label, |one| &one.environment).clone(),
                     phase,
-                    routes: vec![route.to_owned()],
-                    active: connected.then(|| route.to_owned()),
+                    routes,
+                    active: active.filter(|_| connected),
                     outgoing: (screen.filter(|_| connected))
                         .map_or(Outgoing::Unknown, Main::known_links),
                 }

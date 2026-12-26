@@ -9,7 +9,7 @@ use talia_native_client::machines_map::node_id;
 
 use crate::app::connect::is_of_account;
 use crate::app::{App, Main, pins};
-use crate::environments::{self, address_of, connection_of};
+use crate::environments::{self, connection_of};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
 use crate::machines_map_view;
@@ -180,7 +180,9 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
     let screen = app.screen_of(id);
     let label = screen.map_or(machine.label.as_str(), |one| one.environment.as_str());
     let connection = connection_of(app, main, id);
-    let connecting = app.ssh.connecting(id);
+    // It may be connected over the account while the connection by SSH is made.
+    let connected = matches!(connection, Some(Connection::Connected { .. }));
+    let connecting = !connected && app.ssh.connecting(id);
     let state = match connection {
         _ if connecting => "Connecting…",
         Some(Connection::Connected { .. }) => "Connected",
@@ -208,7 +210,7 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                     }
             )
         );
-    let (again, renamed, asked, connected) =
+    let (again, renamed, asked, connects) =
         (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned());
     // One that turned the app away, say for its version, is not tried again by itself.
     let refused = !connecting
@@ -237,7 +239,7 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
         .gap(3.0)
         .child(text(label).font(SMALL_MEDIUM).color(look.text).truncate())
         .child(
-            text(format!("{state} · {}", address_of(app, machine)))
+            text(format!("{state} · {}", app.way_words(machine)))
                 .key(format!("machine-state:{id}"))
                 .font(TINY)
                 .color(look.muted)
@@ -334,7 +336,7 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
                         "Connect",
                         format!("Connect to {label}"),
                     )
-                    .on_press(move |app: &mut App| app.ssh_connect_asked(&connected)),
+                    .on_press(move |app: &mut App| app.ssh_connect_asked(&connects)),
                 )
         }))
         .children(asks)

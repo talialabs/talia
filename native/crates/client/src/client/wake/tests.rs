@@ -15,7 +15,7 @@ use crate::client::calls::tests::{Server, link, worker};
 use crate::connection::Event as Connection;
 
 /// The clock on the wall, which the returned number sets forward by seconds.
-fn wall(worker: &mut Worker) -> Arc<AtomicU64> {
+pub(in crate::client) fn wall(worker: &mut Worker) -> Arc<AtomicU64> {
     let ahead = Arc::new(AtomicU64::new(0));
     let (by, start, from) = (Arc::clone(&ahead), SystemTime::now(), Instant::now());
     worker.wakes.wall =

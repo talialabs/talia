@@ -1138,8 +1138,8 @@ mod tests {
             }
         });
         let (_socket, inbox) = mpsc::unbounded_channel();
-        let gate = crate::keys::Gate::new(session, crate::Trust::default());
-        gate.set(true);
+        let mut gate = crate::keys::Gate::new(session, crate::Trust::default());
+        gate.open(gate.routes()[0].clone());
         let running = tokio::spawn(run(gate.keys(), screen, inbox, tell));
         let mut got = Vec::new();
         let found = timeout(Duration::from_secs(20), async {

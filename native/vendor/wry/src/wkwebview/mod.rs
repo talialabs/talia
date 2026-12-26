@@ -10,6 +10,8 @@ mod navigation;
 mod proxy;
 #[cfg(target_os = "macos")]
 mod synthetic_mouse_events;
+#[cfg(target_os = "macos")]
+pub mod tab;
 mod util;
 
 #[cfg(target_os = "ios")]

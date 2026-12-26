@@ -18,7 +18,7 @@ use talia_native_client::connect::{
     self, Account, Listed, Place, Reach, Refusal, Roster, SignIn, Step, over_connect,
 };
 use talia_native_client::first_run::{Marker, Status};
-use talia_native_client::{Adopted, Machine, Session};
+use talia_native_client::{Adopted, Left, Machine, Session};
 
 use super::notices::Notice;
 use super::settings::Page;
@@ -78,7 +78,9 @@ pub struct State {
     pub(crate) asked_out: Option<String>,
     /// The one that is being taken out of the account.
     pub(crate) going_out: Option<String>,
-    left: Option<(Sender<Left>, Receiver<Left>)>,
+    left: Option<(Sender<Gone>, Receiver<Gone>)>,
+    /// Machines with a way over the account that its list did not have at the last look.
+    unlisted: HashSet<String>,
 }
 
 impl State {
@@ -101,10 +103,47 @@ impl State {
     pub(super) fn forgets(&mut self, environment_id: &str) {
         self.held.remove(environment_id);
     }
+
+    pub(super) fn is_moving(&self, environment_id: &str) -> bool {
+        self.moving.contains(environment_id)
+    }
+
+    pub(super) fn moves(&mut self, environment_id: &str) {
+        self.moving.insert(environment_id.to_owned());
+    }
+
+    pub(super) fn moved(&mut self, environment_id: &str) {
+        self.moving.remove(environment_id);
+    }
+
+    pub(super) fn ended(&self) -> Vec<String> {
+        self.ended.clone()
+    }
+
+    /// Of these ways to machines that the account's list does not have, those that a list asked for
+    /// since does not have either: another running app may have linked one after the first list, and
+    /// put it into the file they share.
+    pub(super) fn still_unlisted(
+        &mut self,
+        account: &Account,
+        ways: Vec<(String, String)>,
+    ) -> Vec<(String, String)> {
+        if self.roster.asking || self.roster.sign_in != self.of {
+            return Vec::new();
+        }
+        let before = std::mem::take(&mut self.unlisted);
+        let (gone, new): (Vec<_>, Vec<_>) =
+            { ways.into_iter() }.partition(|(id, _)| before.contains(id));
+        if !new.is_empty() {
+            self.unlisted = new.into_iter().map(|(id, _)| id).collect();
+            account.refresh();
+        }
+        gone
+    }
 }
 
 /// What came of taking a machine out of the account.
-type Left = Result<(), Refusal>;
+type Gone = Result<(), Refusal>;
 
 /// Whether one press on "Remove" leaves the machine in the person's account.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -273,7 +312,9 @@ impl App {
         }
         changed |= self.hear_left();
         changed |= self.follow_roster();
-        changed | self.keep_with_account()
+        changed |= self.keep_with_account();
+        self.send_second_ways();
+        changed
     }
 
     /// Asks for the machines when somebody has signed in and when a page about them is opened, and
@@ -298,6 +339,7 @@ impl App {
         };
         if connect.of != now {
             connect.moving.clear();
+            connect.unlisted.clear();
             connect.unsaved.clear();
             connect.removed.clear();
             connect.removed_read = false;
@@ -320,10 +362,14 @@ impl App {
         let before = std::mem::replace(&mut connect.roster, Arc::clone(&roster));
         for listed in &roster.machines {
             let id = &listed.linked.environment_id;
-            let Some(main) = self.server_mut(id).filter(|main| main.over_connect()) else {
+            let Some(main) = self.server_mut(id) else {
                 continue;
             };
-            main.origin.clone_from(&listed.linked.origin);
+            if main.over_connect() {
+                main.origin.clone_from(&listed.linked.origin);
+            } else if main.second_way.is_none() {
+                continue;
+            }
             // It is reached again: its screen does not wait until it tries by itself.
             let was = { before.machines.iter() }
                 .find(|one| one.linked.environment_id == *id)
@@ -361,7 +407,7 @@ impl App {
             .filter(|one| !self.connect.moving.contains(&one.environment_id))
             .cloned()
             .collect();
-        let mut changed = false;
+        let mut changed = self.drop_second_ways(&account);
         for one in gone {
             if !self.stays(&one) {
                 self.remove_left(&account, one);
@@ -397,11 +443,17 @@ impl App {
 
     /// Whether this saved server is a machine of a sign-in that is over.
     fn is_left(&self, account: &Account, machine: &Machine) -> bool {
-        let over = match &self.connect.of {
-            Some(id) => !connect::is_of(&machine.origin, id),
+        is_of_account(machine)
+            && self.is_over(account, &machine.origin)
+            && !self.has_own_way(&machine.environment_id)
+    }
+
+    /// Whether the way that is saved at this address is of a sign-in that is over.
+    pub(super) fn is_over(&self, account: &Account, saved: &str) -> bool {
+        match &self.connect.of {
+            Some(id) => !connect::is_of(saved, id),
             None => account.is_out(),
-        };
-        over && is_of_account(machine) && !self.has_own_way(&machine.environment_id)
+        }
     }
 
     /// It was paired since, or is reached over SSH. The saved servers may not say so yet, or could
@@ -463,11 +515,11 @@ impl App {
                     return;
                 }
                 match removed {
-                    Ok(true) => {
+                    Ok(Left::Machine) => {
                         app.connect.moving.remove(&id);
                         app.forget_signed_out(&id, tx);
                     }
-                    Ok(false) => app.goes_by_what_is_saved(&id, tx),
+                    Ok(Left::Way | Left::Nothing) => app.goes_by_what_is_saved(&id, tx),
                     // One that could not be removed is removed at the next start.
                     Err(_) => {}
                 }
@@ -518,7 +570,7 @@ impl App {
     }
 
     /// The server on this computer, which the account may have too: it is reached without it.
-    fn server_of_this_computer(&self) -> Option<String> {
+    pub(super) fn server_of_this_computer(&self) -> Option<String> {
         let known = self.here.environment_id().map(str::to_owned);
         known.or_else(|| Marker::read(&self.store).environment_id)
     }
@@ -531,7 +583,8 @@ impl App {
     }
 
     /// Saves a machine of the account and then connects to it, unless another running app did
-    /// something else with it meanwhile. `asked`: the person pressed "Add".
+    /// something else with it meanwhile. `asked`: the person pressed "Add", or "Add route" for one
+    /// that is saved with a way of its own, which goes on as it is and has one more.
     fn take_of_account(&mut self, listed: &Listed, asked: bool) {
         let account = self.connect.account.as_ref().map(Account::place);
         let Some((of, place)) = self.connect.of.clone().zip(account) else {
@@ -561,7 +614,17 @@ impl App {
                 match adopted {
                     Ok(Adopted::Saved) => {
                         app.connect.removed.retain(|one| *one != id);
-                        app.put_in_place(session);
+                        app.read_machines();
+                        let mut known = app.machines.known.iter();
+                        if !known.any(|one| one.environment_id == id && !is_of_account(one)) {
+                            app.put_in_place(session);
+                            return;
+                        }
+                        app.say_way_added(&id);
+                        // Another running app paired it, and this one had not heard of it.
+                        if !app.has_own_way(&id) {
+                            app.goes_by_what_is_saved(&id, tx);
+                        }
                     }
                     Ok(Adopted::OwnWay) => app.goes_by_what_is_saved(&id, tx),
                     Ok(Adopted::Removed) => app.connect.removed.push(id),
@@ -620,31 +683,36 @@ impl App {
         }
     }
 
-    /// "Add" of a machine of the account that is not saved.
+    /// "Add" of a machine of the account that is not saved, and "Add route" of one that is saved
+    /// without it.
     pub(crate) fn add_of_account(&mut self, environment_id: &str) {
         let mut listed = self.connect.roster.machines.iter();
         let listed = listed.find(|one| one.linked.environment_id == environment_id);
         let Some(listed) = listed.filter(|one| !one.other_version).cloned() else {
             return;
         };
-        if self.is_known(environment_id) || self.connect.moving.contains(environment_id) {
+        let has_own = self.lacks_way_over_account(environment_id);
+        if (self.is_known(environment_id) && !has_own)
+            || self.connect.moving.contains(environment_id)
+            || self.server_of_this_computer().as_deref() == Some(environment_id)
+        {
             return;
         }
         self.connect.unsaved.remove(environment_id);
         self.take_of_account(&listed, true);
-        if let Some(main) = self.main_mut() {
+        if let Some(main) = self.main_mut().filter(|_| !has_own) {
             let words = format!("Connecting to {} through Talia Connect.", listed.label());
             main.notify(Notice::success("Environment added").text(words));
         }
     }
 
-    /// The machines of the account that are not among the saved servers.
+    /// The machines of the account that are not among the saved servers, or without the way over it.
     pub(crate) fn not_added(&self) -> Vec<&Listed> {
         let here = self.server_of_this_computer();
         { self.connect.roster.machines.iter() }
             .filter(|one| {
                 let id = &one.linked.environment_id;
-                here.as_ref() != Some(id) && !self.is_known(id)
+                here.as_ref() != Some(id) && (!self.is_known(id) || self.lacks_way_over_account(id))
             })
             .collect()
     }

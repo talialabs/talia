@@ -20,7 +20,8 @@ use talia_native_display::program::{self, Does as Runs};
 use talia_native_display::{Heard, Screen, Size, Tell};
 
 use super::super::tab::{
-    Clear, Does, Downloaded, Failed, News, Opened, Place, Profile, Question, Tab, failure,
+    Clear, Does, Downloaded, Failed, Found, News, Opened, Place, Profile, Question, Tab, all_gone,
+    failure, is_gone, mark_gone, remove_profile,
 };
 use super::super::{Lost, Web, is_web};
 use super::{Focus, cursor, lock, not_started, sized, takes_input, wake, writer};
@@ -78,6 +79,7 @@ impl Browsers {
         if let Some(browser) = all.get(profile).and_then(Runs_::browser) {
             browser.say("clear", 0, [word(what)]);
         } else if let Profile::Kept(folder, _) = profile {
+            profile.bring_over();
             let gone = match what {
                 Clear::Cookies => return self.clear_unseen(folder, &["data", "cookies.sqlite"]),
                 Clear::Cache => return self.clear_unseen(folder, &["cache"]),
@@ -85,6 +87,23 @@ impl Browsers {
             };
             report(gone, folder);
         }
+    }
+
+    pub(super) fn forget(&self, server: &Path) -> io::Result<()> {
+        let mut all = self.0.borrow_mut();
+        let (folders, mut done) = mark_gone(server);
+        for folder in folders {
+            let of = |profile: &Profile| matches!(profile, Profile::Kept(of, _) if *of == folder);
+            let runs = all.extract_if(|profile, _| of(profile)).next();
+            if let Some(browser) = runs.and_then(|(_, runs)| runs.browser()) {
+                // It writes into its folder until it has ended.
+                browser.say("clear", 0, [word(Clear::All)]);
+                browser.forgotten.replace(Some(folder));
+            } else {
+                done = done.and(remove_profile(&folder));
+            }
+        }
+        done
     }
 
     /// Without a program that has them open, files go as files do.
@@ -198,14 +217,29 @@ struct Browser {
     downloads: PathBuf,
     next: Cell<u32>,
     told: Arc<Mutex<Told>>,
+    /// Its folder, when the server of the profile was removed.
+    forgotten: RefCell<Option<PathBuf>>,
 }
 
 impl Drop for Browser {
     fn drop(&mut self) {
         // It ends by itself as soon as nobody can speak to it, and writes down what it keeps.
+        let forgotten = self.forgotten.take();
         if let Some(mut child) = self.child.take() {
-            let _ = thread::Builder::new().spawn(move || child.wait());
+            let _ = thread::Builder::new().spawn(move || {
+                let _ = child.wait();
+                // The same server can be there again, with a new folder.
+                if let Some(folder) = forgotten.filter(|folder| is_gone(folder)) {
+                    report(remove_profile(&folder), &folder);
+                }
+            });
         }
+    }
+}
+
+pub(super) fn sweep(profiles: &Path) {
+    for folder in all_gone(profiles) {
+        report(remove_profile(&folder), &folder);
     }
 }
 
@@ -227,6 +261,10 @@ impl Browser {
             Profile::Incognito(_) => None,
         };
         if let Some(folder) = folder {
+            if is_gone(folder) {
+                remove_profile(folder)?;
+            }
+            opened.profile.bring_over();
             private(folder)?;
         }
         let told = Arc::new(Mutex::new(Told::default()));
@@ -251,6 +289,7 @@ impl Browser {
             downloads,
             next: Cell::new(1),
             told,
+            forgotten: RefCell::default(),
         })
     }
 
@@ -561,7 +600,8 @@ impl Inner {
                     ),
                 },
                 Words::Broken(name) => News::Broken(name),
-                Words::Found(count) => News::Found(count),
+                Words::Found(0) => News::Found(Found::Nowhere),
+                Words::Found(count) => News::Found(Found::In(count)),
             },
         }
     }

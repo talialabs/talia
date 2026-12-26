@@ -12,6 +12,7 @@ use crate::app::{App, Main};
 use crate::browser_view::{again, cover, line, title};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
+use crate::web_engine::tab::Found;
 
 /// The field of the find bar.
 pub const FIND: &str = "browser-find";
@@ -158,11 +159,12 @@ pub(crate) fn find_bar(look: &Look, main: &Main, live: Option<&Live>) -> Option<
     let words = match find.found {
         _ if find.text.text.is_empty() => String::new(),
         None => String::new(),
-        Some(0) => "Not found".to_owned(),
-        Some(1) => "1 match".to_owned(),
-        Some(count) => format!("{count} matches"),
+        Some(Found::Nowhere) => "Not found".to_owned(),
+        Some(Found::In(1)) => "1 match".to_owned(),
+        Some(Found::In(count)) => format!("{count} matches"),
+        Some(Found::Somewhere) => String::new(),
     };
-    let on = find.found.is_some_and(|count| count > 0);
+    let on = find.found.is_some_and(|found| found != Found::Nowhere);
     let button = |key: &'static str, label: &'static str, sign, on: bool| {
         IconButton::new(sign, label)
             .size(Square::Xs)

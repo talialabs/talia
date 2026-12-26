@@ -428,9 +428,10 @@ with a real page in `app/tests/it/browser.rs`.
 - Missing: sound and input methods.
 - Missing too: the empty tab's list of pages used before.
 
-**A tab in this computer's web engine** (Linux, "Open pages on this computer", off by default).
-The page runs in the system's WebKitGTK and no picture comes from the server: `app/browser/here.rs`,
-`web_engine/tab.rs`, `web_engine/linux/tabs.rs`, `web-linux/tabs.c`.
+**A tab in this computer's web engine** ("Open pages on this computer", off by default). The page runs
+in the system's engine and no picture comes from the server: `app/browser/here.rs`, `web_engine/tab.rs`;
+on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Mac WKWebView by
+`web_engine/mac_tabs.rs` and `vendor/wry/src/wkwebview/tab.rs`.
 
 - For the panel it is a tab like the others. What its page asks and hands out is put into the words of
   the server's socket, and what a person does goes to the engine: dialogs, sign-in, files, downloads
@@ -440,8 +441,13 @@ The page runs in the system's WebKitGTK and no picture comes from the server: `a
   this device writes down which are its own (`browser-tabs.json`) and shows no others. A server that
   starts again counts from one again: a page whose tab is lost has a name of its own until the server
   gave it another tab, and the server is told nothing before it has said which run it is in.
-- One process of the engine runs for each profile, with its cookies below `browser/profiles` of the
-  app's folder; Incognito's are gone with it. A page runs from when its tab is first shown until the tab
+- Each profile has a folder below `browser/profiles/<server>` of the app's folder; Incognito's data are gone
+  with its last tab. On Linux one process of the engine runs for each profile and keeps all in there. On a Mac
+  the system keeps it under the profile's number (`WKWebsiteDataStore`, macOS 14; before that until the app
+  ends), and the folder only says that there is one. All of a server's goes when the server is
+  removed from the device (`Engine::forget`). An engine that still uses a store cannot delete it, so the
+  folder gets a file `gone` first and is tried again for a minute, and the next start of the app takes
+  what is left (`Engine::sweep`). A page runs from when its tab is first shown until the tab
   is closed, also unseen; at most 60 of a server's.
 - `localhost` of a server on another machine is not this computer's: such an address opens in the
   server's browser. With the server on this computer it opens here. A page that leads there itself (a
@@ -453,13 +459,27 @@ The page runs in the system's WebKitGTK and no picture comes from the server: `a
   number and not the page's name, 1 GB at most, and to where the person saves it only when they press "Save".
 - After a load that failed WebKit is at the page before. The tab stays where it failed: every place
   carries the number of the load it is of.
-- Light or dark counts for all tabs of a profile: GTK has one setting for the process.
+- Light or dark counts for all tabs of a profile on Linux: GTK has one setting for the process.
+- On a Mac the page's view has the keyboard, not the window. A key with ⌘ or Ctrl is handed to the window
+  first (`View::offers`): a shortcut that works on a page runs, ⌘W, ⌘N, ⌘J and ⌥⌘B are the app's, and what is left
+  goes to the page. ⌘Q, ⌘H, ⌘M and ⌘, are the menu bar's before all, ⌘C, ⌘V and the like the page's.
+  What the page leaves comes back through WebKit; ⌘C, ⌘V, ⌘X, ⌘A and ⌘Z are then done by `View::edits`. It came back
+  only since `noop:` of the view goes past Rune's: WebKit asks the views above whether one of them has a use for a
+  chord, and Rune's says yes to all. Each tab has an undo list of its own.
+- The keyboard goes from a page to what it asks and back (`Main::keyboard_here`). Anywhere in the tab, and when it
+  is nowhere, the keys are the browser's (`previewFocus`): ⌘L is the address. In the message field ⌘L is the
+  thread's linked items, as upstream has it.
+- WebKit on a Mac says whether words were found and not how often, so the find bar has no number, and it does not
+  say which kinds of files a page wants.
+- `NSAllowsArbitraryLoadsInWebContent` in the app's `Info.plist` lets web views, and nothing else, open sites
+  without https.
 - While the page asks something, keys do not go to it: they would come out in the page after the
   answer. The question has the keyboard where the page had it.
 - Over the chat the page is laid out anew at the player's width; the server's tab is drawn smaller.
 - A size of a device's is reached by zoom where the panel has less room, so a page can measure a
   point more than was asked (1281 for 1280).
-- `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen.
+- `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen. On a Mac
+  `scripts/mac-run <app> <server> <folder> tab` does so in the app itself, with keys and presses.
 - Against the server's tab it lacks: agents, drawing on the page, marking, recording, touch for the sizes
   of phones, and `localhost` of another machine. It has a find bar, sound and the system's scrolling.
 
@@ -4912,8 +4932,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - Machines come by themselves, and connect. Not this computer's own server, not one of a version this
   app cannot speak with, and not one that was removed on this device: `removed-servers.json` keeps
   those until they are added again or somebody signs in anew.
-- The app has no routes: one server, one way. A machine that was paired, or is reached over SSH, stays
-  as it is, and Connect does nothing for it, as upstream until "Add route" is pressed there.
+- A machine that was paired, or is reached over SSH, stays as it is until "Add route" is pressed: see
+  "Several ways to one machine" below.
 - When the sign-in is over (here, by another copy of the app, or ended by the service) its machines
   leave this device. What is kept on the disk stays there for when they come back: message drafts, drafts
   on pull requests, messages that wait to be sent. A sign-in that could not be read (a damaged file) is
@@ -4936,6 +4956,45 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - Deregister takes a machine out of the account; the saved server stays, as upstream's does.
 - Not built: upstream's question about T3 Connect at the first start with its "Skip for now", and its
   dialog after the first sign-in. The first screen offers the sign-in beside pairing.
+
+### Several ways to one machine (`routes.rs`, `client/ways.rs`, `store/ways.rs`, the app's `server_ways.rs`)
+
+- The order, how long each way gets and what a failure of one says about the others are upstream's
+  (`connection/routes.ts`, `connectOverRoutes`), and `tests/upstream/routes.mjs` runs that code.
+- The client's one worker for a machine chooses the way; the app only says whether there is one over the
+  account (`Action::Account`) and reads which one is used (`View::way`). So there is one screen and
+  one set of drafts, whichever way it goes.
+- Going back to a better way is looked at every 60 s, and at once when the network came back, the machine
+  woke, SSH is up again or somebody presses "Retry now". Unlike upstream the better connection is
+  opened **beside** the old one, and takes its place only when nothing is under way that could not be
+  asked again (`Worker::is_asking`): a command, a one-time stream, a request that changes something, a
+  dictation that is written down while it is said, a link that is being made or ended. Upstream ends the
+  old one first. A command that waits is sent again under its own id, as after any break. Plain reads hold
+  nothing up: the next connection asks them again. If something else takes longer than 10 s, the better
+  connection is let go and looked for again after 60 s, not at once.
+- What has a socket of its own on the old way begins anew as after a break: the pages of a remote browser,
+  the screens of devices, forwarded ports.
+- Every request, socket and forwarded port is held to the way it began on (`Keys::pinned`), with what opens
+  that way: the token of a pairing never goes to the account's address, nor the other way round. Each
+  way has to say the machine's environment id before it is sent anything. That is asked of SSH's door too,
+  which upstream does not do.
+- A refusal by the account says nothing about the machine: its own way goes on being tried, and "Sign in" is
+  offered only where there is no other way.
+- `sessions.json`: an entry keeps its four fields for the machine's own way (over the account only when
+  there is no other) and has `routes`, all ways in their order, once there are several. An older app
+  does not know `routes`: it goes by the own way, and drops the others when it writes the file. In a Keychain
+  each own way has its own entry; the way over the account has no secret.
+- It comes by a press alone, as upstream, and not to this computer's own server. It goes alone: at the end of
+  the sign-in (`Store::remove_left`), and when the account does not list the machine any more
+  (`Store::leave_account`), which a second list has to say, asked for after the first: another running
+  app may have linked it in between. "Remove…" takes the machine with all its ways.
+- Not built, and to come with the list of routes: a machine whose own way cannot even be begun (the Keychain
+  does not give its token, or SSH's door cannot be opened here) gets no client at the start
+  (`App::connect_next`, `App::connected`), so its way over the account is not tried either. A client that
+  begins with that way alone needs a rule for the end of the sign-in, when it would have none left. And
+  `InUse::refused`, the ways on which the machine does not take this device's sign-in, is not shown yet.
+- Not built: upstream's memory of the way that worked last, for the start; its check of the address of a pairing
+  link (`checkHttpOrigin`); learned routes; the list of routes in the settings.
 
 ### Linking a machine (`connect/link.rs`)
 
@@ -4963,7 +5022,8 @@ check on every connection that it is that one.
   that was the way there, the answer is lost, or Cloudflare gives a 502 or 530 instead. And its own 500
   says that the tunnel does not close, where the service can cut it off. So after everything but a 4xx
   the service is told. Then the machine is asked once more, and only if it says so is the tunnel said
-  to be closed; if it cannot be asked, the machine counts as unlinked, with that said. That nobody is
+  to be closed; if it cannot be asked, the machine counts as unlinked, with that said. A machine that was
+  reached over that tunnel and has a way of its own is asked over that one, if it is there within 10 s. That nobody is
   led to it any more is only said of one that was read to be this account's; of one that was not read,
   the service's `ok` says whether this account had it, and if not, it may be in another.
 - A machine that did not answer may still hold the link for 20 seconds (`WAITS` in the server's
