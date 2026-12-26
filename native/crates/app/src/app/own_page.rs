@@ -36,12 +36,19 @@ use crate::pdf::host::{self, Stamp};
 pub(crate) const WAKE: WakeKey = WakeKey::new(142);
 /// So many strips are painted of a page before any of it was on the screen.
 const FIRST: u32 = 2;
-/// The strips of so many pages that are not on the screen are kept.
-const KEPT: usize = 8;
-/// So many pages stay open that are not on the screen.
+/// The strips of pages that are not on the screen may take so many bytes, those seen last first.
+/// A page that comes back without them is painted anew in some milliseconds.
+const KEPT: usize = 16 * 1024 * 1024;
+/// So many strips are kept above and below those a page on the screen asks for.
+const NEAR: u32 = 1;
+/// So many pages stay open that are not on the screen, with what the person did in them.
 const MOST_OPEN: usize = 24;
+/// So many of them nobody did anything in: each takes the worker some megabytes.
+const MOST_IDLE: usize = 3;
 /// After so long without a page on the screen the worker is let go, and its memory with it.
-const REST: Millis = 120_000;
+const REST: Millis = 30_000;
+/// The same while a page is open that the person did something in, which is lost then.
+const LONG_REST: Millis = 120_000;
 /// A page that is not here by then says that it is coming.
 const PATIENT: Millis = 400;
 /// How long the mouse rests on something with a `title` before the page's words are shown.
@@ -218,6 +225,13 @@ impl Shown {
     fn css_per_point(&self) -> f32 {
         let scale = self.size.map_or(self.screen, |size| size.scale);
         self.screen / scale.max(0.01)
+    }
+
+    /// How much memory what is painted of it takes.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        let pixels = |strip: &Strip| strip.size.0 as usize * strip.size.1 as usize * 4;
+        self.strips.values().map(pixels).sum()
     }
 
     /// The strips it should have now. None of a page off the screen: it stands still there.
@@ -503,7 +517,21 @@ impl State {
             unseen.map(|(key, one)| (one.used, key.clone())).collect();
         unseen.sort_unstable_by_key(|(used, _)| std::cmp::Reverse(*used));
         let mut let_go = false;
+        let mut idle = 0;
+        let mut bytes = 0;
         for (at, (_, key)) in unseen.iter().enumerate() {
+            // A page that is open but was never seen keeps the little that was painted of it.
+            let is_new = |one: &Shown| one.number.is_some() && one.held == (0..FIRST);
+            let is_new = self.pages.get(key).is_some_and(is_new);
+            // One that is still on its way would be opened anew without end.
+            let is_idle =
+                |one: &Shown| one.number.is_some() && !one.is_touched && one.wanted.is_none();
+            if !self.is_ahead(key) && self.pages.get(key).is_some_and(is_idle) {
+                idle += 1;
+                if idle > MOST_IDLE {
+                    self.close(key);
+                }
+            }
             if at >= MOST_OPEN {
                 self.close(key);
                 self.forget_text(&key.1);
@@ -512,12 +540,9 @@ impl State {
                     one.wanted = None;
                 }
             }
-            if at >= KEPT
-                && let Some(one) = self.pages.get_mut(key)
-            {
-                // A page that is open but was never seen keeps the little that was painted of it.
-                let is_new = one.number.is_some() && one.held == (0..FIRST);
-                if !is_new && !one.strips.is_empty() {
+            if let Some(one) = self.pages.get_mut(key) {
+                bytes += one.bytes();
+                if bytes > KEPT && !is_new && !one.strips.is_empty() {
                     one.strips.clear();
                     let_go = true;
                 }
@@ -856,7 +881,7 @@ impl Main {
             one.held = wanted.clone();
             // What is far from the screen in a page that is on it.
             if !one.visible.is_empty() {
-                let near = wanted.start.saturating_sub(4)..wanted.end + 4;
+                let near = wanted.start.saturating_sub(NEAR)..wanted.end + NEAR;
                 one.strips.retain(|strip, _| near.contains(strip));
             }
             own.ask(Ask::Hold {
@@ -1207,10 +1232,13 @@ impl Main {
             }
         }
         if let Some(since) = own.unseen.filter(|_| own.worker.is_some()) {
-            if since + REST <= now {
+            let is_used = |one: &Shown| one.number.is_some() && one.is_touched;
+            let is_used = own.pages.values().any(is_used);
+            let end = since + if is_used { LONG_REST } else { REST };
+            if end <= now {
                 own.stop();
             } else {
-                soon(since + REST);
+                soon(end);
             }
         }
         self.html.version += u64::from(changed);
