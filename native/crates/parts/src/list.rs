@@ -583,6 +583,12 @@ impl Rows {
         })
     }
 
+    /// How far it was scrolled when it was drawn last.
+    #[must_use]
+    pub fn scrolled_by(&self) -> f32 {
+        self.order.borrow().scrolled
+    }
+
     /// What a short list leaves free, above the rows that stand at its foot.
     #[must_use]
     pub fn room(&self) -> El {

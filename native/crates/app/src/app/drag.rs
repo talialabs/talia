@@ -771,10 +771,21 @@ impl App {
             Some(At::Row(server, thread)) => others.clone().position(|it| is(it, server, thread)),
             _ => None,
         };
-        // Either may have left the list meanwhile.
+        // Either may have left meanwhile. Where that above was the last of its part it is the end
+        // still; below the last pinned one the active ones begin, if any were there.
+        let begins = below.is_some()
+            && above.is_none_or(|above| match above {
+                At::Row(server, thread) => {
+                    !pinned
+                        && rows
+                            .iter()
+                            .any(|it| it.row.pinned && is(it, server, thread))
+                }
+                At::Heading(..) => true,
+            });
         let to = { place(above).map(|above| above + 1) }
             .or_else(|| place(below))
-            .unwrap_or(0);
+            .unwrap_or_else(|| if begins { 0 } else { others.clone().count() });
         let spot = if pinned {
             Spot::Pinned(to)
         } else {

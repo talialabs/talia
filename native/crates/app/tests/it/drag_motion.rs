@@ -34,7 +34,7 @@ fn cards() -> Runtime<App> {
 }
 
 /// Where the card of a thread is, and how much of it is seen.
-fn card(runtime: &Runtime<App>, id: &str) -> ([f32; 4], f32) {
+pub(crate) fn card(runtime: &Runtime<App>, id: &str) -> ([f32; 4], f32) {
     let mut all = runtime.elements().into_iter();
     let card = all.find(|one| {
         let of = one.path.strip_suffix("/card").unwrap_or_default();
@@ -487,6 +487,27 @@ fn the_last_thread_of_a_shelf_can_be_taken_back_there() {
         settle(&mut runtime);
         assert!(!runtime.state.makes_room(), "{shelf}: not at home");
         near(card(&runtime, "t1").0[1], home[1]);
+    }
+}
+
+/// The last one, above the card, is settled or pinned under the drag: the card stays below the
+/// others.
+#[test]
+fn a_card_at_the_end_stays_there_when_the_last_thread_leaves() {
+    for pins in [false, true] {
+        let mut runtime = few(&["t30", "t29", "t28", "t27"]);
+        let (first, last) = (card(&runtime, "t30").0, card(&runtime, "t27").0);
+        let at = take(&mut runtime, first, 30.0, [0.0, last[1] - first[1]]);
+        settle(&mut runtime);
+        told(&mut runtime, |shell| match pins {
+            true => pin(shell, "t27"),
+            false => put(shell, "t27", Section::Settled),
+        });
+        settle(&mut runtime);
+        runtime.pointer_up(at[0], at[1]);
+        settle(&mut runtime);
+        let tops = ["t29", "t28", "t30"].map(|id| card(&runtime, id).0[1]);
+        assert!(tops.is_sorted(), "pinned {pins}: {tops:?}");
     }
 }
 

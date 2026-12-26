@@ -61,6 +61,7 @@ pub(in crate::client) fn worker() -> (
         shell: Default::default(),
         front: None,
         watched: Vec::new(),
+        ahead: Vec::new(),
         threads: Vec::new(),
         checkouts: Vec::new(),
         run: None,
