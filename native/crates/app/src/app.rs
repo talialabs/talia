@@ -1910,6 +1910,9 @@ impl Main {
         wakes.at(REWIND, self.rewind_clock(now));
         let (mut changed, due) = self.issue_card_tick(now);
         wakes.at(issue_links::WAKE, due);
+        let (turned, due) = self.found_light_tick(now);
+        changed |= turned;
+        wakes.at(find::LIT, due);
         let (turned, due) = self.segment_tick(now);
         changed |= turned;
         wakes.at(usage_segment::WAKE, due);
