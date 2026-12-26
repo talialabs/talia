@@ -7,7 +7,10 @@ import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
 
 import * as ManagedEndpointProvider from "../src/environments/ManagedEndpointProvider.ts";
-import { relayManagedEndpointAllocations } from "../src/persistence/schema.ts";
+import {
+  relayAccountDeletions,
+  relayManagedEndpointAllocations,
+} from "../src/persistence/schema.ts";
 import * as RelayRuntime from "../src/runtime.ts";
 import * as Boundaries from "../testkit/story/Boundaries.ts";
 import * as Story from "../testkit/story/Story.ts";
@@ -382,4 +385,81 @@ describe("a place is taken as long as something of the machine is at Cloudflare"
       placesTaken(0),
     ),
   );
+});
+
+describe("the sign-in of the desktop app", () => {
+  const alice = Story.User.ref("user_alice");
+  const host = Story.Host.ref("env-alice");
+  /** The page's step of T3's kit, with an OAuth token of this application in place of the session. */
+  const exchangeOf = (clientId: string) => [
+    Story.do(`${clientId} has signed in`, (state) =>
+      Effect.sync(() => {
+        const { userId, sessionToken } = state.ensureUser(alice);
+        const { sessionTokens, oauthTokens } = state.ctx.identity;
+        sessionTokens.delete(sessionToken);
+        oauthTokens.set(sessionToken, { sub: userId, clientId } as { readonly sub: string });
+      }),
+    ),
+    Story.User.exchangeDpop(alice),
+  ];
+  const refused = Story.status(401, { code: "auth_invalid", reason: "invalid_bearer" });
+  const cliOAuthClientId = "command-line";
+
+  it.effect("opens the account, and nobody else's OAuth sign-in does", () =>
+    Story.make({ name: "app", config: { cliOAuthClientId, appOAuthClientId: "app" } })(
+      ...[exchangeOf("app"), Story.ok()],
+      ...[exchangeOf(cliOAuthClientId), refused],
+      ...[exchangeOf("another"), refused],
+    ),
+  );
+  it.effect("opens nothing where the setting is missing, as at T3", () =>
+    Story.make({ name: "no app", config: { cliOAuthClientId } })(
+      ...[Story.User.exchangeDpop(alice), Story.ok()],
+      ...[exchangeOf("app"), refused],
+      ...[exchangeOf(cliOAuthClientId), refused],
+    ),
+  );
+
+  // Clerk is not asked about a signed token, so one of a deleted account is taken for up to a day.
+  const deletion = (appOAuthClientId: string | undefined) => {
+    const sweep = Story.do("sweep the deleted accounts", ({ ctx }) =>
+      ctx.run(RelayRuntime.runRelayCronAccountDeletions).pipe(Effect.orDie),
+    );
+    const isDone = (done: boolean) =>
+      Story.expect(`the deletion is ${done ? "" : "not "}done`, ({ ctx }) =>
+        Effect.gen(function* () {
+          const rows = yield* Effect.promise(async () =>
+            ctx.db.select().from(relayAccountDeletions),
+          );
+          expect(rows.map((row) => row.completedAt !== null)).toEqual([done]);
+        }),
+      );
+    const story = Story.make({
+      name: "deletion",
+      startTime: "2026-08-25T12:00:00.000Z",
+      config: { appOAuthClientId },
+    });
+    return { story, sweep, isDone };
+  };
+  it.effect("does not outlive the clean-up of a deleted account", () => {
+    const { story, sweep, isDone } = deletion("app");
+    return story(
+      Story.User.link(alice, host),
+      Story.Webhook.clerk({ type: "user.deleted", data: { id: alice.userId } }),
+      Story.advance("23 hours"),
+      ...[sweep, placesTaken(0), isDone(false)],
+      Story.User.link(alice, host),
+      Story.advance("2 hours"),
+      ...[sweep, placesTaken(0), atCloudflare(0, 0), isDone(true)],
+    );
+  });
+  it.effect("changes nothing in that clean-up where the setting is missing", () => {
+    const { story, sweep, isDone } = deletion(undefined);
+    return story(
+      Story.User.link(alice, host),
+      Story.Webhook.clerk({ type: "user.deleted", data: { id: alice.userId } }),
+      Story.advance("1 hour"),
+      ...[sweep, placesTaken(0), isDone(true)],
+    );
+  });
 });

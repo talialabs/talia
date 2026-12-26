@@ -59,6 +59,8 @@ const PAGES = [
   ["appearance", "/settings/appearance"],
   ["link", "/new?prompt=Look%20at%20the%20failing%20test"],
   ["cli-sign-in", "/connect#state=abc&challenge=abc&port=34338"],
+  ["app-sign-in", "/connect#state=abc&challenge=abc&port=34339&client=app"],
+  ["incomplete-sign-in", "/connect#state=abc&challenge=abc&port=34338&client=another"],
 ];
 // The phone says that it is one: the app offers less to a phone.
 const { userAgent } = devices["iPhone 13"];

@@ -35,7 +35,9 @@ const NAMESPACE = "local";
 const CLIENT_ID = "local-connect";
 const JWT_TEMPLATE = "relay";
 const JWT_AUDIENCE = "talia-connect-local";
+const APP_CLIENT_ID = "local-app";
 const REDIRECT = "http://127.0.0.1:34338/callback";
+const APP_REDIRECTS = [34338, 34339, 34340].map((port) => `http://127.0.0.1:${port}/callback`);
 
 // Standard output carries one line only, the addresses; the service's log goes to standard error.
 console.log = console.error;
@@ -123,8 +125,8 @@ const start = async () => {
   const clerk = makeClerk({
     frontendUrl: () => clerkUrl,
     secretKey,
-    clientId: CLIENT_ID,
-    redirectUris: [REDIRECT, ...options.redirect],
+    cli: { id: CLIENT_ID, redirectUris: [REDIRECT, ...options.redirect], deviceGrant: true },
+    app: { id: APP_CLIENT_ID, redirectUris: APP_REDIRECTS, deviceGrant: false },
     jwtTemplate: JWT_TEMPLATE,
     jwtAudience: JWT_AUDIENCE,
     accessTokenSeconds: number("access-token-seconds"),
@@ -157,6 +159,7 @@ const start = async () => {
         clerkPublishableKey: publishableKey,
         clerkJwtAudience: JWT_AUDIENCE,
         clerkClientId: CLIENT_ID,
+        clerkAppClientId: APP_CLIENT_ID,
         clerkWebhookSecret: `whsec_${webhookKey.toString("base64")}`,
         pageOrigin: options["page-origin"],
         domain: DOMAIN,
@@ -208,7 +211,12 @@ const start = async () => {
           : json({ error: "unknown user" }, 404);
       case "/oauth-token":
         return user
-          ? json({ token: clerk.oauthToken({ user, scopes: ["openid"] }, string("clientId")) })
+          ? json({
+              token: clerk.oauthToken(
+                { user, scopes: ["openid"], clientId: string("clientId") ?? CLIENT_ID },
+                { opaque: input["opaque"] === true, issuer: string("issuer") },
+              ),
+            })
           : json({ error: "unknown user" }, 404);
       case "/device": {
         const done = clerk.decideDevice({
@@ -281,6 +289,7 @@ const start = async () => {
         jwtTemplate: JWT_TEMPLATE,
         jwtAudience: JWT_AUDIENCE,
         redirectUris: [REDIRECT, ...options.redirect],
+        app: { clientId: APP_CLIENT_ID, redirectUris: APP_REDIRECTS },
         user: clerk.person(undefined),
       },
       edgeUrl: edge.url,

@@ -2,7 +2,7 @@
 // allowed.mjs does not list, and on a secret key.
 //
 //   node check.mjs <built page>
-//   node check.mjs --settings <built page>   the five settings are in its scripts; before rename.mjs,
+//   node check.mjs --settings <built page>   the six settings are in its scripts; before rename.mjs,
 //                                            which writes the page's address into them itself
 //   node check.mjs --self-test               plants names, a key and a gap, and expects each found
 //
@@ -42,6 +42,7 @@ const SETTINGS = [
   "TALIA_CONNECT_CLERK_PUBLISHABLE_KEY",
   "TALIA_CONNECT_CLERK_JWT_TEMPLATE",
   "TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID",
+  "TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID",
 ];
 
 const WORD = /[A-Za-z0-9_.:@/-]/;

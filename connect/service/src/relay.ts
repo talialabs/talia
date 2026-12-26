@@ -46,6 +46,7 @@ export interface RelaySettings {
   readonly clerkJwtAudience: string;
   readonly clerkWebhookSecret: string;
   readonly clerkClientId: string;
+  readonly clerkAppClientId: string;
   readonly pageOrigin: string | undefined;
   readonly domain: string;
   readonly namespace: string;
@@ -142,6 +143,7 @@ export const makeRelay = Effect.fn("local.makeRelay")(function* (
     clerkPublishableKey: settings.clerkPublishableKey,
     clerkJwtAudience: settings.clerkJwtAudience,
     cliOAuthClientId: settings.clerkClientId,
+    appOAuthClientId: settings.clerkAppClientId,
     pageOrigin: settings.pageOrigin,
     clerkWebhookSigningSecret: Redacted.make(settings.clerkWebhookSecret),
     cloudMintPrivateKey: Redacted.make(privateKey),

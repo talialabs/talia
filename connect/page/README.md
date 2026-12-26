@@ -6,7 +6,7 @@ The app that a machine serves by itself (`scripts/build-upstream-web.sh`) stays 
 
 ## Build
 
-Once per machine: `scripts/setup-upstream.sh`. Then, with all five settings in the environment:
+Once per machine: `scripts/setup-upstream.sh`. Then, with all six settings in the environment:
 
 ```sh
 export TALIA_CONNECT_PAGE_URL=https://app.talialabs.dev
@@ -14,6 +14,7 @@ export TALIA_CONNECT_RELAY_URL=https://relay.talialabs.dev
 export TALIA_CONNECT_CLERK_PUBLISHABLE_KEY=pk_live_...
 export TALIA_CONNECT_CLERK_JWT_TEMPLATE=talia-connect
 export TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID=...
+export TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID=...
 scripts/heavy connect/page/build.sh     # writes connect/page/dist, a few minutes
 ```
 
@@ -24,26 +25,38 @@ scripts/heavy connect/page/build.sh     # writes connect/page/dist, a few minute
 | `TALIA_CONNECT_CLERK_PUBLISHABLE_KEY` | Clerk's publishable key. A `pk_live_` key works only on its own domain, and the page must be under it. |
 | `TALIA_CONNECT_CLERK_JWT_TEMPLATE` | The name of the Clerk JWT template whose token the service takes: `talia-connect` (`connect/service`). |
 | `TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID` | The public OAuth client that `talia connect` signs in with, through the page at `/connect`. |
+| `TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID` | The desktop app's own, another one, through the same page. |
 
-All five end up in the page, where anybody can read them. No secret key belongs here: the build refuses whatever begins with `sk_`, a key that does not hold Clerk's address, and a template or client id with other signs than letters, digits, `-` and `_`.
+All six end up in the page, where anybody can read them. No secret key belongs here: the build refuses whatever begins with `sk_`, a key that does not hold Clerk's address, a template or client id with other signs than letters, digits, `-` and `_`, and the same client id twice.
+
+### `/connect`
+
+| Address | Who signs in |
+|---|---|
+| `/connect#state=…&challenge=…&port=…` | the command `talia connect`, on any port |
+| `/connect#state=…&challenge=…&port=…&client=app` | the desktop app, on port 34338, 34339 or 34340 only, the ones that Clerk knows |
+| with any other `client`, another port for the app, or something missing | nobody: "This connect link is incomplete" |
+
+The page says which of the two it is, and sends the person on to Clerk with that one's client id. An address never brings a client id with it. `connect/service/README.md` says why there are two and what each may do.
 
 ## What is changed, and where
 
-- `patches/`: the few changes to upstream's sources. Our logo. What only makes sense at upstream is hidden: the paid plan, their phone apps and the notifications to them, the hand-off to their desktop app, their privacy policy and documentation links, their GitHub app and the star prompt. How to install and update says what is true of talia. A prompt link says how to go on when nobody is signed in or no computer is connected. A link to a thread that was copied out of upstream's app (`app.t3.codes/threads/…`) opens here too.
+- `patches/`: the few changes to upstream's sources. Our logo. What only makes sense at upstream is hidden: the paid plan, their phone apps and the notifications to them, the hand-off to their desktop app, their privacy policy and documentation links, their GitHub app and the star prompt. How to install and update says what is true of talia. A prompt link says how to go on when nobody is signed in or no computer is connected. A link to a thread that was copied out of upstream's app (`app.t3.codes/threads/…`) opens here too. The desktop app signs in through `/connect` with an application of its own.
+- `texts.mjs`: the few texts that the patches add and upstream has no translations of, in all of its languages.
 - `brand/`: our icons (`draw.mjs` draws them from `assets/` and `docs/design/logo/`) and `logo.mjs`.
 - `names.mjs`: upstream's names and ours, and the two texts that stay as they are because they say what is so: the name a linked machine is entered under (`T3 Code · …`), and the default branch prefix (`t3`).
-- `rename.mjs` applies them to what was built. `translations.mjs` runs before the build and files the translations of a message with a name a second time, under its new words, so that it stays translated.
-- `check.mjs`: searches the built page for upstream's names and pictures, and for secret keys. What may stay is in `allowed.mjs`, word by word, each with why: the wire, keys in the browser's storage, names inside the program. The build also asks it whether all five settings are in the page. `check.mjs --self-test`, which the build runs, plants each of these faults and expects it to be found.
+- `rename.mjs` applies them to what was built. `translations.mjs` runs before the build. It files those of `texts.mjs`, and the translations of a message with a name a second time, under its new words, so that it stays translated.
+- `check.mjs`: searches the built page for upstream's names and pictures, and for secret keys. What may stay is in `allowed.mjs`, word by word, each with why: the wire, keys in the browser's storage, names inside the program. The build also asks it whether all six settings are in the page. `check.mjs --self-test`, which the build runs, plants each of these faults and expects it to be found.
 
 The wire is upstream's, also where it says `t3`.
 
-After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, at a patched package that no longer type checks, and at an allowed one that is gone (a new key in the browser's storage goes into `allowed.mjs`). Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/` from a server on 127.0.0.1. No job on GitHub builds this page.
+After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, at a patched package that no longer type checks, at a test of upstream's that a patch changes and that fails, and at an allowed one that is gone (a new key in the browser's storage goes into `allowed.mjs`). Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/` from a server on 127.0.0.1. No job on GitHub builds this page.
 
 ## Put it online
 
 A static Cloudflare Worker, like `site/`: `wrangler.jsonc` here, the headers in `_headers`, every address answered by the one page. There is no worker script, so a tab of an older build that asks for a file that is gone gets the page instead of a 404.
 
-1. In Clerk: name the application **Talia** (its sign-in window and mails show that name), upload `brand/icon-512x512.png` as its logo, add the JWT template `talia-connect` with the claims `{ "aud": "talia-connect" }`, and a public OAuth application (authorization code with PKCE) with the redirect `http://127.0.0.1:34338/callback`. Leave its consent screen on, and make no second OAuth application. **Domains > Allowed subdomains**: on, only the page's name (`app.talialabs.dev`). By default Clerk answers a page on any name under its domain, and linked machines have names there too. `connect/service/README.md` has the whole set-up and why.
+1. In Clerk: name the application **Talia** (its sign-in window and mails show that name), upload `brand/icon-512x512.png` as its logo, add the JWT template `talia-connect` with the claims `{ "aud": "talia-connect" }`, and two public OAuth applications (authorization code with PKCE): one for `talia connect` with the redirect `http://127.0.0.1:34338/callback`, one for the desktop app with that and the ports 34339 and 34340. Leave the consent screen of both on, and make no third one. **Domains > Allowed subdomains**: on, only the page's name (`app.talialabs.dev`). By default Clerk answers a page on any name under its domain, and linked machines have names there too. `connect/service/README.md` has the whole set-up and why.
 2. Put the account service online first, at the address you will build with.
 3. Build, as above, with the real settings.
 4. `cd connect/page && wrangler deploy`

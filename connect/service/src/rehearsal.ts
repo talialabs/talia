@@ -235,6 +235,14 @@ for (const { type, name, text } of upload!["bindings"] as Array<Json>) {
   // The database's password is Hyperdrive's alone.
   Assert.doesNotMatch(`${name} ${text}`, /DATABASE_URL|made-up-p/u);
 }
+// Which application is which: with the app's sign-in one gets into the machines, with the other not.
+const applications = (upload!["bindings"] as Array<Json>)
+  .filter(({ name }) => name.endsWith("_OAUTH_CLIENT_ID"))
+  .map(({ name, text }) => [name, JSON.parse(text).value]);
+Assert.deepEqual(Object.fromEntries(applications), {
+  CLERK_CLI_OAUTH_CLIENT_ID: "made-up",
+  CLERK_APP_OAUTH_CLIENT_ID: "made-up-app",
+});
 
 // The same settings once more change nothing.
 const again = await run((plan) =>

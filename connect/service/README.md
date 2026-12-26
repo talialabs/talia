@@ -1,13 +1,13 @@
 # The account service
 
-Talia Connect's account service is T3's own (`infra/relay` of T3 Code, MIT), with nine small patches
+Talia Connect's account service is T3's own (`infra/relay` of T3 Code, MIT), with ten small patches
 on top of the commit in `scripts/upstream-pin.sh`. Its source is not in this repository: `copy` makes
 a private copy of it and puts the patches on it, and everything else here works in that copy.
 
 | | |
 | --- | --- |
 | `local` | the service on this machine, for tests |
-| `round` | plays sign in, link, list, connect, unlink against it |
+| `round` | plays sign in (command line, page, desktop app), link, list, connect, unlink against it |
 | `test` | T3's own tests on the patched copy, ours, a rehearsed deployment, and the round |
 | `deploy` | puts it up at Cloudflare, with the tables of its database, or changes it |
 | `guard` | asks GitHub whether a person has to allow each run of `connect.yml` |
@@ -45,9 +45,23 @@ a private copy of it and puts the patches on it, and everything else here works 
    at once.
 9. **Only our page may use a visitor's sign-in**: a session token from Clerk is taken only when it was made
    for the page in `CONNECT_PAGE_ORIGIN`. A phone app that signs in with Clerk's own library would be
-   refused; there is none yet. The command line has another kind, OAuth tokens. Those are taken only from
-   its own application (`CLERK_CLI_OAUTH_CLIENT_ID`), and are **not checked for the page**: they do not say
+   refused; there is none yet. The command line and the desktop app have another kind, OAuth tokens. Those are
+   taken only from their own two applications, and are **not checked for the page**: they do not say
    on which page a person allowed them (step 3 below, "Allowed subdomains").
+10. **The desktop app has a sign-in of its own**, `CLERK_APP_OAUTH_CLIENT_ID`. T3's app has Clerk's library in it
+   and so a session like the page's; ours signs in with OAuth in the browser. What each sign-in may do:
+
+   | sign-in | list, link, unlink (`/v1/client/…`, `/v1/environments`) | become a token that opens machines (`/v1/client/dpop-token`) |
+   | --- | --- | --- |
+   | a page's session | yes | yes |
+   | the desktop app | yes | yes |
+   | the command line | yes | **no**: it lies on a server, where agents read files, and must not open the account's other machines |
+   | any other application of the same Clerk | no | no |
+
+   Clerk's library checks of a signed OAuth token that it is an access token (`at+jwt`: an id token or a session is
+   none), the signature with our instance's keys, and the times. It checks neither the application nor the issuer; the
+   patch does. The clean-up of a deleted account goes on for a day longer, as long as such a token lasts. Without the
+   setting the app cannot sign in and everything else is as before; `deploy` says so.
 
 `src/inspect.ts` compares the order with what was agreed on before each deployment, and refuses any
 other kind or number of things. `src/rehearsal.ts` runs a whole deployment against made-up
@@ -75,8 +89,9 @@ starts the real service with a database in memory, and stand-ins for Clerk and C
 | field | what it is |
 | --- | --- |
 | `relayUrl` | the service: what a machine and the page call, and the issuer in every token |
-| `clerk.frontendUrl` | the stand-in for Clerk: `/oauth/authorize`, `/oauth/token`, `/oauth/device_authorization`, `/oauth/device` (the page for the code), `/oauth/userinfo`, `/connect` (what the hosted page does), and `POST /v1/client/sessions/sess_<user>/tokens/<template>` |
-| `clerk.publishableKey`, `clientId`, `jwtTemplate`, `jwtAudience`, `redirectUris` | the public settings |
+| `clerk.frontendUrl` | the stand-in for Clerk: `/oauth/authorize`, `/oauth/token`, `/oauth/token/revoke`, `/oauth/device_authorization`, `/oauth/device` (the page for the code), `/oauth/userinfo`, `/connect` (what the hosted page does, also with `client=app`), and `POST /v1/client/sessions/sess_<user>/tokens/<template>` |
+| `clerk.publishableKey`, `clientId`, `jwtTemplate`, `jwtAudience`, `redirectUris` | the public settings; `clientId` and `redirectUris` are the command line's |
+| `clerk.app` | the desktop app's `clientId` and `redirectUris` (ports 34338, 34339, 34340); it has no device code |
 | `clerk.user` | the person who is signed in there; `?as=<user id>` on `/oauth/authorize` signs in another, `?deny` says no |
 | `edgeUrl` | the stand-in for Cloudflare's edge: send a request here with a machine's public name in the `Host` header (WebSockets, too), and it arrives at the machine |
 | `domain` | machines are called `local-<16 hex digits>.<domain>` |
@@ -87,8 +102,9 @@ starts the real service with a database in memory, and stand-ins for Clerk and C
 The control address takes and gives JSON: `GET /state` (tunnels, DNS records, every call to
 Cloudflare, users), `POST /users {id?, email?, name?}`,
 `POST /session-token {user?, audience?, seconds?, origin?}` (what a page has whose visitor is signed in),
-`POST /oauth-token {user?, clientId?}` (what the command line has, or another OAuth application),
-`POST /device {userCode, approve}`, `POST /sign-out {user?}`, `POST /delete-user {user?}`,
+`POST /oauth-token {user?, clientId?, opaque?, issuer?}` (what the command line has, or with another `clientId` the app
+or somebody else's application; signed as Clerk's are, or `opaque`, which the service asks Clerk about),
+`POST /device {userCode, approve}`, `POST /sign-out {user?}` (a signed token stays good at the service, as with Clerk), `POST /delete-user {user?}`,
 `POST /connector {token, connected}` (a connector with this tunnel token came or went; the answer has
 the tunnel's rules), `POST /timers` (run the service's timers now), and
 `POST /switches {closed?, maximumTunnels?}`.
@@ -204,13 +220,23 @@ steps the tables have taken) and `pg_restore`, change
    `http://127.0.0.1:34338/callback`, scopes `openid profile email offline_access`. Switch on **Device
    authorization grant**, for machines without a browser (through Clerk's API it is
    `device_authorization_grant_enabled` of the application). T3's documentation says that Clerk has to be asked
-   to allow it for an account; a new account of ours had it at once. Its client id is `CLERK_CLI_OAUTH_CLIENT_ID`; the service takes no token of another application.
-   **Make no second OAuth application in this instance** all the same, and **leave Dynamic client
-   registration off**: it lets anybody register an application.
-7. **Webhooks > Add endpoint**: `https://relay.talialabs.dev/v1/webhooks/clerk`, only the event
+   to allow it for an account; a new account of ours had it at once. Its client id is `CLERK_CLI_OAUTH_CLIENT_ID`.
+7. **OAuth applications > New**, a second one, for the desktop app ("Talia app"): public, PKCE, the same scopes, and
+   three redirect addresses, as the first port may be in use: `http://127.0.0.1:34338/callback`,
+   `http://127.0.0.1:34339/callback` and `http://127.0.0.1:34340/callback`. Its client id is `CLERK_APP_OAUTH_CLIENT_ID`.
+   - **Why two**: the service tells the sign-ins apart by the application alone, and gives the app's more (patch 10
+     above). `deploy` refuses the same id in both.
+   - **Leave its Device authorization grant off.** With it anybody can start a sign-in of "Talia app", talk somebody
+     into typing the code, and is then in all of that person's machines. With the command line's such a
+     person can look at the list of machines and change it, but open none. The app always has a browser on the same computer.
+   - **Leave the consent screen of both on.**
+
+   **Make no third one**, and **leave Dynamic client registration off**: it lets anybody register an application.
+   The service takes no token of another one, but its sign-in page would carry our name.
+8. **Webhooks > Add endpoint**: `https://relay.talialabs.dev/v1/webhooks/clerk`, only the event
    `user.deleted`. Its signing secret is `CLERK_WEBHOOK_SIGNING_SECRET`. The address answers only after
    the deployment.
-8. **API keys**: the publishable key (`pk_live_…`) and the secret key (`sk_live_…`), both of the same
+9. **API keys**: the publishable key (`pk_live_…`) and the secret key (`sk_live_…`), both of the same
    instance. For a first trial the development instance will do (`pk_test_…`, `sk_test_…`); `deploy` then
    says so each time.
 
@@ -227,10 +253,19 @@ What a **development instance** does differently:
 
 What Clerk's tokens looked like: the page's carry `aud` `talia-connect` and the page's address as `azp`, and
 last a minute. The command line's are signed too (`at+jwt`, with the application as `client_id`) and last a
-day. The service checks both by their signature without asking Clerk, so a command line's token that got out is
-good until its day is over, also after `talia connect logout`, which takes the machine out of the account but
-ends nothing at Clerk (as at T3). To have Clerk asked each time, switch off "JWT access tokens" for OAuth
-(`oauth_jwt_access_tokens`); that was not tried.
+day; the app's are made with the same settings of the instance. The service checks all of them by their signature
+without asking Clerk.
+
+**What signing out ends.**
+
+| | ended | not ended |
+| --- | --- | --- |
+| the desktop app | its renewing token, at Clerk (`/oauth/token/revoke`): no new access token after that | the access token it had, if somebody copied it: up to a day. A token for machines that was made from it: up to 30 minutes, and only with the app's key. What a machine itself gave the app is ended there ("Revoke") |
+| `talia connect logout` | the machine's place in the account | anything at Clerk (as at T3): a copied access token is good for up to a day, a copied renewing token until it is used or revoked |
+
+So whoever copies the app's access token gets into the account's machines until its day is over, and nothing here ends
+that earlier. To have Clerk asked each time, switch off "JWT access tokens" for OAuth (`oauth_jwt_access_tokens`): the
+service takes those tokens too (`round` plays it), but with the real Clerk that was not tried.
 
 ### 4. The passphrase
 
@@ -264,7 +299,8 @@ Its **variables** (not secret):
 | --- | --- |
 | `CLERK_PUBLISHABLE_KEY` | `pk_live_…` |
 | `CLERK_JWT_AUDIENCE` | `talia-connect` |
-| `CLERK_CLI_OAUTH_CLIENT_ID` | the client id of the OAuth application (step 3) |
+| `CLERK_CLI_OAUTH_CLIENT_ID` | the client id of the command line's OAuth application (step 3) |
+| `CLERK_APP_OAUTH_CLIENT_ID` | the client id of the desktop app's, another one (step 3); without it the app cannot sign in |
 | `RELAY_API_ZONE_NAME` | `talialabs.dev` |
 | `RELAY_DOMAIN` | may be left out: `relay.` and the zone |
 | `RELAY_TUNNEL_ZONE_NAME` | the zone of the machines' names: `talialabs.dev` for now, see "Before anybody else may sign up" |
@@ -299,7 +335,7 @@ The same by hand, with the settings in the environment: `connect/service/deploy 
 ### 7. What the programs have to know
 
 None of this is secret: `CLERK_PUBLISHABLE_KEY`, the name of the JWT template (`talia-connect`),
-`CLERK_CLI_OAUTH_CLIENT_ID`, and `https://relay.<zone>`. T3 builds them in as `T3CODE_CLERK_PUBLISHABLE_KEY`,
+`CLERK_CLI_OAUTH_CLIENT_ID` (the page and the app also `CLERK_APP_OAUTH_CLIENT_ID`), and `https://relay.<zone>`. T3 builds them in as `T3CODE_CLERK_PUBLISHABLE_KEY`,
 `T3CODE_CLERK_JWT_TEMPLATE`, `T3CODE_CLERK_CLI_OAUTH_CLIENT_ID` and `T3CODE_RELAY_URL`.
 
 ## Before anybody else may sign up
@@ -355,7 +391,7 @@ machines, unlinking and deleting an account still work, and the clean-up goes on
    the rate-limiting rule and the spending limit.
 3. **Supabase**: the project `talia-connect`, with everybody's accounts and links, and the organization if it
    was made for this.
-4. **Clerk**: the webhook, the OAuth application and the JWT template, or the whole application, and with it
+4. **Clerk**: the webhook, the two OAuth applications and the JWT template, or the whole application, and with it
    the accounts. Then Clerk's DNS records in the zone.
 5. **The tokens** at Cloudflare, both. Then the domain of the machines, if there is a separate one.
 6. **GitHub**: the environment `connect`, with its secrets and variables.
@@ -387,6 +423,10 @@ agreed on. A new address that upstream adds is refused by a closed service by it
 (`src/http/ConnectClosed.ts` lists what is allowed).
 
 ## Not tried
+
+The desktop app's sign-in with the real Clerk and the real service: that the issuer in its token is Clerk's address in the
+publishable key, as Clerk's documentation has it, and what `/oauth/token/revoke` ends. If the issuer is written in another
+way, the app's sign-in is refused, and nothing else is.
 
 A second deployment over the first, `CONNECT_CLOSED`, and taking everything down. A production instance of
 Clerk: its allowed subdomains, and its sign-in on our own domain.

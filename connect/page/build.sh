@@ -9,6 +9,7 @@
 #   TALIA_CONNECT_CLERK_PUBLISHABLE_KEY
 #   TALIA_CONNECT_CLERK_JWT_TEMPLATE
 #   TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID
+#   TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID
 #
 # The build runs in a git worktree of the pinned upstream of its own, under ~/code/t3code-wt, which
 # is removed afterwards. Takes a few minutes, about 4 GB of disk and up to 8 GB of memory.
@@ -27,9 +28,9 @@ out="$page/dist"
 next="$page/dist.new"
 rm -rf "$out" "$next"
 
-# All five end up in the page, where anybody reads them, so each is looked at.
+# All six end up in the page, where anybody reads them, so each is looked at.
 for name in TALIA_CONNECT_PAGE_URL TALIA_CONNECT_RELAY_URL TALIA_CONNECT_CLERK_PUBLISHABLE_KEY \
-  TALIA_CONNECT_CLERK_JWT_TEMPLATE TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID; do
+  TALIA_CONNECT_CLERK_JWT_TEMPLATE TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID; do
   value="${!name:-}"
   value="${value#"${value%%[![:space:]]*}"}"
   value="${value%"${value##*[![:space:]]}"}"
@@ -62,9 +63,12 @@ if [ "$mode" = live ]; then
     die "the publishable key is for $domain, and the page is not under it"
 fi
 plain='^[A-Za-z0-9_-]+$'
-for name in TALIA_CONNECT_CLERK_JWT_TEMPLATE TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID; do
+for name in TALIA_CONNECT_CLERK_JWT_TEMPLATE TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID; do
   [[ ${!name} =~ $plain ]] || die "$name may hold letters, digits, - and _ only"
 done
+# The service gives the app's sign-in more than the command line's (connect/service/README.md, step 3).
+[ "$TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID" != "$TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID" ] ||
+  die "TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID must be another application than the command line's"
 
 . "$repo/scripts/upstream-env.sh"
 # A check that no longer finds what it is for would pass every page.
@@ -101,6 +105,10 @@ rm -r "$work/apps/web/public/.well-known"
     node --max-old-space-size=8192 "$tsc" --noEmit -p "$folder/tsconfig.json" ||
       die "$folder does not type check with the patches"
   done
+  # Their tests of what we changed, with ours in them.
+  for test in $(sed -n 's,^+++ b/\(.*\.test\.tsx\{0,1\}\)$,\1,p' "$page"/patches/*.patch); do
+    (cd "$(cut -d/ -f1,2 <<<"$test")" && pnpm exec vp test run "$(cut -d/ -f3- <<<"$test")") || die "$test fails"
+  done
   node "$page/translations.mjs" "$work" "$TALIA_CONNECT_PAGE_URL"
   cd apps/web
   # Only what is set here goes into the page: nothing from the shell it was started in.
@@ -113,6 +121,7 @@ rm -r "$work/apps/web/public/.well-known"
     T3CODE_CLERK_PUBLISHABLE_KEY="$TALIA_CONNECT_CLERK_PUBLISHABLE_KEY" \
     T3CODE_CLERK_JWT_TEMPLATE="$TALIA_CONNECT_CLERK_JWT_TEMPLATE" \
     T3CODE_CLERK_CLI_OAUTH_CLIENT_ID="$TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID" \
+    VITE_CLERK_APP_OAUTH_CLIENT_ID="$TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID" \
     T3CODE_WEB_SOURCEMAP=false \
     pnpm run build
 )

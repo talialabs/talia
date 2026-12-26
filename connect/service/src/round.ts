@@ -1,6 +1,6 @@
-// One whole round against the local service, as a machine and a person's page would play it: sign in,
-// link, list, connect, use, unlink. The machine is the one of T3's own test kit (its keys and its
-// signatures), the messages are the ones that T3's server and web app send.
+// One whole round against the local service, as a machine, a person's page and the desktop app would
+// play it: sign in, link, list, connect, use, unlink. The machine is the one of T3's own test kit (its
+// keys and its signatures), the messages are the ones that T3's server and web app send.
 //
 // Started by ../round, with the ready line of the local service as its only argument.
 import * as Assert from "node:assert/strict";
@@ -26,6 +26,7 @@ interface Ready {
     readonly publishableKey: string;
     readonly clientId: string;
     readonly redirectUris: ReadonlyArray<string>;
+    readonly app: { readonly clientId: string; readonly redirectUris: ReadonlyArray<string> };
     readonly user: { readonly id: string; readonly email: string };
   };
 }
@@ -225,7 +226,7 @@ const makeMachine = async (label: string) => {
   return { id: host.environmentId as string, label, asked, link, close: listener.close };
 };
 
-// ---- the person's page -------------------------------------------------------------------------
+// ---- the person's page, or the app -------------------------------------------------------------
 
 const makePage = () => {
   const key = TestKit.makeTestDpopKey();
@@ -274,11 +275,50 @@ const throughEdge = (hostname: string, path: string) =>
 // ---- the round ---------------------------------------------------------------------------------
 
 const { clerk } = service;
-const token = (form: Record<string, string>) =>
-  send("POST", `${clerk.frontendUrl}/oauth/token`, {
+const oauth = (path: string, form: Record<string, string>) =>
+  send("POST", `${clerk.frontendUrl}/oauth/${path}`, {
     body: new URLSearchParams({ client_id: clerk.clientId, ...form }),
   });
+const token = (form: Record<string, string>) => oauth("token", form);
 const scope = "openid profile email offline_access";
+
+/** Code with PKCE. Answers with what the token endpoint gave, and with a code that is still unused. */
+const signIn = async (clientId: string, redirectUri: string) => {
+  const verifier = Crypto.randomBytes(32).toString("base64url");
+  const state = Crypto.randomUUID();
+  const authorize = new URL("/oauth/authorize", clerk.frontendUrl);
+  authorize.search = new URLSearchParams({
+    client_id: clientId,
+    response_type: "code",
+    redirect_uri: redirectUri,
+    scope,
+    state,
+    code_challenge: Crypto.createHash("sha256").update(verifier).digest("base64url"),
+    code_challenge_method: "S256",
+  }).toString();
+  const ask = async () => {
+    const answer = await fetch(authorize, { redirect: "manual" });
+    Assert.equal(answer.status, 302);
+    const back = new URL(answer.headers.get("location")!);
+    Assert.equal(`${back.origin}${back.pathname}`, redirectUri);
+    Assert.equal(back.searchParams.get("state"), state);
+    const code = back.searchParams.get("code")!;
+    return {
+      ...{ grant_type: "authorization_code", client_id: clientId, code },
+      ...{ redirect_uri: redirectUri, code_verifier: verifier },
+    };
+  };
+  return { tokens: expect(await token(await ask()), 200), unused: await ask() };
+};
+const list = (accessToken: string) =>
+  relay("GET", "/v1/environments", { headers: { authorization: `Bearer ${accessToken}` } });
+
+/** The same token with another signature: as another instance of Clerk, or anybody, could make it. */
+const signedByAnother = (accessToken: string) => {
+  const signed = accessToken.split(".").slice(0, 2).join(".");
+  const { privateKey } = Crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  return `${signed}.${Crypto.sign("sha256", Buffer.from(signed), privateKey).toString("base64url")}`;
+};
 const machines: Array<Awaited<ReturnType<typeof makeMachine>>> = [];
 
 const main = async () => {
@@ -295,37 +335,11 @@ const main = async () => {
   });
 
   const signedIn = await step("a machine signs in in the browser (code with PKCE)", async () => {
-    const verifier = Crypto.randomBytes(32).toString("base64url");
-    const state = Crypto.randomUUID();
-    const authorize = new URL("/oauth/authorize", clerk.frontendUrl);
-    authorize.search = new URLSearchParams({
-      client_id: clerk.clientId,
-      response_type: "code",
-      redirect_uri: clerk.redirectUris[0]!,
-      scope,
-      state,
-      code_challenge: Crypto.createHash("sha256").update(verifier).digest("base64url"),
-      code_challenge_method: "S256",
-    }).toString();
-    const answer = await fetch(authorize, { redirect: "manual" });
-    Assert.equal(answer.status, 302);
-    const back = new URL(answer.headers.get("location")!);
-    Assert.equal(`${back.origin}${back.pathname}`, clerk.redirectUris[0]);
-    Assert.equal(back.searchParams.get("state"), state);
-    const exchange = {
-      grant_type: "authorization_code",
-      code: back.searchParams.get("code")!,
-      redirect_uri: clerk.redirectUris[0]!,
-    };
-    expect(await token({ ...exchange, code_verifier: "wrong" }), 400);
-    // A wrong try uses the code up, so a new one is needed.
-    const again = new URL(
-      (await fetch(authorize, { redirect: "manual" })).headers.get("location")!,
-    );
-    return expect(
-      await token({ ...exchange, code: again.searchParams.get("code")!, code_verifier: verifier }),
-      200,
-    );
+    const { tokens, unused } = await signIn(clerk.clientId, clerk.redirectUris[0]!);
+    expect(await token({ ...unused, code_verifier: "wrong" }), 400);
+    // A wrong try uses the code up.
+    expect(await token(unused), 400);
+    return tokens;
   });
   const bearer = await step(
     "the sign-in is renewed, and the old refresh token is used up",
@@ -411,15 +425,58 @@ const main = async () => {
       expect(await ask(origin), 401);
     }
   });
-  await step("an OAuth token is taken from our command line's application only", async () => {
-    // Clerk itself takes the token of any application of its instance.
-    const ask = async (clientId: string) => {
-      const other = await control("/oauth-token", { clientId });
-      const headers = { authorization: `Bearer ${other.token}` };
-      return await relay("GET", "/v1/environments", { headers });
+
+  const appSignedIn = await step("the app signs in with an application of its own", async () => {
+    const { app } = clerk;
+    Assert.notEqual(app.clientId, clerk.clientId);
+    for (const redirectUri of app.redirectUris) await signIn(app.clientId, redirectUri);
+    const { tokens, unused } = await signIn(app.clientId, app.redirectUris[0]!);
+    // Neither application can use what the other was given.
+    expect(await token({ ...unused, client_id: clerk.clientId }), 400);
+    const refresh = { grant_type: "refresh_token", refresh_token: tokens.refresh_token };
+    expect(await token(refresh), 400);
+    // It has no code for another device: whoever talks somebody into typing one would be let in.
+    const device = await oauth("device_authorization", { client_id: app.clientId, scope });
+    Assert.equal(expect(device, 400).error, "unauthorized_client");
+    return expect(await token({ ...refresh, client_id: app.clientId }), 200);
+  });
+  const appToken = appSignedIn.access_token as string;
+
+  await step("the app's sign-in opens the account, the command line's only looks", async () => {
+    const wrong = expect(await makePage().exchange("not-a-token"), 401);
+    const refused = async (subject: string) => {
+      const { traceId: _, ...answer } = expect(await makePage().exchange(subject), 401);
+      const { traceId: __, ...asEver } = wrong;
+      Assert.deepEqual(answer, asEver);
     };
-    expect(await ask(clerk.clientId), 200);
-    expect(await ask("another-application"), 401);
+    const opaque = async (clientId: string) =>
+      (await control("/oauth-token", { clientId, opaque: true })).token as string;
+    for (const good of [appToken, await opaque(clerk.app.clientId)]) {
+      expect(await list(good), 200);
+      expect(await makePage().exchange(good), 200);
+    }
+    for (const only of [bearer, await opaque(clerk.clientId)]) {
+      expect(await list(only), 200);
+      await refused(only);
+    }
+  });
+  await step("nothing else that Clerk or somebody else signs is taken", async () => {
+    // Clerk's library itself takes the token of any application of its instance, and any issuer.
+    const another = { clientId: "another-application" };
+    const issuer = "https://clerk.somebody-else.test";
+    const { clientId } = clerk.app;
+    for (const bad of [
+      (await control("/oauth-token", another)).token,
+      (await control("/oauth-token", { ...another, opaque: true })).token,
+      (await control("/oauth-token", { clientId, issuer })).token,
+      signedByAnother(appToken),
+      appSignedIn.id_token,
+      appSignedIn.refresh_token,
+      signedIn.id_token,
+    ]) {
+      expect(await list(bad), 401);
+      expect(await makePage().exchange(bad), 401);
+    }
   });
 
   const machine = await makeMachine("Round machine");
@@ -492,6 +549,40 @@ const main = async () => {
     Assert.equal(new URL(answer.endpoint.httpBaseUrl).hostname, hostname);
     Assert.equal(machine.asked.at(-1)!.path, "/api/t3-connect/mint-credential");
   });
+  await step("the app does all of it with its own sign-in", async () => {
+    const listed = expect(await list(appToken), 200);
+    Assert.deepEqual(
+      (Array.isArray(listed) ? listed : listed.environments).map(
+        (entry: { readonly environmentId: string }) => entry.environmentId,
+      ),
+      [machine.id],
+    );
+    const app = makePage();
+    const opened = expect(await app.exchange(appToken), 200).access_token as string;
+    const path = `/v1/environments/${machine.id}`;
+    Assert.equal(expect(await app.call(opened, `${path}/status`), 200).status, "online");
+    const connect = { clientProofKeyThumbprint: app.thumbprint };
+    const answer = expect(await app.call(opened, `${path}/connect`, connect), 200);
+    Assert.match(answer.credential, /^boot-/u);
+    // The account's own token opens no machine by itself, only the one that is bound to a key.
+    for (const itself of [appToken, bearer]) {
+      expect(await app.call(itself, `${path}/connect`, connect), 401);
+    }
+  });
+  await step("signing out in the app ends the renewing, and not the token of the day", async () => {
+    const { tokens } = await signIn(clerk.app.clientId, clerk.app.redirectUris[1]!);
+    const { clientId } = clerk.app;
+    // Only its own application can end it.
+    expect(await oauth("token/revoke", { token: tokens.refresh_token }), 200);
+    const refresh = { client_id: clientId, grant_type: "refresh_token" };
+    const renewed = expect(await token({ ...refresh, refresh_token: tokens.refresh_token }), 200);
+    expect(await oauth("token/revoke", { client_id: clientId, token: renewed.refresh_token }), 200);
+    expect(await oauth("token/revoke", { client_id: clientId, token: renewed.refresh_token }), 200);
+    const again = await token({ ...refresh, refresh_token: renewed.refresh_token });
+    Assert.equal(expect(again, 400).error, "invalid_grant");
+    // It is signed, and the service does not ask Clerk about it.
+    expect(await makePage().exchange(renewed.access_token), 200);
+  });
   await step("the machine answers under its public name", async () => {
     Assert.deepEqual(await throughEdge(hostname, "/hello"), {
       status: 200,
@@ -562,6 +653,7 @@ const main = async () => {
     await control("/switches", { closed: true });
     const refusals = [
       await page.exchange(session),
+      await page.exchange(appToken),
       await machine.link(bearer),
       await page.call(access, `/v1/environments/${machine.id}/status`),
       await page.call(access, `/v1/environments/${machine.id}/connect`, {
@@ -575,7 +667,7 @@ const main = async () => {
       Assert.match(expect(refusal, 503).message, /^Talia Connect is closed\./u);
     }
     // What T3's page prints, word for word, when a link is refused.
-    Assert.match(refusals[1]!.body.provisioningStage, /^Talia Connect is closed\./u);
+    Assert.match(refusals[2]!.body.provisioningStage, /^Talia Connect is closed\./u);
     expect(
       await relay("GET", "/v1/environments", { headers: { authorization: `Bearer ${session}` } }),
       200,
