@@ -120,6 +120,17 @@ pub(crate) struct Verified {
     pub expires_at: DateTimeUtc,
     /// The key its token is bound to: it is no good without a proof by it.
     pub proof_key: Option<String>,
+    /// Whether it has `relay:configure` from a press on the switch of Talia Connect
+    /// (`connect_right.rs`). Nobody writes that down: a token says for good what its session was
+    /// made with, a renewed one too, and nothing but that press adds to the row.
+    pub pressed: bool,
+}
+
+impl Verified {
+    /// Whether it may hand `scope` on to another client. What a press gave is for this one alone.
+    pub(crate) fn may_give(&self, scope: Scope) -> bool {
+        self.scopes.contains(&scope) && !(self.pressed && scope == Scope::RelayConfigure)
+    }
 }
 
 /// A session just made. No `Debug`: it holds the token.
@@ -255,7 +266,9 @@ impl Core {
         if (!row_decides && token_expires_at <= now) || row.expires_at <= now {
             return Err(AuthError::Ended(Ended::Expired));
         }
+        let has = |scopes: &[Scope]| scopes.contains(&Scope::RelayConfigure);
         Ok(Verified {
+            pressed: has(&row.scopes) && !has(&claims.scopes),
             id: row.id,
             subject: claims.sub.clone(),
             method: claims.method,
@@ -288,6 +301,8 @@ impl Core {
         }
         let row = live(conn, claims.sid.as_str(), now)?;
         let session = refuse_agents(Verified {
+            // A ticket does not say it. No route that takes one hands anything on.
+            pressed: row.scopes.contains(&Scope::RelayConfigure),
             id: row.id,
             subject: row.subject,
             method: row.method,
@@ -1001,10 +1016,11 @@ fn claim(time: DateTimeUtc) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use talia_app::ServerOptions;
     use talia_prims::UuidSource;
     use talia_store::{StateDir, Store};
+    use tempfile::TempDir;
 
     use super::*;
 
@@ -1028,8 +1044,8 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn revoke_all_others_is_counted_once_the_rows_are_gone() {
+    /// A core with a database of its own. Its ids are all the same: it is good for one session.
+    pub(crate) async fn opened() -> (TempDir, Store, Arc<Core>) {
         let dir = tempfile::tempdir().unwrap();
         let state = StateDir::new(dir.path());
         let store = Store::open(talia_store::Options::new(state)).await.unwrap();
@@ -1052,7 +1068,12 @@ mod tests {
             desktop: None,
         };
         let core = crate::feature::core(env, Arc::new(Fixed), &options, setup, "env", &[7; 32]);
-        let core = Arc::new(core.unwrap());
+        (dir, store, Arc::new(core.unwrap()))
+    }
+
+    #[tokio::test]
+    async fn revoke_all_others_is_counted_once_the_rows_are_gone() {
+        let (_dir, store, core) = opened().await;
         let inside = Arc::clone(&core);
         let before = store
             .write(move |tx| {

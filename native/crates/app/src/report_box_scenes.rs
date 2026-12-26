@@ -1,9 +1,11 @@
 //! The report box in each of its states, with made-up reports.
 
 use serde_json::{Value, json};
+use talia_native_client::events::Failure;
 use talia_native_client::report_box::{Around, prompt};
 use talia_native_client::requests::Reply;
-use talia_native_client::thread::{RunStatus, Status, ThreadView};
+use talia_native_client::shell::{ThreadRow, ThreadState};
+use talia_native_client::thread::{Kind, RunStatus, Status, ThreadFold, ThreadView};
 
 use crate::app::{App, Main};
 use crate::scenes::{self, Scene, answer, item, thread_of, user};
@@ -24,6 +26,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("report-filed-dark", |app| filed(app, true)),
     ("report-greedy", |app| greedy(app)),
     ("report-failed", |app| failed(app, false)),
+    ("report-other-account", |app| at_its_limit(app, false, 40)),
+    ("report-no-room", |app| at_its_limit(app, false, 100)),
+    ("report-no-room-dark", |app| at_its_limit(app, true, 100)),
     ("report-terminal", |app| under(app, "terminal-split")),
     ("report-beside", |app| under(app, "beside-two")),
     ("report-browser", |app| under(app, "browser")),
@@ -189,6 +194,79 @@ fn failed(app: &mut App, dark: bool) {
         main.write_report(WORDS);
         main.show_report_error("Not sent. Writing a report needs Claude on this server.");
     });
+}
+
+/// The thread of a report whose account came to its limit, read as a server sends it: the client
+/// leaves out the error that says so.
+#[must_use]
+pub fn at_a_limit() -> ThreadView {
+    let turn = [
+        json!({"id": "ask", "type": "user_message", "runId": "r1", "nodeId": "node",
+            "providerTurnId": "turn", "ordinal": 1, "status": "completed", "text": asked()}),
+        json!({"id": "error", "type": "error", "runId": "r1", "nodeId": "node",
+            "providerTurnId": "turn", "ordinal": 2, "status": "failed",
+            "failure": {"class": "usage_limit", "message": "You've hit your weekly limit"}}),
+    ];
+    let rows: Vec<Value> = { turn.iter() }
+        .map(|item| json!({"position": 0, "visibility": "local", "item": item}))
+        .collect();
+    let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
+        "runs": [{"id": "r1", "ordinal": 1, "status": "failed", "rootNodeId": "node",
+            "completedAt": "2026-12-21T11:59:00.000Z"}],
+        "turnItems": turn, "visibleTurnItems": rows}});
+    let mut fold = ThreadFold::new(READY);
+    let read = serde_json::from_value(snapshot).ok();
+    let read = read.is_some_and(|snapshot| fold.apply(snapshot).is_ok());
+    debug_assert!(read, "the made-up turn is one the client reads");
+    fold.view()
+}
+
+/// The thread of a report whose agent ended with this error.
+#[must_use]
+pub fn ended(error: &str) -> ThreadView {
+    let failure = Failure {
+        label: "Provider error".into(),
+        detail: error.into(),
+        failed: true,
+        ..Failure::default()
+    };
+    let items = vec![
+        user("ask", "r1", &asked()),
+        item("error", "r1", Status::Failed, Kind::Error(failure)),
+    ];
+    thread_of(items, &[("r1", RunStatus::Failed)])
+}
+
+/// A server with two Claude accounts, the first at its weekly limit, and so much of the second
+/// one's used. They reset in two days and in one.
+#[must_use]
+pub fn accounts(used: u8) -> Value {
+    let one = |id: &str, used: u8, resets: &str| {
+        json!({"instanceId": id, "driver": "claudeAgent", "enabled": true, "installed": true,
+            "status": "ready", "auth": {"status": "authenticated"},
+            "models": [{"slug": "claude-opus-5-5", "isDefault": true}],
+            "usageLimits": {"checkedAt": "2026-12-21T12:00:00.000Z", "windows": [
+                {"id": "seven_day", "kind": "weekly", "label": "Weekly", "usedPercent": used,
+                 "resetsAt": resets}]}})
+    };
+    json!({"scratchWorkspaceRoot": "/home/keeper/scratch", "settings": {},
+        "providers": [one("claudeAgent", 100, "2026-12-23T12:00:00.000Z"),
+            one("spare", used, "2026-12-22T12:00:00.000Z")]})
+}
+
+/// Its account reached the limit while it wrote.
+fn at_its_limit(app: &mut App, dark: bool, used: u8) {
+    open(app, dark, |main| {
+        main.set_config(&accounts(used));
+        let mut shell = (*main.view.shell).clone();
+        let row = ThreadRow::sample(READY, "Report to talia", "scratch", ThreadState::Idle, 0);
+        shell.threads.push(row.into());
+        main.view.shell = shell.into();
+        main.show_report_thread_of(READY, at_a_limit());
+    });
+    if let Some(main) = app.main_mut() {
+        main.show_report_of(Some(READY.to_owned()));
+    }
 }
 
 /// The button, with a draft that waits, over what else can lie in the corner.

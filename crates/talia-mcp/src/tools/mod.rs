@@ -10,6 +10,7 @@ mod forge;
 mod guides;
 mod handoff;
 mod html;
+mod import;
 mod issues;
 mod mcp_servers;
 mod pending;
@@ -122,6 +123,7 @@ impl Feature for AgentToolsFeature {
         themes::register(app, &services);
         feedback::register(app, &services);
         report::register(app, &services);
+        import::register(app, &services);
         routed::register(app, &services);
 
         let tasks = app.wants::<dyn DelegatedTasks>();

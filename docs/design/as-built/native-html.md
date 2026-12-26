@@ -37,8 +37,10 @@ drawn, with "Try again".
   It may use 4 GiB of address space (not on a Mac) and has no environment. A panic over a page only
   ends that page.
 - `app/own_page.rs`: which pages are open, their strips (512 rows of the screen each), what is
-  painted. Only strips on the screen and next to it are; those of the last eight pages are kept.
-  After two minutes without a page on the screen the process ends, and at once when its server is put
+  painted. Only strips on the screen and next to it are; those of
+  other pages take 16 MB at the most (`KEPT`). Of pages that nobody pressed anything in, three stay
+  open off the screen (`MOST_IDLE`), of the others 24.
+  After 30 seconds without a page on the screen the process ends (two minutes when one was used), and at once when its server is put
   aside. The pages of a pane that closes are closed with it. A page that brought the process down
   twice is not opened again until "Try again" is pressed; when the process ends by itself three times
   in a row before anything was painted, or cannot be started, no page is.

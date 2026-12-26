@@ -1,6 +1,6 @@
 # The account service
 
-Talia Connect's account service is T3's own (`infra/relay` of T3 Code, MIT), with eleven small patches
+Talia Connect's account service is T3's own (`infra/relay` of T3 Code, MIT), with twelve small patches
 on top of the commit in `scripts/upstream-pin.sh`. Its source is not in this repository: `copy` makes
 a private copy of it and puts the patches on it, and everything else here works in that copy.
 
@@ -10,7 +10,8 @@ a private copy of it and puts the patches on it, and everything else here works 
 | `round` | plays sign in (command line, page, desktop app), link, list, connect, unlink against it |
 | `test` | T3's own tests on the patched copy, ours, a rehearsed deployment, and the round |
 | `deploy` | puts it up at Cloudflare, with the tables of its database, or changes it |
-| `guard` | asks GitHub whether a person has to allow each run of `connect.yml` |
+| `small` | reads a plan: does nothing change but the service's program and its settings? Then nobody is asked |
+| `guard` | asks GitHub whether the two environments of `connect.yml` are protected |
 | `copy` | the private copy: makes it, tries the patches (`--check`), removes it (`--remove`) |
 | `push-key` | makes the key that signs notices to phones, without showing it |
 | `patches/` | what is different from T3's, each with its reason at the top |
@@ -34,10 +35,9 @@ a private copy of it and puts the patches on it, and everything else here works 
    settings of an existing one back.
 5. **Names**: what is made at Cloudflare begins with `talia-connect` or
    `TaliaConnect`, and the page that describes the API is gone.
-6. **A limit for all accounts together**, `RELAY_MAX_TUNNELS`, never above 900. An account may have 3
-   machines, as at T3. More tunnels are never bought: nothing here can. Unlike at T3, a machine counts
-   until its tunnel *and* its DNS record are gone, so also while it is off: whoever has 3 machines
-   linked has to unlink one before the fourth. A linked machine is never refused when it comes back.
+6. **A limit for all accounts together**, `RELAY_MAX_TUNNELS`, never above 900. More tunnels are never
+   bought: nothing here can. Unlike at T3, a machine counts until its tunnel *and* its DNS record are gone, so also
+   while it is off: whoever has all the machines of patch 12 linked has to unlink one before the next. A linked machine is never refused when it comes back.
 7. **A switch that ends the service**, `CONNECT_CLOSED`.
 8. **Unlinking ends a machine at once**, also a connected one and from another place. T3 leaves its
    tunnel there and answers with an error. What Cloudflare refuses at that moment, or is still making for
@@ -81,6 +81,11 @@ a private copy of it and puts the patches on it, and everything else here works 
 
    T3's own push, which sends the titles through its service, stays off.
 
+12. **An account may have 5 machines.** T3 gives 3: this is our own decision, so keep it when the pin moves. The
+   refusal and `GET /v1/client/t3chat-link` both say the number (`maxTunnels`, `maxTunnelsOverride`), and a page, an app and a
+   server show what is said there. None of them counts by itself before it asks for a link, so an older one links the
+   fourth and the fifth too. A row in `relay_managed_tunnel_limits` still gives one account another number.
+
 `src/inspect.ts` compares the order with what was agreed on before each deployment, and refuses any
 other kind or number of things. `src/rehearsal.ts` runs a whole deployment against made-up
 answers and looks at what is really sent.
@@ -91,7 +96,8 @@ On the wire, because T3's unmodified page and server must understand it, and no 
 `t3-env:<id>` (issuer and audience of a machine's proofs), the token types `t3-link-challenge+jwt` and
 `t3-relay-dpop-access+jwt`, the addresses `/api/t3-connect/…` of a machine, the client's name `t3-web`,
 the headers `x-t3-relay-…` and `x-t3-hook-outcome`, the beginning `t3env_` of a machine's key, the
-field `t3MintCredential`, and `/v1/client/t3chat-link…`, which answer that there is no such thing.
+field `t3MintCredential`, and `/v1/client/t3chat-link…`, which answer that there is no such thing (and the first one
+how many machines the account may have, patch 12).
 
 Inside, where only a maintainer sees it: the names of T3's modules, the default name of a machine
 without one in the database, and the files that are no longer used
@@ -213,7 +219,7 @@ uploaded at Cloudflare).
 
 To move to another Postgres: close the service (below), copy the data with `pg_dump -n public -n drizzle` (the second holds which
 steps the tables have taken) and `pg_restore`, change
-`DATABASE_URL`, run `deploy`.
+`DATABASE_URL`, run `deploy-large`.
 
 ### 3. Clerk
 
@@ -337,20 +343,26 @@ run `check` of `connect.yml`: it names the *public* key, which anybody may know,
 ### 5. GitHub
 
 **Before the first run of `connect.yml`**, because a run that names an environment which is not there makes
-one without any protection. (The workflow looks at that first, with `guard`, and ends if a person would
-not be asked.) **Settings > Environments > New environment**, `connect`:
+one without any protection. (The workflow looks at that first, with `guard`, and ends if something is
+missing.) **Settings > Environments > New environment**, twice, both with **Deployment branches**: "Selected branches",
+only `main`, and "Allow administrators to bypass" off:
 
-- **Required reviewers**: the owner. "Prevent self-review" stays off, or the owner cannot allow a run
-  that they started.
-- **Deployment branches**: "Selected branches", only `main`. "Allow administrators to bypass" off.
+- `connect`, which has the secrets. No required reviewers.
+- `connect-approve`, which has nothing in it. **Required reviewers**: the owner. "Prevent self-review" stays off, or the
+  owner cannot allow a run that they started.
 
-This stops pull requests, other workflows and everybody else who may write to the repository. It does
-**not** stop whoever has a token with administration rights of the repository, or a token of the person
-who allows the runs: with it a run can be allowed through GitHub's API, or the rule taken away, and then
-the secrets below are within reach. That includes a program that works with such a token. The owner
-accepts that.
+The owner does not want to press a button for each update. So `check`, `plan` and `deploy` run without one, and `deploy`
+reads its own plan first (`small`): it goes on when nothing changes but the service's program, with the limits on how often something may be asked,
+and its settings, which are the variables and secrets below. A change of the service's address, of the machines' zone, of the way to the
+database, anything that would be made or taken away, or a step for the tables: then it changes nothing and ends
+red. Then read the plan, and start `deploy-large`, which waits for the owner, as `prepare` does. The plan names a setting with another value nowhere.
 
-Its **secrets**: `CLOUDFLARE_API_TOKEN`, `RELAY_CLOUDFLARE_API_TOKEN`, `DATABASE_URL`,
+This stops pull requests and branches, and a deployment that takes away more than somebody thought. It does **not** stop whoever may put
+something on `main`, a person or a program that works with their token: the program that is on `main` goes online, and a workflow
+there can reach the secrets below. Until 26 December 2026 the owner had to allow each run. That did not stop such a token either,
+as it can allow a run through GitHub's API, but one saw the question. The owner accepts that. To have it back: "Required reviewers" for `connect`; nothing else has to change.
+
+The **secrets** of `connect`: `CLOUDFLARE_API_TOKEN`, `RELAY_CLOUDFLARE_API_TOKEN`, `DATABASE_URL`,
 `ALCHEMY_STATE_PASSPHRASE`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SIGNING_SECRET`,
 `CONNECT_PUSH_KEY` (may be missing, then phones get no notices),
 and one that opens nothing but would otherwise stand in the public log of a run: `CLOUDFLARE_ACCOUNT_ID`
@@ -379,16 +391,18 @@ zone, because the free certificate covers no deeper name; `deploy` refuses anoth
 
 ### 6. The first deployment
 
-**Actions > Connect > Run workflow**, on `main`, three times, each allowed by the owner ("Review
+**Actions > Connect > Run workflow**, on `main`, three times. The first and the last wait for the owner ("Review
 deployments", which appears after some minutes of rehearsal):
 
 1. `prepare`: makes the Worker `talia-connect-state`, where the state is kept. Only this once.
 2. `plan`: read it. It changes nothing, and ends if `prepare` never ran. It must want to create a Worker,
    its queues and one Hyperdrive, and must not name a zone, a DNS record or a token. The last line says which
    steps the tables need: at first all of them.
-3. `deploy`: ends when `https://relay.<zone>/health` answers.
+3. `deploy-large`: ends when `https://relay.<zone>/health` answers.
 
 Each begins with what `check` does alone: are the settings there and right?
+
+**Later**, after a change on `main`: `deploy`, alone.
 
 Cloudflare took about an hour until it ran the timers of a new Worker (seen on 25 December 2026). Until then
 nothing is cleaned up: the data of a deleted account, the tunnels of machines that are gone.
@@ -411,7 +425,7 @@ changes:
    one registered domain as one site: a page of a stranger's machine could use what the browser keeps
    for our page and for Clerk. `CONNECT_PAGE_ORIGIN` and Clerk's allowed subdomains stop the ways that we
    know, a separate domain all of them. A subdomain (`machines.talialabs.dev`) does **not** help.
-   - Unlink every machine first, then change the variable and run `deploy`, then link them again.
+   - Unlink every machine first, then change the variable and run `deploy-large`, then link them again.
      Otherwise they keep names that no longer work, and their DNS records stay in the old zone.
    - `RELAY_CLOUDFLARE_API_TOKEN` needs DNS Edit for the new zone and no longer for the old one, and
      `CLOUDFLARE_API_TOKEN` Zone Read for both. The new zone needs nothing else in it.
@@ -421,9 +435,9 @@ changes:
    anybody can make the Worker and the database work, and Workers Paid charges for it.
 3. **The Workers spending limit** (step 1), if it is not set yet.
 4. **How many machines fit**: `RELAY_MAX_TUNNELS` against the DNS records of the new zone (step 1). An
-   account has 3 places and holds them also while its machines are off, so 150 are 50 accounts that use
+   account has 5 places and holds them also while its machines are off, so 150 are 30 accounts that use
    all of theirs.
-5. **The tokens and the approval** (steps 1 and 5): other people's machines then depend on them. An
+5. **The tokens and the approval** (steps 1 and 5): other people's machines then depend on them, so a person should allow each run of `connect` again. An
    account at Cloudflare for this service alone keeps the owner's other Workers out of it.
 6. **A privacy policy and terms**, linked from Clerk's sign-in, and an address where somebody answers.
 7. Last, **Clerk's Restrictions** (step 3): "Restricted" off.
@@ -457,7 +471,7 @@ machines, unlinking and deleting an account still work, and the clean-up goes on
 4. **Clerk**: the webhook, the two OAuth applications and the JWT template, or the whole application, and with it
    the accounts. Then Clerk's DNS records in the zone.
 5. **The tokens** at Cloudflare, both. Then the domain of the machines, if there is a separate one.
-6. **GitHub**: the environment `connect`, with its secrets and variables.
+6. **GitHub**: the environments `connect`, with its secrets and variables, and `connect-approve`.
 7. **What costs**: go back to Workers Free, if no other Worker needs Paid. It does not end by itself.
 
 A lower `RELAY_MAX_TUNNELS` takes nobody's machine away, it only refuses new ones.
@@ -479,7 +493,7 @@ machine. The machines do not hear of what ends at Clerk, and would go on sending
 after it was last connected at the most. In the other order the phone can come back in between, unless new devices have to be approved.
 
 **When a token of the deployment got out**: delete it where it was made (the database: reset its password), make a new one, put it
-into the environment, run `deploy`.
+into the environment, run `deploy`; for the database's password `deploy-large`, as `deploy` does not touch the way to the database.
 
 ## When the pin moves
 

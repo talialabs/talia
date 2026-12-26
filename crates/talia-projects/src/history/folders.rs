@@ -103,13 +103,17 @@ impl Excluded {
 
     /// The folder, when it is there and may be somebody's project. A symlink
     /// can hide a folder that may not.
-    fn project_folder(&self, path: &str) -> Option<Metadata> {
-        if self.is_scratch(path) || Self::is_own(path, &self.base) {
-            return None;
-        }
-        let metadata = fs::metadata(path).ok().filter(Metadata::is_dir)?;
-        let real = real(path);
-        (!self.is_scratch(&real) && !Self::is_own(&real, &self.real_base)).then_some(metadata)
+    fn project_folder(&self, path: &str) -> Result<Metadata, Outside> {
+        let may = |path: &str, base: &str| match () {
+            () if Self::is_own(path, base) => Err(Outside::OtherServer),
+            () if self.is_scratch(path) => Err(Outside::NoProject),
+            () => Ok(()),
+        };
+        may(path, &self.base)?;
+        let metadata = fs::metadata(path).ok().filter(Metadata::is_dir);
+        let metadata = metadata.ok_or(Outside::Gone)?;
+        may(&real(path), &self.real_base)?;
+        Ok(metadata)
     }
 }
 
@@ -352,6 +356,17 @@ pub(super) fn worktree_git_dir(folder: &str) -> Option<String> {
     (!target.is_empty() && is_linked(&git_dir)).then_some(git_dir)
 }
 
+/// Why a folder counts toward no project.
+#[derive(Clone, Copy)]
+pub(super) enum Outside {
+    /// It is not there any more.
+    Gone,
+    /// The home itself, a temporary folder, a download.
+    NoProject,
+    /// A server made it for a thread of its own.
+    OtherServer,
+}
+
 /// The project a folder counts toward.
 pub(super) struct Project {
     pub key: String,
@@ -359,19 +374,19 @@ pub(super) struct Project {
     pub git: Option<AgentSessionProjectGit>,
 }
 
-/// The project of a resolved folder, `None` when there is none to offer.
-pub(super) fn project_of(path: &str, excluded: &Excluded) -> Option<Project> {
+/// The project of a resolved folder, or why there is none to offer.
+pub(super) fn project_of(path: &str, excluded: &Excluded) -> Result<Project, Outside> {
     let metadata = excluded.project_folder(path)?;
     let (path, metadata, git) = match checkout(path) {
         Checkout::Plain => (path.to_owned(), metadata, None),
         Checkout::Repository(git) => (path.to_owned(), metadata, Some(git)),
         Checkout::Worktree { main, git } => {
-            let main = main?;
+            let main = main.ok_or(Outside::Gone)?;
             let metadata = excluded.project_folder(&main)?;
             (main, metadata, git)
         }
     };
-    Some(Project {
+    Ok(Project {
         key: identity_of(&metadata),
         path,
         git,

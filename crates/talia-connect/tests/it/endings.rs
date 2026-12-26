@@ -278,7 +278,7 @@ async fn a_wrong_clock_does_not_keep_the_way_in_open() {
 }
 
 fn full() -> Value {
-    let full = json!({ "maxTunnels": 3 });
+    let full = json!({ "maxTunnels": 5 });
     refused(403, "RelayEnvironmentLinkLimitExceededError", &full)
 }
 
@@ -325,7 +325,7 @@ async fn a_link_that_waits_for_another_is_still_asked_about() {
     server.clock.advance(LOOK).await;
     server.service.hears(1).await;
     let told = server.says("failed").await;
-    assert!(text(&told["why"]).contains("3 machines already"), "{told}");
+    assert!(text(&told["why"]).contains("5 machines already"), "{told}");
     assert!(text(&told["why"]).contains(UNTIL), "{told}");
     passes(&server, MINUTE).await;
     assert_eq!(paths(&server.service.hears(1).await), ["recovery"]);
@@ -343,7 +343,7 @@ async fn a_link_that_waits_for_another_is_still_asked_about() {
     let says = |what: &str| text(&server.status()["why"]).contains(what);
     server.tunnel_is(State::Connected).await;
     passes(&server, 2 * LOOK).await;
-    assert!(says("3 machines already") && says(UNTIL));
+    assert!(says("5 machines already") && says(UNTIL));
 
     // And then somebody takes the machine out of the account.
     let gone = refused(401, "RelayAuthInvalidError", &json!({ "reason": "x" }));
@@ -353,7 +353,7 @@ async fn a_link_that_waits_for_another_is_still_asked_about() {
     soon("that is written down", || link().revoked).await;
     passes(&server, 2 * LOOK).await;
     assert_eq!(server.loan(), None);
-    assert!(says("3 machines already") && !says("Until"));
+    assert!(says("5 machines already") && !says("Until"));
     server.stop().await;
 }
 

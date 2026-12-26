@@ -14,6 +14,7 @@ use talia_native::html_scenes::{MANY, many, one_of_many, text_of_many};
 use talia_native::scenes;
 use talia_native_client::attached::{File, Source};
 use talia_native_client::{Action, Event, Store};
+use talia_native_page::Held;
 
 use crate::{FRAME, scene_with, settle};
 
@@ -297,21 +298,29 @@ fn nothing_moves_in_a_thread_that_was_read_in_a_wider_window() {
 }
 
 #[test]
-fn a_page_that_was_read_stays_open_as_the_window_gets_narrower() {
+fn a_page_that_was_used_stays_open_as_the_window_gets_narrower() {
     let folder = tempfile::tempdir().expect("a folder");
     let mut runtime = app(folder.path());
     let is_known = |seen: &Seen| seen.pages.is_some() && seen.known == MANY;
     open(&mut runtime, FAST, is_known);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let page = (spot(main), one_of_many(MANY - 1));
+    for down in [true, false] {
+        main.own_page_button(&page, 0, down, (5.0, 5.0), Held::default(), NOW.get());
+    }
     read_up(&mut runtime);
     let last = |runtime: &Runtime<App>| {
         let main = runtime.state.main().expect("the main screen");
         let own = &main.html.own;
         let shown = own.get(spot(main), &one_of_many(MANY - 1));
         let is_open = shown.is_some_and(|shown| shown.is_open());
-        (is_open, own.room(spot(main), &one_of_many(MANY - 1), 0.0).1)
+        (
+            is_open,
+            shown.and_then(|shown| shown.size()).map(|size| size.1),
+        )
     };
     let (is_open, before) = last(&runtime);
-    assert!(is_open, "it was read");
+    assert!(is_open, "it was used");
     runtime.set_viewport((860.0, 800.0), 1.0);
     let start = Instant::now();
     let began = NOW.get();
@@ -324,6 +333,30 @@ fn a_page_that_was_read_stays_open_as_the_window_gets_narrower() {
     let (is_open, after) = last(&runtime);
     assert!(after > before, "{after:?} after {before:?}");
     assert!(is_open, "it was closed, and what was done in it is lost");
+}
+
+#[test]
+fn a_thread_that_was_read_keeps_few_pictures_of_its_pages() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = app(folder.path());
+    runtime.set_viewport((1280.0, 800.0), 2.0);
+    settle(&mut runtime);
+    open(&mut runtime, FAST, |seen| {
+        seen.pages.is_some() && seen.known == MANY
+    });
+    read_up(&mut runtime);
+    let main = runtime.state.main().expect("the main screen");
+    let shown = (0..MANY).filter_map(|at| main.html.own.get(spot(main), &one_of_many(at)));
+    let shown: Vec<_> = shown.collect();
+    let bytes: usize = shown.iter().map(|shown| shown.bytes()).sum();
+    let open = shown.iter().filter(|shown| shown.is_open()).count();
+    let whole = shown.iter().filter_map(|shown| shown.size());
+    let whole: f32 = whole.map(|(wide, tall)| wide * tall * 4.0 * 4.0).sum();
+    let whole = whole / 1_048_576.0;
+    println!("{} of {whole} MB in strips, {open} pages open", bytes >> 20);
+    // Two are on the screen.
+    assert!(bytes <= 40 << 20, "{bytes}");
+    assert!(open <= 5, "{open}");
 }
 
 #[test]

@@ -330,6 +330,7 @@ mod secrets_page_scenes;
 mod secrets_page_view;
 mod select_all;
 mod server_themes_scenes;
+mod sessions_view;
 mod settings_list_view;
 pub mod settings_page;
 pub mod settings_scenes;
@@ -981,6 +982,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let dark = app.dark.unwrap_or(system_dark);
     app.note_system_dark(system_dark);
     app.still.set(cx.is_reduced_motion());
+    app.card_times.set(false);
     let look = app.look(dark);
     // The sidebar may take the other one.
     for look in &app.looks {
@@ -1053,7 +1055,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     {
         // The button that has the keyboard goes as it is pressed: the one beside it, or on the next
         // page, would have it unasked.
-        if app.welcome_asks_sign_in() || app.welcome_question_went() {
+        if app.welcome_asks_sign_in() || app.welcome_question_went() || welcome.other_app {
             cx.no_focus_rescue();
         }
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);

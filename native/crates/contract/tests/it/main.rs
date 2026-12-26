@@ -190,4 +190,9 @@ fn what_talia_adds_is_no_fault() {
     check_refusal("projects.writeFile", "ProjectWriteFileError").unwrap();
     let step = json!({"type": "progress", "updateId": "u", "targetVersion": "1"});
     check_item("server.updateServerWithProgress", &step, Missing::Allowed).unwrap();
+    let chosen = json!({"projectId": "p", "expectedWorkspaceRoot": "/r", "sessions": ["/s"]});
+    check("agentSessions.importChosen", &chosen).unwrap();
+    check("agentSessions.list", &json!({})).unwrap();
+    let step = json!({"type": "progress", "processedCount": 1});
+    check_item("agentSessions.importChosen", &step, Missing::Fault).unwrap();
 }

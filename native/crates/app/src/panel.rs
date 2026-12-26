@@ -22,7 +22,7 @@ use crate::{actions, choose, git_actions, icons, limits, pane_view, spread_view,
 /// The window has to be this wide for the conversation and the card side by side.
 pub const FITS: f32 = 1280.0;
 /// The card's width, and the space around it.
-const CARD: f32 = 280.0;
+pub const CARD: f32 = 280.0;
 const RIGHT: f32 = 12.0;
 /// Its column, with the room around it.
 pub const WIDTH: f32 = CARD + RIGHT + 8.0;
@@ -352,7 +352,7 @@ fn standing(look: &Look, app: &App, main: &Main, now: Millis, block: &str) -> Ve
     }
     match block {
         "usage" if main.card_shows("usage") => {
-            drawn.extend(limits::section(look, main, now));
+            drawn.extend(limits::section(look, app, main, now));
         }
         "context" if main.card_shows("context") => {
             let context = main.thread().map(|thread| thread.context);

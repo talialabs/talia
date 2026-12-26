@@ -10,6 +10,7 @@ use talia_import::{Error, Import, Progress};
 use talia_store::{HEAD, OwnerLock, StateDir};
 
 use crate::home::{Home, env};
+use crate::newer::changed_too_much;
 
 /// Every file and folder below `root`.
 fn paths(root: &Path) -> BTreeSet<PathBuf> {
@@ -78,12 +79,7 @@ async fn a_source_that_is_no_database() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_source_from_a_newer_version() {
     let home = Home::at(HEAD).await;
-    home.database()
-        .execute(
-            "INSERT INTO effect_sql_migrations (migration_id, name) VALUES (?1, 'Later')",
-            [HEAD + 1],
-        )
-        .unwrap();
+    changed_too_much(&home.database());
     for to in targets(&home) {
         let error = refused(&home, &to).await;
         assert!(matches!(error, Error::TooNew { .. }), "{error}");

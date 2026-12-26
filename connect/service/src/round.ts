@@ -667,28 +667,34 @@ const main = async () => {
     Assert.equal(expect(last, 429).retryAfterSeconds, 60);
   });
 
-  await step("one account links three machines and not a fourth", async () => {
-    for (const label of ["Second", "Third"]) {
+  await step("one account links five machines and not a sixth", async () => {
+    for (const label of ["Second", "Third", "Fourth", "Fifth"]) {
       const next = await makeMachine(label);
       machines.push(next);
       expect(await next.link(bearer), 200);
     }
-    const fourth = await makeMachine("Fourth");
-    machines.push(fourth);
-    Assert.equal(expect(await fourth.link(bearer), 403).maxTunnels, 3);
+    const sixth = await makeMachine("Sixth");
+    machines.push(sixth);
+    Assert.equal(expect(await sixth.link(bearer), 403).maxTunnels, 5);
+    // What a page and an app show as "5 of 5", whatever they were built with.
+    for (const signIn of [session, appToken]) {
+      const headers = { authorization: `Bearer ${signIn}` };
+      const told = expect(await relay("GET", "/v1/client/t3chat-link", { headers }), 200);
+      Assert.deepEqual(told, { available: false, link: null, maxTunnelsOverride: 5 });
+    }
   });
 
   await step("a full service takes no new machine, and keeps the ones it has", async () => {
-    await control("/switches", { maximumTunnels: 3 });
+    await control("/switches", { maximumTunnels: 5 });
     const other = await control("/users", {});
     const { token: theirs } = await control("/session-token", { user: other.id });
     const late = await makeMachine("Too late");
     machines.push(late);
     const refused = expect(await late.link(theirs), 503);
     Assert.equal(refused.code, "environment_link_unavailable");
-    Assert.match(refused.provisioningStage, /is full, all 3 places are taken/u);
+    Assert.match(refused.provisioningStage, /is full, all 5 places are taken/u);
     expect(await machine.link(bearer), 200);
-    await control("/switches", { maximumTunnels: 4 });
+    await control("/switches", { maximumTunnels: 6 });
     expect(await late.link(theirs), 200);
     await control("/switches", { maximumTunnels: 900 });
   });
@@ -742,7 +748,7 @@ const main = async () => {
       state.tunnels.filter(
         (tunnel: { readonly deletedAt: string | null }) => tunnel.deletedAt === null,
       ).length,
-      3,
+      5, // four of this account, and somebody else's
     );
     Assert.ok(
       !state.dnsRecords.some((record: { readonly name: string }) => record.name === hostname),

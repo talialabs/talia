@@ -162,6 +162,7 @@ impl Bridge {
 fn keep_added(method: &str, sent: &Value, decoded: &mut Value) {
     let added: &[&str] = match method {
         "projects.writeFile" => &["expected"],
+        "agentSessions.importChosen" => &["sessions"],
         _ => &[],
     };
     for name in added {
@@ -175,7 +176,8 @@ fn keep_added(method: &str, sent: &Value, decoded: &mut Value) {
 /// of a method talia adds, which takes what its sibling takes.
 fn payload_of(method: &str) -> &str {
     match method {
-        "agentSessions.importWithProgress" => "agentSessions.import",
+        "agentSessions.importWithProgress" | "agentSessions.importChosen" => "agentSessions.import",
+        "agentSessions.list" => "agentSessions.scan",
         _ => method,
     }
 }

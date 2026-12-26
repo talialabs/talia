@@ -35,7 +35,8 @@ pub const READ: &str = "access:read";
 /// To make links and to revoke.
 pub const WRITE: &str = "access:write";
 
-const RELAY_CONFIGURE: &str = "relay:configure";
+/// To set up Talia Connect for the machine.
+pub const RELAY_CONFIGURE: &str = "relay:configure";
 const TERMINAL_READ: &str = "terminal:read";
 const TERMINAL_OPERATE: &str = "terminal:operate";
 
@@ -161,12 +162,12 @@ pub const SCOPES: &[ScopeOption] = &[
     option(
         "relay:write",
         "Manage relay",
-        "Update relay preferences or unlink the relay.",
+        "Update relay preferences or unlink Talia Connect.",
     ),
     option(
         RELAY_CONFIGURE,
         "Configure relay (admin)",
-        "Set up or replace the relay, including its trusted pairing credential issuer.",
+        "Set up or replace Talia Connect, including its trusted pairing credential issuer.",
     ),
 ];
 
@@ -658,7 +659,12 @@ impl Ask {
 /// The text of a refusal of [`Ask::PeerCode`] that the session's permissions caused.
 pub const NOT_ALLOWED: &str = "not_allowed";
 
-/// Asks the server. Its refusal has the tag [`REFUSED`] and no words; an answer that did not come has
+/// `relay:configure` that came from a press on the switch of Talia Connect is for this app alone, which
+/// only the server knows (`Verified::may_give` of talia's).
+const NOT_TO_GIVE: &str = "This app may not pass on \u{201c}Configure relay (admin)\u{201d}: it has it only \
+    for its own switch of Talia Connect. Untick it and try again.";
+
+/// Asks the server. Its refusal has the tag [`REFUSED`] and mostly no words; an answer that did not come has
 /// the client's `NOT_REACHED` and says why.
 pub(crate) async fn ask(keys: &Keys, ask: &Ask) -> Result<Reply, Refusal> {
     let refused = || Refusal {
@@ -667,11 +673,16 @@ pub(crate) async fn ask(keys: &Keys, ask: &Ask) -> Result<Reply, Refusal> {
     };
     let answer = http::own_json(keys, ask.path(), ask.body()).await;
     let peer_code = matches!(ask, Ask::PeerCode { .. });
+    let gives_relay = matches!(ask, Ask::Link { scopes, .. } if scopes.contains(&RELAY_CONFIGURE));
     let bytes = answer.map_err(|error| match error {
         // The hand-off card says another thing when the session may not make a code.
         HttpError::Forbidden if peer_code => Refusal {
             tag: REFUSED.to_owned(),
             text: NOT_ALLOWED.to_owned(),
+        },
+        HttpError::Forbidden if gives_relay => Refusal {
+            tag: REFUSED.to_owned(),
+            text: NOT_TO_GIVE.to_owned(),
         },
         HttpError::SignInRefused | HttpError::Forbidden | HttpError::Status(_) => refused(),
         other => Refusal {
@@ -732,13 +743,19 @@ pub fn addresses(origin: &str, config: &Value) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
     for base in std::iter::once(origin).chain(direct) {
         let base = base.trim_end_matches('/');
-        if !base.is_empty() && !all.iter().any(|one| one == base) {
+        // A machine of an account is saved under an address that leads nowhere.
+        let real = !base.is_empty() && !crate::connect::over_connect(base);
+        if real && !all.iter().any(|one| one == base) {
             all.push(base.to_owned());
         }
     }
     all.sort_by_key(|base| loopback(base));
     all
 }
+
+/// What stands beside a link with the machine's Talia Connect address.
+pub const FROM_ANYWHERE: &str = "Whoever has this link gets in once, from anywhere, until it is used \
+    or expires. \u{201c}Require approval for new devices\u{201d} does not ask for it.";
 
 /// Who can reach an address the server lists, as the web app says it (`endpointShareHint`). None
 /// for one that the server does not list.
@@ -977,6 +994,11 @@ mod tests {
         assert_eq!(
             addresses("https://box.example", &Value::Null),
             ["https://box.example"]
+        );
+        // What a machine of an account is saved under leads nowhere.
+        assert_eq!(
+            addresses("https://0123456789abcdef.connect.invalid/", &config),
+            ["http://192.168.1.20:4773"]
         );
     }
 

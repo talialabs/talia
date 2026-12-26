@@ -18,11 +18,33 @@ use super::cwd::{self, Budget};
 use super::folders::Excluded;
 use super::homes::Home;
 
-const MAX_SESSIONS: usize = 5_000;
-/// Listings and stats, over all the homes of one agent.
-const MAX_OPERATIONS: usize = MAX_SESSIONS * 4;
-const MAX_BYTES: u64 = 64 * 1024 * 1024;
-const MAX_RECORDS: usize = 100_000;
+/// How much of one agent's history is looked through.
+#[derive(Clone, Copy)]
+pub(super) struct Limits {
+    sessions: usize,
+    bytes: u64,
+    records: usize,
+}
+
+impl Limits {
+    pub(super) const UPSTREAM: Self = Self {
+        sessions: 5_000,
+        bytes: 64 * 1024 * 1024,
+        records: 100_000,
+    };
+    /// All of it: only a history that nobody has is cut off.
+    pub(super) const ALL: Self = Self {
+        sessions: 200_000,
+        bytes: 8 * 1024 * 1024 * 1024,
+        records: 20_000_000,
+    };
+
+    /// Listings and stats, over all the homes.
+    fn operations(self) -> usize {
+        self.sessions * 4
+    }
+}
+
 const MAX_CODEX_ROOTS: i64 = 100_000;
 
 /// Original rollouts end in their thread's id, rewound ones in
@@ -33,7 +55,7 @@ static ROLLOUT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(r"(?i)-({id})(?:_({id}))?\.jsonl(?:\.zst)?$")).unwrap()
 });
 
-fn codex_thread(path: &Path) -> Option<String> {
+pub(super) fn codex_thread(path: &Path) -> Option<String> {
     let path = path.to_string_lossy();
     Some(ROLLOUT.captures(&path)?[1].to_owned())
 }
@@ -278,16 +300,16 @@ fn codex_roots(home: &Path) -> talia_store::rusqlite::Result<HashMap<String, Str
 
 /// Every home's sessions. What small homes leave of their share goes to those
 /// that ran out, which are walked again with it.
-fn discover(source: AgentSessionSource, homes: &[Home]) -> (Vec<Session>, bool) {
+fn discover(source: AgentSessionSource, homes: &[Home], most: usize) -> (Vec<Session>, bool) {
     let count = homes.len();
-    let share = |index: usize| MAX_OPERATIONS / count + usize::from(index < MAX_OPERATIONS % count);
+    let share = |index: usize| most / count + usize::from(index < most % count);
     let mut walks: Vec<Walk> = homes
         .iter()
         .enumerate()
         .map(|(index, home)| walk(source, home, share(index)))
         .collect();
     let used: usize = walks.iter().map(|walk| walk.used).sum();
-    let mut unused = MAX_OPERATIONS.saturating_sub(used);
+    let mut unused = most.saturating_sub(used);
     loop {
         let starved: Vec<usize> = (0..count).filter(|index| walks[*index].truncated).collect();
         if unused == 0 || starved.is_empty() {
@@ -306,7 +328,7 @@ fn discover(source: AgentSessionSource, homes: &[Home]) -> (Vec<Session>, bool) 
 }
 
 /// The newest sessions, an equal number of each account while they last.
-fn newest(mut sessions: Vec<Session>) -> Vec<Session> {
+fn newest(mut sessions: Vec<Session>, most: usize) -> Vec<Session> {
     sessions.sort_by(|left, right| (right.modified, &right.path).cmp(&(left.modified, &left.path)));
     let mut order: Vec<String> = Vec::new();
     let mut places: HashMap<String, usize> = HashMap::new();
@@ -326,28 +348,33 @@ fn newest(mut sessions: Vec<Session>) -> Vec<Session> {
         })
         .collect();
     turns.sort_by_key(|(turn, _)| *turn);
-    turns.truncate(MAX_SESSIONS);
+    turns.truncate(most);
     turns.into_iter().map(|(_, session)| session).collect()
 }
 
 /// The folders the sessions of one agent ran in.
-pub(super) fn collect(source: AgentSessionSource, homes: &[Home], excluded: &Excluded) -> Found {
+pub(super) fn collect(
+    source: AgentSessionSource,
+    homes: &[Home],
+    excluded: &Excluded,
+    limits: Limits,
+) -> Found {
     if homes.is_empty() {
         return Found::default();
     }
-    let (sessions, truncated) = discover(source, homes);
-    let truncated = truncated || sessions.len() > MAX_SESSIONS;
+    let (sessions, truncated) = discover(source, homes, limits.operations());
+    let truncated = truncated || sessions.len() > limits.sessions;
     let mut budget = Budget {
-        bytes: MAX_BYTES,
-        operations: MAX_OPERATIONS,
-        records: MAX_RECORDS,
+        bytes: limits.bytes,
+        operations: limits.operations(),
+        records: limits.records,
         truncated: false,
     };
     let mut found = Found::default();
     let mut places: HashMap<(String, String), usize> = HashMap::new();
     // A rewound Codex thread has several files.
     let mut threads: Vec<HashSet<String>> = Vec::new();
-    for session in newest(sessions) {
+    for session in newest(sessions, limits.sessions) {
         let Some(cwd) = cwd::of(source, &session.path, session.size, &mut budget) else {
             continue;
         };

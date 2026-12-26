@@ -389,6 +389,11 @@ fn a_machine_is_taken_out_of_the_account_on_its_page() {
     until(&mut runtime, "the page", |runtime| {
         runtime.find(&ask).is_some()
     });
+    // As many as the service says, not a number of the app's own.
+    until(&mut runtime, "the number of tunnels", |runtime| {
+        let mut all = runtime.elements().into_iter();
+        all.any(|one| one.text.as_deref() == Some("1 of 5 tunnels in use"))
+    });
     let delete = format!("/v1/client/environment-links/{MACHINE}");
     runtime.click(&ask);
     crate::double_press::wait(&mut runtime, 0.6);

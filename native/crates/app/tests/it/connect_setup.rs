@@ -169,7 +169,7 @@ fn a_failure_stays_in_the_dialog_and_leads_to_the_account() {
     press(&mut runtime, "setup-continue");
     ends(&stage, &mut runtime, Told::Done(Err(no_place())));
     assert!(has(&runtime, "setup-publish-step"));
-    assert!(shows(&runtime, "its 3 machines, which"));
+    assert!(shows(&runtime, "its 5 machines, which"));
     wait(&mut runtime, 1.1);
     press(&mut runtime, "setup-account");
     assert!(!has(&runtime, CARD));
@@ -423,6 +423,16 @@ fn where_it_cannot_be_linked_the_step_is_left_out_and_says_why() {
     // The machines of the account are there all the same, and one that is saved says how it is.
     assert!(has(&runtime, "setup-add:attic"));
     assert!(!has(&runtime, "setup-add:studio"));
+}
+
+#[test]
+fn where_a_terminal_does_it_the_command_stands_there_about_this_computer() {
+    let runtime = scene("connect-setup-command");
+    assert!(shows(&runtime, "run this in a terminal on this computer:"));
+    let command = element(&runtime, "setup-command").and_then(|one| one.text);
+    let line = "~/.local/share/talia-app/talia connect";
+    assert_eq!(command.as_deref(), Some(line));
+    assert!(has(&runtime, "setup-command-copy"));
 }
 
 /// "Skip for now" is kept, and the second press of a double click does nothing on what comes.

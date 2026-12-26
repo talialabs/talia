@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use rune::{ElementInfo, Tx, WakeKey};
 use serde_json::{Value, json};
 use talia_native_client::access;
-use talia_native_client::connect::{Control, SignIn};
+use talia_native_client::connect::{Command, Control, SignIn};
 use talia_native_client::time::Millis;
 
 use super::settings::Page;
@@ -338,6 +338,18 @@ impl App {
             // The dialog ends no link, and the server refuses a second one.
             _ if main.connect_is_anothers() => Offer::Not(Some(ANOTHERS.to_owned())),
             Some(false) if main.connect_is_on() => Offer::Not(Some(row.words)),
+            // The server gives this session the right when it is pressed.
+            Some(false)
+                if matches!(
+                    row.control,
+                    Control::Switch {
+                        on: false,
+                        ready: true
+                    }
+                ) =>
+            {
+                Offer::Yes
+            }
             Some(false) => Offer::Not(Some(row.note.unwrap_or(row.words))),
             Some(true) if !main.connect_unread() => Offer::Yes,
             _ => Offer::Unknown,
@@ -356,6 +368,16 @@ impl App {
             Offer::Not(why) => why,
             Offer::Yes => None,
         }
+    }
+
+    /// What to run on this computer instead, where the words say so.
+    pub(crate) fn setup_command(&self) -> Option<Command> {
+        let Offer::Not(Some(why)) = self.setup_offer() else {
+            return None;
+        };
+        let server = self.connect_setup.open.as_ref()?.server.as_deref()?;
+        let row = self.screen_of(server)?.connect_row()?;
+        row.command.filter(|_| row.words == why)
     }
 
     /// The screen of the server that the dialog is about.
