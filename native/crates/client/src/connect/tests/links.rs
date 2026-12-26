@@ -478,12 +478,12 @@ async fn the_service_says_why_it_makes_no_link() {
     let stage = Stage::new().await;
     let account = stage.signed_in().await;
     let tag = "RelayEnvironmentLinkLimitExceededError";
-    let limit = json!({"_tag": tag, "maxTunnels": 3, "traceId": "trace-1"});
+    let limit = json!({"_tag": tag, "maxTunnels": 5, "traceId": "trace-1"});
     stage.instead(LINKS, 403, limit);
     let failure = stage.press(&account, true).end().await.1;
     let failure = failure.expect_err("there is no place");
-    assert_eq!(failure.full, Some(3));
-    assert!(failure.words.contains("already has its 3 machines"));
+    assert_eq!(failure.full, Some(5));
+    assert!(failure.words.contains("already has its 5 machines"));
     // Told no, there is nothing to take back.
     assert_eq!(stage.times(LISTED), 0);
 
@@ -723,6 +723,26 @@ async fn a_paired_sign_in_is_given_the_right_at_the_press() {
     assert_eq!(stage.press(&account, false).end().await.1, Ok(None));
     assert_eq!(stage.press(&account, true).end().await.1, Ok(None));
     assert_eq!(stage.times(RIGHT), 1);
+}
+
+/// Another way there goes by another sign-in, which was given nothing.
+#[tokio::test]
+async fn the_sign_in_that_was_given_the_right_does_all_that_needs_it() {
+    let (stage, account) = paired_only("press").await;
+    let session = stage.session();
+    let first = Route::paired(&session.origin, session.clone());
+    let token = Token::from("made-up-other".to_owned());
+    let other = Route::paired("http://other.invalid", Session { token, ..session });
+    let mut there = Gate::by(first.clone(), vec![other.clone()], Trust::default());
+    there.open(first);
+    let held = stage.hold(CHALLENGES);
+    let press = Stage::press_with(there.keys(), &account, true);
+    heard(&stage, CHALLENGES).await;
+    there.open(other);
+    held.add_permits(1);
+    assert_eq!(press.end().await.1, Ok(None));
+    assert_eq!((stage.times(PROOF), stage.times(CONFIG)), (1, 1));
+    assert_eq!(stage.state()["linked"], true);
 }
 
 #[tokio::test]

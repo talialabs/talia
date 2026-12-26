@@ -103,7 +103,8 @@ async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
     let none = || {
         let record = base_dir.join("userdata/server-runtime.json");
         Failure::new(format!(
-            "No running talia server found.\n  checked {}\nStart one with `talia serve`.",
+            "No running talia server found.\n  checked {}\nStart one with `talia serve`, or \
+             connect this machine with Talia Connect: `talia connect`.",
             record.display()
         ))
     };

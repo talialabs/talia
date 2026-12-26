@@ -135,6 +135,13 @@ impl ClientInput {
         Some((requests.credentials.approvals(), requests))
     }
 
+    /// Whether the app itself shows a question to the person, so that no other
+    /// answer than theirs counts.
+    pub(crate) fn is_shown(&self) -> bool {
+        self.approvals()
+            .is_some_and(|(approvals, requests)| approvals.is_shown_by(&requests.instance))
+    }
+
     fn record(&self, question: &Question) -> Option<String> {
         let (approvals, requests) = self.approvals()?;
         let id = requests.ids.v4();

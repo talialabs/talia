@@ -57,6 +57,9 @@ a tenth of the size free is enough, and at least 1 GiB. Not looked at: btrfs can
 run out of room for metadata first (upstream reads that from sysfs); then the full
 copy is tried.
 
+`Store::copy_before_import` makes the same copy of a running talia's database before an import writes into it,
+`statev2.sqlite.before-import-<time>`. It never writes over one that is there, and keeps the two newest and those that imports that were cut off name.
+
 Two copies are kept, from before the last two updates. A version that fails after one
 of several migrations is started again by systemd and copies again, so nothing is
 removed before all migrations are through, and then the first copy of that run stays
@@ -73,6 +76,9 @@ database is there, whole, at each moment: it gets its second name first, then th
 copy is renamed over the first.
 
 ## Migrations
+
+`empty_at_head()` gives an empty database with all of them, in memory: `talia-import` compares the database of a
+newer T3 Code with it.
 
 All 173, with upstream's ledger rows. `upstream/gen-migrations.mjs` records the
 statements from upstream's migrator; run it and the fixture scripts when the pin

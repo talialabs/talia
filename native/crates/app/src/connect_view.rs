@@ -5,7 +5,7 @@
 
 use rune::{El, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
-use talia_native_client::connect::{Listed, Reach, SignIn, Step, TUNNELS};
+use talia_native_client::connect::{Listed, Reach, SignIn, Step};
 use talia_native_client::time;
 use talia_native_parts::button::{Button, Size, Variant};
 
@@ -484,9 +484,9 @@ pub(crate) fn page(look: &Look, app: &App) -> El {
             .key("connect-registered")
             .gap(12.0)
             .child(head)
-            .children(known.then(|| {
+            .children(roster.tunnels.filter(|_| known).map(|limit| {
                 let used = roster.machines.iter().filter(|one| one.linked.tunnel);
-                meter(look, used.count())
+                meter(look, used.count(), limit)
             }))
             .child(card(look, rows).key("connect-registered-rows")),
     )
@@ -563,13 +563,22 @@ fn nothing(look: &Look, title: &str, words: &str) -> El {
         .child(small(look, words))
 }
 
-/// "2 of 3 tunnels in use", with one part of the bar for each.
-fn meter(look: &Look, used: usize) -> El {
-    let words = format!("{used} of {TUNNELS} tunnels in use");
-    let full = used >= TUNNELS;
+/// With more tunnels than this, one part for each is too thin to see (`MAX_SEGMENTS`).
+const PARTS: usize = 10;
+
+/// "2 of 5 tunnels in use", with one part of the bar for each. The service says how many there are.
+fn meter(look: &Look, used: usize, limit: usize) -> El {
+    let words = format!("{used} of {limit} tunnels in use");
+    let full = used >= limit;
     let ink = if full { look.waiting } else { look.text };
-    let parts = (0..TUNNELS).map(|at| {
-        let ink = if at < used { ink } else { look.line };
+    // A bar for many is cut into ten all the same, and one that is used is always seen.
+    let (parts, filled) = if limit > PARTS {
+        (PARTS, (used * PARTS).div_ceil(limit))
+    } else {
+        (limit, used)
+    };
+    let parts = (0..parts).map(|at| {
+        let ink = if at < filled { ink } else { look.line };
         el().grow(1.0).h(6.0).radius(3.0).fill(ink)
     });
     col()

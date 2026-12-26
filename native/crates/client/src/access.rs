@@ -671,16 +671,19 @@ pub(crate) async fn ask(keys: &Keys, ask: &Ask) -> Result<Reply, Refusal> {
         tag: REFUSED.to_owned(),
         text: String::new(),
     };
-    let answer = http::own_json(keys, ask.path(), ask.body()).await;
+    let answer = http::own_answer(keys, ask.path(), ask.body()).await;
     let peer_code = matches!(ask, Ask::PeerCode { .. });
-    let gives_relay = matches!(ask, Ask::Link { scopes, .. } if scopes.contains(&RELAY_CONFIGURE));
+    // A link can be refused for another scope that it names too.
+    let lacks_relay = matches!(ask, Ask::Link { .. }) && { answer.as_ref() }
+        .is_ok_and(|(_, body)| lacks(body, RELAY_CONFIGURE));
+    let answer = answer.and_then(|(status, body)| http::read_status(status, body));
     let bytes = answer.map_err(|error| match error {
         // The hand-off card says another thing when the session may not make a code.
         HttpError::Forbidden if peer_code => Refusal {
             tag: REFUSED.to_owned(),
             text: NOT_ALLOWED.to_owned(),
         },
-        HttpError::Forbidden if gives_relay => Refusal {
+        HttpError::Forbidden if lacks_relay => Refusal {
             tag: REFUSED.to_owned(),
             text: NOT_TO_GIVE.to_owned(),
         },
@@ -692,6 +695,12 @@ pub(crate) async fn ask(keys: &Keys, ask: &Ask) -> Result<Reply, Refusal> {
     })?;
     let value: Value = serde_json::from_slice(&bytes).map_err(|_| refused())?;
     ask.read(&value).ok_or_else(refused)
+}
+
+/// Whether a refusal says that it is for want of `scope`.
+fn lacks(refusal: &[u8], scope: &str) -> bool {
+    let refusal: Option<Value> = serde_json::from_slice(refusal).ok();
+    refusal.is_some_and(|refusal| refusal["requiredPermission"] == scope)
 }
 
 /// The link that pairs another client with the server at `base`: `<base>/pair#token=<code>`.
@@ -839,6 +848,14 @@ mod tests {
 
     fn all() -> Vec<String> {
         SCOPES.iter().map(|one| one.scope.to_owned()).collect()
+    }
+
+    #[test]
+    fn a_refusal_for_another_scope_is_not_one_for_the_relay() {
+        let refusal = |scope: &str| json!({"requiredPermission": scope}).to_string();
+        assert!(lacks(refusal(RELAY_CONFIGURE).as_bytes(), RELAY_CONFIGURE));
+        assert!(!lacks(refusal(WRITE).as_bytes(), RELAY_CONFIGURE));
+        assert!(!lacks(b"<html>", RELAY_CONFIGURE));
     }
 
     #[test]

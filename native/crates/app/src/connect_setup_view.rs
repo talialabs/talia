@@ -344,9 +344,11 @@ fn devices_step(look: &Look, app: &App) -> El {
     let roster = &app.connect.roster;
     let machines = app.setup_machines();
     let alone = |words: &str| {
-        row().justify_center().px(16.0).py(24.0).child(
+        // Not in a row: there the words keep the width of one line, whatever holds them.
+        col().px(16.0).py(24.0).child(
             text(words.to_owned())
                 .role("status")
+                .w_full()
                 .font(SMALL)
                 .color(look.muted)
                 .align(Align::Center)
@@ -432,34 +434,44 @@ fn devices_step(look: &Look, app: &App) -> El {
         .children(left_out)
 }
 
-/// The first page of the welcome, for whoever is signed out.
-pub(crate) fn first_step(look: &Look, app: &App) -> El {
+/// The last page of the first start: what an account is for, and that it is not needed. `imports`:
+/// the import from T3 Code was chosen before.
+pub(crate) fn last_page(look: &Look, app: &App, imports: bool) -> El {
     let sign_in = app.connect_sign_in();
     let under_way = matches!(sign_in, Some(SignIn::Under(_)));
-    let offer = (!under_way).then(|| {
-        Button::new(SIGN_IN)
+    let signed_in = matches!(sign_in, Some(SignIn::In { .. }));
+    let offer = (!under_way && !signed_in).then(|| {
+        let offer = Button::new(SIGN_IN)
             .variant(Variant::Default)
             .size(Size::Xs)
             // Until it is known whether somebody is signed in.
-            .unavailable(matches!(sign_in, Some(SignIn::Loading)))
+            .unavailable(!matches!(sign_in, Some(SignIn::Out { .. })))
             .build(look.paint())
-            .on_press(meant(|app: &mut App, _: &mut Tx| {
+            .on_press(meant_here(|app: &mut App, _: &mut Tx| {
                 if matches!(app.connect_sign_in(), Some(SignIn::Out { .. })) {
                     app.sign_in_to_connect(|_, _, _| ());
                 }
             }))
             .key("welcome-sign-in")
-            .press_on_return()
+            .press_on_return();
+        comes(offer, "welcome-sign-in".to_owned())
     });
-    let skip = Button::new("Skip for now")
+    let skip = Button::new(if signed_in { "Go on" } else { "Skip for now" })
         .variant(Variant::Ghost)
         .size(Size::Xs)
         .build(look.paint())
-        .on_press(meant(|app: &mut App, tx: &mut Tx| {
-            app.skip_welcome_sign_in(tx.clock());
+        .on_press(meant(|app: &mut App, _: &mut Tx| {
+            app.leave_welcome_question();
         }))
         .key("welcome-skip")
         .press_on_return();
+    let words = |words: &str| {
+        text(words.to_owned())
+            .font(SMALL.lh(19.0))
+            .color(look.muted)
+            .align(Align::Center)
+            .wrap()
+    };
     col()
         .key("welcome-question")
         .w_full()
@@ -470,17 +482,16 @@ pub(crate) fn first_step(look: &Look, app: &App) -> El {
         .items_center()
         .child(logo::large(look).mb(12.0))
         .child(
-            text("Welcome to talia")
+            text("Talia Connect")
                 .role("heading")
                 .font(HEADING)
                 .color(look.text),
         )
-        .child(
-            text("Sign in below for the best experience")
-                .font(SMALL)
-                .color(look.muted)
-                .wrap(),
-        )
+        .child(words(if signed_in {
+            "You are signed in."
+        } else {
+            "Use your computers from your phone or another computer."
+        }))
         .children(offer)
         .child(
             col()
@@ -490,4 +501,5 @@ pub(crate) fn first_step(look: &Look, app: &App) -> El {
                 .children(under(look, app, "welcome-connect")),
         )
         .child(skip)
+        .children(imports.then(|| words("The import from T3 Code starts after this page.")))
 }

@@ -17,6 +17,7 @@ use talia_native_client::connect::{Command, Control, SignIn};
 use talia_native_client::time::Millis;
 
 use super::settings::Page;
+use super::welcome_pages::Place;
 use super::{App, Main, Screen};
 use crate::composer;
 use crate::keys::{LAYERS, settled};
@@ -133,13 +134,8 @@ pub struct State {
     opted_out: Vec<String>,
     /// "Skip for now" was pressed, now or before. None until that was read.
     skipped: Option<bool>,
-    /// Somebody was signed in since the start: the welcome does not go back to its question.
+    /// Somebody was signed in since the start: the first start does not ask any more.
     passed: bool,
-    /// The welcome asked at the last look.
-    asked: bool,
-    /// When the question of the welcome went, by the window's clock, for as long as a press can
-    /// have been meant for it.
-    went: Option<f64>,
     /// When the person last pressed a key or moved the pointer. None: Rune is asked.
     last_input: Option<fn() -> Option<Instant>>,
 }
@@ -182,7 +178,7 @@ impl App {
     pub(super) fn tend_connect_setup(&mut self, tx: &mut Tx) -> bool {
         let now = self.time();
         let mut changed = self.follow_setup_account(now);
-        changed |= self.follow_welcome_question(tx);
+        changed |= self.follow_welcome_question();
         self.look_at_own_link(now);
         if self.connect_setup.requested.is_some() {
             self.wait_for_setup(now, tx);
@@ -620,56 +616,59 @@ impl App {
         }
     }
 
-    /// Whether the welcome asks to sign in, before it shows the agents.
-    pub(crate) fn welcome_asks_sign_in(&self) -> bool {
-        let state = &self.connect_setup;
-        let Some(main) = self.main() else {
-            return false;
-        };
-        let first = { main.first_run.welcome.as_ref() }
-            .is_some_and(|welcome| !welcome.review && !welcome.importing);
-        let out = matches!(
+    /// Whether the first start still has to ask whether to sign in. Not where the service is not
+    /// known, somebody is or was signed in, it was skipped before or a policy forbids it.
+    pub(super) fn may_ask_to_sign_in(&self) -> bool {
+        matches!(
             self.connect_sign_in(),
             Some(SignIn::Loading | SignIn::Out { .. } | SignIn::Under(_))
-        );
-        first
-            && out
-            && !state.passed
-            && state.skipped == Some(false)
-            && denied(main.server_config().value()).is_none()
+        ) && !self.question_is_answered()
     }
 
-    fn follow_welcome_question(&mut self, tx: &mut Tx) -> bool {
+    fn question_is_answered(&self) -> bool {
+        let state = &self.connect_setup;
+        let skipped = state.skipped;
+        let config = self.main().map(|main| main.server_config().value());
+        state.passed
+            || skipped.unwrap_or_else(|| self.store.device().value(SKIPPED) == true)
+            || config.is_none_or(|config| denied(config).is_some())
+    }
+
+    /// The last page of the first start is through once somebody is signed in and has closed the
+    /// dialog that comes with that.
+    fn follow_welcome_question(&mut self) -> bool {
         if self.connect_setup.skipped.is_none() {
             let kept = self.store.device().value(SKIPPED);
             self.connect_setup.skipped = Some(kept == true);
         }
-        let asks = self.welcome_asks_sign_in();
-        let (clock, double) = (tx.clock(), tx.double_click_interval());
-        let now = self.time();
-        let state = &mut self.connect_setup;
-        if std::mem::replace(&mut state.asked, asks) && !asks {
-            state.went.get_or_insert(clock);
+        let asks = self.main().is_some_and(|main| {
+            let welcome = main.first_run.welcome.as_ref();
+            welcome.is_some_and(|one| one.place == Place::Connect) && main.welcome_shown()
+        });
+        let state = &self.connect_setup;
+        if !asks
+            || state.requested.is_some()
+            || state.open.is_some()
+            || !self.question_is_answered()
+        {
+            return false;
         }
-        let over = state.went.take_if(|went| settled(*went, clock, double));
-        if state.went.is_some() {
-            tx.wake_at_unix_key(WAKE, now + 100);
-        }
-        over.is_some()
+        self.end_first_start();
+        true
     }
 
-    /// Whether the welcome's question has only just gone: what is there now takes no press.
-    pub(crate) fn welcome_question_went(&self) -> bool {
-        self.connect_setup.went.is_some()
-    }
-
-    /// "Skip for now". A sign-in that is under way is given up.
-    pub(crate) fn skip_welcome_sign_in(&mut self, clock: f64) {
-        self.cancel_connect_sign_in();
-        self.connect_setup.skipped = Some(true);
-        self.connect_setup.went = Some(clock);
-        // One that cannot be written down is asked again after the next start.
-        let _ = self.store.change_device(SKIPPED, |_| json!(true));
+    /// "Skip for now" on that page, which gives up a sign-in that is under way, and "Go on" once
+    /// somebody is signed in: the settings have what the dialog would have offered.
+    pub(crate) fn leave_welcome_question(&mut self) {
+        if matches!(self.connect_sign_in(), Some(SignIn::In { .. })) {
+            self.connect_setup.requested = None;
+        } else {
+            self.cancel_connect_sign_in();
+            self.connect_setup.skipped = Some(true);
+            // One that cannot be written down is asked again by the next first start.
+            let _ = self.store.change_device(SKIPPED, |_| json!(true));
+        }
+        self.end_first_start();
     }
 }
 

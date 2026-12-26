@@ -137,6 +137,7 @@ pub(crate) fn signed_in(app: &mut App, dark: bool, page: Page) {
                 Reach::Offline { why: None },
             ),
         ],
+        tunnels: Some(5),
         asking: false,
         problem: None,
     });
@@ -252,6 +253,7 @@ fn two_found(account: &str) -> FoundWays {
     FoundWays {
         account: account.to_owned(),
         found: vec![one(LAN, false), one("http://100.80.1.2:3773", true)],
+        ..FoundWays::default()
     }
 }
 

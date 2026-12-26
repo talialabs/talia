@@ -5676,10 +5676,12 @@ dependencies = [
  "talia-schema",
  "talia-shell",
  "talia-store",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "zstd",
 ]
 
 [[package]]
@@ -6903,6 +6905,7 @@ dependencies = [
  "talia-web",
  "talia-widgets",
  "talia-workflows",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -6911,6 +6914,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "zstd",
 ]
 
 [[package]]

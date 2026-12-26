@@ -242,6 +242,8 @@ struct Around<'a> {
     snaps: bool,
     /// A newer version of the app can be fetched or installed.
     updates: bool,
+    /// The app can put its `talia` command into this computer's terminal.
+    command: bool,
     /// The groups the thread in front can join.
     groups: &'a [ThreadGroup],
     /// Every saved server: its environment and its name.
@@ -1045,6 +1047,22 @@ impl Main {
                 "install",
             ];
             offers.push(action(Command::UpdateTalia, "Update talia", &terms));
+        }
+        if around.command {
+            let terms = [
+                "install talia command",
+                "talia command",
+                "cli",
+                "terminal",
+                "shell",
+                "path",
+                "uninstall",
+                "remove",
+            ];
+            // The page says which file it is, before anything is pressed.
+            let page = Command::Settings(Settings::About);
+            let title = "Install the talia command in your terminal";
+            offers.push(action(page, title, &terms));
         }
         offers.push(
             action(
@@ -2059,6 +2077,7 @@ impl App {
                 && self.snapshot_device().on(super::snapshot_settings::ENABLED),
             updates: { self.updater.update() }
                 .is_some_and(|update| update.action() != Update::None),
+            command: cfg!(unix) && self.about.computer.is_some(),
             groups: &groups,
         };
         main.listed_over(over.as_ref(), self.appearance(), now, around)

@@ -2,14 +2,20 @@
 //! sessions of Claude, Codex and Pi in a project's folder, each as a settled
 //! thread that a message takes up again in the agent's own session.
 //!
+//! `agentSessions.importChosen` is talia's own: the sessions a person chose
+//! from the list (`history/list.rs`), whatever their age and with all that was
+//! said, and an answer that says what became of each.
+//!
 //! The session files are another program's: they are only ever opened for
 //! reading.
 
+mod held;
 mod native;
+pub(super) mod opening;
 mod parse;
 mod read;
 mod record;
-mod select;
+pub(super) mod select;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -25,13 +31,15 @@ use talia_kernel::{
 };
 use talia_model::derive;
 use talia_model::{Event, EventBody, EventDraft, ProviderThread, RecordField};
+use talia_rules::TurnItemFields as _;
 use talia_store::rusqlite::params;
 use talia_store::{FromRow, Query as _};
 
+pub(super) use self::held::Held;
 pub(crate) use self::native::Native;
 use self::parse::{Message, Role, Thread};
 use self::read::Identity;
-use self::select::{Outcome, Recorded, Sessions, Worktree};
+use self::select::{Choice, Outcome, Recorded, Sessions, Worktree};
 use crate::paths::{expand_home, resolve};
 use crate::rows;
 use crate::service::Projects;
@@ -40,6 +48,51 @@ const PREFIX: &str = "agent-session-import:v2";
 const RUNTIME_MODE: &str = "full-access";
 /// What a deleted thread whose content is gone is called.
 const TOMBSTONE: &str = "Deleted thread";
+
+/// Why a session was not brought in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Why {
+    Gone,
+    Changed,
+    Unreadable,
+    TooLarge,
+    /// More than upstream takes at once.
+    TooMany,
+    PartMissing,
+    /// It ran in another folder than the one it was listed under.
+    Elsewhere,
+    Nothing,
+    /// Claude takes up no session of this name.
+    BadId,
+    /// Its thread was gone on with here.
+    WentOnHere,
+    /// Its thread is here, in another project.
+    OtherProject,
+    /// Its thread was deleted, and another still shows it.
+    Deleted,
+    Failed,
+}
+
+impl Why {
+    fn words(self) -> &'static str {
+        match self {
+            Self::Gone => "Its file is not there any more.",
+            Self::Changed => "It was being written to. Try again once its agent is done.",
+            Self::Unreadable => "Its file cannot be read.",
+            Self::TooLarge | Self::TooMany => "It is too large.",
+            Self::PartMissing => "It goes on from another session whose file is not there.",
+            Self::Elsewhere => "It ran in another folder.",
+            Self::Nothing => "There is no conversation in it.",
+            Self::BadId => "Claude Code cannot take it up again.",
+            Self::WentOnHere => {
+                "Its thread went on in talia, so what was added elsewhere cannot be put into it."
+            }
+            Self::OtherProject => "Its thread is in another project already.",
+            Self::Deleted => "Its thread was deleted here and cannot be brought back.",
+            Self::Failed => "It could not be saved. The server's log says why.",
+        }
+    }
+}
 
 /// What the import needs of the rest of the server.
 #[derive(Clone)]
@@ -186,14 +239,30 @@ fn message_events(thread: &str, index: usize, message: &Message) -> Result<Vec<E
     ])
 }
 
+fn truncated_id(thread: &str) -> String {
+    format!("{PREFIX}:history-truncated:{thread}")
+}
+
 /// The notice that only the latest messages came along.
 fn truncated(thread: &str, at: &str, omitted: usize) -> Result<Event, RpcError> {
-    let id = format!("{PREFIX}:history-truncated:{thread}");
     let were = if omitted == 1 {
         "message was"
     } else {
         "messages were"
     };
+    let words = format!(
+        "{omitted} earlier {were} not imported. This thread keeps the first user message and the most recent history. The original session transcript is unchanged."
+    );
+    notice(thread, at, &words)
+}
+
+/// What takes the place of that notice when the rest came later.
+fn whole_now(thread: &str, at: &str) -> Result<Event, RpcError> {
+    notice(thread, at, "The whole history of the session is here.")
+}
+
+fn notice(thread: &str, at: &str, words: &str) -> Result<Event, RpcError> {
+    let id = truncated_id(thread);
     let item = json!({
         "id": id,
         "threadId": thread,
@@ -210,7 +279,7 @@ fn truncated(thread: &str, at: &str, omitted: usize) -> Result<Event, RpcError> 
         "completedAt": at,
         "updatedAt": at,
         "type": "system_notice",
-        "message": format!("{omitted} earlier {were} not imported. This thread keeps the first user message and the most recent history. The original session transcript is unchanged."),
+        "message": words,
     });
     event(id, thread, at, "turn-item.updated", item)
 }
@@ -279,10 +348,17 @@ struct Project {
 struct Import {
     ports: Ports,
     project: Project,
+    /// What threads here hold, for sessions that were chosen.
+    held: Option<Held>,
     /// The threads of this run that hold their transcript.
     imported: HashSet<String>,
     count: u64,
-    skipped: u64,
+    /// Threads of an earlier import that have what is new in their transcript.
+    continued: u64,
+    /// Sessions that a thread here holds already.
+    here: u64,
+    /// The file, what it is called where that is known, and why.
+    skipped: Vec<(String, Option<String>, Why)>,
 }
 
 /// What came of one session: it was taken, there was nothing to take, or it
@@ -293,7 +369,19 @@ enum Took {
     /// An earlier import's thread holds the transcript now.
     Kept,
     Nothing,
-    No,
+    No(Why),
+}
+
+/// How a session did not come.
+enum Refused {
+    Because(Why),
+    Failed(RpcError),
+}
+
+impl From<RpcError> for Refused {
+    fn from(error: RpcError) -> Self {
+        Self::Failed(error)
+    }
 }
 
 /// The stored fields of a thread that the import looks at.
@@ -404,14 +492,18 @@ impl Import {
             None => None,
         };
         let reads = self.ports.reads.get().ok_or_else(|| die("no reads"))?;
-        let fields = [RecordField::Messages, RecordField::Runs];
+        let fields = [
+            RecordField::Messages,
+            RecordField::Runs,
+            RecordField::TurnItems,
+        ];
         let records = reads
             .thread_records(&id, &fields, RecordFilter::default())
             .await
             .map_err(die)?;
         let locked = Stored(serde_json::to_value(&records.thread).map_err(die)?);
         if locked.deleted() || !locked.imported() {
-            return Ok(Took::No);
+            return Ok(Took::No(Why::WentOnHere));
         }
         let stored = records
             .messages
@@ -453,15 +545,22 @@ impl Import {
                         _ => false,
                     }
                 });
-                return Ok(if holds_all { Took::Nothing } else { Took::No });
+                return Ok(match holds_all {
+                    true => Took::Nothing,
+                    false => Took::No(Why::WentOnHere),
+                });
             }
             if stored.len() > thread.messages.len() {
-                return Ok(Took::No);
+                return Ok(Took::No(Why::WentOnHere));
             }
             let mut events = Vec::new();
+            let at = locked.0["createdAt"].as_str().unwrap_or_default();
             if thread.omitted > 0 {
-                let at = locked.0["createdAt"].as_str().unwrap_or_default();
                 events.push(truncated(thread_id, at, thread.omitted)?);
+            } else if { records.turn_items.iter() }
+                .any(|item| item.id().as_str() == truncated_id(thread_id))
+            {
+                events.push(whole_now(thread_id, at)?);
             }
             events.extend(changed);
             let events = self.renamed(events);
@@ -601,7 +700,7 @@ impl Import {
             let kept = self.thread(thread_id).await?;
             let tombstone = kept.is_some_and(|kept| kept.deleted() && kept.0["title"] == TOMBSTONE);
             if !tombstone {
-                return Ok(Took::No);
+                return Ok(Took::No(Why::Deleted));
             }
             // The tombstone keeps the first creation event and its id.
             self.write(write(self.renamed(events))).await?
@@ -622,27 +721,20 @@ impl Import {
         thread: &Thread,
         recorded: &Recorded,
         worktree: Option<&Worktree>,
-    ) -> Result<Took, RpcError> {
+    ) -> Result<Took, Refused> {
         if thread.source == Source::ClaudeAgent && !is_claude_session(&thread.session_id) {
-            return Err(die(format!(
-                "Session '{}' from 'claudeAgent' cannot be resumed.",
-                thread.session_id
-            )));
+            return Err(Refused::Because(Why::BadId));
         }
         let existing = self.thread(thread_id).await?;
         if let Some(existing) = &existing {
             if existing.project() != self.project.id {
-                return Err(die(format!(
-                    "Imported thread '{thread_id}' belongs to another project"
-                )));
+                return Err(Refused::Because(Why::OtherProject));
             }
             if !existing.imported() {
-                return Err(die(format!(
-                    "Imported thread '{thread_id}' already contains non-imported activity."
-                )));
+                return Err(Refused::Because(Why::WentOnHere));
             }
         }
-        match existing {
+        let took = match existing {
             Some(existing) if !existing.deleted() => {
                 self.refresh(thread_id, thread, recorded, worktree).await
             }
@@ -651,15 +743,17 @@ impl Import {
                 self.create(thread_id, thread, recorded, worktree, deleted)
                     .await
             }
-        }
+        };
+        Ok(took?)
     }
 
     async fn outcome(&mut self, outcome: Outcome) {
         let thread_id =
             |recorded: &Recorded| format!("import:{}:{}", recorded.instance, recorded.session_id);
         match outcome {
-            Outcome::Skipped => self.skipped += 1,
+            Outcome::Skipped { path, why } => self.skipped.push((path, None, why)),
             Outcome::Already(recorded) => {
+                self.here += 1;
                 self.imported.insert(thread_id(&recorded));
             }
             Outcome::Duplicate(recorded) => {
@@ -675,22 +769,35 @@ impl Import {
                 recorded,
                 worktree,
             } => {
+                let native = native_id(&thread, &recorded);
+                if { self.held.as_ref() }.is_some_and(|held| held.is_own(&native)) {
+                    self.here += 1;
+                    return;
+                }
                 let id = thread_id(&recorded);
-                match self.take(&id, &thread, &recorded, worktree.as_ref()).await {
+                let why = match self.take(&id, &thread, &recorded, worktree.as_ref()).await {
                     Ok(Took::Yes) => {
                         self.imported.insert(id);
                         self.count += 1;
+                        return;
                     }
                     Ok(Took::Kept) => {
                         self.imported.insert(id);
+                        self.continued += 1;
+                        return;
                     }
-                    Ok(Took::Nothing) => {}
-                    Ok(Took::No) => self.skipped += 1,
-                    Err(error) => {
+                    Ok(Took::Nothing) => {
+                        self.here += 1;
+                        return;
+                    }
+                    Ok(Took::No(why)) | Err(Refused::Because(why)) => why,
+                    Err(Refused::Failed(error)) => {
                         tracing::warn!(%error, "could not import an agent session");
-                        self.skipped += 1;
+                        Why::Failed
                     }
-                }
+                };
+                let path = recorded.identity.path;
+                self.skipped.push((path, Some(thread.title), why));
             }
         }
     }
@@ -810,11 +917,33 @@ pub(crate) async fn stream(
     payload: Value,
     sink: &mut dyn RpcSink,
 ) -> Result<(), RpcError> {
+    told(ports, payload, Choice::Recent, sink).await
+}
+
+/// `agentSessions.importChosen`, talia's own: the sessions of the project that
+/// `sessions` names, as `agentSessions.list` names them.
+pub(crate) async fn stream_chosen(
+    ports: Ports,
+    payload: Value,
+    sink: &mut dyn RpcSink,
+) -> Result<(), RpcError> {
+    let named = payload["sessions"].as_array().into_iter().flatten();
+    let chosen = named.filter_map(|one| one.as_str().map(str::to_owned));
+    let choice = Choice::These(chosen.collect());
+    told(ports, payload, choice, sink).await
+}
+
+async fn told(
+    ports: Ports,
+    payload: Value,
+    choice: Choice,
+    sink: &mut dyn RpcSink,
+) -> Result<(), RpcError> {
     let mut progress = Progress {
         sink,
         told_at: None,
     };
-    let result = run(ports, payload, Some(&mut progress)).await?;
+    let result = run(ports, payload, choice, Some(&mut progress)).await?;
     let event = json!({"type": "complete", "result": result});
     let sent = progress.sink.send(vec![event]).await;
     sent.map_err(|_| RpcError::Interrupted)
@@ -822,12 +951,13 @@ pub(crate) async fn stream(
 
 /// `agentSessions.import`.
 pub(crate) async fn answer(ports: Ports, payload: Value) -> Result<Value, RpcError> {
-    run(ports, payload, None).await
+    run(ports, payload, Choice::Recent, None).await
 }
 
 async fn run(
     ports: Ports,
     payload: Value,
+    choice: Choice,
     mut progress: Option<&mut Progress<'_>>,
 ) -> Result<Value, RpcError> {
     let wanted = payload["projectId"].as_str().unwrap_or_default().to_owned();
@@ -853,27 +983,30 @@ async fn run(
             return Err(refused("AgentSessionImportProjectChangedError", &wanted));
         }
     }
+    let chosen = matches!(choice, Choice::These(_));
+    // Upstream's import looks for a thread of the same account only.
+    let held = match chosen {
+        true => Some(ports.projects.store().read(Held::read).await.map_err(die)?),
+        false => None,
+    };
     let root = project.root.clone();
     let mut import = Import {
         ports,
         project,
+        held,
         imported: HashSet::new(),
         count: 0,
-        skipped: 0,
+        continued: 0,
+        here: 0,
+        skipped: Vec::new(),
     };
     let completed = import.completed().await?;
-    let accounts = import
-        .ports
-        .settings
-        .get()
-        .map_or_else(Default::default, |settings| {
-            settings.current().provider_instances.clone()
-        });
+    let accounts = super::accounts(&import.ports.settings);
     let (places, _) = import.ports.projects.places();
     let now = import.ports.projects.env().clock.now_millis();
     let root = resolve("/", &expand_home(&root, &places.home));
     let mut sessions = tokio::task::spawn_blocking(move || {
-        Sessions::prepare(&places, &accounts, &root, completed, now)
+        Sessions::prepare(&places, &accounts, &root, completed, choice, now)
     })
     .await
     .map_err(die)?;
@@ -889,10 +1022,24 @@ async fn run(
         let Some(outcome) = outcome else { break };
         import.outcome(outcome).await;
         if let Some(progress) = &mut progress {
-            let handled = import.count + import.skipped;
+            let mut handled = import.count + import.skipped.len() as u64;
+            if chosen {
+                handled += import.here + import.continued;
+            }
             let now = import.ports.projects.env().clock.now_millis();
             progress.report(handled, now).await?;
         }
     }
-    Ok(json!({ "importedCount": import.count, "skippedCount": import.skipped }))
+    if chosen {
+        let skipped = { import.skipped.iter() }
+            .map(|(path, title, why)| json!({ "id": path, "title": title, "why": why.words() }))
+            .collect::<Vec<_>>();
+        return Ok(json!({
+            "importedCount": import.count,
+            "continuedCount": import.continued,
+            "hereCount": import.here,
+            "skipped": skipped,
+        }));
+    }
+    Ok(json!({ "importedCount": import.count, "skippedCount": import.skipped.len() }))
 }

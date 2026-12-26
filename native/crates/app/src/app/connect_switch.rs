@@ -158,6 +158,7 @@ impl Main {
             },
             this_computer: state.this_computer,
             name: self.connect_name(),
+            ssh: self.open_in.ssh.as_ref(),
         })
     }
 

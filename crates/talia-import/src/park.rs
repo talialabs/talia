@@ -362,8 +362,8 @@ pub(crate) struct Parked {
 }
 
 /// Ends everything. Afterwards a server that starts on the database has nothing
-/// to do until somebody asks it to.
-pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Parked> {
+/// to do until somebody asks it to. `read_all`: threads at rest are read too.
+pub(crate) async fn stop_all(store: &Store, env: &Env, read_all: bool) -> Result<Parked> {
     // What is deleted here must not stay readable in the file.
     store
         .exclusive(|conn| -> Result<(), talia_store::Error> {
@@ -430,6 +430,9 @@ pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Parked> {
             ..Write::default()
         };
         log.write(write).await.map_err(park)?;
+    }
+    if read_all {
+        aside.read_all().await?;
     }
     let unreadable = aside.finish().await?;
     let mut moves = rows.moves;

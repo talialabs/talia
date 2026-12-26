@@ -9,6 +9,7 @@ use talia_native_client::connect::{Refusal, SignIn};
 use crate::app::connect_setup::Step;
 use crate::app::first_run::Welcome;
 use crate::app::settings::Page;
+use crate::app::welcome_pages::Place;
 use crate::app::{App, Main};
 use crate::connect_devices_scenes::requires;
 use crate::connect_switch_scenes::{
@@ -24,6 +25,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-setup-full-dark", |app| full(app, true)),
     ("connect-setup-devices", |app| devices(app, false)),
     ("connect-setup-devices-dark", |app| devices(app, true)),
+    ("connect-setup-no-others", |app| no_others(app, false)),
+    ("connect-setup-no-others-dark", |app| no_others(app, true)),
     ("connect-setup-unlisted", |app| unlisted(app, false)),
     ("connect-setup-unlisted-dark", |app| unlisted(app, true)),
     ("connect-setup-left-out", |app| left_out(app, false)),
@@ -74,6 +77,12 @@ fn devices(app: &mut App, dark: bool) {
     app.show_setup(Step::Devices);
 }
 
+/// The account has no machine but this computer.
+fn no_others(app: &mut App, dark: bool) {
+    devices(app, dark);
+    Arc::make_mut(&mut app.connect.roster).machines.clear();
+}
+
 /// The account's list could not be read again.
 fn unlisted(app: &mut App, dark: bool) {
     devices(app, dark);
@@ -105,7 +114,9 @@ fn denies(main: &mut Main) {
 }
 
 fn welcome(app: &mut App, dark: bool) {
-    first_run_scenes::shown(app, Welcome::default());
+    let mut last = Welcome::default();
+    last.place = Place::Connect;
+    first_run_scenes::shown(app, last);
     app.dark = Some(dark);
     app.connect.shows(SignIn::Out { why: None });
 }

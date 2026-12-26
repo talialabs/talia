@@ -101,6 +101,9 @@ pub struct Kept {
     pub selection: Option<Selection>,
     /// "Start" was pressed and not all of it came.
     pub started: bool,
+    /// The sessions, where the server lists them one by one (`sessions`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sessions: Option<Vec<String>>,
 }
 
 const KEPT: &str = "import.json";
@@ -401,29 +404,31 @@ pub struct Scan {
     pub truncated: bool,
 }
 
+/// A folder of an answer.
+pub(super) fn candidate(one: &Value) -> Option<Candidate> {
+    let git = match one.get("git") {
+        None => Git::Unsaid,
+        Some(Value::Null) => Git::No,
+        Some(git) => Git::Yes {
+            remote: text(&git["remoteKey"]),
+            repository: text(&git["repository"]),
+        },
+    };
+    let sources = one["sources"].as_array().into_iter().flatten();
+    Some(Candidate {
+        path: text(&one["path"])?,
+        title: text(&one["title"]).unwrap_or_default(),
+        project: text(&one["projectId"]),
+        sources: sources.filter_map(text).collect(),
+        threads: one["threadCount"].as_u64().unwrap_or(0),
+        last_active: one["lastActiveAt"].as_str().and_then(millis),
+        git,
+    })
+}
+
 /// The answer of [`SCAN`].
 #[must_use]
 pub fn scan(answer: &Value) -> Scan {
-    let candidate = |one: &Value| {
-        let git = match one.get("git") {
-            None => Git::Unsaid,
-            Some(Value::Null) => Git::No,
-            Some(git) => Git::Yes {
-                remote: text(&git["remoteKey"]),
-                repository: text(&git["repository"]),
-            },
-        };
-        let sources = one["sources"].as_array().into_iter().flatten();
-        Some(Candidate {
-            path: text(&one["path"])?,
-            title: text(&one["title"]).unwrap_or_default(),
-            project: text(&one["projectId"]),
-            sources: sources.filter_map(text).collect(),
-            threads: one["threadCount"].as_u64().unwrap_or(0),
-            last_active: one["lastActiveAt"].as_str().and_then(millis),
-            git,
-        })
-    };
     let listed = answer["candidates"].as_array().into_iter().flatten();
     Scan {
         candidates: listed.filter_map(candidate).collect(),

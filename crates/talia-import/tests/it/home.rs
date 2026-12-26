@@ -75,6 +75,11 @@ impl Home {
         Connection::open(self.state().join("statev2.sqlite")).unwrap()
     }
 
+    /// Of the first generation.
+    pub fn first_database(&self) -> Connection {
+        Connection::open(self.state().join("state.sqlite")).unwrap()
+    }
+
     pub fn write(&self, below: &str, text: &str) {
         let path = self.path(below);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();

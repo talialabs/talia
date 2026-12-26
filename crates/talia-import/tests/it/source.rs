@@ -9,6 +9,7 @@ use talia_store::rusqlite::Connection;
 
 use crate::busy::load;
 use crate::home::{Home, contents};
+use crate::newer::changed_too_much;
 
 fn latest(conn: &Connection) -> u32 {
     let sql = "SELECT MAX(migration_id) FROM effect_sql_migrations";
@@ -129,12 +130,7 @@ async fn a_linked_database_is_read_with_its_log() {
 async fn too_new_no_database_and_nothing_are_refused() {
     let home = Home::at(HEAD).await;
     let next = HEAD + 1;
-    home.database()
-        .execute(
-            "INSERT INTO effect_sql_migrations (migration_id, name) VALUES (?1, 'Later')",
-            [next],
-        )
-        .unwrap();
+    changed_too_much(&home.database());
     let before = contents(&home.path(""));
     let error = home.import().await.unwrap_err();
     assert!(

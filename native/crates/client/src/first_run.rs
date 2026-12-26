@@ -8,7 +8,9 @@
 //! - What it prints is kept in a file that only its owner can read. No pairing link goes into it,
 //!   nor into any message.
 
+pub mod app_import;
 mod keep;
+pub mod sessions;
 mod supervisor;
 pub mod welcome;
 

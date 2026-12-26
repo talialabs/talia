@@ -214,6 +214,10 @@ pub struct Standing {
     /// It is to be reached, and nobody took it out of the account.
     pub enabled: bool,
     pub revoked: bool,
+    /// The same as `enabled`, also for a link without a tunnel, which an app made.
+    pub wished: bool,
+    /// It asked an account to add it, and a yes would still link it.
+    pub asks: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -273,11 +277,14 @@ impl Files {
         let revoked = link.as_ref().is_some_and(|link| link.revoked);
         let has_tunnel = link.is_some_and(|link| link.tunnel.is_some());
         let wish = self.wish().ok().flatten();
+        let wished = wish.is_some() && !revoked;
         // A link that `talia connect` makes always has a tunnel.
         let wanted = wish.is_some_and(|wish| wish.place.is_some() || has_tunnel);
         Standing {
             enabled: wanted && !revoked,
             revoked,
+            wished,
+            asks: self.open_request().ok().flatten().is_some(),
         }
     }
 
