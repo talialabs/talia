@@ -169,7 +169,8 @@ impl Worker {
             }
             Action::AllowUnencrypted(yes) => {
                 let changed = self.allow_unencrypted(yes);
-                self.go_by_new_ways(changed)
+                // Also over one that the server does not tell any more.
+                self.go_by_new_ways(changed || !yes && self.gate.at().is_none())
             }
             Action::Wake(wake) => match self.wakes.take(wake) {
                 Some(wake) => {

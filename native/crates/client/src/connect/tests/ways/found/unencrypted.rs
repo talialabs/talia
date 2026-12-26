@@ -156,3 +156,21 @@ async fn an_encrypted_address_at_home_is_tried_without_a_question() {
     let view = both.until("it is told", |view| !found(view).is_empty());
     assert_eq!(view.await.unencrypted, Unencrypted::default());
 }
+
+#[tokio::test]
+async fn taken_back_it_also_ends_where_the_machine_tells_the_address_no_longer() {
+    let stage = Stage::new().await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let near = told_as(&door.origin);
+    tells(&stage.there, &[&near]);
+    let mut both = Both::over_these(None, door, stage, false).await;
+    both.over(ACCOUNT).await;
+    both.hears(1);
+    both.over(&near).await;
+    tells(&both.stage.there, &[]);
+    both.hears(2);
+    both.until("it is gone", |view| found(view).is_empty())
+        .await;
+    both.says(false, false);
+    both.over(ACCOUNT).await;
+}

@@ -10,7 +10,8 @@
 //! What this does not stop: the server's id is public, so a server that copies it still gets the
 //! token, and over plain `http` anybody on the way can read and change what is sent. `https` is
 //! the answer to both. An address that a machine tells itself is used over plain `http` only once
-//! the person has said yes ([`Found::asks`]), or where Tailscale encrypts it. Pairing sends the code of the link, never a token.
+//! the person has said yes ([`Found::asks`]), or where Tailscale encrypts it. Pairing sends the code
+//! of the link, never a token.
 //!
 //! A machine of a Talia Connect account ([`Machine`]) is one more kind of session ([`Way`]): its
 //! token is had from the account when it is needed and is bound to this device's key, so each
