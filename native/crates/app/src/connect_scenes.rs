@@ -31,6 +31,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-account-dark", |app| account(app, true)),
     ("connect-deregister", |app| deregister(app, false)),
     ("connect-deregister-dark", |app| deregister(app, true)),
+    ("connect-sign-out", |app| sign_out(app, false)),
+    ("connect-sign-out-dark", |app| sign_out(app, true)),
+    ("connect-map", |app| on_map(app, false)),
+    ("connect-map-dark", |app| on_map(app, true)),
     ("connect-first", |app| first(app, false)),
     ("connect-first-dark", |app| first(app, true)),
 ];
@@ -129,6 +133,19 @@ fn account(app: &mut App, dark: bool) {
 fn deregister(app: &mut App, dark: bool) {
     signed_in(app, dark, Page::Connect);
     app.ask_to_deregister(Some("attic"));
+}
+
+/// "Studio" has something on its screen that is nowhere else.
+fn sign_out(app: &mut App, dark: bool) {
+    account(app, dark);
+    app.connect.signing_out = Some(vec![
+        "“Studio”: notes.txt; what is written on 1 issue".to_owned(),
+    ]);
+}
+
+fn on_map(app: &mut App, dark: bool) {
+    signed_in(app, dark, Page::Environments);
+    app.machines.map.as_list = false;
 }
 
 /// The first screen of an app that has no server yet.

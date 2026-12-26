@@ -6,13 +6,14 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use rune::{Env, Runtime};
+use rune::{Env, Runtime, TextEdit};
 use talia_native::app::App;
 use talia_native::app::connect::Who;
 use talia_native::app::settings::Page;
 use talia_native::{SIZE, host_with};
 use talia_native_client::connect::{Account, Place};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::unsent::{Message, Shelf, Unsent};
 use talia_native_client::{Session, Store};
 use tempfile::TempDir;
 
@@ -351,4 +352,207 @@ fn a_machine_is_taken_out_of_the_account_on_its_page() {
     assert_eq!(stage.there.count(&delete), 1);
     // The saved server stays, as in the web app.
     assert_eq!(saved(&stage).len(), 2);
+}
+
+/// Another copy of the app signs out, and this one hears of it as it asks the service.
+fn signed_out_elsewhere(stage: &Stage, runtime: &mut Runtime<App>) {
+    std::fs::remove_file(stage.folder.path().join("app/connect.json")).expect("signed out");
+    runtime.state.refresh_connect();
+    until(runtime, "the end", |runtime| {
+        runtime.state.connect_who().is_none()
+    });
+    some_frames(runtime);
+}
+
+fn some_frames(runtime: &mut Runtime<App>) {
+    for _ in 0..20 {
+        runtime.frame(FRAME);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// Words on the screen of the shown machine that are kept nowhere else.
+fn write_on_an_issue(runtime: &mut Runtime<App>, words: &str) {
+    let main = runtime.state.main_mut().expect("its screen");
+    main.write_comment("issue");
+    main.issues.comment = TextEdit::new(words);
+}
+
+fn written_on_an_issue(runtime: &Runtime<App>) -> Option<String> {
+    let main = runtime.state.main()?;
+    Some(main.issues.comment.text.to_string())
+}
+
+/// The machine of the account, connected and shown.
+fn at_the_machine(stage: &Stage) -> Runtime<App> {
+    let mut runtime = signed_in(stage);
+    until(&mut runtime, "the connection", |runtime| {
+        is_connected(runtime, MACHINE)
+    });
+    assert_eq!(runtime.state.machines.current.as_deref(), Some(MACHINE));
+    runtime
+}
+
+#[test]
+fn a_draft_is_still_there_after_signing_out() {
+    let stage = Stage::new();
+    let draft = Unsent {
+        thread: "thread-1".to_owned(),
+        written: Message {
+            text: "Half a message".to_owned(),
+            ..Message::default()
+        },
+        ..Unsent::default()
+    };
+    let (mut shelf, _) = Shelf::open(&stage.store(), MACHINE);
+    shelf.keep(&[draft]).expect("written");
+    drop(shelf);
+    let mut runtime = at_the_machine(&stage);
+    let main = runtime.state.main_mut().expect("its screen");
+    main.open_settings(Page::Connect);
+    until(&mut runtime, "the button", |runtime| {
+        runtime.find("connect-sign-out").is_some()
+    });
+    runtime.click("connect-sign-out");
+    until(&mut runtime, "the end of it", |runtime| {
+        runtime.state.main().is_none()
+    });
+    assert_eq!(saved(&stage), []);
+    let (_, kept) = Shelf::open(&stage.store(), MACHINE);
+    let words: Vec<_> = kept.iter().map(|one| one.written.text.as_str()).collect();
+    assert_eq!(words, ["Half a message"]);
+}
+
+#[test]
+fn signing_out_asks_when_something_would_be_lost() {
+    let stage = Stage::new();
+    let mut runtime = at_the_machine(&stage);
+    write_on_an_issue(&mut runtime, "Half a comment");
+    let main = runtime.state.main_mut().expect("its screen");
+    main.open_settings(Page::Connect);
+    let (ask, confirm) = ("connect-sign-out", "connect-sign-out-confirm");
+    until(&mut runtime, "the button", |runtime| {
+        runtime.find(ask).is_some()
+    });
+    runtime.click(ask);
+    crate::double_press::wait(&mut runtime, 0.6);
+    runtime.click("connect-sign-out-cancel");
+    runtime.frame(FRAME);
+    assert!(runtime.find(confirm).is_none());
+    assert!(runtime.state.connect_who().is_some());
+
+    runtime.click(ask);
+    crate::double_press::wait(&mut runtime, 0.6);
+    // There is more to lose by now than the question said.
+    let main = runtime.state.main_mut().expect("its screen");
+    main.write_comment("another issue");
+    main.issues.comment = TextEdit::new("One more");
+    runtime.click(confirm);
+    some_frames(&mut runtime);
+    assert!(runtime.state.connect_who().is_some(), "it is asked again");
+    crate::double_press::wait(&mut runtime, 0.6);
+    runtime.click(confirm);
+    until(&mut runtime, "the end of it", |runtime| {
+        runtime.state.main().is_none()
+    });
+    assert_eq!(saved(&stage), []);
+}
+
+#[test]
+fn a_sign_in_that_ends_by_itself_leaves_the_screen_with_unsaved_work() {
+    let stage = Stage::new();
+    let mut runtime = at_the_machine(&stage);
+    write_on_an_issue(&mut runtime, "Half a comment");
+    signed_out_elsewhere(&stage, &mut runtime);
+    assert_eq!(saved(&stage).len(), 1);
+    assert!(!is_connected(&runtime, MACHINE));
+    let words = written_on_an_issue(&runtime);
+    assert_eq!(words.as_deref(), Some("Half a comment"));
+
+    // Signed in again the work goes on where it was.
+    let ended = ask(&mut runtime);
+    stage.say_yes(&mut runtime);
+    until(&mut runtime, "the connection", |runtime| {
+        is_connected(runtime, MACHINE)
+    });
+    assert_eq!(ended.get(), Some(true));
+    assert_eq!(saved(&stage).len(), 1);
+    let main = runtime.state.main_mut().expect("its screen");
+    main.write_comment("issue");
+    let words = written_on_an_issue(&runtime);
+    assert_eq!(words.as_deref(), Some("Half a comment"));
+
+    // It does not go under the hand that cuts the words out, but once it is left.
+    signed_out_elsewhere(&stage, &mut runtime);
+    write_on_an_issue(&mut runtime, "");
+    some_frames(&mut runtime);
+    assert!(runtime.state.main().is_some());
+    runtime.state.add_machine();
+    until(&mut runtime, "the end of it", |_| saved(&stage).is_empty());
+    assert!(runtime.state.machines.parked(MACHINE).is_none());
+}
+
+#[test]
+fn a_sign_in_that_cannot_be_read_removes_nothing() {
+    let stage = Stage::new();
+    drop(at_the_machine(&stage));
+    let file = stage.folder.path().join("app/connect.json");
+    std::fs::write(&file, "{ no").expect("damaged");
+    let mut runtime = stage.app();
+    until(&mut runtime, "its screen", |runtime| {
+        runtime.state.main().is_some()
+    });
+    let main = runtime.state.main_mut().expect("its screen");
+    main.open_settings(Page::Environments);
+    // It was read by then, and nobody is signed in.
+    until(&mut runtime, "the offer", |runtime| {
+        runtime.find("connect-sign-in-here").is_some()
+    });
+    some_frames(&mut runtime);
+    assert_eq!(saved(&stage).len(), 1);
+    assert!(runtime.state.main().is_some());
+}
+
+/// Two copies of the app run, and what this one knows of the saved servers is of before.
+#[test]
+fn a_server_that_another_copy_paired_meanwhile_stays_as_it_is() {
+    let origin = |stage: &Stage| stage.store().machines()[0].origin.clone();
+    // Before its machine comes from the account.
+    let stage = Stage::new();
+    let mut runtime = stage.app();
+    paired(&stage, MACHINE);
+    let ended = ask(&mut runtime);
+    stage.say_yes(&mut runtime);
+    until(&mut runtime, "the end", |_| ended.get() == Some(true));
+    until(&mut runtime, "its screen", |runtime| {
+        runtime.state.machines.parked(MACHINE).is_some() || runtime.state.main().is_some()
+    });
+    assert_eq!(origin(&stage), "http://127.0.0.1:1");
+
+    // And before the sign-in is over.
+    let stage = Stage::new();
+    let mut runtime = at_the_machine(&stage);
+    paired(&stage, MACHINE);
+    runtime.state.sign_out_of_connect();
+    until(&mut runtime, "the end", |runtime| {
+        runtime.state.connect_who().is_none()
+    });
+    some_frames(&mut runtime);
+    assert_eq!(origin(&stage), "http://127.0.0.1:1");
+    assert_eq!(runtime.state.machines.known[0].origin, "http://127.0.0.1:1");
+    let main = runtime.state.main().expect("it is reached the other way");
+    assert_eq!(main.origin, "http://127.0.0.1:1");
+}
+
+#[test]
+fn a_copy_that_is_signed_out_leaves_the_machines_of_another_alone() {
+    let stage = Stage::new();
+    let mut out = stage.app();
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the machine", |_| saved(&stage).len() == 1);
+    // It reads the saved servers anew.
+    out.state.add_machine();
+    assert_eq!(out.state.machines.known.len(), 1);
+    some_frames(&mut out);
+    assert_eq!(saved(&stage).len(), 1);
 }

@@ -4908,8 +4908,21 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - The app has no routes: one server, one way. A machine that was paired, or is reached over SSH, stays
   as it is, and Connect does nothing for it, as upstream until "Add route" is pressed there.
 - When the sign-in is over (here, by another copy of the app, or ended by the service) its machines
-  leave this device, but what was written for them and not sent is kept. A sign-in that could not be
-  read (a locked Keychain) is not over: nothing leaves.
+  leave this device. What is kept on the disk stays there for when they come back: message drafts, drafts
+  on pull requests, messages that wait to be sent. A sign-in that could not be read (a locked Keychain)
+  is not over: nothing leaves.
+- What is on a screen alone (`App::lost_with_screen`: unsaved files, words on issues, unfinished line
+  comments, a rewritten title of a pull request, what is typed into a card) does not go unasked. "Sign
+  out" names it and asks. After an end that nobody asked for the machine stays, not connected, with a
+  notice that says why; signed in again its work goes over to the new connection, but for what is typed
+  into a card, which is told. It leaves once nothing is unsaved and it is not on the window, by "Remove",
+  or at the next start. The web app asks nothing: signing out takes the machines at once, with their drafts.
+- Coming and going is judged by what one running app knows, and done under the store's lock
+  (`store/of_account.rs`), where it is looked at again: a server with a way of its own is neither
+  written over nor removed, also while its pairing waits to be saved, and a copy of the app that is
+  signed out leaves the machines of one that is signed in alone.
+- Other machines are offered the address that the account has (`App::link_urls`), never the one that
+  leads nowhere; over SSH there is none to offer.
 - Deregister takes a machine out of the account; the saved server stays, as upstream's does.
 - Not built: upstream's question about T3 Connect at the first start with its "Skip for now", and its
   dialog after the first sign-in. The first screen offers the sign-in beside pairing.

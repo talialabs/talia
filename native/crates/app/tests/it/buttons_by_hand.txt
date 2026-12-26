@@ -24,6 +24,7 @@ choose.rs 1
 code_blocks_view.rs 3
 comment_help_view.rs 2
 composer.rs 4
+connect_view.rs 1
 corner_view.rs 1
 deliveries_view.rs 1
 details_card_view.rs 12

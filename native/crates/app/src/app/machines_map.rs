@@ -13,6 +13,7 @@ use talia_native_client::machines_map::{
     layout, layout_width, node_id, stacks, way,
 };
 
+use super::connect::is_of_account;
 use super::map_links::{Boxed, Pull};
 use super::{App, Main};
 use crate::environments::connection_of;
@@ -122,6 +123,8 @@ impl App {
                 };
                 let route = if self.ssh.name(id).is_some() {
                     "SSH"
+                } else if is_of_account(one) {
+                    "Talia Connect"
                 } else {
                     way(&one.origin)
                 };

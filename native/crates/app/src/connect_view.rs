@@ -381,9 +381,19 @@ pub(crate) fn page(look: &Look, app: &App) -> El {
                 )
                 .child(small(look, "Signed in to Talia Connect")),
         )
-        .child(plain(look, "connect-sign-out", "Sign out", |app, _| {
-            app.sign_out_of_connect();
+        .children(app.connect.signing_out.is_none().then(|| {
+            plain(look, "connect-sign-out", "Sign out", |app, _| {
+                app.ask_to_sign_out();
+            })
         }));
+    let asked = app.connect.signing_out.as_deref();
+    let asked = asked.map(|loses| {
+        col()
+            .key("connect-sign-out-asked")
+            .px(16.0)
+            .pb(12.0)
+            .child(signing_out(look, loses))
+    });
     let roster = &app.connect.roster;
     let known = roster.sign_in.is_some();
     let refresh = Button::new(if roster.asking {
@@ -434,6 +444,7 @@ pub(crate) fn page(look: &Look, app: &App) -> El {
                 .child(small(look, "Loading environments…"))
         });
     }
+    let account = col().child(account).children(asked);
     page.child(card(look, vec![account])).child(
         col()
             .key("connect-registered")
@@ -445,6 +456,59 @@ pub(crate) fn page(look: &Look, app: &App) -> El {
             }))
             .child(card(look, rows).key("connect-registered-rows")),
     )
+}
+
+/// Asked before a sign-out that loses something. The web app asks nothing.
+fn signing_out(look: &Look, loses: &[String]) -> El {
+    let confirm = Button::new("Sign out")
+        .variant(ButtonVariant::Danger)
+        .control_size(ControlSize::Small)
+        .on_press(crate::keys::meant(|app: &mut App, _: &mut Tx| {
+            app.answer_sign_out(true);
+        }))
+        .build(&look.kit)
+        .key("connect-sign-out-confirm")
+        .press_on_return();
+    let cancel = Button::new("Cancel")
+        .variant(ButtonVariant::Neutral)
+        .control_size(ControlSize::Small)
+        .on_press(|app: &mut App, _: &mut Tx| app.answer_sign_out(false))
+        .build(&look.kit)
+        .key("connect-sign-out-cancel")
+        .press_on_return();
+    let line = |words: &String| {
+        text(words.clone())
+            .font(TINY)
+            .color(look.failed)
+            .wrap_anywhere()
+    };
+    col()
+        .key("connect-sign-out-question")
+        .role("alertdialog")
+        .label("Sign out of Talia Connect")
+        .on_escape(|app: &mut App, _: &mut Tx| app.answer_sign_out(false))
+        .padding(12.0)
+        .gap(8.0)
+        .radius(8.0)
+        .fill(look.raised)
+        .child(
+            text("Sign out of Talia Connect?")
+                .font(SMALL_MEDIUM)
+                .color(look.text)
+                .wrap(),
+        )
+        .child(small(
+            look,
+            "The machines of your account leave this device. Message drafts are kept. Not saved or sent, and lost:",
+        ))
+        .children(loses.iter().map(line))
+        .child(
+            row()
+                .gap(8.0)
+                // It has the keyboard, so that a second press of the key that asked says no.
+                .child(opened(cancel, "connect-sign-out-cancel"))
+                .child(confirm),
+        )
 }
 
 fn nothing(look: &Look, title: &str, words: &str) -> El {

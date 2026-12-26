@@ -4,7 +4,9 @@
 //! The machines of the account become saved servers by themselves (`adoptDiscoveredEnvironments` in
 //! upstream's `client-runtime/src/connection/layer.ts`) and go with the sign-in. One that is saved
 //! already, by pairing or over SSH, stays as it is, and one that the person removed stays away until
-//! it is added again or somebody signs in anew.
+//! it is added again or somebody signs in anew. A machine with something on its screen that is
+//! nowhere else does not go from under the person (the web app takes it at once): they agree to lose
+//! that when they sign out, and after an end that nobody asked for its screen stays.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -12,11 +14,11 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 use rune::Tx;
-use talia_native_client::Machine;
 use talia_native_client::connect::{
     self, Account, Listed, Place, Reach, Refusal, Roster, SignIn, Step, over_connect,
 };
 use talia_native_client::first_run::{Marker, Status};
+use talia_native_client::{Adopted, Machine, Session};
 
 use super::notices::Notice;
 use super::settings::Page;
@@ -54,10 +56,22 @@ pub struct State {
     pub(crate) roster: Arc<Roster>,
     /// The sign-in whose machines were asked for.
     of: Option<String>,
+    /// Those that were good in this app and are over.
+    ended: Vec<String>,
     /// What the person removed from this device.
     removed: Vec<String>,
+    /// That is read from the disk. Until then no machine comes.
+    removed_read: bool,
     /// Machines that are on their way into the saved servers, or out of them.
     moving: HashSet<String>,
+    /// Those that could not be saved or opened: not tried again by themselves.
+    unsaved: HashSet<String>,
+    /// Those whose sign-in is over and whose screen stays, for what is on it alone.
+    held: HashSet<String>,
+    /// Those that the person let go of when they signed out, with what was on their screens.
+    let_go: HashSet<String>,
+    /// What signing out would lose, while that waits to be confirmed: a line for each machine.
+    pub(crate) signing_out: Option<Vec<String>>,
     /// The page about the account that was open at the last look.
     page: Option<Page>,
     /// The machine whose Deregister waits to be confirmed.
@@ -71,6 +85,21 @@ impl State {
     /// For a scene, which has no account.
     pub(crate) fn shows(&mut self, sign_in: SignIn) {
         self.seen = Some(sign_in);
+    }
+
+    /// Where the account has a machine.
+    pub(super) fn origin_of(&self, environment_id: &str) -> Option<&str> {
+        let mut listed = self.roster.machines.iter().map(|one| &one.linked);
+        let listed = listed.find(|one| one.environment_id == environment_id);
+        listed.map(|one| one.origin.as_str())
+    }
+
+    pub(super) fn let_go(&self, environment_id: &str) -> bool {
+        self.let_go.contains(environment_id)
+    }
+
+    pub(super) fn forgets(&mut self, environment_id: &str) {
+        self.held.remove(environment_id);
     }
 }
 
@@ -150,7 +179,46 @@ impl App {
         }
     }
 
-    /// Signs out on this device: every machine of the account is gone from it.
+    /// "Sign out": at once, unless something would be lost with the machines. Then it is asked.
+    pub fn ask_to_sign_out(&mut self) {
+        let loses = self.sign_out_loses();
+        if loses.is_empty() {
+            self.sign_out_of_connect();
+        } else {
+            self.connect.signing_out = Some(loses);
+        }
+    }
+
+    /// The answer. What would be lost is looked up again, as when a server is removed: where that is
+    /// no longer what the question said, the question says it and waits.
+    pub fn answer_sign_out(&mut self, sign_out: bool) {
+        let Some(said) = self.connect.signing_out.take().filter(|_| sign_out) else {
+            return;
+        };
+        let loses = self.sign_out_loses();
+        if !loses.is_empty() && loses != said {
+            self.connect.signing_out = Some(loses);
+            return;
+        }
+        let known = self.machines.known.iter();
+        self.connect.let_go = { known.filter(|one| is_of_account(one)) }
+            .map(|one| one.environment_id.clone())
+            .collect();
+        self.sign_out_of_connect();
+    }
+
+    fn sign_out_loses(&self) -> Vec<String> {
+        { self.machines.known.iter() }
+            .filter(|one| is_of_account(one) && !self.has_own_way(&one.environment_id))
+            .filter_map(|one| {
+                let lost = self.lost_with_screen(&one.environment_id)?;
+                Some(format!("“{}”: {lost}", one.label))
+            })
+            .collect()
+    }
+
+    /// Signs out on this device: every machine of the account goes from it, but for one with
+    /// something on its screen that the person did not agree to lose.
     pub fn sign_out_of_connect(&mut self) {
         self.connect.wanted = false;
         if let Some(account) = &self.connect.account {
@@ -214,8 +282,9 @@ impl App {
         // What was not answered on the page is not there to be answered later.
         if page != Some(Page::Connect) {
             connect.asked_out = None;
+            connect.signing_out = None;
         }
-        let Some(account) = &connect.account else {
+        let Some(account) = connect.account.clone() else {
             return false;
         };
         let now = match &connect.seen {
@@ -224,14 +293,21 @@ impl App {
         };
         if connect.of != now {
             connect.moving.clear();
-            connect.removed = { now.as_ref() }
-                .map(|id| self.store.removed_by_person(id))
-                .unwrap_or_default();
-            connect.of = now;
+            connect.unsaved.clear();
+            connect.removed.clear();
+            connect.removed_read = false;
+            connect.signing_out = None;
+            connect.ended.extend(connect.of.take());
+            connect.of.clone_from(&now);
             account.refresh();
+            if let Some(id) = now {
+                connect.let_go.clear();
+                self.read_removed(id);
+            }
         } else if opened {
             account.refresh();
         }
+        let connect = &mut self.connect;
         let roster = account.roster();
         if Arc::ptr_eq(&roster, &connect.roster) {
             return false;
@@ -254,38 +330,43 @@ impl App {
         true
     }
 
+    /// Reads what the person removed from this device under this sign-in.
+    fn read_removed(&mut self, sign_in: String) {
+        let of = sign_in.clone();
+        self.keep(
+            None,
+            move |store| store.removed_by_person(&of),
+            move |app, removed, _| {
+                if app.connect.of.as_ref() == Some(&sign_in) {
+                    app.connect.removed.extend(removed);
+                    app.connect.removed_read = true;
+                }
+            },
+        );
+    }
+
     /// The saved servers follow the account: its machines come, and those of a sign-in that is over
     /// go, also when another copy of the app signed out or this one ended in between.
     fn keep_with_account(&mut self) -> bool {
-        let Some(account) = &self.connect.account else {
+        let Some(account) = self.connect.account.clone() else {
             return false;
         };
-        let over = |machine: &Machine| match &self.connect.of {
-            Some(id) => !connect::is_of(&machine.origin, id),
-            None => account.is_out(),
-        };
-        let gone: Vec<String> = { self.machines.known.iter() }
-            .filter(|one| is_of_account(one) && over(one))
-            .map(|one| one.environment_id.clone())
-            .filter(|id| !self.connect.moving.contains(id))
+        let gone: Vec<Machine> = { self.machines.known.iter() }
+            .filter(|one| self.is_left(&account, one))
+            .filter(|one| !self.connect.moving.contains(&one.environment_id))
+            .cloned()
             .collect();
-        for id in &gone {
-            self.connect.moving.insert(id.clone());
-            let id = id.clone();
-            let asked = id.clone();
-            self.keep(
-                None,
-                move |store| store.remove(&asked),
-                move |app, removed, tx| {
-                    // One that could not be removed is removed at the next start.
-                    if removed.is_ok() {
-                        app.connect.moving.remove(&id);
-                        app.forget_signed_out(&id, tx);
-                    }
-                },
-            );
+        let mut changed = false;
+        for one in gone {
+            if !self.stays(&one) {
+                self.remove_left(&account, one);
+                changed = true;
+            }
         }
-        let come: Vec<Listed> = if self.connect.of.is_some() && !self.awaits_this_computer() {
+        let come: Vec<Listed> = if self.connect.of.is_some()
+            && self.connect.removed_read
+            && !self.awaits_this_computer()
+        {
             let here = self.server_of_this_computer();
             { self.connect.roster.machines.iter() }
                 .filter(|one| {
@@ -295,7 +376,8 @@ impl App {
                         && here.as_ref() != Some(id)
                         && !self.connect.removed.contains(id)
                         && !self.connect.moving.contains(id)
-                        && !self.is_known(id)
+                        && !self.connect.unsaved.contains(id)
+                        && (!self.is_known(id) || self.is_held(id))
                 })
                 .cloned()
                 .collect()
@@ -303,9 +385,126 @@ impl App {
             Vec::new()
         };
         for one in &come {
-            self.take_of_account(one);
+            self.take_of_account(one, false);
         }
-        !gone.is_empty() || !come.is_empty()
+        changed || !come.is_empty()
+    }
+
+    /// Whether this saved server is a machine of a sign-in that is over.
+    fn is_left(&self, account: &Account, machine: &Machine) -> bool {
+        let over = match &self.connect.of {
+            Some(id) => !connect::is_of(&machine.origin, id),
+            None => account.is_out(),
+        };
+        over && is_of_account(machine) && !self.has_own_way(&machine.environment_id)
+    }
+
+    /// It was paired since, or is reached over SSH. The saved servers may not say so yet, or could
+    /// not be written.
+    fn has_own_way(&self, environment_id: &str) -> bool {
+        let screen = self.screen_of(environment_id);
+        screen.is_some_and(|main| !main.over_connect())
+            || self.machines.waits_to_be_saved(environment_id)
+    }
+
+    fn is_held(&self, environment_id: &str) -> bool {
+        self.connect.held.contains(environment_id) && !self.has_own_way(environment_id)
+    }
+
+    /// Whether a machine whose sign-in is over keeps its screen: while something is on it that is
+    /// nowhere else, unless the person let go of that, and from then on for as long as it is on the
+    /// window. It would else be gone the moment the last words are cut out of a field.
+    fn stays(&mut self, machine: &Machine) -> bool {
+        let id = &machine.environment_id;
+        if self.connect.let_go.contains(id) {
+            return false;
+        }
+        let Some(aside) = self.screen_of(id).map(|main| main.aside) else {
+            return false;
+        };
+        let lost = self.lost_with_screen(id);
+        if lost.is_none() && (aside || !self.connect.held.contains(id)) {
+            return false;
+        }
+        if let Some(lost) = lost
+            && self.connect.held.insert(id.clone())
+        {
+            let words = format!(
+                "The Talia Connect sign-in is over, so nothing reaches it. It stays here for what is \
+                 on its screen alone: {lost}. Copy that, or sign in again to go on with it."
+            );
+            let title = format!("“{}” is not connected any more", machine.label);
+            self.notify_shown(Notice::warning(title).text(words).stays());
+        }
+        true
+    }
+
+    /// Takes a machine whose sign-in is over out of the saved servers, unless something else is
+    /// saved for it by now.
+    fn remove_left(&mut self, account: &Account, machine: Machine) {
+        let id = machine.environment_id;
+        self.connect.moving.insert(id.clone());
+        let made = self.machines.times_paired(&id);
+        let (place, ended) = (account.place(), self.connect.ended.clone());
+        let left = id.clone();
+        self.keep(
+            None,
+            move |store| store.remove_left(&place, &left, &machine.origin, &ended),
+            move |app, removed, tx| {
+                // Paired meanwhile: that is another way to it.
+                if app.machines.times_paired(&id) != made {
+                    app.connect.moving.remove(&id);
+                    app.read_machines();
+                    return;
+                }
+                match removed {
+                    Ok(true) => {
+                        app.connect.moving.remove(&id);
+                        app.forget_signed_out(&id, tx);
+                    }
+                    Ok(false) => app.goes_by_what_is_saved(&id, tx),
+                    // One that could not be removed is removed at the next start.
+                    Err(_) => {}
+                }
+            },
+        );
+    }
+
+    /// Another running app has saved something else for this server: a way of its own, or it is
+    /// signed in to the account. Its screen goes over to that, where this app can use it.
+    fn goes_by_what_is_saved(&mut self, environment_id: &str, tx: Option<&mut Tx>) {
+        self.read_machines();
+        let mut known = self.machines.known.iter();
+        let known = known.find(|one| one.environment_id == environment_id);
+        let usable = known.is_some_and(|one| {
+            let of = self.connect.of.as_ref();
+            !is_of_account(one) || of.is_some_and(|of| connect::is_of(&one.origin, of))
+        });
+        if !usable {
+            // It is of a sign-in that this app has not heard of: it stays in `moving`, so that it
+            // is not judged again until this app has.
+            self.forget_signed_out(environment_id, tx);
+            return;
+        }
+        let id = environment_id.to_owned();
+        let made = self.machines.times_paired(&id);
+        let asked = id.clone();
+        self.keep(
+            tx,
+            move |store| store.open(&asked),
+            move |app, opened, _| {
+                app.connect.moving.remove(&id);
+                if app.machines.times_paired(&id) != made {
+                    return;
+                }
+                if let Some(Ok(session)) = opened {
+                    app.put_in_place(session);
+                } else {
+                    // Its token is not given: the page of the environments offers to try again.
+                    app.connect.unsaved.insert(id);
+                }
+            },
+        );
     }
 
     fn is_known(&self, environment_id: &str) -> bool {
@@ -326,36 +525,90 @@ impl App {
             && self.server_of_this_computer().is_none()
     }
 
-    /// Saves a machine of the account and connects to it. What is shown stays, unless there is
-    /// nothing yet.
-    fn take_of_account(&mut self, listed: &Listed) {
-        let Some(of) = &self.connect.of else {
+    /// Saves a machine of the account and then connects to it, unless another running app did
+    /// something else with it meanwhile. `asked`: the person pressed "Add".
+    fn take_of_account(&mut self, listed: &Listed, asked: bool) {
+        let account = self.connect.account.as_ref().map(Account::place);
+        let Some((of, place)) = self.connect.of.clone().zip(account) else {
             return;
         };
         let id = listed.linked.environment_id.clone();
-        let mut session = connect::saved(of, &listed.linked);
+        let mut session = connect::saved(&of, &listed.linked);
         listed.label().clone_into(&mut session.label);
         self.connect.moving.insert(id.clone());
-        self.connect.removed.retain(|one| *one != id);
-        let nothing_yet = matches!(&self.screen, Screen::Pairing(pairing)
-            if !self.can_go_back()
-                && pairing.link.text.is_empty()
-                && !matches!(pairing.phase, Phase::Asking | Phase::Replace { .. }));
-        if nothing_yet {
-            self.take_session(session);
-        } else {
-            self.take_session_aside(session.clone());
-            self.connect_aside(session);
-        }
-        // Where the store waits for another app it is listed once it is saved.
+        let made = self.machines.times_paired(&id);
+        let (under, saved) = (of.clone(), session.clone());
         self.keep(
             None,
-            |_| (),
-            move |app, (), _| {
-                app.read_machines();
+            move |store| store.adopt(&place, &under, &saved, asked),
+            move |app, adopted, tx| {
+                // Signed out or in anew meanwhile, which looks at what is saved itself.
+                if app.connect.of.as_ref() != Some(&of) {
+                    app.read_machines();
+                    return;
+                }
                 app.connect.moving.remove(&id);
+                // Paired meanwhile: that is saved after this.
+                if app.machines.times_paired(&id) != made {
+                    app.read_machines();
+                    return;
+                }
+                match adopted {
+                    Ok(Adopted::Saved) => {
+                        app.connect.removed.retain(|one| *one != id);
+                        app.put_in_place(session);
+                    }
+                    Ok(Adopted::OwnWay) => app.goes_by_what_is_saved(&id, tx),
+                    Ok(Adopted::Removed) => app.connect.removed.push(id),
+                    // This app hears of it as it asks the service.
+                    Ok(Adopted::Over) => {
+                        app.connect.unsaved.insert(id);
+                        app.refresh_connect();
+                    }
+                    Err(error) => {
+                        app.connect.unsaved.insert(id);
+                        app.say(format!("“{}” could not be saved: {error}", session.label));
+                    }
+                }
             },
         );
+    }
+
+    /// Connects to a server that is saved already: in the place of its screen, where it has one,
+    /// with what is written there. Else what is shown stays, unless there is nothing yet.
+    fn put_in_place(&mut self, session: Session) {
+        let id = session.environment_id.clone();
+        self.connect.held.remove(&id);
+        // The fields of these are not handed on to another connection.
+        let screen = self.screen_of(&id);
+        let typed = screen.and_then(Main::being_written_anywhere);
+        // It may be listed by now.
+        let mut known = self.machines.known.iter();
+        let alone = known.all(|one| one.environment_id == id);
+        let nothing_yet = matches!(&self.screen, Screen::Pairing(pairing)
+            if alone
+                && pairing.link.text.is_empty()
+                && !matches!(pairing.phase, Phase::Asking | Phase::Replace { .. }));
+        if self.machines.current.as_ref() == Some(&id) {
+            let page = self.main().and_then(Main::settings_page);
+            self.park();
+            self.show_session(session);
+            if let Some(page) = page
+                && let Some(main) = self.main_mut()
+            {
+                main.open_settings(page);
+            }
+        } else if nothing_yet {
+            self.show_session(session);
+        } else {
+            self.hold_session_aside(session.clone());
+            self.connect_aside(session);
+        }
+        self.read_machines();
+        if let Some(card) = typed {
+            let notice = Notice::warning(format!("What was typed into {card} is gone"));
+            self.notify_shown(notice.text("Its machine was connected anew."));
+        }
     }
 
     /// "Add" of a machine of the account that is not saved.
@@ -368,7 +621,8 @@ impl App {
         if self.is_known(environment_id) || self.connect.moving.contains(environment_id) {
             return;
         }
-        self.take_of_account(&listed);
+        self.connect.unsaved.remove(environment_id);
+        self.take_of_account(&listed, true);
         if let Some(main) = self.main_mut() {
             let words = format!("Connecting to {} through Talia Connect.", listed.label());
             main.notify(Notice::success("Environment added").text(words));
@@ -488,5 +742,156 @@ impl Main {
     /// Whether this server is reached by the person's Talia Connect account.
     pub(crate) fn over_connect(&self) -> bool {
         self.sharing.saved.as_deref().is_some_and(over_connect)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Env, Runtime, TextEdit};
+    use talia_native_client::unsent::Shelf;
+    use talia_native_client::{Store, Vault};
+
+    use super::*;
+
+    fn scene(name: &str) -> App {
+        let folder = std::env::temp_dir().join("talia-native-connect-no-session");
+        let mut app = App::new(Store::new(folder), || 0);
+        let (_, draw) = { crate::connect_scenes::ALL.iter() }
+            .find(|(one, _)| *one == name)
+            .expect("the scene");
+        draw(&mut app);
+        app
+    }
+
+    #[test]
+    fn other_machines_are_told_where_one_of_the_account_is() {
+        let mut app = scene("connect-map");
+        let saved = |app: &App, id: &str| {
+            let mut known = app.machines.known.iter();
+            known
+                .find(|one| one.environment_id == id)
+                .cloned()
+                .expect("saved")
+        };
+        let studio = saved(&app, "studio");
+        assert_eq!(app.link_urls(&studio), ["https://studio.example.org"]);
+        // Over SSH it is reached from this computer alone.
+        let over_ssh = Machine {
+            origin: "http://made-up.ssh.invalid".to_owned(),
+            ..saved(&app, "workshop")
+        };
+        assert_eq!(app.link_urls(&over_ssh), Vec::<String>::new());
+        // One that is paired is also where the account has it.
+        let paired = Machine {
+            origin: "https://studio.example.net".to_owned(),
+            ..studio
+        };
+        assert_eq!(
+            app.link_urls(&paired),
+            ["https://studio.example.net", "https://studio.example.org"]
+        );
+        app.connect.roster = Arc::default();
+        let studio = saved(&app, "studio");
+        assert_eq!(app.link_urls(&studio), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_map_names_the_way_over_the_account() {
+        let app = scene("connect-map");
+        let graph = app.machines_graph(app.main().expect("the main screen"));
+        let ways: Vec<_> = graph.routes.iter().map(|one| one.route.as_str()).collect();
+        assert!(ways.contains(&"Talia Connect"), "{ways:?}");
+    }
+
+    #[test]
+    fn words_typed_just_before_the_end_are_kept_and_the_rest_is_told() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        let mut app = App::new(store.clone(), || 0);
+        crate::scenes::tools(&mut app, false);
+        app.machines.current = Some("one".to_owned());
+        let main = app.main_mut().expect("the main screen");
+        main.keep_unsent_of(&store, "one", false);
+        main.draft.replace_text("my own words");
+        main.write_comment("issue");
+        main.issues.comment = TextEdit::new("half a comment");
+        app.forget_signed_out("one", None);
+        assert!(app.main().is_none());
+        let (_, kept) = Shelf::open(&store, "one");
+        assert_eq!(kept[0].written.text, "my own words");
+        let said = app.machines.said().expect("it is told");
+        assert!(said.contains("what is written on 1 issue"), "{said}");
+    }
+
+    /// Gives and takes nothing.
+    #[derive(Debug)]
+    struct Shut;
+
+    impl Vault for Shut {
+        fn get(&self, _: &str) -> std::io::Result<Option<String>> {
+            Err(std::io::Error::other("locked"))
+        }
+
+        fn set(&self, _: &str, _: &str) -> std::io::Result<()> {
+            Err(std::io::Error::other("locked"))
+        }
+
+        fn delete(&self, _: &str) -> std::io::Result<bool> {
+            Err(std::io::Error::other("locked"))
+        }
+    }
+
+    fn wait(runtime: &mut Runtime<App>, done: impl Fn(&App) -> bool) {
+        for _ in 0..2_000 {
+            runtime.frame(0.016);
+            if done(&runtime.state) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("it did not come");
+    }
+
+    /// Its code is used up: its session is held to be saved again, and the file still has the
+    /// machine of the account.
+    #[test]
+    fn a_machine_that_was_paired_and_not_saved_stays_when_nobody_is_signed_in() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path()).kept_in(Arc::new(Shut));
+        let linked = connect::Linked {
+            environment_id: "studio".to_owned(),
+            label: "Studio".to_owned(),
+            origin: "https://studio.example.org".to_owned(),
+            linked_at: None,
+            tunnel: true,
+        };
+        let of_account = connect::saved("over", &linked);
+        store.save(&of_account).expect("saved");
+        let host = crate::host_with(store.clone(), || 0);
+        let mut runtime = host.headless_runtime(crate::SIZE, Env::new(false, 1.0));
+        let paired = Session {
+            origin: "http://127.0.0.1:1".to_owned(),
+            token: "made-up".into(),
+            ..of_account.clone()
+        };
+        runtime.state.take_session(paired);
+        wait(&mut runtime, |app| app.machines.unsaved());
+        let place = Place::read(|name| match name {
+            "TALIA_CONNECT_CLERK_KEY" => Some("pk_test_MTI3LjAuMC4xOjEk".to_owned()),
+            "TALIA_CONNECT_URL" | "TALIA_CONNECT_PAGE_URL" => Some("http://127.0.0.1:1".to_owned()),
+            _ => Some("made-up".to_owned()),
+        });
+        let account = Account::open_at(store.clone(), place.expect("a place"), 0);
+        let account = account.expect("a thread");
+        let heard = account.clone();
+        runtime.state.use_connect(account);
+        wait(&mut runtime, |_| heard.is_out());
+        for _ in 0..20 {
+            runtime.frame(0.016);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(runtime.state.machines.unsaved());
+        assert!(runtime.state.main().is_some());
+        assert_eq!(store.machines()[0].origin, of_account.origin);
     }
 }

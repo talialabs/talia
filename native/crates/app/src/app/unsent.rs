@@ -477,6 +477,11 @@ impl Main {
         self.unsent.keeper = None;
     }
 
+    /// Something that is attached is on this screen alone.
+    pub(super) fn attachments_too_large(&self) -> bool {
+        self.unsent.warned
+    }
+
     /// Gives the writer what changed. True when there is something new to say.
     pub(crate) fn keep_unsent(&mut self) -> bool {
         let Some(failure) = self.unsent.keeper.as_ref().map(Keeper::failure) else {

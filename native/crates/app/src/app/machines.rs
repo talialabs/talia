@@ -134,7 +134,12 @@ impl State {
         ))
     }
 
-    fn times_paired(&self, environment_id: &str) -> u64 {
+    /// A way to this server was paired and is not in the store.
+    pub(super) fn waits_to_be_saved(&self, environment_id: &str) -> bool {
+        { self.unkept.as_ref() }.is_some_and(|held| held.session.environment_id == environment_id)
+    }
+
+    pub(super) fn times_paired(&self, environment_id: &str) -> u64 {
         self.paired.get(environment_id).copied().unwrap_or(0)
     }
 
@@ -577,6 +582,12 @@ impl App {
     }
 
     fn take_session_shown(&mut self, session: Session) {
+        self.show_session(session.clone());
+        self.save(session);
+    }
+
+    /// Shows the server of a new session, with what was written there before.
+    pub(super) fn show_session(&mut self, session: Session) {
         // What was shown of it has a connection with the old token.
         let id = session.environment_id.clone();
         let mut old = self.machines.take(&id);
@@ -587,7 +598,7 @@ impl App {
         self.machines.turn += 1;
         self.machines.said = None;
         *self.machines.paired.entry(id.clone()).or_default() += 1;
-        self.enter(session.clone(), old.is_none());
+        self.enter(session, old.is_none());
         if let Some(main) = self.main_mut() {
             main.go_to_tabs();
         }
@@ -601,19 +612,24 @@ impl App {
             (_, None) => {}
         }
         self.tell_trouble();
-        self.save(session);
     }
 
     /// [`App::take_session`] of a server that is not shown: its screen, where it has one, goes
     /// over to a new one that is put aside as it was. What is shown stays.
     pub(super) fn take_session_aside(&mut self, session: Session) {
+        self.hold_session_aside(session.clone());
+        self.save(session);
+    }
+
+    /// The same for a session that is saved already.
+    pub(super) fn hold_session_aside(&mut self, session: Session) {
         let id = session.environment_id.clone();
         *self.machines.paired.entry(id.clone()).or_default() += 1;
         if let Some(mut old) = self.machines.take(&id) {
             old.stop_keeping();
             let screen = std::mem::replace(&mut self.screen, Screen::Pairing(Box::default()));
             let shown = self.machines.current.clone();
-            self.enter(session.clone(), false);
+            self.enter(session, false);
             match std::mem::replace(&mut self.screen, screen) {
                 Screen::Main(mut main) => {
                     main.aside = old.aside;
@@ -629,7 +645,6 @@ impl App {
             self.machines.current = shown;
             self.tell_menu_bar();
         }
-        self.save(session);
     }
 
     /// What came of pairing request `asked`, whose page is gone. Its code is used up and the
@@ -865,24 +880,22 @@ impl App {
         if reviews > 0 {
             lost.push(format!("a review of {}", counted(reviews, "pull request")));
         }
-        let issues = main.map_or(0, Main::issues_written_on);
-        if issues > 0 {
-            lost.push(format!("what is written on {}", counted(issues, "issue")));
-        }
-        let lines = main.map_or(0, |main| main.open_comments().len());
-        if lines > 0 {
-            lost.push(counted(lines, "unfinished line comment"));
-        }
-        let rewritten = main.map_or(0, Main::pulls_rewritten);
-        if rewritten > 0 {
-            let many = counted(rewritten, "pull request");
-            lost.push(format!("a new title or description for {many}"));
-        }
-        // Half-typed secrets and the other cards and dialogs that are wiped with the screen.
-        if let Some(card) = main.and_then(Main::being_written_anywhere) {
-            lost.push(format!("what is typed into {card}"));
-        }
+        lost.extend(main.into_iter().flat_map(Main::only_on_screen));
         (!lost.is_empty()).then(|| format!("Not sent, and lost: {}", lost.join("; ")))
+    }
+
+    /// What goes with the screen of a server although its drafts are kept: what is on that screen
+    /// and nowhere else.
+    pub(super) fn lost_with_screen(&self, environment_id: &str) -> Option<String> {
+        let main = self.screen_of(environment_id)?;
+        let mut lost = main.unsaved_files();
+        lost.extend(main.only_on_screen());
+        let secrets = main.unkept_secrets().into_iter();
+        lost.extend(secrets.map(|name| format!("the typed secret of {name}")));
+        if main.attachments_too_large() {
+            lost.push("an attachment that is too large to be kept".to_owned());
+        }
+        (!lost.is_empty()).then(|| lost.join("; "))
     }
 
     /// Forgets the server and its token on this device.
@@ -925,15 +938,22 @@ impl App {
         );
     }
 
-    /// Lets go of a machine whose Talia Connect sign-in is over. What was written for it is still
-    /// there when it comes back.
+    /// Lets go of a machine whose Talia Connect sign-in is over. The drafts for it are still there
+    /// when it comes back. What else was on its screen is told, unless the person knew.
     pub(super) fn forget_signed_out(&mut self, environment_id: &str, tx: Option<&mut Tx>) {
-        self.forget(
-            environment_id,
-            "The Talia Connect sign-in is over.",
-            false,
-            tx,
-        );
+        const OVER: &str = "The Talia Connect sign-in is over.";
+        let lost = self
+            .lost_with_screen(environment_id)
+            .filter(|_| !self.connect.let_go(environment_id));
+        let name = self
+            .screen_of(environment_id)
+            .map(|main| main.environment.clone());
+        self.forget(environment_id, OVER, false, tx);
+        if let Some((lost, name)) = lost.zip(name) {
+            let title = format!("“{name}” is gone from this device");
+            let words = format!("{OVER} Not saved or sent, and lost: {lost}");
+            self.notify_shown(Notice::warning(title).text(words).stays());
+        }
     }
 
     /// Lets go of a server that is not saved any more, for this reason; `drafts` with what was
@@ -944,9 +964,13 @@ impl App {
         {
             self.let_go_unkept();
         }
+        self.connect.forgets(environment_id);
         let parked = self.machines.take(environment_id);
         let mut lost = Vec::new();
         if let Some(mut main) = parked {
+            if !drafts {
+                main.stop_keeping();
+            }
             self.recorded.extend(main.end_all_recordings());
             lost = main.tidy_let_go(why);
             lost.extend(main.adding_lost());
@@ -974,6 +998,9 @@ impl App {
         self.window.trail.forget(environment_id);
         if let_go {
             if shown && let Screen::Main(main) = &mut self.screen {
+                if !drafts {
+                    main.stop_keeping();
+                }
                 lost.extend(main.tidy_let_go(why));
                 lost.extend(main.adding_lost());
             }
@@ -1022,14 +1049,19 @@ impl App {
         // A redemption sent from there is not waited for any more.
         self.credit_bind();
         for notice in lost {
-            match &mut self.screen {
-                Screen::Main(main) => {
-                    main.notify(notice);
-                }
-                Screen::Pairing(_) => {
-                    let text = notice.text.unwrap_or_default();
-                    self.machines.said = Some(format!("{}: {text}", notice.title));
-                }
+            self.notify_shown(notice);
+        }
+    }
+
+    /// Says something over the shown server's screen, or on the pairing screen.
+    pub(super) fn notify_shown(&mut self, notice: Notice) {
+        match &mut self.screen {
+            Screen::Main(main) => {
+                main.notify(notice);
+            }
+            Screen::Pairing(_) => {
+                let text = notice.text.unwrap_or_default();
+                self.machines.said = Some(format!("{}: {text}", notice.title));
             }
         }
     }
@@ -1078,6 +1110,29 @@ impl App {
 }
 
 impl Main {
+    /// What stands on this screen and is kept nowhere else, but for files.
+    fn only_on_screen(&self) -> Vec<String> {
+        let mut lost = Vec::new();
+        let issues = self.issues_written_on();
+        if issues > 0 {
+            lost.push(format!("what is written on {}", counted(issues, "issue")));
+        }
+        let lines = self.open_comments().len();
+        if lines > 0 {
+            lost.push(counted(lines, "unfinished line comment"));
+        }
+        let rewritten = self.pulls_rewritten();
+        if rewritten > 0 {
+            let many = counted(rewritten, "pull request");
+            lost.push(format!("a new title or description for {many}"));
+        }
+        // Half-typed secrets and the other cards and dialogs that are wiped with the screen.
+        if let Some(card) = self.being_written_anywhere() {
+            lost.push(format!("what is typed into {card}"));
+        }
+        lost
+    }
+
     /// What was written and attached on the screen this one takes the place of.
     pub(super) fn take_over(&mut self, mut old: Main) {
         // What its connections have said by now goes over with the rest.
