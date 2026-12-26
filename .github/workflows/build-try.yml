@@ -1,4 +1,4 @@
-# Only for a measurement, never merged.
+# Only for a look, never merged.
 name: Build try
 on:
   push:
@@ -6,39 +6,12 @@ on:
 permissions:
   contents: read
   actions: read
-env:
-  TALIA_AGENT_SCOPES: ""
 jobs:
-  page:
-    runs-on: ubuntu-22.04-arm
+  look:
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy:
-      matrix: { round: [1, 2] }
+    env: { GH_TOKEN: "${{ github.token }}" }
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with: { pattern: "built-*", path: built, merge-multiple: true, run-id: "51997244640", github-token: "${{ github.token }}" }
-      - shell: python
-        run: |
-          import json, os, resource, statistics, subprocess, time
-          rows = "".join(f"<tr><td>{i}</td><td>Row number {i} with some words that wrap</td><td><b>{i*37%101}</b> %</td></tr>" for i in range(300))
-          bars = "".join(f'<rect x="{i*6}" y="{100-i*7%97}" width="5" height="{i*7%97}" fill="hsl({i*3},60%,50%)"/>' for i in range(100))
-          html = f"""<!doctype html><style>body{{font:14px sans-serif;margin:24px}} table{{border-collapse:collapse}} td{{border:1px solid #888;padding:4px;border-radius:3px}}
-          .g{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}} .g div{{background:linear-gradient(#abc,#def);box-shadow:0 2px 8px #0004;padding:12px}}</style>
-          <h1>A page</h1><div class=g>{"<div><h3>Part</h3><p>Some text about it that is long enough to need three lines or more.</p></div>"*30}</div>
-          <svg width=600 height=100>{bars}</svg><table>{rows}</table><ul id=l></ul><script>let s=0;for(let i=0;i<300000;i++)s=(s*31+i)%65521;
-          for(let i=0;i<100;i++){{const e=document.createElement('li');e.textContent='made '+i+' '+s;document.getElementById('l').append(e)}}</script>"""
-          ask = json.dumps(dict(html=html, variables="", dark=False, widths=[760, 390], picture=True)).encode()
-          names = ["thin-1", "thin-16", "none-1", "none-16", "none-inc"]
-          took = {n: [] for n in names}
-          for n in names: os.chmod(f"built/talia-{n}", 0o755)
-          for turn in range(13):
-              for k in range(5):
-                  n = names[(k + turn) % 5]
-                  a = resource.getrusage(resource.RUSAGE_CHILDREN); t = time.time()
-                  p = subprocess.run([f"built/talia-{n}", "__draw-page"], input=ask, capture_output=True)
-                  b = resource.getrusage(resource.RUSAGE_CHILDREN)
-                  if p.returncode: raise SystemExit(f"{n}: {p.returncode} {p.stdout[:300]} {p.stderr[:300]}")
-                  if turn: took[n].append((time.time() - t, b.ru_utime + b.ru_stime - a.ru_utime - a.ru_stime))
-          print("heights", json.loads(p.stdout)["heights"], "png", len(json.loads(p.stdout)["png"]))
-          for n in names:
-              print("PAGE", n, "ms", round(1000 * statistics.median(x[0] for x in took[n])), "processor ms", round(1000 * statistics.median(x[1] for x in took[n])), "from", round(1000 * min(x[1] for x in took[n])), "to", round(1000 * max(x[1] for x in took[n])))
+      - run: |
+          gh run download 51990583194 -R "$GITHUB_REPOSITORY" -n warm -D w
+          zstd -q -dc w/warm.tar.zst | tar -tv | awk '{n=split($6,p,"/"); for(i=1;i<n;i++) if(p[i]=="incremental"){k=p[i+1]; s[k]+=$3; if(p[i+2]=="") t[k]=$4" "$5}} END{for(k in s) printf "NOTE %s %d MB %s\n",t[k],s[k]/1e6,k}' | sort
