@@ -214,6 +214,9 @@ impl Unopened {
 /// A paired server: with its token, or why not.
 pub type Opened = Result<Session, Unopened>;
 
+/// The paired servers, and the addresses of every way to each by its environment id.
+pub type MachinesByWay = (Vec<Machine>, HashMap<String, Vec<String>>);
+
 #[derive(Clone, Debug)]
 pub struct Store {
     folder: PathBuf,
@@ -652,19 +655,19 @@ impl Store {
     /// [`Store::machines`], and the addresses of every way to each of them by its environment id,
     /// in the order they are tried. [`Machine::origin`] is one of them.
     #[must_use]
-    pub fn machines_by_way(&self) -> (Vec<Machine>, HashMap<String, Vec<String>>) {
+    pub fn machines_by_way(&self) -> MachinesByWay {
         Self::by_way(self.read().unwrap_or_default())
     }
 
     /// [`Store::machines_by_way`]. None when the file cannot be read or not all of it can be
     /// understood: a machine or a way that is not in it may be there all the same.
     #[must_use]
-    pub fn all_machines_by_way(&self) -> Option<(Vec<Machine>, HashMap<String, Vec<String>>)> {
+    pub fn all_machines_by_way(&self) -> Option<MachinesByWay> {
         let kept = self.kept().ok().filter(|kept| kept.lossy.is_none())?;
         Some(Self::by_way(kept.all))
     }
 
-    fn by_way(all: Sessions) -> (Vec<Machine>, HashMap<String, Vec<String>>) {
+    fn by_way(all: Sessions) -> MachinesByWay {
         let current = { all.current() }.map(|session| session.environment_id.clone());
         { all.sessions.into_iter() }
             .map(|entry| {
