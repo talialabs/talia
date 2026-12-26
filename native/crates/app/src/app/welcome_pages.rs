@@ -6,7 +6,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::app_import::NOT_STARTED;
 use super::first_run::Welcome;
+use super::notices::Notice;
 use super::{App, Main};
 
 /// Where it is written down which page is shown, and of which server.
@@ -110,11 +112,15 @@ impl App {
         let Some(welcome) = self.close_later_page() else {
             return;
         };
-        // T3 Code may be gone since that was pressed.
-        if welcome.imports && self.has_page(Place::OtherApp) {
+        let there = self.has_page(Place::OtherApp);
+        if welcome.imports && there {
             self.import_other_app();
         } else if let Some(main) = self.main_mut() {
             main.first_run.land = welcome.land;
+            if welcome.imports {
+                let why = "T3 Code is not on this computer any more.";
+                main.notify(Notice::info(NOT_STARTED).text(why));
+            }
         }
     }
 
@@ -165,11 +171,13 @@ mod tests {
     use std::path::Path;
     use std::sync::Arc;
 
+    use talia_native_client::Action;
     use talia_native_client::Store;
     use talia_native_client::connect::SignIn;
     use talia_native_client::connection::State as Connection;
 
     use super::*;
+    use crate::app::Server;
 
     /// On a server that `finds` T3 Code, where nobody is signed in to Talia Connect.
     fn app(home: &Path, finds: bool) -> App {
@@ -202,6 +210,16 @@ mod tests {
         Some((welcome.place, welcome.imports))
     }
 
+    /// Whether the thread of the import is there, or the folder that it needs is asked for.
+    fn imports(app: &App) -> bool {
+        let main = app.main().expect("a server is shown");
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scene has no server");
+        };
+        let folder = |one: &Action| matches!(one, Action::Call { call, .. } if call.method == "projects.ensureScratch");
+        main.new_draft().is_some() || actions.iter().any(folder)
+    }
+
     #[test]
     fn an_app_that_is_closed_goes_on_at_its_page_and_only_once() {
         let home = tempfile::tempdir().unwrap();
@@ -210,14 +228,64 @@ mod tests {
         let mut again = app(home.path(), true);
         again.tend_welcome();
         assert_eq!(shown(&again), Some((Place::Connect, true)));
+        assert!(!imports(&again));
         again.leave_welcome_question();
         assert_eq!(shown(&again), None);
+        assert!(imports(&again));
 
         // Nor does the import begin a second time.
         let mut last = app(home.path(), true);
         last.tend_welcome();
         assert_eq!(shown(&last), None);
-        assert!(last.kept_page().is_none());
+        assert!(last.kept_page().is_none() && !imports(&last));
+    }
+
+    /// It would be offered, or begin, once more at the next start.
+    #[test]
+    fn an_import_from_the_settings_leaves_no_page_behind() {
+        let home = tempfile::tempdir().unwrap();
+        past_the_agents(home.path()).answer_other_app(true);
+        // The settings were opened before the page came back.
+        let mut again = app(home.path(), true);
+        again.import_projects();
+        again.import_other_app();
+        assert!(imports(&again));
+        assert!(again.kept_page().is_none());
+
+        // Back at the agents, and from there to the settings.
+        let home = tempfile::tempdir().unwrap();
+        let mut back = past_the_agents(home.path());
+        back.leave_other_app_page();
+        assert_eq!(shown(&back), Some((Place::Agents, false)));
+        assert!(back.kept_page().is_some());
+        back.import_other_app();
+        assert!(back.kept_page().is_none());
+    }
+
+    /// Somebody went back to the agents, and closed the app while their projects were imported.
+    #[test]
+    fn projects_that_did_not_all_come_are_offered_before_the_page() {
+        let home = tempfile::tempdir().unwrap();
+        let mut one = past_the_agents(home.path());
+        one.keep_welcomed();
+        one.leave_other_app_page();
+        let welcome = one.welcome_mut().expect("the agents");
+        welcome.started = true;
+        one.keep_import();
+        let mut again = app(home.path(), true);
+        again.tend_welcome();
+        assert_eq!(shown(&again), Some((Place::Agents, false)));
+    }
+
+    #[test]
+    fn a_page_is_kept_for_its_server_alone() {
+        let home = tempfile::tempdir().unwrap();
+        drop(past_the_agents(home.path()));
+        let mut other = app(home.path(), true);
+        other.machines.current = Some("another".into());
+        assert!(other.kept_page().is_none());
+        other.tend_welcome();
+        assert_eq!(shown(&other), None);
     }
 
     #[test]
@@ -238,6 +306,16 @@ mod tests {
         let why = Some("This account cannot use Talia Connect.".to_owned());
         app.connect.shows(SignIn::Out { why });
         app.leave_welcome_question();
+        assert_eq!(shown(&app), None);
+
+        // Nor is anybody asked where the policy forbids it.
+        let home = tempfile::tempdir().unwrap();
+        let mut app = past_the_agents(home.path());
+        let main = app.main_mut().expect("a server is shown");
+        let mut config = main.server_config().value().clone();
+        config["managedPolicy"] = json!({"limits": {"connect": false}});
+        main.set_config(&config);
+        app.answer_other_app(false);
         assert_eq!(shown(&app), None);
 
         // Whoever is signed in is not asked.

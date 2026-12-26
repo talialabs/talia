@@ -855,9 +855,11 @@ impl App {
         }
         let gone_through = welcome::welcomed(&self.store);
         let kept = self.kept_import();
-        // What was on its way is offered again, also by an app that does not start this server.
-        let cut_short = !gone_through && kept.as_ref().is_some_and(|one| one.started);
-        let resumes = self.kept_page().is_some();
+        // What was on its way is offered again, also by an app that does not start this server. The
+        // pages after it wait for that: somebody went back from one of them.
+        let page = self.kept_page().is_some();
+        let cut_short = (!gone_through || page) && kept.as_ref().is_some_and(|one| one.started);
+        let resumes = page && !cut_short;
         if !ours && !cut_short && !resumes {
             if let Some(main) = self.main_mut() {
                 main.first_run.none_cut_short = true;
