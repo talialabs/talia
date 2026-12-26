@@ -78,8 +78,9 @@ and the app comes and goes, so the app has to show two things (`app_socket.rs`):
    the socket proves is proved for that sign-in: another server the app talks to cannot pass it on.
 
 On the server's port the same route refuses with 403. That is the one line that would change for a
-server on another computer; the way itself would stay. Agents run as the same user and can reach the
-socket, but have no such sign-in.
+server on another computer; the way itself would stay. Agents run as the same user, so the socket
+alone does not keep them out: the sign-in is asked for as everywhere, and one that takes the user's
+own is as strong here as at any other route.
 
 What goes over it are upstream's messages, one JSON text each: `attached`, `detached`, `shown`,
 `loadFailed` and `cdp` from the app; `cdp`, `release`, `pointer`, `viewerSize` and `turn` to it.
