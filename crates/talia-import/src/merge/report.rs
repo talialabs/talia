@@ -4,6 +4,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use serde::Serialize;
+use talia_kernel::KeysTaken;
 
 use super::port::many;
 use crate::not_here::Unrunnable;
@@ -68,6 +69,10 @@ pub struct Merged {
     /// Why the settings did not come.
     pub settings_failed: Option<String>,
     pub keybindings_failed: Option<String>,
+    /// Whether the person let the API keys come, and what became of them, by
+    /// their places in the settings; `None` where none was looked for.
+    pub copies_keys: bool,
+    pub keys: Option<KeysTaken>,
     /// Settings that are not taken over, and why.
     pub settings_not_taken: Vec<LeftOut>,
     /// Accounts that came, and whose agent talia cannot run, with that agent.
@@ -280,6 +285,28 @@ impl fmt::Display for Merged {
         }
         if let Some(why) = &self.keybindings_failed {
             writeln!(f, "\nNot all keybindings came: {}", plain(why))?;
+        }
+        match &self.keys {
+            None if self.copies_keys => {
+                writeln!(
+                    f,
+                    "\nNo API key came: talia could not read the settings that name them."
+                )?;
+            }
+            None => {}
+            Some(keys) if *keys == KeysTaken::default() => {
+                writeln!(f, "\nThe other app has no API key that could be copied.")?;
+            }
+            Some(keys) => {
+                let came = "API keys that came. talia copied them itself. The agents that use an \
+                            account get its key, as in T3 Code:";
+                names(f, came, &keys.taken)?;
+                names(f, "API keys that talia has already, and keeps:", &keys.here)?;
+                let apart = "API keys that did not come, as what they are for is not here or is set \
+                             otherwise here:";
+                names(f, apart, &keys.apart)?;
+                names(f, "API keys that could not be copied:", &keys.failed)?;
+            }
         }
         left_out(f, "Settings that do not come:", &self.settings_not_taken)?;
         names(

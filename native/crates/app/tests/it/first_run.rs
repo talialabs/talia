@@ -8,7 +8,9 @@ use rune::{Env, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::first_run::{Local, Made, Marker, pairing_url, record, sessions, welcome};
+use talia_native_client::first_run::{
+    Local, Made, Marker, app_import, pairing_url, record, sessions, welcome,
+};
 use talia_native_client::{Pairing, Session, Store, http};
 use talia_native_testing::{Home, Server, server_environment, server_program};
 
@@ -807,6 +809,147 @@ fn the_import_from_t3_code_begins_after_talia_connect() {
     press(&mut runtime, "welcome-skip");
     assert!(runtime.find("welcome").is_none());
     assert_eq!(launches(&runtime), 1);
+    // The box was not ticked.
+    assert_eq!(asked(&runtime, app_import::ALLOW_KEYS).len(), 0);
+}
+
+/// What the calls of `method` said.
+fn told(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+    let all = actions(runtime).iter();
+    all.filter_map(|action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    })
+    .collect()
+}
+
+/// Settings, Projects, on a server that can copy the keys of T3 Code.
+fn where_keys_can_come() -> Runtime<App> {
+    let words = json!({"models": [{"slug": "claude-model", "name": "It"}]});
+    let claude = json!([provider("claudeAgent", "Claude", words)]);
+    let mut runtime = beside_the_other_app(claude);
+    // A server that cannot copy them has no box, and hears nothing of it.
+    assert!(runtime.find("import-keys").is_none());
+    let mut config = main_of(&runtime).server_config().value().clone();
+    config["environment"]["capabilities"][app_import::KEYS] = json!(true);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&config);
+    settle(&mut runtime);
+    runtime
+}
+
+/// The box is off until the person ticks it, and counts for the thread that begins then.
+#[test]
+fn api_keys_come_only_when_the_box_is_ticked() {
+    let launches = |runtime: &Runtime<App>| asked(runtime, "orchestration.launchThread").len();
+    let ticked = |runtime: &Runtime<App>| main_of(runtime).import_copies_keys();
+    let mut runtime = where_keys_can_come();
+    assert_eq!(ticked(&runtime), Some(false));
+    press(&mut runtime, "import-keys-box");
+    assert_eq!(ticked(&runtime), Some(true));
+    press(&mut runtime, "import-app");
+    // A second press meanwhile begins no second one.
+    runtime.update(|app, _| app.import_other_app());
+    let said = told(&runtime, app_import::ALLOW_KEYS);
+    let [(number, allowed)] = &said[..] else {
+        panic!("the server is told once");
+    };
+    assert_eq!(launches(&runtime), 0);
+    let (number, answer) = (*number, Ok(allowed.clone()));
+    hear(&mut runtime, Event::Answered { number, answer });
+    let started = told(&runtime, "orchestration.launchThread");
+    let [(_, launch)] = &started[..] else {
+        panic!("one thread starts");
+    };
+    assert_eq!(allowed["threadId"], launch["threadId"]);
+    assert!(allowed["threadId"].is_string(), "{allowed}");
+    assert_eq!(allowed["allow"], true);
+    assert_eq!(ticked(&runtime), Some(false), "for one import");
+}
+
+/// The next press takes the same new thread, of which the server may have heard already.
+#[test]
+fn keys_that_are_unticked_before_the_thread_starts_do_not_come() {
+    let toggle = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| {
+            app.main_mut()
+                .expect("the main screen")
+                .toggle_import_keys()
+        });
+    };
+    let import = |runtime: &mut Runtime<App>| {
+        runtime.update(|app, _| app.import_other_app());
+        settle(runtime);
+    };
+    let said = |runtime: &Runtime<App>| -> Vec<bool> {
+        let calls = told(runtime, app_import::ALLOW_KEYS);
+        let thread = &calls[0].1["threadId"];
+        assert!(calls.iter().all(|(_, said)| &said["threadId"] == thread));
+        calls
+            .iter()
+            .map(|(_, said)| said["allow"] == true)
+            .collect()
+    };
+    let hears = |runtime: &mut Runtime<App>, reached: bool| {
+        let (number, said) = told(runtime, app_import::ALLOW_KEYS).pop().expect("a call");
+        let lost = talia_native_client::Refusal {
+            tag: talia_native_client::NOT_REACHED.into(),
+            text: "The server is not connected.".into(),
+        };
+        let answer = if reached { Ok(said) } else { Err(lost) };
+        hear(runtime, Event::Answered { number, answer });
+    };
+    let launches = |runtime: &Runtime<App>| told(runtime, "orchestration.launchThread");
+
+    // The answer was lost: nobody knows whether the server heard it.
+    let mut runtime = where_keys_can_come();
+    toggle(&mut runtime);
+    import(&mut runtime);
+    hears(&mut runtime, false);
+    toggle(&mut runtime);
+    import(&mut runtime);
+    assert_eq!(said(&runtime), [true, false]);
+    assert_eq!(launches(&runtime).len(), 0);
+    hears(&mut runtime, true);
+    assert_eq!(launches(&runtime).len(), 1);
+
+    // While the server is told.
+    let mut runtime = where_keys_can_come();
+    toggle(&mut runtime);
+    import(&mut runtime);
+    toggle(&mut runtime);
+    hears(&mut runtime, true);
+    assert_eq!(said(&runtime), [true, false]);
+    assert_eq!(launches(&runtime).len(), 0);
+    hears(&mut runtime, true);
+    assert_eq!(launches(&runtime).len(), 1);
+}
+
+/// Without the server's word nothing begins, and the box stays as it was.
+#[test]
+fn no_import_begins_when_the_server_does_not_hear_of_the_keys() {
+    let mut runtime = scene("welcome-other-app");
+    press(&mut runtime, "import-keys-box");
+    press(&mut runtime, "other-app-import");
+    press(&mut runtime, "welcome-skip");
+    let number = asked(&runtime, app_import::ALLOW_KEYS)[0];
+    let answer = Err(talia_native_client::Refusal {
+        tag: talia_native_client::NOT_REACHED.into(),
+        text: "The server is not connected.".into(),
+    });
+    hear(&mut runtime, Event::Answered { number, answer });
+    assert!(says(&runtime, "Could not start the import"));
+    let launches = asked(&runtime, "orchestration.launchThread");
+    assert_eq!(launches, [] as [u64; 0]);
+    assert_eq!(main_of(&runtime).import_copies_keys(), Some(true));
+
+    // Who skips it has taken it back.
+    let mut runtime = scene("welcome-other-app");
+    press(&mut runtime, "import-keys-box");
+    press(&mut runtime, "other-app-skip");
+    assert_eq!(main_of(&runtime).import_copies_keys(), Some(false));
 }
 
 /// The first start with what its import came to, on a server that found T3 Code.

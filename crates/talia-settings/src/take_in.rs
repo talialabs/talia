@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::Value;
-use talia_kernel::{Cause, OF_AN_OLD_IMPORT, SettingsTaken, cause};
+use talia_kernel::{Cause, KeysToTake, OF_AN_OLD_IMPORT, SettingsTaken, StoredSettings, cause};
 use talia_store::{StateDir, Store};
 
 use crate::error::ServerSettingsError;
@@ -18,6 +18,7 @@ use crate::migrate::{
 };
 use crate::schema;
 use crate::service::SettingsService;
+use crate::take_keys::bare;
 use crate::value::{Object, set};
 
 const PROJECTS: &str = "projectSettingsOverrides";
@@ -45,6 +46,7 @@ pub(crate) async fn take_in(
     state: &Path,
     projects: &BTreeMap<String, String>,
     before: &BTreeSet<String>,
+    keys: Option<KeysToTake<'_>>,
 ) -> Result<SettingsTaken, Cause> {
     // Loaded as the server they belong to would, so that both are in the form
     // of today.
@@ -58,10 +60,16 @@ pub(crate) async fn take_in(
     // that anybody set.
     let failure = other.failure().map_err(cause)?;
     let mut sorted = Sorted::default();
+    let mut taken_keys = None;
     if failure.is_none() {
         let mut theirs = other.stored().map_err(cause)?;
         rename_projects(&mut theirs, projects);
-        sorted = service.merge(theirs, before.clone()).await.map_err(cause)?;
+        let merged = service.merge(theirs.clone(), before.clone());
+        sorted = merged.await.map_err(cause)?;
+        // Now the entries are here that they belong to.
+        if let Some(keys) = keys {
+            taken_keys = service.take_keys(theirs, keys).await;
+        }
     }
     sorted.taken.sort();
     sorted.kept.sort();
@@ -94,6 +102,8 @@ pub(crate) async fn take_in(
         keybindings_kept: told(&rules.kept),
         keybindings_failed,
         on_both,
+        keys: taken_keys,
+        here: StoredSettings(service.stored().map_err(cause)?),
     })
 }
 
@@ -168,8 +178,11 @@ pub(crate) fn merged(
         sorted: Sorted::default(),
     };
     let mut next = mine.clone();
+    // An entry whose key is saved here is the one that comes without it.
+    let (here, there) = (without_secrets(mine), without_secrets(theirs));
+    let bare = Pair(Some(&here), Some(&there));
     if let (Some(mine), Some(theirs)) = (next.as_object_mut(), theirs.as_object()) {
-        merge.fields(mine, theirs, defaults.as_object(), "");
+        merge.fields(mine, theirs, defaults.as_object(), "", bare);
     }
     if theirs.get(FOLDED) == Some(&Value::Bool(true)) {
         set(&mut next, FOLDED, Value::Bool(true));
@@ -177,6 +190,50 @@ pub(crate) fn merged(
     with_idle_compaction(&mut next);
     derive_legacy_project_overrides(&mut next);
     Ok((next, merge.sorted))
+}
+
+/// `settings` with every secret empty and none marked as saved, to compare the
+/// entries that have them.
+fn without_secrets(settings: &Value) -> Value {
+    fn empty(value: &mut Value) {
+        match value {
+            // A variable or a header of an MCP server.
+            Value::Object(fields) => {
+                let is_secret = ["sensitive", "valueRedacted"]
+                    .iter()
+                    .any(|flag| fields.get(*flag) == Some(&Value::Bool(true)));
+                if is_secret && fields.get("value").is_none_or(Value::is_string) {
+                    fields.insert("value".to_owned(), Value::from(""));
+                    fields.shift_remove("valueRedacted");
+                    fields.shift_remove("storedAs");
+                }
+                fields.values_mut().for_each(empty);
+            }
+            Value::Array(entries) => entries.iter_mut().for_each(empty),
+            _ => {}
+        }
+    }
+    let mut bare = bare(settings);
+    empty(&mut bare);
+    bare
+}
+
+/// The same place in the settings here and there, without secrets.
+#[derive(Clone, Copy)]
+struct Pair<'a>(Option<&'a Value>, Option<&'a Value>);
+
+impl Pair<'_> {
+    fn at(self, key: &str) -> Self {
+        let Self(here, there) = self;
+        Self(
+            here.and_then(|settings| settings.get(key)),
+            there.and_then(|settings| settings.get(key)),
+        )
+    }
+
+    fn is_same(self) -> bool {
+        self.0.is_some() && self.0 == self.1
+    }
 }
 
 struct Merge<'a> {
@@ -193,6 +250,7 @@ impl Merge<'_> {
         theirs: &Object,
         defaults: Option<&Object>,
         place: &str,
+        bare: Pair<'_>,
     ) {
         for (key, their) in theirs {
             let at = match place {
@@ -215,7 +273,7 @@ impl Merge<'_> {
                     .entry(key.clone())
                     .or_insert_with(|| Value::Object(Object::new()));
                 if let Value::Object(entry) = entry {
-                    self.fields(entry, theirs, of_defaults, &at);
+                    self.fields(entry, theirs, of_defaults, &at, bare.at(key));
                     if is_new && entry.is_empty() {
                         mine.remove(key);
                     }
@@ -223,7 +281,7 @@ impl Merge<'_> {
                 }
             }
             let own = mine.get(key);
-            if own == Some(their) {
+            if own == Some(their) || bare.at(key).is_same() {
                 self.sorted.same.push(at);
             } else if (own == default || own.is_none()) && !self.before.contains(&at) {
                 mine.insert(key.clone(), their.clone());
@@ -375,6 +433,43 @@ mod tests {
         assert_eq!(next["projectAutoPullOverrides"], json!({"here": true}));
         assert_eq!(next["projectScriptOverrides"], json!({}));
         assert_eq!(next[FOLDED], json!(true));
+    }
+
+    /// The one whose key came the last time, and lacks another one still.
+    #[test]
+    fn an_entry_is_the_same_whatever_secrets_are_saved() {
+        let secret = |name: &str, is_saved: bool| {
+            let mut secret = json!({"name": name, "value": "", "sensitive": true});
+            if is_saved {
+                secret["valueRedacted"] = json!(true);
+                secret["storedAs"] = json!("elsewhere");
+            }
+            secret
+        };
+        let with = |is_saved: bool, address: &str| {
+            let mut settings = untouched().unwrap();
+            settings["providerInstances"] = json!({"work": {"driver": "claudeAgent",
+                "environment": [secret("KEY", is_saved), secret("TOKEN", false)]}});
+            settings["mcpServers"] = json!({"docs": {"transport": {"type": "http",
+                "url": address, "headers": [secret("Authorization", is_saved)]}}});
+            settings
+        };
+        let nothing = BTreeSet::new();
+        let (mine, theirs) = (
+            with(true, "https://a.invalid"),
+            with(false, "https://a.invalid"),
+        );
+        let (next, mut sorted) = merged(&mine, &theirs, &nothing).unwrap();
+        assert_eq!(
+            (next, sorted.kept, sorted.taken),
+            (mine.clone(), vec![], vec![])
+        );
+        sorted.same.sort();
+        assert_eq!(sorted.same, ["mcpServers.docs", "providerInstances.work"]);
+        // What is not a secret still counts.
+        let theirs = with(false, "https://b.invalid");
+        let kept = merged(&mine, &theirs, &nothing).unwrap().1.kept;
+        assert_eq!(kept, ["mcpServers.docs"]);
     }
 
     #[test]

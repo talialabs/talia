@@ -1215,7 +1215,7 @@ impl Main {
     }
 
     /// Whether nothing of the person's is in the message field.
-    fn field_is_free(&self) -> bool {
+    pub(super) fn field_is_free(&self) -> bool {
         self.draft_words().trim().is_empty()
             && self.pictures().is_empty()
             && self.files().is_empty()
