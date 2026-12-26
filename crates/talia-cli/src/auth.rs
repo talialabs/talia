@@ -332,7 +332,9 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
                 print(&format!("Revoked pairing credential {id}.\n"));
             } else {
                 print(&format!("No active pairing credential found for {id}.\n"));
-                complain("If a device used it, end that device's session: talia auth session list");
+                let hint = "If a device used it, end that device's session: \
+                            `talia auth session list`";
+                complain(&around.named(line, hint));
             }
             Ok(())
         }

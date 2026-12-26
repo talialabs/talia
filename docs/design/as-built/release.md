@@ -77,12 +77,12 @@ published: no Mac could update an app that names another team or none.
 
 ## One line for a new computer
 
-`scripts/get` (POSIX sh) is fetched from `main` and piped into `sh`; nothing is published yet, so it has
-never met GitHub. It takes the release by the rule of `talia update` (talia-service.md, "An update from
+`scripts/get` (POSIX sh) is fetched from `main` and piped into `sh`. It takes the release by the rule of `talia update` (talia-service.md, "An update from
 GitHub"), with `--version` for one by its name, and repeats that rule and those checks in sh and python:
 `curl` with https alone (`--proto` and `--proto-redir`), SHA256SUMS and GitHub's digest, an archive of
 files and folders below `talia-<platform>/` only, `release <version>` in VERSION. Then it runs the
-package's `scripts/install`. It works in `~/.talia-get.XXXXXX` (mode 0700), which goes when the script
+package's `scripts/install`, and `talia install` for the command: what is in that one's way is said and is
+no failure, and its words name `talia` only when that starts the new one. It works in `~/.talia-get.XXXXXX` (mode 0700), which goes when the script
 ends and on HUP, INT, QUIT, PIPE and TERM, not after `kill -9` or a loss of power. A terminal that closes
 while the installer copies can leave `talia-apps/.<commit>.installing`, which the next install removes.
 Before curl 8.4, `--max-filesize` does not count for an answer that does not say its length; the digests
@@ -92,7 +92,8 @@ and `talialabs/talia`.
 It reads no variable of its own, for tests either. `crates/talia-server/tests/it/get.rs` runs the script
 as it is, over real https: the `curl` on the test's `PATH` adds a certificate made for the test and
 sends GitHub's names to a server on this machine (`get_server.py`). Not tried: a Mac (the macos workflow
-would run these tests), GitHub itself, a real full disk.
+would run these tests), a real full disk. From GitHub it was tried once on Linux, with a pre-release and an
+empty home, before it made the command.
 
 Where it differs from `talia update`:
 

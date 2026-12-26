@@ -35,7 +35,7 @@ mod wizard;
 mod workflow;
 
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub use change::{Local, LocalError, OpenData, OpenLocal, Opening, OpeningData};
@@ -53,6 +53,10 @@ pub type DataDir = dyn Fn(Option<&str>) -> Result<PathBuf, String> + Send + Sync
 /// `--lan`.
 pub type Address = dyn Fn(Option<&str>, u16, bool) -> String + Send + Sync;
 
+/// A text with the commands of talia in it as they are called on this machine,
+/// for the data in this folder.
+pub type Names = dyn Fn(&str, &Path) -> String + Send + Sync;
+
 /// What a command is run in.
 pub struct Around {
     pub cwd: PathBuf,
@@ -61,12 +65,23 @@ pub struct Around {
     pub random: Arc<dyn Random>,
     pub data_dir: Box<DataDir>,
     pub address: Box<Address>,
+    pub names: Box<Names>,
     /// The thread whose terminal or agent runs this (`T3CODE_THREAD_ID`).
     pub thread: Option<String>,
     /// The API over data that no server runs on.
     pub local: Box<OpenLocal>,
     /// The database of data that no server runs on.
     pub data: Box<OpenData>,
+}
+
+impl Around {
+    /// `text` with the commands in it as they are called for the data of `line`.
+    fn named(&self, line: &Line, text: &str) -> String {
+        match (self.data_dir)(line.get("base-dir")) {
+            Ok(base_dir) => (self.names)(text, &base_dir),
+            Err(_) => text.to_owned(),
+        }
+    }
 }
 
 /// Whether the words after the program's name are one of these commands. A
@@ -149,7 +164,7 @@ pub async fn run(arguments: &[String], around: Around) -> u8 {
             Ok(()) => 0,
             Err(Failure { message, code }) => {
                 if !message.is_empty() {
-                    complain(&message);
+                    complain(&around.named(&line, &message));
                 }
                 code
             }

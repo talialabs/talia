@@ -245,6 +245,38 @@ async fn it_says_whether_the_account_reaches_this_machine() {
     assert!(row.ends_with("talia connect`."), "{row}");
 }
 
+/// A hint for data that is not in the usual folder is for that data.
+#[tokio::test]
+async fn hints_keep_the_data_folder_that_was_named() {
+    let mut machine = Machine::new();
+    machine.around.connect = |_| {
+        Some(Connect {
+            enabled: false,
+            revoked: true,
+        })
+    };
+    let base_dir = machine.home().join("data");
+    let said = machine.run(Command::Overview {
+        base_dir: base_dir.clone(),
+        json: false,
+    });
+    let said = said.await.unwrap();
+    assert!(said.contains("talia connect --base-dir ~/data`."), "{said}");
+    let said = machine.run(Command::Up(Up {
+        fresh: Install {
+            base_dir,
+            ..options(&machine)
+        },
+        lan: Some(false),
+        yes: false,
+    }));
+    let said = said.await.unwrap();
+    assert!(
+        said.ends_with("talia service install --base-dir ~/data`.\n"),
+        "{said}"
+    );
+}
+
 /// As after a change that systemd took and the server did not.
 #[tokio::test]
 async fn what_runs_counts_not_only_what_the_unit_says() {
