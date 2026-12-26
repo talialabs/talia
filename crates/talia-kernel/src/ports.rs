@@ -2933,6 +2933,8 @@ pub struct Favicon {
     pub name: String,
     /// Where the icon comes from, as the app shows it.
     pub source_path: Option<String>,
+    /// When the file last changed, in milliseconds since the epoch; `None` where that is not known.
+    pub changed_at: Option<i64>,
 }
 
 /// Projects' icons. `talia-files`; `talia-web` signs and serves them.

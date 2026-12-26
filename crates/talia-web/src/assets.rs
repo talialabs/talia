@@ -203,6 +203,10 @@ async fn favicon_url(web: &Web, favicon: &Favicon) -> Result<Value, RpcError> {
     if let Some(source_path) = &favicon.source_path {
         result["sourcePath"] = source_path.as_str().into();
     }
+    // talia's own; upstream's web app drops what its schema does not have.
+    if let Some(changed_at) = favicon.changed_at {
+        result["sourceChangedAt"] = changed_at.into();
+    }
     Ok(result)
 }
 
@@ -221,6 +225,7 @@ async fn favicon(web: &Web, payload: &Value, resource: &Fields<'_>) -> Result<Va
             },
             name: NO_FAVICON.to_owned(),
             source_path: None,
+            changed_at: None,
         },
     };
     favicon_url(web, &found).await

@@ -38,6 +38,7 @@ impl ProjectFavicons for Finder {
             },
             name: name.to_owned(),
             source_path: Some(name.to_owned()),
+            changed_at: (project == "plain").then_some(1_600_000_000_000),
         })
     }
 
@@ -142,6 +143,9 @@ async fn serves_icons_as_upstream_does() {
 
     let answer = url("plain").await.expect("a URL");
     assert_eq!(answer["sourcePath"], "favicon.svg");
+    assert_eq!(answer["sourceChangedAt"], 1_600_000_000_000_i64);
+    let unknown = url("mac").await.expect("a URL");
+    assert!(unknown.get("sourceChangedAt").is_none(), "{unknown}");
     // The end of the next half hour, so a reload asks for the same URL.
     let half_hour = 30 * 60_000;
     assert_eq!(answer["expiresAt"], (NOW / half_hour + 2) * half_hour);

@@ -240,6 +240,7 @@ mod preferences_scenes;
 mod preferences_view;
 mod pressure_view;
 pub mod printed;
+mod project_icons_scenes;
 mod project_mark;
 pub mod project_menu;
 mod project_setup_scenes;
