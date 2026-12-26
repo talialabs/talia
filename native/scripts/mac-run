@@ -525,8 +525,11 @@ SWIFT
   if grep -q "own port" "$dir/site"; then error "tab: this computer's own port was asked"; else note "ok      tab: this computer's own port was not asked"; fi
   picture tab-localhost-long
   keys 'keystroke "l" using command down'; sleep 1
-  keys 'keystroke "http://localhost:1/" & return'
-  shows "a port with nothing says so" "http://localhost:1/ .*failure=Some\\(-1002\\)"
+  # As with a dev server that is not started. Not the port 1: no browser goes there at all.
+  local free
+  free=$(python3 -c 'import socket; s = socket.socket(); s.bind(("", 0)); print(s.getsockname()[1])')
+  keys "keystroke \"http://localhost:$free/\" & return"
+  shows "a port with nothing says so" "http://localhost:$free/ .*failure=Some\\(-1002\\)"
   picture tab-localhost-none
   appearance Dark
   keys 'keystroke "l" using command down'; sleep 1
