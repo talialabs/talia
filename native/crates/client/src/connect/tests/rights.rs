@@ -3,6 +3,7 @@
 
 use super::links::{CONFIG, LINKS, PROOF};
 use super::*;
+use crate::connect::anew::sign_in_anew;
 use crate::connect::{LinkStep, Told};
 use crate::keys::Keys;
 use crate::store::{Session, Token};
@@ -146,8 +147,7 @@ async fn an_older_sign_in_gives_its_place_to_a_new_one_and_that_links() {
     }
 
     // One press is enough: the next finds it linked.
-    let end = stage
-        .press_with(Keys::of(kept), &account, true)
+    let end = Stage::press_with(Keys::of(kept), &account, true)
         .end()
         .await
         .1;
@@ -164,6 +164,7 @@ async fn whatever_fails_before_it_is_saved_changes_nothing() {
         ("trade", 0),
         ("bound", 0),
         ("scopes", 1),
+        ("more", 1),
     ] {
         let (stage, account) = stage("signIn").await;
         match step {
@@ -176,7 +177,11 @@ async fn whatever_fails_before_it_is_saved_changes_nothing() {
                 200,
                 json!({"access_token": "a.b", "token_type": "Bearer", "expires_in": 60}),
             ),
-            _ => stage.there.own.lock().expect("the sign-ins").lacks = Some("access:write"),
+            "scopes" => {
+                stage.there.own.lock().expect("the sign-ins").lacks = Some("access:write");
+            }
+            // It takes no more than the one before had.
+            _ => stage.there.own.lock().expect("the sign-ins").more = Some("settings:write"),
         }
         let failure = stage.press(&account, true).end().await.1.expect_err(step);
         assert!(
@@ -190,7 +195,10 @@ async fn whatever_fails_before_it_is_saved_changes_nothing() {
 
         // It can be tried again.
         stage.there.instead.lock().expect("instead").clear();
-        stage.there.own.lock().expect("the sign-ins").lacks = None;
+        {
+            let mut own = stage.there.own.lock().expect("the sign-ins");
+            (own.lacks, own.more) = (None, None);
+        }
         assert_eq!(
             stage.press(&account, true).end().await.1,
             Ok(None),
@@ -327,8 +335,7 @@ async fn whatever_fails_after_it_is_saved_leaves_the_new_sign_in() {
             .open(MACHINE)
             .expect("saved")
             .expect("a token");
-        let end = stage
-            .press_with(Keys::of(kept), &account, true)
+        let end = Stage::press_with(Keys::of(kept), &account, true)
             .end()
             .await
             .1;
@@ -379,4 +386,36 @@ async fn a_bound_sign_in_ends_with_its_session() {
         .await
         .expect_err("it is over");
     assert!(error.to_string().contains("sign-in"), "{error}");
+}
+
+/// Another press than that on the switch may need it: no right is asked for, and what is said does
+/// not name the switch.
+#[tokio::test]
+async fn a_sign_in_is_replaced_without_a_switch() {
+    let (stage, _account) = stage("signIn").await;
+    let there = stage.paired();
+    let anew = async |saved: &mut Vec<Session>| {
+        sign_in_anew(&stage.store(), &there, |ways| saved.extend(ways)).await
+    };
+    let mut saved = Vec::new();
+    stage.instead(TRADE, 400, json!({"_tag": "x", "message": "It broke."}));
+    let failure = anew(&mut saved).await.err().expect("no trade");
+    assert!(!failure.words.contains("switch"), "{failure:?}");
+    assert!(saved.is_empty());
+    stage.is_as_before();
+
+    stage.there.instead.lock().expect("instead").clear();
+    let keys = anew(&mut saved).await.ok().expect("a sign-in");
+    assert_eq!(saved.len(), 2);
+    let (session, _) = crate::http::session_of(&keys).await.expect("signed in");
+    assert_eq!(session, "session-1");
+    assert_eq!(stage.store().replaced_sign_ins(MACHINE), ["session-old"]);
+    assert!(stage.rightful().is_empty());
+    assert_eq!((stage.times(RIGHT), stage.times(LINKS)), (0, 0));
+
+    // That one is replaced: these keys are not what is saved any more.
+    let failure = anew(&mut saved).await.err().expect("not saved");
+    assert!(failure.words.contains("changed meanwhile"), "{failure:?}");
+    assert!(!failure.words.contains("switch"), "{failure:?}");
+    assert_eq!(stage.times(CODE), 2);
 }

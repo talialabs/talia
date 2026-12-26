@@ -517,7 +517,7 @@ impl App {
             due = due.into_iter().chain(next).min();
         }
         for way in renewed {
-            self.goes_by_what_is_saved(way);
+            self.goes_over_to_saved(way);
         }
         if asks {
             self.refresh_connect();

@@ -5276,7 +5276,7 @@ check on every connection that it is that one.
 - Compared with upstream by `tests/upstream/connect_switch.mjs`: how a link state is read, the row's
   sentences, the bodies of the requests.
 
-#### The right to it (`connect/right.rs`, `store/keys/bound.rs`, `store/replaced.rs`, `app/replaced_sign_in.rs`)
+#### The right to it (`connect/right.rs`, `connect/anew.rs`, `store/keys/bound.rs`, `store/replaced.rs`, `app/replaced_sign_in.rs`)
 
 Different from upstream on purpose. A paired sign-in has no `relay:configure`, so upstream's switch works at the
 desktop app's own server alone and is dead or missing everywhere else. Here it works for each machine that is
@@ -5289,9 +5289,10 @@ link state only says what is worth asking.
   place. `never`, or a server that does not say: no switch, but the command to run there.
 - Another sign-in, in this order: which session and what may it do; a pairing code with the standard scopes, over
   the connection there is; the code traded at once, with a proof, for a sign-in that is bound to a key of its
-  own; that it may do no less than the one before; saved for every way that went by the old one; the right. Then the
+  own; that it may do neither less nor more than the one before; saved for every way that went by the old one; the right. Then the
   link, and only once the press is through the client goes over (`Gate::change`, as for a renewed token of this
   computer) and the session before is ended.
+- That half knows nothing of the switch (`sign_in_anew`), for another press that needs a paired sign-in.
 - What is left where a step fails. Before the code is traded: a code that runs out in five minutes. After it: a
   session that nobody saved, which is ended at once; where that fails, or the answer to the trade was lost,
   the row says to look under Authorized clients. After it is saved: both are good, the app works with the new one,

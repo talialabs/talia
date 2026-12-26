@@ -105,6 +105,8 @@ pub struct Own {
     pub ended: Vec<String>,
     /// What a session of a code may not do.
     pub lacks: Option<&'static str>,
+    /// What only such a session may do.
+    pub more: Option<&'static str>,
     /// Nobody is told which session one of a code is.
     pub is_silent: bool,
 }
@@ -582,6 +584,7 @@ impl StandIn {
             "/api/auth/session" => {
                 let mut scopes = vec!["terminal:operate", "access:write", "relay:write"];
                 scopes.retain(|scope| !is_new || own.lacks != Some(*scope));
+                scopes.extend(own.more.filter(|_| is_new));
                 let body = json!({"authenticated": true, "sessionId": session, "permissions": scopes,
                     "scopes": scopes});
                 (200, body)

@@ -13,6 +13,7 @@
 //! - The files are the store's ([`crate::store`]), as every other secret of this app.
 
 mod account;
+mod anew;
 mod link;
 mod machine;
 mod place;

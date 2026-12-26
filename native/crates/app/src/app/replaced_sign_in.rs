@@ -1,5 +1,5 @@
-//! The end of a sign-in that a press on the switch "Talia Connect" has replaced (`connect/right.rs`
-//! in the client library). Both are good until the client goes by the new one; the store keeps which
+//! The end of a sign-in that a press has replaced (`connect/anew.rs` in the client library): that on
+//! the switch "Talia Connect", or another one, as nothing here asks which. Both are good until the client goes by the new one; the store keeps which
 //! session is to be ended (`replaced-sign-ins.json`), and that is tried on each connection until the
 //! server has done it. Never the one that the client goes by: the server is asked for that first.
 
@@ -117,9 +117,9 @@ impl App {
         }
     }
 
-    /// A press has saved another sign-in for this way: the client goes over to it, unless the way
+    /// Another sign-in was saved for this way (`connect/anew.rs`): the client goes over to it, unless the way
     /// was given yet another one meanwhile.
-    pub(super) fn goes_by_what_is_saved(&mut self, way: Session) {
+    pub(super) fn goes_over_to_saved(&mut self, way: Session) {
         let saved = way.clone();
         self.keep(
             None,

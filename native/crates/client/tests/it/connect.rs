@@ -333,7 +333,7 @@ async fn a_real_server_gives_nothing_to_a_sign_in_for_less() {
     assert!(failure.words.contains("permission"), "{failure:?}");
     assert_eq!(renewed, []);
     let kept = store.open(&less.environment_id).expect("saved");
-    assert_eq!(kept, Some(less.clone()));
+    assert_eq!(kept.expect("a token"), less);
     let (_, has) = http::own_session(&less).await.expect("a session");
     assert_eq!(has.len(), scopes.len(), "{has:?}");
 }
