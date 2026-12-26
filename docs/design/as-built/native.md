@@ -5093,8 +5093,16 @@ and what a folder says are recorded from the web app's own code
 ## Pairing by address with this device's key (`connect/by_address.rs`, `by_key.rs`, `device.rs`)
 
 As `preparePairingRegistration` in upstream's `connection/onboarding.ts`: the code goes with a proof of the
-device's key, and the session is good with that key alone, for an hour, and renewed with it. The key is the one of
-Talia Connect (`connect.json`, on a Mac the Keychain), made when it is first needed, whoever is signed in.
+device's key, and the session is good with that key alone, for an hour, and renewed with it.
+
+There is one key for this device (`device-key.json`, on a Mac the Keychain's `talia-device-key`), for Talia Connect,
+"Pair directly" and these pairings, so that a machine has one device to remove. It is made when it is first needed,
+whoever is signed in, and no other account service, sign-out or damaged `connect.json` changes it. An app from before
+had one for each service in `connect.json`: the first use takes over that of the service in use, else the first of
+another. That file stays as it is, so that app goes on with its key and its sign-in after going back. Where the first
+start was with this version, that app finds no key and makes one of its own for Talia Connect: the sign-in and every
+machine stay, but a machine that asks its owner about each device asks again. Forward again, the device's key counts.
+While there is a key that cannot be read (a locked Keychain, or that of the signed talia) none is made.
 
 | Way | Now |
 | --- | --- |
@@ -5115,7 +5123,13 @@ Talia Connect (`connect.json`, on a Mac the Keychain), made when it is first nee
 - `ByKey::next` is the one place where the end is moved. As in upstream a session ends when it was not used for 30
   days; a plain one ends 30 days after it was made.
 - A key that is gone, or that is of another device, is not made anew for a server that was paired: "Pair again".
-- Who removes the device at the machine ends every session of its key there, and its unused codes.
+- Who removes the device at the machine ends every session of its key there, and its unused codes. So this computer's
+  own server, when it was paired by a link and gets a sign-in with every scope, keeps the one before until that runs
+  out (`Marker::by_key`): to end it from the new one would end what else the key opens there.
+- A session whose first renewal is refused is tried once as it was saved: pairing may have had no answer to whether
+  it is renewed, and then its first hour is still good.
+- A proof is for an address. Behind a proxy that changes `Host`, or does not say `X-Forwarded-Proto: https`, the
+  server refuses it (`request_mismatch`), and the app says what the proxy has to pass on. It asks for no plain token.
 - `http::own_session` has no key. `first_run` asks with it what a saved sign-in of this computer's own server may
   do; for one that somebody paired by a link it hears nothing, and takes it for one that may do less.
 - **The code that a starting server prints** (`talia serve`, `t3 serve`) buys a bound session for one hour that is
@@ -5147,7 +5161,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - Two running apps take turns by `connect.lock` (20 seconds at most, as the other may have a question
   of the Keychain open). One hears that the other signed out when it next asks the service, and within
   a minute while a machine is open over Connect; until then it goes on.
-- `connect.json` beside `sessions.json`: this device's key and the sign-in, for each service apart.
+- `connect.json` beside `sessions.json`: the sign-in, for each service apart; `device-key.json`: this device's key.
   With a Keychain the two secrets are there. They are not in `keychain-entries`: an older version of
   the app removes every entry there that no session names. The key stays after signing out, as
   upstream's does, so a machine that approved this device knows it again. A talia that may not use the

@@ -192,3 +192,35 @@ async fn what_an_app_from_before_sends_is_a_token_that_no_server_knows() {
     assert_eq!(answers[0], answers[2]);
     assert_eq!(answers[0]["_tag"], "EnvironmentAuthInvalidError");
 }
+
+/// The account and the pairing use one key, so the owner has one device to remove.
+#[tokio::test]
+async fn a_session_of_the_account_and_one_of_an_address_end_together() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let owner = server.issued(&home).await;
+    let (_there, account) = signed_in(&home, &server).await;
+    let machines = account.machines().await.expect("the machines");
+    let machine = { account.machine(&machines[0].environment_id) }.expect("signed in");
+    let over_account = Route::over_connect("", machine);
+    let mut over_account =
+        Client::start_over(over_account, Vec::new(), None, || {}).expect("a thread");
+    is_connected(&mut over_account).await;
+    let key = account.device_key();
+    let session = pairs(server.pair_command(&home, None).await, &key).await;
+    let mut at_address = opens(&session, &key);
+    is_connected(&mut at_address).await;
+
+    let its = own(&mut at_address).await;
+    let by_owner = format!("Bearer {}", token_of(&owner));
+    let one = json!({ "sessionId": its["sessionId"] });
+    let revoke = "/api/auth/clients/revoke";
+    let said = says(&server.origin, revoke, &by_owner, Some(one)).await;
+    assert_eq!(said, ("200".to_owned(), json!({"revoked": true})));
+    is_refused(&mut at_address).await;
+    until(&mut over_account, "the end of it", |view| {
+        !matches!(view.connection, State::Connected { .. })
+    })
+    .await;
+}

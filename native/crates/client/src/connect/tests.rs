@@ -73,6 +73,11 @@ impl Stage {
         std::fs::read_to_string(file).unwrap_or_default()
     }
 
+    fn key_file(&self) -> String {
+        let file = self.folder.path().join("app/device-key.json");
+        std::fs::read_to_string(file).unwrap_or_default()
+    }
+
     /// The app as it starts, with the way back on one of `ports`.
     async fn app_on(&self, ports: &[u16]) -> Account {
         self.app_with(self.store(), ports).await
@@ -91,6 +96,16 @@ impl Stage {
         now: impl Fn() -> i64 + Send + Sync + 'static,
     ) -> Account {
         let place = Place::read(|name| self.there.variable(name)).expect("a place");
+        self.app_at(place, store, ports, now).await
+    }
+
+    async fn app_at(
+        &self,
+        place: Place,
+        store: Store,
+        ports: &[u16],
+        now: impl Fn() -> i64 + Send + Sync + 'static,
+    ) -> Account {
         let world = World {
             now: Arc::new(now),
             ..World::real()
@@ -667,7 +682,8 @@ async fn signing_out_ends_everything_at_once_and_on_the_disk() {
     let machine = stage.machine(&account).await;
     machine.pass().await.expect("a session");
     let other = stage.app().await;
-    let file = stage.file();
+    let (file, key) = (stage.file(), stage.key_file());
+    assert!(!key.is_empty());
     let given = stage.there.given.lock().expect("given").clone();
     let kept = |word: &&String| file.contains(word.as_str());
     // The account's two, for their owner; what the service and the machine gave is in memory.
@@ -693,7 +709,8 @@ async fn signing_out_ends_everything_at_once_and_on_the_disk() {
     let theirs = stage.machine(&account).await;
     theirs.pass().await.expect("a session");
     // The app's key is the same one: a machine that approved it knows it.
-    assert_eq!(stage.file().matches("\"key\"").count(), 1);
+    assert_eq!(stage.key_file(), key);
+    assert!(!stage.file().contains("\"key\""));
 }
 
 #[tokio::test]

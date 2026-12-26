@@ -100,7 +100,7 @@ pub(crate) async fn pair_by_address(
 }
 
 fn refused(answer: &Answer) -> HttpError {
-    let refusal = Refusal::of_machine(answer.status, &answer.body);
+    let refusal = Refusal::of_address(answer.status, &answer.body);
     match hyper::StatusCode::from_u16(answer.status) {
         Ok(hyper::StatusCode::UNAUTHORIZED) if !refusal.bad_token => {
             HttpError::Unproven(refusal.to_string())

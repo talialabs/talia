@@ -668,11 +668,11 @@ impl Here {
 
     /// See [`Supervisor::goes_by`]. Said only where it is news: an order interrupts what the
     /// supervisor is at.
-    pub(super) fn goes_by(&self, marker: &Marker, session_id: &str, extent: Extent) {
+    pub(super) fn goes_by(&self, marker: &Marker, session_id: &str, extent: Extent, by_key: bool) {
         let mut now = marker.clone();
-        now.went_by(session_id, extent);
+        now.went_by(session_id, extent, by_key);
         if let Some(supervisor) = self.supervisor.as_ref().filter(|_| now != *marker) {
-            supervisor.goes_by(session_id, extent);
+            supervisor.goes_by(session_id, extent, by_key);
         }
     }
 

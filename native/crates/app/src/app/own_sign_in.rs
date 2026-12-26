@@ -3,8 +3,9 @@
 //! or at a server that did not give it, is replaced by itself: another is made beside it, the client
 //! goes over to it when nothing is being asked, and then the session before is ended, as upstream
 //! ends it (`replaceActiveForSubjectAndMethod`). One that was made and not gone over to is ended too:
-//! nobody else has its token. What is reached by a link, over SSH or over Talia
-//! Connect has the scopes it was given.
+//! nobody else has its token. One that is bound to this device's key, as pairing by a link gives it,
+//! is left to run out: with it the server would end all that this device has there. What is reached
+//! by a link, over SSH or over Talia Connect has the scopes it was given.
 
 use talia_native_client::access::{Ask, Extent, Reply, extent};
 use talia_native_client::connection::State as Connection;
@@ -29,6 +30,7 @@ pub(super) struct State {
 struct Own {
     session_id: String,
     scopes: Vec<String>,
+    by_key: bool,
 }
 
 impl Main {
@@ -65,10 +67,16 @@ impl Main {
         let state = &mut self.own_sign_in;
         if state.asking.take_if(|asking| *asking == number).is_some() {
             // Without an answer it is asked again on the next connection.
-            if let Ok(Reply::Own { session_id, scopes }) = answer {
+            if let Ok(Reply::Own {
+                session_id,
+                scopes,
+                by_key,
+            }) = answer
+            {
                 state.heard = Some(Own {
                     session_id: session_id.clone(),
                     scopes: scopes.clone(),
+                    by_key: *by_key,
                 });
                 self.session_may_now(scopes);
             }
@@ -119,10 +127,15 @@ impl App {
         for session in &ended {
             self.here.session_ended(session);
         }
-        if let Some(Own { session_id, scopes }) = own {
+        if let Some(Own {
+            session_id,
+            scopes,
+            by_key,
+        }) = own
+        {
             let extent = extent(&scopes);
             let marker = Marker::read(&self.store);
-            self.here.goes_by(&marker, &session_id, extent);
+            self.here.goes_by(&marker, &session_id, extent, by_key);
             let left = marker.left_over(&session_id);
             let Some(main) = self.screen_of_mut(&id) else {
                 return;

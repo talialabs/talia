@@ -7,10 +7,11 @@ use std::time::Duration;
 use rune::{Env, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::connect::pair_by_address_blocking;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::{Local, Made, Marker, pairing_url, record, sessions, welcome};
-use talia_native_client::{Pairing, Session, Store, http};
-use talia_native_testing::{Home, Server, server_environment, server_program};
+use talia_native_client::{Client, Pairing, Route, Session, Store, http};
+use talia_native_testing::{Home, PATIENCE, Server, server_environment, server_program, token_of};
 
 use crate::FRAME;
 use crate::server::{now, until};
@@ -207,6 +208,60 @@ fn an_older_sign_in_at_this_computer_is_replaced_without_a_break() {
     assert!(connected(&runtime));
     drop(runtime);
     assert!(store(&home).load() == Some(kept));
+}
+
+/// This computer's server was paired by a link here, as another address of it was: both are bound to
+/// this device's key. The app goes over to a sign-in with every scope, and ends nothing of the key.
+#[test]
+fn a_sign_in_by_a_link_is_replaced_and_what_else_the_key_opens_stays() {
+    let home = Home::new();
+    let tokio = tokio();
+    let server = tokio.block_on(Server::start(&home, 0));
+    let stage = crate::connect::Stage::new();
+    let account = stage.account_in(store(&home));
+    let key = account.device_key();
+    let [own, other] = [(), ()].map(|()| {
+        let link = tokio.block_on(server.pair_command(&home, None));
+        pair_by_address_blocking(&link, None, Some(&key)).expect("a session")
+    });
+    store(&home).save(&own).expect("it is kept");
+    let marker = Marker {
+        environment_id: Some(own.environment_id.clone()),
+        ..Marker::default()
+    };
+    marker.write(&store(&home)).expect("written");
+
+    let host = host_with(store(&home), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.state.use_connect(account);
+    runtime.frame(FRAME);
+    runtime.state.look_after(local(&home, server_program()));
+    until(&mut runtime, "another sign-in", |runtime| {
+        let kept = store(&home).load();
+        let marker = Marker::read(&store(&home));
+        connected(runtime)
+            && kept.is_some_and(|kept| !token_of(&kept).starts_with("DPoP"))
+            && marker.goes_by.is_some()
+            && !marker.by_key
+            && marker.replaces.is_empty()
+            && marker.made.is_empty()
+    });
+    // It is let in with what it was given before.
+    tokio.block_on(async {
+        let route = Route::paired_with(&other.origin, other.clone(), Some(&key));
+        let mut client = Client::start_over(route, Vec::new(), None, || {}).expect("a thread");
+        let view = client.until(|view| {
+            matches!(
+                view.connection,
+                Connection::Connected { .. } | Connection::Blocked { .. }
+            )
+        });
+        let view = tokio::time::timeout(PATIENCE, view).await;
+        let view = view.expect("in time").expect("a view");
+        assert!(matches!(view.connection, Connection::Connected { .. }));
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
 }
 
 /// A session and its id, made at the server that runs, as the app makes one.

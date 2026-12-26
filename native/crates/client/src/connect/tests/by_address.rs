@@ -143,7 +143,7 @@ async fn another_device_cannot_use_what_is_saved() {
         "{}",
         why.words()
     );
-    assert!(!other.path().join("connect.json").exists());
+    assert!(!other.path().join("device-key.json").exists());
     assert_eq!(paired.stage.times("machine/oauth/token"), there);
 
     // It has another one.
@@ -191,7 +191,7 @@ async fn a_machine_that_cannot_renew_is_paired_as_before() {
     let session = paired.saved(CODE).await;
     assert_eq!(ends(&session), None);
     assert_eq!(*paired.there().bare.lock().expect("bare"), [CODE]);
-    assert_eq!(paired.stage.file(), "", "no key was made");
+    assert_eq!(paired.stage.key_file(), "", "no key was made");
     let mut gate = gate_with(session, &paired.account.device_key());
     connects(&mut gate)
         .await
@@ -234,7 +234,7 @@ async fn a_machine_that_was_paired_before_stays_as_it_is() {
     assert!(signed.iter().all(|(_, sent)| *sent == plain));
     assert_eq!(paired.sessions(), before.to_string());
     assert_eq!(paired.stage.times("machine/oauth/token"), 0);
-    assert_eq!(paired.stage.file(), "", "no key was made");
+    assert_eq!(paired.stage.key_file(), "", "no key was made");
 }
 
 #[tokio::test]
@@ -416,4 +416,167 @@ async fn what_is_saved_has_the_form_that_an_app_from_before_reads_and_keeps_the_
     assert_eq!(read(MACHINE).map(|one| one.token), Some(session.token));
     store.remove(MACHINE).expect("written");
     assert_eq!(read("another").map(|one| one.token), Some(other.token));
+}
+
+/// The key is this device's and no service's: talia's own service may move, and a person may sign out.
+#[tokio::test]
+async fn what_was_paired_stays_good_with_another_account_service_and_after_a_sign_out() {
+    let paired = Paired::new().await;
+    let session = paired.saved(CODE).await;
+    let key = paired.stage.key_file();
+    assert!(!key.is_empty());
+    let elsewhere = Place::read(|name| match name {
+        "TALIA_CONNECT_APP_CLIENT_ID" => Some("another-app".to_owned()),
+        _ => paired.there().variable(name),
+    });
+    let there = Arc::clone(&paired.stage.there);
+    let now = move || there.now.load(Ordering::SeqCst);
+    let (elsewhere, store) = (elsewhere.expect("a place"), paired.stage.store());
+    let account = paired.stage.app_at(elsewhere, store, &[0], now).await;
+    assert_ne!(account.place(), paired.account.place());
+    let mut gate = gate_with(session.clone(), &account.device_key());
+    connects(&mut gate)
+        .await
+        .map_err(Unopened::words)
+        .expect("a socket");
+
+    let account = paired.stage.signed_in().await;
+    account.sign_out();
+    assert!(finish(&account, PATIENCE).await);
+    let account = paired.stage.app().await;
+    let mut gate = gate_with(session, &account.device_key());
+    connects(&mut gate)
+        .await
+        .map_err(Unopened::words)
+        .expect("a socket");
+    assert_eq!(paired.stage.key_file(), key);
+}
+
+/// A proxy that does not say how it was asked: the code is kept for the next try, and no plain token
+/// is asked for.
+#[tokio::test]
+async fn an_address_that_the_machine_does_not_know_leads_to_the_proxy() {
+    let paired = Paired::new().await;
+    let (status, mut said) = unproven();
+    said["dpopFailureReason"] = "request_mismatch".into();
+    let token = "machine/oauth/token";
+    { paired.there().instead.lock().expect("instead") }
+        .insert(token.to_owned(), (status, said.clone()));
+    let why = paired.pairs(CODE).await.expect_err("another address");
+    assert!(matches!(why, HttpError::Unproven(_)), "{why:?}");
+    assert!(why.to_string().contains("X-Forwarded-Proto"), "{why}");
+    assert_eq!(paired.stage.times(token), 1);
+    { paired.there().instead.lock().expect("instead") }.remove(token);
+
+    // Nor later, when the proxy is another one.
+    let session = paired.saved(CODE).await;
+    *paired.there().on_renewal.lock().expect("the answer") = Some((status, said));
+    let mut gate = gate_with(session, &paired.account.device_key());
+    let why = connects(&mut gate).await.expect_err("another address");
+    let is_blocked = matches!(why, Unopened::Blocked(..));
+    let words = why.words();
+    assert!(is_blocked && words.contains("X-Forwarded-Proto"), "{words}");
+    assert!(paired.there().bare.lock().expect("bare").is_empty());
+}
+
+/// The server did not say that it does not renew this one: its first hour is good all the same.
+#[tokio::test]
+async fn a_printed_code_whose_first_renewal_had_no_answer_is_good_for_its_hour() {
+    let paired = Paired::new().await;
+    *paired.there().on_renewal.lock().expect("the answer") = Some((500, json!({})));
+    let session = paired.saved(PRINTED).await;
+    assert_eq!(ends(&session), Some(Ends::Unused));
+    *paired.there().on_renewal.lock().expect("the answer") = None;
+
+    let mut gate = gate_with(session, &paired.account.device_key());
+    connects(&mut gate)
+        .await
+        .map_err(Unopened::words)
+        .expect("a socket");
+    assert_eq!(post(&gate, "one").await.0, 200);
+    paired.there().later(2 * 60 * 60);
+    paired.there().end_sessions();
+    assert_eq!(post(&gate, "two").await.0, 401);
+    let why = connects(&mut gate).await.expect_err("it is over");
+    assert!(matches!(why, Unopened::SignIn), "{}", why.words());
+    assert_eq!(paired.stage.times(FOR_A_CODE), 0);
+    paired.is_all_proven();
+}
+
+#[tokio::test]
+async fn one_that_ended_unused_is_paired_again_and_stays_in_the_list() {
+    let paired = Paired::new().await;
+    let session = paired.saved(CODE).await;
+    let written = paired.sessions();
+    paired.there().later(31 * 24 * 60 * 60);
+    paired.there().end_direct();
+    let account = paired.stage.app().await;
+    let mut gate = gate_with(session, &account.device_key());
+    let why = connects(&mut gate).await.expect_err("it is over");
+    assert!(matches!(why, Unopened::SignIn), "{}", why.words());
+    assert_eq!(paired.sessions(), written);
+}
+
+#[tokio::test]
+async fn a_renewal_whose_answer_is_lost_costs_nothing() {
+    let paired = Paired::new().await;
+    let session = paired.saved(CODE).await;
+    let written = paired.sessions();
+    let mut gate = gate_with(session, &paired.account.device_key());
+    connects(&mut gate)
+        .await
+        .map_err(Unopened::words)
+        .expect("a socket");
+    paired.there().later(2 * 60 * 60);
+    paired.there().end_sessions();
+    let token = "machine/oauth/token".to_owned();
+    { paired.there().cut.lock().expect("the cuts") }.insert(token.clone());
+    let request = Request::builder().method(Method::POST).uri("/api/x");
+    let sent = gate
+        .keys()
+        .transfer(PATIENCE, request, Bytes::from("one"), true);
+    assert!(sent.await.is_err());
+    { paired.there().cut.lock().expect("the cuts") }.remove(&token);
+    assert_eq!(post(&gate, "two").await.0, 200);
+    assert_eq!(paired.sessions(), written);
+}
+
+#[tokio::test]
+async fn two_at_once_ask_for_one_renewal_and_two_running_apps_take_nothing_from_each_other() {
+    let paired = Paired::new().await;
+    let session = paired.saved(CODE).await;
+    let written = paired.sessions();
+    let other = paired.stage.app().await;
+    let mut gates = [
+        gate_with(session, &paired.account.device_key()),
+        gate_with(paired.read(), &other.device_key()),
+    ];
+    for gate in &mut gates {
+        connects(gate)
+            .await
+            .map_err(Unopened::words)
+            .expect("a socket");
+    }
+    paired.there().later(2 * 60 * 60);
+    paired.there().end_sessions();
+    let before = paired.stage.times("machine/oauth/token");
+    let (one, two) = tokio::join!(post(&gates[0], "one"), post(&gates[0], "two"));
+    assert_eq!((one.0, two.0), (200, 200));
+    assert_eq!(paired.stage.times("machine/oauth/token"), before + 1);
+    assert_eq!(post(&gates[1], "three").await.0, 200);
+    assert_eq!(post(&gates[0], "four").await.0, 200);
+    assert_eq!(paired.sessions(), written);
+}
+
+/// All that pairing ever read of the answer is the token.
+#[tokio::test]
+async fn an_answer_with_a_token_and_nothing_else_is_a_plain_pairing() {
+    let paired = Paired::new().await;
+    { paired.there().instead.lock().expect("instead") }.insert(
+        "machine/oauth/token".to_owned(),
+        (200, json!({ "access_token": PAIRED })),
+    );
+    let session = paired.saved(CODE).await;
+    assert!(session.token == PAIRED.into());
+    assert_eq!(paired.stage.times("machine/oauth/token"), 1);
 }

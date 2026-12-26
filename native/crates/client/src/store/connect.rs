@@ -1,8 +1,14 @@
-//! What Talia Connect keeps: this device's key and the account's sign-in, for each service apart.
-//! One file beside the sessions, readable by its owner alone. Where the store has a Keychain, the
-//! two secrets are there and the file has an empty one in their place, as with the sessions.
+//! What Talia Connect keeps: the account's sign-in, for each service apart, and this device's key,
+//! which is one for all of them. Two files beside the sessions, readable by their owner alone. Where
+//! the store has a Keychain, the secrets are there and the files have an empty one in their place, as
+//! with the sessions.
 //!
-//! The file names its Keychain entries itself, before they are made: `keychain-entries` belongs to
+//! The key opens the servers that were paired by their address, too, and those have nothing to do
+//! with a service. So it is in a file of its own, which neither another service, nor a sign-out, nor
+//! a damaged `connect.json` changes. An app from before had a key for each service in
+//! `connect.json`: the one of the service in use is taken over, and stays there for that app.
+//!
+//! The files name their Keychain entries themselves, before they are made: `keychain-entries` belongs to
 //! the sessions, and an older version of this app removes every entry there that no session names.
 //!
 //! A token that renews is good once, so whoever renews holds [`Store::hold_connect`] from before it
@@ -15,7 +21,7 @@
 
 use std::fs::TryLockError;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -60,7 +66,7 @@ struct File {
 #[serde(rename_all = "camelCase")]
 struct Of {
     place: String,
-    /// None: no key yet. Empty: in the Keychain.
+    /// Only an app from before writes it. Empty: in the Keychain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -87,12 +93,30 @@ struct SignIn {
     secret: String,
 }
 
+/// This device's key, as the file has it.
+#[derive(Serialize, Deserialize)]
+struct Device {
+    /// Empty: in the Keychain.
+    key: String,
+}
+
+const KEY_ENTRY: &str = "talia-device-key";
+
+/// Where an app from before has the key of one service.
 fn key_entry(place: &str) -> String {
     format!("talia-connect-key {place}")
 }
 
 fn sign_in_entry(place: &str) -> String {
     format!("talia-connect-sign-in {place}")
+}
+
+fn put(to: &Path, value: &serde_json::Value) -> io::Result<()> {
+    let new = beside(to, "new");
+    // What an interrupted write left.
+    remove(&new)?;
+    write_private(&new, value)?;
+    std::fs::rename(new, to)
 }
 
 /// Held by one running app at a time.
@@ -114,8 +138,43 @@ impl Store {
         serde_json::from_slice(&bytes).map_err(|_| Trouble::Damaged)
     }
 
+    fn key_file(&self) -> PathBuf {
+        self.folder.join("device-key.json")
+    }
+
+    /// The key as the file has it. One that cannot be understood holds none that could be used.
+    fn read_key(&self) -> io::Result<Option<String>> {
+        let bytes = bytes_of(&self.key_file())?;
+        let read = bytes.and_then(|bytes| serde_json::from_slice::<Device>(&bytes).ok());
+        Ok(read.map(|device| device.key))
+    }
+
+    /// The keys that an app from before had, with their services: that of `place` first.
+    fn keys_before(&self, place: &str) -> Result<Vec<(String, String)>, Trouble> {
+        let mut places = self.read_connect()?.places;
+        places.sort_by_key(|of| of.place != place);
+        let keys = places.into_iter();
+        Ok(keys.filter_map(|of| Some((of.place, of.key?))).collect())
+    }
+
+    /// Whether this device's key is in a Keychain that this app may not use. It makes no other then.
+    fn key_is_elsewhere(&self, place: &str) -> Result<bool, Trouble> {
+        if self.vault.is_some() {
+            return Ok(false);
+        }
+        if let Some(key) = self.read_key()? {
+            return Ok(key.is_empty());
+        }
+        let before = self.keys_before(place)?;
+        let own = { before.first() }.is_some_and(|(at, key)| at == place && !key.is_empty());
+        Ok(!own && before.iter().any(|(_, key)| key.is_empty()))
+    }
+
     /// The place as it is kept, for a store that may have all of it.
     fn read_place(&self, place: &str) -> Result<Option<Of>, Trouble> {
+        if self.key_is_elsewhere(place)? {
+            return Err(Trouble::Elsewhere);
+        }
         let mut places = self.read_connect()?.places.into_iter();
         let found = places.find(|of| of.place == place);
         if self.vault.is_none() && found.as_ref().is_some_and(Of::in_keychain) {
@@ -168,12 +227,7 @@ impl Store {
 
 impl Held {
     fn write(&self, file: &File) -> io::Result<()> {
-        let to = self.store.connect_file();
-        let new = beside(&to, "new");
-        // What an interrupted write left.
-        remove(&new)?;
-        write_private(&new, &serde_json::to_value(file)?)?;
-        std::fs::rename(new, to)
+        put(&self.store.connect_file(), &serde_json::to_value(file)?)
     }
 
     /// The file and where in it `place` is, which it then has. Every change begins here, so none is
@@ -202,28 +256,68 @@ impl Held {
         Ok(vault.get(entry)?.filter(|secret| !secret.is_empty()))
     }
 
-    /// This device's key for `place`, made the first time it is asked for.
+    /// This device's key, made the first time it is asked for: never while there is one, also where
+    /// that is the key an app from before had for a service. That of `place` is the first of those.
     pub(crate) fn key(
         &self,
         place: &str,
         make: impl FnOnce() -> io::Result<String>,
     ) -> Result<String, Trouble> {
-        let (mut file, at) = self.at(place)?;
-        let entry = key_entry(place);
-        if let Some(inline) = file.places[at].key.clone()
-            && let Some(key) = self.secret(inline, &entry)?
-        {
+        if self.store.key_is_elsewhere(place)? {
+            return Err(Trouble::Elsewhere);
+        }
+        let named = self.store.read_key()?;
+        if let Some(key) = named.clone().filter(|key| !key.is_empty()) {
             return Ok(key);
         }
-        let key = make()?;
         let vault = self.store.vault.as_ref();
-        let inline = if vault.is_some() { "" } else { key.as_str() };
-        file.places[at].key = Some(inline.to_owned());
-        self.write(&file)?;
+        // Also where no file says that it is there.
+        if vault.is_some()
+            && let Some(key) = self.secret(String::new(), KEY_ENTRY)?
+        {
+            if named.is_none() {
+                self.name_key("")?;
+            }
+            return Ok(key);
+        }
+        let (mut before, damaged) = match self.store.keys_before(place) {
+            Ok(before) => (before, None),
+            Err(Trouble::Damaged) => (Vec::new(), Some(Trouble::Damaged)),
+            Err(trouble) => return Err(trouble),
+        };
+        if vault.is_none() && before.iter().any(|(_, key)| key.is_empty()) {
+            // The first is of `place`. The signed talia has one as well, and says which it is.
+            return Ok(before.swap_remove(0).1);
+        }
+        if vault.is_some() && before.first().is_none_or(|(at, _)| at != place) {
+            before.insert(0, (place.to_owned(), String::new()));
+        }
+        let mut found = None;
+        for (at, inline) in before {
+            found = self.secret(inline, &key_entry(&at))?;
+            if found.is_some() {
+                break;
+            }
+        }
+        let key = match (found, damaged) {
+            (Some(key), _) => key,
+            // It may have been in there.
+            (None, Some(damaged)) => return Err(damaged),
+            (None, None) => make()?,
+        };
+        self.name_key(if vault.is_some() { "" } else { &key })?;
         if let Some(vault) = vault {
-            vault.set(&entry, &key)?;
+            vault.set(KEY_ENTRY, &key)?;
         }
         Ok(key)
+    }
+
+    fn name_key(&self, inline: &str) -> io::Result<()> {
+        let key = inline.to_owned();
+        put(
+            &self.store.key_file(),
+            &serde_json::to_value(Device { key })?,
+        )
     }
 
     /// The sign-in with what opens the account.
@@ -372,10 +466,10 @@ mod tests {
         let tokens = held.tokens(PLACE).expect("read").expect("it");
         assert_eq!(tokens, (kept("a"), "made-up tokens".to_owned()));
         assert_eq!(store.connect_sign_in("elsewhere").expect("none"), None);
-        let other = held.key("elsewhere", || Ok("another".to_owned()));
-        assert_eq!(other.expect("a key"), "another");
+        let other = held.key("elsewhere", || panic!("one for all of them"));
+        assert_eq!(other.expect("a key"), "made-up key");
         #[cfg(unix)]
-        for name in ["connect.json", "connect.lock"] {
+        for name in ["connect.json", "connect.lock", "device-key.json"] {
             use std::os::unix::fs::PermissionsExt as _;
             let file = std::fs::metadata(store.folder.join(name)).expect("a file");
             assert_eq!(file.permissions().mode() & 0o777, 0o600, "{name}");
@@ -400,6 +494,8 @@ mod tests {
         held.keep(PLACE, &kept("a"), "made-up tokens")
             .expect("kept");
         assert!(!text(&store).contains("made-up"));
+        let file = std::fs::read_to_string(store.key_file()).expect("the file");
+        assert_eq!(file, r#"{"key":""}"#);
         let tokens = held.tokens(PLACE).expect("read").expect("it");
         assert_eq!(tokens.1, "made-up tokens");
         // The sessions are put in order without taking these for something left over.
@@ -417,7 +513,7 @@ mod tests {
         ring.lock(false);
         held.clear(PLACE).expect("cleared");
         let left: Vec<_> = ring.open().expect("open").keys().cloned().collect();
-        assert_eq!(left, [key_entry(PLACE)]);
+        assert_eq!(left, [KEY_ENTRY]);
         drop(held);
     }
 
@@ -459,11 +555,9 @@ mod tests {
             elsewhere(held.forget(PLACE).expect_err("elsewhere"));
             elsewhere(held.clear(PLACE).expect_err("elsewhere"));
             assert_eq!(look(), before);
-            // Another service has nothing there.
-            held.key("elsewhere", || Ok("another".to_owned()))
-                .expect("a key");
-            held.keep("elsewhere", &kept("c"), "its own").expect("kept");
-            held.forget("elsewhere").expect("forgotten");
+            // Nor is another key made for another service.
+            elsewhere(plain.connect_usable("elsewhere").expect_err("no key"));
+            elsewhere({ held.key("elsewhere", || panic!("there is one")) }.expect_err("it"));
         }
         let held = signed.hold_connect(Duration::ZERO).expect("the lock");
         let key = held.key(PLACE, || panic!("it is there"));
@@ -500,5 +594,126 @@ mod tests {
         drop(held);
         let read = waiting.join().expect("the other").expect("a sign-in");
         assert_eq!(read.1, "the next tokens");
+    }
+
+    /// The files as an app from before left them, whose code for them was this one's: a key for each
+    /// service, and a sign-in at one.
+    fn from_before(store: &Store, keys: &[(&str, &str)]) -> String {
+        let has_ring = store.vault.is_some();
+        let places = keys.iter().map(|(place, key)| {
+            if let Some(vault) = &store.vault {
+                vault.set(&key_entry(place), key).expect("kept");
+            }
+            Of {
+                place: (*place).to_owned(),
+                key: Some(if has_ring { "" } else { key }.to_owned()),
+                ..Of::default()
+            }
+        });
+        let file = File {
+            places: places.collect(),
+        };
+        store.make_folder().expect("a folder");
+        let value = serde_json::to_value(file).expect("JSON");
+        put(&store.connect_file(), &value).expect("written");
+        let held = store.hold_connect(Duration::ZERO).expect("the lock");
+        held.keep(PLACE, &kept("a"), "made-up tokens")
+            .expect("signed in");
+        text(store)
+    }
+
+    #[test]
+    fn the_key_of_an_app_from_before_is_taken_over_and_stays_there_for_it() {
+        for with_ring in [false, true] {
+            let folder = tempfile::tempdir().expect("a folder");
+            let mut store = Store::new(folder.path());
+            if with_ring {
+                store = store.kept_in(Arc::new(Ring::default()));
+            }
+            let before = from_before(&store, &[("another", "its key"), (PLACE, "the key")]);
+            let held = store.hold_connect(Duration::ZERO).expect("the lock");
+            for place in [PLACE, "another", "a new one"] {
+                let key = held.key(place, || panic!("there is one"));
+                assert_eq!(key.expect("it"), "the key", "{place}");
+            }
+            // An app from before finds its keys and its sign-in as it left them.
+            assert_eq!(text(&store), before);
+            for (place, key) in [("another", "its key"), (PLACE, "the key")] {
+                let inline = if with_ring { "" } else { key }.to_owned();
+                let found = held.secret(inline, &key_entry(place)).expect("read");
+                assert_eq!(found.as_deref(), Some(key));
+            }
+            let tokens = held.tokens(PLACE).expect("read").expect("it");
+            assert_eq!(tokens.1, "made-up tokens");
+        }
+        // Where the service in use had none, that of another is this device's all the same.
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        from_before(&store, &[("another", "its key")]);
+        let held = store.hold_connect(Duration::ZERO).expect("the lock");
+        let key = held.key(PLACE, || panic!("there is one"));
+        assert_eq!(key.expect("it"), "its key");
+    }
+
+    /// One that the Keychain does not give now is no reason to make another.
+    #[test]
+    fn no_key_is_made_while_that_of_before_cannot_be_read() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let ring = Arc::new(Ring::default());
+        let store = Store::new(folder.path()).kept_in(ring.clone());
+        from_before(&store, &[(PLACE, "the key")]);
+        let held = store.hold_connect(Duration::ZERO).expect("the lock");
+        ring.lock(true);
+        assert!(held.key(PLACE, || panic!("there is one")).is_err());
+        assert!(!store.key_file().exists());
+        ring.lock(false);
+        let key = held.key(PLACE, || panic!("there is one"));
+        assert_eq!(key.expect("it"), "the key");
+    }
+
+    #[test]
+    fn two_apps_that_start_at_once_make_one_key() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let start = Arc::new(std::sync::Barrier::new(2));
+        let apps = ["one", "two"].map(|name| {
+            let (store, start) = (Store::new(folder.path()), Arc::clone(&start));
+            std::thread::spawn(move || {
+                start.wait();
+                let held = store.hold_connect(Duration::from_secs(20));
+                let key = held.expect("the lock").key(PLACE, || Ok(name.to_owned()));
+                key.expect("a key")
+            })
+        });
+        let [one, two] = apps.map(|app| app.join().expect("a key"));
+        assert_eq!(one, two);
+    }
+
+    #[test]
+    fn a_sign_in_in_the_place_of_a_damaged_file_and_a_sign_out_leave_the_key() {
+        for with_ring in [false, true] {
+            let folder = tempfile::tempdir().expect("a folder");
+            let mut store = Store::new(folder.path());
+            if with_ring {
+                store = store.kept_in(Arc::new(Ring::default()));
+            }
+            let held = store.hold_connect(Duration::ZERO).expect("the lock");
+            held.key(PLACE, || Ok("the key".to_owned())).expect("a key");
+            let is_there = || {
+                let key = held.key(PLACE, || panic!("there is one"));
+                assert_eq!(key.expect("it"), "the key");
+            };
+            std::fs::write(store.connect_file(), "{ no").expect("damaged");
+            is_there();
+            held.keep(PLACE, &kept("a"), "tokens").expect("kept");
+            is_there();
+            held.forget(PLACE).expect("forgotten");
+            is_there();
+            // The Keychain has it, also when the file that says so is gone.
+            if with_ring {
+                std::fs::remove_file(store.key_file()).expect("gone");
+                is_there();
+                assert!(store.key_file().exists());
+            }
+        }
     }
 }

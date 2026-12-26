@@ -6,6 +6,7 @@
 //! saved, once, and what follows it is only in memory: no file and no Keychain is written each hour,
 //! and two running apps do not take it from each other. Upstream saves each.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -26,6 +27,8 @@ struct Of {
     token: Token,
     ends: Ends,
     device: DeviceKey,
+    /// The server has said once whether it renews this one.
+    is_answered: AtomicBool,
     pass: Mutex<Option<Pass>>,
     /// Held while the next one is asked for: once at a time.
     asking: tokio::sync::Mutex<()>,
@@ -40,6 +43,7 @@ impl ByKey {
             token,
             ends,
             device: device.clone(),
+            is_answered: AtomicBool::new(false),
             pass: Mutex::default(),
             asking: tokio::sync::Mutex::default(),
         })))
@@ -94,13 +98,19 @@ impl ByKey {
         let answer = keys.exchange(&session.origin, &proof, &fields).await;
         let (status, body) = answer?;
         if !status.is_success() {
-            let refusal = Refusal::of_machine(status.as_u16(), &body);
+            let refusal = Refusal::of_address(status.as_u16(), &body);
+            if !refusal.bad_token {
+                return Err(refusal.into());
+            }
+            // Pairing may have got no answer to whether this one is renewed. Then it is good for its
+            // first hour all the same.
+            if !self.0.is_answered.swap(true, Ordering::SeqCst) {
+                return Ok(Pass::new(&session.origin, token.clone(), device, key));
+            }
             // The person can pair it once more.
-            return Err(match refusal.bad_token {
-                true => Unopened::SignIn,
-                false => refusal.into(),
-            });
+            return Err(Unopened::SignIn);
         }
+        self.0.is_answered.store(true, Ordering::SeqCst);
         let given = serde_json::from_slice::<Given>(&body).ok();
         let given = given.filter(Given::is_bound).ok_or_else(|| {
             Unopened::Failed("The server gave no session for this device's key.".to_owned())

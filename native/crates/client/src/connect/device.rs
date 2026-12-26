@@ -1,6 +1,6 @@
 //! This device's key, for whoever signs with it: the account, and the servers that were paired by
-//! their address. It is made the first time it is needed, is kept with the sign-in and stays when
-//! that ends.
+//! their address. It is made the first time it is needed, is the same one for every service, and
+//! stays when a sign-in ends.
 
 use std::io;
 use std::sync::Arc;
@@ -27,7 +27,7 @@ pub struct DeviceKey(Arc<Of>);
 
 struct Of {
     store: Store,
-    /// The service that the key is kept for.
+    /// The service in use: an app from before had a key for each, and its is the one to take over.
     place: String,
     world: World,
     key: OnceCell<Arc<Key>>,

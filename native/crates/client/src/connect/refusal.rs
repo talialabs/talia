@@ -7,6 +7,9 @@ use serde::Deserialize;
 
 const NETWORK: &str = "Your DNS or firewall may be blocking Talia Connect. Try another network, such as a different Wi-Fi or mobile data.";
 
+/// Said when the machine takes the address it was asked at for another one.
+const OTHER_ADDRESS: &str = "The server was asked at this address and saw another one. If a proxy is in front of it, the proxy must pass on the Host header and say with X-Forwarded-Proto whether it was asked over https.";
+
 /// What to do about it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -152,6 +155,20 @@ impl Refusal {
             };
         }
         Self::new(Kind::Later, format!("The machine answered with {status}."))
+    }
+
+    /// [`Refusal::of_machine`] at an address that the person gave, where a proxy may be in front of
+    /// the machine. The proof is for the address, which the machine then has to know.
+    pub(super) fn of_address(status: u16, body: &[u8]) -> Self {
+        let refusal = Self::of_machine(status, body);
+        let why = Said::read(body).and_then(|said| said.dpop_failure_reason);
+        if why.as_deref() != Some("request_mismatch") {
+            return refusal;
+        }
+        Self {
+            words: OTHER_ADDRESS.to_owned(),
+            ..refusal
+        }
     }
 
     /// The person compares the code with the one the machine shows.

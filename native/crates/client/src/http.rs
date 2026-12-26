@@ -534,7 +534,9 @@ pub async fn own_session(session: &Session) -> Result<(String, Vec<String>), Htt
     let answer = own_json(&keys, Ask::Own.path(), None).await?;
     let answer: serde_json::Value = read(&answer)?;
     match Ask::Own.read(&answer) {
-        Some(Reply::Own { session_id, scopes }) => Ok((session_id, scopes)),
+        Some(Reply::Own {
+            session_id, scopes, ..
+        }) => Ok((session_id, scopes)),
         // It tells whoever has no session that there is none, with a yes.
         _ => Err(HttpError::SignInRefused),
     }

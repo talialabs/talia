@@ -189,11 +189,19 @@ pub(super) struct Code {
     pub(super) credential: String,
 }
 
+/// What both servers give, for one that does not say it.
+fn an_hour() -> i64 {
+    60 * 60
+}
+
 /// A session as a machine gives it.
 #[derive(Deserialize)]
 pub(super) struct Given {
     pub(super) access_token: String,
+    /// Where it is not said, the token is a plain one.
+    #[serde(default)]
     pub(super) token_type: String,
+    #[serde(default = "an_hour")]
     pub(super) expires_in: i64,
     /// What it may do, with a space between.
     #[serde(default)]
