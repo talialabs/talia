@@ -215,6 +215,8 @@ enum Then {
     Thread(Option<Answer>),
     Show(Page),
     Prompt(Linked),
+    /// A new thread in which an agent imports from T3 Code.
+    AppImport,
 }
 
 /// What the thread's browser is to show.
@@ -1176,6 +1178,31 @@ impl Main {
         }
     }
 
+    /// A new thread that imports from T3 Code: in the folder of threads without a project, or in
+    /// a project where the server has no such folder.
+    pub(super) fn import_other_app(&mut self) {
+        if self.busy_from_outside() {
+            return;
+        }
+        let mut projects = self.view.shell.projects.iter();
+        let own = projects.find(|project| self.is_scratch(project));
+        if let Some(project) = own.map(|project| project.id.clone()) {
+            self.start_app_import(project);
+        } else if self.scratch_root().is_some() {
+            self.await_scratch(Then::AppImport);
+        } else if let Some(project) = self.view.shell.projects.first() {
+            let project = project.id.clone();
+            self.start_app_import(project);
+        } else {
+            let why = "Add a project first: this server has no folder for threads without one.";
+            self.notify(Notice::info("Could not start the import").text(why));
+        }
+    }
+
+    fn start_app_import(&mut self, project: String) {
+        self.leave_for("to import", move |main| main.send_app_import(&project));
+    }
+
     fn start_linked(&mut self, project: &str, linked: Linked) {
         let project = project.to_owned();
         self.leave_for_link(move |main| {
@@ -1433,6 +1460,7 @@ impl Main {
                 });
             }
             Then::Prompt(linked) => self.start_linked(&project, linked),
+            Then::AppImport => self.start_app_import(project),
             Then::Show(page) => {
                 self.new_thread_in(&project);
                 let new = self.new_draft();

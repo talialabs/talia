@@ -4704,8 +4704,22 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
   another port, the connection went and stayed away) or had a folder fail does not mark the welcome
   as done: the next screen of that server offers it again. Create and import are sent again after a
   broken connection, with the same command id, and the server leaves out what it has.
-- Settings, Projects, "Import projects and their threads" opens the welcome at the projects, also
-  without a ready agent; "Back" and Escape leave it.
+- On a server that lists sessions one by one (`agentSessionList`, talia's own) the projects' part is
+  that list instead: `client/src/first_run/sessions.rs` (rules), `app/src/app/sessions.rs` (state and
+  import), `app/src/sessions_view.rs`. Folders with their sessions, a box for each and for the folder,
+  a search over titles, first messages and folders, "Last 30 days", "All" and "None" for what the
+  search leaves. Ticked at first are the last 30 days, without what is here, was deleted in talia or
+  comes with T3 Code. The import goes folder by folder and says "Importing 12 of 42…"; the page then
+  says what came and lists what did not, with the reason, until "Done". At the first start that page is
+  passed over when all came. The session ids that were ticked are kept in `import.json` too. A list of
+  up to 30 sessions is shown open, longer ones by folder; an open folder shows 30 rows and "Show more".
+- Settings, Projects, "Import projects and their threads" opens the welcome at the projects, which are
+  then above the agents, also without a ready agent; "Back" and Escape leave it.
+- Import from T3 Code (`appImport`, talia's own: the server found one on its computer): the last page of the first start, after what was
+  picked before is through (`Welcome::other_app`, `App::other_app_page`), with "Import" and "Skip for now"; a row in Settings, Projects;
+  and a card in the welcome that is opened from there. That page is not kept: who quits on it has the row in the settings. Its button opens a new thread and sends the first message (`client/src/first_run/app_import.rs`,
+  `app/src/app/app_import.rs`); the agent does the rest with `talia_import`. The thread takes the default model if that is one of
+  Claude or Codex, else the first of these that is ready, as only their adapters can ask the person. None: the button says so.
 - While the welcome is in front, keys and menu entries for what is behind it do nothing (zoom, full
   screen and quit work).
 - Left out: the web app's phone section (T3 Connect) and telemetry notice (talia sends nothing).

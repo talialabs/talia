@@ -411,7 +411,7 @@ impl SettingsService {
 
     /// Makes `edit` of the stored settings the settings, and gives what a
     /// reader now sees.
-    async fn change(
+    pub(crate) async fn change(
         self: &Arc<Self>,
         edit: impl FnOnce(&Value) -> Result<Value, ServerSettingsError> + Send + 'static,
     ) -> Result<Value, ServerSettingsError> {
@@ -726,6 +726,15 @@ impl SettingsService {
         let state = State { loaded, snapshot };
         self.set_state(state.clone());
         Ok(state)
+    }
+
+    /// The settings as the file holds them: secrets redacted, nothing resolved.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::load`].
+    pub(crate) fn stored(&self) -> Result<Value, SettingsError> {
+        Ok(self.held()?.loaded.settings)
     }
 
     /// The settings as they are now.

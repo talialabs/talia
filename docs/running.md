@@ -28,8 +28,9 @@ minutes or more.
 
        ~/.local/share/talia-app/talia import
 
-   With a large database this can take a minute or two while agents are busy: let it run. Do
-   not update T3 Code before it, because the database of a newer one may be refused.
+   With a large database this can take a minute or two while agents are busy: let it run. A T3
+   Code that is newer than talia can be imported too, as long as it only added to its database. If it changed
+   something that talia reads, the import refuses it, says what, and copies nothing.
 
    Read what it prints: which threads could not be copied as they are, what was stopped or
    switched off in the copy, which secrets have to be entered again, what was left out. What it
@@ -409,6 +410,21 @@ your data behind is not installed, and the app says why. Another
 folder: its path in `versions-folder` in
 `~/Library/Application Support/talia desktop`, or `TALIA_VERSIONS`. An empty `versions-folder` turns it off,
 and without the folder there is nothing of this.
+
+## Import into a talia that you use already
+
+`talia import` is for a new talia. One that has threads of its own takes in the rest while it runs:
+
+- **T3 Code**: in the app, Settings → Projects → "Import from T3 Code", also at the end of the first start. On the web page ask an agent
+  of Claude Code or Codex in a new thread: "Import everything from T3 Code into talia". The agent first says what would
+  come. Nothing happens until you say yes to the card in its thread, and what is here is never changed. It can be done again
+  later: then only what is new comes. What was said since in a thread that is here already does not come.
+- **Claude Code and Codex**: in the app, Settings → Projects → "Import projects and their threads". You choose the sessions.
+
+Keys and sign-ins do not come. The agent goes through them with you afterwards, one at a time.
+
+talia's database from before is kept beside it, as `~/.talia/userdata/statev2.sqlite.before-import-…`, and what came is
+written down in `imported-….txt` there.
 
 ## After an import
 

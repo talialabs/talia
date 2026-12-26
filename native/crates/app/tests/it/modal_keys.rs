@@ -481,6 +481,8 @@ const NO_THREADS: &[&str] = &[
     "connect-first",
     "connect-route-add",
     "connect-route-add-ssh",
+    "import-sessions",
+    "import-sessions-result",
     "join-first",
     "join-first-many",
     "live",
@@ -489,6 +491,8 @@ const NO_THREADS: &[&str] = &[
     "ssh-host-key-dark",
     "ssh-password",
     "welcome",
+    "welcome-other-app",
+    "welcome-other-app-no-agent",
     "welcome-projects",
     "welcome-sign-in",
 ];
