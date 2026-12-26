@@ -353,19 +353,28 @@ fn the_keys_are_seen_behind_the_words_and_fainter() {
 }
 
 #[test]
-fn a_warning_has_its_words_on_the_ground_of_one_beside_it() {
-    for theme in ["light", "dark"] {
+fn a_warning_has_amber_words_on_a_little_amber() {
+    let amber = Color::srgb_u8(120, 75, 0);
+    for (theme, share) in [
+        ("light", values::WARNING_REST),
+        ("dark", values::WARNING_REST_DARK),
+    ] {
         let mut runtime = window(theme);
         change(&mut runtime, |page| {
-            page.kit.c.warning.fg = Color::srgb_u8(120, 75, 0);
+            page.kit.c.warning.fg = amber;
+            page.variant = Variant::Warning;
         });
-        let ground = ground_of(&runtime, "words");
-        change(&mut runtime, |page| page.variant = Variant::Warning);
-        assert_eq!(ground_of(&runtime, "words"), ground, "{theme}");
+        let ground = runtime.state.inks.ground;
+        alike(
+            ground_of(&runtime, "words"),
+            amber.alpha(share),
+            ground,
+            theme,
+        );
         let (icon, words) = inside(&runtime, "words");
         for one in [icon, words] {
             let ink = one.expect("what is in it").text_color;
-            assert_eq!(ink, Some(Color::srgb_u8(120, 75, 0)), "{theme}");
+            assert_eq!(ink, Some(amber), "{theme}");
         }
     }
 }

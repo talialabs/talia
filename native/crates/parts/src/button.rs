@@ -44,7 +44,7 @@ pub enum Variant {
     Destructive,
     /// As [`Variant::Secondary`], with the words of what destroys.
     DestructiveOutline,
-    /// As [`Variant::Secondary`], with the words of a warning.
+    /// Amber words on a little amber.
     Warning,
     /// Nothing but its words until the pointer is there.
     Ghost,
@@ -232,13 +232,18 @@ impl Look {
                 paint.red.alpha(values::RED_HOVER),
                 paint.red.alpha(values::RED_ACTIVE),
             ],
+            // The web's amber is a little brighter than its words, which are the only one here.
             Variant::Warning => {
-                let share = if paint.kit.dark {
-                    values::WARNING_HOVER_DARK
+                let [rest, held] = if paint.kit.dark {
+                    [values::WARNING_REST_DARK, values::WARNING_HOVER_DARK]
                 } else {
-                    values::WARNING_HOVER
+                    [values::WARNING_REST, values::WARNING_HOVER]
                 };
-                [over, warning.alpha(share), warning.alpha(share)]
+                [
+                    warning.alpha(rest),
+                    warning.alpha(held),
+                    warning.alpha(held),
+                ]
             }
             Variant::Outline | Variant::Ghost | Variant::GhostMuted => [plain, over, held],
         };
