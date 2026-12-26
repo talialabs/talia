@@ -145,46 +145,87 @@ async fn a_list_from_before_an_answer_is_not_taken() {
 async fn the_accounts_machines_are_asked_for_once_one_that_asked_is_gone() {
     let stage = Stage::new().await;
     let account = stage.signed_in().await;
-    let studio = stage.there.asks("studio");
+    stage.there.asks("studio");
     listed(&account, |known| !known.all.is_empty()).await;
     assert_eq!(stage.times(MACHINES), 0);
     // It has connected. The account does not list it yet.
     stage.there.waiting.lock().expect("who waits").clear();
-    listed(&account, |known| known.all.is_empty()).await;
-    asked(&account).await;
+    looked_for(&stage, &account, 0).await;
     let before = stage.times(MACHINES);
-    assert!(before > 0);
-    account.ask_host_requests();
-    heard(&stage, before).await;
+    looked_for(&stage, &account, before).await;
     // Nor after two minutes: somebody has withdrawn it.
     stage.there.later(121);
-    let before = stage.times(LIST);
-    account.ask_host_requests();
-    while stage.times(LIST) == before {
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    asked(&account).await;
-
-    // One that was turned away here is not looked for.
-    { stage.there.waiting.lock().expect("who waits") }.push(studio);
-    let known = listed(&account, |known| !known.all.is_empty()).await;
-    asked(&account).await;
-    let before = stage.times(MACHINES);
-    let done = decided(&account, &first(&known), Decision::Reject).await;
-    assert_eq!(done, Ok(()));
-    let asked_before = stage.times(LIST);
-    account.ask_host_requests();
-    while stage.times(LIST) <= asked_before {
-        account.ask_host_requests();
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    assert_eq!(stage.times(MACHINES), before);
+    let ended = async {
+        loop {
+            let before = stage.times(MACHINES);
+            lists(&stage, &account).await;
+            asked(&account).await;
+            if stage.times(MACHINES) == before {
+                return;
+            }
+        }
+    };
+    tokio::time::timeout(PATIENCE, ended).await.expect("an end");
 }
 
-/// Waits until the account's machines were asked for more than `before` times.
-async fn heard(stage: &Stage, before: usize) {
+/// The service has turned the machine away and says so in a list before the app has the answer.
+#[tokio::test]
+async fn one_that_is_turned_away_is_looked_for_only_when_that_failed() {
+    for (status, is_looked_for) in [(200, false), (500, true)] {
+        let stage = Stage::new().await;
+        let account = stage.signed_in().await;
+        let mut studio = stage.there.asks("studio");
+        let known = listed(&account, |known| !known.all.is_empty()).await;
+        let path = format!("{LIST}/{}/reject", known.all[0].id);
+        studio["status"] = json!("rejected");
+        { stage.there.instead.lock().expect("instead") }.insert(path.clone(), (status, studio));
+        let held = Arc::new(tokio::sync::Semaphore::new(0));
+        { stage.there.held.lock().expect("what waits") }.insert(path.clone(), Arc::clone(&held));
+
+        let request = first(&known);
+        let answer = decided(&account, &request, Decision::Reject);
+        let meanwhile = async {
+            while stage.times(&path) == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            stage.there.waiting.lock().expect("who waits").clear();
+            lists(&stage, &account).await;
+            held.add_permits(1);
+        };
+        let (answer, ()) = tokio::join!(answer, meanwhile);
+        assert_eq!(answer.is_err(), is_looked_for, "{answer:?}");
+        if is_looked_for {
+            // Somebody else may have let it in.
+            looked_for(&stage, &account, 0).await;
+        } else {
+            lists(&stage, &account).await;
+            asked(&account).await;
+            assert_eq!(stage.times(MACHINES), 0);
+        }
+        assert!(account.host_requests().all.is_empty());
+    }
+}
+
+/// Asks who asks until a list that was asked for from now on has been taken in.
+async fn lists(stage: &Stage, account: &Account) {
+    // The next one is only asked for when the one before it is done.
+    let wanted = stage.times(LIST) + 2;
+    let waiting = async {
+        while stage.times(LIST) < wanted {
+            account.ask_host_requests();
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(PATIENCE, waiting)
+        .await
+        .expect("it is asked");
+}
+
+/// Asks who asks until the account's machines were asked for more than `before` times.
+async fn looked_for(stage: &Stage, account: &Account, before: usize) {
     let waiting = async {
         while stage.times(MACHINES) <= before {
+            account.ask_host_requests();
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     };

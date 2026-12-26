@@ -5673,6 +5673,8 @@ Anybody who knows the address can ask under any name, so what counts is the code
   a pairing field that field: by itself Rune scrolls to a button alone, and to a field not at all.
 - A yes whose answer was lost, or that was perhaps never sent, is not called a failure as upstream does: the notice says that the machine
   may have been added, and the list is asked for anew.
+- A list that comes while a yes or no is on its way is not taken, and asked for again after the answer: the service may already have
+  done it, and a machine that it turned away would pass for one that was let in, which the account's machines are asked for.
 - Asked every 10 seconds while the rows or the question show or a machine that was let in is
   awaited, else every minute, and only while the window is visible.
 
