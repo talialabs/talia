@@ -5,6 +5,7 @@ use std::sync::Arc;
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::right::Surface;
+use talia_native::app::tidy::show_servers;
 use talia_native::app::{App, Main, Server};
 use talia_native::scenes;
 use talia_native_client::Action;
@@ -14,6 +15,8 @@ use talia_native_client::send::Picture;
 use talia_native_client::tabs::{Direction, Tab};
 
 use crate::attached_words::told;
+use crate::keyboard::primary;
+use crate::one_list::shift;
 use crate::{scene, scene_in, settle};
 
 const RESOURCES: &str = "server.getHostResources";
@@ -1497,4 +1500,170 @@ fn a_new_thread_is_not_moved_by_hand_before_its_spoken_words_are_written() {
     loads(&mut runtime, 0.9, 0.1);
     assert_eq!(shown(&runtime), "Tower");
     assert_eq!(self::words(&runtime), "sound it");
+}
+
+/// A computer that was just set up beside one that has a project: "Desk" with nothing on it and
+/// "Tower" with the first of its projects alone, whose id this is.
+pub(crate) fn only_tower_has_a_project(runtime: &mut Runtime<App>) -> String {
+    runtime.update(|app, _| {
+        app.set_balancing(false);
+        let desk = main_of(app, "env-desk");
+        let shell = Arc::make_mut(&mut desk.view.shell);
+        shell.projects.clear();
+        shell.threads.clear();
+        desk.open_thread("");
+        let shell = Arc::make_mut(&mut main_of(app, "env-tower").view.shell);
+        shell.projects.truncate(1);
+    });
+    settle(runtime);
+    let tower = main_of(&mut runtime.state, "env-tower");
+    tower.view.shell.projects[0].id.clone()
+}
+
+/// The project of the new thread on the window.
+fn new_thread_project(runtime: &Runtime<App>) -> Option<&str> {
+    let draft = runtime.state.main()?.new_draft()?;
+    Some(&draft.row.project_id)
+}
+
+fn press_new_thread(runtime: &mut Runtime<App>) {
+    runtime.click("new-thread");
+    settle(runtime);
+}
+
+/// `handleNewThreadClick`: the one project there can be is where it starts, also where another
+/// machine has it. By the button, with Shift, and by the keys of `chat.new` and `chat.newLocal`.
+#[test]
+fn new_thread_starts_in_the_only_project_when_another_machine_has_it() {
+    let key = |runtime: &mut Runtime<App>, letter: char, shift: bool| {
+        let mods = Mods { shift, ..primary() };
+        runtime.key(KeyEvent {
+            key: Key::Command(letter),
+            mods,
+        });
+        settle(runtime);
+    };
+    for way in ["button", "shift", "mod+n", "mod+shift+o", "mod+shift+n"] {
+        let mut runtime = scene("spread");
+        let project = only_tower_has_a_project(&mut runtime);
+        match way {
+            "button" => press_new_thread(&mut runtime),
+            "shift" => {
+                shift(&mut runtime, true);
+                press_new_thread(&mut runtime);
+                shift(&mut runtime, false);
+            }
+            "mod+n" => key(&mut runtime, 'n', false),
+            "mod+shift+o" => key(&mut runtime, 'o', true),
+            _ => key(&mut runtime, 'n', true),
+        }
+        assert_eq!(shown(&runtime), "Tower", "{way}");
+        assert_eq!(new_thread_project(&runtime), Some(&*project), "{way}");
+        assert!(runtime.find("palette").is_none(), "{way}");
+        assert!(runtime.find("add-dialog").is_none(), "{way}");
+    }
+}
+
+/// The folder of threads without a project counts as one (`groupScratchProjects`).
+#[test]
+fn new_thread_starts_without_a_project_where_another_machine_has_only_that() {
+    let mut runtime = scene("spread");
+    let project = only_tower_has_a_project(&mut runtime);
+    runtime.update(|app, _| {
+        let tower = main_of(app, "env-tower");
+        let mut config = tower.server_config().value().clone();
+        config["scratchWorkspaceRoot"] = json!(tower.view.shell.projects[0].workspace_root);
+        tower.set_config(&config);
+    });
+    settle(&mut runtime);
+    press_new_thread(&mut runtime);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(new_thread_project(&runtime), Some(&*project));
+    assert!(runtime.state.main().expect("main").draft_is_scratch());
+}
+
+/// With "Desk" filtered out, the one project of the machines the list shows is where it starts.
+#[test]
+fn new_thread_starts_in_the_only_project_the_filter_on_machines_leaves() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| {
+        app.set_balancing(false);
+        let shell = Arc::make_mut(&mut main_of(app, "env-tower").view.shell);
+        shell.projects.truncate(1);
+        show_servers(app, vec!["env-desk".to_owned()]);
+    });
+    settle(&mut runtime);
+    let tower = main_of(&mut runtime.state, "env-tower");
+    let project = tower.view.shell.projects[0].id.clone();
+    press_new_thread(&mut runtime);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(new_thread_project(&runtime), Some(&*project));
+}
+
+/// "Tower" with one project that "Desk" has no copy of, and the filter on it.
+fn filter_on_a_project_of_tower(runtime: &mut Runtime<App>) -> String {
+    runtime.update(|app, _| {
+        app.set_balancing(false);
+        let tower = main_of(app, "env-tower");
+        let shell = Arc::make_mut(&mut tower.view.shell);
+        shell.projects.truncate(1);
+        let project = Arc::make_mut(&mut shell.projects[0]);
+        project.title = "Buoy".to_owned();
+        project.repository_identity = None;
+        let id = project.id.clone();
+        tower.set_scope(vec![id], 0);
+    });
+    settle(runtime);
+    let tower = main_of(&mut runtime.state, "env-tower");
+    tower.view.shell.projects[0].id.clone()
+}
+
+/// `resolveScopedNewThreadProjectRef`: a filter on one project says where, also when it is on
+/// another machine and this one has projects of its own.
+#[test]
+fn new_thread_starts_in_the_project_of_the_filter_on_another_machine() {
+    let mut runtime = scene("spread");
+    let project = filter_on_a_project_of_tower(&mut runtime);
+    let here = new_thread_project(&runtime)
+        .expect("one is open")
+        .to_owned();
+    // With Shift it is begun where the open one is, whatever the filter says.
+    shift(&mut runtime, true);
+    press_new_thread(&mut runtime);
+    shift(&mut runtime, false);
+    assert_eq!(shown(&runtime), "Desk");
+    assert_eq!(new_thread_project(&runtime), Some(&*here));
+
+    let mut runtime = scene("spread");
+    let again = filter_on_a_project_of_tower(&mut runtime);
+    press_new_thread(&mut runtime);
+    assert!(runtime.find("palette").is_none());
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(new_thread_project(&runtime), Some(&*again));
+    assert_eq!(again, project);
+
+    // And on a machine that has nothing of its own.
+    let mut runtime = scene("spread");
+    only_tower_has_a_project(&mut runtime);
+    let project = filter_on_a_project_of_tower(&mut runtime);
+    press_new_thread(&mut runtime);
+    assert_eq!(shown(&runtime), "Tower");
+    assert_eq!(new_thread_project(&runtime), Some(&*project));
+}
+
+/// A filter on a project here and one there does not say which, so it is asked.
+#[test]
+fn new_thread_asks_where_the_filter_has_a_project_of_each_machine() {
+    let mut runtime = scene("spread");
+    filter_on_a_project_of_tower(&mut runtime);
+    let here = new_thread_project(&runtime)
+        .expect("one is open")
+        .to_owned();
+    runtime.update(|app, _| {
+        main_of(app, "env-desk").set_scope(vec![here], 0);
+    });
+    settle(&mut runtime);
+    press_new_thread(&mut runtime);
+    assert!(runtime.find("palette").is_some());
+    assert_eq!(shown(&runtime), "Desk");
 }

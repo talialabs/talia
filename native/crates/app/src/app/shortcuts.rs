@@ -810,7 +810,7 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     }
     if command == "chat.new" && main.reaches(&command, Reach::List) {
         if !tx.key_repeat() {
-            app.new_thread_asked(tx);
+            app.new_thread_asked(false, tx);
         }
         return true;
     }
@@ -839,6 +839,10 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
         return !asked;
     }
     if name == "thread.pin" && (app.pin_highlighted_machine(tx) || app.pin_lit_project(tx)) {
+        return true;
+    }
+    let reached = |main: &Main| main.reaches(name, Reach::List);
+    if name == "chat.newLocal" && app.main().is_some_and(reached) && app.new_thread_elsewhere(tx) {
         return true;
     }
     let Some(main) = app.main_mut() else {

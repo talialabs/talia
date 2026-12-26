@@ -101,6 +101,10 @@ impl App {
             }
             return;
         }
+        // With no thread in front and no project here to begin one in, it is begun where there is one.
+        if let Some((server, project)) = self.main().and_then(|main| self.elsewhere(main)) {
+            self.go_there(&server, None, |main| main.new_thread_in(&project));
+        }
         let asked = self.main_mut().is_some_and(|main| {
             let at = talia_native_client::usage::iso(captured_at);
             main.take_snapshot(desktop, at, Arc::clone(&running), &choices)

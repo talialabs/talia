@@ -250,6 +250,23 @@ fn a_new_thread_s_first_message_says_what_the_picture_is_of() {
     assert_eq!(title_sent(attachments), "Shopping", "{}", launch.payload);
 }
 
+/// With nothing here to begin a thread in, the picture is for one on the machine that has a
+/// project.
+#[test]
+fn a_snapshot_with_no_project_here_begins_its_thread_on_another_machine() {
+    let mut runtime = scene("spread");
+    let project = crate::spread::only_tower_has_a_project(&mut runtime);
+    runtime.state.snapshots = Some(Arc::new(Stood::default()));
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference(ENABLED, json!(true));
+    runtime.update(|app, _| app.take_snapshot());
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    assert_eq!(main.environment, "Tower");
+    let draft = main.new_draft().expect("a new thread");
+    assert_eq!(draft.row.project_id, project);
+}
+
 #[test]
 fn a_message_to_several_models_says_it_to_each() {
     let mut runtime = many::writing();

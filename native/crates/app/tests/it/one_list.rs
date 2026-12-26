@@ -930,7 +930,7 @@ fn the_drafts_of_every_server_stand_above_the_threads_and_stay_on_their_own() {
 }
 
 /// The Shift key goes down, or comes up.
-fn shift(runtime: &mut Runtime<App>, down: bool) {
+pub(crate) fn shift(runtime: &mut Runtime<App>, down: bool) {
     let mods = Mods {
         shift: down,
         ..Mods::NONE
