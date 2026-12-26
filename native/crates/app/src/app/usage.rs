@@ -6,7 +6,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use talia_native_client::time::Millis;
 use talia_native_client::usage::{self, Ask, Provider, Usage, Window};
-use talia_native_client::{Call, settings};
+use talia_native_client::{Call, NOT_REACHED, settings};
 
 use super::Main;
 use super::pages::Page;
@@ -534,6 +534,7 @@ impl Main {
         }
         self.usage.limits_refreshing = true;
         self.usage.limits_now = now;
+        let asked_before = self.usage.resets_asked;
         if fresh {
             self.usage.resets_asked = now;
         }
@@ -551,8 +552,13 @@ impl Main {
         };
         let call = Call::read(usage::pools::REFRESH, payload).within(SCAN);
         self.call(call, move |main, answer| {
-            if let Ok(answer) = answer {
-                main.credit_refreshed(&due, &answer);
+            match answer {
+                Ok(answer) => main.credit_refreshed(&due, &answer),
+                // The server never heard it, or could not say what came of it.
+                Err(refusal) if refusal.tag == NOT_REACHED => {
+                    main.usage.resets_asked = asked_before;
+                }
+                Err(_) => {}
             }
             // What it read arrives with the configuration.
             main.usage.limits_refreshing = false;

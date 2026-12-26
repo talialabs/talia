@@ -6,7 +6,7 @@ use std::time::Duration;
 use rune::{Tx, WakeKey};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
-use talia_native_client::usage::pools::{self, Column};
+use talia_native_client::usage::pools;
 
 use super::pages::Page;
 use super::{App, Main};
@@ -14,14 +14,31 @@ use super::{App, Main};
 const WAKE: WakeKey = WakeKey::new(294);
 const MINUTE: Millis = 60_000;
 
+/// Until the next full minute.
+fn left(now: Millis) -> Duration {
+    Duration::from_millis((MINUTE - now.rem_euclid(MINUTE)).unsigned_abs())
+}
+
+/// By the time of day, which goes on while the computer sleeps. By the computer's own clock: that of
+/// a scene stands still, and would wake at once and again.
+fn wake(after: Duration, tx: &mut Tx) {
+    let after = Millis::try_from(after.as_millis()).unwrap_or(MINUTE);
+    tx.wake_at_unix_key(WAKE, crate::clock() + after);
+}
+
 impl App {
     pub(super) fn limits_tick(&mut self, now: Millis, tx: &mut Tx) -> bool {
         let (changed, next) = self.count_limits_down(now, tx.window_visible());
         match next {
-            Some(next) => tx.wake_after_key(WAKE, next),
+            Some(next) => wake(next, tx),
             None => tx.cancel_wake(WAKE),
         }
         changed
+    }
+
+    /// A time came into the card, perhaps after the last look at what is due.
+    pub(crate) fn limits_time_came(&mut self, tx: &mut Tx) {
+        wake(left(self.time()), tx);
     }
 
     /// Whether a time that is on the screen says something else by now, and how long until it does
@@ -37,14 +54,11 @@ impl App {
             shown |= on;
             on && app.count_page_down(now)
         });
-        // As it was drawn, so that the time of a reset that has passed since goes too.
-        if self.main().is_some_and(|main| main.card_counts(self.now)) {
+        if self.card_times.get() {
             shown = true;
             changed |= self.now / MINUTE != now / MINUTE;
         }
-        let left = MINUTE - now.rem_euclid(MINUTE);
-        let next = shown.then(|| Duration::from_millis(left.unsigned_abs()));
-        (changed, next)
+        (changed, shown.then(|| left(now)))
     }
 
     fn count_page_down(&mut self, now: Millis) -> bool {
@@ -79,9 +93,10 @@ impl App {
 }
 
 impl Main {
+    /// The page covers the panes whatever they hold, or is a pane's tab.
     fn shows_usage(&self) -> bool {
-        self.settings_page().is_none() && { self.of_panes(|main| main.page() == Some(Page::Usage)) }
-            .contains(&true)
+        let usage = |main: &Self| main.page() == Some(Page::Usage);
+        self.settings_page().is_none() && (usage(self) || self.of_panes(usage).contains(&true))
     }
 
     /// Whether a window was reset since the limits were last asked for because of that.
@@ -93,42 +108,10 @@ impl Main {
         {
             return false;
         }
-        let place = pools::Place {
-            id: "",
-            label: "",
-            config: config.value(),
-        };
-        let read = pools::read(&[place], hidden, now);
-        let windows = read.pools.iter().flat_map(|pool| &pool.windows);
-        windows.flat_map(|window| &window.columns).any(|column| {
-            let Column::Segment(one) = column else {
-                return false;
-            };
-            let passed = |at| at <= now && at > self.usage.resets_asked;
-            one.resets_at.is_some_and(passed)
-        })
-    }
-
-    /// The details card is on the screen and says when a limit is reset.
-    fn card_counts(&self, now: Millis) -> bool {
-        let counts = |main: &Self| {
-            let seen = if main.card_inline.get() {
-                !main.details_hidden()
-            } else {
-                main.card_floats()
-            };
-            seen && main.card_shows("usage")
-                && main.limits_details(now).is_some_and(|details| {
-                    details.groups.iter().any(|group| {
-                        (group.plain || main.limits_open(&group.key, group.shut.weekly.is_none()))
-                            && group.rows.iter().any(|row| row.reset.is_some())
-                    })
-                })
-        };
-        self.settings_page().is_none()
-            && self
-                .card_pane()
-                .and_then(|pane| self.with_pane(pane, counts))
-                == Some(true)
+        // A clock that was set back does not hold for a day what was asked in its future.
+        let asked = self.usage.resets_asked;
+        let asked = if asked > now { Millis::MIN } else { asked };
+        let resets = pools::resets(config.value(), hidden);
+        resets.into_iter().any(|at| at <= now && at > asked)
     }
 }

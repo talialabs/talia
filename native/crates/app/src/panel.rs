@@ -352,7 +352,7 @@ fn standing(look: &Look, app: &App, main: &Main, now: Millis, block: &str) -> Ve
     }
     match block {
         "usage" if main.card_shows("usage") => {
-            drawn.extend(limits::section(look, main, now));
+            drawn.extend(limits::section(look, app, main, now));
         }
         "context" if main.card_shows("context") => {
             let context = main.thread().map(|thread| thread.context);

@@ -11,7 +11,7 @@ use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::panel::CARD;
 
 /// The session and week rows of the card, or none where the server never reported limits.
-pub fn section(look: &Look, main: &Main, now: Millis) -> Option<El> {
+pub fn section(look: &Look, app: &App, main: &Main, now: Millis) -> Option<El> {
     let details = main.limits_details(now)?;
     let mut rows = Vec::new();
     if details.needs_access {
@@ -19,7 +19,10 @@ pub fn section(look: &Look, main: &Main, now: Millis) -> Option<El> {
     }
     rows.extend(details.unavailable.as_deref().map(|why| status(look, why)));
     for (index, group) in details.groups.iter().enumerate() {
-        let windows = group.rows.iter().map(|one| window(look, group, one, now));
+        let windows = group
+            .rows
+            .iter()
+            .map(|one| window(look, app, group, one, now));
         if group.plain {
             rows.extend(windows);
             continue;
@@ -97,7 +100,7 @@ fn refill_fits(one: &Row, refill: &str) -> bool {
 }
 
 /// One window: its name, when it is reset where there is room, and how much of it is left.
-fn window(look: &Look, group: &Group, one: &Row, now: Millis) -> El {
+fn window(look: &Look, app: &App, group: &Group, one: &Row, now: Millis) -> El {
     let at = |then| limits::clock_time(then, now);
     let mut help = vec![one.title.clone(), group.label.clone()];
     help.extend(one.account.clone());
@@ -122,7 +125,14 @@ fn window(look: &Look, group: &Group, one: &Row, now: Millis) -> El {
         );
     let time = refill(one, now)
         .filter(|words| refill_fits(one, words))
-        .map(|words| text(words).font(TINY).color(look.muted));
+        .map(|words| {
+            app.card_times.set(true);
+            text(words)
+                .key("limit-time")
+                .font(TINY)
+                .color(look.muted)
+                .on_mount(App::limits_time_came)
+        });
     let share = row()
         .gap(SHARE)
         .items_center()

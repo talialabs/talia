@@ -7,8 +7,8 @@ use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::{App, Main, Server};
 use talia_native::scenes;
-use talia_native_client::Action;
 use talia_native_client::usage::pools::REFRESH;
+use talia_native_client::{Action, NOT_REACHED, Refusal};
 
 use crate::settle;
 use crate::usage_credit::{answer, answer_reads, reported, scene_timed, sent, set_up, tower};
@@ -24,7 +24,7 @@ fn times(runtime: &Runtime<App>, key: &str) -> Vec<String> {
     { all.iter() }
         .filter(|one| one.path.starts_with(&inside))
         .filter_map(|one| one.text.clone())
-        .filter(|words| words.starts_with('↻'))
+        .filter(|words| words.starts_with('↻') || words.starts_with("resets"))
         .collect()
 }
 
@@ -89,18 +89,18 @@ fn a_reset_that_has_passed_is_asked_after_once() {
     answer_reads(&mut runtime);
     PASSED.store(95 * MINUTE + 30_000, SeqCst);
     settle(&mut runtime);
-    assert_eq!(times(&runtime, &card), ["↻ now"]);
+    assert_eq!(times(&runtime, &card), ["resets in 1m"]);
     assert_eq!(asked(main_of(&runtime)), 0);
     PASSED.store(96 * MINUTE, SeqCst);
     settle(&mut runtime);
-    assert_eq!(times(&runtime, &card), ["↻ now"]);
+    assert_eq!(times(&runtime, &card), ["resets now"]);
     assert_eq!(asked(main_of(&runtime)), 1);
     // The server still says the old reset: it is not asked again, and no time is negative.
     answer(&mut runtime, REFRESH, Ok(json!({"providers": []})));
     for minutes in [97, 98, 110] {
         PASSED.store(minutes * MINUTE, SeqCst);
         settle(&mut runtime);
-        assert_eq!(times(&runtime, &card), ["↻ now"]);
+        assert_eq!(times(&runtime, &card), ["resets now"]);
         assert_eq!(asked(main_of(&runtime)), 1);
     }
     // The next window's reset is another.
@@ -112,6 +112,66 @@ fn a_reset_that_has_passed_is_asked_after_once() {
     });
     assert_eq!(times(&runtime, &card), ["↻ 5m"]);
     PASSED.store(115 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), 2);
+}
+
+#[test]
+fn a_reset_is_asked_after_while_the_week_is_spent() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    answer_reads(&mut runtime);
+    reported(&mut runtime, |provider: &mut Value| {
+        if provider["driver"] == "codex" {
+            provider["usageLimits"]["windows"][1]["usedPercent"] = json!(100);
+        }
+    });
+    PASSED.store(96 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), 1, "the session's own reset");
+}
+
+#[test]
+fn a_quota_of_a_source_is_asked_after() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    answer_reads(&mut runtime);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut config = main.server_config().value().clone();
+        config["usageLimitSources"] = json!([{"id": "quotas", "kind": "http",
+            "label": "Gateway", "accounts": [], "checkedAt": "2026-12-21T11:59:00.000Z",
+            "quotaAccounts": [{"id": "q", "label": "The team", "windows": [
+                {"id": "day", "kind": "session", "label": "Day", "usedPercent": 40,
+                    "resetsAt": "2026-12-21T12:10:00.000Z", "windowDurationMins": 1440}]}]}]);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    PASSED.store(10 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), 1);
+}
+
+#[test]
+fn a_reset_is_asked_after_again_when_the_server_was_not_reached() {
+    static PASSED: AtomicI64 = AtomicI64::new(0);
+    let mut runtime = scene_timed("usage-limits", || scenes::NOW + PASSED.load(SeqCst));
+    answer_reads(&mut runtime);
+    PASSED.store(96 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    let refused = |tag: &str| {
+        Err(Refusal {
+            tag: tag.to_owned(),
+            text: "no".to_owned(),
+        })
+    };
+    answer(&mut runtime, REFRESH, refused(NOT_REACHED));
+    PASSED.store(97 * MINUTE, SeqCst);
+    settle(&mut runtime);
+    assert_eq!(asked(main_of(&runtime)), 2);
+    // What the server itself refuses is not asked each minute.
+    answer(&mut runtime, REFRESH, refused("Refused"));
+    PASSED.store(98 * MINUTE, SeqCst);
     settle(&mut runtime);
     assert_eq!(asked(main_of(&runtime)), 2);
 }
@@ -237,4 +297,18 @@ fn a_time_in_the_card_cuts_nothing() {
         }
         assert!(seen > 0, "{scene}");
     }
+}
+
+/// The page covers the panes, also one that shows a terminal.
+#[test]
+fn the_page_over_a_terminal_counts_too() {
+    let mut runtime = scene_timed("terminal", || scenes::NOW);
+    assert!(main_of(&runtime).held().is_some(), "a terminal's tab");
+    assert_eq!(next(&mut runtime, true), None);
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_usage(scenes::NOW);
+    });
+    settle(&mut runtime);
+    assert_eq!(next(&mut runtime, true), Some(Duration::from_secs(60)));
 }
