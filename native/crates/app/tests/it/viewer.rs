@@ -373,7 +373,7 @@ fn no_dialog_of_a_thread_or_a_page_lies_over_the_settings() {
         ("issue-picker", "issue-link-picker"),
         ("link-pull", "link-pull-dialog"),
         ("start-checkout", "pull-dialog"),
-        ("plan-save", "plan-save"),
+        ("plan-save", "plan-save-dialog"),
         ("file-picker", "file-picker"),
     ];
     for (name, dialog) in dialogs {

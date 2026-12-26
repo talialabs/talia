@@ -30,7 +30,6 @@ use super::notices::Notice;
 pub struct State {
     /// The plan whose list of actions is open, by its item.
     pub plan_menu: Option<String>,
-    pub plan_save: Option<PlanSave>,
     /// The path each plan was last saved to, by its item: offered again for that plan only, as
     /// saving replaces the file.
     saved_paths: HashMap<String, String>,
@@ -86,7 +85,6 @@ struct Saving {
 
 /// The question where in the workspace to save a plan.
 pub struct PlanSave {
-    thread: String,
     item: String,
     /// The folder it is saved under, of the thread that was open when it was asked.
     pub root: String,
@@ -843,46 +841,44 @@ impl Main {
             return;
         };
         let (name, contents, root) = (plan::file_name(text), plan::export(text), root.to_owned());
-        // One that waits with another thread gives way; its plan is offered what was typed.
-        let left = self.turns.plan_save.take();
-        if let Some(left) = left.filter(|left| !left.path.text.trim().is_empty()) {
-            let typed = left.path.text.to_string();
-            self.turns.saved_paths.insert(left.item, typed);
-        }
         let path = self.turns.saved_paths.get(&id).unwrap_or(&name);
-        self.turns.plan_save = Some(PlanSave {
+        let save = PlanSave {
             path: TextEdit::new(path.as_str()),
-            thread,
             item: id,
             root,
             contents,
             name,
             saving: false,
             error: None,
-        });
+        };
+        self.plan_saves.insert(thread, save);
     }
 
     /// The question of the open thread. That of another one waits until it is open again.
     #[must_use]
-    pub fn plan_save_shown(&self) -> Option<&PlanSave> {
-        let save = self.turns.plan_save.as_ref()?;
-        (self.thread_id() == Some(save.thread.as_str())).then_some(save)
+    pub fn plan_save(&self) -> Option<&PlanSave> {
+        self.plan_saves.get(self.thread_id()?)
+    }
+
+    pub fn plan_save_mut(&mut self) -> Option<&mut PlanSave> {
+        let thread = self.thread_id()?.to_owned();
+        self.plan_saves.get_mut(&thread)
     }
 
     /// Not while the file is written.
     pub fn close_plan_save(&mut self) {
-        if self
-            .turns
-            .plan_save
-            .as_ref()
-            .is_some_and(|save| !save.saving)
+        if self.plan_save().is_some_and(|save| !save.saving)
+            && let Some(thread) = self.thread_id().map(str::to_owned)
         {
-            self.turns.plan_save = None;
+            self.plan_saves.remove(&thread);
         }
     }
 
     pub fn save_plan(&mut self) {
-        let Some(save) = &mut self.turns.plan_save else {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let Some(save) = self.plan_saves.get_mut(&thread) else {
             return;
         };
         if save.saving {
@@ -901,32 +897,31 @@ impl Main {
         self.turns.saved_paths.insert(item.clone(), typed);
         self.call(
             Call::change("projects.writeFile", payload),
-            move |main, answer| main.plan_saved(&item, answer),
+            move |main, answer| main.plan_saved(&thread, item, answer),
         );
     }
 
-    fn plan_saved(&mut self, item: &str, answer: Result<Value, talia_native_client::Refusal>) {
-        // The question stays open until the answer is here, but another thread's may have come in
-        // its place.
-        let seen = self.plan_save_shown().is_some_and(|save| save.item == item);
-        let save = self.turns.plan_save.as_mut();
-        let save = save.filter(|save| save.item == item);
+    fn plan_saved(
+        &mut self,
+        thread: &str,
+        item: String,
+        answer: Result<Value, talia_native_client::Refusal>,
+    ) {
+        // One save at a time for a thread: the question stays until the answer is here.
         match answer {
             Ok(saved) => {
-                if save.is_some() {
-                    self.turns.plan_save = None;
-                }
+                self.plan_saves.remove(thread);
                 let path = saved["relativePath"].as_str().unwrap_or_default();
                 let words = format!("Plan saved to workspace: {path}");
-                self.plan_said(item.to_owned(), (words, false));
+                self.plan_said(item, (words, false));
             }
             Err(refusal) => {
                 let why = format!("Could not save plan. {}", refusal.text);
-                if let Some(save) = save {
+                if let Some(save) = self.plan_saves.get_mut(thread) {
                     save.saving = false;
                     save.error = Some(why.clone());
                 }
-                if !seen {
+                if !self.is_in_sight(thread) {
                     self.say(None, why);
                 }
             }

@@ -470,6 +470,23 @@ fn what_is_asked_of_another_pull_request_does_not_land_in_a_checkout() {
     assert_ne!(open_thread(&runtime), checked_out);
 }
 
+/// The empty thread is taken again, and what was asked there was about another one.
+#[test]
+fn a_checkout_that_was_asked_before_does_not_lie_over_the_next() {
+    let mut runtime = scene("pull-head");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.new_thread_in("p1");
+    main.open_checkout("#63");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).checkout_dialog().is_some());
+    let empty = open_thread(&runtime);
+    turn_to(&mut runtime, 42, detail());
+    pick(&mut runtime, "pull-checkout-worktree");
+    assert_eq!(asked(&runtime, PREPARE).len(), 1);
+    assert_eq!(open_thread(&runtime), empty);
+    assert!(main_of(&runtime).checkout_dialog().is_none());
+}
+
 #[test]
 fn a_checkout_nobody_is_looking_at_has_a_way_back_to_its_thread() {
     let mut runtime = scene("pull-head");

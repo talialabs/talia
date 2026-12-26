@@ -902,6 +902,30 @@ fn an_enlarged_picture_goes_with_the_keyboard() {
     assert!(runtime.find("preview").is_none());
 }
 
+/// What was typed in a dialog waits while the other server has the keyboard.
+#[test]
+fn a_dialog_waits_while_the_other_server_has_the_keyboard() {
+    let mut runtime = crate::scene("two-servers");
+    let words = |runtime: &Runtime<App>| {
+        let dialog = runtime.state.main().expect("one").link_dialog();
+        dialog.map(|dialog| dialog.reference.text.to_string())
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("one");
+        main.open_link_dialog();
+        let dialog = main.link_dialog_mut().expect("the dialog");
+        dialog.reference.replace_text("#63".to_owned());
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("link-pull-dialog").is_some());
+    keyboard_to(&mut runtime, "env-tower");
+    assert!(runtime.find("link-pull-dialog").is_none());
+    assert_eq!(words(&runtime), None);
+    keyboard_to(&mut runtime, "env-desk");
+    assert!(runtime.find("link-pull-dialog").is_some());
+    assert_eq!(words(&runtime).as_deref(), Some("#63"));
+}
+
 /// "Save again" on the message of a server without the keyboard is heard.
 #[test]
 fn save_again_is_heard_on_a_server_beside() {

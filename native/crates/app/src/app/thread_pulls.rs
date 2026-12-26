@@ -204,7 +204,7 @@ impl Main {
             return;
         }
         if let Some(thread) = self.thread_id().map(str::to_owned) {
-            self.thread_pulls.dialogs.insert(thread, Dialog::default());
+            self.thread_pulls.dialogs.entry(thread).or_default();
         }
     }
 
@@ -264,7 +264,7 @@ impl Main {
         self.thread_pulls.sent = number;
         let named = url::parse(&url).map_or(0, |found| found.number);
         self.call(Call::command(command), move |main, answer| {
-            let seen = main.keyboard_thread() == Some(thread.as_str());
+            let seen = main.is_in_sight(&thread);
             let dialog = main.thread_pulls.dialogs.get_mut(&thread);
             let dialog = dialog.filter(|dialog| dialog.pending == Some(number));
             let waits = dialog.is_some();

@@ -57,6 +57,8 @@ pub struct SavedViews<F> {
     /// The view that was picked, or last matched what the list shows.
     chosen: Option<String>,
     editor: Option<Editor>,
+    /// What the list showed when that was opened.
+    asked: Option<F>,
     /// The field of a view's name.
     pub name: TextEdit,
     /// Where the views are kept.
@@ -69,6 +71,7 @@ impl<F> Default for SavedViews<F> {
             list: Vec::new(),
             chosen: None,
             editor: None,
+            asked: None,
             name: TextEdit::default(),
             store: None,
         }
@@ -149,7 +152,9 @@ impl Main {
             Some((view, _)) => (Some(view.id.clone()), view.name.clone()),
             None => (None, V::suggested_name(self).to_owned()),
         };
+        let current = V::current(self).clone();
         let saved = V::saved_mut(self);
+        saved.asked = Some(current);
         saved.name = TextEdit::new(&name);
         saved.editor = Some(Editor { renaming });
     }
@@ -167,9 +172,8 @@ impl Main {
 
     /// The button "Save" of the dialog. `now` makes the new view's id.
     pub fn save_view<V: ViewsPage>(&mut self, now: Millis) {
-        let current = V::current(self).clone();
         let saved = V::saved(self);
-        let Some(editor) = &saved.editor else {
+        let (Some(editor), Some(asked)) = (&saved.editor, saved.asked.clone()) else {
             return;
         };
         let name = saved.name.text.trim().to_owned();
@@ -193,7 +197,7 @@ impl Main {
         let new = renaming.is_none().then(|| SavedView {
             id: id.clone(),
             name: name.clone(),
-            preferences: current,
+            preferences: asked,
         });
         let of = id.clone();
         if self.keep_views::<V>(move |list| match new {

@@ -268,7 +268,7 @@ impl Main {
         let call = Call::change("git.preparePullRequestThread", payload);
         self.call(call, move |main, answer| {
             let current = main.end_checkout(&draft, run);
-            let seen = main.keyboard_thread() == Some(draft.as_str());
+            let seen = main.is_in_sight(&draft);
             let dialog = main.starts.pulls.numbered(number);
             let refusal = match answer.map(|answer| Prepared::read(&answer)) {
                 Ok(Some(prepared)) => {
@@ -304,6 +304,10 @@ impl Main {
             self.notices.stack.remove(said);
         }
         self.cancel_held(draft);
+        // Another request is checked out into it: the dialog that waits there is about the last one.
+        if said.is_some() {
+            self.starts.pulls.dialogs.remove(draft);
+        }
         self.starts.pulls.opened += 1;
         let number = self.starts.pulls.opened;
         let running = Running { number, said };

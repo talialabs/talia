@@ -45,8 +45,8 @@ fn a_dialog_waits_with_its_thread() {
         ("start-checkout", "pull-dialog", |main| {
             Some(main.checkout_dialog()?.field.text.to_string())
         }),
-        ("plan-save", "plan-save", |main| {
-            Some(main.plan_save_shown()?.path.text.to_string())
+        ("plan-save", "plan-save-dialog", |main| {
+            Some(main.plan_save()?.path.text.to_string())
         }),
     ];
     for (name, dialog, typed) in dialogs {
