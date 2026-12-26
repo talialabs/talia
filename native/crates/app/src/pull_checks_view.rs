@@ -7,7 +7,7 @@ use talia_native_client::commits::pulls::{Check, Detail, method_words};
 use talia_native_client::pull_branch;
 use talia_native_client::pull_checks;
 use talia_native_client::pull_reviews::Reviewer;
-use talia_native_parts::button::{Button, Size, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::commits::pulls::Page;
 use crate::app::notices::Notice;
@@ -415,10 +415,9 @@ const WAYS: &str = "pull-methods";
 pub(crate) fn methods_button(look: &Look, main: &Main, chosen: &str, merging: bool) -> El {
     let page = main.pull_key().unwrap_or_default();
     let said = format!("Merge method: {}", method_words(chosen));
-    let button = Button::new("")
+    let button = IconButton::new(&icons::CHEVRON_DOWN, said)
         .variant(Variant::Secondary)
-        .size(Size::Xs)
-        .icon(&icons::CHEVRON_DOWN)
+        .size(Square::Xs)
         .disabled(merging)
         .build(look.paint())
         .on_press(move |app: &mut App| {
@@ -427,7 +426,6 @@ pub(crate) fn methods_button(look: &Look, main: &Main, chosen: &str, merging: bo
             }
         })
         .key(WAYS)
-        .label(said)
         .opens_list(
             main.pull_methods_open(),
             "pull-methods-menu",
