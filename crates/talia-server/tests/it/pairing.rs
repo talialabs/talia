@@ -409,7 +409,7 @@ async fn answers_once(protocol: u8) -> String {
 /// The tunnel is made up, so the server is too: this process holds the data and
 /// says what a server says of an open one.
 #[tokio::test]
-async fn pair_connect_names_the_open_tunnel_and_nothing_else() {
+async fn pair_connect_and_mcp_url_name_the_open_tunnel_and_nothing_else() {
     const HOST: &str = "prod-0123456789.connect.example";
     let home = Home::new();
     let (server, _) = start(&home, "0").await;
@@ -472,7 +472,18 @@ async fn pair_connect_names_the_open_tunnel_and_nothing_else() {
     refused(&pair, "tunnel is not open.").await;
     runs(json!({})).await;
     refused(&pair, &hint("connect status")).await;
+    let mcp = ["mcp", "url", "--json"];
+    runs(json!({})).await;
+    let near = talia(&home, &mcp).await;
+    assert!(near.stdout.contains("http://127.0.0.1:"), "{}", near.stdout);
+    assert!(near.stdout.contains(r#""connect":false"#));
+    let why = "tunnel is not open. Only agents on this machine can reach this URL.\n";
+    assert!(near.stderr.ends_with(why), "{}", near.stderr);
     stands("open");
+    runs(json!({})).await;
+    let far = talia(&home, &mcp).await;
+    let said = format!("{{\"url\":\"https://{HOST}/mcp\",\"connect\":true}}\n");
+    assert_eq!((far.stdout, far.stderr), (said, String::new()));
     runs(json!({"devUrl": "http://127.0.0.1:5733"})).await;
     refused(&pair, "does not lead to").await;
 

@@ -31,7 +31,10 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
 - `theme set, clear, show`: the settings file and the themes folder, with or without a server,
   which picks a saved file up. A theme file is published whole or not at all; upstream's lock file
   against a publish of the server at the same moment is not taken, as talia's server takes none.
-- `mcp url`: the running server's `/mcp`. No T3 Connect, so no advice to turn it on.
+- `mcp url`: `/mcp` at the machine's Talia Connect address while its tunnel is open
+  (`talia_connect::open_address`), else at the running server's own. Upstream also says when that
+  tunnel cannot be reached from outside; talia's server does not write that down for commands. A
+  link whose tunnel is not open is said, where upstream advises to turn on what is on.
 - `usage limits, tokens, cost`: the server's `/ws` (`rpc.rs`). The adding up is compared with
   upstream's functions (`tests/oracle/usage.mjs`).
 - `doctor`: a rejected `settings.json`, the database's free space and the one from before 0.1.0.

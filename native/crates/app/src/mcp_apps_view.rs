@@ -1,7 +1,8 @@
 //! "Use in another app (MCP)": what is drawn. The web app's `mcp/UseInAnotherAppDialog.tsx`.
 //!
-//! The web app reaches the server for a cloud app through T3 Connect, which talia has not: here the
-//! dialog offers what the app's own address can do, and says what it cannot.
+//! The web app opens the dialog only for a machine whose tunnel is open. Here the apps that run
+//! beside the machine are offered without one too, and below them stands what the others need, with
+//! the switch "Talia Connect".
 //!
 //! The approval code is drawn as a secure text shown, so that it is in no element's name and no
 //! dump.
@@ -12,6 +13,7 @@ use talia_native_client::access::Secret;
 use talia_native_client::mcp_apps::{self, APPS, AgentApp, Handover, OTHER_STEPS};
 use talia_native_parts::button::{Button, Size, Variant};
 
+use crate::access_extras_view::connect_row;
 use crate::access_view::copy;
 use crate::app::access::{Choice, Gate, Step, Wizard};
 use crate::app::notices::Notice;
@@ -40,7 +42,7 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                 main.environment
             ),
         )),
-        Gate::NoUrl => col().child(words(
+        Gate::NoUrl if main.connect_row().is_none() => col().child(words(
             look,
             format!(
                 "Agents sign in over HTTPS, or on the machine itself. Reach {} that way to use it \
@@ -48,6 +50,11 @@ pub(crate) fn dialog(look: &Look, main: &Main, window: (f32, f32)) -> Option<El>
                 main.environment
             ),
         )),
+        Gate::NoUrl => cloud_way(look, main),
+        // The tunnel closed since the app was chosen.
+        Gate::Open { .. } if wizard.step != Step::App && main.mcp_out_of_reach() => {
+            cloud_way(look, main)
+        }
         Gate::Open { url, public } => match wizard.step {
             Step::App => app_step(look, main, wizard, *public),
             Step::Access => access_step(look, main, wizard),
@@ -137,11 +144,12 @@ fn footer(look: &Look, main: &Main, wizard: &Wizard, open: bool) -> El {
             Main::close_mcp_wizard,
         ),
         step => {
-            let ready = if step == Step::App {
+            let chosen = if step == Step::App {
                 wizard.choice.is_some()
             } else {
                 main.mcp_level().is_some()
             };
+            let ready = chosen && !main.mcp_out_of_reach();
             button(
                 look,
                 "mcp-next",
@@ -220,17 +228,49 @@ fn app_step(look: &Look, main: &Main, wizard: &Wizard, public: bool) -> El {
                 .children(rows.collect::<Vec<_>>())
                 .child(other),
         )
-        .children((!public).then(|| {
-            words(
-                look,
-                format!(
-                    "Apps like Poke and Claude run in the cloud. They need a public address to \
-                     reach {}.",
-                    main.environment
-                ),
-            )
-            .key("not-public")
-        }))
+        .children((!public).then(|| cloud_way(look, main)))
+}
+
+/// What an app in a cloud needs and has not, with the switch that gives it.
+fn cloud_way(look: &Look, main: &Main) -> El {
+    let name = &main.environment;
+    let needs = format!(
+        "Apps like Poke and Claude run in the cloud. They need a public address to reach {name}."
+    );
+    let way = connect_row(look, main).map(|connect| {
+        let gives =
+            format!("Talia Connect gives {name} that address. Each app still needs your approval.");
+        let again = main.looks_again().map(|ready| {
+            let label = if ready {
+                "Check again"
+            } else {
+                "Checking\u{2026}"
+            };
+            let again = Button::new(label)
+                .variant(Variant::Outline)
+                .size(Size::Xs)
+                .disabled(!ready)
+                .build(look.paint())
+                .on_press(|app: &mut App| {
+                    let now = app.time();
+                    if let Some(main) = app.main_mut() {
+                        main.look_again(now);
+                    }
+                })
+                .key("check-again");
+            row().key("check-again-row").child(again)
+        });
+        col()
+            .gap(10.0)
+            .child(words(look, gives))
+            .child(col().radius(10.0).border(1.0, look.line).child(connect))
+            .children(again)
+    });
+    col()
+        .key("not-public")
+        .gap(6.0)
+        .child(words(look, needs))
+        .children(way)
 }
 
 fn access_step(look: &Look, main: &Main, wizard: &Wizard) -> El {

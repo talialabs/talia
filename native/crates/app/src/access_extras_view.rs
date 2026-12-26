@@ -145,7 +145,7 @@ pub(crate) fn command_block(look: &Look, key: &str, command: &Command) -> El {
 }
 
 /// Whether the machine is in the person's account. None where the app has no Talia Connect.
-fn connect_row(look: &Look, main: &Main) -> Option<El> {
+pub(crate) fn connect_row(look: &Look, main: &Main) -> Option<El> {
     let shown = main.connect_row()?;
     let button = |key: &'static str, words: &str, press: fn(&mut App)| {
         Button::new(words)

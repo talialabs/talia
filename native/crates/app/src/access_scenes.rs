@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 use talia_native_client::access::{Ask, NewLink, Reply, SCOPES, Secret};
+use talia_native_client::connect::SignIn;
 use talia_native_client::{Action, Event};
 
 use crate::app::access::Choice;
@@ -52,6 +53,37 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("access-mcp-connect-dark", |app| {
         agent(app, true, "https://talia.example.com", 2);
+    }),
+    ("access-cloud-off", |app| {
+        cloud(app, false, &connect_switch_scenes::unlinked(), 0);
+    }),
+    ("access-cloud-off-dark", |app| {
+        cloud(app, true, &connect_switch_scenes::unlinked(), 0);
+    }),
+    ("access-cloud-signed-out", |app| {
+        cloud(app, false, &connect_switch_scenes::unlinked(), 0);
+        app.connect.shows(SignIn::Out { why: None });
+    }),
+    ("access-cloud-there", |app| {
+        cloud(app, false, &connect_switch_scenes::unlinked_for("never"), 0);
+    }),
+    ("access-cloud-unreached", |app| {
+        cloud(app, false, &connect_switch_scenes::linked_unreached(), 0);
+    }),
+    ("access-cloud-on", |app| {
+        cloud(app, false, &connect_switch_scenes::linked_open(), 0);
+    }),
+    ("access-cloud-claude", |app| {
+        cloud(app, false, &connect_switch_scenes::linked_open(), 2);
+    }),
+    ("access-cloud-claude-dark", |app| {
+        cloud(app, true, &connect_switch_scenes::linked_open(), 2);
+    }),
+    ("access-cloud-url", |app| {
+        cloud(app, false, &connect_switch_scenes::linked_open(), 0);
+        if let Some(main) = app.main_mut() {
+            main.close_mcp_wizard();
+        }
     }),
     ("access-new-link", |app| dialog(app, false)),
     ("access-new-link-dark", |app| dialog(app, true)),
@@ -210,6 +242,22 @@ fn network(app: &mut App, dark: bool) {
 /// "Use in another app (MCP)" after so many presses of "Next", the last with a code.
 fn agent(app: &mut App, dark: bool, origin: &str, steps: u8) {
     open(app, dark, origin);
+    wizard(app, steps);
+}
+
+/// The same for a machine that this app reaches at its own address, and whose Talia Connect stands so.
+fn cloud(app: &mut App, dark: bool, state: &Value, steps: u8) {
+    open(app, dark, "http://127.0.0.1:4773");
+    app.connect.shows(connect_switch_scenes::signed_in());
+    let now = app.time();
+    if let Some(main) = app.main_mut() {
+        main.ask_connect_state(now);
+        connect_switch_scenes::says(main, state);
+    }
+    wizard(app, steps);
+}
+
+fn wizard(app: &mut App, steps: u8) {
     if let Some(main) = app.main_mut() {
         let mut config = settings_scenes::config(46);
         config["environment"]["capabilities"]["mcpApprovalCodes"] = json!(true);
