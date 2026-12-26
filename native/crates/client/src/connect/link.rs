@@ -62,7 +62,9 @@ impl Step {
             Self::Asking => "Asking Talia Connect to link this machine.",
             Self::Signing => "Waiting for the machine to confirm.",
             Self::Making => "Talia Connect is making the tunnel.",
-            Self::Opening => "The machine is opening its tunnel. This can take a minute.",
+            Self::Opening => {
+                "The machine is opening its tunnel. This can take a minute. The first time it downloads Cloudflare's program for it."
+            }
             Self::TakingBack => "That did not work. Taking the link back.",
             Self::Closing => {
                 "The machine is closing its tunnel. Until it answers, the tunnel may be open."

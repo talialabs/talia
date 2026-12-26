@@ -3526,12 +3526,12 @@ rows and the question in `access_view.rs`, the switch in `access_extras_view.rs`
 - The question before "Revoke" says that a device has to be approved again only where the switch is
   drawn on. While the switch is being changed, or its last change was not confirmed, it says that
   the device may come back and has the tick; with the tick, "Revoke" waits for that answer.
-- Unlike the web app: the switch is there for every server that has the setting, also one without a
-  link to Talia Connect (the web app shows it only with a tunnel), until the row that turns Talia
-  Connect on and off is built. Revoking asks first also while approval is on. The message of new
-  devices stays while a server is away. A request whose message was closed is not asked about again
-  after a new connection (it stays on the page). An answer that came too late is said, in the words
-  of the app for phones. The time of a request runs from when it was heard of, as with links.
+- The switch stands under "Talia Connect" and, as in the web app, only with an open tunnel; also
+  where the app cannot tell whether there is one. Unlike the web app: revoking asks first also while
+  approval is on. The message of new devices stays while a server is away. A request whose message
+  was closed is not asked about again after a new connection (it stays on the page). An answer that
+  came too late is said, in the words of the app for phones. The time of a request runs from when it
+  was heard of, as with links.
 - The question about "Revoke others" says both what pairing links and what Talia Connect devices do.
 
 ## Settings, Tools: MCP servers
@@ -4177,7 +4177,10 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   answer was lost, and a connection that is away, show it as open until the server says how it is.
 - "Require approval for new devices" (`requireConnectDeviceApproval`) is the last row, for a server
   that has the setting. After a change whose answer was lost it is drawn off, so that the next press
-  turns it on. What else is of Talia Connect goes beside it.
+  turns it on.
+- "Talia Connect" stands above it: `app/connect_switch.rs` (what is known of each server, which press
+  is under way), `client/src/connect/switch.rs` (the row's words and what can be pressed),
+  `connect/link.rs` (the work). See "Linking a machine" under the client library.
 - Not drawn, they are the hosted account service's: webhooks while the server is offline, agent
   activity.
 
@@ -4929,6 +4932,36 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - Deregister takes a machine out of the account; the saved server stays, as upstream's does.
 - Not built: upstream's question about T3 Connect at the first start with its "Skip for now", and its
   dialog after the first sign-in. The first screen offers the sign-in beside pairing.
+
+### Linking a machine (`connect/link.rs`)
+
+The service gives a challenge, the machine signs it, the service makes the tunnel, the machine takes
+it. The requests to the machine go through the `Keys` of the server whose page was pressed, which
+check on every connection that it is that one.
+
+- It runs on the account's thread and not on the server's: closing the page, going to another machine
+  or losing the connection ends nothing. An app that closes waits for it only as long as for a word to
+  the sign-in service (`asides`), so that it never takes the time that a token's renewal needs. A link
+  cut off there may leave the machine in the list of the account; the next press replaces it.
+- What the service has given is handed to the machine or taken back: also after signing out in between
+  (with the token it was made with), and when the service did not say whether it made one. A machine
+  that did not answer is asked whether it has the link; one that has it and reports a trouble keeps it.
+- One press for a machine at a time, by its id, over all windows (`Inner::switching`).
+- Off is the machine first, then the service, as upstream. It needs no sign-in; the account then goes
+  on listing the machine, and the notice says so. When the machine's answer is lost, the way there may
+  have been the tunnel that was closed: the service is told all the same, and the person that the
+  machine did not confirm it.
+- The row never says "off" of a tunnel that may be open: not read yet, not readable, no connection and
+  an older server are no switch that is off, and a change under way shows as on. After a press the row
+  keeps the last step until the machine has said how it stands. Unlike upstream, somebody who is not
+  signed in sees that it is on and can turn it off.
+- Another account's machine: linking is refused before the service is asked, turning it off closes
+  the tunnel and tells the service nothing.
+- Without a server's program for the tunnel: talia's server finds or gets it by itself. A server of
+  T3 Code that lacks it refuses the link and says so; upstream's question and download
+  (`cloud.installRelayClient`) are not built.
+- Compared with upstream by `tests/upstream/connect_switch.mjs`: how a link state is read, the row's
+  sentences, the bodies of the requests.
 
 ## An app of an MCP server in the answer
 

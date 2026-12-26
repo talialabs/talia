@@ -325,7 +325,7 @@ pub(super) mod tests {
             let look: Reachability = serde_json::from_value(made["look"].clone()).expect("a look");
             assert_eq!(look.line(), made["line"], "{made}");
         }
-        let sentences: Vec<String> = { list("sentences").iter() }
+        let sentences: Vec<String> = { list("sentences").into_iter() }
             .filter_map(|one| Some(one.as_str()?.replace("T3 Connect", "Talia Connect")))
             .collect();
         for ours in [
@@ -360,20 +360,35 @@ pub(super) mod tests {
         }
     }
 
-    fn row(state: &Value, change: impl FnOnce(&mut Facts<'_>)) -> Row {
-        let known = Known::Read(read(state.clone()));
-        let sign_in = signed_in();
-        let mut facts = Facts {
-            known: &known,
+    /// [`Facts`] that a test changes.
+    struct Case {
+        known: Known,
+        may: May,
+        sign_in: SignIn,
+        waits: bool,
+        doing: Option<Step>,
+        away: bool,
+    }
+
+    fn row(state: &Value, change: impl FnOnce(&mut Case)) -> Row {
+        let mut case = Case {
+            known: Known::Read(read(state.clone())),
             may: ALL,
-            sign_in: &sign_in,
+            sign_in: signed_in(),
             waits: false,
             doing: None,
-            failure: None,
             away: false,
         };
-        change(&mut facts);
-        Row::of(&facts)
+        change(&mut case);
+        Row::of(&Facts {
+            known: &case.known,
+            may: case.may,
+            sign_in: &case.sign_in,
+            waits: case.waits,
+            doing: case.doing,
+            failure: None,
+            away: case.away,
+        })
     }
 
     fn off() -> Value {
@@ -432,16 +447,16 @@ pub(super) mod tests {
             Known::Old,
             Known::Failed("The server did not answer in time.".to_owned()),
         ] {
-            not_off(&row(&off(), |facts| facts.known = &known), "not known");
+            not_off(&row(&off(), |case| case.known = known), "not known");
         }
-        not_off(&row(&off(), |facts| facts.away = true), "no connection");
+        not_off(&row(&off(), |case| case.away = true), "no connection");
         for step in [Step::Asking, Step::Opening, Step::Closing] {
-            let shown = row(&off(), |facts| facts.doing = Some(step));
+            let shown = row(&off(), |case| case.doing = Some(step));
             not_off(&shown, "under way");
             assert_eq!(shown.words, step.words());
         }
         // Whoever is not signed in sees it too, and may close it.
-        let shown = row(&on(), |facts| facts.sign_in = &out);
+        let shown = row(&on(), |case| case.sign_in = out);
         assert_eq!(shown.control, ON);
         assert_eq!(shown.note.as_deref(), Some(SIGNED_OUT));
         // The program still runs although the link is gone.
@@ -456,13 +471,13 @@ pub(super) mod tests {
             change(&mut may);
             may
         };
-        let shown = row(&on(), |facts| facts.may = may(|may| may.read = Some(false)));
+        let shown = row(&on(), |case| case.may = may(|may| may.read = Some(false)));
         assert_eq!(
             (shown.words.as_str(), shown.control),
             (NO_READ, Control::Nothing)
         );
         let no_write = may(|may| may.write = Some(false));
-        let shown = row(&on(), |facts| facts.may = no_write);
+        let shown = row(&on(), |case| case.may = no_write);
         let held = Control::Switch {
             on: true,
             ready: false,
@@ -471,15 +486,15 @@ pub(super) mod tests {
             (shown.note.as_deref(), shown.control),
             (Some(NO_WRITE), held)
         );
-        let shown = row(&off(), |facts| facts.may = no_write);
+        let shown = row(&off(), |case| case.may = no_write);
         assert_eq!(
             (shown.words.as_str(), shown.control),
             (ON_HOST, Control::Nothing)
         );
         // Turning off needs less than turning on.
         let no_configure = may(|may| may.configure = Some(false));
-        assert_eq!(row(&on(), |facts| facts.may = no_configure).control, ON);
-        let shown = row(&off(), |facts| facts.may = no_configure);
+        assert_eq!(row(&on(), |case| case.may = no_configure).control, ON);
+        let shown = row(&off(), |case| case.may = no_configure);
         assert_eq!(shown.note.as_deref(), Some(NO_CONFIGURE));
         let mut elsewhere = off();
         elsewhere["linkableHere"] = json!(false);
@@ -487,7 +502,7 @@ pub(super) mod tests {
         elsewhere["linkRevoked"] = json!(true);
         assert_eq!(row(&elsewhere, |_| {}).words, REVOKED_ON_HOST);
         // Until the server has said what this session may do, nothing can be pressed.
-        let shown = row(&off(), |facts| facts.may = May::default());
+        let shown = row(&off(), |case| case.may = May::default());
         let still = Control::Switch {
             on: false,
             ready: false,
@@ -498,15 +513,15 @@ pub(super) mod tests {
     #[test]
     fn the_account_decides_what_a_press_does() {
         let out = SignIn::Out { why: None };
-        let shown = row(&off(), |facts| facts.sign_in = &out);
+        let shown = row(&off(), |case| case.sign_in = out);
         assert_eq!(
             (shown.words.as_str(), shown.control),
             (SIGN_IN, Control::SignIn)
         );
         let under = SignIn::Under(sign_in::Step::Starting);
-        let shown = row(&off(), |facts| {
-            facts.sign_in = &under;
-            facts.waits = true;
+        let shown = row(&off(), |case| {
+            case.sign_in = under;
+            case.waits = true;
         });
         assert_eq!(
             (shown.words.as_str(), shown.control),
