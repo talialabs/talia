@@ -7,7 +7,7 @@ use talia_contracts::{
     OrchestrationV2AppThreadForkedFrom as ForkedFrom,
     OrchestrationV2ContextTransferType as TransferType, stored,
 };
-use talia_kernel::Guard;
+use talia_kernel::{Guard, WorkRecord};
 use talia_model::*;
 use talia_store::WriteTx;
 use talia_store::rusqlite::{OptionalExtension, Params};
@@ -141,7 +141,28 @@ pub(crate) fn holds(tx: &WriteTx<'_>, guard: Guard) -> Result<bool, Failure> {
             expected.id.as_str(),
             expected.as_ref(),
         ),
+        Guard::NotEndedAfter { record, at } => {
+            Ok(ended_at(tx, &record)?.is_none_or(|ended| ended <= at))
+        }
     }
+}
+
+/// When the stored record ended; `None` while it is at work.
+fn ended_at(tx: &WriteTx<'_>, record: &WorkRecord) -> Result<Option<Timestamp>, Failure> {
+    let (table, key, id) = match record {
+        WorkRecord::Node(id) => ("nodes", "node_id", id.as_str()),
+        WorkRecord::Subagent(id) => ("subagents", "subagent_id", id.as_str()),
+        WorkRecord::TurnItem(id) => ("turn_items", "turn_item_id", id.as_str()),
+        WorkRecord::ProviderTurn(id) => ("provider_turns", "provider_turn_id", id.as_str()),
+    };
+    let sql = format!(
+        "SELECT json_extract(payload_json, '$.completedAt') FROM orchestration_v2_projection_{table} \
+         WHERE {key} = ?1 AND CASE WHEN json_valid(payload_json) THEN \
+           json_extract(payload_json, '$.status') NOT IN ('pending', 'running', 'waiting') \
+           AND json_extract(payload_json, '$.completedAt') IS NOT NULL END"
+    );
+    let ended = text(tx, &sql, [id])?;
+    Ok(ended.and_then(|at| Timestamp::parse(&at).ok()))
 }
 
 /// Another thread's provider thread already has this native session.

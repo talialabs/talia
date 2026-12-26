@@ -1,7 +1,7 @@
 //! Writes that are only made while something still holds.
 
 use serde_json::{Value, json};
-use talia_kernel::{CancelEffects, EventSink, Guard, ReceiptStatus, Write};
+use talia_kernel::{CancelEffects, EventSink, Guard, ReceiptStatus, WorkRecord, Write};
 use talia_model::*;
 
 use crate::harness::{Harness, commit, id, note, turn_start};
@@ -178,6 +178,57 @@ async fn a_write_over_a_record_needs_it_unchanged() {
     ];
     for (n, guard) in (4..).zip(changed) {
         assert!(!guarded(&h, n, guard).await);
+    }
+}
+
+#[tokio::test]
+async fn a_late_write_does_not_open_ended_work() {
+    let h = Harness::new().await;
+    let ended = |mut record: Value, status: &str, at: Value| {
+        record["status"] = json!(status);
+        record["completedAt"] = at;
+        record
+    };
+    let end = json!("2026-12-01T00:00:10.000Z");
+    let done = ended(
+        subagent("done", "thread:a", "completed"),
+        "completed",
+        end.clone(),
+    );
+    h.seed_subagent(&done).await;
+    let node = ended(node("node:1", "thread:a", "failed"), "failed", end.clone());
+    h.seed_node(&node).await;
+    let item = user_input_item("item:1", "thread:a", "request:1", "completed");
+    let item = ended(item, "cancelled", end);
+    h.seed_turn_item("item:1", "thread:a", &item).await;
+    h.seed_subagent(&subagent("open", "thread:a", "running"))
+        .await;
+    h.seed_subagent(&subagent("undated", "thread:a", "completed"))
+        .await;
+    let guard = |record: &WorkRecord, second: u32| Guard::NotEndedAfter {
+        record: record.clone(),
+        at: typed(&json!(format!("2026-12-01T00:00:{second:02}.000Z"))),
+    };
+    let mut n = 0;
+    let mut allowed = async |record: &WorkRecord, second: u32| {
+        n += 1;
+        guarded(&h, n, guard(record, second)).await
+    };
+    for record in [
+        WorkRecord::Subagent(id("done")),
+        WorkRecord::Node(id("node:1")),
+        WorkRecord::TurnItem(id("item:1")),
+    ] {
+        assert!(!allowed(&record, 5).await, "{record:?}");
+        assert!(allowed(&record, 10).await, "{record:?}");
+        assert!(allowed(&record, 11).await, "{record:?}");
+    }
+    for record in [
+        WorkRecord::Subagent(id("open")),
+        WorkRecord::Subagent(id("undated")),
+        WorkRecord::ProviderTurn(id("nowhere")),
+    ] {
+        assert!(allowed(&record, 10).await, "{record:?}");
     }
 }
 

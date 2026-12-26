@@ -116,7 +116,9 @@ impl Store {
             Guard::SubagentUnchanged(old) => {
                 records.is_some_and(|records| records.subagents.contains(&old))
             }
-            Guard::RunCurrent { .. } | Guard::ProviderThreadOwner { .. } => {
+            Guard::RunCurrent { .. }
+            | Guard::ProviderThreadOwner { .. }
+            | Guard::NotEndedAfter { .. } => {
                 panic!("the sessions do not use this guard")
             }
         }
