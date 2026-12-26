@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::pages::Page;
+use talia_native::app::settings::Page as SettingsPage;
 use talia_native::app::viewer::Origin;
 use talia_native::app::{App, Main};
 use talia_native::menu;
@@ -379,7 +380,13 @@ fn no_dialog_of_a_thread_or_a_page_lies_over_the_settings() {
     for (name, dialog) in dialogs {
         let mut runtime = scene(name);
         assert!(runtime.find(dialog).is_some(), "{name}");
-        settings_by_menu(&mut runtime);
+        if name == "file-picker" {
+            // It lies over the palette's place, so it holds "Settings…" back. "Check for Updates…"
+            // is not held back, and does this.
+            main_mut(&mut runtime, |main| main.open_settings(SettingsPage::About));
+        } else {
+            settings_by_menu(&mut runtime);
+        }
         assert!(runtime.find(dialog).is_none(), "{name}");
         main_mut(&mut runtime, Main::close_settings);
         assert!(runtime.find(dialog).is_some(), "{name}");
