@@ -434,6 +434,10 @@ impl Main {
     /// Signs in with what was typed, or dismisses the question.
     /// `challenge` is the question that was read; a newer one is not answered by it.
     pub fn answer_browser_sign_in(&mut self, challenge: &str, accept: bool) {
+        if self.watches_here() {
+            // Another can have come in the page's place since it was last heard.
+            self.hears_pages();
+        }
         let Some(asked) = self.browser_sign_in() else {
             return;
         };

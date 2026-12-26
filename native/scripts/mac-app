@@ -62,6 +62,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsLocalNetworking</key><true/>
+    <!-- For a browser's tab: sites without https open, as in a browser. The app's own calls stay as they were. -->
+    <key>NSAllowsArbitraryLoadsInWebContent</key><true/>
   </dict>
 </dict>
 </plist>

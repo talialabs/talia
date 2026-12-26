@@ -9,6 +9,7 @@ use crate::kept_folder;
 use crate::threads::wait_out_a_double_click;
 use rune::{ElementInfo, Env, Key, KeyEvent, Mods, QuitReason, Runtime};
 use talia_native::app::App;
+use talia_native::web_engine::tab::Profile;
 use talia_native::{SIZE, host_with};
 use talia_native_client::commands::{self, Delivery};
 use talia_native_client::connection::State as Connection;
@@ -1261,9 +1262,16 @@ fn drafts_stay_through_a_new_pairing_and_go_with_their_server() {
     day.until("the draft on disk", |day| day.saved().contains("lamp.png"));
 
     let id = day.session.environment_id.clone();
+    // What the pages of its browser's tabs kept, and those of another's.
+    let profiles = day.disk().join("browser/profiles");
+    let [its, anothers] = [&*id, "another"].map(|id| Profile::folder_of(&profiles, id));
+    for folder in [&its, &anothers] {
+        std::fs::create_dir_all(folder.join("1/data")).expect("a folder");
+    }
     day.runtime.update(|app, tx| app.remove_machine(&id, tx));
     day.runtime.frame(FRAME);
     assert_eq!(day.saved(), "");
+    assert!(!its.exists() && anothers.exists());
     assert!(!day.disk().join("servers").join(&id).join("drafts").exists());
     day.end();
 }

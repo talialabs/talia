@@ -10,8 +10,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use rune::TextEdit;
+use rune::{TextEdit, Tx};
 use serde_json::{Value, json};
+use talia_native_client::Store;
 use talia_native_client::browser::here::{self, Own, Place};
 use talia_native_client::browser::{self, Failure, Input, Seen, Tab as Known};
 use talia_native_client::browser_extras::{Adjust, Download, Scheme};
@@ -19,12 +20,12 @@ use talia_native_client::browser_files::{self, Job, safe_name};
 use talia_native_client::browser_settings;
 use talia_native_client::time::Millis;
 
-use super::{Live, refused};
-use crate::app::Main;
+use super::{Live, PAGE, refused};
 use crate::app::browser_extras::{Offered, Saving};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
-use crate::web_engine::tab::{Clear, Does, Downloaded, News, Opened, Profile, Tab};
+use crate::app::{App, Main};
+use crate::web_engine::tab::{self, Clear, Does, Downloaded, Found, News, Opened, Profile, Tab};
 use crate::web_engine::{Lost, is_web};
 
 /// The code of a page that ran and ended.
@@ -171,6 +172,13 @@ pub(crate) struct State {
     with_server: bool,
     /// A question's field that takes the keyboard from its page, by the pane and its key.
     focus: Option<(String, String)>,
+    /// The page whose question has the keyboard now, and its pane: it gets it back.
+    lent: Option<(Key, String)>,
+    /// The pane whose page gets the keyboard.
+    returns: Option<String>,
+    /// The pane that left a page with the keyboard: the next page there has it. And whether it was
+    /// taken from the element of the two.
+    passes: Option<(String, bool)>,
     /// The system's colours are dark.
     pub(crate) dark: Cell<bool>,
 }
@@ -179,8 +187,8 @@ pub(crate) struct State {
 #[derive(Default)]
 pub struct Find {
     pub text: TextEdit,
-    /// In how many places they were found, once that is said.
-    pub found: Option<u32>,
+    /// Where they were found, once that is said.
+    pub found: Option<Found>,
 }
 
 /// Where the page stands in the room for it, in points, and how large it is drawn.
@@ -214,6 +222,38 @@ fn framed(room: (f32, f32), size: Option<(u32, u32)>, zoom: f64) -> Frame {
         width: (width * fits) as f32,
         height: (height * fits) as f32,
         zoom: zoom * fits,
+    }
+}
+
+/// The folder with what the web engine keeps of every server's profiles.
+fn profiles_in(store: &Store) -> PathBuf {
+    store.browser_folder().join("profiles")
+}
+
+impl App {
+    /// What could not go when its server was removed goes now.
+    pub(crate) fn sweep_pages(&self) {
+        if let Some(engine) = &self.web_engine {
+            engine.sweep(&profiles_in(&self.store));
+        }
+    }
+
+    /// A server was removed: what its pages kept on this computer goes too.
+    pub(in crate::app) fn forgets_pages_of(&mut self, environment: &str) {
+        let profiles = profiles_in(&self.store);
+        for known in browser_settings::profiles::all(&self.store.device()) {
+            Profile::new(&profiles, environment, &known.id).bring_over();
+        }
+        let folder = Profile::folder_of(&profiles, environment);
+        let gone = match &self.web_engine {
+            Some(engine) => engine.forget(&folder),
+            None => tab::remove(&folder),
+        };
+        if let Err(error) = gone.and(self.store.forget_own_tabs(environment)) {
+            self.say(format!(
+                "What its pages kept here could not be removed: {error}"
+            ));
+        }
     }
 }
 
@@ -339,9 +379,8 @@ impl Main {
     }
 
     fn profile_named(&self, environment: &str, id: &str) -> Profile {
-        let folder = self.kept_store().map(|store| store.browser_folder());
-        let folder = folder.unwrap_or_default().join("profiles");
-        Profile::new(&folder, environment, id)
+        let folder = self.kept_store().map(profiles_in);
+        Profile::new(&folder.unwrap_or_default(), environment, id)
     }
 
     /// The profile's data goes on this computer too, for each of these servers.
@@ -422,6 +461,9 @@ impl Main {
 
     /// The pane shows something else. The page runs on.
     pub(super) fn leave_here(&mut self, thread: &str, tab: &str, number: u64) {
+        if self.page.live.as_ref().is_some_and(|live| live.has_keys) {
+            self.browser.here.passes = Some((self.pane_key(), false));
+        }
         let key = (thread.to_owned(), tab.to_owned());
         if let Some(page) = self.browser.here.pages.get_mut(&key)
             && page.watcher == Some(number)
@@ -647,8 +689,12 @@ impl Main {
             }
             _ => return,
         };
+        let is_answer = matches!(does, Does::Answer(..));
         if let Some(page) = self.browser.here.pages.get(&key) {
             page.does(does);
+        }
+        if is_answer {
+            self.page_answered();
         }
     }
 
@@ -925,14 +971,14 @@ impl Main {
                     seen: false,
                 });
             }
-            News::Found(count) => {
+            News::Found(found) => {
                 let watcher = page.watcher;
                 self.every_pane(|main| {
                     if let Some(live) = &mut main.page.live
                         && Some(live.number) == watcher
                         && let Some(find) = &mut live.find
                     {
-                        find.found = Some(count);
+                        find.found = Some(found);
                     }
                 });
             }
@@ -953,27 +999,86 @@ impl Main {
         };
         let asks = page.asks().clone();
         self.says_here(key, control(&asks));
+        if asks.is_null() {
+            let lent = &mut self.browser.here.lent;
+            if let Some((_, pane)) = lent.take_if(|(of, _)| of == key) {
+                self.browser.here.returns = Some(pane);
+            }
+            return;
+        }
         if let Some(challenge) = asks["authChallengeId"].as_str() {
-            self.asks_for_keys(key, &format!("browser-username:{challenge}"));
-        } else if asks["type"] == "prompt" {
-            self.asks_for_keys(key, "browser-dialog-answer");
+            self.asks_for_keys(key, Some(&format!("browser-username:{challenge}")));
+        } else {
+            let field = (asks["type"] == "prompt").then_some("browser-dialog-answer");
+            self.asks_for_keys(key, field);
         }
     }
 
     /// A question that is typed in takes the keyboard where its page has it, and only there.
-    fn asks_for_keys(&mut self, key: &Key, field: &str) {
+    fn asks_for_keys(&mut self, key: &Key, field: Option<&str>) {
         let watcher = { self.browser.here.pages.get(key) }.and_then(|page| page.watcher);
         self.every_pane(|main| {
             let live = main.page.live.as_ref();
             if live.is_some_and(|live| live.has_keys && Some(live.number) == watcher) {
-                main.browser.here.focus = Some((main.pane_key(), field.to_owned()));
+                let pane = main.pane_key();
+                let field = field.map(|field| (pane.clone(), field.to_owned()));
+                main.browser.here.focus = field;
+                main.browser.here.lent = Some((key.clone(), pane));
             }
         });
     }
 
-    /// The field that takes the keyboard now.
-    pub(in crate::app) fn focus_here(&mut self) -> Option<(String, String)> {
-        self.browser.here.focus.take()
+    /// The person answered: the keyboard goes to the page once its question is gone.
+    fn page_answered(&mut self) {
+        if let Some((key, _)) = self.watched_here() {
+            self.browser.here.lent = Some((key, self.pane_key()));
+        }
+    }
+
+    /// Moves the keyboard between a page and what it asks. True when it is to be called again soon.
+    pub(in crate::app) fn keyboard_here(&mut self, tx: &mut Tx) -> bool {
+        if let Some((pane, field)) = self.browser.here.focus.take() {
+            tx.focus_in(pane, field, false);
+            return false;
+        }
+        if let Some(pane) = self.browser.here.returns.take() {
+            // Not from another field that the person went to meanwhile.
+            let asked = ["browser-dialog", "browser-sign-in"];
+            if tx.focused_path().is_none() || asked.iter().any(|key| tx.focus_within(key)) {
+                tx.focus_in(pane, PAGE, false);
+            }
+            return false;
+        }
+        // Another tab came in the place of the one with the keyboard. For Rune that is the same field,
+        // so neither the page nor the engine hears of it: the keyboard is taken away and given anew.
+        let Some((pane, is_taken)) = self.browser.here.passes.clone() else {
+            return false;
+        };
+        let (mut is_shown, mut runs, mut has_keys) = (false, false, false);
+        self.every_pane(|main| {
+            if main.pane_key() == pane {
+                is_shown = main.shown_browser_tab().is_some();
+                runs = { main.watched_here() }.is_some_and(|(_, page)| page.web.is_some());
+                has_keys = { main.page.live.as_ref() }.is_some_and(|live| live.has_keys);
+            }
+        });
+        if is_shown && !runs {
+            return false;
+        }
+        let is_nowhere = tx.focused_path().is_none();
+        if is_shown && !has_keys && !is_nowhere && tx.focus_within(PAGE) {
+            // It is gone with the next frame.
+            if !is_taken {
+                tx.blur();
+                self.browser.here.passes = Some((pane, true));
+            }
+            return true;
+        }
+        self.browser.here.passes = None;
+        if is_shown && is_nowhere {
+            tx.focus_in(pane, PAGE, false);
+        }
+        false
     }
 
     /// Says it as the page's socket would, where the page is on the screen.
@@ -1090,9 +1195,15 @@ impl Main {
         }
     }
 
+    /// What the pages said until this moment.
+    pub(in crate::app) fn hears_pages(&mut self) {
+        self.tick_here(self.browser.here.now);
+    }
+
     pub(in crate::app) fn signs_in_here(&mut self, with: Option<(String, String)>) {
         if let Some((_, page)) = self.watched_here() {
             page.does(Does::SignIn(with));
+            self.page_answered();
         }
     }
 
@@ -1175,6 +1286,38 @@ impl Main {
             page.does(Does::Find(String::new()));
         }
         was
+    }
+
+    /// Each page in a line, for the trial on a Mac.
+    pub(in crate::app) fn pages_in_words(&self) -> String {
+        let seen = self.watched_here().map(|(key, _)| key);
+        let mut lines: Vec<String> = { self.browser.here.pages.iter() }
+            .map(|(key, page)| {
+                let at = &page.place;
+                let failure = at.failure.as_ref().map(|failure| failure.code);
+                let asks = page.asks()["type"].as_str().unwrap_or("nothing");
+                let (is_seen, waits) = (seen.as_ref() == Some(key), page.chooser.is_some());
+                format!(
+                    "tab {} {} {:?} loading={} back={} failure={failure:?} asks={asks} files={waits} \
+                     seen={is_seen}\n",
+                    key.1, at.url, at.title, at.loading, at.back
+                )
+            })
+            .collect();
+        lines.sort();
+        for offered in &self.browser_extras.offered {
+            let (name, size) = (&offered.download.name, offered.download.size);
+            lines.push(format!("download {name:?} {size}\n"));
+        }
+        if let Some(live) = &self.page.live {
+            let area = self.page.area.map(|area| (area.width, area.height));
+            let found = live.find.as_ref().map(|find| find.found);
+            lines.push(format!(
+                "room {area:?} keys={} find={found:?}\n",
+                live.has_keys
+            ));
+        }
+        lines.concat()
     }
 
     /// Whether the server is on this computer, which is known only some time after the start.

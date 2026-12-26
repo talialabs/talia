@@ -8,7 +8,8 @@
 
 use std::any::Any;
 use std::fmt;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use rune::Waker;
@@ -25,20 +26,111 @@ pub enum Profile {
     Incognito(u128),
 }
 
+/// A number for this name. Not a secret, only short, a file's name and an identifier of the system's.
+fn number<'a>(name: impl IntoIterator<Item = &'a str>) -> u128 {
+    let mut number = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d_u128;
+    let mut add = |byte: u8| {
+        number = (number ^ u128::from(byte)).wrapping_mul(0x0100_0000_0000_0000_0000_013b);
+    };
+    for (at, part) in name.into_iter().enumerate() {
+        if at > 0 {
+            add(0);
+        }
+        part.bytes().for_each(&mut add);
+    }
+    number
+}
+
 impl Profile {
+    /// The folder in `folder` with all profiles of the server `environment`.
+    #[must_use]
+    pub fn folder_of(folder: &Path, environment: &str) -> PathBuf {
+        folder.join(format!("{:032x}", number([environment])))
+    }
+
     /// The profile `id` of the browser of the server `environment`: two servers have two
     /// `localhost`, and what one's page keeps there is not for the other's.
     #[must_use]
-    pub fn new(folder: &std::path::Path, environment: &str, id: &str) -> Self {
-        // Not a secret, only a short name that is a file's and an identifier of the system's.
-        let mut number = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d_u128;
-        for byte in environment.bytes().chain([0]).chain(id.bytes()) {
-            number = (number ^ u128::from(byte)).wrapping_mul(0x0100_0000_0000_0000_0000_013b);
-        }
+    pub fn new(folder: &Path, environment: &str, id: &str) -> Self {
+        let number = number([environment, id]);
         if id == talia_native_client::browser_settings::profiles::INCOGNITO_ID {
             return Self::Incognito(number);
         }
-        Self::Kept(folder.join(format!("{number:032x}")), number)
+        let server = Self::folder_of(folder, environment);
+        Self::Kept(server.join(format!("{number:032x}")), number)
+    }
+
+    /// The first version had no folder for each server: what is there from then comes into its place.
+    pub(crate) fn bring_over(&self) {
+        let Self::Kept(folder, _) = self else {
+            return;
+        };
+        let mut above = folder.ancestors().skip(1);
+        if let (Some(server), Some(profiles), Some(name)) =
+            (above.next(), above.next(), folder.file_name())
+            && !folder.exists()
+            && profiles.join(name).is_dir()
+            && std::fs::create_dir_all(server).is_ok()
+        {
+            let _ = std::fs::rename(profiles.join(name), folder);
+        }
+    }
+}
+
+/// In the folder of a profile whose server was removed, until all of it is gone: the engine may have it
+/// open still, and the app can end before it lets go.
+const GONE: &str = "gone";
+
+/// Marks all profiles in this folder of a server so, and gives their folders. A profile that cannot be
+/// marked does not keep the others: the first error comes with them.
+pub(crate) fn mark_gone(server: &Path) -> (Vec<PathBuf>, io::Result<()>) {
+    let all = match std::fs::read_dir(server) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return (Vec::new(), Ok(())),
+        Err(error) => return (Vec::new(), Err(error)),
+        Ok(all) => all,
+    };
+    // The system can lay files of its own beside them.
+    let folders = all
+        .flatten()
+        .filter(|one| one.file_type().is_ok_and(|kind| kind.is_dir()));
+    let folders: Vec<_> = folders.map(|one| one.path()).collect();
+    let mut marked = Ok(());
+    for folder in &folders {
+        marked = marked.and(std::fs::write(folder.join(GONE), ""));
+    }
+    (folders, marked)
+}
+
+pub(crate) fn is_gone(profile: &Path) -> bool {
+    profile.join(GONE).exists()
+}
+
+/// Those that are marked, of all servers.
+pub(crate) fn all_gone(profiles: &Path) -> Vec<PathBuf> {
+    let inside = |folder: &Path| {
+        let there = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        there.map(|one| one.path()).collect::<Vec<_>>()
+    };
+    let servers = inside(profiles);
+    let all = servers.iter().flat_map(|server| inside(server));
+    all.filter(|profile| is_gone(profile)).collect()
+}
+
+/// Takes away the folder of a profile, and its server's with the last one.
+pub(crate) fn remove_profile(profile: &Path) -> io::Result<()> {
+    remove(profile)?;
+    if let Some(server) = profile.parent() {
+        // Not while another is in it.
+        let _ = std::fs::remove_dir(server);
+    }
+    Ok(())
+}
+
+/// Takes away the folder and all in it, where no program has it open.
+pub(crate) fn remove(folder: &Path) -> io::Result<()> {
+    match std::fs::remove_dir_all(folder) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 
@@ -183,8 +275,17 @@ pub enum News {
     },
     /// A download of this name did not end.
     Broken(String),
-    /// In how many places the words were found.
-    Found(u32),
+    /// Where the words were found.
+    Found(Found),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Found {
+    Nowhere,
+    /// In so many places.
+    In(u32),
+    /// Not every engine counts.
+    Somewhere,
 }
 
 /// A tab that runs. Dropping it closes it.
@@ -231,7 +332,7 @@ mod tests {
 
     #[test]
     fn two_servers_and_two_profiles_share_nothing() {
-        let folder = std::path::Path::new("/kept");
+        let folder = Path::new("/kept");
         let one = Profile::new(folder, "server-1", "default");
         assert_eq!(one, Profile::new(folder, "server-1", "default"));
         let others = [
@@ -244,8 +345,54 @@ mod tests {
         let Profile::Kept(path, number) = one else {
             panic!("kept")
         };
-        assert_eq!(path, folder.join(format!("{number:032x}")));
+        let server = Profile::folder_of(folder, "server-1");
+        assert_eq!(path, server.join(format!("{number:032x}")));
+        assert_ne!(server, Profile::folder_of(folder, "server-2"));
         assert!(matches!(others[3], Profile::Incognito(_)));
+    }
+
+    #[test]
+    fn what_is_marked_as_gone_is_found_again() {
+        let there = tempfile::tempdir().expect("a folder");
+        let folders = ["one", "two"].map(|id| {
+            let Profile::Kept(folder, _) = Profile::new(there.path(), "server-1", id) else {
+                panic!("kept")
+            };
+            std::fs::create_dir_all(folder.join("data")).expect("a folder");
+            folder
+        });
+        let server = Profile::folder_of(there.path(), "server-1");
+        assert!(all_gone(there.path()).is_empty());
+        // As a Finder leaves it, that looked in there.
+        std::fs::write(server.join(".DS_Store"), "").expect("a file");
+        let (marked, all_are) = mark_gone(&server);
+        assert_eq!(marked.len(), 2);
+        all_are.expect("marked");
+        assert_eq!(all_gone(there.path()).len(), 2);
+        remove_profile(&folders[0]).expect("removed");
+        assert!(server.exists() && !folders[0].exists());
+        remove_profile(&folders[1]).expect("removed");
+        assert!(!folders[1].exists() && all_gone(there.path()).is_empty());
+        std::fs::remove_file(server.join(".DS_Store")).expect("removed");
+        remove_profile(&folders[1]).expect("nothing to do");
+        assert!(!server.exists() && mark_gone(&server).0.is_empty());
+    }
+
+    #[test]
+    fn a_profile_of_the_first_version_comes_into_the_folder_of_its_server() {
+        let there = tempfile::tempdir().expect("a folder");
+        let profile = Profile::new(there.path(), "server-1", "default");
+        let Profile::Kept(folder, number) = &profile else {
+            panic!("kept")
+        };
+        let flat = there.path().join(format!("{number:032x}"));
+        std::fs::create_dir_all(flat.join("data")).expect("a folder");
+        Profile::new(there.path(), "server-2", "default").bring_over();
+        assert!(flat.exists());
+        profile.bring_over();
+        assert!(!flat.exists() && folder.join("data").exists());
+        profile.bring_over();
+        assert!(folder.join("data").exists());
     }
 
     #[test]

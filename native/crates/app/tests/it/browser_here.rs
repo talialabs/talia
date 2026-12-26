@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::browser::PAGE;
 use talia_native::app::{App, Server, poll};
@@ -153,6 +153,18 @@ impl Trial {
         self.page(at).did.take()
     }
 
+    /// The element with the keyboard.
+    fn focused(&self) -> Option<String> {
+        let all = self.runtime.elements();
+        { all.iter() }
+            .find(|one| one.focused)
+            .map(|one| one.path.clone())
+    }
+
+    fn has_keys(&self, key: &str) -> bool {
+        self.focused().is_some_and(|path| path.contains(key))
+    }
+
     fn named(&self, words: &str) -> bool {
         let all = self.runtime.elements();
         { all.iter() }
@@ -283,6 +295,32 @@ fn what_a_page_asks_and_hands_out_is_answered_here() {
     });
     trial.tick();
     assert!(trial.named("Lamp room"));
+    // What was asked in its place, and not drawn yet, is not answered in its name.
+    let newer = |host: &str| News::SignIn {
+        host: host.to_owned(),
+        realm: String::new(),
+        again: false,
+    };
+    trial.did(0);
+    let two = [News::SignedIn, newer("d.example:443")];
+    let page = trial.page(0);
+    trial.runtime.update(move |app, _| {
+        let main = app.main_mut().expect("main");
+        let drawn = main
+            .browser_sign_in()
+            .expect("a question")
+            .challenge
+            .clone();
+        page.says.borrow_mut().extend(two);
+        main.answer_browser_sign_in(&drawn, true);
+    });
+    trial.tick();
+    let signs_in = |did: &Does| matches!(did, Does::SignIn(_));
+    assert!(!trial.did(0).iter().any(signs_in));
+    assert!(trial.named("d.example:443 asks"));
+    trial.runtime.click("browser-sign-in:dismiss");
+    settle(&mut trial.runtime);
+    assert_eq!(trial.did(0), [Does::SignIn(None)]);
     trial.says(0, vec![News::SignedIn]);
 
     let held = Rc::new(());
@@ -299,6 +337,62 @@ fn what_a_page_asks_and_hands_out_is_answered_here() {
         main.dismiss_browser_download(&id);
     });
     assert_eq!(Rc::strong_count(&held), 1, "the engine throws it away");
+}
+
+#[test]
+fn the_keyboard_comes_back_to_the_page_and_reaches_its_address() {
+    let mut trial = on();
+    trial.opens(Some("https://a.example/"), "tab_5");
+    trial.runtime.click(PAGE);
+    settle(&mut trial.runtime);
+    let to_address = |trial: &mut Trial| {
+        let mac = cfg!(target_os = "macos");
+        trial.runtime.key(KeyEvent {
+            key: Key::Command('l'),
+            mods: Mods {
+                cmd: true,
+                ctrl: !mac,
+                logo: mac,
+                ..Mods::default()
+            },
+        });
+        settle(&mut trial.runtime);
+    };
+    let sign_in = || News::SignIn {
+        host: "a.example:443".to_owned(),
+        realm: String::new(),
+        again: false,
+    };
+    trial.says(0, vec![sign_in()]);
+    assert!(trial.has_keys("browser-username"), "{:?}", trial.focused());
+    trial.runtime.click("browser-sign-in:dismiss");
+    settle(&mut trial.runtime);
+    trial.says(0, vec![News::SignedIn]);
+    assert!(trial.has_keys(PAGE), "{:?}", trial.focused());
+
+    // From the question too it is the tab's key, and not that of the pull requests.
+    trial.says(0, vec![sign_in()]);
+    to_address(&mut trial);
+    assert!(trial.has_keys("browser-address"), "{:?}", trial.focused());
+    trial.says(0, vec![News::SignedIn]);
+    assert!(trial.has_keys("browser-address"), "{:?}", trial.focused());
+
+    // The page of a new tab comes in the place of the one with the keyboard, and hears of it.
+    trial.runtime.click(PAGE);
+    settle(&mut trial.runtime);
+    trial.opens(Some("https://c.example/"), "tab_6");
+    trial.tick();
+    trial.tick();
+    assert!(trial.has_keys(PAGE), "{:?}", trial.focused());
+    let main = trial.runtime.state.main().expect("main");
+    assert!(main.page.live.as_ref().is_some_and(|live| live.has_keys));
+
+    // With the keyboard nowhere, an address after the key does not become a message.
+    trial.runtime.update(|_, tx| tx.blur());
+    settle(&mut trial.runtime);
+    assert_eq!(trial.focused(), None);
+    to_address(&mut trial);
+    assert!(trial.has_keys("browser-address"), "{:?}", trial.focused());
 }
 
 #[test]

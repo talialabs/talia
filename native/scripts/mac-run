@@ -3,8 +3,9 @@
 # that holds the invented data of native/looks. Fails when the app does not start, ends by itself or
 # never connects. Into <folder> go pictures of its window and of the screen (light and dark, a thread
 # open and the new-thread page), every scene drawn without a window, and the logs.
-#   native/scripts/mac-run <talia.app> <talia server program> <folder> [finder]
+#   native/scripts/mac-run <talia.app> <talia server program> <folder> [finder|tab]
 # With "finder" only what is copied there and pasted into the app: neither the scenes nor the pictures.
+# With "tab" only a browser's tab in the system's web engine.
 #
 # It changes the machine's appearance setting: not for a Mac somebody works on (that is mac-trial).
 set -uo pipefail
@@ -26,9 +27,30 @@ error() { echo "::error::$*"; echo "FAILED  $*" >> "$out/summary.txt"; failed=1;
 warn() { echo "::warning::$*"; echo "warning $*" >> "$out/summary.txt"; }
 note() { echo "$*" | tee -a "$out/summary.txt"; }
 
+# within <seconds> <command>...: ends it, and what it started, when it is not done by then. A Mac has no `timeout`.
+within() {
+  perl -e '
+    my $limit = shift;
+    my $child = fork // die "fork: $!";
+    if (!$child) { setpgrp(0, 0); exec @ARGV or exit 127 }
+    setpgrp($child, 0);
+    $SIG{ALRM} = sub { print STDERR "stopped after $limit s: @ARGV\n"; kill "KILL", -$child; exit 124 };
+    alarm $limit;
+    waitpid $child, 0;
+    exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
+  ' "$@"
+}
+
+# Builds <name>.swift of the folder of the small programs. They lie apart: one that was called as a pipe of this
+# script was written into that pipe, and the linker waited for a reader until the machine was taken away.
+programs=$dir/programs
+mkdir -p "$programs"
+build() { within 180 swiftc -o "$programs/$1" "$programs/$1.swift" 2>> "$out/capture.log"; }
+
 stop() {
   pkill -f "$program" 2>/dev/null
   exec 9>&-
+  [ -n "$site" ] && kill "$site" 2>/dev/null
   # Its input may never end: any process started here can still hold the pipe open. So it is told to
   # stop, and nothing waits for it without an end.
   if [ -n "$world" ]; then
@@ -39,6 +61,7 @@ stop() {
   rm -rf "$dir"
 }
 trap stop EXIT
+site=
 
 {
   sw_vers; sysctl -n hw.model hw.memsize machdep.cpu.brand_string
@@ -49,10 +72,10 @@ cat "$out/machine.txt"
 # Every scene, without a window and without a server.
 mkdir -p "$out/scenes" "$dir/scenes"
 scenes=
-[ -z "$only" ] && scenes=$(HOME=$dir/scenes "$program" --list-scenes | awk '{print $1}')
+[ -z "$only" ] && scenes=$(HOME=$dir/scenes within 60 "$program" --list-scenes | awk '{print $1}')
 for scene in $scenes; do
   [ "$scene" = live ] && continue
-  HOME=$dir/scenes "$program" --snap "$out/scenes/$scene.png" --scene "$scene" --settle --size 1360x860 --scale 2 \
+  HOME=$dir/scenes within 60 "$program" --snap "$out/scenes/$scene.png" --scene "$scene" --settle --size 1360x860 --scale 2 \
     > /dev/null 2>> "$out/scenes.log" || error "the scene $scene was not drawn"
 done
 note "$(find "$out/scenes" -name '*.png' | wc -l | tr -d ' ') scenes drawn"
@@ -72,7 +95,7 @@ if [ ! -s "$dir/world" ]; then
 fi
 
 # The windows of a process. A name of a window would need a permission, its number does not.
-cat > "$dir/windows.swift" <<'SWIFT'
+cat > "$programs/windows.swift" <<'SWIFT'
 import CoreGraphics
 let pid = Int(CommandLine.arguments[1])!
 let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
@@ -81,7 +104,7 @@ for window in windows ?? [] where window["kCGWindowOwnerPID"] as? Int == pid && 
   print(window["kCGWindowNumber"] as? Int ?? 0, bounds["X"] ?? "?", bounds["Y"] ?? "?", bounds["Width"] ?? "?", bounds["Height"] ?? "?")
 }
 SWIFT
-swiftc -o "$dir/windows" "$dir/windows.swift" 2> "$out/capture.log" || warn "the window list was not built: $(head -3 "$out/capture.log")"
+build windows || warn "the window list was not built: $(tail -3 "$out/capture.log")"
 
 # Waits until the app has said `$2`, or has ended. Its output is in $1.
 said() {
@@ -95,14 +118,14 @@ said() {
 
 picture() { # picture <name>
   local window
-  window=$("$dir/windows" "$pid" 2>> "$out/capture.log" | head -1)
+  window=$(within 20 "$programs/windows" "$pid" 2>> "$out/capture.log" | head -1)
   echo "$1: window (number x y width height) ${window:-none}" >> "$out/capture.log"
   if [ -z "$window" ]; then
     error "$1: the app has no window on the screen"
-  elif ! screencapture -x -o -l "${window%% *}" "$out/$1-window.png" 2>> "$out/capture.log"; then
+  elif ! within 30 screencapture -x -o -l "${window%% *}" "$out/$1-window.png" 2>> "$out/capture.log"; then
     warn "$1: the window could not be captured: $(tail -1 "$out/capture.log")"
   fi
-  screencapture -x "$out/$1-screen.png" 2>> "$out/capture.log" || warn "$1: the screen could not be captured: $(tail -1 "$out/capture.log")"
+  within 30 screencapture -x "$out/$1-screen.png" 2>> "$out/capture.log" || warn "$1: the screen could not be captured: $(tail -1 "$out/capture.log")"
 }
 
 # The mean brightness of a picture, 0 (black) to 255.
@@ -131,7 +154,7 @@ appearance() { # appearance <Light|Dark>
   fi
   # The setting alone does not reach a session that is running.
   # A question about permission that nobody can answer must not hold up the run.
-  osascript -e "with timeout of 20 seconds" \
+  within 60 osascript -e "with timeout of 20 seconds" \
     -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $dark" \
     -e "end timeout" 2>> "$out/capture.log"
   sleep 2
@@ -159,7 +182,7 @@ look() {
   cp "$dir/session.json" "$home/Library/Application Support/talia desktop/session.json"
   appearance "$2"
   : > "$log"
-  if ! open -n "$app" --env "HOME=$home" --env "TALIA_APP_TRIAL=$3" --env TALIA_MEASURE=1 --stdout "$dir/$name.out" --stderr "$log"; then
+  if ! within 60 open -n "$app" --env "HOME=$home" --env "TALIA_APP_TRIAL=$3" --env TALIA_MEASURE=1 --stdout "$dir/$name.out" --stderr "$log"; then
     error "$name: the app could not be opened"
     return
   fi
@@ -210,9 +233,9 @@ paste_from_finder() {
   local home=$dir/finder log=$out/finder.log files="$dir/from finder" kept
   mkdir -p "$home/Library/Application Support/talia desktop" "$files"
   cp "$dir/session.json" "$home/Library/Application Support/talia desktop/session.json"
-  screencapture -x "$files/one.png" && screencapture -x -t jpg "$files/two.jpg" && cp "$files/one.png" "$files/three.png"
+  within 30 screencapture -x "$files/one.png" && within 30 screencapture -x -t jpg "$files/two.jpg" && cp "$files/one.png" "$files/three.png"
   echo "some words" > "$files/words.txt"
-  cat > "$dir/board.swift" <<'SWIFT'
+  cat > "$programs/board.swift" <<'SWIFT'
 import AppKit
 let board = NSPasteboard.general
 // With files: as Finder does it, an item for each with its address and its name, for a machine whose Finder takes no keys.
@@ -231,7 +254,7 @@ for item in board.pasteboardItems ?? [] {
 }
 print("text:", (board.string(forType: .string) ?? "none").debugDescription)
 SWIFT
-  cat > "$dir/press.swift" <<'SWIFT'
+  cat > "$programs/press.swift" <<'SWIFT'
 import CoreGraphics
 import Foundation
 let at = CGPoint(x: Double(CommandLine.arguments[1])!, y: Double(CommandLine.arguments[2])!)
@@ -240,10 +263,10 @@ for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
   usleep(100_000)
 }
 SWIFT
-  swiftc -o "$dir/board" "$dir/board.swift" 2>> "$out/capture.log" || { error "finder: the clipboard's reader was not built"; return; }
-  swiftc -o "$dir/press" "$dir/press.swift" 2>> "$out/capture.log" || { error "finder: what presses the message field was not built"; return; }
+  build board || { error "finder: the clipboard's reader was not built"; return; }
+  build press || { error "finder: what presses the message field was not built"; return; }
   : > "$log"
-  open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=thread --stdout "$dir/finder.out" --stderr "$log" || { error "finder: the app could not be opened"; return; }
+  within 60 open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=thread --stdout "$dir/finder.out" --stderr "$log" || { error "finder: the app could not be opened"; return; }
   pid=
   for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
   if [ -z "$pid" ] || ! said "$log" "talia: a thread is open"; then error "finder: the app shows no thread"; kill "$pid" 2>/dev/null; return; fi
@@ -267,11 +290,11 @@ SWIFT
   kill -9 "$pid" 2>/dev/null
 }
 
-keys() { osascript -e "with timeout of 30 seconds" -e "tell application \"System Events\" to $1" -e "end timeout" >> "$out/capture.log" 2>&1; }
+keys() { within 60 osascript -e "with timeout of 30 seconds" -e "tell application \"System Events\" to $1" -e "end timeout" >> "$out/capture.log" 2>&1; }
 
 # The app comes to the front: by the script, or with "open" as `open -a` does it.
 in_front() {
-  if [ "${1:-}" = open ]; then open -a "$app" >> "$out/capture.log" 2>&1
+  if [ "${1:-}" = open ]; then within 60 open -a "$app" >> "$out/capture.log" 2>&1
   else keys "set frontmost of (first process whose unix id is $pid) to true"; fi
   sleep 2
 }
@@ -279,9 +302,9 @@ in_front() {
 # Presses the message field, which is 81 points above the window's lower edge.
 press_field() {
   local number x y width height
-  read -r number x y width height < <("$dir/windows" "$pid" 2>> "$out/capture.log")
+  read -r number x y width height < <(within 20 "$programs/windows" "$pid" 2>> "$out/capture.log")
   [ -n "${height:-}" ] || return
-  "$dir/press" "$((x + width * 45 / 100))" "$((y + height - 81))" >> "$out/capture.log" 2>&1
+  within 20 "$programs/press" "$((x + width * 45 / 100))" "$((y + height - 81))" >> "$out/capture.log" 2>&1
   sleep 1
 }
 
@@ -303,21 +326,21 @@ paste_these() {
   local what=$1 name list="" by=Finder missing= way="" wanted=()
   shift
   for name in "$@"; do list="$list, (POSIX file \"$files/$name\") as alias"; wanted+=("\"name\":\"$name\""); done
-  : | pbcopy
-  osascript -e "with timeout of 30 seconds" -e 'tell application "Finder"' -e activate -e "reveal {${list#, }}" -e "select {${list#, }}" -e "end tell" \
+  : | within 10 pbcopy
+  within 60 osascript -e "with timeout of 30 seconds" -e 'tell application "Finder"' -e activate -e "reveal {${list#, }}" -e "select {${list#, }}" -e "end tell" \
     -e "delay 2" -e 'tell application "System Events" to keystroke "c" using command down' -e "delay 1" -e "end timeout" >> "$out/capture.log" 2>&1
-  if ! "$dir/board" | grep -q file-url; then
+  if ! within 20 "$programs/board" | grep -q file-url; then
     by="a stand-in for Finder, which took no keys"
-    ( cd "$files" && "$dir/board" "${@/#/$files/}" ) > /dev/null
+    ( cd "$files" && within 20 "$programs/board" "${@/#/$files/}" ) > /dev/null
   fi
-  { echo "== $what, copied by $by"; "$dir/board"; } >> "$out/finder-clipboard.txt"
+  { echo "== $what, copied by $by"; within 20 "$programs/board"; } >> "$out/finder-clipboard.txt"
   in_front
   keys 'keystroke "v" using command down' || { warn "finder: the app took no keys on this machine: $(tail -1 "$out/capture.log")"; return; }
   drafted "${wanted[@]}" && way="without a press, brought to the front by the script"
   picture "finder-${what%% *}"
   if [ -z "$way" ]; then
     error "finder: $what copied by $by, pasted without a press after the script brought the app to the front: not in the message:$missing"
-    osascript -e 'tell application "Finder" to activate' >> "$out/capture.log" 2>&1; sleep 1
+    within 60 osascript -e 'tell application "Finder" to activate' >> "$out/capture.log" 2>&1; sleep 1
     in_front open
     keys 'keystroke "v" using command down'
     drafted "${wanted[@]}" && way="without a press, brought to the front by open -a"
@@ -325,10 +348,10 @@ paste_these() {
   if [ -z "$way" ]; then
     keys 'keystroke " more"'
     if drafted 'these more'; then note "        typed letters do arrive then"; else note "        typed letters do not arrive then either"; fi
-    printf ' plain' | pbcopy
+    printf ' plain' | within 10 pbcopy
     keys 'keystroke "v" using command down'
     if drafted ' plain'; then note "        text alone is pasted then"; else note "        text alone is not pasted then either"; fi
-    ( cd "$files" && "$dir/board" "${@/#/$files/}" ) > /dev/null
+    ( cd "$files" && within 20 "$programs/board" "${@/#/$files/}" ) > /dev/null
     note "        from here on with a stand-in for Finder's clipboard"
     press_field
     keys 'keystroke "v" using command down'
@@ -344,8 +367,145 @@ paste_these() {
   return 0
 }
 
-paste_from_finder
+# A browser's tab in WKWebView beside a conversation, as somebody uses it: a link, the way back, the keys of the app and
+# of the page, a new tab, a question, a sign-in, a download. The app says where its tabs are (trial.rs). The site
+# is asked for by the machine's own address and not as localhost, which is the server's computer for the app.
+browser_tab() {
+  local home=$dir/tab log=$out/tab.log at port x y width height room
+  mkdir -p "$home/Library/Application Support/talia desktop"
+  cp "$dir/session.json" "$home/Library/Application Support/talia desktop/session.json"
+  echo '{"browserOnThisComputer":true}' > "$home/Library/Application Support/talia desktop/preferences.json"
+  at=$(ipconfig getifaddr en0 || ipconfig getifaddr en1) || { error "tab: this machine has no address"; return; }
+  python3 -u "$here/web-linux/tabs-serve.py" 0.0.0.0 > "$dir/site" 2> "$out/tab-site.log" &
+  site=$!
+  for _ in $(seq 40); do port=$(sed -n 's/.* port \([0-9]*\) .*/\1/p' "$dir/site"); [ -n "$port" ] && break; sleep 0.25; done
+  at=http://$at:$port
+  cat > "$programs/press.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+let words = CommandLine.arguments
+let at = CGPoint(x: Double(words[1])!, y: Double(words[2])!)
+let flags: CGEventFlags = words.count > 3 && words[3] == "command" ? .maskCommand : []
+let right = words.count > 3 && words[3] == "right"
+for kind in [CGEventType.mouseMoved, right ? .rightMouseDown : .leftMouseDown, right ? .rightMouseUp : .leftMouseUp] {
+  let event = CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: at, mouseButton: right ? .right : .left)
+  event?.flags = flags
+  event?.post(tap: .cghidEventTap)
+  usleep(100_000)
+}
+SWIFT
+  cat > "$programs/hold.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+for down in [true, false] {
+  let event = CGEvent(keyboardEventSource: nil, virtualKey: 12, keyDown: down)
+  event?.flags = .maskCommand
+  event?.post(tap: .cghidEventTap)
+  usleep(2_000_000)
+}
+SWIFT
+  for what in press hold; do
+    build "$what" || { error "tab: what presses was not built"; return; }
+  done
+  : > "$log"
+  appearance Light
+  within 60 open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=browser-tab --env "TALIA_APP_TRIAL_TAB=$at/" \
+    --stdout "$dir/tab.out" --stderr "$log" || { error "tab: the app could not be opened"; return; }
+  pid=
+  for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+  [ -n "$pid" ] || { cat "$log"; error "tab: the app did not start"; return; }
+  # The words that the app said last.
+  last() { awk '/^talia: tabs$/ { all = ""; next } /^talia: that is all$/ { whole = all; next } { all = all $0 "\n" } END { printf "%s", whole }' "$log"; }
+  shows() { # shows <what this proves> <pattern of a line>
+    for _ in $(seq 40); do
+      if last | grep -qE -- "$2"; then note "ok      tab: $1"; return 0; fi
+      kill -0 "$pid" 2>/dev/null || { error "tab: $1: the app has ended"; return 1; }
+      sleep 0.25
+    done
+    error "tab: $1: no line like $2 in: $(last | tr '\n' ';')"
+    return 1
+  }
+  shows "a page of a site without https is there" "/ \"Home\" loading=false back=false failure=None.* seen=true" || { picture tab-failed; cat "$log"; return; }
+  in_front
+  sleep 2
+  picture tab
+  # Its place: in the corner of the window, 8 points from the side, above the bar of 36 points at the lower edge.
+  read -r _ x y width height < <(within 20 "$programs/windows" "$pid" 2>> "$out/capture.log")
+  room=$(last | sed -n 's/^room Some((\([0-9]*\)[0-9.]*, \([0-9]*\).*/\1 \2/p')
+  note "        tab: window $x $y $width $height, page $room"
+  x=$((x + width - 8 - ${room% *})) y=$((y + height - 36 - ${room#* }))
+  touch_() { within 20 "$programs/press" "$((x + $1))" "$((y + $2))" "${3:-}" >> "$out/capture.log" 2>&1; sleep 1; }
+  touch_ 60 25
+  shows "a link leads on" "/two \"Two\" loading=false back=true"
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/\" & return"
+  shows "⌘L is the app's address field, and leads somewhere" "/ \"Home\" loading=false back=true"
+  touch_ 60 305
+  keys 'keystroke "a z"'
+  shows "typed words are the page's" '"typed a z"'
+  echo nothing | within 10 pbcopy
+  keys 'keystroke "a" using command down'; sleep 1
+  keys 'keystroke "c" using command down'; sleep 1
+  if [ "$(within 10 pbpaste)" = "a z" ]; then note "ok      tab: ⌘A and ⌘C copy from the page"; else error "tab: ⌘A and ⌘C copied: $(within 10 pbpaste | head -c 200)"; fi
+  keys 'key code 124'; keys 'keystroke "v" using command down'
+  shows "⌘V pastes into the page" '"typed a za z"'
+  keys 'keystroke "z" using command down'
+  shows "⌘Z takes it back" '"typed a z"'
+  touch_ 300 450
+  keys 'keystroke "f" using command down'; sleep 1
+  keys 'keystroke "needle"'
+  shows "⌘F finds words" "find=Some\\(Some\\(Somewhere"
+  picture tab-find
+  keys 'key code 53'; sleep 1
+  touch_ 60 145
+  shows "a page asks" "asks=prompt"
+  picture tab-asks
+  keys 'keystroke "a" using command down'
+  keys 'keystroke "a door" & return'
+  shows "and is answered" '"a door" .* asks=nothing'
+  touch_ 60 185
+  # WebKit makes "_" of the "/" that the site put into the name.
+  shows "a download comes" '^download "[^"/]*a b.txt" 17'
+  touch_ 60 65
+  shows "a link opens another tab" "/two \"Two\" .* seen=true"
+  picture tab-new
+  keys 'keystroke "w" using command down'
+  shows "⌘W closes it" "\"a door\" .* seen=true"
+  touch_ 60 25 command
+  shows "⌘ and a click open another tab" "/two \"Two\" .* back=false"
+  shows "which has the keyboard" "keys=true"
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/secret\" & return"
+  shows "a server asks for a name" "asks=auth"
+  picture tab-signs-in
+  keys 'keystroke "me" & (ASCII character 9) & "pass word" & return'
+  shows "and lets in" '"let in"'
+  shows "and the page has the keyboard again" "keys=true"
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"http://no.such.host.invalid/\" & return"
+  shows "an address that is none" "failure=Some\\(-105\\)"
+  appearance Dark
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/dark\" & return"
+  shows "the page is told of the system's colours" '"dark true"'
+  picture tab-dark
+  appearance Light
+  # One that has crashed does not end by a key.
+  if ! kill -0 "$pid" 2>/dev/null; then error "tab: the app has ended by itself"; tail -20 "$log"; return; fi
+  # A page cannot keep this key from the app, which quits when it was held: a short press only says so.
+  within 20 "$programs/hold" >> "$out/capture.log" 2>&1
+  for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+  if kill -0 "$pid" 2>/dev/null; then picture tab-quit; error "tab: ⌘Q, held, did not end the app"; kill "$pid"; else note "ok      tab: ⌘Q, held, ends the app"; fi
+  sleep 1; kill -9 "$pid" 2>/dev/null
+}
+
+if [ "$only" = tab ]; then
+  browser_tab
+else
+  paste_from_finder
+fi
 if [ -z "$only" ]; then
+  browser_tab
   look thread-light Light thread
   look thread-dark Dark thread
   look new-thread-light Light new-thread
@@ -363,5 +523,6 @@ fi
 
 # What macOS wrote down if the app crashed.
 find "$HOME/Library/Logs/DiagnosticReports" -name 'talia-native*' -exec cp {} "$out/" \; 2>/dev/null
+for crash in "$out"/talia-native*.ips; do [ -e "$crash" ] && error "the app crashed: ${crash##*/}"; done
 cat "$out/summary.txt"
 exit $failed

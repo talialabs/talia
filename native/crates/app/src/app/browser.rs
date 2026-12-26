@@ -30,6 +30,8 @@ mod history;
 
 /// The address field.
 pub const ADDRESS: &str = "browser-address";
+/// All of a browser's tab.
+pub(crate) const VIEW: &str = "browser-view";
 /// The page, when it has the keyboard.
 pub const PAGE: &str = "browser-page";
 /// The largest picture asked for, as the server caps it.
