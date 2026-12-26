@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use futures_util::{SinkExt as _, StreamExt as _};
 use http_body_util::{BodyExt as _, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{AUTHORIZATION, CONNECTION, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, UPGRADE};
@@ -21,7 +22,10 @@ use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
+use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::Message as Frame;
 use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
+use tokio_tungstenite::tungstenite::protocol::Role;
 use url::form_urlencoded;
 
 pub const MACHINE: &str = "environment-1";
@@ -75,6 +79,11 @@ pub struct StandIn {
     pub said: Mutex<Vec<(String, Value)>>,
     /// A real server instead of the machine here, and the code that opens it.
     pub real: Mutex<Option<Real>>,
+    /// The token of a device that was paired with the machine. It is good at any address but the
+    /// one the account gives.
+    pub paired: Mutex<Option<String>>,
+    /// What the machine was sent to be let in with, and at which address (`host`).
+    pub signed: Mutex<Vec<(String, String)>>,
     /// What is good now.
     good: Mutex<Good>,
 }
@@ -356,10 +365,16 @@ impl StandIn {
                 Ok(()) => {
                     let upgrading =
                         hyper::upgrade::on(Request::from_parts(parts, Full::<Bytes>::default()));
-                    // Open until the app lets go, and silent.
+                    // Open until the app lets go.
+                    let is_main = asked.path == "/ws";
                     tokio::spawn(async move {
-                        if let Ok(open) = upgrading.await {
-                            let mut open = TokioIo::new(open);
+                        let Ok(open) = upgrading.await else {
+                            return;
+                        };
+                        let mut open = TokioIo::new(open);
+                        if is_main {
+                            stays_up(open).await;
+                        } else {
                             let _ = tokio::io::copy(&mut open, &mut tokio::io::sink()).await;
                         }
                     });
@@ -638,6 +653,15 @@ impl StandIn {
 
     /// Whether the session is good, and the proof of the key it is bound to.
     fn session(&self, origin: &str, asked: &Asked) -> Result<String, String> {
+        let host = asked.header("host").to_owned();
+        let own = format!("http://{host}") != self.machine;
+        let sent = asked.header("authorization").to_owned();
+        self.signed.lock().expect("signed").push((host, sent));
+        if own {
+            let paired = self.paired.lock().expect("the token").clone();
+            let is_paired = paired.as_deref() == Some(asked.token("Bearer "));
+            return is_paired.then(String::new).ok_or("not paired".to_owned());
+        }
         let token = asked.token("DPoP ").to_owned();
         let key = { self.good.lock().expect("good") }
             .sessions
@@ -752,4 +776,26 @@ fn reply((status, body): Said) -> Response<Full<Bytes>> {
     let mut answer = Response::new(Full::from(talia_json::stringify(&body)));
     *answer.status_mut() = StatusCode::from_u16(status).expect("a status");
     answer
+}
+
+/// The socket of a client: it answers what keeps a connection up and what every window says of
+/// itself, and leaves everything else open.
+async fn stays_up(open: TokioIo<hyper::upgrade::Upgraded>) {
+    let mut socket = WebSocketStream::from_raw_socket(open, Role::Server, None).await;
+    while let Some(Ok(frame)) = socket.next().await {
+        let Frame::Text(text) = frame else {
+            continue;
+        };
+        let asked: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        let answer = if asked["_tag"] == "Ping" {
+            json!({"_tag": "Pong"})
+        } else if asked["tag"] == "server.reportClientActivity" {
+            json!({"_tag": "Exit", "requestId": asked["id"], "exit": {"_tag": "Success"}})
+        } else {
+            continue;
+        };
+        if socket.send(Frame::text(answer.to_string())).await.is_err() {
+            return;
+        }
+    }
 }

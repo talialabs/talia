@@ -4929,8 +4929,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - Machines come by themselves, and connect. Not this computer's own server, not one of a version this
   app cannot speak with, and not one that was removed on this device: `removed-servers.json` keeps
   those until they are added again or somebody signs in anew.
-- The app has no routes: one server, one way. A machine that was paired, or is reached over SSH, stays
-  as it is, and Connect does nothing for it, as upstream until "Add route" is pressed there.
+- A machine that was paired, or is reached over SSH, stays as it is until "Add route" is pressed: see
+  "Several ways to one machine" below.
 - When the sign-in is over (here, by another copy of the app, or ended by the service) its machines
   leave this device. What is kept on the disk stays there for when they come back: message drafts, drafts
   on pull requests, messages that wait to be sent. A sign-in that could not be read (a damaged file) is
@@ -4953,6 +4953,45 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - Deregister takes a machine out of the account; the saved server stays, as upstream's does.
 - Not built: upstream's question about T3 Connect at the first start with its "Skip for now", and its
   dialog after the first sign-in. The first screen offers the sign-in beside pairing.
+
+### Several ways to one machine (`routes.rs`, `client/ways.rs`, `store/ways.rs`, the app's `server_ways.rs`)
+
+- The order, how long each way gets and what a failure of one says about the others are upstream's
+  (`connection/routes.ts`, `connectOverRoutes`), and `tests/upstream/routes.mjs` runs that code.
+- The client's one worker for a machine chooses the way; the app only says whether there is one over the
+  account (`Action::Account`) and reads which one is used (`View::way`). So there is one screen and
+  one set of drafts, whichever way it goes.
+- Going back to a better way is looked at every 60 s, and at once when the network came back, the machine
+  woke, SSH is up again or somebody presses "Retry now". Unlike upstream the better connection is
+  opened **beside** the old one, and takes its place only when nothing is under way that could not be
+  asked again (`Worker::is_asking`): a command, a one-time stream, a request that changes something, a
+  dictation that is written down while it is said, a link that is being made or ended. Upstream ends the
+  old one first. A command that waits is sent again under its own id, as after any break. Plain reads hold
+  nothing up: the next connection asks them again. If something else takes longer than 10 s, the better
+  connection is let go and looked for again after 60 s, not at once.
+- What has a socket of its own on the old way begins anew as after a break: the pages of a remote browser,
+  the screens of devices, forwarded ports.
+- Every request, socket and forwarded port is held to the way it began on (`Keys::pinned`), with what opens
+  that way: the token of a pairing never goes to the account's address, nor the other way round. Each
+  way has to say the machine's environment id before it is sent anything. That is asked of SSH's door too,
+  which upstream does not do.
+- A refusal by the account says nothing about the machine: its own way goes on being tried, and "Sign in" is
+  offered only where there is no other way.
+- `sessions.json`: an entry keeps its four fields for the machine's own way (over the account only when
+  there is no other) and has `routes`, all ways in their order, once there are several. An older app
+  does not know `routes`: it goes by the own way, and drops the others when it writes the file. In a Keychain
+  each own way has its own entry; the way over the account has no secret.
+- It comes by a press alone, as upstream, and not to this computer's own server. It goes alone: at the end of
+  the sign-in (`Store::remove_left`), and when the account does not list the machine any more
+  (`Store::leave_account`), which a second list has to say, asked for after the first: another running
+  app may have linked it in between. "Remove…" takes the machine with all its ways.
+- Not built, and to come with the list of routes: a machine whose own way cannot even be begun (the Keychain
+  does not give its token, or SSH's door cannot be opened here) gets no client at the start
+  (`App::connect_next`, `App::connected`), so its way over the account is not tried either. A client that
+  begins with that way alone needs a rule for the end of the sign-in, when it would have none left. And
+  `InUse::refused`, the ways on which the machine does not take this device's sign-in, is not shown yet.
+- Not built: upstream's memory of the way that worked last, for the start; its check of the address of a pairing
+  link (`checkHttpOrigin`); learned routes; the list of routes in the settings.
 
 ### Linking a machine (`connect/link.rs`)
 
@@ -4980,7 +5019,8 @@ check on every connection that it is that one.
   that was the way there, the answer is lost, or Cloudflare gives a 502 or 530 instead. And its own 500
   says that the tunnel does not close, where the service can cut it off. So after everything but a 4xx
   the service is told. Then the machine is asked once more, and only if it says so is the tunnel said
-  to be closed; if it cannot be asked, the machine counts as unlinked, with that said. That nobody is
+  to be closed; if it cannot be asked, the machine counts as unlinked, with that said. A machine that was
+  reached over that tunnel and has a way of its own is asked over that one, if it is there within 10 s. That nobody is
   led to it any more is only said of one that was read to be this account's; of one that was not read,
   the service's `ok` says whether this account had it, and if not, it may be in another.
 - A machine that did not answer may still hold the link for 20 seconds (`WAITS` in the server's

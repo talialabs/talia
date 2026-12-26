@@ -35,8 +35,10 @@ impl Worker {
     pub(super) fn post(&self, number: u64, call: Call) {
         let keys = self.gate.keys();
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        let once = (!call.asks_again()).then(|| Arc::clone(&self.posting));
         tokio::spawn(async move {
             let answer = ask(&keys, &call).await;
+            drop(once);
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Answered { number, answer });
             wake();

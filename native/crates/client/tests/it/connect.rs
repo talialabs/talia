@@ -7,7 +7,7 @@ use std::time::Duration;
 use talia_native_client::attached::Source;
 use talia_native_client::connect::{Account, Ask, Heard, Known, Place, SignIn, Told};
 use talia_native_client::connection::State;
-use talia_native_client::{Action, Call, Client, Event, Pairing, Store, http};
+use talia_native_client::{Action, Call, Client, Event, Pairing, Route, Store, http};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::{ONE_AT_A_TIME, event, until};
@@ -84,7 +84,8 @@ async fn a_server_of_the_account_is_used_without_pairing() {
 
     let machines = account.machines().await.expect("the machines");
     let machine = { account.machine(&machines[0].environment_id) }.expect("signed in");
-    let mut client = Client::start_over_connect(machine, None, || {}).expect("a thread");
+    let mut client = Client::start_over(Route::over_connect("", machine), Vec::new(), None, || {})
+        .expect("a thread");
     until(&mut client, "the connection", |view| {
         matches!(view.connection, State::Connected { .. })
     })

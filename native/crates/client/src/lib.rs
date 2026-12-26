@@ -189,6 +189,7 @@ pub mod restoring;
 pub mod retry;
 pub mod review;
 pub mod rewind;
+pub mod routes;
 pub mod row_layout;
 pub mod rpc;
 pub mod saved_views;
@@ -254,12 +255,13 @@ pub mod workflows;
 pub mod writing;
 
 pub use client::{
-    Action, Beside, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView,
+    Action, Beside, Call, Client, Event, Follow, InUse, NOT_CONNECTED, NOT_REACHED, News, RunView,
     STALLED, Script, View, Wake, new_id,
 };
+pub use keys::Route;
 pub use pairing::Pairing;
 pub use rpc::Refusal;
-pub use store::{Adopted, Locked, Machine, Opened, Session, Store, Unopened, Vault};
+pub use store::{Adopted, Left, Locked, Machine, Opened, Session, Store, Unopened, Vault};
 pub use transport::Trust;
 
 /// `text` with each run of white space as one space, as a web page draws it.

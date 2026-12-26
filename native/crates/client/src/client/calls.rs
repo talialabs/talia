@@ -262,6 +262,13 @@ pub(super) fn not_reached(text: &str) -> Refusal {
     }
 }
 
+impl Followed {
+    /// It ends with the connection.
+    pub(super) fn is_once(&self) -> bool {
+        !self.follow.again
+    }
+}
+
 impl Worker {
     /// There is no connection.
     pub(super) fn call_offline(&self, number: u64) {

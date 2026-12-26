@@ -242,7 +242,7 @@ pub(crate) fn of_environments(look: &Look, app: &App) -> Option<El> {
             let problem = roster.problem.as_ref().filter(|_| !roster.asking);
             { problem.map(|problem| unlisted(look, &problem.to_string())) }
                 .into_iter()
-                .chain({ app.not_added().into_iter() }.map(|listed| not_added(look, listed)))
+                .chain({ app.not_added().into_iter() }.map(|listed| not_added(look, app, listed)))
                 .collect::<Vec<_>>()
         }
     };
@@ -276,10 +276,21 @@ fn unlisted(look: &Look, why: &str) -> El {
         }))
 }
 
-fn not_added(look: &Look, listed: &Listed) -> El {
+/// One that is saved without the account can get the way over it (`CloudEnvironmentConnectRows`).
+fn not_added(look: &Look, app: &App, listed: &Listed) -> El {
     let id = listed.linked.environment_id.clone();
     let label = listed.label().to_owned();
-    let state = |how: &str| format!("Talia Connect · Not added · {how}");
+    let is_saved = app.lacks_way_over_account(&id);
+    let (not_yet, add, named) = if is_saved {
+        (
+            "Saved without Talia Connect",
+            "Add route",
+            format!("Add Talia Connect route to {label}"),
+        )
+    } else {
+        ("Not added", "Add", format!("Add {label}"))
+    };
+    let state = |how: &str| format!("Talia Connect · {not_yet} · {how}");
     let words = match &listed.reach {
         _ if listed.other_version => state("Client not supported"),
         Reach::Checking => state("Checking relay status…"),
@@ -292,8 +303,8 @@ fn not_added(look: &Look, listed: &Listed) -> El {
         button(
             look,
             format!("connect-add:{id}"),
-            "Add",
-            format!("Add {label}"),
+            add,
+            named,
             ButtonVariant::Neutral,
             move |app, _| app.add_of_account(&id),
         )

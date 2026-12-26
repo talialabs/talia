@@ -86,7 +86,7 @@ impl std::fmt::Debug for Machine {
 }
 
 impl Account {
-    /// A machine of the account, to connect to with [`crate::Client::start_over_connect`]. None when
+    /// A machine of the account, to connect to with [`crate::Client::start_over`]. None when
     /// nobody is signed in. While the files are read at the start there is one, which waits for that,
     /// and when they could not be read there is one that says so and looks again.
     #[must_use]
@@ -114,6 +114,11 @@ impl Machine {
     #[must_use]
     pub fn environment_id(&self) -> &str {
         &self.0.environment_id
+    }
+
+    /// Whether it is used under the same sign-in.
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
+        self.0.turn == other.0.turn && self.0.environment_id == other.0.environment_id
     }
 
     /// Its address, which is no secret.

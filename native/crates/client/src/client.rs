@@ -15,6 +15,7 @@ mod posted;
 mod receive;
 mod run;
 mod wake;
+mod ways;
 
 use calls::Followed;
 pub use calls::{Call, Follow, NOT_CONNECTED, NOT_REACHED, NOT_SENT_LATE, News, STALLED};
@@ -25,6 +26,8 @@ use run::Run;
 pub use run::{RunView, Script};
 pub use wake::Wake;
 use wake::{LOOK_EVERY, Wakes};
+pub use ways::InUse;
+use ways::Ways;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -44,17 +47,18 @@ use crate::attached::{Decoder, File, Source};
 use crate::browser::stream::{Seen, Watch, Watches};
 use crate::catalog::{self, Catalog};
 use crate::commands;
-use crate::connect::{self, Machine};
+use crate::connect;
 use crate::connection::{self, Effect, State, WayOut, step};
 use crate::details_card::forward::{self, Forward};
 use crate::devices::screen::{self, Screen};
 use crate::dictation;
 use crate::http::{self, HttpError};
-use crate::keys::{Gate, Keys, Socket, Unopened};
+use crate::keys::{Gate, Keys, Landed, Route, Socket, Unopened};
 use crate::offline::Keeper;
 use crate::output::Detail;
 use crate::read_aloud;
 use crate::requests::Decision;
+use crate::routes::Tried;
 use crate::rpc::{Conversation, Message, Received, Refusal, RequestId};
 use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
@@ -165,6 +169,9 @@ pub enum Action {
     Close,
     /// Connects now instead of later.
     RetryNow,
+    /// The way over the person's account is this one now, or there is none any more. The connection
+    /// stays, unless it was over the one that went. A server that has no other way keeps it.
+    Account(Option<Route>),
     /// The connection may be dead, or a server that was not there may be.
     Wake(Wake),
     /// A row of the open thread was opened or closed. While it is open, what the server left out of
@@ -365,6 +372,8 @@ pub struct View {
     pub connection: State,
     /// While it waits: how long from when this was said until it tries again.
     pub retry_in: Duration,
+    /// None before the first connection.
+    pub way: Option<InUse>,
     pub shell: Arc<ShellView>,
     /// The open thread.
     pub thread: Option<Arc<ThreadView>>,
@@ -404,18 +413,20 @@ impl Client {
         Self::launch(session, Trust::default(), None, wake)
     }
 
-    /// [`Client::start`] with a machine of the person's Talia Connect account. It ends with their
-    /// sign-in. With `kept`, what is saved of it, there is a copy as with [`Client::start_keeping`].
+    /// [`Client::start`] with a server that can be reached in several ways, given in the order they
+    /// are tried. A way over the person's account ends with their sign-in. With `kept`, what is
+    /// saved of the server, there is a copy as with [`Client::start_keeping`].
     ///
     /// # Errors
     /// As [`Client::start`].
-    pub fn start_over_connect(
-        machine: Machine,
+    pub fn start_over(
+        first: Route,
+        others: Vec<Route>,
         kept: Option<(&Session, Store)>,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
         let kept = kept.map(|(session, store)| Keeper::new(store, session));
-        Self::launch_by(Gate::over_connect(machine, Trust::default()), kept, wake)
+        Self::launch_by(Gate::by(first, others, Trust::default()), kept, wake)
     }
 
     /// [`Client::start`], keeping a copy of the list and the opened threads beside the sessions of
@@ -451,7 +462,9 @@ impl Client {
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
         let kept = store.map(|store| Keeper::new(store, &session));
-        Self::launch_by(Gate::new(session, trust), kept, wake)
+        let saved = session.origin.clone();
+        let gate = Gate::by(Route::paired(&saved, session), Vec::new(), trust);
+        Self::launch_by(gate, kept, wake)
     }
 
     fn launch_by(
@@ -466,6 +479,7 @@ impl Client {
         let (publisher, view) = watch::channel(View {
             connection: State::START,
             retry_in: Duration::ZERO,
+            way: None,
             shell: Arc::default(),
             thread: None,
             beside: Arc::default(),
@@ -500,6 +514,8 @@ impl Client {
             kept,
             watches: Watches::default(),
             wakes: Wakes::default(),
+            ways: Ways::default(),
+            posting: Arc::default(),
             hurried: false,
             unapproved: 0,
         };
@@ -658,6 +674,9 @@ struct Worker {
     kept: Option<Keeper>,
     watches: Watches,
     wakes: Wakes,
+    ways: Ways,
+    /// Held by every request beside the socket that is not asked again when that ends.
+    posting: Arc<()>,
     /// The last failed attempt was followed by a short wait because of a wake.
     hurried: bool,
     /// How often in a row its owner had not approved this device yet.
@@ -791,6 +810,9 @@ impl Worker {
             tokio::select! {
                 action = self.inbox.recv() => match action.ok_or(Closed)? {
                     Action::RetryNow => return Ok(connection::Event::RetryNow),
+                    Action::Account(way) => if self.change_account(way) {
+                        return Ok(connection::Event::RetryNow);
+                    },
                     Action::Wake(wake) => {
                         if self.wakes.take(wake).is_some() {
                             return Ok(connection::Event::RetryNow);
@@ -892,13 +914,13 @@ impl Worker {
             reason: reason.to_owned(),
             way_out,
         };
-        let opened = self.gate.connect();
+        let opened = self.dial();
         tokio::pin!(opened);
         let mut woken = false;
-        let opened = loop {
+        let (opened, tried) = loop {
             // An attempt that ran into a sleep is likely stuck.
             if self.wakes.slept() {
-                opened.set(self.gate.connect());
+                opened.set(self.dial());
             }
             let settling = self.settling();
             tokio::select! {
@@ -929,8 +951,11 @@ impl Worker {
                     | Action::LoadOlderOf(_) => {}
                     // The attempt may have begun before there was anything to reach.
                     Action::RetryNow => woken = true,
+                    Action::Account(way) => if self.change_account(way) {
+                        opened.set(self.dial());
+                    },
                     Action::Wake(wake) => match self.wakes.take(wake) {
-                        Some(Wake::Slept) => opened.set(self.gate.connect()),
+                        Some(Wake::Slept) => opened.set(self.dial()),
                         // A slow attempt is let finish; a failed one is soon tried again.
                         other => woken |= other.is_some(),
                     },
@@ -1000,8 +1025,8 @@ impl Worker {
         if !matches!(opened, Err(Unopened::Unapproved(_))) {
             self.unapproved = 0;
         }
-        let (socket, capabilities) = match opened {
-            Ok(opened) => opened,
+        let mut landed = match opened {
+            Ok(landed) => landed,
             Err(Unopened::Failed(reason)) if hurry => {
                 return Ok(connection::Event::FailedAfterWake { reason });
             }
@@ -1026,9 +1051,35 @@ impl Worker {
             // Only a tunnel is told that; the client opens none.
             Err(error @ Unopened::NothingThere) => return Ok(failed(error.words())),
         };
+        let mut tried = Some(tried);
+        loop {
+            match self.stay(landed, tried.take()).await? {
+                Stayed::Ended(event) => return Ok(event),
+                Stayed::Switch(next) => {
+                    landed = *next;
+                    // Nothing failed: the waiting times begin anew.
+                    self.state = State::START;
+                }
+            }
+        }
+    }
+
+    /// Stays connected until the socket ends. `tried`: the attempt that opened it, none for one
+    /// that takes the place of another.
+    async fn stay(&mut self, landed: Landed, tried: Option<Tried>) -> Result<Stayed, Closed> {
         let since = Instant::now();
+        let failures = match &self.state {
+            State::Connecting { failures } => *failures,
+            _ => 0,
+        };
         step(&mut self.state, connection::Event::Opened, 0.0);
-        self.gate.set(true);
+        let Landed {
+            route,
+            socket,
+            capabilities,
+        } = landed;
+        self.gate.open(route);
+        self.went_over(tried.as_ref(), tried.is_none());
         let fresh = self.gate.keep_fresh();
         self.publish_connection(Duration::ZERO);
         let (pages, mut incoming) = mpsc::unbounded_channel();
@@ -1036,7 +1087,7 @@ impl Worker {
         let mut link = Link::new(socket, conversation, pages);
         link.follows_output = capabilities.command_output_streaming == Some(true);
         let ended = self.converse(&mut link, &mut incoming).await;
-        self.gate.set(false);
+        self.gate.close();
         drop(fresh);
         if let Some(kept) = &mut self.kept {
             kept.flush();
@@ -1057,11 +1108,19 @@ impl Worker {
                 link.out.close().await;
                 Err(Closed)
             }
-            Ended::Lost(reason) => Ok(connection::Event::Failed {
-                reason,
-                held: Some(since.elapsed()),
-            }),
-            Ended::Stale => Ok(connection::Event::Stale),
+            Ended::Lost(reason) => {
+                self.way_broke(since.elapsed(), failures);
+                Ok(Stayed::Ended(connection::Event::Failed {
+                    reason,
+                    held: Some(since.elapsed()),
+                }))
+            }
+            Ended::Stale => Ok(Stayed::Ended(connection::Event::Stale)),
+            Ended::Switch(next) => {
+                // What was written last still leaves.
+                tokio::spawn(link.out.close());
+                Ok(Stayed::Switch(next))
+            }
         }
     }
 
@@ -1074,10 +1133,11 @@ impl Worker {
             return ended;
         }
         loop {
-            if self.wakes.slept()
-                && let Err(ended) = self.probe(link, Wake::Slept).await
-            {
-                return ended;
+            if self.wakes.slept() {
+                self.look_anew();
+                if let Err(ended) = self.probe(link, Wake::Slept).await {
+                    return ended;
+                }
             }
             // While a long message goes out, what was pressed since has not left yet.
             let deadline = self.commands.iter().map(|command| command.deadline).min();
@@ -1088,6 +1148,7 @@ impl Worker {
             // Streams that failed.
             let again = [self.threads_again_at(), self.follows_again_at()];
             let again = again.into_iter().flatten().min();
+            let look_at = self.ways.when();
             let step = tokio::select! {
                 frame = link.socket.next() => self.hear(link, frame).await,
                 Some(wrote) = link.out.wrote.recv() => match wrote {
@@ -1123,6 +1184,11 @@ impl Worker {
                 }
                 // The next try says so.
                 () = self.gate.over() => Err(Ended::Stale),
+                looked = self.ways.looked() => {
+                    self.take_looked(looked);
+                    Ok(())
+                }
+                () = at(look_at) => self.switch_or_look(link),
                 () = at(deadline) => {
                     self.expire();
                     Ok(())
@@ -1316,7 +1382,10 @@ impl Worker {
     /// A request about the link with the account. It goes on when this client is gone.
     fn connect_link(&self, number: u64, ask: connect::Ask) {
         let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        // Its steps belong together: no better way is gone over to between them.
+        let held = matches!(ask, connect::Ask::Switch { .. }).then(|| Arc::clone(&self.posting));
         connect::begin(self.gate.keys(), ask, move |heard| {
+            let _held = &held;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Connect { number, heard });
             wake();
@@ -1431,6 +1500,15 @@ enum Ended {
     Lost(String),
     /// A wake found the socket dead: another one is opened at once.
     Stale,
+    /// Another one is open over a better way.
+    Switch(Box<Landed>),
+}
+
+/// What comes after a connection.
+enum Stayed {
+    Ended(connection::Event),
+    /// The next one, which is open.
+    Switch(Box<Landed>),
 }
 
 impl Link {
@@ -1475,6 +1553,11 @@ impl Link {
 }
 
 impl Command {
+    /// It changes nothing, and is asked again on the next connection.
+    fn is_read(&self) -> bool {
+        self.again && self.until.is_none()
+    }
+
     async fn send(&mut self, link: &mut Link) -> Result<(), Ended> {
         self.request = Some(link.request(self.method, &self.payload).await?);
         Ok(())

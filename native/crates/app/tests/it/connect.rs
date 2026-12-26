@@ -26,6 +26,8 @@ mod stand_in;
 
 use stand_in::{MACHINE, StandIn};
 
+mod ways;
+
 pub(crate) struct Stage {
     pub(crate) there: Arc<StandIn>,
     folder: TempDir,
@@ -42,6 +44,14 @@ impl Stage {
             .expect("a thread");
         let there = threads.block_on(StandIn::start());
         there.now.store(now(), Ordering::SeqCst);
+        // The app looks at the real time, and a proof is good for half a minute.
+        let clock = Arc::clone(&there);
+        threads.spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                clock.now.store(now(), Ordering::SeqCst);
+            }
+        });
         Self {
             there,
             folder: tempfile::tempdir().expect("a folder"),
@@ -215,13 +225,15 @@ fn is_connected(runtime: &Runtime<App>, id: &str) -> bool {
     main.is_some_and(|main| matches!(main.view.connection, Connection::Connected { .. }))
 }
 
-/// Asks the account once more and waits until it has said how the machine is.
+/// Asks the account once more and waits until it has said how the machine is. While it is being
+/// asked already, asking does nothing: the first answer may be to what was asked before, the second
+/// is not.
 fn heard_again(stage: &Stage, runtime: &mut Runtime<App>) {
     let path = format!("/v1/environments/{MACHINE}/status");
     let before = stage.there.count(&path);
-    runtime.state.refresh_connect();
-    until(runtime, "another answer", |_| {
-        stage.there.count(&path) > before
+    until(runtime, "another answer", |runtime| {
+        runtime.state.refresh_connect();
+        stage.there.count(&path) > before + 1
     });
     for _ in 0..20 {
         runtime.frame(FRAME);

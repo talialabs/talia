@@ -18,7 +18,8 @@ use super::{
 };
 use crate::Client;
 use crate::connection::{State, WayOut};
-use crate::keys::{Gate, Unopened};
+use crate::keys::{Gate, Landed, Route, Unopened};
+use crate::routes::Plan;
 use crate::store::connect::Kept;
 use crate::store::{Store, Vault};
 use crate::transport::Trust;
@@ -28,6 +29,9 @@ mod links;
 mod stand_in;
 
 use stand_in::{COMMAND, MACHINE, START, StandIn};
+
+/// A machine that was paired as well.
+mod ways;
 
 const RENEWED: &str = "/oauth/token refresh_token";
 const REVOKED: &str = "/oauth/token/revoke";
@@ -457,8 +461,8 @@ async fn a_clock_that_was_set_back_keeps_nothing_alive() {
     stage.there.later(30 * 24 * 60 * 60);
     let account = stage.signed_in().await;
     let machine = stage.machine(&account).await;
-    let gate = gate(&machine);
-    gate.set(true);
+    let mut gate = gate(&machine);
+    gate.open(gate.routes()[0].clone());
     assert_eq!(post(&gate, "before").await.0, 200);
     stage.there.later(-30 * 24 * 60 * 60);
     let end = || {
@@ -730,8 +734,8 @@ async fn a_forwarded_port_ends_with_the_sign_in() {
     let machine = stage.machine(&account).await;
     // A connection has had a session, and with it the machine's address.
     machine.pass().await.expect("a session");
-    let gate = gate(&machine);
-    gate.set(true);
+    let mut gate = gate(&machine);
+    gate.open(gate.routes()[0].clone());
     let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
     let tell = Arc::new(move |seen| drop(tell.send(seen)));
     let (_inbox, inbox) = tokio::sync::mpsc::unbounded_channel();
@@ -754,7 +758,7 @@ async fn a_forwarded_port_ends_with_the_sign_in() {
         .await
         .expect("a tunnel");
     // A connection that is lost alone ends nothing.
-    gate.set(false);
+    gate.close();
     assert!(!run.is_finished());
 
     account.sign_out();
@@ -909,7 +913,15 @@ async fn the_service_is_asked_as_upstream_asks_it() {
 }
 
 fn gate(machine: &Machine) -> Gate {
-    Gate::over_connect(machine.clone(), Trust::default())
+    Gate::by(
+        Route::over_connect("", machine.clone()),
+        Vec::new(),
+        Trust::default(),
+    )
+}
+
+async fn open(gate: &Gate) -> Result<Landed, Unopened> {
+    gate.connect(Plan::default()).await.0
 }
 
 /// `POST`s this with the session and gives what came back.
@@ -929,10 +941,10 @@ async fn every_request_to_a_machine_carries_a_session_for_this_device() {
     let stage = Stage::new().await;
     let account = stage.signed_in().await;
     let machine = stage.machine(&account).await;
-    let gate = gate(&machine);
-    let opened = gate.connect().await;
-    let (_socket, _) = opened.map_err(Unopened::words).expect("a socket");
-    gate.set(true);
+    let mut gate = gate(&machine);
+    let opened = open(&gate).await;
+    let landed = opened.map_err(Unopened::words).expect("a socket");
+    gate.open(landed.route.clone());
     let several = futures_util::future::join_all([post(&gate, "one"), post(&gate, "two")]).await;
     assert_eq!(several[1], (200, json!({"body": "two"})));
     // One session for all of it.
@@ -1003,7 +1015,7 @@ async fn a_machine_that_was_taken_out_of_the_account_says_so() {
     });
     let path = format!("/v1/environments/{MACHINE}/connect");
     { stage.there.instead.lock().expect("instead") }.insert(path, (403, refused));
-    let opened = gate(&machine).connect().await;
+    let opened = open(&gate(&machine)).await;
     assert!(matches!(opened, Err(Unopened::Blocked(_, WayOut::Link))));
 }
 
@@ -1013,7 +1025,7 @@ async fn an_unapproved_device_says_its_code_until_it_is_approved() {
     let account = stage.signed_in().await;
     let machine = stage.machine(&account).await;
     stage.there.unapproved.store(true, Ordering::SeqCst);
-    let Err(Unopened::Unapproved(words)) = gate(&machine).connect().await else {
+    let Err(Unopened::Unapproved(words)) = open(&gate(&machine)).await else {
         panic!("it is not approved");
     };
     let key = account.inner().key().await.expect("a key");
@@ -1021,7 +1033,7 @@ async fn an_unapproved_device_says_its_code_until_it_is_approved() {
     let expected = format!("Approve this device on A machine. It shows code {code}.");
     assert_eq!(words, expected);
     stage.there.unapproved.store(false, Ordering::SeqCst);
-    assert!(gate(&machine).connect().await.is_ok());
+    assert!(open(&gate(&machine)).await.is_ok());
 }
 
 #[tokio::test]
@@ -1034,7 +1046,8 @@ async fn a_client_is_connected_until_the_person_signs_out() {
         shown.contains(MACHINE) && !shown.contains("made-up"),
         "{shown}"
     );
-    let mut client = Client::start_over_connect(machine, None, || {}).expect("a thread");
+    let mut client = Client::start_over(Route::over_connect("", machine), Vec::new(), None, || {})
+        .expect("a thread");
     let connected = client.until(|view| matches!(view.connection, State::Connected { .. }));
     let connected = tokio::time::timeout(PATIENCE, connected).await;
     connected.expect("in time").expect("a connection");

@@ -321,12 +321,21 @@ pub(crate) async fn state(keys: &Keys) -> Known {
     }
 }
 
-/// Whether the machine says that its tunnel is closed. None when it cannot be asked.
+/// Whether the machine says that its tunnel is closed. None when it cannot be asked. If the
+/// connection went through that tunnel, it is asked again over the way that is found next.
 async fn is_closed(keys: &Keys) -> Option<bool> {
-    match tokio::time::timeout(LAST_LOOK, state(keys)).await {
-        Ok(Known::Read(state)) => Some(state.is_closed()),
-        _ => None,
-    }
+    let asking = async {
+        for _ in 0..2 {
+            let number = keys.connected().await.ok()?;
+            if let Known::Read(state) = state(keys).await {
+                return Some(state.is_closed());
+            }
+            keys.lost_after(number).await;
+        }
+        None
+    };
+    let said = tokio::time::timeout(LAST_LOOK, asking).await;
+    said.ok().flatten()
 }
 
 /// Whether the machine has `link`. It is asked until it answers, or [`RETURNS`] is over: whatever
@@ -549,7 +558,7 @@ impl Account {
         on: bool,
         tell: impl Fn(Told) + Send + Sync + 'static,
     ) -> bool {
-        let Some(place) = Turn::take(self.inner(), keys.environment_id()) else {
+        let Some(place) = Turn::take(self.inner(), &keys.environment_id()) else {
             return false;
         };
         // As it is now, at the press, and not when the work begins.
@@ -583,7 +592,7 @@ impl Inner {
         tell: &Tell,
     ) -> Result<(), Failure> {
         let turn = turn.ok_or_else(|| Failure::new(SIGN_IN_FIRST))?;
-        let id = keys.environment_id();
+        let id = &*keys.environment_id();
         let still = || self.same(turn).map_err(|_| Failure::new(CHANGED));
         tell(Told::Step(Step::Asking));
         let service = &self.asker.place.service;
@@ -615,9 +624,11 @@ impl Inner {
             serde_json::from_slice(&body).map_err(|_| Refusal::unreadable())?;
 
         tell(Told::Step(Step::Signing));
-        let wanted = proof_request(&challenge.challenge, service, &keys.origin());
+        // It names the address that it goes to. Every other request is good over any way.
+        let there = keys.pinned();
+        let wanted = proof_request(&challenge.challenge, service, &there.origin());
         let no_proof = "Could not obtain environment link proof";
-        let proof = machine(keys, "/api/connect/link-proof", Some(&wanted)).await;
+        let proof = machine(&there, "/api/connect/link-proof", Some(&wanted)).await;
         let proof = proof.map_err(|not| not.failure(no_proof))?;
         let proof: String = serde_json::from_slice(&proof)
             .map_err(|_| Not::Heard("The answer cannot be read.".to_owned()).failure(no_proof))?;
@@ -745,7 +756,7 @@ impl Inner {
         keys: &Keys,
         tell: &Tell,
     ) -> Result<Option<String>, Failure> {
-        let id = keys.environment_id();
+        let id = &*keys.environment_id();
         tell(Told::Step(Step::Closing));
         // Whose link it is decides only who is told. The machine closes the tunnel of anybody's,
         // but a link with another service is not this switch's.
