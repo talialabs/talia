@@ -1,0 +1,173 @@
+//! The addresses that a machine tells itself, as ways beside those the app gives: taken from the
+//! machine's configuration while it is reached over the person's account (`learnRoutes` in
+//! upstream's `connection/registry.ts`). See [`FoundWays`].
+
+use super::*;
+use crate::connect::Yes;
+use crate::ssh::over_ssh;
+
+/// What an item of the configuration's stream says of the machine's addresses.
+fn endpoints(event: &Value) -> Option<&Value> {
+    let of = match event["type"].as_str()? {
+        "snapshot" => &event["config"],
+        "discoveryUpdated" => &event["payload"],
+        _ => return None,
+    };
+    { of.get("directEndpoints") }.filter(|told| told.is_array())
+}
+
+impl Worker {
+    /// These ways, with the found ones between them, and whether each waits for the person's yes.
+    /// They are there as long as the way over the account is; what is known of them stays, as the app
+    /// may tell of that way late.
+    fn laid_out(&self, own: Vec<Route>) -> Vec<(Route, bool)> {
+        let told = &self.ways.told;
+        let account = { own.iter() }.find(|way| way.saved() == told.account);
+        let machine = account.and_then(Route::account).cloned();
+        let saved: Vec<String> = own.iter().map(|way| way.saved().to_owned()).collect();
+        let mut all: Vec<_> = own.into_iter().map(|way| (way, false)).collect();
+        let Some(machine) = machine else {
+            return all;
+        };
+        for (at, found) in told.among(&saved) {
+            let waits = found.asks() && !self.ways.unencrypted.allowed;
+            all.insert(at, (Route::found(found, &machine, &self.ways.yes), waits));
+        }
+        all
+    }
+
+    /// These ways, with the found ones between them that are used.
+    pub(super) fn with_found(&self, own: Vec<Route>) -> Vec<Route> {
+        let all = self.laid_out(own).into_iter();
+        all.filter(|(_, waits)| !waits)
+            .map(|(way, _)| way)
+            .collect()
+    }
+
+    /// The addresses that a yes would put before the way in use, until one is known to answer.
+    pub(super) fn waiting(&self) -> Vec<Route> {
+        if self.ways.unencrypted != Unencrypted::default() {
+            return Vec::new();
+        }
+        let active = self.gate.active();
+        let before = { self.laid_out(self.own_ways()).into_iter() }
+            .take_while(|(way, _)| !way.is_same(&active));
+        before
+            .filter(|(_, waits)| *waits)
+            .map(|(way, _)| way)
+            .collect()
+    }
+
+    /// The network may be another one, where a name leads elsewhere: whether the person is asked about
+    /// it is found out anew.
+    pub(super) fn doubt_name(&mut self) {
+        let named = |origin: &str| {
+            { self.ways.told.found.iter() }.any(|one| one.origin == origin && one.is_name())
+        };
+        if self
+            .ways
+            .unencrypted
+            .answers
+            .take_if(|one| named(one))
+            .is_some()
+        {
+            self.publish_told();
+        }
+    }
+
+    /// The person's yes, or its end. Whether that changes what an attempt does.
+    pub(super) fn allow_unencrypted(&mut self, yes: bool) -> bool {
+        if self.ways.unencrypted.allowed == yes {
+            return false;
+        }
+        // What still goes by the last one ends, wherever it is held.
+        self.ways.yes.take_back();
+        self.ways.yes = Yes::new(yes);
+        self.ways.unencrypted = Unencrypted {
+            allowed: yes,
+            answers: None,
+        };
+        self.publish_told();
+        self.change_ways(self.own_ways())
+    }
+
+    /// Those the app gave, without the one that waits behind itself with its token of before, which
+    /// [`Gate::change`] keeps there by itself.
+    pub(super) fn own_ways(&self) -> Vec<Route> {
+        let mut own: Vec<Route> = Vec::new();
+        for way in self.gate.routes().iter().filter(|way| !way.is_found()) {
+            if !own.iter().any(|one| one.saved() == way.saved()) {
+                own.push(way.clone());
+            }
+        }
+        own
+    }
+
+    fn account_way(&self) -> Option<&str> {
+        let mut all = self.gate.routes().iter();
+        let way = all.find(|way| way.account().is_some())?;
+        Some(way.saved())
+    }
+
+    /// What was found before, ahead of the first attempt.
+    pub(super) async fn read_found(&mut self) {
+        let Some(kept) = &self.kept else {
+            return;
+        };
+        let (told, allowed) = kept.read_found().await;
+        self.ways.unencrypted.allowed = allowed;
+        self.ways.yes = Yes::new(allowed);
+        if let Some(told) = told {
+            self.ways.told = Arc::new(told);
+            self.gate.change(self.with_found(self.own_ways()));
+        }
+        self.publish_told();
+    }
+
+    /// Items of the machine's configuration, which came over the way in use.
+    pub(super) fn hear_addresses(&mut self, events: &[Value]) {
+        for told in events.iter().filter_map(endpoints) {
+            self.hear_told(told);
+        }
+    }
+
+    fn hear_told(&mut self, endpoints: &Value) {
+        let Some(account) = self.account_way().map(str::to_owned) else {
+            return;
+        };
+        let active = self.gate.active();
+        if over_ssh(active.saved()) {
+            return;
+        }
+        let opens = active.account().is_some() || active.is_found();
+        let mut told = FoundWays::clone(&self.ways.told);
+        if !told.hear(endpoints, &account, opens) {
+            return;
+        }
+        self.keep_told(told);
+        self.gate.change(self.with_found(self.own_ways()));
+        // Those that were silent stay so: another one was found, not another network. One that goes
+        // and comes back begins anew.
+        self.ways.forget_gone(&self.gate);
+        self.look(false);
+    }
+
+    fn keep_told(&mut self, told: FoundWays) {
+        if let Some(kept) = &self.kept {
+            kept.keep_found(&told);
+        }
+        let asks =
+            |origin: &str| { told.found.iter() }.any(|one| one.origin == origin && one.asks());
+        self.ways.unencrypted.answers.take_if(|one| !asks(one));
+        self.ways.told = Arc::new(told);
+        self.publish_told();
+    }
+
+    pub(super) fn publish_told(&self) {
+        let (found, unencrypted) = (Arc::clone(&self.ways.told), self.ways.unencrypted.clone());
+        self.publish(|view| {
+            view.found = found;
+            view.unencrypted = unencrypted;
+        });
+    }
+}

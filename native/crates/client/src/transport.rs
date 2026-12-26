@@ -5,7 +5,7 @@
 //! switch the check off.
 
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::pin::pin;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -42,11 +42,163 @@ pub struct Trust {
     also: Vec<CertificateDer<'static>>,
     /// Only the files of [`BUNDLES`], whatever the environment says.
     fixed: bool,
+    /// What is not encrypted goes over this, or nowhere.
+    over: Option<Over>,
     /// Made once: reading the system's certificates takes a moment.
     made: Arc<OnceLock<Arc<ClientConfig>>>,
+    /// Where these names and numbers lead in a test.
+    #[cfg(test)]
+    leads: Arc<std::sync::Mutex<std::collections::HashMap<String, Vec<SocketAddr>>>>,
+    /// What counts in a test as one of Tailscale's numbers as well.
+    #[cfg(test)]
+    counts: Vec<IpAddr>,
+}
+
+/// Over what a connection really goes, by the numbers of its ends and not by a name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Over {
+    /// It encrypts what goes over it.
+    Tailscale,
+    /// The network this computer is in.
+    Home,
+}
+
+/// Whether a network at home gives this number to its devices, or they to themselves: it leads
+/// nowhere outside.
+pub(crate) fn is_at_home(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        // The tests have two numbers of this computer, and this one stands for a machine at home.
+        #[cfg(any(test, feature = "testing"))]
+        IpAddr::V4(ip) if ip.is_unspecified() => true,
+        IpAddr::V4(ip) => ip.is_private() || ip.is_link_local(),
+        IpAddr::V6(ip) => ip.is_unique_local() || ip.is_unicast_link_local(),
+    }
+}
+
+/// Whether Tailscale gives this number to its devices (`100.64.0.0/10`, which others use as well, and
+/// its own `fd7a:115c:a1e0::/48`).
+pub(crate) fn is_tailscales(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(ip) => {
+            let [a, b, ..] = ip.octets();
+            a == 100 && b & 0xc0 == 64
+        }
+        IpAddr::V6(ip) => matches!(ip.segments(), [0xfd7a, 0x115c, 0xa1e0, ..]),
+    }
+}
+
+/// A number that this computer has.
+struct Held {
+    interface: String,
+    /// There is one other end and no network around it.
+    is_point_to_point: bool,
+    ip: IpAddr,
+}
+
+/// All of them. None that cannot be read.
+fn held() -> Vec<Held> {
+    #[cfg(unix)]
+    {
+        use nix::net::if_::InterfaceFlags;
+        let all = nix::ifaddrs::getifaddrs().into_iter().flatten();
+        all.filter_map(|one| {
+            let address = one.address?;
+            let v4 = address.as_sockaddr_in().map(|at| IpAddr::from(at.ip()));
+            let v6 = || address.as_sockaddr_in6().map(|at| IpAddr::from(at.ip()));
+            Some(Held {
+                ip: v4.or_else(v6)?,
+                is_point_to_point: one.flags.contains(InterfaceFlags::IFF_POINTOPOINT),
+                interface: one.interface_name,
+            })
+        })
+        .collect()
+    }
+    #[cfg(not(unix))]
+    Vec::new()
+}
+
+/// Tailscale's interface, when this number of this computer is the one that Tailscale gave it. Any
+/// network can give out numbers of these ranges, and other VPNs do; none can make an interface that
+/// leads to one other end alone and has Tailscale's name, or its IPv6 number beside (on a Mac the
+/// name says nothing). Upstream tells them apart so too (`isTailscaleInterface` in
+/// `DirectEndpoints.ts`). None when another interface has the number as well.
+fn tailscales_interface(ip: IpAddr, held: &[Held]) -> Option<&str> {
+    let ip = ip.to_canonical();
+    let is_its = |interface: &str| {
+        let name = interface.to_ascii_lowercase();
+        let mut beside = held.iter().filter(|one| one.interface == interface);
+        name.starts_with("tailscale") || beside.any(|one| one.ip.is_ipv6() && is_tailscales(one.ip))
+    };
+    let mut having = held.iter().filter(|one| one.ip == ip);
+    let first = having.clone().next()?;
+    let are_its = having.all(|one| one.is_point_to_point && is_its(&one.interface));
+    (is_tailscales(ip) && are_its).then_some(first.interface.as_str())
+}
+
+/// From now on the connection sends over this interface or not at all. The system picks the way anew
+/// for each packet and may change it: over IPv6 a connection with Tailscale's number at our end can
+/// leave by an ordinary interface, from its beginning or once Tailscale goes off.
+#[cfg(target_os = "linux")]
+fn hold_to(interface: &str, socket: &TcpStream) -> io::Result<()> {
+    SockRef::from(socket).bind_device(Some(interface.as_bytes()))
 }
 
 impl Trust {
+    /// `names` lead there, and Tailscale is on when `tailscale` has the numbers of both ends.
+    #[cfg(test)]
+    pub(crate) fn leading(names: &[&str], there: SocketAddr, tailscale: &[IpAddr]) -> Self {
+        let trust = Self {
+            counts: tailscale.to_vec(),
+            ..Self::default()
+        };
+        for name in names {
+            trust.lead(name, &[there]);
+        }
+        trust
+    }
+
+    /// The name leads there from now on.
+    #[cfg(test)]
+    pub(crate) fn lead(&self, name: &str, there: &[SocketAddr]) {
+        let mut leads = self.leads.lock().expect("the names");
+        leads.insert(name.to_owned(), there.to_vec());
+    }
+
+    /// The same for an address where what is not encrypted goes over this alone.
+    pub(crate) fn over(&self, over: Over) -> Self {
+        Self {
+            over: Some(over),
+            ..self.clone()
+        }
+    }
+
+    fn is_tailscales(&self, ip: IpAddr) -> bool {
+        #[cfg(test)]
+        if self.counts.contains(&ip) {
+            return true;
+        }
+        is_tailscales(ip)
+    }
+
+    /// Tailscale's interface, when a connection with this number at our end is one over Tailscale.
+    fn tailscales_interface(&self, ours: IpAddr) -> Option<String> {
+        let held = held();
+        #[cfg(test)]
+        if self.counts.contains(&ours) {
+            let its = held.iter().find(|one| one.ip == ours);
+            return its.map(|one| one.interface.clone());
+        }
+        tailscales_interface(ours, &held).map(str::to_owned)
+    }
+
+    async fn addresses(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
+        #[cfg(test)]
+        if let Some(there) = self.leads.lock().expect("the names").get(host) {
+            return Ok(there.clone());
+        }
+        Ok(lookup_host((host, port)).await?.collect())
+    }
+
     /// The system's certificates and this one (DER), which a test has made.
     #[cfg(feature = "testing")]
     #[must_use]
@@ -130,14 +282,8 @@ pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>
         .trim_end_matches(']')
         .to_owned();
     let port = url.port_or_known_default().unwrap_or(80);
-    let addresses: Vec<SocketAddr> = lookup_host((host.as_str(), port)).await?.collect();
-    let socket = connect(&addresses, TcpStream::connect).await?;
-    let alive = TcpKeepalive::new()
-        .with_time(IDLE)
-        .with_interval(PROBE_EVERY)
-        .with_retries(PROBES);
-    // Without it the connection works; only a dead one is noticed later.
-    let _ = SockRef::from(&socket).set_tcp_keepalive(&alive);
+    let over = trust.over.filter(|_| !encrypted);
+    let socket = dial(&host, port, over, trust).await?;
     if !encrypted {
         return Ok(Box::new(socket));
     }
@@ -145,6 +291,45 @@ pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>
     let connector = TlsConnector::from(trust.config()?);
     let secured = connector.connect(name, socket).await.map_err(in_words)?;
     Ok(Box::new(secured))
+}
+
+/// A connection that goes `over` this alone. Nothing was sent on it.
+async fn dial(host: &str, port: u16, over: Option<Over>, trust: &Trust) -> io::Result<TcpStream> {
+    let mut addresses = trust.addresses(host, port).await?;
+    let refused = |words: &str| io::Error::new(io::ErrorKind::PermissionDenied, words);
+    let not_over_it = || refused("It is not reached over Tailscale now.");
+    // The numbers that are looked at here are the ones that are called.
+    match over {
+        Some(Over::Tailscale) => {
+            addresses.retain(|one| trust.is_tailscales(one.ip()));
+            if addresses.is_empty() {
+                return Err(not_over_it());
+            }
+        }
+        // A name with a number outside as well is not one of the home network.
+        Some(Over::Home) if !addresses.iter().all(|one| is_at_home(one.ip())) => {
+            return Err(refused("It is not in the home network."));
+        }
+        Some(Over::Home) | None => {}
+    }
+    let socket = connect(&addresses, TcpStream::connect).await?;
+    // While Tailscale is off, somebody else in the network may have the machine's number.
+    if over == Some(Over::Tailscale) {
+        let interface = trust.tailscales_interface(socket.local_addr()?.ip());
+        let interface = interface.ok_or_else(not_over_it)?;
+        #[cfg(target_os = "linux")]
+        hold_to(&interface, &socket).map_err(|_| not_over_it())?;
+        // A Mac sends nothing by an interface that has not the connection's own number.
+        #[cfg(not(target_os = "linux"))]
+        drop(interface);
+    }
+    let alive = TcpKeepalive::new()
+        .with_time(IDLE)
+        .with_interval(PROBE_EVERY)
+        .with_retries(PROBES);
+    // Without it the connection works; only a dead one is noticed later.
+    let _ = SockRef::from(&socket).set_tcp_keepalive(&alive);
+    Ok(socket)
 }
 
 /// How long the first address is alone with its family before the other family is tried beside
@@ -280,6 +465,190 @@ mod tests {
         let made = made.expect("in time").expect("a connection");
         assert!(made.is_ipv4());
         assert_eq!(started.elapsed(), HEAD_START);
+    }
+
+    #[test]
+    fn tailscales_numbers_are_known() {
+        for one in ["100.64.0.1", "100.127.255.254", "fd7a:115c:a1e0::1"] {
+            assert!(is_tailscales(one.parse().expect("a number")), "{one}");
+        }
+        for one in ["100.63.0.1", "100.128.0.1", "192.168.1.1", "fd7a:115c::1"] {
+            assert!(!is_tailscales(one.parse().expect("a number")), "{one}");
+        }
+    }
+
+    /// A network at home, or another VPN, may give this computer any number.
+    #[test]
+    fn a_number_of_tailscales_on_another_interface_says_nothing() {
+        const OURS: &str = "100.101.102.103";
+        const OURS_V6: &str = "fd7a:115c:a1e0::5";
+        let says = |ours: &str, all: &[(&str, bool, &str)]| {
+            let number = |ip: &str| ip.parse::<IpAddr>().expect("a number");
+            let held: Vec<Held> = { all.iter() }
+                .map(|(interface, is_point_to_point, ip)| Held {
+                    interface: (*interface).to_owned(),
+                    is_point_to_point: *is_point_to_point,
+                    ip: number(ip),
+                })
+                .collect();
+            tailscales_interface(number(ours), &held).map(str::to_owned)
+        };
+        let linux = ("tailscale0", true, OURS);
+        let mac = [("utun4", true, OURS), ("utun4", true, OURS_V6)];
+        assert_eq!(says(OURS, &[linux]).as_deref(), Some("tailscale0"));
+        for ours in [OURS, OURS_V6] {
+            let beside = [("en0", false, "192.168.1.10"), mac[0], mac[1]];
+            assert_eq!(says(ours, &beside).as_deref(), Some("utun4"));
+        }
+        for (all, why) in [
+            (&[][..], "nobody has it"),
+            (&[("wlan0", false, OURS)], "an ordinary network"),
+            (
+                &[("wlan0", false, OURS), ("wlan0", false, OURS_V6)],
+                "one that gives out both",
+            ),
+            (&[("tailscale0", false, OURS)], "a name alone"),
+            (&[("utun7", true, OURS)], "another VPN"),
+            (&[("utun7", true, OURS), mac[1]], "another VPN beside it"),
+            (&[linux, ("wlan0", false, OURS)], "a network that copies it"),
+        ] {
+            assert_eq!(says(OURS, all), None, "{why}");
+        }
+        let home = "192.168.1.10";
+        assert_eq!(says(home, &[("tailscale0", true, home)]), None);
+    }
+
+    /// Of all systems only Linux would send by another interface.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn what_goes_over_tailscale_is_held_to_its_interface() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = listener.expect("a port");
+        let there = listener.local_addr().expect("an address");
+        let trust = Trust::leading(&["desk"], there, &[there.ip()]);
+        let held_to = |socket: &TcpStream| SockRef::from(socket).device().expect("its interface");
+        for (over, interface) in [(Some(Over::Tailscale), Some(&b"lo"[..])), (None, None)] {
+            let socket = dial("desk", there.port(), over, &trust).await;
+            let socket = socket.expect("a connection");
+            assert_eq!(held_to(&socket).as_deref(), interface, "{over:?}");
+        }
+        let socket = dial("desk", there.port(), None, &trust).await;
+        assert!(hold_to("no-such-one", &socket.expect("a connection")).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn this_computers_numbers_are_read() {
+        let here = IpAddr::from([127, 0, 0, 1]);
+        let held = held();
+        let one = held.iter().find(|one| one.ip == here).expect("its own");
+        assert!(!one.is_point_to_point && !one.interface.is_empty());
+    }
+
+    #[test]
+    fn numbers_at_home_are_known() {
+        for one in [
+            "10.0.0.0",
+            "10.255.255.255",
+            "172.16.0.0",
+            "172.31.255.255",
+            "192.168.0.0",
+            "192.168.255.255",
+            "169.254.0.0",
+            "169.254.255.255",
+            "fc00::",
+            "fdff:ffff::1",
+            "fe80::",
+            "febf:ffff::1",
+            "::ffff:192.168.1.1",
+        ] {
+            assert!(is_at_home(one.parse().expect("a number")), "{one}");
+        }
+        for one in [
+            "9.255.255.255",
+            "11.0.0.0",
+            "172.15.255.255",
+            "172.32.0.0",
+            "192.167.255.255",
+            "192.169.0.0",
+            "169.253.255.255",
+            "169.255.0.0",
+            "100.64.0.1",
+            "127.0.0.1",
+            "198.18.0.1",
+            "203.0.113.7",
+            "::1",
+            "fbff:ffff::1",
+            "fe00::1",
+            "fe7f:ffff::1",
+            "fec0::1",
+            "2001:db8::1",
+            "::ffff:203.0.113.7",
+            "::ffff:172.32.0.0",
+        ] {
+            assert!(!is_at_home(one.parse().expect("a number")), "{one}");
+        }
+    }
+
+    /// A name is what its numbers are now, all of them, and nobody is called before that is known.
+    #[tokio::test]
+    async fn a_name_is_called_only_while_it_leads_home_alone() {
+        let listener = tokio::net::TcpListener::bind("0.0.0.0:0").await;
+        let listener = listener.expect("a port");
+        let port = listener.local_addr().expect("an address").port();
+        let home = SocketAddr::new([0, 0, 0, 0].into(), port);
+        let outside = SocketAddr::new([127, 0, 0, 1].into(), port);
+        let url = Url::parse("http://desk.example.com:3773").expect("an address");
+        let anywhere = Trust::leading(&["desk.example.com"], home, &[]);
+        let trust = anywhere.over(Over::Home);
+        assert!(open(&url, &trust).await.is_ok());
+        listener.accept().await.expect("a call");
+        for numbers in [&[outside][..], &[home, outside], &[outside, home]] {
+            trust.lead("desk.example.com", numbers);
+            let refused = open(&url, &trust).await.err().expect("it leads outside");
+            assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+        }
+        let more = timeout(Duration::from_millis(1), listener.accept()).await;
+        assert!(more.is_err(), "nobody was called");
+        // What was paired by hand goes there.
+        assert!(open(&url, &anywhere).await.is_ok());
+    }
+
+    /// The name is one of Tailscale's, and what the network says it is lies at home.
+    #[tokio::test]
+    async fn a_name_that_leads_elsewhere_is_not_even_called() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await;
+        let listener = listener.expect("a port");
+        let there = listener.local_addr().expect("an address");
+        let name = "desk.tail1234.ts.net";
+        let url = Url::parse(&format!("http://{name}:3773")).expect("an address");
+        let trust = Trust::leading(&[name], there, &[]);
+        let refused = open(&url, &trust.over(Over::Tailscale)).await.err();
+        let refused = refused.expect("nothing there is encrypted");
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+        // Whoever would have been called first is this one.
+        assert!(open(&url, &trust).await.is_ok());
+        let (_, first) = listener.accept().await.expect("a call");
+        let trust = Trust::leading(&[name], there, &[there.ip()]);
+        assert!(open(&url, &trust.over(Over::Tailscale)).await.is_ok());
+        let (_, second) = listener.accept().await.expect("a call");
+        assert_ne!(first, second);
+        let more = timeout(Duration::from_millis(1), listener.accept()).await;
+        assert!(more.is_err(), "nobody else called");
+    }
+
+    /// The number is one of Tailscale's, and this computer has none: Tailscale is off, and somebody
+    /// in this network took it.
+    #[tokio::test]
+    async fn without_a_number_of_its_own_it_is_not_over_tailscale() {
+        let listener = tokio::net::TcpListener::bind("0.0.0.0:0").await;
+        let listener = listener.expect("a port");
+        let port = listener.local_addr().expect("an address").port();
+        let other: IpAddr = [127, 0, 0, 2].into();
+        let there = SocketAddr::new(other, port);
+        let url = Url::parse("http://100.80.1.2:3773").expect("an address");
+        let trust = Trust::leading(&["100.80.1.2"], there, &[other]).over(Over::Tailscale);
+        assert!(open(&url, &trust).await.is_err());
     }
 
     #[tokio::test(start_paused = true)]

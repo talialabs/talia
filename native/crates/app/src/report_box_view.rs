@@ -242,9 +242,12 @@ fn new(look: &Look, app: &App, main: &Main) -> El {
         .items_center()
         .child(choose)
         .child(
-            quiet(look, "Only words go into the issue, no pictures or files.")
-                .grow(1.0)
-                .min_w(0.0),
+            quiet(
+                look,
+                "Pictures and files help the agent. They are not published.",
+            )
+            .grow(1.0)
+            .min_w(0.0),
         )
         .child(primary(
             look,
@@ -305,7 +308,7 @@ fn new(look: &Look, app: &App, main: &Main) -> El {
 /// Who writes, where that is not what the person is used to, or why nobody does.
 fn who_writes(look: &Look, note: Note) -> El {
     match note {
-        Note::Says(words) => quiet(look, &words).key("report-writer"),
+        Note::Says(words) | Note::Alone(words) => quiet(look, &words).key("report-writer"),
         Note::Full(words, other) => col()
             .key("report-writer")
             .gap(8.0)

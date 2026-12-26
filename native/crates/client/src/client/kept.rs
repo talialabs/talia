@@ -12,6 +12,7 @@ impl Worker {
     }
 
     pub(super) async fn show_kept_list(&mut self) {
+        self.read_found().await;
         let Some(kept) = &self.kept else {
             return;
         };

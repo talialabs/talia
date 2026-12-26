@@ -2,7 +2,7 @@
 //! text it would have in public, and the button that sends that one. There is no way to send
 //! several, or to send later ones by themselves.
 
-use rune::{El, Tx, col, row, text};
+use rune::{El, col, el, icon, row, text};
 use rune_kit::SelectOption;
 use talia_native_client::fault_reports::{Public, Report, Reports, State};
 use talia_native_client::issues::ago;
@@ -10,9 +10,11 @@ use talia_native_client::{report_box, settings};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::about_view::link_button;
+use crate::app::report_box::Sign;
 use crate::app::settings::Choice;
 use crate::app::text_generators::Task;
 use crate::app::{App, Main};
+use crate::icons;
 use crate::keys::meant_for;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::preferences_view::listed as listed_names;
@@ -22,16 +24,48 @@ use crate::settings_page::{
 use crate::sign_in_view::{alert, button, words};
 use crate::tools_view::saying;
 
+/// What the button is for, to somebody who has never pressed it.
+const ABOUT: [&str; 4] = [
+    "Press this button in the window's lower right corner when something in talia is wrong or \
+     missing, and say it in your own words.",
+    "An agent makes an issue of it, with an account of this server. You read the exact text \
+     and can change it. Nothing is published until you press “File issue”.",
+    "The issue is public on GitHub, under the account this server is signed in to there. Leave out \
+     names and anything private.",
+    "An agent looks at the issues there and often repairs the fault by itself.",
+];
+
 pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     col()
         .key("settings-reports-page")
         .gap(24.0)
-        .child(own(look, main, layer))
+        .child(own(look, app, main, layer))
         .child(kept(look, main, app.now))
 }
 
-/// The person's own reports: the button, who writes them, and those that wait.
-fn own(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+/// The person's own reports: what the button is, whether it is there, and those that wait.
+fn own(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
+    // As it is drawn in the corner (`report_box_view`).
+    let sign = el()
+        .key("report-button-picture")
+        .size(32.0, 32.0)
+        .radius(8.0)
+        .center()
+        .border(1.0, look.line)
+        .child(icon(&icons::BUG, 16.0).color(look.muted));
+    let about = row()
+        .key("report-about")
+        .px(16.0)
+        .py(14.0)
+        .gap(14.0)
+        .child(sign)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(8.0)
+                .children(ABOUT.map(|line| words(look, line))),
+        );
     let on = main.has_report_button();
     let shown = switch(look, on)
         .key("report-button-shown")
@@ -41,29 +75,25 @@ fn own(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                 main.show_report_button(!on);
             }
         });
-    let waiting = main.reports_under_way().len() + main.reports_starting().count();
-    // The box shows what waits for the person before the field for a new one.
-    let write = Button::new(if waiting == 0 {
-        "Write a report"
-    } else {
-        "Open"
-    })
-    .variant(Variant::Secondary)
-    .size(Size::Xs)
-    .build(look.paint())
-    .on_press(|app: &mut App, tx: &mut Tx| app.write_report_here(tx))
-    .key("report-write")
-    .press_on_return();
-    let about = match waiting {
-        0 => "You read the text and send it yourself.".to_owned(),
-        1 => "One is being written or waits for you.".to_owned(),
-        many => format!("{many} are being written or wait for you."),
+    // The box is of the server where one waits, and shows that one first.
+    let (state, label) = match app.report_sign() {
+        Sign::Quiet => ("Also without the button.", "Write a report"),
+        Sign::Working => ("One is being written.", "Open"),
+        Sign::NeedsYou => ("One needs you.", "Open"),
     };
+    let write = Button::new(label)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
+        .on_press(App::show_report_box)
+        .key("report-write")
+        .press_on_return();
     let rows = vec![
+        about,
         setting(
             look,
             "Show the report button",
-            "In the window's lower right corner. Without it, reports are written from here.",
+            "In this app, for every server.",
             None,
             vec![shown],
         ),
@@ -78,7 +108,7 @@ fn own(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         setting(
             look,
             "Report a problem with talia",
-            &about,
+            state,
             None,
             vec![write],
         ),
@@ -86,7 +116,7 @@ fn own(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
     col()
         .key("settings-report-box")
         .gap(10.0)
-        .child(heading(look, "Your reports"))
+        .child(heading(look, "The report button"))
         .child(card(look, rows))
         .children(not_offered(main).map(|names| {
             words(

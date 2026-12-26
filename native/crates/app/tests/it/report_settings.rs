@@ -5,8 +5,9 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::fault_reports_scenes::writers;
-use talia_native::report_box_scenes::{READY, accounts, checked};
+use talia_native::report_box_scenes::{READY, accounts, checked, later, said as fields};
 use talia_native_client::report_box::{CHECK, LOOK, SEND, WRITE, WRITING, words};
+use talia_native_client::thread::RunStatus::Completed;
 use talia_native_client::wire::ModelSelection;
 use talia_native_client::{Refusal, Store};
 
@@ -67,7 +68,7 @@ fn without_the_button_a_report_is_written_and_found_in_the_settings() {
     assert!(there(&runtime, "report-box") && there(&runtime, "report-words"));
 
     let mut runtime = scene("settings-reports-waiting");
-    assert!(said(&runtime).contains("One is being written or waits for you."));
+    assert!(said(&runtime).contains("One needs you."));
     press(&mut runtime, "report-write");
     assert!(there(&runtime, "report-file"), "{}", said(&runtime));
     // Over a conversation it is gone, until one wants it back.
@@ -265,4 +266,23 @@ fn a_report_that_stopped_is_written_by_another_program() {
     assert!(said(&runtime).contains("The button stays grey"));
     assert_eq!(asked(&runtime, CHECK).len(), 1);
     assert!(asked(&runtime, SEND).is_empty());
+}
+
+/// The settings are of one server, and the report waits on the other.
+#[test]
+fn a_report_of_another_server_is_found_there_too() {
+    let mut runtime = scene("settings-everywhere-threads");
+    let text = fields("It stays grey.");
+    runtime.update(|app, _| {
+        let tower = app.scripted_aside("env-tower").expect("the tower");
+        let ready = later(&[("r1", &text)], &[("r1", Completed)]);
+        tower.show_report_thread_of(READY, ready);
+        let main = app.main_mut().expect("the main screen");
+        main.show_report_button(false);
+        main.open_settings(Page::Reports);
+    });
+    settle(&mut runtime);
+    assert!(said(&runtime).contains("One needs you."));
+    press(&mut runtime, "report-write");
+    assert!(there(&runtime, "report-file"), "{}", said(&runtime));
 }
