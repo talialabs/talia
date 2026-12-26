@@ -15,7 +15,8 @@ use talia_contracts_rpc::{
     ProjectMutationProjectUpdate,
 };
 use talia_kernel::{
-    Cause, Dispatcher, Env, ForgeLogins, KeyedLocks, ProjectSettings, ProjectSettingsChange,
+    Cause, Dispatcher, Env, ForgeLogins, KeyedLocks, PendingUploads, ProjectSettings,
+    ProjectSettingsChange,
 };
 use talia_prims::DateTimeUtc;
 use talia_prims::meter;
@@ -28,7 +29,7 @@ use crate::identity::Identities;
 use crate::log::{self, NewEvent, NewReceipt, Receipt};
 use crate::plan::{self, Command, PlanError, Planned, Rejection, State};
 use crate::rows::{self, ProjectRow, RowError};
-use crate::{folders, history, paths};
+use crate::{folders, history, paths, pictures};
 
 /// The folders relative paths and `~` are read against.
 #[derive(Clone, Debug)]
@@ -99,6 +100,8 @@ pub struct Projects {
     home: String,
     pub(crate) settings: Want<dyn ProjectSettings>,
     pub(crate) dispatcher: Want<dyn Dispatcher>,
+    pub(crate) uploads: Want<dyn PendingUploads>,
+    pub(crate) pictures: pictures::Lock,
     /// Upstream also locks the folder a command names: a project's commands are
     /// decided and committed one at a time here, and so are all of them that
     /// name a folder.
@@ -136,6 +139,7 @@ pub struct Parts {
     pub settings: Want<dyn ProjectSettings>,
     pub dispatcher: Want<dyn Dispatcher>,
     pub forges: Want<dyn ForgeLogins>,
+    pub uploads: Want<dyn PendingUploads>,
 }
 
 /// The server's clock, once the server has one.
@@ -156,6 +160,8 @@ impl Projects {
             home: parts.home,
             settings: parts.settings,
             dispatcher: parts.dispatcher,
+            uploads: parts.uploads,
+            pictures: pictures::Lock::default(),
             project_locks: KeyedLocks::default(),
             root_locks: KeyedLocks::default(),
             before_commit: Mutex::new(()),
@@ -185,6 +191,10 @@ impl Projects {
 
     pub(crate) fn now_millis(&self) -> i64 {
         self.env.get().clock.now_millis()
+    }
+
+    pub(crate) fn state_dir(&self) -> &std::path::Path {
+        &self.folders.get().state_dir
     }
 
     fn dirs(&self) -> Folders {
@@ -391,6 +401,17 @@ impl Projects {
         &self,
         input: &ProjectMutationProjectUpdate,
     ) -> Result<ProjectRow, ProjectError> {
+        let row = self.change(input).await?;
+        if input.favicon_path.is_some() {
+            self.drop_unused_pictures().await;
+        }
+        Ok(row)
+    }
+
+    pub(crate) async fn change(
+        &self,
+        input: &ProjectMutationProjectUpdate,
+    ) -> Result<ProjectRow, ProjectError> {
         let id = input.project_id.as_str();
         let existing = self.row(id).await?.filter(|row| row.deleted_at.is_none());
         let Some(existing) = existing else {
@@ -534,6 +555,7 @@ impl Projects {
         }
         if first {
             self.clear_settings(&input.project_id).await;
+            self.drop_unused_pictures().await;
         }
         self.identities.invalidate(&[&existing.workspace_root]);
         self.committed_row(id).await

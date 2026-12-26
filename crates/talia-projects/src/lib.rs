@@ -23,6 +23,7 @@ pub use monogram::count_graphemes as count_monogram_graphemes;
 mod names;
 mod one_scratch;
 mod paths;
+mod pictures;
 mod plan;
 mod rows;
 mod rpc;
@@ -347,6 +348,7 @@ impl Feature for ProjectsFeature {
             settings: app.wants(),
             dispatcher: app.wants(),
             forges: app.wants(),
+            uploads: app.wants(),
         });
         app.provides::<dyn ProjectFolders>(Arc::clone(&projects) as Arc<dyn ProjectFolders>);
         app.provides::<dyn ProjectShells>(Arc::clone(&projects) as Arc<dyn ProjectShells>);
@@ -362,6 +364,8 @@ impl Feature for ProjectsFeature {
             "agentSessionImportProgress",
             "agentSessionList",
             "projectCloneTracking",
+            // talia's own: `faviconUpload` of `project.update`.
+            "projectIconUploads",
             "projectOrganization",
             "threadProjectFromScratch",
             "threadWorkspaceMoves",

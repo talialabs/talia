@@ -4212,9 +4212,15 @@ Missing or not tried:
   changed on a server, and "Use this icon everywhere" gives the shown one. The time is kept on this device with the
   icon, so nothing changes while machines connect; therefore a large SVG is kept too, as a thumbnail.
 - A picture as the icon is a path in the project's folder. A machine without that file has its automatic icon there
-  (`ProjectFaviconResolver`) and is drawn with the file of another copy. A picture from outside the folder (only from this machine's own file dialog) is a path of
-  one disk, so it is set on that machine alone and the dialog says so (upstream has no such choice with several
-  machines). One picked there that is inside the folder is saved by its place in it.
+  (`ProjectFaviconResolver`) and is drawn with the file of another copy. One picked in this machine's own file dialog that is
+  inside the folder is saved by its place in it.
+- A picture from outside the folder (only from that dialog; upstream has no such choice with several machines) is a path
+  of one disk. With one machine it stays that. With several the app reads it off its machine through the project's icon
+  (the path is set there first, because a server gives no other file), uploads it to each and names the upload in the
+  `project.update`; each server keeps it (`faviconUpload`, [`talia-projects.md`](talia-projects.md)). The capability is
+  `projectIconUploads`: while a machine is away or lacks it, nothing is changed anywhere. A kept picture is known by its
+  file name, the hash of what is in it, so the copies are known to have the same one. "Use this icon everywhere" does it
+  for a picture that only one machine has.
 - **The settings of a project** go to the same folder of the repository on each machine, not to the first of the group
   as upstream's: another folder is another project. The project's page names the machines that are not connected and so
   left out.

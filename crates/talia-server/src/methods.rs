@@ -161,6 +161,7 @@ impl Bridge {
 /// The handler checks them.
 fn keep_added(method: &str, sent: &Value, decoded: &mut Value) {
     let added: &[&str] = match method {
+        "projects.mutate" => &["faviconUpload"],
         "projects.writeFile" => &["expected"],
         "agentSessions.importChosen" => &["sessions"],
         _ => &[],

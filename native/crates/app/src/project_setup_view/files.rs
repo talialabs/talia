@@ -125,19 +125,14 @@ pub(crate) fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) ->
                 });
             })
     });
-    // Such a picture is on one machine's disk.
     let copies = app.named_with(main, &files.project);
     let several = copies.iter().any(|one| one.server != server);
-    let outside = { copies.first() }.filter(|_| several && external.is_some());
-    let outside = outside.map(|own| {
-        text(format!(
-            "A picture from outside the project’s folder is used on {} only.",
-            own.machine
-        ))
-        .key("icon-files-outside")
-        .font(TINY)
-        .color(look.muted)
-        .wrap()
+    let outside = (several && external.is_some()).then(|| {
+        text("A picture from outside the project’s folder is copied to every machine that has it.")
+            .key("icon-files-outside")
+            .font(TINY)
+            .color(look.muted)
+            .wrap()
     });
     let content = col()
         .gap(12.0)

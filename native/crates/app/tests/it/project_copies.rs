@@ -7,6 +7,7 @@ use rune::Runtime;
 use serde_json::{Value, json};
 use talia_native::app::project_setup::picker::Tab;
 use talia_native::app::{App, Main, Server};
+use talia_native_client::attached::File;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::thread_pulls::identity::Identity;
 use talia_native_client::wire::Project;
@@ -345,10 +346,75 @@ fn an_icon_goes_to_every_machine_and_one_that_refused_it_can_be_told_again() {
     assert_eq!(there[1].1["projectIcon"], rocket);
 }
 
-/// A file of the project is one on every machine; one from elsewhere is only on this one's disk.
+const OUTSIDE: &str = "/srv/pictures/mark.png";
+const BYTES: &[u8] = b"the picture";
+
+fn actions(main: &Main) -> &[Action] {
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scene has no server");
+    };
+    actions
+}
+
+fn last_call(main: &Main, method: &str) -> (u64, Value) {
+    let mut calls = actions(main).iter().rev();
+    let found = calls.find_map(|action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    });
+    found.unwrap_or_else(|| panic!("{method} was not asked"))
+}
+
+/// The machine is asked for its own picture through the project's icon, and gives it.
+fn read_picture(main: &mut Main, path: &str) {
+    let (number, asked) = last_call(main, "assets.createUrl");
+    assert_eq!(asked["resource"]["_tag"], "project-favicon");
+    assert_eq!(asked["resource"]["path"], path);
+    let answer = Ok(json!({"relativeUrl": "/api/assets/a/v1-mark.png", "sourcePath": path}));
+    main.heard(Event::Answered { number, answer });
+    let mut last = actions(main).iter().rev();
+    let number = last.find_map(|action| match action {
+        Action::Fetch { number, .. } => Some(*number),
+        _ => None,
+    });
+    let file = Ok(File {
+        decoded: None,
+        bytes: Arc::from(BYTES),
+    });
+    let number = number.expect("the picture is fetched");
+    main.heard(Event::Fetched { number, file });
+}
+
+/// The machine takes the picture as an upload; what its project is then told.
+fn take_picture(main: &mut Main) -> Value {
+    let (number, asked) = last_call(main, "attachments.createUploadUrl");
+    assert!(asked["name"].as_str().expect("a name").ends_with(".png"));
+    assert_eq!(asked["sizeBytes"], BYTES.len());
+    let answer = Ok(json!({
+        "attachmentId": "pending-1", "relativeUrl": "/api/attachments/upload/t.s",
+        "expiresAt": 1,
+    }));
+    main.heard(Event::Answered { number, answer });
+    let number = match actions(main).last() {
+        Some(Action::Upload { number, bytes, .. }) => {
+            assert_eq!(&**bytes, BYTES);
+            *number
+        }
+        _ => panic!("the picture is sent"),
+    };
+    let answer = Ok(Value::Null);
+    main.heard(Event::Answered { number, answer });
+    let (_, told) = sent(main).pop().expect("a change");
+    told
+}
+
+/// A file of the project is one on every machine; one from elsewhere goes to each.
 #[test]
-fn a_picture_from_outside_the_project_stays_on_its_machine() {
+fn a_picture_from_outside_the_project_goes_to_every_machine() {
     let mut runtime = page();
+    let id = project(&runtime);
     choose_file(&mut runtime, "art/mark.png");
     let here = sent(main_of(&runtime));
     let there = tower(&mut runtime, |main| sent(main));
@@ -359,24 +425,144 @@ fn a_picture_from_outside_the_project_stays_on_its_machine() {
     tower(&mut runtime, |main| answer(main, Ok(json!({}))));
     settle(&mut runtime);
 
-    choose_file(&mut runtime, "/srv/pictures/mark.png");
+    choose_file(&mut runtime, OUTSIDE);
     let here = sent(main_of(&runtime));
     assert_eq!(here.len(), 2);
-    assert_eq!(here[1].1["faviconPath"], "/srv/pictures/mark.png");
-    assert_eq!(tower(&mut runtime, |main| sent(main)).len(), 1);
-
-    let id = project(&runtime);
+    assert_eq!(here[1].1["faviconPath"], OUTSIDE);
     let main = runtime.state.main_mut().expect("the main screen");
     answer(main, Ok(json!({})));
-    change_project(main, &id, |one| {
-        one.favicon_path = Some("/srv/pictures/mark.png".to_owned());
+    read_picture(main, OUTSIDE);
+    assert!(main.giving_icon());
+    settle(&mut runtime);
+    // The path is told to no other machine.
+    assert_eq!(tower(&mut runtime, |main| sent(main)).len(), 1);
+    let main = runtime.state.main_mut().expect("the main screen");
+    let here = take_picture(main);
+    answer(main, Ok(json!({})));
+    let there = tower(&mut runtime, |main| {
+        let told = take_picture(main);
+        answer(main, Err(refusal("The disk is full.")));
+        told
+    });
+    for (told, project) in [(here, id.clone()), (there, format!("tower-{id}"))] {
+        assert_eq!(told["projectId"], project);
+        assert_eq!(told["faviconUpload"], "pending-1");
+        assert_eq!(told["projectIcon"], Value::Null);
+        assert_eq!(told.get("faviconPath"), None);
+    }
+    settle(&mut runtime);
+    let refusals = |runtime: &Runtime<App>| {
+        let title = "Failed to update project icon on Tower";
+        notices(runtime).iter().filter(|one| one.0 == title).count()
+    };
+    assert_eq!(refusals(&runtime), 1);
+    assert!(!main_of(&runtime).giving_icon());
+
+    // Each has it in a folder of its own.
+    let kept = |folder: &str| Some(format!("{folder}/project-icons/{}.png", "0a".repeat(32)));
+    let main = runtime.state.main_mut().expect("the main screen");
+    change_project(main, &id, |one| one.favicon_path = kept("/srv/desk"));
+    settle(&mut runtime);
+    assert!(shows(&runtime, "Chosen on Desk only."));
+    // Again: only Tower still needs it, and it is named as before.
+    let told_here = sent(main_of(&runtime)).len();
+    press(&mut runtime, "icon-everywhere");
+    let path = kept("/srv/desk").expect("a path");
+    read_picture(runtime.state.main_mut().expect("the main screen"), &path);
+    settle(&mut runtime);
+    tower(&mut runtime, |main| {
+        take_picture(main);
+        answer(main, Err(refusal("The disk is still full.")));
     });
     settle(&mut runtime);
-    assert!(shows(&runtime, "This picture is on Desk only."));
+    assert_eq!(sent(main_of(&runtime)).len(), told_here);
+    assert_eq!(refusals(&runtime), 2);
+    let other = format!("tower-{id}");
+    tower(&mut runtime, |main| {
+        change_project(main, &other, |one| {
+            one.favicon_path = kept("/home/keeper");
+        });
+    });
+    settle(&mut runtime);
+    assert!(shows(&runtime, "Your picture."));
     assert!(runtime.find("icon-everywhere").is_none());
-    assert!(!shows(&runtime, "Not connected: Tower."));
+}
+
+/// The button takes the picture from the machine that has it, though another one is shown.
+#[test]
+fn the_picture_of_one_machine_is_given_to_all() {
+    let mut runtime = page();
+    let id = project(&runtime);
+    let other = format!("tower-{id}");
+    tower(&mut runtime, |main| {
+        change_project(main, &other, |one| {
+            one.favicon_path = Some(OUTSIDE.to_owned());
+        });
+    });
+    // It is shown here too as soon as its own machine has answered with it.
+    settle(&mut runtime);
+    tower(&mut runtime, read_picture_shown);
+    settle(&mut runtime);
+    assert!(shows(&runtime, "Chosen on Tower only."));
+    press(&mut runtime, "icon-everywhere");
+    assert!(sent(main_of(&runtime)).is_empty());
+    tower(&mut runtime, |main| {
+        assert!(sent(main).is_empty());
+        read_picture(main, OUTSIDE);
+    });
+    settle(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(take_picture(main)["projectId"], id);
+    let told = tower(&mut runtime, take_picture);
+    assert_eq!(told["projectId"], other);
+}
+
+/// As [`read_picture`], with one that can be drawn.
+fn read_picture_shown(main: &mut Main) {
+    const DRAWN: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
+<rect width="8" height="8" fill="#c02"/></svg>"##;
+    let (number, asked) = last_call(main, "assets.createUrl");
+    assert_eq!(asked["resource"]["path"], OUTSIDE);
+    let answer = Ok(json!({"relativeUrl": "/api/assets/a/v1-mark.svg", "sourcePath": OUTSIDE}));
+    main.heard(Event::Answered { number, answer });
+    let mut last = actions(main).iter().rev();
+    let fetch = last.find_map(|action| match action {
+        Action::Fetch { number, decode, .. } => Some((*number, *decode)),
+        _ => None,
+    });
+    let (number, decode) = fetch.expect("the picture is fetched");
+    let file = Ok(File {
+        decoded: decode(DRAWN),
+        bytes: Arc::from(DRAWN),
+    });
+    main.heard(Event::Fetched { number, file });
+}
+
+/// While one machine is away, or cannot keep a picture, no machine is changed.
+#[test]
+fn a_picture_goes_to_none_while_one_machine_cannot_take_it() {
+    let mut runtime = page();
     leave(&mut runtime);
-    assert!(shows(&runtime, "Not connected: Tower."));
+    choose_file(&mut runtime, OUTSIDE);
+    tower(&mut runtime, |main| {
+        main.view.connection = Connection::Connected { failures: 0 };
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["projectIconUploads"] = json!(false);
+        main.set_config(&config);
+    });
+    settle(&mut runtime);
+    choose_file(&mut runtime, OUTSIDE);
+    let old = "Tower cannot keep a picture from outside the project. Update it and try again.";
+    let said = notices(&runtime);
+    for why in ["Connect Tower and try again.", old] {
+        let one = (
+            "Failed to update project icon".to_owned(),
+            Some(why.to_owned()),
+        );
+        assert!(said.contains(&one), "{said:?}");
+    }
+    assert!(sent(main_of(&runtime)).is_empty());
+    assert!(tower(&mut runtime, |main| sent(main)).is_empty());
 }
 
 #[test]

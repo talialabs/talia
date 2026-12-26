@@ -2,7 +2,7 @@
 //! thread dispatcher, over the folders of `upstream/scenario.mjs`.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -19,8 +19,9 @@ use talia_app::{
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, KeyedLocks, ProjectClones,
-    ProjectFolders, ProjectSettings, ProjectSettingsChange, RepositoryCloner, ThreadGuard,
+    Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, KeyedLocks, PendingUploads,
+    ProjectClones, ProjectFolders, ProjectSettings, ProjectSettingsChange, RepositoryCloner,
+    ThreadGuard,
 };
 use talia_model::{ClientCommand, Command, ProjectId, ThreadId};
 use talia_prims::ManualClock;
@@ -200,6 +201,27 @@ impl SessionCheck for Scopes {
     }
 }
 
+/// The uploads that arrived: files of a folder, by their ids.
+struct Uploads(PathBuf);
+
+#[async_trait]
+impl PendingUploads for Uploads {
+    async fn create_url(&self, _: &Value) -> Result<Value, Cause> {
+        Err(talia_kernel::cause("not asked for"))
+    }
+
+    fn is_pending(&self, id: &str) -> bool {
+        id.starts_with("pending-")
+    }
+
+    async fn path(&self, id: &str) -> Option<PathBuf> {
+        let path = self.0.join(id);
+        (self.is_pending(id) && path.exists()).then_some(path)
+    }
+
+    async fn delete(&self, _: &str) {}
+}
+
 /// Provides what the project feature needs and takes what it provides.
 struct Around {
     store: Store,
@@ -231,6 +253,7 @@ impl Feature for Around {
         app.provides::<dyn ProjectSettings>(Arc::clone(&self.settings) as _);
         app.provides::<dyn Dispatcher>(Arc::clone(&self.threads) as _);
         app.provides::<dyn SessionCheck>(Arc::new(Scopes));
+        app.provides::<dyn PendingUploads>(Arc::new(Uploads(self.options.state_dir.clone())));
         if let Some(cloner) = &self.cloner {
             app.provides::<dyn RepositoryCloner>(Arc::clone(cloner));
         }
@@ -246,6 +269,8 @@ impl Feature for Around {
 pub struct Server {
     /// Removed with the server.
     _directory: tempfile::TempDir,
+    /// The data folder, where uploads arrive too.
+    pub state: PathBuf,
     /// The directory that stands for `{root}`.
     pub root: String,
     pub store: Store,
@@ -355,7 +380,7 @@ impl Server {
                 host: None,
                 port: 0,
                 base_dir: base.clone(),
-                state_dir: state,
+                state_dir: state.clone(),
                 cwd: root.join(cwd),
                 static_dir: None,
                 no_browser: true,
@@ -374,6 +399,7 @@ impl Server {
         Ok(Self {
             root: root.to_string_lossy().into_owned(),
             _directory: directory,
+            state,
             store,
             clock,
             settings,
