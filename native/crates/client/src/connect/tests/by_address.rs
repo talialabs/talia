@@ -496,7 +496,12 @@ async fn a_printed_code_whose_first_renewal_had_no_answer_is_good_for_its_hour()
     assert_eq!(post(&gate, "one").await.0, 200);
     paired.there().later(2 * 60 * 60);
     paired.there().end_sessions();
-    assert_eq!(post(&gate, "two").await.0, 401);
+    // Now it is known that there is no next one, and nothing is sent.
+    let request = Request::builder().method(Method::POST).uri("/api/x");
+    let keys = gate.keys();
+    let sent = keys.transfer(PATIENCE, request, Bytes::from("two"), true);
+    let why = sent.await.expect_err("it is over");
+    assert!(matches!(why, HttpError::NotSent(_)), "{why:?}");
     let why = connects(&mut gate).await.expect_err("it is over");
     assert!(matches!(why, Unopened::SignIn), "{}", why.words());
     assert_eq!(paired.stage.times(FOR_A_CODE), 0);
@@ -532,9 +537,8 @@ async fn a_renewal_whose_answer_is_lost_costs_nothing() {
     let token = "machine/oauth/token".to_owned();
     { paired.there().cut.lock().expect("the cuts") }.insert(token.clone());
     let request = Request::builder().method(Method::POST).uri("/api/x");
-    let sent = gate
-        .keys()
-        .transfer(PATIENCE, request, Bytes::from("one"), true);
+    let keys = gate.keys();
+    let sent = keys.transfer(PATIENCE, request, Bytes::from("one"), true);
     assert!(sent.await.is_err());
     { paired.there().cut.lock().expect("the cuts") }.remove(&token);
     assert_eq!(post(&gate, "two").await.0, 200);

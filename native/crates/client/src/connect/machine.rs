@@ -450,7 +450,7 @@ impl Machine {
     /// Asks the service for a way to the machine, and the machine for a session.
     async fn ask(&self) -> Result<Pass, Refusal> {
         let (inner, id) = (self.0.account.inner(), &self.0.environment_id);
-        // Before this device's key, which is in the same file and would be made anew.
+        // Before this device's key, which an app from before may have left in the account's file.
         account_read(inner).await;
         if inner.is_unread() {
             inner.look(self.0.turn).await?;
