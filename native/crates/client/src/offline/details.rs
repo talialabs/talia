@@ -523,7 +523,8 @@ mod tests {
     fn a_place_that_nobody_named_is_a_guess() {
         let mut failure = Failure::new("No answer.", Stop::UNREACHABLE);
         let marks = |failure: &Failure| -> Vec<Mark> {
-            { stages("Workshop", failure).iter().map(|one| one.mark) }.collect()
+            let stages = stages("Workshop", failure).into_iter();
+            stages.map(|one| one.mark).collect()
         };
         assert_eq!(marks(&failure), [Mark::Unchecked, Mark::Probably]);
         failure.via = Via::Connect;

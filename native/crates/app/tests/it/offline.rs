@@ -395,11 +395,8 @@ fn the_banner_says_why_and_when() {
         Some("talia on Workshop did not accept this device")
     );
     // The closed notice has room for a few words: the reason is the first of them.
-    let reason = |name: &str| banner(&scene(name)).reason;
-    let refused = reason("offline-refused");
-    assert_eq!(refused.as_deref(), Some("Sign-in refused. Pair again."));
-    let expired = reason("offline-expired").expect("a reason");
-    assert!(expired.starts_with("Session expired."), "{expired}");
+    let refused = banner.reason.as_deref();
+    assert_eq!(refused, Some("Sign-in refused. Pair again."));
 }
 
 fn banner(runtime: &Runtime<App>) -> Banner {
@@ -432,6 +429,8 @@ fn the_banner_names_the_part_that_failed() {
         expired.headline.as_deref(),
         Some("This device's session on Workshop expired")
     );
+    let reason = expired.reason.expect("a reason");
+    assert!(reason.starts_with("Session expired."), "{reason}");
     // Where it stopped is known, and why is not.
     let unknown = banner(&scene("offline-unknown"));
     assert_eq!(
