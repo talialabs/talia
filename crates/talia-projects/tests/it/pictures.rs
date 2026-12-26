@@ -57,7 +57,7 @@ async fn an_uploaded_picture_is_kept_until_no_project_has_it() -> Result<()> {
     let path = change(&server, "c1", "a", red.clone()).await?;
     let file = PathBuf::from(path.as_str().unwrap_or_default());
     assert_eq!(std::fs::read_to_string(&file)?, RED);
-    assert_eq!(kept(&server), [file.clone()]);
+    assert_eq!(kept(&server), std::slice::from_ref(&file));
     // The answer was lost and the same command comes again.
     assert_eq!(change(&server, "c1", "a", red.clone()).await?, path);
     assert_eq!(change(&server, "c2", "b", red).await?, path);
