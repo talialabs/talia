@@ -287,7 +287,7 @@ fn done_by(runtime: &mut Runtime<App>, commands: &[(String, KeyEvent, Value)]) -
 /// Large enough for the whole conversation of a scene beside its panel. Where its first message is
 /// out of sight and a turn begins, Rune stops in a debug build at a quarter of a pixel
 /// (`SnapPhase spun`); it does so at smaller sizes for any conversation.
-const ROOMY: (f32, f32) = (1600.0, 1100.0);
+pub(crate) const ROOMY: (f32, f32) = (1600.0, 1100.0);
 
 #[derive(Default)]
 struct Found {
