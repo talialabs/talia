@@ -846,7 +846,10 @@ fn a_tab_that_an_agent_opens_runs_here_and_nobody_has_to_look() {
     };
     assert!(folder.starts_with(trial.folder.path()));
     let did = trial.did(0);
-    assert!(did.contains(&Does::Seen(false)) && did.contains(&Does::Size(1280, 800)), "{did:?}");
+    assert!(
+        did.contains(&Does::Seen(false)) && did.contains(&Does::Size(1280, 800)),
+        "{did:?}"
+    );
     // The server says it every second until the page is there, which it is.
     trial.agents("resized", "tab_7", &json!({}));
     assert_eq!(trial.engine.1.borrow().len(), 1);
