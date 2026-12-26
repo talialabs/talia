@@ -99,11 +99,14 @@ impl Pushed {
     }
 }
 
+/// A status, and a header with it.
+type Answer = (u16, Option<(&'static str, String)>);
+
 #[derive(Default)]
 struct Heard {
     got: Mutex<Vec<Pushed>>,
-    /// A status, and a header with it. Without one, 201.
-    answers: Mutex<VecDeque<(u16, Option<(&'static str, String)>)>>,
+    /// Without one, 201.
+    answers: Mutex<VecDeque<Answer>>,
 }
 
 pub struct PushService {
