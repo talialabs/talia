@@ -45,20 +45,25 @@ fn what_a_machine_tells_goes_among_the_ways_as_upstreams() {
             if opens {
                 told.hear(&step["told"], CONNECT, true);
             }
-            let now = listed(&own, &told);
+            let mut now = listed(&own, &told);
             let routes = step["routes"].as_array().unwrap();
             // Upstream uses the number of a network that may be any, over plain HTTP. Here it is not
             // taken unless it is Tailscale's.
             let taken = |one: &&Value| one["kind"] != "vpn";
             let differs = !routes.iter().all(|one| taken(&one));
             assert!(differs || step["news"] == (before != now), "{step}");
-            let expected: Vec<_> = { routes.iter().filter(taken) }
+            let mut expected: Vec<_> = { routes.iter().filter(taken) }
                 .map(|one| {
                     let label = one["label"].as_str().unwrap().replace("T3", "Talia");
                     let found = one["found"].as_bool().unwrap();
                     (saved(one["address"].as_str().unwrap()), found, label)
                 })
                 .collect();
+            // The place is another one there: `behind_talia_connect_where_it_was_put_first`.
+            if own.len() > 1 && own[0] == CONNECT {
+                now.sort();
+                expected.sort();
+            }
             assert_eq!(now, expected, "{step}");
         }
         let left: Vec<String> = own.iter().filter(|way| *way != CONNECT).cloned().collect();
@@ -67,6 +72,37 @@ fn what_a_machine_tells_goes_among_the_ways_as_upstreams() {
             .collect();
         assert_eq!(left, expected);
         assert!(told.among(&left).is_empty());
+    }
+}
+
+/// Different from upstream, which puts them before it.
+#[test]
+fn behind_talia_connect_where_it_was_put_first() {
+    const LAN: &str = "http://192.168.1.10:3773";
+    const PUBLIC: &str = "https://desk.example.com";
+    const FOUND: [&str; 2] = ["http://10.0.0.7:3773", "https://desk.tail1234.ts.net"];
+    let told = serde_json::json!([
+        {"httpBaseUrl": FOUND[0], "kind": "lan"},
+        {"httpBaseUrl": FOUND[1], "kind": "tailnet"},
+    ]);
+    let mut ways = FoundWays::default();
+    assert!(ways.hear(&told, CONNECT, true));
+    let [near, tailscale] = FOUND;
+    for (own, all) in [
+        (&[CONNECT][..], &[near, tailscale, CONNECT][..]),
+        (&[LAN, CONNECT], &[LAN, near, tailscale, CONNECT]),
+        (&[CONNECT, LAN], &[CONNECT, LAN, near, tailscale]),
+        (&[CONNECT, PUBLIC], &[CONNECT, near, tailscale, PUBLIC]),
+        (
+            &[PUBLIC, CONNECT, LAN],
+            &[PUBLIC, CONNECT, LAN, near, tailscale],
+        ),
+    ] {
+        let own: Vec<String> = own.iter().map(|one| (*one).to_owned()).collect();
+        let now: Vec<String> = { listed(&own, &ways).into_iter() }
+            .map(|(address, ..)| address)
+            .collect();
+        assert_eq!(now, all);
     }
 }
 

@@ -11,13 +11,6 @@ use crate::routes::Found;
 const NAME: &str = "desk.tail1234.ts.net";
 
 impl Both {
-    /// How often something that opens the machine was sent to it at this address.
-    fn signed_at(&self, origin: &str) -> usize {
-        let host = origin.strip_prefix("http://").expect("plain");
-        let signed = self.stage.there.signed.lock().expect("signed").clone();
-        signed.iter().filter(|(at, _)| at == host).count()
-    }
-
     /// How often the account was asked for a way in, and the machine for a session.
     fn asked(&self) -> (usize, usize) {
         let times = |what: &str| self.stage.times(what);

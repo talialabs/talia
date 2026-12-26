@@ -125,13 +125,21 @@ impl FoundWays {
     }
 
     /// The ways to the machine that are not saved, with the place of each in the whole list: behind
-    /// those of its kind and before what is farther (`insertRoute`). None while the way over the
-    /// account they are used with is not among the `saved` ones.
+    /// those of its kind and before what is farther (`insertRoute`). Where the person put Talia
+    /// Connect before others, they come behind it, which is different from upstream: there they go
+    /// before it all the same. None while the way over the account they are used with is not among the
+    /// `saved` ones.
     #[must_use]
     pub fn among(&self, saved: &[String]) -> Vec<(usize, &Found)> {
-        if !saved.contains(&self.account) || !over_connect(&self.account) {
+        let account = saved.iter().position(|one| *one == self.account);
+        let Some(account) = account.filter(|_| over_connect(&self.account)) else {
             return Vec::new();
-        }
+        };
+        // It is the farthest, so it stands before another only where the person wants it so.
+        let from = match account + 1 {
+            behind if behind < saved.len() => behind,
+            _ => 0,
+        };
         let mut kinds: Vec<Kind> = saved.iter().map(|one| Kind::of(one)).collect();
         let mut among: Vec<(usize, &Found)> = Vec::new();
         for one in &self.found {
@@ -140,8 +148,9 @@ impl FoundWays {
                 continue;
             }
             let kind = one.kind();
-            let farther = kinds.iter().position(|other| other.rank() > kind.rank());
-            let at = farther.unwrap_or(kinds.len());
+            let mut behind = kinds.iter().skip(from);
+            let farther = behind.position(|other| other.rank() > kind.rank());
+            let at = farther.map_or(kinds.len(), |at| from + at);
             kinds.insert(at, kind);
             for (place, _) in &mut among {
                 *place += usize::from(*place >= at);
