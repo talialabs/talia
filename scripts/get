@@ -7,9 +7,10 @@
 #
 # It fetches the release for this computer over https, checks it against the release's
 # SHA256SUMS, unpacks it into a folder of its own, runs the package's scripts/install,
-# which installs to ~/.local/share/talia-app, and removes that folder. It uses no sudo,
-# changes nothing outside your home and no file of your shell. A talia that is here
-# already gets newer by `talia update`.
+# which installs to ~/.local/share/talia-app, makes the command ~/.local/bin/talia unless
+# something of yours is there, and removes that folder. It uses no sudo, changes nothing
+# outside your home and no file of your shell. A talia that is here already gets newer by
+# `talia update`.
 #
 # SECURITY: this downloads a program that then runs as the user. Everything is in one
 # function that the last line calls, so a download of this file that broke off runs nothing.
@@ -300,15 +301,31 @@ print(total)
   # Also what it did with versions that were left here; the rest is for who updates.
   grep -E '^(Installed|Note:|Kept|Removed)' "$folder/said" || true
   [ -e "$app/talia" ] || fail "its installer did not put it in ~/.local/share/talia-app"
-  cat <<'END'
+  # The command `talia`. It says itself what is in its way, and what adds its folder to
+  # the PATH; until then the full path works.
+  got=0
+  "$app/talia" install </dev/null >"$folder/said" 2>&1 || got=$?
+  # It is shown, not run.
+  # shellcheck disable=SC2088
+  talia='~/.local/share/talia-app/talia'
+  if [ "$got" = 0 ]; then
+    case $(command -v talia 2>/dev/null || :) in
+      "$HOME/.local/bin/talia" | "$HOME/.local/bin//talia") talia=talia ;;
+    esac
+  fi
+  cat <<END
 
-talia is installed. It needs git and an agent that is signed in, such as `claude` or `codex`.
-  Start it:      ~/.local/share/talia-app/talia serve
-                 then open the link after `Pairing URL:` (works once, for five minutes)
-  As a service:  ~/.local/share/talia-app/talia service install
+talia is installed. It needs git and an agent that is signed in, such as \`claude\` or \`codex\`.
+  Start it:      $talia serve
+                 then open the link after \`Pairing URL:\` (works once, for five minutes)
+  As a service:  $talia service install
   Your data:     ~/.talia   (the log: ~/.talia/userdata/logs/talia.log)
-  Newer ones:    ~/.local/share/talia-app/talia update
+  Newer ones:    $talia update
+
 END
+  cat "$folder/said"
+  [ "$got" = 0 ] ||
+    echo 'So there is no command `talia` yet. This makes it later: ~/.local/share/talia-app/talia install'
 }
 
 { get_talia "$@"; }

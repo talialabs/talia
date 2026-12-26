@@ -2,11 +2,11 @@
 //! filter and the order, what is pinned on top, the ten newest, and the folded end.
 
 use rune::{Align, El, ScrollSpec, Side, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::issues::ago;
 use talia_native_client::pull_talk::Talk;
 use talia_native_client::pull_talk_order::{self as order, Arranged, Filter, PAGE, Pinned};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::commits::pulls::Page;
 use crate::app::{App, Main};
@@ -32,15 +32,16 @@ fn press(
     look: &Look,
     key: &str,
     words: String,
-    variant: ButtonVariant,
+    variant: Variant,
     page: &str,
     run: fn(&mut Main, &str),
 ) -> El {
     let page = page.to_owned();
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| run(main, &page)))
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -67,9 +68,10 @@ pub(crate) fn conversation(
             )
             .child(
                 Button::new("Retry")
-                    .variant(ButtonVariant::Neutral)
+                    .variant(Variant::Secondary)
+                    .size(Size::Xs)
+                    .build(look.paint())
                     .on_press(|app: &mut App| act(app, Main::refresh_pull))
-                    .build(&look.kit)
                     .key("pull-talk-retry"),
             )
     });
@@ -122,9 +124,10 @@ fn head(look: &Look, main: &Main, counted: Option<&Arranged>, hidden: usize, pag
         "Filter".to_owned()
     };
     let filter = Button::new(words)
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::toggle_pull_talk_menu))
-        .build(&look.kit)
         .key(FILTER)
         .label("Filter comments")
         .opens_list(main.pull_talk_menu(), "pull-talk-menu", |app: &mut App| {
@@ -140,7 +143,7 @@ fn head(look: &Look, main: &Main, counted: Option<&Arranged>, hidden: usize, pag
             "Oldest first"
         }
         .to_owned(),
-        ButtonVariant::Ghost,
+        Variant::Ghost,
         page,
         Main::toggle_pull_talk_order,
     )
@@ -309,7 +312,7 @@ fn said(
             look,
             "pull-talk-more",
             order::more_words(arranged.hidden),
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             of,
             Main::more_pull_talk,
         )
@@ -326,7 +329,7 @@ fn said(
                 look,
                 "pull-talk-fewer",
                 format!("Show only {PAGE} recent conversations"),
-                ButtonVariant::Ghost,
+                Variant::Ghost,
                 of,
                 Main::fewer_pull_talk,
             )
@@ -388,7 +391,7 @@ fn said(
                         look,
                         "pull-talk-folded-more",
                         order::more_folded_words(fold.hidden),
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                         of,
                         Main::more_pull_folded,
                     )

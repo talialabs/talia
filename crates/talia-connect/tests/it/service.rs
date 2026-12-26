@@ -209,8 +209,8 @@ pub struct Linked {
     pub lingers: watch::Sender<bool>,
     /// What the webhooks get, once it runs.
     pub hooks: Option<Arc<dyn RelayHooks>>,
-    /// Says what a session could be given, in place of talia-auth. With it the program knows its
-    /// place, too.
+    /// Says what a session could be given, in place of talia-auth. With it the program is in the
+    /// data folder.
     pub rights: Option<Rights>,
     app: Option<App>,
     router: Router,
@@ -299,9 +299,12 @@ impl Linked {
         let random = Arc::new(SeededRandom::from_number(1));
         let mut connect = ConnectFeature::new(random).on_this_machine(self.script.clone());
         if self.rights.is_some() {
-            let home = PathBuf::from("/home/someone");
-            let program = home.join(".local/share/talia-apps/0123abc/talia");
-            connect = connect.called(program, home);
+            connect = connect.naming(Arc::new(|text, base_dir| {
+                text.replace(
+                    "`talia ",
+                    &format!("`{} ", base_dir.join("talia").display()),
+                )
+            }));
         }
         let webhooks = Webhooks::default();
         let mut features: Vec<&dyn Feature> = vec![&connect, &surroundings, &webhooks];

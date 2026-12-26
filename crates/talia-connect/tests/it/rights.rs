@@ -50,11 +50,10 @@ async fn it_says_how_the_one_who_asks_could_link_it_and_upstreams_apps_pass_over
         let mut server = server(Some(right)).await;
         let state = server.state().await;
         assert_eq!(state["connectRight"], word);
-        // This server's data is not where it usually is, so its call says where.
+        // As the whole program names its commands, and without the quotes of a text.
         let command = state["connectCommand"].as_str().unwrap();
-        let (command, data) = command.split_once(" --base-dir ").unwrap();
-        assert_eq!(command, "~/.local/share/talia-app/talia connect");
-        assert!(data.contains(server.dir.path().to_str().unwrap()), "{data}");
+        assert!(command.ends_with("/talia connect"), "{command}");
+        assert!(command.starts_with(server.dir.path().to_str().unwrap()));
 
         let names =
             |state: &Value| -> Vec<String> { state.as_object().unwrap().keys().cloned().collect() };

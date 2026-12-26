@@ -8,10 +8,10 @@ use rune::{
 use talia_native_client::html::{self, Page};
 use talia_native_page::{Held, Look as PageLook, Size};
 
-use crate::app::App;
 use crate::app::browser::Pressed;
 use crate::app::html::{Spot, State, zoomed_width};
-use crate::app::own_page::{Key, Shown};
+use crate::app::own_page::{self, Key, Shown};
+use crate::app::{App, Main};
 use crate::look::{Look, SMALL};
 use crate::pane_view::act_in;
 
@@ -86,13 +86,17 @@ fn press(app: &mut App, key: &Key, down: bool, event: &KeyEvent, tx: &mut Tx) ->
     }
 }
 
+fn page_look(look: &Look, dark: bool) -> PageLook {
+    PageLook {
+        dark,
+        variables: look.page.to_string(),
+    }
+}
+
 /// Says how wide the page is and what it is to look like, whenever either is another.
 fn measure(look: &Look, key: &Key, dark: bool, zoomed: Option<(f32, u32)>) -> El {
     let key = key.clone();
-    let look_of_page = PageLook {
-        dark,
-        variables: look.page.to_string(),
-    };
+    let look_of_page = page_look(look, dark);
     // Drawn larger the page keeps its place's width, so another zoom is another element: one that is
     // new says how wide it is.
     let percent = zoomed.map_or(100, |(_, zoom)| zoom);
@@ -299,16 +303,58 @@ pub fn frame(
     frame
 }
 
-/// How tall a page stands in the conversation before it is laid out.
+/// How tall a page stands in this spot before it is laid out.
 #[must_use]
-pub fn room(look: &Look, page: &Page, state: &State) -> f32 {
+pub fn room(look: &Look, page: &Page, state: &State, spot: Spot) -> f32 {
+    let (wide, before) = state.own.room(spot, &page.attachment, look.column);
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         clippy::cast_precision_loss,
         reason = "the column's width"
     )]
-    let told = html::frame_height(page, look.column as u32) as f32;
-    let before = state.own.height(&page.attachment, look.column);
+    let told = html::frame_height(page, wide.round() as u32) as f32;
     before.unwrap_or(told)
+}
+
+/// Tells how pages stand in a conversation, whether or not one of them is in sight. `width`: how
+/// wide they are where they are wider than the messages.
+pub(crate) fn lane(look: &Look, main: &Main, dark: bool, width: Option<f32>) -> El {
+    let pane = main.pane();
+    let thread = main.thread_id().unwrap_or_default();
+    let look_of_page = page_look(look, dark);
+    // One for each thread: that it is laid out says that the rows are.
+    let line = el()
+        .key(format!("page-lane-{thread}-{}-{dark}", look.stamp))
+        .h(0.0)
+        .on_layout_tx(move |app: &mut App, rect: [f32; 4], tx: &mut Tx| {
+            if rect[2] < 1.0 {
+                return;
+            }
+            let screen = tx.scale();
+            let size = Size {
+                width: rect[2],
+                scale: screen,
+            };
+            let now = app.time();
+            let is_new = app.main_with_mut(pane).and_then(|main| {
+                main.in_pane(pane, |main| main.own_lane(size, screen, &look_of_page, now))
+            });
+            if is_new == Some(true) {
+                tx.wake_at_unix_key(own_page::WAKE, now);
+            } else {
+                // It moves with each step of a scroll, and that says nothing.
+                tx.live_only();
+            }
+        });
+    let line = match width {
+        Some(width) => return line.w(width),
+        None => line.w_full(),
+    };
+    col()
+        .key("page-lane")
+        .w_full()
+        .max_w(look.column + 2.0 * main.lane_pad())
+        .px(main.lane_pad())
+        .child(line)
 }

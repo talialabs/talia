@@ -49,8 +49,6 @@ pub(crate) struct Clients {
     pub asked: Arc<Asked>,
     pub auth: Need<dyn SessionCheck>,
     pub rights: Want<dyn ConnectRights>,
-    /// How `talia connect` is called on this machine.
-    pub command: Option<String>,
     pub linker: Arc<Linker>,
     pub desk: Arc<Desk>,
     pub reach: Arc<Reach>,
@@ -514,11 +512,12 @@ impl Clients {
             Some(rights) => rights.connect_right(&session.session_id).await,
             None => None,
         };
+        let command = (self.reach.name)("`talia connect`");
         let state = LinkState {
             // Linking also writes what is preferred.
             linkable_here: Some(session.has_scope(CONFIGURE) && session.has_scope(WRITE)),
             connect_right,
-            connect_command: self.command.clone(),
+            connect_command: Some(command.trim_matches('`').to_owned()),
             ..self.state().await?
         };
         Ok(json(StatusCode::OK, &state))

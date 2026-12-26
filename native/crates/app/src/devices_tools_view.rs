@@ -2,9 +2,10 @@
 //! `DeviceToolsPanel`, beside the device where there is room and over it where there is not.
 
 use rune::{El, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Menu, MenuItem, Select, SelectOption, TextInput};
+use rune_kit::{Menu, MenuItem, Select, SelectOption, TextInput};
 use talia_native_client::devices::tools::{self, Action, Decision, Named, Toggle};
 use talia_native_client::devices::{Device, HostKind, Platform, Service, Status};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::devices_tools::{Line, Open, Shown};
 use crate::app::{App, Main, PaneId};
@@ -461,19 +462,20 @@ fn button(
     look: &Look,
     key: &'static str,
     words: &'static str,
-    variant: ButtonVariant,
+    variant: Variant,
     disabled: bool,
     press: impl Fn(&mut Main) + 'static,
 ) -> El {
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
         .disabled(disabled)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
             }
         })
-        .build(&look.kit)
         .key(key)
 }
 
@@ -598,7 +600,7 @@ fn app_section(look: &Look, main: &Main, ios: bool) -> El {
     let mut children = vec![line(look, "Foreground", shown)];
     if let Some(app) = front {
         let act = |key, words, action: Action| {
-            let neutral = ButtonVariant::Neutral;
+            let neutral = Variant::Secondary;
             button(look, key, words, neutral, disabled, move |main| {
                 main.device_act(action.clone());
             })
@@ -677,7 +679,7 @@ fn submit(
         .build(&look.kit)
         .key(key);
     let none = disabled || main.device_line(line).is_none();
-    let neutral = ButtonVariant::Neutral;
+    let neutral = Variant::Secondary;
     let send = button(look, press, words, neutral, none, move |main| {
         main.device_send(line);
     });
@@ -802,7 +804,7 @@ fn location(look: &Look, main: &Main, platform: Platform, layer: &mut Vec<El>) -
             look,
             "device-locate",
             "Set",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             disabled || !valid,
             Main::device_locate,
         ));
@@ -811,7 +813,7 @@ fn location(look: &Look, main: &Main, platform: Platform, layer: &mut Vec<El>) -
             look,
             "device-unlocate",
             "Clear",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             disabled,
             move |main| main.device_forget_location(platform),
         ));
@@ -856,14 +858,14 @@ fn rights(look: &Look, main: &Main, platform: Platform, layer: &mut Vec<El>) -> 
             main.device_right(decision);
         })
     };
-    let neutral = ButtonVariant::Neutral;
+    let neutral = Variant::Secondary;
     let mut actions = row()
         .gap(6.0)
         .items_center()
         .child(decide("device-grant", "Grant", neutral, Decision::Grant))
         .child(decide("device-revoke", "Revoke", neutral, Decision::Revoke));
     if platform == Platform::Ios {
-        let ghost = ButtonVariant::Ghost;
+        let ghost = Variant::Ghost;
         actions = actions.child(decide("device-reset", "Reset", ghost, Decision::Reset));
     }
     section(

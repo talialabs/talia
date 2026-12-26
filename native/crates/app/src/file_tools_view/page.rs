@@ -1,8 +1,8 @@
 //! An HTML file as the page it is, which this computer draws.
 
 use rune::{El, ScrollSpec, col, el, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::html::Page;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::file_tools::At;
 use crate::app::html::{Place, Spot};
@@ -88,13 +88,14 @@ fn said(look: &Look, words: &'static str, why: Option<&str>, again: Option<&'sta
     let why = why.map(|why| text(why.to_owned()).font(SMALL).color(look.muted).wrap());
     let again = again.map(|words| {
         let button = Button::new(words)
-            .variant(ButtonVariant::Neutral)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.draw_file_page_again();
                 }
             })
-            .build(&look.kit)
             .key("file-page-again");
         row().child(button)
     });

@@ -2,8 +2,9 @@
 //! is said of it all with the buttons that add it to the message.
 
 use rune::{Color, Cursor, El, Key, KeyEvent, LineCap, Shape, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, TextArea};
+use rune_kit::TextArea;
 use talia_native_client::browser_draw::{INK, place};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::browser_mark::{EDGE, MarkTool, STROKE};
 use crate::app::comment_help::Field;
@@ -306,7 +307,9 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
     let press = |words: &'static str, key: &'static str, variant, off: bool, send: bool| {
         Button::new(words)
             .variant(variant)
+            .size(Size::Xs)
             .disabled(off)
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 let now = app.time();
                 if app
@@ -316,11 +319,12 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
                     submit(app, send, tx);
                 }
             })
-            .build(&look.kit)
             .key(key)
     };
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App, _: &mut Tx| {
             let now = app.time();
             if let Some(main) = app.main_mut()
@@ -329,7 +333,6 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
                 main.discard_marking();
             }
         })
-        .build(&look.kit)
         .key("browser-mark-cancel");
     let buttons = row()
         .key("browser-mark-buttons")
@@ -346,14 +349,14 @@ fn said(look: &Look, main: &Main, thread: &str, tab: &str) -> Option<El> {
         .child(press(
             "Add to message",
             "browser-mark-add",
-            ButtonVariant::Outline,
+            Variant::Outline,
             off,
             false,
         ))
         .child(press(
             "Send",
             "browser-mark-send",
-            ButtonVariant::Submit,
+            Variant::Default,
             off,
             true,
         ));
