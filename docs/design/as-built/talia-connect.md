@@ -353,6 +353,11 @@ Decided on the way, and not in the task:
 - Upstream says "no network" only when no address of the name had a way there;
   here the last one tried is enough.
 - A preference is not kept when the link was ended meanwhile.
+- The state of a link (`GET /api/connect/link-state`) says two things more, which
+  upstream's schema passes over (`expected/state.json`): `connectRight`, how the one
+  who asks could come to `relay:configure` (`talia-auth.md`), and `connectCommand`,
+  how `talia connect` is called on this machine: named as every command
+  (`called.rs` of `talia-service.md`), for an app to show with a button to copy it.
 - `connect` and `connect --for` have a server run in the background when none has
   the folder, as upstream's do (`Host::background`, which is `ensure.rs` of
   `talia-service`). `--for` starts it after the account was asked, and fetches

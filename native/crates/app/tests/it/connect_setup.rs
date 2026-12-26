@@ -425,6 +425,16 @@ fn where_it_cannot_be_linked_the_step_is_left_out_and_says_why() {
     assert!(!has(&runtime, "setup-add:studio"));
 }
 
+#[test]
+fn where_a_terminal_does_it_the_command_stands_there_about_this_computer() {
+    let runtime = scene("connect-setup-command");
+    assert!(shows(&runtime, "run this in a terminal on this computer:"));
+    let command = element(&runtime, "setup-command").and_then(|one| one.text);
+    let line = "~/.local/share/talia-app/talia connect";
+    assert_eq!(command.as_deref(), Some(line));
+    assert!(has(&runtime, "setup-command-copy"));
+}
+
 /// "Skip for now" is kept, and the second press of a double click does nothing on what comes.
 #[test]
 fn the_first_start_asks_once_and_can_be_skipped() {

@@ -4,8 +4,10 @@
 //! **What gives access**: the code in what it prints. It also lies in clear in
 //! the server's database until it is used or too old, as upstream's does. It is
 //! made only once a server answers for this data. With `--tailscale`, the
-//! server is also published to the tailnet first ([`tailscale`]).
+//! server is also published to the tailnet first ([`tailscale`]). With
+//! `--connect`, the address is the one of its Talia Connect tunnel ([`connect`]).
 
+mod connect;
 mod tailscale;
 
 use std::sync::Arc;
@@ -93,6 +95,9 @@ async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
         }
         scopes = talia_auth::administrative_client_scopes();
     }
+    if line.switch("connect") {
+        connect::check(line, &scopes)?;
+    }
     let serve_port = serve_port(line)?;
     let base_dir = server::data_dir(around, line.get("base-dir"))?;
     let none = || {
@@ -120,6 +125,9 @@ async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
             "The running server has its web app on a development server (--dev-url), which talia \
              does not publish to the tailnet. Pair without --tailscale.",
         ));
+    }
+    if line.switch("connect") && running.dev_url.is_some() {
+        return Err(connect::with_dev_url());
     }
     let server = describe(around, &running.origin).await.ok_or_else(none)?;
     // Each protocol keeps sign-in in a database of its own.
@@ -151,6 +159,9 @@ async fn pair(line: &Line, around: &Around) -> Result<(), Failure> {
             }
         }
         (reached.base, reached.notes)
+    } else if line.switch("connect") {
+        let address = connect::address(&base_dir, running.pid)?;
+        (address, vec![connect::NOTE.to_owned()])
     } else if let Some(address) = running.dev_url.clone() {
         // With a development server the app, and so the pairing page, is there.
         (address, Vec::new())

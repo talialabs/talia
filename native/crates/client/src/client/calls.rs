@@ -391,6 +391,9 @@ impl Worker {
         {
             values.iter().for_each(|event| kept.config_item(event));
         }
+        if self.followed[index].follow.method == settings::SUBSCRIBE {
+            self.hear_addresses(&values);
+        }
         let news = News::Values(values);
         self.tell(Event::Streamed { number, news });
         true

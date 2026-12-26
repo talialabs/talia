@@ -16,8 +16,8 @@ use axum::routing::{get, post};
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
-use talia_app::{ClientSession, Need, Registry};
-use talia_auth::SessionCheck;
+use talia_app::{ClientSession, Need, Registry, Want};
+use talia_auth::{ConnectRight, ConnectRights, SessionCheck};
 use talia_prims::timeout;
 
 use crate::asked::Asked;
@@ -48,6 +48,7 @@ const WAITS: Duration = Duration::from_secs(20);
 pub(crate) struct Clients {
     pub asked: Arc<Asked>,
     pub auth: Need<dyn SessionCheck>,
+    pub rights: Want<dyn ConnectRights>,
     pub linker: Arc<Linker>,
     pub desk: Arc<Desk>,
     pub reach: Arc<Reach>,
@@ -172,6 +173,12 @@ struct LinkState {
     /// Whether the one who asks may do all of a link.
     #[serde(skip_serializing_if = "Option::is_none")]
     linkable_here: Option<bool>,
+    /// Talia's own, upstream's apps pass over it: how the one who asks could come to that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    connect_right: Option<ConnectRight>,
+    /// Talia's own too: what to run on this machine instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    connect_command: Option<String>,
 }
 
 fn told(status: StatusCode, tag: &'static str, message: impl Into<String>) -> Response {
@@ -484,6 +491,8 @@ impl Clients {
             reachability,
             tunnel_hostname: None,
             linkable_here: None,
+            connect_right: None,
+            connect_command: None,
         };
         let Some(link) = link else {
             return Ok(state);
@@ -499,9 +508,16 @@ impl Clients {
 
     async fn link_state(&self, request: Request) -> Result<Response, Response> {
         let session = self.asks(request, READ).await?;
+        let connect_right = match self.rights.get() {
+            Some(rights) => rights.connect_right(&session.session_id).await,
+            None => None,
+        };
+        let command = (self.reach.name)("`talia connect`");
         let state = LinkState {
             // Linking also writes what is preferred.
             linkable_here: Some(session.has_scope(CONFIGURE) && session.has_scope(WRITE)),
+            connect_right,
+            connect_command: Some(command.trim_matches('`').to_owned()),
             ..self.state().await?
         };
         Ok(json(StatusCode::OK, &state))

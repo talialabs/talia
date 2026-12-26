@@ -69,6 +69,13 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   against a scripted `tailscale`.
   The link, the app link, the QR code and the durations of `--ttl` are compared with
   upstream's own code (`tests/upstream/record.sh`).
+  `--connect` (`src/pair/connect.rs`, not upstream's) puts the machine's Talia Connect address
+  into the link. The address comes from the server's own files (`talia_connect::open_address`):
+  the machine is linked, nobody is ending that, and the server that runs says that the tunnel is
+  open. Else no code is made. The code is the same as without the flag, but whoever has the link
+  can use it from anywhere, and "Require approval for new devices" is only about devices that come
+  through the account; the command says both. So it is refused with `--administrative` and with
+  `--scope relay:configure`, and with `--tailscale` and `--dev-url`, whose addresses are others.
 - `auth pairing create, list, revoke` and `auth session issue, list, revoke`. A code or token is
   printed to standard output; no command takes one as an argument, and the lists have neither.
   A code, not a token, also lies in clear in the server's database until it is used or too old,

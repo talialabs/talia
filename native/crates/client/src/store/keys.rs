@@ -9,7 +9,9 @@
 //!
 //! What this does not stop: the server's id is public, so a server that copies it still gets the
 //! token, and over plain `http` anybody on the way can read and change what is sent. `https` is
-//! the answer to both. Pairing sends the code of the link, never a token.
+//! the answer to both. An address that a machine tells itself is used over plain `http` only once
+//! the person has said yes ([`Found::asks`]), or where Tailscale encrypts it. Pairing sends the code
+//! of the link, never a token.
 //!
 //! A machine of a Talia Connect account ([`Machine`]) is one more kind of session ([`Way`]): its
 //! token is had from the account when it is needed and is bound to this device's key, so each
@@ -38,10 +40,10 @@ use tokio_tungstenite::tungstenite::protocol::Role;
 use url::Url;
 
 use crate::client::NOT_CONNECTED;
-use crate::connect::{Kind, Machine, Pass, Refusal};
+use crate::connect::{Kind, Machine, Pass, Refusal, Yes};
 use crate::connection::WayOut;
 use crate::http::{HttpError, PROTOCOL};
-use crate::routes::{self, CHECK, Check, Class, Dial, Plan, Tried};
+use crate::routes::{self, CHECK, Check, Class, Dial, Found, Plan, Tried};
 use crate::rpc::socket_url;
 use crate::store::Session;
 use crate::transport::{self, Trust};
@@ -58,6 +60,7 @@ const NOT_TAKEN: &str = "The machine does not accept this device's Talia Connect
 pub struct Route {
     saved: String,
     way: Way,
+    kind: routes::Kind,
 }
 
 impl Route {
@@ -68,6 +71,7 @@ impl Route {
         Self {
             saved: saved.to_owned(),
             way: Way::Paired(Arc::new(session)),
+            kind: routes::Kind::of(saved),
         }
     }
 
@@ -77,7 +81,29 @@ impl Route {
         Self {
             saved: saved.to_owned(),
             way: Way::Connect(machine),
+            kind: routes::Kind::of(saved),
         }
+    }
+
+    /// At an address that the machine told itself, opened by the account as [`Route::over_connect`].
+    pub(crate) fn found(found: &Found, machine: &Machine, yes: &Yes) -> Self {
+        Self {
+            saved: found.origin.clone(),
+            way: Way::Connect(machine.at(found, yes)),
+            kind: found.kind(),
+        }
+    }
+
+    /// The machine, for a way over the account itself.
+    pub(crate) fn account(&self) -> Option<&Machine> {
+        match &self.way {
+            Way::Connect(machine) if !machine.is_found() => Some(machine),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn is_found(&self) -> bool {
+        matches!(&self.way, Way::Connect(machine) if machine.is_found())
     }
 
     /// The server's own way, where it cannot be begun on this computer now. It has its place among
@@ -87,6 +113,7 @@ impl Route {
         Self {
             saved: saved.to_owned(),
             way: Way::Shut(environment_id.into(), why),
+            kind: routes::Kind::of(saved),
         }
     }
 
@@ -157,7 +184,7 @@ impl Shut {
 /// The way the client is connected over, or was last.
 struct Active {
     route: Route,
-    /// There is no other one.
+    /// No other one is left once the sign-in is over that this one came from.
     only: bool,
 }
 
@@ -213,8 +240,26 @@ impl Gate {
         self.place_of(&active.route)
     }
 
+    /// The way in use, or that was in use last, also when it was taken away.
+    pub(crate) fn active(&self) -> Route {
+        self.active.borrow().route.clone()
+    }
+
+    pub(crate) fn has(&self, route: &Route) -> bool {
+        self.place_of(route).is_some()
+    }
+
     fn place_of(&self, route: &Route) -> Option<usize> {
         self.routes.iter().position(|one| one.is_same(route))
+    }
+
+    /// Whether every way ends with the sign-in that this one came from.
+    fn ends_with(&self, route: &Route) -> bool {
+        let Way::Connect(machine) = &route.way else {
+            return false;
+        };
+        let theirs = |one: &Route| matches!(&one.way, Way::Connect(one) if one.ends_with(machine));
+        self.routes.iter().all(theirs)
     }
 
     /// The ways are others now. False when nothing is. One in use that was paired anew stays behind
@@ -229,18 +274,18 @@ impl Gate {
             routes.insert(at + 1, active);
         }
         let same = routes.len() == self.routes.len() && { routes.iter().zip(&self.routes) }
-            .all(|(new, old)| new.is_same(old));
+            .all(|(new, old)| new.is_same(old) && new.kind == old.kind);
         if routes.is_empty() || same {
             return false;
         }
         for route in &mut routes {
             // That one has the session of the account in it, which is asked for again otherwise.
             if let Some(known) = self.routes.iter().find(|known| known.is_same(route)) {
-                route.clone_from(known);
+                route.way.clone_from(&known.way);
             }
         }
         self.routes = routes;
-        let only = self.at().is_some() && self.routes.len() == 1;
+        let only = self.ends_with(&self.active.borrow().route);
         self.active.send_modify(|active| active.only = only);
         true
     }
@@ -255,7 +300,7 @@ impl Gate {
             self.routes.remove(at + 1);
         }
         let paired_anew = self.routes.len() < before;
-        let only = self.place_of(&route).is_some() && self.routes.len() == 1;
+        let only = self.ends_with(&route);
         // First, so that nobody who waits for the connection takes the way before.
         self.active.send_replace(Active { route, only });
         self.count += 1;
@@ -290,9 +335,7 @@ impl Gate {
     ) -> impl Future<Output = (Result<Landed, Unopened>, Tried)> + use<> {
         let dialing = self.dialing();
         async move {
-            let kinds: Vec<_> = { dialing.0.iter() }
-                .map(|(route, _)| routes::Kind::of(&route.saved))
-                .collect();
+            let kinds: Vec<_> = { dialing.0.iter() }.map(|(route, _)| route.kind).collect();
             let (landed, tried) = routes::connect(&dialing, &kinds, &plan).await;
             let silent = || Unopened::Failed("The server did not answer.".to_owned());
             let landed = landed.map(|(_, landed)| landed);
@@ -317,6 +360,17 @@ impl Gate {
             }
             let (route, keys) = dialing.0.get(at)?;
             Some(keys.open(route.clone()).await)
+        }
+    }
+
+    /// Whether the machine answers over a way that is not used. It is asked who it is, and nothing of
+    /// the session or the person is sent.
+    pub(crate) fn is_there(&self, route: &Route) -> impl Future<Output = bool> + Send + use<> {
+        let keys = self.keys().fixed(route.way.clone());
+        async move {
+            let origin = keys.origin();
+            let checked = tokio::time::timeout(CHECK, keys.checked(&origin)).await;
+            matches!(checked, Ok(Ok(_)))
         }
     }
 
@@ -346,7 +400,7 @@ impl Dial for Dialing {
     /// Who answers there is public: nothing of the session or the person is sent.
     fn check(&self, at: usize) -> impl Future<Output = Check> + Send + 'static {
         let own = { self.0.get(at) }
-            .filter(|(route, _)| matches!(route.way, Way::Paired(_)))
+            .filter(|(route, _)| matches!(route.way, Way::Paired(_)) || route.is_found())
             .map(|(_, keys)| keys.clone());
         async move {
             let Some(keys) = own else {
@@ -373,6 +427,8 @@ impl Dial for Dialing {
             | Unopened::OwnPort
             | Unopened::TunnelOff
             | Unopened::Unapproved(_) => Class::Later,
+            // Whoever answers there may say anything: the other ways are tried all the same.
+            Unopened::OtherVersion if self.0[at].0.is_found() => Class::ByAccount,
             Unopened::OtherVersion => Class::Unsupported,
             _ if !own => Class::ByAccount,
             Unopened::SignIn => Class::NotTaken,
@@ -484,11 +540,44 @@ enum Way {
 }
 
 impl Way {
-    /// Waits until the person has signed out of the account. Never, for a server that was paired.
+    /// What is believed of a connection over it.
+    fn trust(&self, trust: &Trust) -> Trust {
+        match self {
+            Self::Connect(machine) => machine.trust(trust),
+            _ => trust.clone(),
+        }
+    }
+
+    /// Waits until the person has signed out of the account, or takes back that this address is used.
+    /// Never, for a server that was paired.
     async fn over(&self) {
         match self {
             Self::Paired(_) | Self::Shut(..) => std::future::pending().await,
             Self::Connect(machine) => machine.over().await,
+        }
+    }
+
+    /// Waits for the first of the two alone, with which all ways over the account end.
+    async fn signed_out(&self) {
+        match self {
+            Self::Paired(_) | Self::Shut(..) => std::future::pending().await,
+            Self::Connect(machine) => machine.signed_out().await,
+        }
+    }
+
+    /// And for the second.
+    async fn taken_back(&self) {
+        match self {
+            Self::Paired(_) | Self::Shut(..) => std::future::pending().await,
+            Self::Connect(machine) => machine.taken_back().await,
+        }
+    }
+
+    /// Whether what opens the server may be sent over it now.
+    fn may_be_sent(&self) -> Result<(), String> {
+        match self {
+            Self::Paired(_) | Self::Shut(..) => Ok(()),
+            Self::Connect(machine) => machine.may_be_sent().map_err(|why| why.to_string()),
         }
     }
 }
@@ -680,16 +769,24 @@ impl Keys {
             Unopened::Failed(error.to_string())
         };
         let url = Url::parse(origin).map_err(|error| failed(&error))?;
+        let trust = self.way().trust(&self.trust);
         let checking = async {
-            let socket = transport::open(&url, &self.trust)
+            let socket = transport::open(&url, &trust)
                 .await
                 .map_err(|error| failed(&error))?;
             let (mut sender, connection) =
                 hyper::client::conn::http1::handshake(TokioIo::new(socket))
                     .await
                     .map_err(|error| failed(&error))?;
-            // Ends when the sender and the last answer are dropped.
-            tokio::spawn(connection.with_upgrades());
+            // Ends when the sender and the last answer are dropped, and in the middle of one when the
+            // person takes back that this address is used.
+            let way = self.way();
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = connection.with_upgrades() => {}
+                    () = way.taken_back() => {}
+                }
+            });
             let request = Request::builder()
                 .uri("/.well-known/t3/environment")
                 .header(header::HOST, url.authority())
@@ -744,10 +841,11 @@ impl Keys {
             if sender.ready().await.is_err() {
                 continue;
             }
-            // It may have been lost while the address was asked.
+            // It may have been lost while the address was asked, or the way is not to be used now.
             if while_up {
                 self.up().map_err(Unsent::Words)?;
             }
+            self.way().may_be_sent().map_err(Unsent::Words)?;
             match sender.try_send_request(request).await {
                 Ok(answer) => return Ok((answer, environment)),
                 Err(mut error) => match error.take_message() {
@@ -1003,7 +1101,8 @@ impl Keys {
                 (now.route.way.clone(), now.only)
             };
             tokio::select! {
-                () = way.over(), if only => return,
+                // The way over the account itself is left when only an address is not used any more.
+                () = way.signed_out(), if only => return,
                 changed = active.changed() => if changed.is_err() {
                     return way.over().await;
                 },

@@ -7,7 +7,7 @@ use talia_native_client::connect::{Control, SignIn};
 use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 
-use crate::access_extras_view::approval_words;
+use crate::access_extras_view::{approval_words, command_block};
 use crate::app::connect_setup::{Offer, Setup, Step};
 use crate::app::{App, Main};
 use crate::connect_view::{SIGN_IN, machine_row, not_yet, under};
@@ -420,6 +420,10 @@ fn devices_step(look: &Look, app: &App) -> El {
                     .wrap(),
             )
             .child(small(look, why))
+            .children(
+                app.setup_command()
+                    .map(|one| command_block(look, "setup-command", &one)),
+            )
     });
     col()
         .key("setup-devices-step")

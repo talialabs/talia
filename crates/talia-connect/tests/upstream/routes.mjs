@@ -288,6 +288,12 @@ const ask = async (note, { method = "POST", path, scopes, headers = {}, body = n
   const answer = await send({ method, path, headers: { ...headers, ...session }, body });
   // A number of its own for each refusal.
   answer.body = answer.body.replace(/"traceId":"[0-9a-f]+"/u, '"traceId":"…"');
+  // What talia's state of a link says beyond upstream's, whose own fields stay as they came. The
+  // test's server is one whose commands have no other name.
+  if (path === "/api/connect/link-state" && answer.status === 200) {
+    const more = ',"connectCommand":"talia connect"}';
+    answer.body = answer.body.replace(/\}$/u, more);
+  }
   steps.push({
     note,
     ...more,
