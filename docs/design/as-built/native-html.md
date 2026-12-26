@@ -87,11 +87,12 @@ the ignored test; the app is a debug build, its worker a released one):
 
 | | words before | words now | pages drawn | moved before | moved now |
 |---|---|---|---|---|---|
-| never seen, server answers in 2 ms | 27 ms | 156 ms | with the words | 94 points | 0 |
-| never seen, 40 ms | 26 ms | 194 ms | with the words | 94 | 0 |
-| never seen, 400 ms | 19 ms | 312 ms | 960 ms | 94 | 94 |
-| app started anew, 2 to 400 ms | 20 ms | 71 to 86 ms | 176 to 1008 ms | 94 | 0 |
+| never seen, server answers in 2 ms | 27 ms | 118 to 156 ms | with the words | 94 points | 0 |
+| never seen, 40 ms | 26 ms | 191 ms | with the words | 94 | 0 |
+| never seen, 400 ms | 19 ms | 315 ms | 972 ms | once | once |
+| app started anew, 2 to 400 ms | 20 ms | 63 to 78 ms | 186 to 976 ms | 94 | 0 |
 | opened again | 16 ms | 17 ms | with the words | 0 | 0 |
+| opened again, after a thread of another width | | 57 ms | with the words | | 0 |
 
 A page with a script needs an engine of its own, and one waits: the first page takes 4 ms in a worker
 that rests, each one right after it 60 to 70. In a worker that only starts the first takes 80.
