@@ -569,12 +569,16 @@ fn host_in(
         if visible {
             app.window_is_back();
             app.woke(Wake::Seen);
+            app.look_if_due(0, tx);
         }
     })
-    .on_power(|app: &mut App, event, _| {
+    .on_power(|app: &mut App, event, tx| {
         app.presence.heard(event);
         match event {
-            PowerEvent::DidWake { .. } => app.woke(Wake::Slept),
+            PowerEvent::DidWake { .. } => {
+                app.woke(Wake::Slept);
+                app.look_if_due(app::releases::FIRST, tx);
+            }
             PowerEvent::ScreenUnlocked | PowerEvent::SessionActive => app.woke(Wake::Seen),
             PowerEvent::ScreenLocked | PowerEvent::SessionInactive | PowerEvent::WillSleep => {
                 app.close_microphones();

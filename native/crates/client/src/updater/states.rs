@@ -110,6 +110,20 @@ impl Update {
         }
     }
 
+    /// It will be looked later: nothing is known, and nothing went wrong.
+    pub fn check_put_off(&mut self) {
+        if self.status == Status::Checking {
+            let is_ready = self.downloaded.is_some();
+            let status = if is_ready {
+                Status::Downloaded
+            } else {
+                Status::Idle
+            };
+            self.settle(status, None, None);
+            self.can_retry = is_ready;
+        }
+    }
+
     pub fn found(&mut self, version: &str) {
         let is_ready = self.downloaded.as_deref() == Some(version);
         self.available = Some(version.to_owned());

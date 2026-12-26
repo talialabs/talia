@@ -1,18 +1,23 @@
 //! Whether there is a newer release of this program. The web app's desktop shell looks a moment
 //! after its start and then once an hour, and tries a failed look once more
-//! (`DesktopUpdates.ts`); so does this. What comes of it is [`super::updater`]'s where this copy
+//! (`DesktopUpdates.ts`); so does this, but every ten minutes. What comes of it is [`super::updater`]'s where this copy
 //! can be replaced by the app; else it is only told.
 
-use rune::{Latest, WakeKey, Waker};
-use talia_native_client::releases::{self, LookError, Newer};
+use rune::{Latest, Tx, WakeKey, Waker};
+use talia_native_client::releases::{self, LookError, Newer, Wait};
 use talia_native_client::time::Millis;
 
 use super::App;
 use super::notices::Notice;
 
 pub(crate) const WAKE: WakeKey = WakeKey::new(96);
-const FIRST: Millis = 15_000;
-const AGAIN: Millis = 60 * 60 * 1_000;
+pub(crate) const FIRST: Millis = 15_000;
+/// GitHub answers 60 requests an hour without a sign-in, to all behind one address together. One
+/// that is answered with "not changed" counts as well, so no `ETag` is sent.
+const AGAIN: Millis = 10 * 60 * 1_000;
+/// Those 60 are counted anew each hour: a clock that is wrong makes it no longer.
+const COUNTED: Millis = 60 * 60 * 1_000;
+const LONGEST: Millis = 24 * 60 * 60 * 1_000;
 const RETRY: Millis = 2 * 60 * 1_000;
 
 /// The version this program was released as. A build from source has none.
@@ -32,6 +37,8 @@ pub struct State {
     pub download: Option<&'static str>,
     due: Option<Millis>,
     retried: bool,
+    /// A look has not answered yet.
+    asked: bool,
     answer: Latest<Result<Option<Newer>, LookError>>,
     newer: Option<Newer>,
     /// The newest in a folder on this computer.
@@ -58,6 +65,7 @@ impl State {
             download: releases::DOWNLOAD,
             due: None,
             retried: false,
+            asked: false,
             answer: Latest::default(),
             newer: None,
             in_folder: None,
@@ -108,6 +116,12 @@ impl State {
         self.checking
     }
 
+    /// A look is under way, also one that nobody asked for.
+    #[must_use]
+    pub fn asked(&self) -> bool {
+        self.asked
+    }
+
     #[must_use]
     pub fn current(&self) -> bool {
         self.current
@@ -119,27 +133,48 @@ impl State {
         self.failed.as_deref()
     }
 
-    fn ask(&self) {
+    fn ask(&mut self) {
         let (Some(this), Some(download)) = (&self.this, self.download) else {
             return;
         };
         let asked = (self.list.clone(), this.clone());
+        self.asked = true;
         self.answer.request(asked, move |(list, this)| {
             releases::look(&list, &this, download)
         });
     }
 }
 
+/// When to look again after GitHub refused because there were too many requests.
+fn after(wait: Wait, now: Millis) -> Millis {
+    let wait = match wait {
+        Wait::For(seconds) => seconds.saturating_mul(1_000).min(LONGEST),
+        Wait::Until(second) => { second.saturating_mul(1_000) }
+            .saturating_sub(now)
+            .min(COUNTED),
+        Wait::Unsaid => AGAIN,
+    };
+    now + wait.max(AGAIN)
+}
+
 impl App {
     /// Takes what was answered and asks when it is time. Answers when to be woken next, and
     /// whether there is something new to draw.
     pub fn releases_tick(&mut self, now: Millis) -> (Option<Millis>, bool) {
-        let state = &mut self.releases;
         let mut changed = false;
-        if let Some(answer) = state.answer.take() {
-            changed = true;
+        if let Some(answer) = self.releases.answer.take() {
+            let before = self.shown_of_releases();
+            let state = &mut self.releases;
+            state.asked = false;
             let pressed = std::mem::take(&mut state.checking);
+            if let Err(LookError::TooMany(wait)) = answer {
+                state.due = Some(after(wait, now));
+                state.retried = false;
+            }
+            // Nothing went wrong that a person could do something about.
+            let is_put_off = !pressed && matches!(answer, Err(LookError::TooMany(_)));
             match answer {
+                Err(_) if is_put_off => self.updater.look_put_off(),
                 Ok(newer) => {
                     state.retried = false;
                     state.current = newer.is_none();
@@ -159,7 +194,10 @@ impl App {
                     }
                 }
             }
-            self.update_looked();
+            if !is_put_off {
+                self.update_looked();
+            }
+            changed = pressed || self.shown_of_releases() != before;
         }
         let is_on_a_run = self.is_on_a_run();
         let state = &mut self.releases;
@@ -175,11 +213,30 @@ impl App {
             }
             if !self.updater.is_busy() {
                 state.ask();
-                self.updater.look_started();
+                self.updater.look_started(false);
             }
             state.due = Some(now + AGAIN);
         }
         (state.due, changed)
+    }
+
+    /// The computer woke up, or the window is seen again: a look that is over its time is done now,
+    /// or `later`, when the network is there again.
+    pub(crate) fn look_if_due(&mut self, later: Millis, tx: &mut Tx) {
+        let now = self.time();
+        if let Some(due) = self.releases.due.filter(|due| *due <= now) {
+            let due = due.max(now + later);
+            self.releases.due = Some(due);
+            tx.wake_at_unix_key(WAKE, due);
+        }
+    }
+
+    /// What a look can change on the screen.
+    fn shown_of_releases(&self) -> impl PartialEq + use<> {
+        let state = &self.releases;
+        let update = self.updater.update().cloned();
+        let found = (state.newer.clone(), state.current, state.failed.clone());
+        (found, update)
     }
 
     /// The user asks now.
@@ -187,7 +244,7 @@ impl App {
         if self.is_on_a_run() || self.updater.is_busy() {
             return;
         }
-        self.updater.look_started();
+        self.updater.look_started(true);
         self.updater.versions.look_now();
         self.releases.checking = true;
         self.releases.current = false;

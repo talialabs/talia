@@ -340,11 +340,19 @@ impl State {
             || self.watcher.is_some()
     }
 
-    pub(super) fn look_started(&mut self) {
+    /// Unasked, it is said only where nothing was known yet: else nothing is drawn for a look.
+    pub(super) fn look_started(&mut self, asked: bool) {
         let update = self.update.as_mut();
+        let update = update.filter(|update| asked || update.status == Status::Idle);
         // An offer stays on screen while it is looked again.
         if let Some(update) = update.filter(|update| !update.is_offered()) {
             update.check_started();
+        }
+    }
+
+    pub(super) fn look_put_off(&mut self) {
+        if let Some(update) = &mut self.update {
+            update.check_put_off();
         }
     }
 

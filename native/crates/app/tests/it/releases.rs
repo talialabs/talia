@@ -75,11 +75,16 @@ fn released(app: &mut App, list: String) {
 
 /// Ticks at `now` until an answer has been taken. Answers when the next wake is.
 fn answered(app: &mut App, now: i64) -> Option<i64> {
+    heard(app, now).0
+}
+
+/// The same, and whether there is something new to draw.
+fn heard(app: &mut App, now: i64) -> (Option<i64>, bool) {
     let start = Instant::now();
     loop {
-        let (due, changed) = app.releases_tick(now);
-        if changed {
-            return due;
+        let told = app.releases_tick(now);
+        if !app.releases.asked() {
+            return told;
         }
         assert!(start.elapsed() < Duration::from_secs(20), "no answer");
         std::thread::yield_now();
@@ -155,7 +160,7 @@ fn a_dismissed_version_is_not_told_about_unasked_again() {
 }
 
 #[test]
-fn a_released_program_asks_after_its_start_then_hourly_and_tries_a_failure_once_more() {
+fn a_released_program_asks_after_its_start_then_every_ten_minutes_and_tries_a_failure_once_more() {
     let folder = tempfile::tempdir().expect("a folder");
     let mut runtime = kept_in(folder.path());
     let app = &mut runtime.state;
@@ -169,15 +174,72 @@ fn a_released_program_asks_after_its_start_then_hourly_and_tries_a_failure_once_
     ]);
     released(app, list);
     assert_eq!(app.releases_tick(1_000), (Some(16_000), false));
-    assert_eq!(app.releases_tick(16_000), (Some(3_616_000), false));
-    // It failed: two minutes later once more, and after that with the hour.
+    assert_eq!(app.releases_tick(16_000), (Some(616_000), false));
+    // It failed: two minutes later once more, and after that every ten minutes.
     assert_eq!(answered(app, 20_000), Some(140_000));
-    assert_eq!(app.releases_tick(140_000), (Some(3_740_000), false));
-    assert_eq!(answered(app, 141_000), Some(3_740_000));
+    assert_eq!(app.releases_tick(140_000), (Some(740_000), false));
+    assert_eq!(answered(app, 141_000), Some(740_000));
     assert!(app.releases.told().is_none());
-    app.releases_tick(3_740_000);
-    answered(app, 3_741_000);
+    app.releases_tick(740_000);
+    answered(app, 741_000);
     assert_eq!(app.releases.told().map(|one| one.page.as_str()), Some(PAGE));
+}
+
+#[test]
+fn a_look_that_finds_nothing_new_draws_nothing() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    let app = &mut runtime.state;
+    released(app, serve(&[("200 OK", "[]"), ("200 OK", "[]")]));
+    app.releases_tick(0);
+    app.releases_tick(15_000);
+    assert_eq!(heard(app, 16_000), (Some(615_000), true));
+    assert!(app.releases.current());
+    assert_eq!(app.releases_tick(614_999), (Some(615_000), false));
+    assert!(!app.releases.asked());
+    // The computer slept longer than that: once is enough.
+    assert_eq!(app.releases_tick(9_000_000), (Some(9_600_000), false));
+    assert_eq!(heard(app, 9_001_000), (Some(9_600_000), false));
+}
+
+#[test]
+fn after_too_many_requests_it_waits_as_long_as_github_says_and_shows_no_error() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = kept_in(folder.path());
+    let app = &mut runtime.state;
+    let list = serve(&[
+        // Until the second 2000 of the clock on the wall.
+        (
+            "403 Forbidden\r\nx-ratelimit-remaining: 0\r\nx-ratelimit-reset: 2000",
+            "",
+        ),
+        ("429 Too Many Requests\r\nretry-after: 5000", ""),
+        // Sooner than the next look anyway.
+        ("429 Too Many Requests\r\nretry-after: 60", ""),
+        // A clock that is wrong by years.
+        (
+            "403 Forbidden\r\nx-ratelimit-remaining: 0\r\nx-ratelimit-reset: 1900000000",
+            "",
+        ),
+        ("200 OK", NEWER),
+    ]);
+    released(app, list);
+    app.releases_tick(0);
+    app.releases_tick(15_000);
+    assert_eq!(heard(app, 20_000), (Some(2_000_000), false));
+    for (due, next) in [
+        (2_000_000, 7_000_000),
+        (7_000_000, 7_600_000),
+        (7_600_000, 11_200_000),
+    ] {
+        app.releases_tick(due);
+        assert_eq!(heard(app, due), (Some(next), false));
+        assert_eq!(app.releases.failed(), None);
+        assert!(!app.releases.current(), "nothing is known");
+    }
+    app.releases_tick(11_200_000);
+    assert!(heard(app, 11_200_000).1);
+    assert!(app.releases.told().is_some());
 }
 
 #[test]
