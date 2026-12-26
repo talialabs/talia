@@ -1,0 +1,268 @@
+// Runs in every frame of a tab that an agent may work in, in a world of its own: the page sees
+// neither it nor what it holds. It does what the app asks (`driver.rs`) and says when a document
+// comes, is ready and goes. The engine only carries the words.
+(() => {
+  const port = webkit.messageHandlers.taliaDriver;
+  const say = (words) => {
+    // What a frame says that is going is lost with it.
+    port.postMessage(JSON.stringify({ of: me, ...words })).catch(() => {});
+  };
+  const me = Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+
+  // Which frame this is: its place among the frames of each one above it, from the top.
+  const indexOf = (child, parent) => {
+    for (let at = 0; at < parent.length; at++) if (parent[at] === child) return at;
+    return -1;
+  };
+  const path = () => {
+    const way = [];
+    for (let one = window; one !== one.parent; one = one.parent)
+      way.unshift(indexOf(one, one.parent));
+    return way;
+  };
+
+  const objects = new Map();
+  let counted = 0;
+  const hold = (value) => {
+    const id = `${me}:${++counted}`;
+    objects.set(id, value);
+    return id;
+  };
+  const held = (id) => {
+    if (!objects.has(id)) throw new Lost("Could not find object with given id");
+    return objects.get(id);
+  };
+  // The app's own refusals, which are not what a script threw.
+  class Lost extends Error {}
+
+  const nodes = [];
+  const numbers = new WeakMap();
+  const numberOf = (node) => {
+    if (!numbers.has(node)) numbers.set(node, nodes.push(new WeakRef(node)));
+    return numbers.get(node);
+  };
+  const nodeOf = (number) => {
+    const node = nodes[number - 1]?.deref();
+    if (!node) throw new Lost("Could not find node with given id");
+    return node;
+  };
+
+  const DEEPEST = 300;
+  const plain = (value, depth = 0) => {
+    if (depth > DEEPEST) throw new Lost("Object reference chain is too long");
+    if (value === null || typeof value !== "object")
+      return typeof value === "bigint" || typeof value === "symbol" || typeof value === "function"
+        ? undefined
+        : value;
+    if (Array.isArray(value)) return value.map((one) => plain(one, depth + 1) ?? null);
+    const copy = {};
+    for (const key of Object.keys(value)) copy[key] = plain(value[key], depth + 1);
+    return copy;
+  };
+
+  const describe = (value) => {
+    if (typeof value === "function") return Function.prototype.toString.call(value).slice(0, 1000);
+    if (value instanceof Error) return `${value.name}: ${value.message}`;
+    return Object.prototype.toString.call(value).slice(8, -1);
+  };
+  const remote = (value, byValue) => {
+    const type = typeof value;
+    if (value === undefined) return { type };
+    if (value === null) return { type, subtype: "null", value };
+    if (type === "bigint") return { type, unserializableValue: `${value}n`, description: `${value}n` };
+    if (type === "number" && !(Number.isFinite(value) && !Object.is(value, -0))) {
+      const words = Object.is(value, -0) ? "-0" : String(value);
+      return { type, unserializableValue: words, description: words };
+    }
+    if (type === "symbol") return { type, description: String(value) };
+    if (type !== "object" && type !== "function") return { type, value };
+    if (byValue) return { type, value: plain(value) ?? {} };
+    return { type, description: describe(value), objectId: hold(value) };
+  };
+  const thrown = (error) => {
+    const isObject = error !== null && typeof error === "object";
+    const description = isObject ? describe(error) : String(error);
+    return {
+      exceptionDetails: {
+        text: "Uncaught",
+        exception: { type: typeof error, className: error?.name ?? "", description },
+      },
+    };
+  };
+
+  // What an agent wrote, as the body of a function for the page's own world. That world may forbid
+  // code from words, so the engine runs the body, and here it is only looked at.
+  const Async = (async () => {}).constructor;
+  const parses = (Kind, body) => {
+    try {
+      new Kind(body);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const OWN = /^(?:\s|\/\/[^\n]*\n|\/\*[^]*?\*\/)*(?:\{|(?:async\s+)?function\b|class\b)/;
+  const MOST_CUTS = 200;
+  // The value of a script is that of its last expression.
+  const valued = (Kind, script) => {
+    const text = script.replace(/[\s;]+$/, "");
+    const asked = (words) => `return [(\n${words}\n)];`;
+    if (!OWN.test(text) && parses(Kind, asked(text))) return asked(text);
+    let tries = 0;
+    for (let at = text.length - 1; at >= 0 && tries < MOST_CUTS; at--) {
+      if (text[at] !== ";" && text[at] !== "\n" && text[at] !== "}") continue;
+      tries++;
+      const [before, last] = [text.slice(0, at + 1), text.slice(at + 1)];
+      if (!last.trim() || OWN.test(last)) continue;
+      const body = `${before}\n${asked(last)}`;
+      if (parses(Kind, asked(last)) && parses(Kind, before) && parses(Kind, body)) return body;
+    }
+    return `${script}\nreturn [];`;
+  };
+  const prepare = (script) => {
+    if (parses(Function, script)) {
+      const words = JSON.stringify(script);
+      return `let can = true; try { (0, eval)("0"); } catch { can = false; }
+if (can) return [(0, eval)(${words})];
+${valued(Function, script)}`;
+    }
+    if (/\bawait\b/.test(script) && parses(Async, script)) return valued(Async, script);
+    // Says what is wrong with it.
+    new Function(script);
+    throw new SyntaxError("Unexpected token");
+  };
+
+  const elements = function* (root) {
+    for (const element of root.querySelectorAll("*")) {
+      yield element;
+      if (element.shadowRoot) yield* elements(element.shadowRoot);
+    }
+  };
+  const boxed = (node) => {
+    const rects = node.getClientRects?.() ?? [];
+    if (!rects.length) throw new Lost("Could not compute box model.");
+    return node.getBoundingClientRect();
+  };
+  const quad = (left, top, right, bottom) => [left, top, right, top, right, bottom, left, bottom];
+
+  const does = {
+    where: () => ({ path: path(), url: location.href, name: window.name, stage: stage() }),
+    async evaluate({ expression, byValue, awaits }) {
+      const value = (0, eval)(expression);
+      return { result: remote(awaits ? await value : value, byValue) };
+    },
+    async call({ code, object, given, byValue, awaits }) {
+      const values = given.map((one) => (one.objectId ? held(one.objectId) : one.value));
+      const self = object ? held(object) : globalThis;
+      const value = (0, eval)(`(${code}\n)`).apply(self, values);
+      return { result: remote(awaits ? await value : value, byValue) };
+    },
+    release: ({ object }) => void objects.delete(object),
+    describe({ object }) {
+      const node = held(object);
+      const shown = node?.contentWindow;
+      return { number: numberOf(node), name: node.nodeName, child: shown ? indexOf(shown, window) : -1 };
+    },
+    resolve: ({ number }) => remote(nodeOf(number), false),
+    // The element that shows the frame at this place.
+    owner({ child }) {
+      for (const element of elements(document))
+        if (element.contentWindow && element.contentWindow === window[child])
+          return { number: numberOf(element) };
+      throw new Lost("Frame with the given id was not found.");
+    },
+    // Where what the element has in it stands, in this frame.
+    box({ number }) {
+      const node = nodeOf(number);
+      const { left, top, width, height } = boxed(node);
+      const style = getComputedStyle(node);
+      const by = (side) => parseFloat(style[`border${side}Width`]) + parseFloat(style[`padding${side}`]);
+      const across = node.offsetWidth ? width / node.offsetWidth : 1;
+      const down = node.offsetHeight ? height / node.offsetHeight : 1;
+      return quad(
+        left + by("Left") * across,
+        top + by("Top") * down,
+        left + width - by("Right") * across,
+        top + height - by("Bottom") * down,
+      );
+    },
+    quads({ object }) {
+      const node = held(object);
+      boxed(node);
+      return Array.from(node.getClientRects())
+        .filter((one) => one.width > 0 && one.height > 0)
+        .map((one) => quad(one.left, one.top, one.right, one.bottom));
+    },
+    scroll({ object }) {
+      const node = held(object);
+      if (!node.isConnected) throw new Lost("Node is detached from document");
+      boxed(node);
+      node.scrollIntoViewIfNeeded(true);
+    },
+    // The frame in this one that has the focus, or none.
+    focused() {
+      let at = document.activeElement;
+      while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+      return at?.contentWindow ? indexOf(at.contentWindow, window) : -1;
+    },
+    insert: ({ text }) => document.execCommand("insertText", false, text),
+    bind({ name }) {
+      globalThis[name] = (words) => say({ bound: name, words: String(words) });
+    },
+    prepare: ({ script }) => prepare(script),
+    ping: () => null,
+  };
+
+  const act = async (order) => {
+    let answer;
+    try {
+      answer = { did: (await does[order.do](order)) ?? null };
+    } catch (error) {
+      answer = error instanceof Lost ? { lost: error.message } : { did: thrown(error) };
+    }
+    say({ id: order.id, ...answer });
+  };
+
+  // One question is always open: the answer to it is the next orders.
+  let round = 0;
+  const listen = async () => {
+    const mine = ++round;
+    while (mine === round) {
+      let orders;
+      try {
+        orders = await port.postMessage(JSON.stringify({ of: me, waits: true }));
+      } catch {
+        return;
+      }
+      if (mine === round) for (const order of JSON.parse(orders)) void act(order);
+    }
+  };
+
+  const stage = () => (document.readyState === "complete" ? 2 : document.readyState === "loading" ? 0 : 1);
+  const comes = () => {
+    say({ comes: { path: path(), url: location.href, name: window.name, stage: stage() } });
+    void listen();
+  };
+  addEventListener("DOMContentLoaded", (event) => event.isTrusted && say({ stage: 1 }), true);
+  addEventListener("load", (event) => event.target === document && say({ stage: 2 }), true);
+  addEventListener("pagehide", (event) => {
+    if (!event.isTrusted) return;
+    round++;
+    say({ goes: true });
+  });
+  // Back from where the engine keeps pages that were left.
+  addEventListener("pageshow", (event) => event.isTrusted && event.persisted && comes());
+
+  // What goes wrong in the page.
+  const MOST_WORDS = 2000;
+  const logs = (level, text) => say({ logs: { level, text: String(text).slice(0, MOST_WORDS) } });
+  addEventListener("error", (event) => {
+    if (event.message) logs("error", `Uncaught ${event.message}`);
+  });
+  addEventListener("unhandledrejection", ({ reason }) => {
+    logs("error", `Uncaught (in promise) ${reason instanceof Object ? describe(reason) : reason}`);
+  });
+  comes();
+})();
