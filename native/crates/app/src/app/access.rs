@@ -638,7 +638,8 @@ impl Main {
         self.access.shared.contains(id)
     }
 
-    /// The addresses a link can name, but for the one of [`Self::connect_address`].
+    /// The addresses a link can name, but for the one of Talia Connect, which only
+    /// [`Self::connect_address`] offers: a link never gets it without the choice and the warning.
     #[must_use]
     pub fn link_addresses(&self) -> Vec<String> {
         // Over the account the app reaches the machine at that one.
@@ -646,8 +647,7 @@ impl Main {
         let by_account = way.map_or(self.over_connect(), |way| over_connect(&way.saved));
         let origin = if by_account { "" } else { &self.origin };
         let mut all = access::addresses(origin, self.server_config().value());
-        let connect = self.connect_address();
-        all.retain(|one| Some(one) != connect.as_ref());
+        all.retain(|one| !self.is_tunnel(one));
         all
     }
 

@@ -47,12 +47,13 @@ pub(super) fn with_dev_url() -> Failure {
 pub(super) fn address(base_dir: &Path, pid: i32) -> Result<String, Failure> {
     let pid = u32::try_from(pid).unwrap_or_default();
     open_address(&base_dir.join("userdata"), pid).map_err(|why| {
-        let next = match why {
-            NoAddressNow::NotLinked => "`talia connect` links it.",
-            NoAddressNow::NotOpen(_) | NoAddressNow::File(_) => {
-                "`talia connect status` says how it is."
-            }
+        let status = "`talia connect status` says how it is.";
+        // What the system says of a file has no full stop.
+        let (end, next) = match why {
+            NoAddressNow::NotLinked => ("", "`talia connect` links it."),
+            NoAddressNow::NotOpen(_) => ("", status),
+            NoAddressNow::File(_) => (".", status),
         };
-        Failure::new(format!("{why} No pairing link was made. {next}"))
+        Failure::new(format!("{why}{end} No pairing link was made. {next}"))
     })
 }

@@ -10,6 +10,7 @@ use talia_native::connect_switch_scenes::{self, ANYWHERE};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::access::{Ask, NewLink, Reply, Secret};
 use talia_native_client::client::{Client, InUse};
+use talia_native_client::connect::LinkStep;
 use talia_native_client::connection::{State, WayOut};
 use talia_native_client::pairing::Pairing;
 use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store, http};
@@ -17,7 +18,7 @@ use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of, toast, toasted};
-use crate::{FRAME, enter, scene, scene_timed, settle};
+use crate::{FRAME, enter, goes_on, later, scene, scene_timed, settle};
 
 const CODE: &str = "EXAMPLE2CODE";
 
@@ -415,8 +416,10 @@ fn the_qr_code_reads_as_the_link() {
     );
 }
 
-/// The machine says how its link stands.
+/// The machine says how its link stands, when it is asked again. The scene's clock goes on.
 fn link_stands(runtime: &mut Runtime<App>, state: &serde_json::Value) {
+    later(31.0);
+    polled(runtime);
     let state = state.clone();
     runtime.update(move |app, _| {
         let main = app.main_mut().expect("the main screen");
@@ -429,7 +432,7 @@ fn link_stands(runtime: &mut Runtime<App>, state: &serde_json::Value) {
 fn the_talia_connect_address_is_in_a_link_only_when_chosen_and_open() {
     let near = format!("http://192.0.2.10:4773/pair#token={CODE}");
     let far = format!("https://{ANYWHERE}/pair#token={CODE}");
-    let mut runtime = scene("access-anywhere-offered");
+    let mut runtime = scene_timed("access-anywhere-offered", goes_on);
     let warned = |runtime: &Runtime<App>| runtime.find("from-anywhere").is_some();
     assert!(runtime.find("address-1").is_some());
     assert_eq!((scanned(&runtime), warned(&runtime)), (near.clone(), false));
@@ -473,6 +476,58 @@ fn a_machine_reached_over_the_account_has_no_other_address_by_itself() {
         format!("https://{ANYWHERE}/pair#token={CODE}")
     );
     assert!(runtime.find("from-anywhere").is_some());
+}
+
+/// The app was itself paired with such a link, so the address is where it reaches the machine.
+#[test]
+fn an_app_paired_at_the_talia_connect_address_never_shares_it_by_itself() {
+    let nothing = |runtime: &Runtime<App>, when: &str| {
+        assert_eq!(main_of(runtime).link_address("made"), None, "{when}");
+        for key in ["url", "qr", "from-anywhere", "copy-link-made"] {
+            assert!(runtime.find(key).is_none(), "{key} {when}");
+        }
+    };
+    // The second has no form by which it is known: only what the machine said tells.
+    for name in [ANYWHERE, "box.example.org"] {
+        let offered = || {
+            let mut runtime = scene_timed("access-anywhere-offered", goes_on);
+            main_mut(&mut runtime).origin = format!("https://{name}");
+            let mut open = connect_switch_scenes::linked_open();
+            open["tunnelHostname"] = name.into();
+            link_stands(&mut runtime, &open);
+            nothing(&runtime, "before the choice");
+            press(&mut runtime, "address-0");
+            let far = format!("https://{name}/pair#token={CODE}");
+            assert_eq!(scanned(&runtime), far);
+            assert!(runtime.find("from-anywhere").is_some());
+            runtime
+        };
+        let mut runtime = offered();
+        let main = main_mut(&mut runtime);
+        let mut view = main.view.clone();
+        view.connection = State::Connecting { failures: 1 };
+        main.show_at_once(view);
+        settle(&mut runtime);
+        nothing(&runtime, "without a connection");
+
+        let mut runtime = offered();
+        main_mut(&mut runtime).show_connect_step(LinkStep::Closing);
+        settle(&mut runtime);
+        nothing(&runtime, "while it is switched");
+
+        let mut runtime = offered();
+        let mut elsewhere = connect_switch_scenes::linked_open();
+        elsewhere["managedTunnelActive"] = false.into();
+        elsewhere["tunnelHostname"] = serde_json::Value::Null;
+        link_stands(&mut runtime, &elsewhere);
+        nothing(&runtime, "when the tunnel is closed");
+    }
+
+    // Before the machine has said anything.
+    let mut runtime = scene("access");
+    main_mut(&mut runtime).origin = format!("https://{ANYWHERE}");
+    settle(&mut runtime);
+    nothing(&runtime, "at the start");
 }
 
 #[test]

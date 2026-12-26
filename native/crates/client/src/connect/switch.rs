@@ -70,6 +70,19 @@ fn known<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Reachability>, D::
     Ok(said.and_then(|said| serde_json::from_value(said).ok()))
 }
 
+/// Whether an address looks like one that an account service gives a machine:
+/// `https://<stage>-<16 digits>.<zone>` (`managedEndpointHostname`). The zone is the service's, and
+/// nobody tells the app.
+#[must_use]
+pub fn looks_like_a_tunnel(address: &str) -> bool {
+    let name = { address.strip_prefix("https://") }.and_then(|name| name.split_once('.'));
+    let key = name.and_then(|(label, _)| label.rsplit_once('-'));
+    let is_digit = |byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    key.is_some_and(|(stage, key)| {
+        !stage.is_empty() && key.len() == 16 && key.bytes().all(is_digit)
+    })
+}
+
 impl LinkState {
     /// `isManagedTunnelActive`, for somebody who has only the machine's word.
     #[must_use]
@@ -81,8 +94,13 @@ impl LinkState {
     /// unless it is linked and the tunnel is open.
     #[must_use]
     pub fn address(&self) -> Option<String> {
-        let name = self.tunnel_hostname.as_deref();
-        let name = name.filter(|_| self.linked && self.is_on())?;
+        self.tunnel().filter(|_| self.linked && self.is_on())
+    }
+
+    /// The same, however the link stands: only to know the address again.
+    #[must_use]
+    pub fn tunnel(&self) -> Option<String> {
+        let name = self.tunnel_hostname.as_deref()?;
         let address = format!("https://{name}");
         let url = Url::parse(&address).ok()?;
         // A name and nothing else, and not the one that a machine of an account is saved under.
@@ -484,6 +502,24 @@ pub(super) mod tests {
             json!("127.0.0.1"),
         ] {
             assert_eq!(address("tunnelHostname", name.clone()), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn the_address_of_a_tunnel_is_known_by_its_form() {
+        assert!(looks_like_a_tunnel(
+            "https://prod-0123456789abcdef.connect.example"
+        ));
+        for other in [
+            "http://prod-0123456789abcdef.connect.example",
+            "https://prod-0123456789.connect.example",
+            "https://prod-0123456789abcdeg.connect.example",
+            "https://0123456789abcdef.connect.example",
+            "https://box.tail1234.ts.net",
+            "https://box.example/prod-0123456789abcdef.x",
+            "",
+        ] {
+            assert!(!looks_like_a_tunnel(other), "{other}");
         }
     }
 

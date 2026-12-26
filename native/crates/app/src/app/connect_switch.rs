@@ -9,7 +9,7 @@ use rune::{Tx, WakeKey};
 use talia_native_client::Action;
 use talia_native_client::connect::{
     Account, Ask, Control, Facts, Failure, Heard, Hold, Known, LinkState, LinkStep, May, Roster,
-    Row, SignIn, Told,
+    Row, SignIn, Told, looks_like_a_tunnel,
 };
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
@@ -29,6 +29,9 @@ const CONFIGURE: &str = "relay:configure";
 #[derive(Default)]
 pub struct State {
     known: Known,
+    /// The last address of its tunnel that was heard, whatever became of it: a link never names it
+    /// as if it were an ordinary one.
+    tunnel: Option<String>,
     /// The connection was away since then.
     stale: bool,
     /// The question under way how it stands.
@@ -175,6 +178,7 @@ impl Main {
         let notice = match held {
             Ok(link) => {
                 state.holding = None;
+                state.tunnel = link.tunnel().or(state.tunnel.take());
                 state.known = Known::Read(link);
                 let (title, words) = if on {
                     (
@@ -281,6 +285,12 @@ impl Main {
         link.address().filter(|_| holds)
     }
 
+    /// Whether an address is that of its tunnel, also while it is not offered or nothing was heard
+    /// yet: the app may have been paired there.
+    pub(super) fn is_tunnel(&self, address: &str) -> bool {
+        self.connect_switch.tunnel.as_deref() == Some(address) || looks_like_a_tunnel(address)
+    }
+
     /// Whether it is on for another account than the one that is signed in here.
     pub(crate) fn connect_is_anothers(&self) -> bool {
         let user = match &self.connect_switch.sign_in {
@@ -336,6 +346,9 @@ impl Main {
                     let on = is_on(&known) == Some(true);
                     state.failure = state.failure.take().filter(|why| why.listed && !on);
                 }
+                if let Known::Read(link) = &known {
+                    state.tunnel = link.tunnel().or(state.tunnel.take());
+                }
                 state.known = known;
             }
             Heard::Held(held) => self.webhooks_held(number, held),
@@ -356,8 +369,8 @@ impl Main {
         }
     }
 
-    /// For a picture, which has no account to press with.
-    pub(crate) fn show_connect_step(&mut self, step: LinkStep) {
+    /// For a picture or a test, which has no account to press with.
+    pub fn show_connect_step(&mut self, step: LinkStep) {
         self.connect_switch.switching = Some(Switching {
             number: 0,
             on: true,

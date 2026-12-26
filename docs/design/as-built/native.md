@@ -3608,9 +3608,12 @@ words), `app/src/app/access.rs`, `access_view.rs`.
   A link with "Configure relay (admin)" is not offered it, as `talia pair
   --connect`. The made-up address that a machine of an account is saved under
   (`.connect.invalid`) is never in a link. If the tunnel closes, the link names
-  the address before it again. Not recognised: a session without "View relay" that
-  was paired at the Connect address itself; there it is where the app reaches the
-  server, and is offered as that.
+  the address before it again, or none. An app that was itself paired at the
+  Connect address does not take it for an ordinary one either: it is known by
+  the last one the machine named, whatever became of it, and before anything was
+  heard by its form (`<stage>-<16 digits>.<zone>` over https). The zone is not
+  looked at, since only the service knows it. So on a machine linked with another
+  service (T3's) such a link has only its code.
 - Unlike the web app: revoking a device asks first. The web app has no button
   for this app's own access and the server refuses it; so there is none here.
   Neither has a way to rename a device.
