@@ -1,5 +1,6 @@
 //! The files beside the database.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,7 @@ use serde_json::Value;
 use crate::access::{self, Access};
 use crate::antigravity::{self, Antigravity};
 use crate::error::{Result, file};
+use crate::not_here;
 use crate::settings::{self, Changes};
 
 /// What stays behind, in words for the report. `secrets` and what the settings
@@ -74,6 +76,10 @@ pub(crate) struct Copied {
     pub antigravity: Antigravity,
     /// Accounts of Codex whose login stays behind.
     pub codex_accounts: Vec<String>,
+    /// Settings that this talia does not have, by their place.
+    pub unknown_settings: Vec<String>,
+    /// The accounts by id, with the agent of each that talia cannot run.
+    pub accounts: BTreeMap<String, Option<String>>,
 }
 
 pub(crate) const GONE: &str = "deleted while the import ran";
@@ -227,6 +233,8 @@ pub(crate) fn copy(
                 let text = format!("{}\n", talia_json::stringify_pretty(&read));
                 fs::write(&target, text).map_err(file("write", &target))?;
                 copied.codex_accounts = settings::codex_accounts(&read);
+                copied.unknown_settings = not_here::settings(&read);
+                copied.accounts = not_here::accounts(&read);
                 settings = Some(read);
             }
             Err(_) => {

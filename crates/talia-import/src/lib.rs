@@ -13,6 +13,7 @@ mod legacy;
 mod merge;
 mod newer;
 mod no_project;
+mod not_here;
 mod park;
 mod place;
 mod report;
@@ -40,6 +41,7 @@ pub use error::{Error, Result};
 pub use legacy::{Converted, Error as LegacyError, LegacyImporter};
 pub use merge::{LeftOut, Look, Merged, Merger, Parts};
 pub use newer::Newer;
+pub use not_here::Unrunnable;
 pub use park::{MovedThread, Stopped, SwitchedOff};
 pub use place::left_aside;
 pub use report::Report;
@@ -548,6 +550,7 @@ impl Making {
         let parked = self.park(&store, env, now, read_all).await;
         let sign_ins = sign_ins::read(&store, self.source.state()).await;
         let older = self.only_older(&store).await;
+        let by_account = store.read(|conn| not_here::threads(conn)).await;
         let anew = self.staging.join("rewritten.sqlite");
         let rewritten = match parked {
             Ok(_) if !self.is_stage => write_anew(&store, &anew, progress).await,
@@ -557,6 +560,7 @@ impl Making {
         let (mut shared, parked, (threads, old)) = parked?;
         let sign_ins = sign_ins?;
         let access = access?;
+        let by_account = by_account?;
         if rewritten? {
             take_place(&anew, &state.database())?;
         }
@@ -614,6 +618,9 @@ impl Making {
             codex_accounts: copied.codex_accounts,
             secrets: copied.settings.secrets,
             reset_settings: copied.settings.reset,
+            unknown_settings: copied.unknown_settings,
+            unrunnable: not_here::unrunnable(by_account, &copied.accounts),
+            accounts: copied.accounts,
             unreadable_settings: copied.unreadable_settings,
             left_out: copied.left_out,
         })

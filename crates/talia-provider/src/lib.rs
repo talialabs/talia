@@ -39,7 +39,7 @@ pub use mcp::{
 pub use native::{NativeLog, NativeSink, SessionLog};
 pub use session::{
     AdapterCatalog, AdapterEvents, AwaitTasks, InstanceMetadata, OpenAdapterSession,
-    ProviderAdapter, SessionFeatures, SessionRuntime, UnmatchedTasks,
+    ProviderAdapter, SessionFeatures, SessionRuntime, UnmatchedTasks, adapter_missing,
 };
 pub use sign_in::{McpSignIn, McpSignInError, oauth_callback_url, pasted_url};
 pub use tool_results::ToolAnswer;

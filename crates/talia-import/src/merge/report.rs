@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use serde::Serialize;
 
 use super::port::many;
-use crate::report::plain;
+use crate::not_here::Unrunnable;
+use crate::report::{by_agent, of_agent, plain};
 use crate::steps::Step;
 
 /// How many names of one kind an agent is told; the file has all.
@@ -69,6 +70,10 @@ pub struct Merged {
     pub keybindings_failed: Option<String>,
     /// Settings that are not taken over, and why.
     pub settings_not_taken: Vec<LeftOut>,
+    /// Accounts that came, and whose agent talia cannot run, with that agent.
+    pub accounts_not_run: Vec<String>,
+    /// Threads that came with such an agent.
+    pub unrunnable: Vec<Unrunnable>,
     /// What only the newer app has.
     pub not_known: Vec<String>,
     /// Files that could not be copied, and why, and those that no import copies.
@@ -248,6 +253,15 @@ impl fmt::Display for Merged {
             f,
             "Scheduled tasks that came, switched off:",
             &self.schedules,
+        )?;
+        for (agent, titles) in by_agent(&self.unrunnable) {
+            writeln!(f, "\n{}", of_agent(agent))?;
+            list(f, &titles, most, "  ")?;
+        }
+        names(
+            f,
+            "Accounts that came, and that talia cannot run:",
+            &self.accounts_not_run,
         )?;
         names(f, "Settings that came:", &self.settings)?;
         names(

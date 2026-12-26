@@ -1020,9 +1020,8 @@ async fn an_old_thread_that_is_here_as_its_session_is_named() {
     }
 }
 
-/// Settings that were told what came before, each time.
-#[derive(Default)]
-struct Hearing(Mutex<Vec<BTreeSet<String>>>);
+/// Settings that were told what came before, each time, and that took these.
+struct Hearing(Mutex<Vec<BTreeSet<String>>>, Vec<&'static str>);
 
 #[async_trait::async_trait]
 impl SettingsWriter for Hearing {
@@ -1043,7 +1042,7 @@ impl SettingsWriter for Hearing {
         self.0.lock().unwrap().push(before.clone());
         let one = |name: &str| vec![name.to_owned()];
         Ok(SettingsTaken {
-            taken: one("came"),
+            taken: self.1.iter().map(|name| (*name).to_owned()).collect(),
             kept: one("another here"),
             keybindings_kept: one("another key"),
             on_both: one("the same"),
@@ -1057,7 +1056,7 @@ impl SettingsWriter for Hearing {
 #[tokio::test(flavor = "multi_thread")]
 async fn every_setting_that_was_there_is_noted() {
     let home = unpacked(NEWEST);
-    let settings = Arc::new(Hearing::default());
+    let settings = Arc::new(Hearing(Mutex::default(), vec!["came"]));
     let talia = Talia::with(home.to(), Want::ready(settings.clone())).await;
     talia.sql(OWN).await;
     talia.merge(&home).await;
@@ -1065,6 +1064,53 @@ async fn every_setting_that_was_there_is_noted() {
     let heard = settings.0.lock().unwrap();
     let noted = ["another here", "another key", "came", "the same"].map(str::to_owned);
     assert_eq!(*heard, [BTreeSet::new(), BTreeSet::from(noted)]);
+}
+
+/// A setting and an agent that only the other app has are said in words, whether
+/// this talia is in use or empty.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_talia_does_not_have_is_named() {
+    let home = unpacked(NEWEST);
+    let path = home.from().join("userdata/settings.json");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut theirs: Value = serde_json::from_str(&text).unwrap();
+    theirs["deleteOldToolCalls"] = json!(true);
+    theirs["providerInstances"]["pilot"] = json!({"driver": "githubCopilot"});
+    std::fs::write(&path, theirs.to_string()).unwrap();
+    home.database()
+        .execute_batch(
+            "UPDATE orchestration_v2_projection_threads
+             SET payload_json = json_set(payload_json, '$.modelSelection.instanceId', 'pilot')
+             WHERE thread_id = 'made-settled'",
+        )
+        .unwrap();
+    let said = "talia cannot run GitHub Copilot. These threads came and can be read. To go on in \
+                one, pick another agent in it:\n  Done with\n";
+
+    let came = vec!["providerInstances.pilot", "threadGroupsEnabled"];
+    let settings = Arc::new(Hearing(Mutex::default(), came));
+    let talia = Talia::with(home.path("used"), Want::ready(settings)).await;
+    talia.sql(OWN).await;
+    let merged = talia.merge(&home).await;
+    assert_eq!(merged.settings, ["threadGroupsEnabled"]);
+    assert_eq!(merged.accounts_not_run, ["pilot (GitHub Copilot)"]);
+    let titles: Vec<&str> = { merged.unrunnable.iter() }
+        .map(|thread| thread.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Done with"]);
+    let text = merged.to_string();
+    let unknown = "talia does not have this setting (1):\n    deleteOldToolCalls\n";
+    for said in [said, unknown] {
+        assert!(text.contains(said), "{said} is not in {text}");
+    }
+    // What is here already is not said again.
+    assert_eq!(talia.merge(&home).await.unrunnable, []);
+
+    let text = home.import().await.unwrap().to_string();
+    let unknown = "as talia does not have this setting:\n  deleteOldToolCalls\n";
+    for said in [said, unknown] {
+        assert!(text.contains(said), "{said} is not in {text}");
+    }
 }
 
 /// Nobody knows then what was removed here.
