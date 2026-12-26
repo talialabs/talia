@@ -295,11 +295,21 @@ impl App {
         }
     }
 
+    /// "Manage account": in the browser, where the sign-in service has its pages.
+    pub(crate) fn manage_connect_account(&mut self, tx: &mut Tx) {
+        let address = self.ask_account("manage").map(Account::manage_address);
+        if let Some(address) = address {
+            crate::about_view::open_link(self, &address, tx);
+        }
+    }
+
     pub(super) fn connect_tick(&mut self, tx: &mut Tx) -> bool {
         let connect = &mut self.connect;
         let mut changed = false;
+        let mut returned = false;
         // A scene says itself what is to be seen.
         if let Some(account) = &connect.account {
+            returned = account.takes_return();
             let mut now = account.sign_in_state();
             if connect.wanted && matches!(now, SignIn::Out { .. }) {
                 // This thread opens the page, below: the browser is asked for by the window.
@@ -336,6 +346,11 @@ impl App {
             for then in std::mem::take(&mut connect.waits) {
                 then(self, signed_in, tx);
             }
+        }
+        // The person is still looking at the browser, which has nothing more for them
+        // (`focusWindow` of `@clerk/electron`).
+        if returned {
+            self.come_forward(tx);
         }
         changed |= self.hear_left();
         changed |= self.follow_roster();

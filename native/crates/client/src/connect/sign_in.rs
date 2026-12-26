@@ -364,8 +364,10 @@ impl Asker {
             }
             came.recv().await
         });
-        let code = came.await.ok().flatten().ok_or(Failure::Late)??;
+        let came = came.await.ok().flatten().ok_or(Failure::Late)?;
+        // Also with a no: the browser has nothing more to do.
         say(Step::Finishing);
+        let code = came?;
         let back = format!("http://127.0.0.1:{port}/callback");
         let fields = [
             ("grant_type", "authorization_code"),
