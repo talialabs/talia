@@ -4,10 +4,10 @@
 //! `AddProviderInstanceDialog`.
 
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{ButtonVariant, ColorPicker, Select, SelectOption, TextInput};
+use rune_kit::{ColorPicker, Select, SelectOption, TextInput};
 use talia_native_client::providers::{self as rules, Control, DRIVERS, Driver, Field, Source};
 use talia_native_client::settings::Provider;
-use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::agent_sign;
 use crate::app::providers::{Editor, RowDraft, Scope, SourceAt, Text, is_run};
@@ -258,7 +258,7 @@ fn secret_field(look: &Look, main: &Main, one: Input, saved: bool, clear: Option
             look,
             &save_key,
             "Save",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             false,
             move |main| {
                 save(main, saves, true);
@@ -484,7 +484,7 @@ fn arguments(look: &Look, main: &Main, scope: Scope, typed: &[(u64, TextEdit)]) 
         look,
         &format!("{prefix}-arg-add"),
         "Add argument",
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         false,
         move |main| main.add_argument(scope),
     );
@@ -587,7 +587,7 @@ fn colour(look: &Look, main: &Main, scope: Scope, name: &str) -> Option<(El, Opt
                 look,
                 &format!("{prefix}-colour-clear"),
                 "Clear color",
-                ButtonVariant::Ghost,
+                Variant::Ghost,
                 false,
                 move |main| {
                     main.commit_colour(scope, None);
@@ -598,7 +598,7 @@ fn colour(look: &Look, main: &Main, scope: Scope, name: &str) -> Option<(El, Opt
                 look,
                 &format!("{prefix}-colour-add"),
                 "Add color",
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 false,
                 move |main| {
                     main.commit_colour(scope, Some(hsv));
@@ -847,7 +847,7 @@ fn variables(
         look,
         "provider-var-add",
         "Add variable",
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         false,
         Main::add_variable,
     );
@@ -1011,7 +1011,7 @@ pub(crate) fn add_button(look: &Look) -> El {
         look,
         "add-provider",
         "Add provider",
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         false,
         Main::open_add_provider,
     )
@@ -1188,7 +1188,7 @@ fn manual_agent(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
         look,
         "registry-back",
         "Search registry",
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         false,
         Main::search_agents,
     );
@@ -1236,7 +1236,7 @@ fn provider_step(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
         look,
         "add-more",
         if more { "Show less" } else { "Show more" },
-        ButtonVariant::Ghost,
+        Variant::Ghost,
         false,
         Main::show_more_drivers,
     )
@@ -1258,7 +1258,7 @@ fn provider_step(look: &Look, main: &Main, layer: &mut Vec<El>) -> Vec<El> {
             look,
             "add-chatgpt-account",
             "Connect a ChatGPT account instead",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             false,
             Main::open_codex_account,
         );
@@ -1360,7 +1360,7 @@ fn footer(look: &Look, main: &Main) -> El {
             look,
             "add-cancel",
             "Cancel",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             saving || preparing,
             Main::close_add_provider,
         )
@@ -1369,7 +1369,7 @@ fn footer(look: &Look, main: &Main) -> El {
             look,
             "add-back",
             "Back",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             saving,
             move |main| {
                 main.go_to_step(step - 1);
@@ -1384,7 +1384,7 @@ fn footer(look: &Look, main: &Main) -> El {
                 look,
                 "add-manually",
                 "Configure manually",
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 false,
                 |main| {
                     main.go_to_step(1);
@@ -1398,7 +1398,7 @@ fn footer(look: &Look, main: &Main) -> El {
                 } else {
                     "Sign in to Codex"
                 },
-                ButtonVariant::Contrast,
+                Variant::Default,
                 saving || wrong,
                 |main| main.add_provider(true),
             ));
@@ -1411,7 +1411,7 @@ fn footer(look: &Look, main: &Main) -> El {
             } else {
                 "Continue to sign-in"
             },
-            ButtonVariant::Contrast,
+            Variant::Default,
             saving,
             |main| main.add_provider(true),
         ));
@@ -1420,7 +1420,7 @@ fn footer(look: &Look, main: &Main) -> El {
             look,
             "add-next",
             "Next",
-            ButtonVariant::Contrast,
+            Variant::Default,
             preparing,
             move |main| {
                 main.go_to_step(step + 1);
@@ -1431,7 +1431,7 @@ fn footer(look: &Look, main: &Main) -> El {
             look,
             "add-instance",
             if saving { "Adding..." } else { "Add instance" },
-            ButtonVariant::Contrast,
+            Variant::Default,
             saving,
             |main| main.add_provider(false),
         ));
@@ -1550,7 +1550,7 @@ fn question(look: &Look, main: &Main) -> Option<El> {
                         look,
                         "remove-cancel",
                         "Cancel",
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                         false,
                         Main::keep_provider,
                     )
@@ -1558,14 +1558,15 @@ fn question(look: &Look, main: &Main) -> Option<El> {
                     .press_on_return(),
                 )
                 .child(
-                    rune_kit::Button::new("Confirm")
-                        .variant(ButtonVariant::Danger)
+                    Button::new("Confirm")
+                        .variant(Variant::DestructiveOutline)
+                        .size(Size::Xs)
+                        .build(look.paint())
                         .on_press(|app: &mut App, tx: &mut Tx| {
                             if let Some(main) = app.main_mut() {
                                 main.remove_provider(tx.clock(), tx.double_click_interval());
                             }
                         })
-                        .build(&look.kit)
                         .key("remove-confirm")
                         .press_on_return(),
                 ),

@@ -7,10 +7,11 @@
 
 use qrcodegen::{QrCode, QrCodeEcc};
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, SegmentedControl, TextInput};
+use rune_kit::{SegmentedControl, TextInput};
 use talia_native_client::access::{self, Device, DeviceKind, Link, Preset, SCOPES, Secret};
 use talia_native_client::connect_devices::{Request, Trusted};
 use talia_native_client::time::Millis;
+use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::access::{After, Confirm, Dialog, paired, trusted_since};
@@ -66,7 +67,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
                     look,
                     "use-in-another-app",
                     "Use in another app (MCP)",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     false,
                     Main::open_mcp_wizard,
                 ))
@@ -74,7 +75,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
                     look,
                     "create-link",
                     "Create pairing link",
-                    ButtonVariant::Contrast,
+                    Variant::Default,
                     away,
                     Main::new_pairing_link,
                 ))
@@ -92,7 +93,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
                 look,
                 "revoke-others",
                 label,
-                ButtonVariant::Danger,
+                Variant::DestructiveOutline,
                 away || none || main.revoking_others(),
                 Main::ask_revoke_others,
             )
@@ -291,13 +292,14 @@ fn link_row(look: &Look, main: &Main, link: &Link) -> El {
     let share = code.is_some().then(|| {
         let id = id.clone();
         Button::new("Share")
-            .variant(ButtonVariant::Neutral)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
                     main.toggle_share(&id);
                 }
             })
-            .build(&look.kit)
             .key(format!("share-{}", link.id))
             .expanded(shared)
     });
@@ -312,7 +314,7 @@ fn link_row(look: &Look, main: &Main, link: &Link) -> El {
             look,
             &format!("revoke-link-{id}"),
             label,
-            ButtonVariant::Danger,
+            Variant::DestructiveOutline,
             busy || main.connection_banner().is_some(),
             move |main| {
                 main.revoke_link(&id);
@@ -491,14 +493,15 @@ pub(crate) fn copy(
     let done = main.copied_access(what);
     let what = what.to_owned();
     Button::new(if done { "Copied" } else { label })
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |_: &mut App, tx: &mut Tx| {
             let what = what.clone();
             tx.copy_then(secret.reveal().to_owned(), move |app: &mut App, said, _| {
                 app.note_access_copied(&what, said.is_ok());
             });
         })
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -627,7 +630,7 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
             look,
             &format!("revoke-{id}"),
             label,
-            ButtonVariant::Danger,
+            Variant::DestructiveOutline,
             busy || main.connection_banner().is_some(),
             move |main| {
                 main.ask_revoke(&id, now);
@@ -715,7 +718,9 @@ fn waiting_row(look: &Look, main: &Main, request: &Request) -> El {
         let (id, code) = (id.clone(), code.clone());
         Button::new(label)
             .variant(variant)
+            .size(Size::Xs)
             .disabled(off)
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut()
                     && main.approves(tx)
@@ -723,7 +728,6 @@ fn waiting_row(look: &Look, main: &Main, request: &Request) -> El {
                     main.answer_waiting_device(&id, &code, yes);
                 }
             })
-            .build(&look.kit)
             // With the code: a button that has the keyboard is not that of another code.
             .key(format!("{key}-{}-{}", request.id, request.code))
     };
@@ -737,8 +741,8 @@ fn waiting_row(look: &Look, main: &Main, request: &Request) -> El {
         .gap(8.0)
         .items_center()
         .child(about)
-        .child(answer("deny", "Deny", ButtonVariant::Danger, false))
-        .child(answer("approve", approve, ButtonVariant::Contrast, true))
+        .child(answer("deny", "Deny", Variant::DestructiveOutline, false))
+        .child(answer("approve", approve, Variant::Default, true))
 }
 
 fn trusted_row(look: &Look, main: &Main, device: &Trusted, now: Millis) -> El {
@@ -771,7 +775,7 @@ fn trusted_row(look: &Look, main: &Main, device: &Trusted, now: Millis) -> El {
             look,
             &format!("revoke-trusted-{key}"),
             if busy { "Revoking\u{2026}" } else { "Revoke" },
-            ButtonVariant::Danger,
+            Variant::DestructiveOutline,
             busy || connect_off(main),
             move |main| main.ask_revoke_trusted(&key, now),
         )
@@ -877,7 +881,7 @@ fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> 
                         look,
                         "revoke-no",
                         "Cancel",
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                         securing,
                         |main| main.answer_access_question(false),
                     )
@@ -891,7 +895,7 @@ fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> 
                     } else {
                         "Revoke"
                     },
-                    ButtonVariant::Danger,
+                    Variant::DestructiveOutline,
                     securing || main.revoke_waits() || main.connection_banner().is_some(),
                     |main| main.answer_access_question(true),
                 )),
@@ -1092,7 +1096,7 @@ fn create(look: &Look, main: &Main, dialog: &Dialog, window: (f32, f32)) -> El {
                     look,
                     "link-cancel",
                     "Cancel",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     creating,
                     Main::close_pairing_dialog,
                 ))
@@ -1104,7 +1108,7 @@ fn create(look: &Look, main: &Main, dialog: &Dialog, window: (f32, f32)) -> El {
                     } else {
                         "Create link"
                     },
-                    ButtonVariant::Contrast,
+                    Variant::Default,
                     creating || chosen.is_empty() || main.connection_banner().is_some(),
                     Main::create_pairing_link,
                 )),

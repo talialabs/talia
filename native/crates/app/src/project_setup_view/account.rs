@@ -1,7 +1,8 @@
 //! The row of a project's own GitHub login, among its defaults.
 
 use rune::{El, row};
-use rune_kit::{ButtonVariant, SelectOption};
+use rune_kit::SelectOption;
+use talia_native_parts::button::Variant;
 
 use crate::app::Main;
 use crate::app::settings::Choice;
@@ -23,7 +24,7 @@ pub(super) fn account(look: &Look, main: &Main, layer: &mut Vec<El>, project: &s
         look,
         "project-account-show",
         if shown { "Hide" } else { "Show" },
-        ButtonVariant::Ghost,
+        Variant::Ghost,
         false,
         move |main| main.show_project_accounts(!shown),
     )];
@@ -33,7 +34,7 @@ pub(super) fn account(look: &Look, main: &Main, layer: &mut Vec<El>, project: &s
             look,
             "project-account-clear",
             "Clear override",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             off,
             move |main| main.choose_project_account(&project, None),
         ));
@@ -43,7 +44,7 @@ pub(super) fn account(look: &Look, main: &Main, layer: &mut Vec<El>, project: &s
             look,
             "project-account-read-again",
             "Read again",
-            ButtonVariant::Outline,
+            Variant::Outline,
             false,
             Main::read_settings_again,
         ));

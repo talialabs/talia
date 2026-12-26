@@ -3,8 +3,8 @@
 
 use rune::privacy::{self, Permission};
 use rune::{Color, El, ScrollSpec, ShortcutError, col, row, text};
-use rune_kit::{Button, ButtonVariant, ShortcutRecorder, shortcut_error_message};
-use talia_native_parts::button::{IconButton, Square};
+use rune_kit::{ShortcutRecorder, shortcut_error_message};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::notices::Notice;
 use crate::app::snapshot_settings::{Bound, Choices, Sound, Step, lacks_text_leave, unfit};
@@ -57,7 +57,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main) -> El {
                         look,
                         "snap-shot-set-up",
                         "Set up",
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                         |app| {
                             app.open_snapshot_setup(Step::Access, true);
                         },
@@ -162,13 +162,14 @@ fn button(
     look: &Look,
     key: &'static str,
     label: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     press: fn(&mut App),
 ) -> El {
     Button::new(label)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key(key)
 }
 
@@ -283,7 +284,7 @@ pub(crate) fn recorder(look: &Look, app: &App) -> El {
             look,
             "snap-shot-again",
             "Try again",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             |app| {
                 app.sync_snapshot_shortcut();
             },
@@ -306,14 +307,15 @@ pub(crate) fn sound(look: &Look, choices: &Choices) -> El {
     let one = |key: &'static str, label: &'static str, sound: Option<Sound>| {
         let chosen = choices.sound == sound;
         let variant = if chosen {
-            ButtonVariant::Submit
+            Variant::Default
         } else {
-            ButtonVariant::Neutral
+            Variant::Secondary
         };
         Button::new(label)
             .variant(variant)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(move |app: &mut App| app.set_snapshot_sound(sound))
-            .build(&look.kit)
             .key(key)
             .checked(chosen)
     };
@@ -355,7 +357,7 @@ fn permission(
     let control = if granted {
         said(look, "Allowed").key(key)
     } else {
-        button(look, key, "Allow", ButtonVariant::Neutral, ask)
+        button(look, key, "Allow", Variant::Secondary, ask)
     };
     // What the press did, until the answer is known.
     let waiting = asked.filter(|_| !granted).map(|opened| {
@@ -501,7 +503,7 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
         } else {
             "Finish later"
         },
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         |app| app.close_snapshot_setup(false),
     );
     let next = match step {
@@ -513,14 +515,14 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
             look,
             "snap-shot-continue",
             "Test capture and continue",
-            ButtonVariant::Submit,
+            Variant::Default,
             App::test_snapshot_capture,
         )),
         Step::Access => Some(button(
             look,
             "snap-shot-continue",
             "Continue",
-            ButtonVariant::Submit,
+            Variant::Default,
             |app| {
                 let was_on = app.snap.was_on();
                 app.open_snapshot_setup(Step::Shortcut, was_on);
@@ -531,28 +533,16 @@ fn setup(look: &Look, app: &App, step: Step) -> El {
             && (app.snap.bound == Bound::On
                 || Choices::of(&app.snapshot_device()).shortcut.is_none()))
         .then(|| {
-            button(
-                look,
-                "snap-shot-done",
-                "Done",
-                ButtonVariant::Submit,
-                |app| {
-                    app.close_snapshot_setup(true);
-                },
-            )
+            button(look, "snap-shot-done", "Done", Variant::Default, |app| {
+                app.close_snapshot_setup(true);
+            })
         }),
     };
     let back = (step == Step::Shortcut).then(|| {
-        button(
-            look,
-            "snap-shot-back",
-            "Back",
-            ButtonVariant::Neutral,
-            |app| {
-                let was_on = app.snap.was_on();
-                app.open_snapshot_setup(Step::Access, was_on);
-            },
-        )
+        button(look, "snap-shot-back", "Back", Variant::Secondary, |app| {
+            let was_on = app.snap.was_on();
+            app.open_snapshot_setup(Step::Access, was_on);
+        })
     });
     col()
         .key("snap-shot-setup")

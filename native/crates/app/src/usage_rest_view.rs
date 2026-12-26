@@ -1,8 +1,9 @@
 //! The dialog "Custom model prices" (`UsagePriceOverrides.tsx`).
 
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{ButtonVariant, Menu, MenuItem, TextInput};
+use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::usage::prices::{self, FIELDS, Target};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::usage_rest::{Editor, Outcome, Part, Row, Table};
 use crate::app::{App, Main, Screen};
@@ -264,10 +265,11 @@ fn apply_to(look: &Look, main: &Main, editor: &Editor, table: &Table, layer: &mu
         destination(editor, main)
     };
     let bound = editor.bound(&table.targets);
-    let trigger = rune_kit::Button::new(words)
-        .variant(ButtonVariant::Neutral)
+    let trigger = Button::new(words)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(bound)
-        .build(&look.kit)
+        .build(look.paint())
         .key("prices-apply-trigger")
         .help("Apply to");
     let mut menu = Menu::new("prices-apply")
@@ -322,7 +324,7 @@ fn footer(look: &Look, main: &Main, editor: &Editor, table: &Table) -> El {
             look,
             "prices-close",
             "Close",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             saving,
             Main::close_prices,
         ))
@@ -335,23 +337,24 @@ fn footer(look: &Look, main: &Main, editor: &Editor, table: &Table) -> El {
                 } else {
                     "Discard changes"
                 },
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 saving,
                 Main::discard_prices,
             )
         }))
         .child(
-            rune_kit::Button::new(if saving {
+            Button::new(if saving {
                 "Saving…"
             } else if failed {
                 "Retry failed saves"
             } else {
                 "Save changes"
             })
-            .variant(ButtonVariant::Contrast)
+            .variant(Variant::Default)
+            .size(Size::Xs)
             .disabled(saving || !(failed || table.may_save))
+            .build(look.paint())
             .on_press(App::save_prices)
-            .build(&look.kit)
             .key("prices-save"),
         )
 }

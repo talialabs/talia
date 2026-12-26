@@ -3,9 +3,9 @@
 use std::collections::HashMap;
 
 use rune::{El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Menu, MenuItem, TextInput};
+use rune_kit::{Menu, MenuItem, TextInput};
 use talia_native_client::shortcuts::page::{self, Row, Source};
-use talia_native_parts::button::{IconButton, Square, Variant};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::shortcuts::settings::{CAPTURE, Edit};
 use crate::app::{App, Main};
@@ -146,13 +146,14 @@ fn toolbar(look: &Look, main: &Main) -> El {
     let adding = main.binding_edit().is_some_and(|edit| edit.row.is_none());
     let add = Button::new("Add keybinding")
         .icon(&icons::PLUS)
-        .variant(ButtonVariant::Neutral)
+        .size(Size::Xs)
+        .variant(Variant::Secondary)
         .disabled(adding)
+        .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             act(app, Main::add_binding);
             tx.focus(PICK, false);
         })
-        .build(&look.kit)
         .key("keybinding-add")
         .press_on_return();
     row()
@@ -460,10 +461,11 @@ fn save(look: &Look, main: &Main) -> El {
         "Save"
     };
     Button::new(words)
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .disabled(!main.binding_can_be_saved())
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::save_binding))
-        .build(&look.kit)
         .key("keybinding-save")
         .press_on_return()
 }
@@ -549,9 +551,10 @@ fn new_line(look: &Look, main: &Main, edit: &Edit, rows: &[Row]) -> El {
     let when = edit.condition().map(|node| page::words(node.as_ref()));
     let conflicts = page::conflicts(rows, None, &edit.key, &when.unwrap_or_default(), mac);
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::cancel_binding))
-        .build(&look.kit)
         .key("keybinding-cancel")
         .press_on_return();
     // The list of commands comes and goes before it.

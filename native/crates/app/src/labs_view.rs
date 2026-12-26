@@ -2,8 +2,8 @@
 //! the unfinished features. Only switches that do something in this app are listed.
 
 use rune::{El, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant};
 use serde_json::json;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::settings::Page;
 use crate::app::{App, Main};
@@ -25,8 +25,9 @@ fn warning(look: &Look) -> El {
     let button = |key: &str, label: &str, variant, press: fn(&mut App)| {
         Button::new(label)
             .variant(variant)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(press)
-            .build(&look.kit)
             .key(key.to_owned())
             .press_on_return()
     };
@@ -36,21 +37,16 @@ fn warning(look: &Look) -> El {
             .color(look.muted)
             .wrap()
     };
-    let back = button("labs-back", "Go back", ButtonVariant::Neutral, |app| {
+    let back = button("labs-back", "Go back", Variant::Secondary, |app| {
         if let Some(main) = app.main_mut() {
             main.open_settings(Page::General);
         }
     });
-    let accept = button(
-        "labs-accept",
-        "I understand",
-        ButtonVariant::Submit,
-        |app| {
-            if let Some(main) = app.main_mut() {
-                main.keep_preference(ACCEPTED, json!(true));
-            }
-        },
-    );
+    let accept = button("labs-accept", "I understand", Variant::Default, |app| {
+        if let Some(main) = app.main_mut() {
+            main.keep_preference(ACCEPTED, json!(true));
+        }
+    });
     col()
         .key("labs-warning")
         .role("dialog")

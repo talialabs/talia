@@ -2,7 +2,7 @@
 //! `ProjectFaviconPickerDialog`.
 
 use rune::{El, FileDialogOptions, GrowthSpec, ScrollSpec, Tx, col, el, row, text};
-use rune_kit::{ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::project_setup::IMAGE_EXTENSIONS;
 use talia_native_parts::button::{Button, Variant};
 
@@ -170,7 +170,7 @@ pub(crate) fn dialog(look: &Look, app: &App, main: &Main, window: (f32, f32)) ->
                     look,
                     "icon-files-close",
                     "Close",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     false,
                     Main::close_icon_files,
                 )),

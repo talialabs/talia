@@ -12,7 +12,7 @@ mod places;
 mod same_actions;
 
 use rune::{El, Tx, col, icon, row, text};
-use rune_kit::{ButtonVariant, SelectOption, TextInput};
+use rune_kit::{SelectOption, TextInput};
 use serde_json::{Value, json};
 use talia_native_client::catalog::{self, Catalog, MODES, chosen};
 use talia_native_client::project_setup::icon::{self as icons_of, Chosen};
@@ -99,13 +99,13 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
         )
     };
     if listed.is_empty() {
-        let mut controls = vec![add(ButtonVariant::Neutral)];
+        let mut controls = vec![add(Variant::Secondary)];
         if main.scratch_root().is_some() {
             controls.push(button(
                 look,
                 "projects-scratch",
                 "Chat without a project",
-                ButtonVariant::Ghost,
+                Variant::Ghost,
                 false,
                 Main::chat_without_project,
             ));
@@ -171,7 +171,7 @@ fn chooser(look: &Look, app: &App, main: &Main) -> El {
             look,
             "Choose a project",
             "Choose a project to manage its name and what new threads in it start with.",
-            vec![add(ButtonVariant::Neutral)],
+            vec![add(Variant::Secondary)],
         ))
         .child(heading(look, "Your projects"))
         .child(card(look, rows.collect()))
@@ -341,7 +341,7 @@ fn name_note(look: &Look, app: &App, main: &Main, copies: &[Copied], title: &str
                 look,
                 "name-everywhere",
                 "Use this name everywhere",
-                ButtonVariant::Ghost,
+                Variant::Ghost,
                 false,
                 Main::use_title_everywhere,
             ))
@@ -416,7 +416,7 @@ fn icon_note(look: &Look, project: &wire::Project, copies: &[Copied], busy: bool
                 look,
                 "icon-everywhere",
                 "Use this icon everywhere",
-                ButtonVariant::Ghost,
+                Variant::Ghost,
                 false,
                 Main::use_icon_everywhere,
             )
@@ -460,7 +460,7 @@ fn icon_row(look: &Look, app: &App, main: &Main, project: &wire::Project) -> El 
         )
     });
     let press = |key: &str, words: &str, label: &str, then: fn(&mut Main)| {
-        button(look, key, words, ButtonVariant::Neutral, busy, then).label(label.to_owned())
+        button(look, key, words, Variant::Secondary, busy, then).label(label.to_owned())
     };
     let words = icon_words(project);
     let about = if others(app, &copies).is_empty() {
@@ -586,15 +586,16 @@ fn archive_row(
     let told: Vec<(String, String)> = told.collect();
     let press = |key: &'static str, on: bool| {
         let (id, told) = (project.id.clone(), told.clone());
-        rune_kit::Button::new(if on { "Archive" } else { "Unarchive" })
-            .variant(ButtonVariant::Neutral)
+        Button::new(if on { "Archive" } else { "Unarchive" })
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
             .disabled(busy)
+            .build(look.paint())
             .on_press(move |app: &mut App, _: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.archive_project(&id, on, told.clone());
                 }
             })
-            .build(&look.kit)
             .key(key)
     };
     // Where they do not agree either can be wanted.

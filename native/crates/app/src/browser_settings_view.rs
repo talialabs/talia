@@ -1,11 +1,11 @@
 //! The settings page Browser: what of it is not a row of the table.
 
 use rune::{Color, El, TextEdit, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, Select, SelectOption, TextInput};
+use rune_kit::{Select, SelectOption, TextInput};
 use talia_native_client::browser_extras::PRESETS;
 use talia_native_client::browser_settings::profiles::{self, COUNT_MAX, INCOGNITO_ID, Profile};
 use talia_native_client::browser_settings::{self, CUSTOM_URL, ENGINE};
-use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::browser_settings::Field;
 use crate::app::browser_settings_profiles::Named;
@@ -195,10 +195,11 @@ fn small(
     press: impl Fn(&mut App) + 'static,
 ) -> El {
     Button::new(label)
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
         .disabled(off)
+        .build(look.paint())
         .on_press(move |app: &mut App, _: &mut Tx| press(app))
-        .build(&look.kit)
         .key(key)
         .label(name)
 }
@@ -213,14 +214,15 @@ fn profiles(look: &Look, main: &Main) -> El {
         .as_array()
         .is_some_and(|made| made.len() >= COUNT_MAX);
     let add = Button::new("New profile")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(full)
+        .build(look.paint())
         .on_press(|app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.new_profile();
             }
         })
-        .build(&look.kit)
         .key("browser-profile-new");
     let head = setting_noted(
         look,
@@ -386,7 +388,9 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
     let answer = |key: &str, label: &str, variant, off, press: fn(&mut App, f64)| {
         Button::new(label)
             .variant(variant)
+            .size(Size::Xs)
             .disabled(off)
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 let (clock, double) = (tx.clock(), tx.double_click_interval());
                 let takes = |main: &Main| main.takes_profile_answer(clock, double);
@@ -394,7 +398,6 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
                     press(app, clock);
                 }
             })
-            .build(&look.kit)
             .key(key.to_owned())
             .press_on_return()
     };
@@ -479,7 +482,7 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
                     answer(
                         "browser-profile-cancel",
                         "Cancel",
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                         removing,
                         |app, _| {
                             if let Some(main) = app.main_mut() {
@@ -492,7 +495,7 @@ fn question(look: &Look, main: &Main, layer: &mut Vec<El>) {
                 .child(answer(
                     "browser-profile-confirm",
                     yes,
-                    ButtonVariant::Danger,
+                    Variant::DestructiveOutline,
                     removing || !main.clears_profiles(),
                     App::clear_profile_confirmed,
                 )),

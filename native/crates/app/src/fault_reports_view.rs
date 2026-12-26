@@ -3,9 +3,9 @@
 //! several, or to send later ones by themselves.
 
 use rune::{El, col, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::fault_reports::{Public, Report, Reports, State};
 use talia_native_client::issues::ago;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::about_view::link_button;
 use crate::app::Main;
@@ -25,7 +25,7 @@ pub(crate) fn page(look: &Look, main: &Main, now: i64) -> El {
             look,
             "reports-again",
             "Try again",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             false,
             Main::read_reports,
         );
@@ -93,7 +93,7 @@ fn listed(look: &Look, main: &Main, list: &Reports, one: &Report, now: i64) -> E
         look,
         &format!("report-look-{}", one.id),
         if open { "Close" } else { "Look at it" },
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         false,
         move |main| main.show_report(&id),
     );
@@ -205,12 +205,13 @@ fn press(look: &Look, main: &Main, list: &Reports, one: &Report) -> El {
         "Send to GitHub"
     };
     Button::new(label)
-        .variant(ButtonVariant::Submit)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .disabled(sending || list.left == 0)
+        .build(look.paint())
         // A double press on "Look at it" of the report below closes this text and brings the
         // button of that one to where the pointer is. Its second press sends nothing.
         .on_press(meant_for(move |main| main.send_report(&id)))
-        .build(&look.kit)
         .key("report-send")
 }
 

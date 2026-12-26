@@ -4,9 +4,10 @@
 use std::collections::BTreeSet;
 
 use rune::{Color, El, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::{Button as KitButton, ButtonVariant, TextInput};
 use talia_native_client::handoff::{Health, Link};
 use talia_native_client::linking;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::linking::{Form, Question};
 use crate::app::settings::Page;
@@ -40,18 +41,20 @@ pub fn page(look: &Look, app: &App, main: &Main) -> El {
             .children(several.then(|| {
                 let from = server.to_owned();
                 Button::new("Link several…")
-                    .variant(ButtonVariant::Neutral)
+                    .variant(Variant::Secondary)
+                    .size(Size::Xs)
+                    .build(look.paint())
                     .on_press(move |app: &mut App| {
                         app.link_several(&from, BTreeSet::new(), false);
                     })
-                    .build(&look.kit)
                     .key("link-several")
             }))
             .child(
                 Button::new("Link a machine")
-                    .variant(ButtonVariant::Contrast)
+                    .variant(Variant::Default)
+                    .size(Size::Xs)
+                    .build(look.paint())
                     .on_press(|app: &mut App| act(app, Main::ask_link))
-                    .build(&look.kit)
                     .key("link-add"),
             )
     };
@@ -95,10 +98,11 @@ fn link(look: &Look, link: &Link, health: &Health, forgetting: Option<bool>) -> 
     let id = link.environment_id.clone();
     let forget = forgetting.map(|busy| {
         Button::new(if busy { "Forgetting…" } else { "Forget" })
-            .variant(ButtonVariant::Danger)
+            .variant(Variant::DestructiveOutline)
+            .size(Size::Xs)
             .disabled(busy)
+            .build(look.paint())
             .on_press(move |app: &mut App| act(app, |main| main.ask_forget_machine(&id)))
-            .build(&look.kit)
             .key(format!("link-forget:{}", link.environment_id))
     });
     let about = col()
@@ -213,7 +217,7 @@ fn form(look: &Look, form: &Form) -> El {
     let choices = linking::ACCESS.iter().map(|(value, name, _)| {
         let on = *value == form.access;
         let value: &'static str = value;
-        Button::new(*name)
+        KitButton::new(*name)
             .variant(if on {
                 ButtonVariant::Contrast
             } else {
@@ -274,13 +278,13 @@ fn form(look: &Look, form: &Form) -> El {
             ))
             .child(said(destination.clone(), look.text))
     });
-    let send = Button::new(if form.busy { "Linking…" } else { "Link" })
+    let send = KitButton::new(if form.busy { "Linking…" } else { "Link" })
         .variant(ButtonVariant::Contrast)
         .disabled(!form.ready())
         .on_press(|app: &mut App| act(app, Main::send_link))
         .build(&look.kit)
         .key("link-send");
-    let cancel = Button::new("Cancel")
+    let cancel = KitButton::new("Cancel")
         .variant(ButtonVariant::Neutral)
         .disabled(form.busy)
         .on_press(|app: &mut App| act(app, Main::close_link))
@@ -339,7 +343,7 @@ fn question(look: &Look, main: &Main, question: &Question) -> El {
             )
             .key("link-on-the-way")
         });
-    let cancel = Button::new("Cancel")
+    let cancel = KitButton::new("Cancel")
         .variant(ButtonVariant::Neutral)
         .on_press(|app: &mut App| act(app, Main::keep_link))
         .build(&look.kit)
@@ -347,7 +351,7 @@ fn question(look: &Look, main: &Main, question: &Question) -> El {
         .press_on_return()
         .autofocus();
     let id = question.environment_id.clone();
-    let yes = Button::new("Forget")
+    let yes = KitButton::new("Forget")
         .variant(ButtonVariant::Danger)
         .on_press(move |app: &mut App, tx: &mut Tx| {
             let (clock, double) = (tx.clock(), tx.double_click_interval());

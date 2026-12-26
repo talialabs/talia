@@ -8,10 +8,9 @@ mod install;
 pub(crate) use install::install;
 
 use rune::{Color, El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::limits::driver_name;
 use talia_native_client::updates::{self as update, Offer, Offered, Tone, Way};
-use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::notices::Notice;
 use crate::app::updates::Run;
@@ -28,14 +27,15 @@ fn button(
     look: &Look,
     key: &str,
     words: &str,
-    variant: ButtonVariant,
+    variant: Variant,
     on: bool,
     press: impl Fn(&mut Main) + 'static,
 ) -> El {
     Button::new(words)
         .variant(variant)
-        .control_size(ControlSize::Regular)
+        .size(Size::Xs)
         .disabled(!on)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             let now = app.time();
             if let Some(main) = app.main_mut() {
@@ -43,7 +43,6 @@ fn button(
                 press(main);
             }
         })
-        .build(&look.kit)
         .key(key.to_owned())
         .press_on_return()
 }
@@ -55,7 +54,7 @@ fn update_button(
     prefix: &str,
     key: &str,
     words: &str,
-    variant: ButtonVariant,
+    variant: Variant,
 ) -> El {
     let why = main.why_not_update_server();
     let key = format!("{prefix}{key}");
@@ -73,15 +72,15 @@ fn update_button(
 /// Puts `command` on the clipboard and says so.
 fn copy(look: &Look, key: &str, words: &str, command: String, said: (String, String)) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Regular)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             tx.copy(command.clone());
             if let Some(main) = app.main_mut() {
                 main.notify(Notice::success(said.0.clone()).text(said.1.clone()));
             }
         })
-        .build(&look.kit)
         .key(key.to_owned())
         .press_on_return()
 }
@@ -113,14 +112,9 @@ fn action(look: &Look, main: &Main, offer: &Offer, prefix: &str, words: &str) ->
     }
     match &offer.way {
         Way::Note(note) => line(note.clone(), look.muted),
-        Way::Run { .. } => update_button(
-            look,
-            main,
-            prefix,
-            "update-server",
-            words,
-            ButtonVariant::Contrast,
-        ),
+        Way::Run { .. } => {
+            update_button(look, main, prefix, "update-server", words, Variant::Default)
+        }
         Way::Copy { command, install } => {
             let label = main.server_label();
             let (words, title, said) = if *install {
@@ -214,7 +208,7 @@ fn run_block(look: &Look, main: &Main, run: &Run, prefix: &str) -> El {
                         prefix,
                         "retry-update",
                         "Retry",
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                     )
                 }))
         }
@@ -314,7 +308,7 @@ pub(crate) fn update_all(look: &Look, main: &Main) -> Option<El> {
             look,
             "update-all",
             words,
-            ButtonVariant::GhostMuted,
+            Variant::GhostMuted,
             !running,
             Main::update_all_providers,
         )
@@ -398,17 +392,17 @@ fn version(look: &Look, main: &Main, instance: &str) -> Option<El> {
         block = block.child(
             row().key("provider-update-buttons").child(
                 Button::new(words.as_str())
-                    .variant(ButtonVariant::Neutral)
-                    .control_size(ControlSize::Regular)
+                    .variant(Variant::Secondary)
+                    .size(Size::Xs)
                     .disabled(
                         updating || main.server_updating() || main.updates.installs.busy(instance),
                     )
+                    .build(look.paint())
                     .on_press(move |app: &mut App| {
                         if let Some(main) = app.main_mut() {
                             main.update_provider(&of);
                         }
                     })
-                    .build(&look.kit)
                     .key("provider-update-run")
                     .press_on_return(),
             ),
@@ -564,7 +558,9 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
     let answer = |key: &str, words: &str, variant, yes: bool| {
         Button::new(words)
             .variant(variant)
+            .size(Size::Xs)
             .disabled(yes && why.is_some())
+            .build(look.paint())
             .on_press(move |app: &mut App| {
                 let now = app.time();
                 if let Some(main) = app.main_mut() {
@@ -572,7 +568,6 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                     main.answer_update_question(yes);
                 }
             })
-            .build(&look.kit)
             .key(key.to_owned())
             .press_on_return()
     };
@@ -590,17 +585,11 @@ pub fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 .child(answer(
                     "update-question-cancel",
                     "Cancel",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     false,
                 ))
                 .child(
-                    answer(
-                        "update-question-confirm",
-                        "Update",
-                        ButtonVariant::Contrast,
-                        true,
-                    )
-                    .autofocus(),
+                    answer("update-question-confirm", "Update", Variant::Default, true).autofocus(),
                 ),
         );
     layer.push(question(
@@ -683,7 +672,7 @@ fn removal(look: &Look, main: &Main, layer: &mut Vec<El>) {
                     answer(
                         "remove-question-cancel",
                         "Cancel",
-                        ButtonVariant::Neutral,
+                        Variant::Secondary,
                         false,
                     )
                     .autofocus(),
@@ -691,7 +680,7 @@ fn removal(look: &Look, main: &Main, layer: &mut Vec<El>) {
                 .child(answer(
                     "remove-question-confirm",
                     "Remove",
-                    ButtonVariant::Contrast,
+                    Variant::Default,
                     true,
                 )),
         );

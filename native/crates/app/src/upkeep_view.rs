@@ -3,11 +3,11 @@
 //! project, a setting that only all projects share says so instead of taking a change.
 
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, SelectOption, TextArea, TextInput};
+use rune_kit::{SelectOption, TextArea, TextInput};
 use talia_native_client::time::Millis;
 use talia_native_client::tools;
 use talia_native_client::upkeep::{self, Age, Entry, Flag, Keep, Mode, Naming};
-use talia_native_parts::button::{IconButton, Square};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::settings::{Choice, Page};
 use crate::app::upkeep::{Cleaner, Field, age_key};
@@ -213,13 +213,14 @@ fn updates(look: &Look, main: &Main) -> El {
 
 fn to_diagnostics(look: &Look, main: &Main) -> El {
     let button = Button::new("View diagnostics")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.open_settings(Page::Diagnostics);
             }
         })
-        .build(&look.kit)
         .key("view-diagnostics");
     let row = setting(
         look,
@@ -919,14 +920,15 @@ fn run_section(look: &Look, main: &Main, all: &[Cleaner], now: Millis) -> El {
         "Delete now"
     };
     let button = Button::new(words)
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(!main.may_delete_now())
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.ask_delete_now();
             }
         })
-        .build(&look.kit)
         .key("delete-now");
     // Not all servers a page is about can be cleaned.
     let title = if all.len() > main.settings_go_to().len() {
@@ -1125,26 +1127,28 @@ fn question(look: &Look, main: &Main, all: &[Cleaner]) -> El {
         .gap(12.0)
         .children(parts);
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.keep_everything();
             }
         })
-        .build(&look.kit)
         .key("delete-now-cancel")
         .press_on_return()
         // It has the keyboard when the question opens, so that Return says no.
         .autofocus();
     let go = Button::new("Delete now")
-        .variant(ButtonVariant::Danger)
+        .variant(Variant::DestructiveOutline)
+        .size(Size::Xs)
         .disabled(!main.may_delete_now())
+        .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.confirm_delete_now(tx.clock(), tx.double_click_interval());
             }
         })
-        .build(&look.kit)
         .key("delete-now-confirm")
         .press_on_return();
     asked(

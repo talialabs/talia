@@ -4,10 +4,10 @@
 //! `T3ConnectUserProfilePage.tsx` and `TunnelUsage.tsx` of the web app).
 
 use rune::{El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::Machine;
 use talia_native_client::connect::{Listed, Reach, SignIn, Step, TUNNELS};
 use talia_native_client::time;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::App;
 use crate::app::connect::{InAccount, is_of_account};
@@ -25,14 +25,14 @@ fn button(
     key: String,
     words: &str,
     named: String,
-    variant: ButtonVariant,
+    variant: Variant,
     press: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> El {
     Button::new(words)
         .variant(variant)
-        .control_size(ControlSize::Small)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(press)
-        .build(&look.kit)
         .key(key)
         .label(named)
         .press_on_return()
@@ -45,7 +45,7 @@ fn plain(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) 
         key.to_owned(),
         words,
         named,
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         press,
     )
 }
@@ -198,7 +198,7 @@ fn offer(look: &Look, app: &App) -> Option<El> {
             "connect-sign-in-here".to_owned(),
             "Sign in",
             SIGN_IN.to_owned(),
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             |app, _| app.sign_in_to_connect(|_, _, _| ()),
         )),
     };
@@ -339,7 +339,7 @@ fn not_added(look: &Look, app: &App, listed: &Listed) -> El {
             format!("connect-add:{id}"),
             add,
             named,
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             move |app, _| app.add_of_account(&id),
         )
     });
@@ -430,14 +430,14 @@ pub(crate) fn page(look: &Look, app: &App) -> El {
     } else {
         "Refresh"
     })
-    .variant(ButtonVariant::Neutral)
-    .control_size(ControlSize::Small)
+    .variant(Variant::Secondary)
+    .size(Size::Micro)
     .disabled(roster.asking)
+    .build(look.paint())
     .on_press(|app: &mut App, _: &mut Tx| {
         app.refresh_connect();
         app.ask_host_requests();
     })
-    .build(&look.kit)
     .key("connect-refresh")
     .press_on_return();
     let head = row()
@@ -495,19 +495,19 @@ pub(crate) fn page(look: &Look, app: &App) -> El {
 /// Asked before a sign-out that loses something. The web app asks nothing.
 fn signing_out(look: &Look, loses: &[String]) -> El {
     let confirm = Button::new("Sign out")
-        .variant(ButtonVariant::Danger)
-        .control_size(ControlSize::Small)
+        .variant(Variant::DestructiveOutline)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(crate::keys::meant(|app: &mut App, _: &mut Tx| {
             app.answer_sign_out(true);
         }))
-        .build(&look.kit)
         .key("connect-sign-out-confirm")
         .press_on_return();
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(|app: &mut App, _: &mut Tx| app.answer_sign_out(false))
-        .build(&look.kit)
         .key("connect-sign-out-cancel")
         .press_on_return();
     let line = |words: &String| {
@@ -603,7 +603,7 @@ fn registered(look: &Look, app: &App, listed: &Listed) -> El {
             format!("connect-deregister:{id}"),
             "Deregister",
             format!("Deregister {label}"),
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             move |app, _| app.ask_to_deregister(Some(&id)),
         )
     };
@@ -639,22 +639,22 @@ fn question(look: &Look, id: &str, label: &str, going: bool) -> El {
     } else {
         "Deregister"
     })
-    .variant(ButtonVariant::Danger)
-    .control_size(ControlSize::Small)
+    .variant(Variant::DestructiveOutline)
+    .size(Size::Micro)
     .disabled(going)
+    .build(look.paint())
     // A question that closes above moves this one under the pointer.
     .on_press(crate::keys::meant(move |app: &mut App, _: &mut Tx| {
         app.deregister(&id);
     }))
-    .build(&look.kit)
     .key("connect-deregister-confirm")
     .press_on_return();
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
         .disabled(going)
+        .build(look.paint())
         .on_press(|app: &mut App, _: &mut Tx| app.ask_to_deregister(None))
-        .build(&look.kit)
         .key("connect-deregister-cancel")
         .press_on_return();
     let question = col()

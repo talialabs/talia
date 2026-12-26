@@ -3,7 +3,8 @@
 //! (`AboutVersionSection` in `SettingsPanels.tsx`). Both open the release's page and do no more.
 
 use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, MissingImage};
+use rune_kit::{Button as KitButton, ButtonVariant, MissingImage};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
@@ -123,13 +124,13 @@ fn guidance(app: &App) -> String {
 }
 
 fn notice(look: &Look, title: String, guidance: String, words: &str, page: String) -> El {
-    let dismiss = Button::new("Dismiss")
+    let dismiss = KitButton::new("Dismiss")
         .variant(ButtonVariant::Ghost)
         .on_press(App::dismiss_release)
         .build(&look.kit)
         .key("release-dismiss")
         .press_on_return();
-    let download = Button::new("Open downloads")
+    let download = KitButton::new("Open downloads")
         .variant(ButtonVariant::Contrast)
         .on_press(move |app: &mut App, tx: &mut Tx| open_page(app, &page, tx))
         .build(&look.kit)
@@ -199,10 +200,10 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
         let page = newer.page.clone();
         row().child(
             Button::new("Open downloads")
-                .variant(ButtonVariant::Ghost)
-                .control_size(ControlSize::Regular)
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(move |app: &mut App, tx: &mut Tx| open_page(app, &page, tx))
-                .build(&look.kit)
                 .key("release-downloads")
                 .press_on_return(),
         )
@@ -210,10 +211,11 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
     let next = next.map(|next| {
         let downloads = app.updater.is_downloading();
         Button::new(next)
-            .control_size(ControlSize::Regular)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
             .disabled(downloads)
+            .build(look.paint())
             .on_press(App::press_update)
-            .build(&look.kit)
             .key("release-update")
             .press_on_return()
     });
@@ -226,10 +228,11 @@ pub(crate) fn version_row(look: &Look, app: &App) -> Option<El> {
             "Check for Updates"
         };
         Button::new(words)
-            .control_size(ControlSize::Regular)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
             .disabled(state.checking())
+            .build(look.paint())
             .on_press(App::check_releases)
-            .build(&look.kit)
             .key("release-check")
             .press_on_return()
     });

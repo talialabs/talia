@@ -3,8 +3,8 @@
 //! which providers it shows: `Main::watch_installs`).
 
 use rune::{El, col, el, row, text};
-use rune_kit::ButtonVariant;
 use talia_native_client::updates::install::{Kind, Progress};
+use talia_native_parts::button::Variant;
 
 use super::button;
 use crate::app::Main;
@@ -55,7 +55,7 @@ fn buttons(look: &Look, part: &Part) -> Vec<El> {
             look,
             "install-cancel",
             "Cancel installation",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             !part.off,
             move |main| main.cancel_install(&id),
         ));
@@ -67,7 +67,7 @@ fn buttons(look: &Look, part: &Part) -> Vec<El> {
             look,
             "install-remove",
             "Remove downloaded runtime",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             !part.off && !part.held,
             move |main| main.ask_remove_install(&id),
         ));
@@ -77,7 +77,7 @@ fn buttons(look: &Look, part: &Part) -> Vec<El> {
             look,
             "install-start",
             label,
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             !part.off && !part.held,
             move |main| main.start_install(&id),
         ));
@@ -129,7 +129,7 @@ pub(crate) fn install(look: &Look, main: &Main, instance: &str) -> Option<El> {
                     look,
                     "install-enable",
                     &enable,
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     true,
                     move |main| main.enable_provider(&id, &driver, true),
                 ))),
@@ -216,7 +216,7 @@ pub(crate) fn install(look: &Look, main: &Main, instance: &str) -> Option<El> {
             look,
             "install-reread",
             "Retry setup status",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             true,
             move |main| main.reread_install(&id),
         )));

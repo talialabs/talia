@@ -2,7 +2,7 @@
 //! are changed: this server rewrites its database while it runs.
 
 use rune::{El, Tx, row, text};
-use rune_kit::{Button, ButtonVariant};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use super::{asked, section};
 use crate::app::{App, Main};
@@ -30,13 +30,14 @@ pub(super) fn offer(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El>
     let amount = offer.amount();
     let machine = main.machine_name();
     let dismiss = Button::new("Dismiss")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.dismiss_database_offer();
             }
         })
-        .build(&look.kit)
         .key("database-dismiss");
     let (words, action) = if may {
         let words = match &offer.failure {
@@ -52,22 +53,24 @@ pub(super) fn offer(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<El>
         } else {
             "Reclaim"
         })
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(reclaiming)
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.ask_reclaim();
             }
         })
-        .build(&look.kit)
         .key("database-reclaim");
         (words, button)
     } else {
         let command = offer.command.clone();
         let button = Button::new("Copy command")
-            .variant(ButtonVariant::Neutral)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(command.clone()))
-            .build(&look.kit)
             .key("database-copy");
         (offer.command.clone(), button)
     };
@@ -90,25 +93,27 @@ fn question(look: &Look, amount: &str, machine: &str, minutes: u64) -> El {
          Writes wait until it is done. It says no while an agent works."
     );
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.keep_database();
             }
         })
-        .build(&look.kit)
         .key("database-cancel")
         .press_on_return()
         // It has the keyboard when the question opens, so that Return says no.
         .autofocus();
     let go = Button::new("Reclaim")
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.confirm_reclaim(tx.clock(), tx.double_click_interval());
             }
         })
-        .build(&look.kit)
         .key("database-confirm")
         .press_on_return();
     let body = text(words)

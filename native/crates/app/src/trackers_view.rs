@@ -1,9 +1,10 @@
 //! Settings → Source control: the tools and hosts, the tokens of a host and the tracker accounts.
 
 use rune::{El, TextEdit, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::providers;
 use talia_native_client::trackers::{self, Account, State, Tool};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::notices::Notice;
 use crate::app::providers::SourceAt;
@@ -50,7 +51,7 @@ fn failed(look: &Look, key: &str, what: &str, why: &str, again: fn(&mut Main)) -
             look,
             &format!("{key}-retry"),
             "Retry",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             false,
             again,
         )))
@@ -65,7 +66,7 @@ fn tools(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
         } else {
             "Rescan"
         },
-        ButtonVariant::Ghost,
+        Variant::Ghost,
         main.scanning_tools(),
         Main::scan_tools,
     );
@@ -167,7 +168,7 @@ fn head(
 fn toggle(look: &Look, main: &Main, key: &str, name: &str, target: Target) -> El {
     let open = main.tracker_form().is_some_and(|form| form.of == target);
     let label = if open { "Close" } else { "Manage" };
-    button(look, key, label, ButtonVariant::Ghost, false, move |main| {
+    button(look, key, label, Variant::Ghost, false, move |main| {
         main.toggle_tracker_form(target.clone());
     })
     .label(format!("{label} {name}"))
@@ -282,7 +283,9 @@ fn offer(look: &Look, main: &Main, one: &Tool, on: bool) -> El {
 /// Opens a page in the browser.
 fn link(look: &Look, key: &str, label: &str, url: String) -> El {
     let button = Button::new(label.to_owned())
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if tx.open_url(&url).is_err()
                 && let Some(main) = app.main_mut()
@@ -290,7 +293,6 @@ fn link(look: &Look, key: &str, label: &str, url: String) -> El {
                 main.notify(Notice::error("Unable to open link").text(url.clone()));
             }
         })
-        .build(&look.kit)
         .key(key.to_owned());
     row().child(button)
 }
@@ -349,7 +351,7 @@ fn save(look: &Look, main: &Main, label: &str, form: &Form) -> El {
         look,
         "save-token",
         label,
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         off,
         Main::save_token,
     )
@@ -361,7 +363,7 @@ fn remove(look: &Look, main: &Main, label: &str, removal: Removal) -> El {
         look,
         &key,
         label,
-        ButtonVariant::Ghost,
+        Variant::Ghost,
         main.locked(removal.is_account()).is_some() || main.removal_managed(&removal).is_some(),
         move |main| {
             main.ask_forget(removal.clone());
@@ -572,7 +574,7 @@ fn fields_form(look: &Look, main: &Main, one: &trackers::Fielded, form: &Form) -
         look,
         "save-token",
         label,
-        ButtonVariant::Neutral,
+        Variant::Secondary,
         off,
         Main::save_token,
     );
@@ -645,7 +647,7 @@ fn accounts(look: &Look, main: &Main) -> El {
             look,
             &key,
             &label,
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             adding_one,
             move |main| {
                 main.toggle_tracker_form(target.clone());
@@ -714,7 +716,7 @@ fn new_account(look: &Look, main: &Main, first: &Account, form: &Form) -> El {
         look,
         "add-cancel",
         "Cancel",
-        ButtonVariant::Ghost,
+        Variant::Ghost,
         false,
         move |main| main.toggle_tracker_form(Target::Add(tracker.clone())),
     );
@@ -810,13 +812,13 @@ pub fn question(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
             .child(answer(
                 format!("remove-no:{}", asked.key()),
                 "Cancel",
-                ButtonVariant::Neutral,
+                Variant::Secondary,
                 false,
             ))
             .child(answer(
                 format!("remove-yes:{}", asked.key()),
                 yes,
-                ButtonVariant::Danger,
+                Variant::DestructiveOutline,
                 true,
             )),
     );

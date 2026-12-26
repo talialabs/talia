@@ -3,13 +3,13 @@
 //! the line in Niri's or Hyprland's config.
 
 use rune::{El, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::snapshot::linux::config::{Applied, Preview};
 use talia_native_client::snapshot::linux::edit::Operation;
 use talia_native_client::snapshot::linux::setup::{
     self, ExtensionStatus, HelperStatus, Kind, Tone,
 };
 use talia_native_client::snapshot::linux::{Action, Backend};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::snapshot_settings::{Choices, Step};
 use crate::app::{App, Main};
@@ -33,9 +33,10 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, desktop: &setup::State) 
         .on_press(move |app: &mut App| app.set_snapshots_enabled(!on));
     let manage = on.then(|| {
         Button::new(desktop.setup_button())
-            .variant(ButtonVariant::Neutral)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| app.open_snapshot_setup(Step::Access, true))
-            .build(&look.kit)
             .key("snap-shot-set-up")
     });
     let enable = col()
@@ -119,9 +120,10 @@ fn shortcut_row(look: &Look, app: &App, desktop: &setup::State) -> El {
     };
     let control = if in_config(desktop) {
         Button::new("Change shortcut")
-            .variant(ButtonVariant::Neutral)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| app.open_snapshot_setup(Step::Shortcut, true))
-            .build(&look.kit)
             .key("snap-shot-change")
     } else {
         keys(look, app, desktop).items_end()
@@ -134,9 +136,10 @@ fn keys(look: &Look, app: &App, desktop: &setup::State) -> El {
     let may_ask = !in_config(desktop) && desktop.shortcut.can_retry != Some(false);
     let permissions = may_ask.then(|| {
         Button::new("Shortcut permissions")
-            .variant(ButtonVariant::Ghost)
+            .variant(Variant::Ghost)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| app.configure_snapshot_shortcut())
-            .build(&look.kit)
             .key("snap-shot-permissions")
     });
     col()
@@ -163,9 +166,10 @@ fn helper_row(look: &Look, desktop: &setup::State) -> Option<El> {
         .key("snap-shot-helper-state");
     let set_up = helper.needs_setup.then(|| {
         Button::new("Set up")
-            .variant(ButtonVariant::Neutral)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| app.open_snapshot_setup(Step::Access, true))
-            .build(&look.kit)
             .key("snap-shot-helper-set-up")
     });
     let mut controls = vec![badge];
@@ -325,9 +329,10 @@ fn access_advanced(look: &Look, desktop: &setup::State) -> Vec<El> {
     let mut action = |key: &'static str, label: &'static str, action: Action| {
         rows.push(
             Button::new(label)
-                .variant(ButtonVariant::Ghost)
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(move |app: &mut App| app.snapshot_setup(action))
-                .build(&look.kit)
                 .key(key),
         );
     };
@@ -413,9 +418,10 @@ fn config(look: &Look, app: &App, desktop: &setup::State) -> El {
     let chord = Choices::of(&app.snapshot_device()).shortcut;
     let plain = |key: &'static str, label: &'static str, press: fn(&mut App)| {
         Button::new(label)
-            .variant(ButtonVariant::Neutral)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(press)
-            .build(&look.kit)
             .key(key)
     };
     let review = |app: &mut App| {
@@ -452,9 +458,10 @@ fn config(look: &Look, app: &App, desktop: &setup::State) -> El {
             } else {
                 "Save shortcut"
             })
-            .variant(ButtonVariant::Submit)
+            .variant(Variant::Default)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| app.apply_snapshot_config())
-            .build(&look.kit)
             .key("snap-shot-save");
             body.child(said(look, words).key("snap-shot-review"))
                 .child(said(look, preview.path.display().to_string()).key("snap-shot-path"))
@@ -563,24 +570,26 @@ fn config_advanced(look: &Look, app: &App, desktop: &setup::State) -> Vec<El> {
         );
         rows.push(
             Button::new(if copied { "Copied" } else { "Copy shortcut" })
-                .variant(ButtonVariant::Ghost)
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(move |_: &mut App, tx: &mut Tx| {
                     tx.copy_then(binding.clone(), |app: &mut App, said, _| {
                         app.snap.linux.copied = said.is_ok();
                     });
                 })
-                .build(&look.kit)
                 .key("snap-shot-copy"),
         );
     }
     rows.push(
         Button::new("Remove shortcut…")
-            .variant(ButtonVariant::Ghost)
+            .variant(Variant::Ghost)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App| {
                 app.snap.linux.removing = true;
                 app.preview_snapshot_config(Operation::Remove, None);
             })
-            .build(&look.kit)
             .key("snap-shot-remove"),
     );
     if let Some(name) = desktop.desktop_name() {
@@ -599,9 +608,10 @@ fn advanced(look: &Look, app: &App, rows: Vec<El>) -> Option<El> {
     }
     let open = app.snap.linux.advanced;
     let toggle = Button::new("Advanced")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| app.snap.linux.advanced = !open)
-        .build(&look.kit)
         .key("snap-shot-advanced")
         .checked(open);
     Some(
@@ -670,9 +680,10 @@ pub(crate) fn dialog(look: &Look, app: &App, desktop: &setup::State, step: Step)
         under.push(said(look, error.clone()).key("snap-shot-error-more"));
     }
     let close = Button::new(if was_on { "Close" } else { "Finish later" })
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| app.close_snapshot_setup(false))
-        .build(&look.kit)
         .key("snap-shot-later");
     let next = match step {
         _ if busy => Some(said(look, "Working…").key("snap-shot-busy")),
@@ -680,7 +691,9 @@ pub(crate) fn dialog(look: &Look, app: &App, desktop: &setup::State, step: Step)
             let (label, next) = next_of(desktop);
             Some(
                 Button::new(label)
-                    .variant(ButtonVariant::Submit)
+                    .variant(Variant::Default)
+                    .size(Size::Xs)
+                    .build(look.paint())
                     .on_press(move |app: &mut App| match next {
                         Next::Set(action) => app.snapshot_setup(action),
                         Next::Check => {
@@ -689,7 +702,6 @@ pub(crate) fn dialog(look: &Look, app: &App, desktop: &setup::State, step: Step)
                         }
                         Next::Continue => app.open_snapshot_setup(Step::Shortcut, was_on),
                     })
-                    .build(&look.kit)
                     .key("snap-shot-continue"),
             )
         }
@@ -697,17 +709,19 @@ pub(crate) fn dialog(look: &Look, app: &App, desktop: &setup::State, step: Step)
             || Choices::of(&app.snapshot_device()).shortcut.is_none())
         .then(|| {
             Button::new("Done")
-                .variant(ButtonVariant::Submit)
+                .variant(Variant::Default)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(|app: &mut App| app.close_snapshot_setup(true))
-                .build(&look.kit)
                 .key("snap-shot-done")
         }),
     };
     let back = (step == Step::Shortcut).then(|| {
         Button::new("Back")
-            .variant(ButtonVariant::Neutral)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(move |app: &mut App| app.open_snapshot_setup(Step::Access, was_on))
-            .build(&look.kit)
             .key("snap-shot-back")
     });
     col()

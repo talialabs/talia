@@ -2,10 +2,11 @@
 //! what is left and when it comes back, and its banked reset credits.
 
 use rune::{El, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, HoverCard, Placement, Popover};
+use rune_kit::{HoverCard, Placement, Popover};
 use talia_native_client::limits;
 use talia_native_client::time::Millis;
 use talia_native_client::usage::pools::Segment;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::usage_segment::WAKE;
 use crate::app::{App, Main};
@@ -179,15 +180,16 @@ fn contents(app: &App, look: &Look, main: &Main, one: &Segment, window: &str, pa
             )
             .child(
                 Button::new(action)
-                    .variant(ButtonVariant::Outline)
+                    .variant(Variant::Outline)
+                    .size(Size::Xs)
                     .disabled(off)
+                    .build(look.paint())
                     .on_press(move |app: &mut App| {
                         if let Some(main) = app.main_mut() {
                             main.close_segment();
                         }
                         app.ask_credit(offer.clone(), &window);
                     })
-                    .build(&look.kit)
                     .key(format!("usage-segment-credit:{at}")),
             );
         col()

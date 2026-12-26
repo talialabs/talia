@@ -38,6 +38,22 @@ pub enum Variant {
     GhostMuted,
 }
 
+/// For places that still name the kit's: what destroys keeps its plain ground and red words.
+impl From<ButtonVariant> for Variant {
+    fn from(kit: ButtonVariant) -> Self {
+        match kit {
+            ButtonVariant::Contrast | ButtonVariant::Submit => Self::Default,
+            ButtonVariant::Neutral | ButtonVariant::Warning | ButtonVariant::Loading => {
+                Self::Secondary
+            }
+            ButtonVariant::Danger => Self::DestructiveOutline,
+            ButtonVariant::Outline => Self::Outline,
+            ButtonVariant::Ghost => Self::Ghost,
+            ButtonVariant::GhostMuted | ButtonVariant::GhostFaint => Self::GhostMuted,
+        }
+    }
+}
+
 /// The sizes of a button with words.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub enum Size {
