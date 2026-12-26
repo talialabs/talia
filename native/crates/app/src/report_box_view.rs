@@ -13,7 +13,7 @@ use crate::about_view::open_link;
 use crate::app::report_box::{FIELD, Report, Sign, Stage, WAKE};
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
-use crate::keys::meant_for;
+use crate::keys::meant;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::prose::Prose as _;
 use crate::sign_in_view::alert;
@@ -130,6 +130,17 @@ fn quiet(look: &Look, words: &str) -> El {
         .wrap()
 }
 
+/// A press in the box, at its own time: whether an account has room depends on it.
+fn meant_for(act: impl Fn(&mut Main) + 'static) -> impl Fn(&mut App, &mut Tx) + 'static {
+    meant(move |app, _| {
+        let now = app.time();
+        if let Some(main) = app.main_mut() {
+            main.report_pressed(now);
+            act(main);
+        }
+    })
+}
+
 fn press(look: &Look, key: &str, words: &str, off: bool, act: impl Fn(&mut Main) + 'static) -> El {
     Button::new(words)
         .variant(Variant::Secondary)
@@ -190,9 +201,11 @@ fn new(look: &Look, main: &Main) -> El {
             })
         })
         .on_submit(|app: &mut App, tx: &mut Tx| {
+            let now = app.time();
             if let Some(main) = app.main_mut()
                 && !tx.key_repeat()
             {
+                main.report_pressed(now);
                 main.send_report_box();
             }
         })

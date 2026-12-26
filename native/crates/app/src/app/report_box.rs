@@ -25,7 +25,7 @@ use talia_native_client::threads::actions::archive;
 use talia_native_client::threads::{self as start, Launch, Workspace};
 use talia_native_client::time::{Millis, millis};
 use talia_native_client::wire::ModelSelection;
-use talia_native_client::{Action, Call, Follow, News, Refusal};
+use talia_native_client::{Action, Call, Follow, NOT_REACHED, News, Refusal};
 use talia_native_client::{catalog, limits, readable_error, retry};
 
 use super::fault_reports::Failure as NotFiled;
@@ -90,10 +90,10 @@ pub struct Report {
     replied: Option<Turn>,
     /// What the agent asked to do and was told not to.
     declined: HashSet<String>,
-    /// Its failed turn is on its way to the server again.
+    /// Its failed turn was sent again, and the new one has yet to begin.
     asked_again: bool,
-    /// Why that did not go.
-    not_asked: Option<String>,
+    /// Why that did not go, for as long as this is the newest turn.
+    not_asked: Option<(Turn, String)>,
     pub title: TextEdit,
     pub body: TextEdit,
     /// The text is there and is the person's: no answer of the agent changes it any more.
@@ -362,8 +362,9 @@ impl Main {
 
     /// Why the last reply to its agent is back in the box.
     pub(crate) fn report_says(&self, report: &Report) -> Option<String> {
-        let not_asked = report.not_asked.clone();
-        not_asked.or_else(|| self.field_says(&report.thread))
+        let not_asked = report.not_asked.as_ref();
+        let not_asked = not_asked.filter(|(turn, _)| *turn == report.turn());
+        { not_asked.map(|(_, why)| why.clone()) }.or_else(|| self.field_says(&report.thread))
     }
 
     /// The account whose limit ended the newest turn of a report.
@@ -379,6 +380,7 @@ impl Main {
         let until = limited.and_then(|it| millis(it.reset_at.as_deref()?));
         Some(Refused {
             instance: row.map(|row| row.selection.instance_id.clone())?,
+            at: last.completed,
             until: until.or_else(|| failure?.reset_at),
         })
     }
@@ -402,6 +404,9 @@ impl Main {
             (Some(refused), Ok(model)) if model.instance_id != refused.instance => {
                 "The Claude account reached its usage limit. “Try again” goes on with another one."
                     .to_owned()
+            }
+            (Some(Refused { until: None, .. }), _) => {
+                "The Claude account reached a limit and did not say until when.".to_owned()
             }
             (Some(_), _) => "The Claude account reached its usage limit.".to_owned(),
             (None, _) => report.why_stopped(),
@@ -733,11 +738,17 @@ impl Main {
     fn take_replies_back(&mut self) {
         for one in &mut self.report_box.all {
             let words = self.drafts.get(&one.thread);
-            if let Some(words) = words.filter(|_| one.replied.is_some()) {
+            // What a failed turn is sent again with is no draft: words there are of the thread's field.
+            if let Some(words) = words.filter(|_| one.replied.is_some() && !one.asked_again) {
                 one.reply.replace_text(words.clone());
                 one.replied = None;
             }
         }
+    }
+
+    /// The time of a press.
+    pub(crate) fn report_pressed(&mut self, now: Millis) {
+        self.report_box.now = now;
     }
 
     /// Asks about what was typed once that rests. Returns when to come again.
@@ -865,6 +876,7 @@ impl Main {
         if !one.runs() && one.replied.as_ref().is_some_and(|then| *then != turn) {
             one.replied = None;
             one.question = None;
+            one.asked_again = false;
         }
         let said = one
             .said()
@@ -898,6 +910,7 @@ impl Main {
         };
         one.taken = Some(id);
         one.replied = None;
+        one.asked_again = false;
         // What is on the screen is what a press files.
         if one.has_text {
             return;
@@ -993,6 +1006,11 @@ impl Main {
     pub fn write_report(&mut self, words: &str) {
         self.report_box.field.replace_text(words);
         self.report_typed();
+    }
+
+    /// For tests: words that were left in the message field of this thread itself.
+    pub fn keep_draft(&mut self, thread: &str, words: String) {
+        self.keep_report_words(thread, words);
     }
 
     /// For scenes: why the last report did not start.
@@ -1108,10 +1126,16 @@ impl Main {
             let Some(one) = main.report_mut(&thread) else {
                 return;
             };
-            one.asked_again = false;
             if let Err(refusal) = answer {
+                one.asked_again = false;
                 one.replied = None;
-                one.not_asked = Some(format!("Not sent. {}", refusal_words(&refusal)));
+                let why = refusal_words(&refusal);
+                let why = if refusal.tag == NOT_REACHED && !refusal.never_sent() {
+                    format!("It is not known whether this was sent. {why}")
+                } else {
+                    format!("Not sent. {why}")
+                };
+                one.not_asked = Some((one.turn(), why));
             }
         });
     }
@@ -1173,7 +1197,7 @@ impl Main {
 
 /// What is said when no account can write.
 fn no_room(opens: Option<Millis>, now: Millis) -> String {
-    let full = "Every Claude account on this server is at its usage limit.";
+    let full = "No Claude account on this server has room now.";
     match opens {
         Some(at) => format!(
             "{full} The first one resets {}.",

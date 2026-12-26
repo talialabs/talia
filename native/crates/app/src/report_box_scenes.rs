@@ -5,7 +5,7 @@ use talia_native_client::events::Failure;
 use talia_native_client::report_box::{Around, prompt};
 use talia_native_client::requests::Reply;
 use talia_native_client::shell::{ThreadRow, ThreadState};
-use talia_native_client::thread::{Kind, RunStatus, Status, ThreadView};
+use talia_native_client::thread::{Kind, RunStatus, Status, ThreadFold, ThreadView};
 
 use crate::app::{App, Main};
 use crate::scenes::{self, Scene, answer, item, thread_of, user};
@@ -196,14 +196,38 @@ fn failed(app: &mut App, dark: bool) {
     });
 }
 
+/// The thread of a report whose account came to its limit, read as a server sends it: the client
+/// leaves out the error that says so.
+#[must_use]
+pub fn at_a_limit() -> ThreadView {
+    let turn = [
+        json!({"id": "ask", "type": "user_message", "runId": "r1", "nodeId": "node",
+            "providerTurnId": "turn", "ordinal": 1, "status": "completed", "text": asked()}),
+        json!({"id": "error", "type": "error", "runId": "r1", "nodeId": "node",
+            "providerTurnId": "turn", "ordinal": 2, "status": "failed",
+            "failure": {"class": "usage_limit", "message": "You've hit your weekly limit"}}),
+    ];
+    let rows: Vec<Value> = { turn.iter() }
+        .map(|item| json!({"position": 0, "visibility": "local", "item": item}))
+        .collect();
+    let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": {
+        "runs": [{"id": "r1", "ordinal": 1, "status": "failed", "rootNodeId": "node",
+            "completedAt": "2026-12-21T11:59:00.000Z"}],
+        "turnItems": turn, "visibleTurnItems": rows}});
+    let mut fold = ThreadFold::new(READY);
+    let read = serde_json::from_value(snapshot).ok();
+    let read = read.is_some_and(|snapshot| fold.apply(snapshot).is_ok());
+    debug_assert!(read, "the made-up turn is one the client reads");
+    fold.view()
+}
+
 /// The thread of a report whose agent ended with this error.
 #[must_use]
-pub fn ended(error: &str, limit: bool) -> ThreadView {
+pub fn ended(error: &str) -> ThreadView {
     let failure = Failure {
         label: "Provider error".into(),
         detail: error.into(),
         failed: true,
-        limit,
         ..Failure::default()
     };
     let items = vec![
@@ -238,7 +262,7 @@ fn at_its_limit(app: &mut App, dark: bool, used: u8) {
         let row = ThreadRow::sample(READY, "Report to talia", "scratch", ThreadState::Idle, 0);
         shell.threads.push(row.into());
         main.view.shell = shell.into();
-        main.show_report_thread_of(READY, ended("You've hit your weekly limit", true));
+        main.show_report_thread_of(READY, at_a_limit());
     });
     if let Some(main) = app.main_mut() {
         main.show_report_of(Some(READY.to_owned()));

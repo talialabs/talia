@@ -15,7 +15,7 @@ use crate::client::Call;
 use crate::fault_reports::Public;
 use crate::http::HttpError;
 use crate::limits;
-use crate::threads::{first_model, is_healthy};
+use crate::threads::{first_model, is_healthy, is_usable};
 use crate::time::Millis;
 use crate::wire::{ModelSelection, Project};
 
@@ -92,21 +92,23 @@ pub fn shown(text: &str) -> String {
 pub enum NoModel {
     /// The server has no Claude.
     NoClaude,
-    /// Every Claude account is at its limit, and when the first of them has room again.
+    /// No Claude account that can work has room, and when the first of them has again.
     NoRoom(Option<Millis>),
 }
 
-/// An account that has just refused for its limit, and until when if it said so. What the server
-/// tells of its limits may be older.
+/// An account that has refused for its limit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Refused {
     pub instance: String,
+    /// When it did.
+    pub at: Option<Millis>,
+    /// Until when, if it said so. A passing "too many requests" does not.
     pub until: Option<Millis>,
 }
 
-/// What a report is written with: `first` if that is a Claude with room, else the first Claude of
-/// the server's list that has room. Only Claude can be kept to its reading tools, and the server
-/// starts nothing else for one (`talia-session-effects`, `policy.rs`).
+/// What a report is written with: `first` if that is a Claude that can work and has room, else the
+/// first one of the server's list that is so. Only Claude can be kept to its reading tools, and the
+/// server starts nothing else for one (`talia-session-effects`, `policy.rs`).
 ///
 /// # Errors
 /// When no Claude can write now.
@@ -121,36 +123,56 @@ pub fn model(
         let mut providers = config["providers"].as_array()?.iter();
         providers.find(|one| one["instanceId"] == *instance)
     };
-    let mut first = first.filter(|one| of(&one.instance_id).is_some_and(is_claude));
-    let mut full: Vec<String> = Vec::new();
+    let asked = first.filter(|one| of(&one.instance_id).is_some_and(is_claude));
+    let works = |one: &ModelSelection| {
+        of(&one.instance_id).is_some_and(|one| is_usable(one) && is_healthy(one))
+    };
+    let mut first = asked.clone().filter(works);
+    let mut passed: Vec<String> = Vec::new();
     let mut opens: Option<Millis> = None;
+    // It has just refused and nobody knows until when: another one goes before it.
+    let mut unsure = None;
     loop {
         let next = first.take().or_else(|| {
             first_model(config, |one| {
-                let passed = full.iter().any(|id| one["instanceId"] == **id);
+                let was = passed.iter().any(|id| one["instanceId"] == **id);
                 // One without a sign-in is no way out of a limit.
-                is_claude(one) && !passed && (full.is_empty() || is_healthy(one))
+                is_claude(one) && !was && (passed.is_empty() || is_healthy(one))
             })
         });
         let Some(next) = next else {
             break;
         };
-        let refused = refused.filter(|it| it.instance == next.instance_id);
-        let refused = refused.map(|it| it.until);
-        let spent = refused
-            .filter(|until| until.is_none_or(|at| at > now))
-            .or_else(|| spent(of(&next.instance_id)?, &next.model, now));
-        let Some(until) = spent else {
-            return Ok(next);
+        let provider = of(&next.instance_id);
+        let spent = provider.and_then(|one| spent(one, &next.model, now));
+        // A reading of its limits from after the refusal knows better (`talia-launch-slots`).
+        let read = provider.and_then(|one| limits::limits(&one["usageLimits"]));
+        let read = read
+            .filter(|it| !it.windows.is_empty())
+            .map(|it| it.checked_at);
+        let refused = refused.filter(|it| {
+            it.instance == next.instance_id
+                && it.until.is_none_or(|until| until > now)
+                && !(spent.is_none() && it.at.is_some_and(|at| read.is_some_and(|read| read > at)))
+        });
+        let until = match (spent, refused) {
+            (None, None) => return Ok(next),
+            (None, Some(refused)) if refused.until.is_none() => {
+                passed.push(next.instance_id.clone());
+                unsure = Some(next);
+                continue;
+            }
+            // It has room when both are over.
+            (spent, refused) => spent.flatten().max(refused.and_then(|it| it.until)),
         };
         opens = [opens, until].into_iter().flatten().min();
-        full.push(next.instance_id);
+        passed.push(next.instance_id);
     }
-    Err(if full.is_empty() {
-        NoModel::NoClaude
-    } else {
-        NoModel::NoRoom(opens)
-    })
+    match unsure {
+        Some(unsure) => Ok(unsure),
+        None if passed.is_empty() => asked.ok_or(NoModel::NoClaude),
+        None => Err(NoModel::NoRoom(opens)),
+    }
 }
 
 /// Whether a Claude account is at its limit for this model, and when it has room again if that is
@@ -629,24 +651,51 @@ mod tests {
     }
 
     #[test]
+    fn an_account_that_cannot_work_is_taken_only_when_there_is_no_other() {
+        for (key, value) in [("status", "error"), ("availability", "unavailable")] {
+            let mut work = claude("work", &[]);
+            work[key] = value.into();
+            let all = [work, claude("spare", &[])];
+            assert_eq!(chosen(&all, None), Ok("spare".into()), "{key}");
+            assert_eq!(chosen(&all[..1], None), Ok("work".into()), "{key}");
+        }
+    }
+
+    #[test]
     fn an_account_that_has_just_refused_is_passed_over_until_its_reset() {
+        // The reading is an hour old.
         let all = [
             claude("work", &[("seven_day", 60, 9)]),
             claude("spare", &[]),
         ];
+        let alone = &all[..1];
         let mut refused = Refused {
             instance: "work".into(),
+            at: Some(NOW - 1),
             until: Some(NOW + 1),
         };
         assert_eq!(chosen(&all, Some(&refused)), Ok("spare".into()));
         assert_eq!(
-            chosen(&all[..1], Some(&refused)),
+            chosen(alone, Some(&refused)),
             Err(NoModel::NoRoom(Some(NOW + 1)))
+        );
+        // Its week is full too, and longer.
+        let full = [claude("work", &[("seven_day", 100, 9)])];
+        let later = NOW + 9 * 3_600_000;
+        assert_eq!(
+            chosen(&full, Some(&refused)),
+            Err(NoModel::NoRoom(Some(later)))
         );
         refused.until = Some(NOW);
         assert_eq!(chosen(&all, Some(&refused)), Ok("work".into()));
+        // It did not say until when: another one goes first, and alone it is tried again.
         refused.until = None;
         assert_eq!(chosen(&all, Some(&refused)), Ok("spare".into()));
+        assert_eq!(chosen(alone, Some(&refused)), Ok("work".into()));
+        // Its limits were read since, and it has room.
+        refused.at = Some(NOW - 2 * 3_600_000);
+        refused.until = Some(NOW + 1);
+        assert_eq!(chosen(&all, Some(&refused)), Ok("work".into()));
     }
 
     #[test]

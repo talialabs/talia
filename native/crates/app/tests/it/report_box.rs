@@ -3,7 +3,7 @@
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native::report_box_scenes::{READY, accounts, checked, ended};
+use talia_native::report_box_scenes::{READY, accounts, at_a_limit, checked, ended};
 use talia_native_client::report_box::{CHECK, LOOK, SEND, THREAD, WRITING, words};
 use talia_native_client::requests::Decision;
 use talia_native_client::{Action, Call, Event, Refusal, Store};
@@ -323,7 +323,7 @@ fn without_room_on_any_account_nothing_starts_and_all_is_in_the_box_again() {
     assert!(asked(&runtime, LAUNCH).is_empty() && asked(&runtime, PERSIST).is_empty());
     press(&mut runtime, "report-button");
     let words = said(&runtime);
-    assert!(words.contains("Every Claude account on this server is at its usage limit."));
+    assert!(words.contains("No Claude account on this server has room now."));
     // The second one's, which is the earlier.
     assert!(
         words.contains("The first one resets tomorrow at"),
@@ -366,10 +366,60 @@ fn an_account_that_reached_its_limit_gives_the_report_to_another_one() {
 }
 
 #[test]
+fn a_report_is_not_sent_twice_while_the_new_turn_has_yet_to_begin() {
+    let mut runtime = scene("report-other-account");
+    // Words in the field of the thread itself are not the box's.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.keep_draft(READY, "My own words".into());
+    press(&mut runtime, "report-again");
+    let method = "orchestration.dispatchCommand";
+    for answered in [false, true] {
+        if answered {
+            answer(&mut runtime, method, Ok(json!({"sequence": 2})));
+        }
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.report_tick(talia_native::scenes::NOW);
+        main.answer_report(READY);
+        assert_eq!(sent_again(&runtime).len(), 1, "{answered}");
+    }
+}
+
+#[test]
+fn a_lost_answer_is_not_called_not_sent() {
+    let mut runtime = scene("report-other-account");
+    press(&mut runtime, "report-again");
+    let lost = Refusal {
+        tag: talia_native_client::NOT_REACHED.to_owned(),
+        text: "The connection broke.".to_owned(),
+    };
+    answer(&mut runtime, "orchestration.dispatchCommand", Err(lost));
+    assert!(said(&runtime).contains("It is not known whether this was sent."));
+    assert!(!said(&runtime).contains("Not sent."));
+}
+
+#[test]
+fn a_limit_without_an_end_can_be_tried_again_with_the_only_account() {
+    let mut runtime = scene("report-other-account");
+    let mut one = accounts(40);
+    let providers = one["providers"].as_array_mut().expect("the accounts");
+    providers.truncate(1);
+    // Read before the refusal.
+    providers[0]["usageLimits"]["checkedAt"] = "2026-12-21T10:00:00.000Z".into();
+    providers[0]["usageLimits"]["windows"][0]["usedPercent"] = 40.into();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.set_config(&one);
+    main.show_report_thread_of(READY, at_a_limit());
+    settle(&mut runtime);
+    assert!(said(&runtime).contains("reached a limit and did not say until when"));
+    press(&mut runtime, "report-again");
+    assert_eq!(sent_again(&runtime).len(), 1);
+}
+
+#[test]
 fn without_another_account_the_box_says_when_there_is_room() {
     let mut runtime = scene("report-no-room");
     let words = said(&runtime);
-    assert!(words.contains("Every Claude account on this server is at its usage limit."));
+    assert!(words.contains("No Claude account on this server has room now."));
     assert!(
         words.contains("The first one resets tomorrow at"),
         "{words}"
@@ -389,7 +439,7 @@ fn another_failure_is_said_with_the_agents_own_words() {
     let mut runtime = scene("report-other-account");
     let mut fails = |error: &str| {
         let main = runtime.state.main_mut().expect("the main screen");
-        main.show_report_thread_of(READY, ended(error, false));
+        main.show_report_thread_of(READY, ended(error));
         settle(&mut runtime);
         said(&runtime)
     };
