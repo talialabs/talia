@@ -41,14 +41,29 @@ the highest there was, given out or built. (`plan-test`.)
 Until December 25 the versions were cut by a machine of the owner's (`cut.yml`, `good-cut`, a signer for a Mac, never installed). They are in
 the history, up to the commit before they were taken away.
 
+## The servers of a version
+
+A machine with Linux is updated to the version that the app has, so each version has `talia-linux-x64.tar.gz` and `talia-linux-arm64.tar.gz`
+too: `servers.yml` (also a part of `release.yml`) builds them beside the Mac app, from the same commit and with the same number, which `ask`
+gives out once for all. They cost no waiting: the program is that of the version before while its sources are the same (`kept-program`: the
+key of the server inside the Mac app, and what links it), and else it takes about as long as that one.
+
+- **`sign` waits for them, also when they fail.** A version for the Mac then comes out without them, and the run is red. T3 Code publishes
+  nothing when one file is missing; here the app may not wait for a server. Machines stay at the version before until the next one.
+- **`add`** puts them into the release right after `sign.yml` has published it (`cut/linux servers <run>`), so for about a minute it has the
+  Mac's files alone. All at once would need another `publish` job in `sign.yml` on the locked branch. A server that looks in that minute says that
+  its file is not there and looks again (talia-service.md, "An update by a press": the files are in what it remembers of a release).
+- Not signed, as every download for Linux: `SHA256SUMS` and GitHub's own digests are what a server checks.
+
 ## The Linux app of a version
 
 `linux.yml` adds `talia-desktop-linux-x64.tar.gz` to the newest version, an hour after the Mac's files: `version.yml` starts it when a version
-is out and does not wait. It builds the same commit with the same version (`linux-app.yml`, also a part of `release.yml`), opens it under
-Xvfb, and `native/scripts/cut/linux` puts it into the release: the Mac's files and their lines in SHA256SUMS stay as they are. It is not
+is out and has its servers, and does not wait. It builds the same commit with the same version (`linux-app.yml`, also a part of `release.yml`), opens it under
+Xvfb, and `native/scripts/cut/linux` puts it into the release: the files that are there and their lines in SHA256SUMS stay as they are. It is not
 signed, and has no part in `signing`. When the next version is out before a build began, that one gets it and the older one stays without.
 So the newest release has no Linux file for an hour: a page looks for the newest one that has it. Red: nothing for Linux this time, the
 next version tries again; by hand `gh workflow run linux.yml --ref main`. `linux-test` tries it with a stand-in for GitHub.
+Only one job at a time writes the list of sums (`files-of-a-version`).
 
 ## The key
 

@@ -49,6 +49,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: publish # for `main` only
+    concurrency:
+      group: files-of-a-version
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:

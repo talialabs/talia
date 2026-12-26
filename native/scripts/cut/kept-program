@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# The server's program for Linux, kept from one version to the next: half an hour's build, and most versions change the app alone.
+# In a checkout of the commit that is built. For servers.yml.
+#
+#   native/scripts/cut/kept-program take <platform> <folder> [run]   from the run of the version before, when its sources are the same:
+#                                                                    program=<path> into $GITHUB_OUTPUT. Else nothing, and it is built
+#   native/scripts/cut/kept-program put <program> <folder>           what was built, for the version after
+#
+# Which run may be asked is decided by `plan`, as for the server inside the Mac app (`server`).
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+# What the server is built of, and what links it.
+key() { { "$here/server-key" HEAD; git rev-parse HEAD:scripts/package.sh HEAD:scripts/release/old-glibc.c; } | sha256sum | cut -c1-64; }
+sum() { sha256sum "$1" | cut -c1-64; }
+case "${1:-}" in
+take)
+  platform=$2 to=$3 run=${4:-} key=$(key)
+  [ -n "$run" ] || { echo "there is no version before: the server is built"; exit; }
+  if ! gh run download "$run" -R "$GITHUB_REPOSITORY" -n "program-$platform" -D "$to"; then
+    rm -rf "${to:?}"
+    echo "run $run left no server for $platform: it is built"
+  elif [ "$(cat "$to/key")" != "$key" ]; then
+    echo "the server's sources changed since $(cat "$to/commit"): it is built"
+    rm -rf "${to:?}"
+  else
+    [ "$(cat "$to/sum")" = "$(sum "$to/talia")" ] || { echo "::error::the server of run $run is not the one it was"; exit 1; }
+    chmod +x "$to/talia"
+    echo "program=$to/talia" >>"${GITHUB_OUTPUT:-/dev/null}"
+    echo "the server of $(cat "$to/commit"), from run $run: the same sources"
+  fi ;;
+put)
+  program=$2 to=$3
+  mkdir -p "$to"
+  cp "$program" "$to/talia"
+  git rev-parse HEAD >"$to/commit"
+  key >"$to/key"
+  sum "$to/talia" >"$to/sum" ;;
+*) sed -n 's/^# \{0,1\}//p' "$0" | sed -n 2,9p; exit 2 ;;
+esac
