@@ -966,12 +966,15 @@ fn eight_accounts_have_no_cut_names_and_no_mark_over_a_word() {
     }
 }
 
-/// The words of the window's row that are drawn at this width, without a pointer over anything.
-fn drawn(scene: &str, width: f32, window: &str) -> Vec<String> {
+/// The words of the first window's row, the session's, that are drawn at this width without a
+/// pointer over anything.
+fn drawn(scene: &str, width: f32) -> Vec<String> {
     let runtime = crate::scene_in(scene, (width, 860.0), || talia_native::scenes::NOW);
     let elements = runtime.elements();
-    let card = format!("usage-card-claudeAgent-{window}");
-    let card = { elements.iter() }.find(|one| one.key.as_deref() == Some(&card));
+    let card = elements.iter().find(|one| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("usage-card-claudeAgent-")
+    });
     let card = format!("{}/", card.expect("the window's row").path);
     let words = elements.iter().filter(|one| one.path.starts_with(&card));
     let words = words.filter(|one| one.text.is_some());
@@ -1000,7 +1003,7 @@ fn every_accounts_reset_is_told_without_a_pointer() {
             ("usage-limits-three", &eight[..2]),
             ("usage-limits-eight", &eight[..]),
         ] {
-            let words = drawn(scene, width, "session");
+            let words = drawn(scene, width);
             let resets: Vec<_> = { words.iter() }
                 .filter_map(|one| one.strip_prefix("↻ "))
                 .collect();
@@ -1011,7 +1014,7 @@ fn every_accounts_reset_is_told_without_a_pointer() {
 
 #[test]
 fn where_the_parts_have_no_words_a_list_names_the_accounts() {
-    let words = drawn("usage-limits-eight", 480.0, "session");
+    let words = drawn("usage-limits-eight", 480.0);
     for name in ["Claude Work", "Claude Archive"] {
         assert!(words.iter().any(|one| one == name), "{name}: {words:?}");
     }
