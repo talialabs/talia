@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rune::{Color, Pixels, Waker};
 use talia_native_client::attached::{Decoded, Source};
-use talia_native_client::favicons::{self, Kept};
+use talia_native_client::favicons::{self, Kept, Version};
 use talia_native_client::time::Millis;
 
 use super::{App, Main};
@@ -101,10 +101,10 @@ impl Icons {
         server: &str,
         root: &str,
         path: Option<&str>,
-    ) -> Option<(String, Vec<u8>)> {
+    ) -> Option<(Version, Vec<u8>)> {
         let shelf = self.lock();
         let entry = shelf.kept.get(server, root, path)?;
-        Some((entry.revision.clone(), entry.bytes()?))
+        Some((entry.version.clone(), entry.bytes()?))
     }
 
     /// Changes what is kept, and writes it if `change` says that it did.
@@ -267,7 +267,7 @@ impl Main {
                 };
                 if let Some(drawn) = file.decoded {
                     icons.change_kept(|all| {
-                        all.put(AGENTS, &address, None, "", &file.bytes);
+                        all.put(AGENTS, &address, None, &Version::default(), &file.bytes);
                         true
                     });
                     icons.agent_arrived(&address, drawn);

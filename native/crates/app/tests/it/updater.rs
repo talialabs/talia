@@ -396,6 +396,7 @@ pub(crate) mod restart {
                 to: "0.1.0".to_owned(),
                 talia: true,
                 until: i64::MAX,
+                ssh: false,
             }),
         };
         let run = KeptRun {

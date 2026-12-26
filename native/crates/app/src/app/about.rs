@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use rune::TextEdit;
-use talia_native_client::command_link::{self, State as Command, Status};
+use talia_native_client::command_link::{self, PathLine, State as Command, Status};
 
 use super::App;
 use super::notices::Notice;
@@ -17,6 +17,8 @@ pub struct Computer {
     /// The program this app uses.
     pub program: PathBuf,
     pub path: Option<String>,
+    /// `$SHELL`.
+    pub shell: Option<String>,
 }
 
 #[derive(Default)]
@@ -24,6 +26,8 @@ pub struct State {
     pub computer: Option<Computer>,
     /// Read when the page is opened and after a press.
     pub command: Option<Status>,
+    /// The line for the `PATH` was copied from the page that is open.
+    pub path_copied: bool,
     /// The list of licences is shown in the page's place.
     pub licenses: bool,
     pub query: TextEdit,
@@ -43,6 +47,7 @@ impl App {
         if !self.about_is_open() {
             let was = self.about.command.take().is_some() || self.about.licenses;
             self.close_licenses();
+            self.about.path_copied = false;
             return was;
         }
         if self.about.command.is_some() || self.about.computer.is_none() {
@@ -84,6 +89,13 @@ impl App {
                 main.notify(Notice::error(title).text(why.to_string()));
             }
         }
+    }
+
+    /// The line that puts the command's folder on the `PATH`, for the shell of this computer.
+    pub(crate) fn path_line(&self) -> Option<PathLine> {
+        let computer = self.about.computer.as_ref()?;
+        let shell = computer.shell.as_deref();
+        Some(command_link::path_line(shell, cfg!(target_os = "macos")))
     }
 
     pub fn open_licenses(&mut self) {

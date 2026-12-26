@@ -243,10 +243,10 @@ index e847fbcc0c..93fd3c0b96 100644
      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
 diff --git a/apps/web/src/components/settings/PhoneNoticesSettings.tsx b/apps/web/src/components/settings/PhoneNoticesSettings.tsx
 new file mode 100644
-index 0000000000..b0cd6e9ca4
+index 0000000000..945df77c8a
 --- /dev/null
 +++ b/apps/web/src/components/settings/PhoneNoticesSettings.tsx
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,133 @@
 +import { useGT } from "gt-react";
 +
 +import { phoneNotices, usePhoneNotices } from "../../phoneNotices";
@@ -321,6 +321,7 @@ index 0000000000..b0cd6e9ca4
 +    <SettingsRow
 +      {...searchableSetting("phone-notices")}
 +      devicePreference
++      className="pb-3"
 +      description={gt`Your machines tell this phone when a thread finishes, fails or needs you, also while T3 Code is closed.`}
 +      control={
 +        <Switch
@@ -333,7 +334,7 @@ index 0000000000..b0cd6e9ca4
 +        />
 +      }
 +    >
-+      <div className="flex flex-col gap-2 pb-3 text-xs text-muted-foreground empty:hidden">
++      <div className="flex flex-col gap-2 pt-3 text-xs text-muted-foreground empty:hidden">
 +        {steps.length > 0 ? (
 +          <>
 +            <p>{gt`On an iPhone or iPad this works only from the home screen:`}</p>
@@ -471,10 +472,10 @@ index 5e1fe7fab6..639a37a6d1 100644
          !["mobile-app", "privacy-policy", "publish-agent-activity"].includes(item.id)) &&
 diff --git a/apps/web/src/phoneNotices/index.ts b/apps/web/src/phoneNotices/index.ts
 new file mode 100644
-index 0000000000..47f806b709
+index 0000000000..449eef44b2
 --- /dev/null
 +++ b/apps/web/src/phoneNotices/index.ts
-@@ -0,0 +1,208 @@
+@@ -0,0 +1,213 @@
 +import { hasRelayRoute } from "@t3tools/client-runtime/connection";
 +import { Discovery } from "@t3tools/client-runtime/relay";
 +import {
@@ -527,13 +528,18 @@ index 0000000000..47f806b709
 +  return [...get(environmentPresentations.presentationsAtom)].map(([id, machine]) => {
 +    const registration = Discovery.relayEnvironmentRegistration(discovery, id);
 +    const listed = registration === "unknown" ? null : registration === "registered";
++    const relay = hasRelayRoute(machine.entry);
 +    return {
 +      id,
 +      label: machine.entry.target.label,
-+      // Its configuration says what it can do, and arrives a moment after the connection.
-+      connected: machine.connection.phase === "connected" && machine.serverConfig !== null,
++      // Its configuration says what it can do, and arrives a moment after the connection. One that
++      // was taken out of the account may stay connected for a while, and gets no new address.
++      connected:
++        machine.connection.phase === "connected" &&
++        machine.serverConfig !== null &&
++        !(relay && listed === false),
 +      capable: machine.serverConfig?.environment.capabilities.phoneNotices === true,
-+      inAccount: listed ?? (hasRelayRoute(machine.entry) ? true : null),
++      inAccount: listed ?? (relay ? true : null),
 +    };
 +  });
 +}).pipe(Atom.withLabel("web-phone-notices-machines"));

@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use talia_prims::SystemClock;
 use talia_service::{
-    Answer, Around, Choice, Command, Connect, Interrupted, Picked, SelfUpdateFeature, Terminal,
+    Answer, Around, Choice, Command, Connect, Interrupted, Picked, SelfUpdateFeature, Serves,
+    Start, Terminal,
 };
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -149,6 +150,7 @@ pub(crate) fn around(home: PathBuf, program: Option<PathBuf>) -> Around {
         sudo: uid == 0 && std::env::var_os("SUDO_USER").is_some(),
         inside: std::fs::read_to_string("/proc/self/cgroup")
             .is_ok_and(|cgroup| talia_service::is_inside(&cgroup)),
+        by_hand: None,
         path: None,
         shell: folder("SHELL"),
         zdotdir: std::env::var_os("ZDOTDIR")
@@ -183,12 +185,36 @@ pub(crate) fn around(home: PathBuf, program: Option<PathBuf>) -> Around {
     }
 }
 
-/// The server's part of updating itself. `serves`: it runs as the service, and
-/// under nobody else.
-pub fn self_update(serves: bool) -> SelfUpdateFeature {
+/// How this server was started, for whoever starts its next one: with what is
+/// text, and without what only its first start had. `has_port`: somebody chose
+/// its port.
+#[must_use]
+pub fn started_by_hand(no_browser: bool, has_port: bool) -> Serves {
+    let arguments = std::env::args_os()
+        .skip(1)
+        .map(|word| word.into_string().ok());
+    let arguments: Option<Vec<String>> = arguments.collect();
+    let (Some(arguments), Ok(folder)) = (arguments, std::env::current_dir()) else {
+        return Serves::Nobody;
+    };
+    let start = Start::new(arguments, folder, has_port);
+    // Nobody asked for a window at the next start.
+    Serves::ByHand(if no_browser {
+        start
+    } else {
+        start.with("--no-browser")
+    })
+}
+
+/// The server's part of updating itself.
+pub fn self_update(serves: Serves) -> SelfUpdateFeature {
     let program = std::env::current_exe().and_then(|program| program.canonicalize());
     let home = std::env::home_dir().filter(|home| home.is_absolute());
-    let serves = serves && home.is_some();
+    let serves = if home.is_some() {
+        serves
+    } else {
+        Serves::Nobody
+    };
     let around = Around {
         // Nobody is at a terminal: it goes to the log.
         progress: |what| tracing::info!("{what}"),
@@ -203,6 +229,14 @@ pub fn self_update(serves: bool) -> SelfUpdateFeature {
 
 /// `program` is this one's file, links resolved.
 pub fn run(command: Command, program: Option<PathBuf>) -> ExitCode {
+    if matches!(
+        command,
+        Command::FinishByHand { .. } | Command::TakeOver(_) | Command::FinishLeft { .. }
+    ) {
+        // The server that started this, or the connection over SSH, ends on the
+        // way. An error: it leads a session already.
+        let _ = rustix::process::setsid();
+    }
     let runtime = talia_prims::stack::runtime(tokio::runtime::Builder::new_current_thread());
     let (runtime, home) = match (runtime, std::env::home_dir()) {
         (Ok(runtime), Some(home)) if home.is_absolute() => (runtime, home),

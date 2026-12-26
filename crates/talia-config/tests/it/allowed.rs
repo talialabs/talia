@@ -47,6 +47,9 @@ fn environment(ours: &Value, theirs: &Value) {
             // A client that reaches the server directly is told 2 GiB instead;
             // this session has no socket to say so.
             assert_eq!(value, &json!({ "maxUploadBytes": 52_428_800 }));
+        } else if name == "serverInstallation" {
+            // On purpose, as in the descriptor.
+            assert_eq!(value["kind"], "talia");
         } else {
             assert_eq!(value, &capabilities[name], "capability {name}");
         }

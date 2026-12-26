@@ -6,7 +6,7 @@ use talia_native_client::Machine;
 use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::App;
-use crate::app::ways_list::{Listed, NotEncrypted};
+use crate::app::ways_list::{Direct, Listed, NotEncrypted};
 use crate::environments_page::of_row;
 use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
 use crate::opened::opened;
@@ -55,14 +55,23 @@ fn sign(look: &Look, drawn: &'static Icon, name: String, on: bool) -> El {
         .build(look.paint())
 }
 
+/// The room of a button, so that those of all ways stand below each other.
+fn no_button() -> El {
+    let side = Square::Xs.bounds().high;
+    el().size(side, side)
+}
+
 /// All ways to a server, the preferred one first.
 pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El {
     let ways = app.listed_ways(machine);
-    let count = ways.iter().filter(|way| way.own.is_some()).count();
+    let count = ways.len();
+    // The last one of the person's own stays.
+    let own = ways.iter().filter(|way| way.own).count();
     let asked = app.asks_to_remove_way(&machine.environment_id);
-    let rows = ways.into_iter().map(|way| {
-        let asks = asked == Some(&*way.saved) && count > 1;
-        one(look, &machine.environment_id, way, count, asks)
+    let rows = ways.into_iter().enumerate().map(|(at, way)| {
+        let goes = way.own && own > 1 || way.paired;
+        let asks = asked == Some(&*way.saved) && goes;
+        one(look, &machine.environment_id, way, (at, count), goes, asks)
     });
     let list = col()
         .key(format!("routes:{}", machine.environment_id))
@@ -95,8 +104,15 @@ fn badge(words: &str, ink: rune::Color) -> El {
     text(words.to_owned()).font(TINY_MEDIUM).color(ink)
 }
 
-/// `count`: how many are the person's own.
-fn one(look: &Look, id: &str, way: Listed, count: usize, asks: bool) -> El {
+/// `at`: its place among so many. `goes`: it can be taken away, which `asks` whether it is meant.
+fn one(
+    look: &Look,
+    id: &str,
+    way: Listed,
+    (at, count): (usize, usize),
+    goes: bool,
+    asks: bool,
+) -> El {
     let Listed {
         saved,
         label,
@@ -105,29 +121,40 @@ fn one(look: &Look, id: &str, way: Listed, count: usize, asks: bool) -> El {
         refused,
         unused,
         own,
+        paired,
+        direct,
+        takes_along,
         unencrypted,
     } = way;
     let several = count > 1;
-    // What the server tells itself is told again: it has nothing to be pressed.
-    let moved = own.filter(|_| several);
-    let at = own.unwrap_or(0);
+    let came = if paired {
+        "paired directly"
+    } else {
+        "found automatically"
+    };
     let shown = match own {
-        Some(_) => address.clone(),
-        None => address.as_ref().map(|address| match &unencrypted {
+        true => address.clone(),
+        false => address.as_ref().map(|address| match &unencrypted {
             // The question below says so.
             Some(one) if one.asks && !one.allowed => address.clone(),
-            Some(_) => format!("{address} · found automatically, not encrypted"),
-            None => format!("{address} · found automatically"),
+            Some(_) => format!("{address} · {came}, not encrypted"),
+            None => format!("{address} · {came}"),
         }),
     };
     let question_of_use = { unencrypted.as_ref() }
         .filter(|one| one.asks)
         .map(|one| use_or_not(look, id, &saved, &label, one));
     let said = match unused {
-        Some(unused) => Some((unused.words, unused.pair)),
-        None if refused && address.is_some() => {
+        Some(unused) => Some((unused.words, Some(unused.pair))),
+        None if refused && own && address.is_some() => {
             let words = "The host refused this device's sign-in. Pair this address again.";
-            Some((words.to_owned(), true))
+            Some((words.to_owned(), Some(true)))
+        }
+        // While it can be paired once more, the button for that is beside it.
+        None if refused && paired && direct == Direct::No => {
+            let words = "The host refused this device's sign-in. Remove this route, or connect \
+                         through Talia Connect and pair it again.";
+            Some((words.to_owned(), None))
         }
         None => None,
     };
@@ -148,7 +175,14 @@ fn one(look: &Look, id: &str, way: Listed, count: usize, asks: bool) -> El {
                 .children(in_use.then(|| badge("In use", look.done)))
                 .children(refused.then(|| badge("Sign-in refused", look.failed))),
         )
-        .children(shown.map(|shown| text(shown).font(TINY).color(look.muted).truncate()));
+        .children(shown.map(|shown| {
+            let shown = text(shown).font(TINY).color(look.muted).truncate();
+            if paired {
+                shown.help("Removed when you sign out of Talia Connect or switch accounts.")
+            } else {
+                shown
+            }
+        }));
     let button = |key: &str, words: String, drawn, on: bool| {
         sign(look, drawn, words.clone(), on)
             .key(format!("route-{key}:{saved}"))
@@ -183,24 +217,59 @@ fn one(look: &Look, id: &str, way: Listed, count: usize, asks: bool) -> El {
         .min_h(ROW)
         .gap(8.0)
         .items_center()
-        // Without a grip its words begin where those of the others do.
-        .children(several.then(|| match own {
-            Some(at) => grip(look, id, &saved, at),
-            None => el().size(24.0, 24.0),
-        }))
+        .children(several.then(|| grip(look, id, &saved, at)))
         .child(name)
-        .children(moved.map(|_| moves(false)))
-        .children(moved.map(|_| moves(true)))
-        .children(moved.map(|_| removes()));
+        .children(pair_directly(look, id, &saved, &label, direct))
+        .children(several.then(|| moves(false)))
+        .children(several.then(|| moves(true)))
+        // What the server tells itself would be told again. The room stays.
+        .children(several.then(|| if goes { removes() } else { no_button() }));
     col()
         .key(format!("route:{saved}"))
         .role("listitem")
         .child(line)
         .children(said.map(|(words, pair)| {
-            help(look, id, &saved, &label, words, pair).pl(if several { INSIDE } else { 0.0 })
+            let said = match pair {
+                Some(pair) => help(look, id, &saved, &label, words, pair),
+                None => said_with(look, words, None),
+            };
+            said.pl(if several { INSIDE } else { 0.0 })
         }))
         .children(question_of_use.map(|one| one.pl(if several { INSIDE } else { 0.0 })))
-        .children(asks.then(|| question(look, id, &saved, &label, address.as_deref())))
+        .children(asks.then(|| {
+            let more = match takes_along {
+                true => Some("The addresses that were paired directly go with it.".to_owned()),
+                false => address,
+            };
+            question(look, id, &saved, &label, more)
+        }))
+}
+
+/// "Pair directly", at an address that the server told itself.
+fn pair_directly(look: &Look, id: &str, saved: &str, label: &str, direct: Direct) -> Option<El> {
+    let words = match direct {
+        Direct::No => return None,
+        Direct::Can | Direct::Waits => "Pair directly",
+        Direct::Now => "Pairing…",
+    };
+    let (id, way) = (id.to_owned(), saved.to_owned());
+    let button = Button::new(words)
+        .variant(Variant::GhostMuted)
+        .size(Size::Micro)
+        .disabled(direct != Direct::Can)
+        .help(
+            "Pair this address so it keeps working without Talia Connect. The host lists this device \
+             under Sharing & access.",
+        )
+        .build(look.paint())
+        .key(format!("route-direct:{saved}"))
+        .label(format!("Pair {label} directly"))
+        .help_above()
+        .press_on_return();
+    Some(match direct {
+        Direct::Can => button.on_press(move |app: &mut App| app.pair_directly(&id, &way)),
+        _ => button,
+    })
 }
 
 /// The question whether the addresses of a server at home are used that nothing encrypts, or how the
@@ -229,16 +298,16 @@ fn use_or_not(look: &Look, id: &str, saved: &str, label: &str, one: &NotEncrypte
         .label(name)
         .on_press(move |app: &mut App| app.use_unencrypted(&id, yes))
         .press_on_return();
-    said_with(look, words, button)
+    said_with(look, words, Some(button))
 }
 
-fn said_with(look: &Look, words: String, button: El) -> El {
+fn said_with(look: &Look, words: String, button: Option<El>) -> El {
     col()
         .pb(8.0)
         .gap(4.0)
         .items_start()
         .child(text(words).font(TINY).color(look.muted).wrap())
-        .child(button)
+        .children(button)
 }
 
 /// Why a way is not used, and what helps.
@@ -261,7 +330,7 @@ fn help(look: &Look, id: &str, saved: &str, label: &str, words: String, pair: bo
         )
         .on_press(move |app: &mut App| app.begin_own_ways(&id))
     };
-    said_with(look, words, button)
+    said_with(look, words, Some(button))
 }
 
 /// Takes a way to another of the places. Escape puts it back. It is for the pointer alone: with the
@@ -286,7 +355,8 @@ fn grip(look: &Look, id: &str, saved: &str, at: usize) -> El {
         )
 }
 
-fn question(look: &Look, id: &str, saved: &str, label: &str, address: Option<&str>) -> El {
+/// `more`: its address, or what goes with it.
+fn question(look: &Look, id: &str, saved: &str, label: &str, more: Option<String>) -> El {
     let (id, way) = (id.to_owned(), saved.to_owned());
     let question = col()
         .key("remove-route-question")
@@ -305,12 +375,7 @@ fn question(look: &Look, id: &str, saved: &str, label: &str, address: Option<&st
                 .color(look.text)
                 .wrap(),
         )
-        .children(address.map(|address| {
-            text(address.to_owned())
-                .font(TINY)
-                .color(look.muted)
-                .wrap_anywhere()
-        }))
+        .children(more.map(|more| text(more).font(TINY).color(look.muted).wrap_anywhere()))
         .child(
             row()
                 .gap(6.0)

@@ -9,9 +9,11 @@ use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
 use serde_json::{Value, json};
-use talia_app::{ClientSession, Need, RpcError};
+use talia_app::{ClientSession, Need, RpcError, Want};
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_contracts::AuthEnvironmentScope as Scope;
+use talia_kernel::ReportModel;
+use talia_model::ModelSelection;
 use talia_report_sender::Reports;
 use talia_store::{Error, Options, StateDir, Store};
 
@@ -61,6 +63,19 @@ impl SessionCheck for Sessions {
     }
 }
 
+/// Says what it was asked, or no.
+struct Model;
+
+#[async_trait]
+impl ReportModel for Model {
+    async fn write(&self, selection: ModelSelection, prompt: String) -> Result<Value, String> {
+        match selection.model.as_str() {
+            "none" => Err("It has no room.".to_owned()),
+            model => Ok(json!({ "title": prompt, "happened": model })),
+        }
+    }
+}
+
 async fn reports(server: &Server) -> Reports {
     let state = StateDir::new(server.directory.path());
     let store = Store::open(Options::new(state)).await.unwrap();
@@ -105,6 +120,7 @@ async fn reports(server: &Server) -> Reports {
         sender: Arc::clone(&server.sender),
         auth: Need::ready(Arc::new(Sessions)),
         store: Need::ready(Arc::new(store)),
+        model: Want::ready(Arc::new(Model)),
     }
 }
 
@@ -150,7 +166,13 @@ async fn only_the_app_sees_and_sends() {
         assert_eq!(checked.status(), status, "{session:?}");
         let filed = reports.send_box(request(session, JSON, &shown)).await;
         assert_eq!(filed.status(), status, "{session:?}");
+        let written = reports.write(request(session, JSON, &asked("m"))).await;
+        assert_eq!(written.status(), status, "{session:?}");
     }
+    let written = reports
+        .write(request(Some("reader"), JSON, &asked("m")))
+        .await;
+    assert_eq!(written.status(), StatusCode::FORBIDDEN);
     let filed = reports
         .send_box(request(Some("reader"), JSON, &shown))
         .await;
@@ -166,6 +188,29 @@ async fn only_the_app_sees_and_sends() {
     let sent = reports.send(request(Some("app"), JSON, &shown)).await;
     assert_eq!(read(sent).await["sent"], true);
     assert_eq!(server.count(), 1);
+}
+
+fn asked(model: &str) -> Value {
+    json!({ "selection": { "instanceId": "codex", "model": model }, "prompt": "Write." })
+}
+
+#[tokio::test]
+async fn a_model_writes_and_files_nothing() {
+    let server = Server::new();
+    let reports = reports(&server).await;
+    let written = reports.write(request(Some("app"), JSON, &asked("m"))).await;
+    let answer = json!({ "answer": { "title": "Write.", "happened": "m" } });
+    assert_eq!(read(written).await, answer);
+    let refused = reports.write(request(Some("app"), JSON, &asked("none")));
+    assert_eq!(
+        read(refused.await).await,
+        json!({ "why": "It has no room." })
+    );
+    let half = reports.write(request(Some("app"), JSON, &json!({ "prompt": "x" })));
+    assert_eq!(half.await.status(), StatusCode::BAD_REQUEST);
+    let foreign = reports.write(request(Some("app"), "text/plain", &asked("m")));
+    assert_eq!(foreign.await.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    assert_eq!(server.count(), 0);
 }
 
 #[tokio::test]

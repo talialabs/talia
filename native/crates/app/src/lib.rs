@@ -240,6 +240,7 @@ mod preferences_scenes;
 mod preferences_view;
 mod pressure_view;
 pub mod printed;
+mod project_icons_scenes;
 mod project_mark;
 pub mod project_menu;
 mod project_setup_scenes;
@@ -356,6 +357,7 @@ pub mod speaker;
 mod speech_models_view;
 mod spread_scenes;
 mod spread_view;
+mod ssh_many_view;
 mod ssh_scenes;
 mod ssh_view;
 mod starts_scenes;
@@ -446,6 +448,7 @@ mod writing_scenes;
 mod writing_view;
 
 use app::beside::Shown;
+use app::welcome_pages::Place;
 use app::{App, Main, Screen};
 
 pub const SIZE: (f32, f32) = (1360.0, 860.0);
@@ -540,6 +543,7 @@ fn host_in(
                 home: here.home.clone(),
                 program: here.program.clone()?,
                 path: std::env::var("PATH").ok(),
+                shell: std::env::var("SHELL").ok(),
             })
         });
         app.here.config = here;
@@ -1055,7 +1059,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     {
         // The button that has the keyboard goes as it is pressed: the one beside it, or on the next
         // page, would have it unasked.
-        if app.welcome_asks_sign_in() || app.welcome_question_went() || welcome.other_app {
+        if welcome.place != Place::Agents {
             cx.no_focus_rescue();
         }
         let page = first_run_view::welcome(app, main, welcome, dark, cx.window_size()).grow(1.0);

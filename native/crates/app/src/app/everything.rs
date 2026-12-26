@@ -10,6 +10,8 @@
 //! with it and says how it went (`startDesktopUpdateLaunchNotice`). A machine that failed holds no
 //! other up; this app then restarts only when the person says so.
 
+use std::collections::HashSet;
+
 use rune::WakeKey;
 use serde_json::json;
 use talia_native_client::Call;
@@ -457,12 +459,17 @@ impl App {
         let own = own.map(str::to_owned);
         let goal_of = |server: &str| { goal.as_deref() }.filter(|_| own.as_deref() != Some(server));
         let shown = self.shown_server().to_owned();
+        let parked = { self.machines.every_parked_by_id() }.map(|(server, _)| server);
+        let ours: HashSet<String> = { parked.chain([shown.as_str()]) }
+            .filter(|server| self.owns_over_ssh(server))
+            .map(str::to_owned)
+            .collect();
         let mut changed = false;
         if let Some(main) = self.main_mut() {
-            changed |= main.go_for(goal_of(&shown));
+            changed |= main.go_for(goal_of(&shown), ours.contains(&shown));
         }
         for (server, main) in self.machines.parked_mut() {
-            changed |= main.go_for(goal_of(server));
+            changed |= main.go_for(goal_of(server), ours.contains(server));
         }
         changed
     }
@@ -910,6 +917,9 @@ impl App {
             }
         }
         changed |= self.go_on(now);
+        // After it, which begins an update.
+        let (replaces, new) = self.replace_servers(now);
+        changed |= new;
         if !self.is_on_a_run() && std::mem::take(&mut self.everything.looked) {
             self.update_looked();
             changed = true;
@@ -919,6 +929,7 @@ impl App {
             self.everything.looks,
             quiet,
             self.everything.tells.flatten(),
+            replaces,
         ];
         (due.into_iter().flatten().min(), changed)
     }

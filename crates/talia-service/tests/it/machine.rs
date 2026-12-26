@@ -313,6 +313,7 @@ impl Machine {
                 root: dir.path().join("root"),
                 sudo: false,
                 inside: false,
+                by_hand: None,
                 path: Some(bin.into()),
                 shell: Some("/bin/bash".into()),
                 zdotdir: None,

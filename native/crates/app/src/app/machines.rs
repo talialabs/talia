@@ -182,6 +182,11 @@ impl State {
         self.unkept.is_some()
     }
 
+    /// Whether a session is on its way into the store.
+    pub(super) fn is_saving(&self) -> bool {
+        self.saving.values().any(|count| *count > 0)
+    }
+
     /// What the pairing screen says of the server that waits to be saved again.
     #[must_use]
     pub(crate) fn unsaved_words(&self) -> Option<String> {
@@ -863,6 +868,7 @@ impl App {
                     });
                 }
                 app.read_machines();
+                app.ssh_many_next();
             },
         );
     }

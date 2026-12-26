@@ -193,7 +193,7 @@ async fn a_new_order_forgets_the_way_that_worked_last() {
     // Put behind one that the client does not know yet, its own list is the same.
     worker.ways.recall(Some(FARTHER.to_owned()));
     let (mut link, _server) = link().await;
-    assert!(worker.act(&mut link, Action::NewOrder).await.is_ok());
+    assert!({ worker.act(&mut link, Action::NewOrder(Vec::new())).await }.is_ok());
     assert_eq!(worker.ways.plan(&worker.gate, 0).first, None);
     assert_eq!(worker.ways.remembered, None);
 }

@@ -5,12 +5,13 @@
 //! (`projectFaviconCache`, `projectFaviconUrls`).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use rune::Pixels;
 use serde_json::json;
 use talia_native_client::attached::{self, Decoded, Source};
 use talia_native_client::connection::State as Connection;
-use talia_native_client::favicons;
+use talia_native_client::favicons::{self, Version};
 use talia_native_client::project_setup::icon::Chosen;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, NOT_REACHED, wire};
@@ -56,13 +57,13 @@ fn picture(file: &[u8]) -> Option<Decoded> {
     drawn(file, SIDE)
 }
 
-/// The file that is kept of an icon: itself when it is small, else a thumbnail of it. A large
-/// SVG is not kept, as the web app's.
+/// The file that is kept of an icon: itself when it is small, else a thumbnail of it. Unlike the
+/// web app's also of a large SVG: the other copies of the project would be drawn with an older icon
+/// at each start until this one's server is there.
 fn thumbnail(file: &[u8], decoded: &Decoded) -> Option<Vec<u8>> {
     if file.len() <= favicons::LARGEST_KEPT {
         return Some(file.to_vec());
     }
-    rune::image::probe_raster(file, rune::image::ImageLimits::default()).ok()?;
     let mut made = Vec::new();
     let mut encoder = png::Encoder::new(&mut made, decoded.size.0, decoded.size.1);
     encoder.set_color(png::ColorType::Rgba);
@@ -79,20 +80,35 @@ fn pixels(decoded: &Decoded) -> Pixels {
     Pixels::from_rgba(decoded.size.0, decoded.size.1, decoded.rgba.clone())
 }
 
-/// A file to keep for a folder, or none to drop what is kept.
-type Change = (Key, Option<(String, Vec<u8>)>);
+/// What this device keeps of a folder's icon from now on.
+enum Keep {
+    /// This version of the file; one too large to keep drops the older.
+    File(Version, Option<Vec<u8>>),
+    /// The file that is kept already, of which the server says something else.
+    Same(Version),
+    Nothing,
+}
+
+/// The picture a server found, and what it says of the file.
+#[derive(Clone, Copy)]
+pub(crate) struct Found<'a> {
+    pub(crate) pixels: &'a Pixels,
+    pub(crate) version: &'a Version,
+}
 
 #[derive(Default)]
 pub(super) struct Pictures {
     of: HashMap<Key, Picture>,
-    /// The version of the file behind each shown picture.
-    revisions: HashMap<Key, String>,
+    /// The file behind each shown picture.
+    versions: HashMap<Key, Version>,
     /// When each was last asked for; none, and it is asked for when there is a connection.
     asked: HashMap<Key, Option<Millis>>,
     /// Asked for since the last look, which is where the time is noted.
     fresh: HashSet<Key>,
     /// What this device is to keep or drop at the next look.
-    changes: Vec<Change>,
+    changes: Vec<(Key, Keep)>,
+    /// Another one whenever a picture or what is known of its file is.
+    state: Arc<()>,
 }
 
 impl Pictures {
@@ -106,7 +122,8 @@ impl Pictures {
     pub(super) fn forget(&mut self, project: &wire::Project) {
         let key = key(project);
         self.of.remove(&key);
-        self.revisions.remove(&key);
+        self.versions.remove(&key);
+        self.state = Arc::default();
         self.asked.remove(&key);
         self.fresh.remove(&key);
     }
@@ -114,9 +131,47 @@ impl Pictures {
     fn shown(&self, key: &Key) -> bool {
         matches!(self.of.get(key), Some(Picture::Shown(_)))
     }
+
+    fn show(&mut self, key: Key, pixels: Pixels, version: Version) {
+        self.of.insert(key.clone(), Picture::Shown(pixels));
+        self.versions.insert(key, version);
+        self.state = Arc::default();
+    }
+
+    /// The server named the file that is shown already. True when it did.
+    fn heard_again(&mut self, key: &Key, version: &Version) -> bool {
+        let known = self.versions.get(key);
+        let Some(known) = known.filter(|one| self.shown(key) && one.revision == version.revision)
+        else {
+            return false;
+        };
+        let mut version = version.clone();
+        // Git may only have been too slow this time.
+        version.changed_at = version.changed_at.or(known.changed_at);
+        if *known != version {
+            self.versions.insert(key.clone(), version.clone());
+            self.changes.push((key.clone(), Keep::Same(version)));
+            self.state = Arc::default();
+        }
+        true
+    }
 }
 
 impl Main {
+    /// The picture that was found for the project, with its file.
+    pub(crate) fn found_picture(&self, project: &wire::Project) -> Option<Found<'_>> {
+        let pictures = &self.project_setup.pictures;
+        Some(Found {
+            pixels: pictures.of(project)?,
+            version: pictures.versions.get(&key(project))?,
+        })
+    }
+
+    /// The same as before while no picture has changed.
+    pub(crate) fn project_pictures_state(&self) -> &Arc<()> {
+        &self.project_setup.pictures.state
+    }
+
     /// Asks for the pictures that are not known.
     pub(super) fn load_project_pictures(&mut self) {
         let wanted: Vec<Key> = { self.view.shell.projects.iter() }
@@ -152,12 +207,11 @@ impl Main {
                 main.without_project_picture(key, unreached);
                 return;
             };
-            let Some(revision) = favicons::revision(address).map(str::to_owned) else {
+            let Some(version) = answer.as_ref().ok().and_then(Version::read) else {
                 main.without_project_picture(key, false);
                 return;
             };
-            let pictures = &main.project_setup.pictures;
-            if pictures.shown(&key) && pictures.revisions.get(&key) == Some(&revision) {
+            if main.project_setup.pictures.heard_again(&key, &version) {
                 return;
             }
             let source = Source::Path(address.to_owned());
@@ -169,10 +223,8 @@ impl Main {
                 match got {
                     Some((shown, kept)) => {
                         let pictures = &mut main.project_setup.pictures;
-                        pictures.of.insert(key.clone(), Picture::Shown(shown));
-                        pictures.revisions.insert(key.clone(), revision.clone());
-                        let kept = kept.map(|bytes| (revision, bytes));
-                        pictures.changes.push((key, kept));
+                        pictures.show(key.clone(), shown, version.clone());
+                        pictures.changes.push((key, Keep::File(version, kept)));
                     }
                     None => {
                         let unreached = file.is_err_and(|refusal| refusal.tag == NOT_REACHED);
@@ -225,8 +277,9 @@ impl Main {
             }
         } else {
             pictures.of.insert(key.clone(), Picture::Missing);
-            pictures.revisions.remove(&key);
-            pictures.changes.push((key, None));
+            pictures.versions.remove(&key);
+            pictures.changes.push((key, Keep::Nothing));
+            pictures.state = Arc::default();
         }
     }
 
@@ -238,12 +291,14 @@ impl Main {
         let server = pull_sharing::address(self).to_owned();
         let server = server.as_str();
         for ((root, path), kept) in std::mem::take(&mut self.project_setup.pictures.changes) {
+            let path = path.as_deref();
             icons.change_kept(|all| match &kept {
-                Some((revision, bytes)) => {
-                    all.put(server, &root, path.as_deref(), revision, bytes);
+                Keep::File(version, Some(bytes)) => {
+                    all.put(server, &root, path, version, bytes);
                     true
                 }
-                None => all.remove(server, &root, path.as_deref()),
+                Keep::Same(version) => all.tell(server, &root, path, version),
+                Keep::File(_, None) | Keep::Nothing => all.remove(server, &root, path),
             });
         }
         let connected = matches!(self.view.connection, Connection::Connected { .. });
@@ -259,12 +314,10 @@ impl Main {
             followed.insert(key.clone());
             let pictures = &mut self.project_setup.pictures;
             if matches!(pictures.of.get(&key), None | Some(Picture::Asked))
-                && let Some((revision, file)) = icons.kept(server, &key.0, key.1.as_deref())
+                && let Some((version, file)) = icons.kept(server, &key.0, key.1.as_deref())
             {
                 if let Some(decoded) = picture(&file) {
-                    let shown = Picture::Shown(pixels(&decoded));
-                    pictures.of.insert(key.clone(), shown);
-                    pictures.revisions.insert(key.clone(), revision);
+                    pictures.show(key.clone(), pixels(&decoded), version);
                     drawn_now = true;
                 } else {
                     icons.change_kept(|all| all.remove(server, &key.0, key.1.as_deref()));
@@ -334,9 +387,13 @@ mod tests {
             let project = serde_json::from_value(project).unwrap();
             Arc::make_mut(&mut main.view.shell).projects = vec![Arc::new(project)];
             if let Some(file) = heard {
-                let picture = ("v1".to_owned(), file.to_vec());
+                let version = Version {
+                    revision: "v1".to_owned(),
+                    ..Version::default()
+                };
+                let picture = Keep::File(version, Some(file.to_vec()));
                 let of = ("/work/one".to_owned(), None);
-                main.project_setup.pictures.changes = vec![(of, Some(picture))];
+                main.project_setup.pictures.changes = vec![(of, picture)];
             }
             main.follow_project_pictures(&icons, 0)
         };

@@ -376,9 +376,9 @@ impl App {
         };
         let whole = came.unanswered == 0;
         let land = { main.first_run.welcome.as_mut() }.and_then(|one| one.listing.land.take());
-        // The first start has one more page where T3 Code is on this computer. What did not come
-        // for want of a server is offered first, by the next start.
-        if !(whole && self.other_app_page(land.clone()))
+        // The first start has more pages. What did not come for want of a server is offered first,
+        // by the next start.
+        if !(whole && self.welcome_goes_on(land.clone()))
             && let Some(main) = self.main_mut()
         {
             main.first_run.welcome = None;

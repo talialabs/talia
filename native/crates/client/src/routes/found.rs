@@ -3,7 +3,7 @@
 //! runs that code.
 //!
 //! They are used with the person's account alone, each with a session of its own that the account
-//! opens, so they go with the way over it. Upstream also uses a paired token at other addresses than
+//! opens or that pairing with the address gave, so they go with the way over it. Upstream also uses a paired token at other addresses than
 //! the one it was given for; here no token goes to another address. None of this is in the saved
 //! servers: what is lost is told again.
 
@@ -98,18 +98,38 @@ pub struct FoundWays {
     /// The saved way over the account with which they are used. With another one they are nothing.
     pub account: String,
     pub found: Vec<Found>,
+    /// Every way as the person put them in order last, saved or not. Empty: they never did.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<String>,
+    /// Those that this device was paired with directly. They stay ways when the machine does not
+    /// tell them any more. The store has them, with what opens them.
+    #[serde(skip)]
+    pub paired: Vec<Found>,
 }
 
 impl FoundWays {
+    /// Whether this device was paired with this address directly.
+    #[must_use]
+    pub fn is_paired(&self, origin: &str) -> bool {
+        self.paired.iter().any(|one| one.origin == origin)
+    }
+
+    /// All of them, each once.
+    pub fn all(&self) -> impl Iterator<Item = &Found> {
+        let told = self.found.iter().filter(|one| !self.is_paired(&one.origin));
+        self.paired.iter().chain(told)
+    }
+
     /// The machine tells these now. What it does not tell any more goes. `opens`: it is connected
     /// over the account, so that new ones are taken. False when nothing is different.
     pub(crate) fn hear(&mut self, endpoints: &Value, account: &str, opens: bool) -> bool {
         let before = self.clone();
         let told = read(endpoints);
-        let known = match self.account == account {
-            true => std::mem::take(&mut self.found),
-            false => Vec::new(),
-        };
+        if self.account != account {
+            self.found.clear();
+            self.paired.clear();
+        }
+        let known = std::mem::take(&mut self.found);
         let now = |origin: &str| told.iter().find(|one| one.origin == origin).cloned();
         let mut found: Vec<Found> = known.iter().filter_map(|one| now(&one.origin)).collect();
         if opens {
@@ -124,7 +144,8 @@ impl FoundWays {
         *self != before
     }
 
-    /// The ways to the machine that are not saved, with the place of each in the whole list: behind
+    /// The ways to the machine that are not saved, with the place of each in the whole list. One that
+    /// the person put in its place stays there, next to what it was put behind. Any other is behind
     /// those of its kind and before what is farther (`insertRoute`). Where the person put Talia
     /// Connect before others, they come behind it, which is different from upstream: there they go
     /// before it all the same. None while the way over the account they are used with is not among the
@@ -135,30 +156,42 @@ impl FoundWays {
         let Some(account) = account.filter(|_| over_connect(&self.account)) else {
             return Vec::new();
         };
-        // It is the farthest, so it stands before another only where the person wants it so.
-        let from = match account + 1 {
-            behind if behind < saved.len() => behind,
-            _ => 0,
-        };
-        let mut kinds: Vec<Kind> = saved.iter().map(|one| Kind::of(one)).collect();
-        let mut among: Vec<(usize, &Found)> = Vec::new();
-        for one in &self.found {
-            // The person's own way to this address goes before.
-            if saved.iter().any(|way| same_address(way, &one.origin)) {
-                continue;
-            }
-            let kind = one.kind();
-            let mut behind = kinds.iter().skip(from);
-            let farther = behind.position(|other| other.rank() > kind.rank());
-            let at = farther.map_or(kinds.len(), |at| from + at);
-            kinds.insert(at, kind);
-            for (place, _) in &mut among {
-                *place += usize::from(*place >= at);
-            }
-            among.push((at, one));
+        // The person's own way to an address goes before.
+        let own = |one: &Found| saved.iter().any(|way| same_address(way, &one.origin));
+        let placed = |one: &Found| self.order.iter().position(|way| *way == one.origin);
+        let mut found: Vec<&Found> = self.all().filter(|one| !own(one)).collect();
+        // Those without a place last, in the order in which they were told.
+        found.sort_by_key(|one| placed(one).unwrap_or(usize::MAX));
+        let mut all: Vec<(&str, Kind, Option<&Found>)> = { saved.iter() }
+            .map(|way| (way.as_str(), Kind::of(way), None))
+            .collect();
+        for one in found {
+            let at = placed(one)
+                .and_then(|place| self.beside(place, &all))
+                .unwrap_or_else(|| {
+                    // Talia Connect is the farthest, so it stands before another saved way only where
+                    // the person wants it so.
+                    let first = { all.iter() }.position(|(way, ..)| *way == self.account);
+                    let from = first.filter(|_| account + 1 < saved.len());
+                    let from = from.map_or(0, |at| at + 1);
+                    let mut behind = all.iter().skip(from);
+                    let farther = behind.position(|(_, kind, _)| kind.rank() > one.kind().rank());
+                    farther.map_or(all.len(), |at| from + at)
+                });
+            all.insert(at, (one.origin.as_str(), one.kind(), Some(one)));
         }
-        among.sort_by_key(|(at, _)| *at);
-        among
+        { all.into_iter().enumerate() }
+            .filter_map(|(at, (_, _, found))| Some((at, found?)))
+            .collect()
+    }
+
+    /// Where in `all` the way with this place in the person's order goes: behind the nearest of those
+    /// before it that is there, or before the nearest of those behind it.
+    fn beside(&self, place: usize, all: &[(&str, Kind, Option<&Found>)]) -> Option<usize> {
+        let there = |way: &String| all.iter().position(|(one, ..)| one == way);
+        let (before, behind) = self.order.split_at(place);
+        let after = before.iter().rev().find_map(there).map(|at| at + 1);
+        after.or_else(|| behind.iter().find_map(there))
     }
 }
 

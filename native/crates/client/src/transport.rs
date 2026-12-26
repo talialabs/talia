@@ -319,7 +319,8 @@ async fn dial(host: &str, port: u16, over: Option<Over>, trust: &Trust) -> io::R
         let interface = interface.ok_or_else(not_over_it)?;
         #[cfg(target_os = "linux")]
         hold_to(&interface, &socket).map_err(|_| not_over_it())?;
-        // A Mac sends nothing by an interface that has not the connection's own number.
+        // A Mac sends only by the interface that has the connection's own number, also when its route
+        // goes. The one exception is in `docs/design/as-built/native.md`.
         #[cfg(not(target_os = "linux"))]
         drop(interface);
     }

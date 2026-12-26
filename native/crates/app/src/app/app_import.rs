@@ -6,7 +6,7 @@ use talia_native_client::first_run::app_import;
 use super::notices::Notice;
 use super::{App, Main};
 
-const NOT_STARTED: &str = "Could not start the import";
+pub(super) const NOT_STARTED: &str = "Could not start the import";
 
 impl App {
     /// The press of "Import from T3 Code", in the settings or in the welcome, which it ends.
@@ -29,6 +29,8 @@ impl App {
             return;
         }
         self.end_welcome();
+        // Also one that no welcome shows now: what was chosen there has begun.
+        self.forget_page();
         if let Some(main) = self.main_mut() {
             main.import_other_app();
         }

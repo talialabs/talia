@@ -8,6 +8,7 @@ use crate::Follow;
 use crate::keys::Gate;
 use crate::settings;
 
+mod direct;
 mod unencrypted;
 
 const DESCRIPTION: &str = "machine/.well-known/t3/environment";
@@ -110,6 +111,18 @@ impl Both {
     fn hears(&self, number: u64) {
         let follow = Follow::always(settings::SUBSCRIBE, json!({}));
         self.client.act(Action::Follow { number, follow });
+    }
+
+    /// The connection ends, and the next one is over this way.
+    async fn connects_again(&mut self, saved: &str) {
+        let before = self.stage.times("machine/ws");
+        self.stage.there.ends_sockets();
+        let there = Arc::clone(&self.stage.there);
+        self.until("another connection", |view| {
+            matches!(view.connection, State::Connected { .. }) && there.count("machine/ws") > before
+        })
+        .await;
+        self.over(saved).await;
     }
 
     /// How often something that opens the machine was sent to it at this address.
@@ -243,14 +256,46 @@ async fn they_are_behind_the_account_where_it_was_put_first() {
     both.hears(1);
     both.until("it is told", |view| !found(view).is_empty())
         .await;
-    both.client.act(Action::RetryNow);
-    both.over(ACCOUNT).await;
+    // The next connection is made anew over all ways.
+    both.connects_again(ACCOUNT).await;
     assert_eq!(both.signed_at(&near), 0);
 
     // It is last again.
     both.client.act(ways(&own.paired(PAIRED), &account));
     both.over(&near).await;
     assert!(both.signed_at(&near) > 0);
+}
+
+/// A machine whose only saved way is the account. Upstream has all ways in one list.
+#[tokio::test]
+async fn the_person_puts_one_behind_the_account_and_before_it() {
+    let stage = Stage::new().await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let near = told_as(&door.origin);
+    tells(&stage.there, &[&near]);
+    let mut both = Both::over_these(None, door, stage, true).await;
+    both.over(ACCOUNT).await;
+    both.hears(1);
+    both.over(&near).await;
+    let order = |ways: [&str; 2]| Action::NewOrder(ways.map(str::to_owned).to_vec());
+    both.client.act(order([ACCOUNT, &near]));
+    let view = both
+        .until("the order", |view| !view.found.order.is_empty())
+        .await;
+    assert_eq!(view.found.among(&[ACCOUNT.to_owned()])[0].0, 1);
+    both.over(ACCOUNT).await;
+    let sent = both.signed_at(&near);
+
+    // Also at the next start and at every connection after it, until it is put back. Not looked at
+    // before: a way that breaks soon after it was gone over to is tried last for a while.
+    both.on_disk().await;
+    both.start_again(None, true).await;
+    both.over(ACCOUNT).await;
+    both.connects_again(ACCOUNT).await;
+    assert_eq!(both.signed_at(&near), sent);
+    both.client.act(order([&near, ACCOUNT]));
+    both.over(&near).await;
+    assert!(both.signed_at(&near) > sent);
 }
 
 /// The app tells of the ways one after the other, and nothing is told by the machine in this run.
