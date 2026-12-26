@@ -42,7 +42,7 @@ a private copy of it and puts the patches on it, and everything else here works 
    tunnel there and answers with an error. What Cloudflare refuses at that moment, or is still making for
    a link that was just begun, is removed by a timer up to 20 minutes later. Until then the machine is gone
    from the list and still holds its place: wait 20 minutes, or link the same machine again, which works
-   at once.
+   at once, though for a minute or two some of Cloudflare's servers may still answer 530 at its old address.
 9. **Only our page may use a visitor's sign-in**: a session token from Clerk is taken only when it was made
    for the page in `CONNECT_PAGE_ORIGIN`. A phone app that signs in with Clerk's own library would be
    refused; there is none yet. The command line and the desktop app have another kind, OAuth tokens. Those are

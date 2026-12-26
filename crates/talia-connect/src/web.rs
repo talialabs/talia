@@ -6,14 +6,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use http_body_util::{BodyExt as _, Full, Limited};
-use hyper::body::Bytes;
+use hyper::body::{Bytes, Incoming};
 use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue, USER_AGENT};
-use hyper::http::request;
-use hyper::{HeaderMap, Method, Request, StatusCode};
+use hyper::{HeaderMap, Method, Request, Response, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use talia_prims::{Clock, DateTimeUtc, timeout};
 
+const JSON: &str = "application/json";
 const LARGEST_ANSWER: usize = 1024 * 1024;
 
 /// There was no answer. Says nothing of what was sent.
@@ -64,10 +64,6 @@ impl Answer {
         self.headers.get(name)?.to_str().ok()
     }
 
-    pub(crate) fn text(&self) -> std::borrow::Cow<'_, str> {
-        String::from_utf8_lossy(&self.body)
-    }
-
     pub(crate) fn json<T: DeserializeOwned>(&self) -> Option<T> {
         serde_json::from_slice(&self.body).ok()
     }
@@ -94,10 +90,12 @@ pub(crate) struct Web {
 impl Web {
     pub(crate) fn new(clock: Arc<dyn Clock>) -> Result<Self, NoAnswer> {
         let trusted = talia_tls::client_config().map_err(|_| NoAnswer::NoCertificates)?;
-        Ok(Self {
-            client: talia_net::client(talia_net::connector(trusted)),
-            clock,
-        })
+        let client = talia_net::client(talia_net::connector(trusted));
+        Ok(Self::with(client, clock))
+    }
+
+    pub(crate) fn with(client: talia_net::Client<Full<Bytes>>, clock: Arc<dyn Clock>) -> Self {
+        Self { client, clock }
     }
 
     pub(crate) fn now(&self) -> DateTimeUtc {
@@ -112,10 +110,8 @@ impl Web {
         sent: Sent<'_>,
         patience: Duration,
     ) -> Result<Answer, NoAnswer> {
-        let request = Request::builder()
-            .method(method)
-            .header(ACCEPT, "application/json");
-        self.send(request, address, bearer, sent, patience).await
+        let answer = self.send(method, address, JSON, bearer, sent);
+        self.whole(answer, patience).await
     }
 
     /// Asks for an answer of another kind than JSON.
@@ -125,29 +121,63 @@ impl Web {
         address: &str,
         patience: Duration,
     ) -> Result<Answer, NoAnswer> {
-        let request = Request::get("").header(ACCEPT, kind);
-        self.send(request, address, None, Sent::Nothing, patience)
-            .await
+        let answer = self.send(Method::GET, address, kind, None, Sent::Nothing);
+        self.whole(answer, patience).await
     }
 
-    async fn send(
+    /// Asks for JSON, and has the answer as soon as it begins.
+    pub(crate) async fn begin(
         &self,
-        request: request::Builder,
         address: &str,
-        bearer: Option<&str>,
-        sent: Sent<'_>,
+        patience: Duration,
+    ) -> Result<Response<Incoming>, NoAnswer> {
+        let answer = self.send(Method::GET, address, JSON, None, Sent::Nothing);
+        let answer = timeout(self.clock.as_ref(), patience, answer).await;
+        answer.unwrap_or(Err(NoAnswer::Late))
+    }
+
+    async fn whole(
+        &self,
+        answer: impl Future<Output = Result<Response<Incoming>, NoAnswer>>,
         patience: Duration,
     ) -> Result<Answer, NoAnswer> {
+        let whole = async {
+            let (parts, body) = answer.await?.into_parts();
+            Ok(Answer {
+                status: parts.status,
+                headers: parts.headers,
+                body: read(body).await?,
+            })
+        };
+        let answered = timeout(self.clock.as_ref(), patience, whole).await;
+        answered.unwrap_or(Err(NoAnswer::Late))
+    }
+
+    /// The one place where a request is made. `http`'s builder keeps its first
+    /// error whatever it is given afterwards, so all that a request needs comes
+    /// here at once, its address too.
+    async fn send(
+        &self,
+        method: Method,
+        address: &str,
+        accept: &'static str,
+        bearer: Option<&str>,
+        sent: Sent<'_>,
+    ) -> Result<Response<Incoming>, NoAnswer> {
         let (kind, body) = match sent {
             Sent::Nothing => (None, Bytes::new()),
-            Sent::Json(body) => (Some("application/json"), body.into()),
+            Sent::Json(body) => (Some(JSON), body.into()),
             Sent::Form(fields) => {
                 let mut form = url::form_urlencoded::Serializer::new(String::new());
                 let form = form.extend_pairs(fields).finish();
                 (Some("application/x-www-form-urlencoded"), form.into())
             }
         };
-        let mut request = request.uri(address).header(USER_AGENT, "talia");
+        let mut request = Request::builder()
+            .method(method)
+            .uri(address)
+            .header(ACCEPT, accept)
+            .header(USER_AGENT, "talia");
         if let Some(kind) = kind {
             request = request.header(CONTENT_TYPE, kind);
         }
@@ -160,19 +190,14 @@ impl Web {
         }
         let request = request.body(Full::new(body));
         let request = request.map_err(|_| NoAnswer::Request)?;
-        let exchange = async {
-            let answer = self.client.request(request).await;
-            let answer = answer.map_err(|error| unreachable(&error))?;
-            let (parts, body) = answer.into_parts();
-            let body = Limited::new(body, LARGEST_ANSWER).collect().await;
-            let body = body.map_err(|error| NoAnswer::Unreachable(error.to_string()))?;
-            Ok(Answer {
-                status: parts.status,
-                headers: parts.headers,
-                body: body.to_bytes(),
-            })
-        };
-        let answered = timeout(self.clock.as_ref(), patience, exchange).await;
-        answered.unwrap_or(Err(NoAnswer::Late))
+        let answer = self.client.request(request).await;
+        answer.map_err(|error| unreachable(&error))
     }
+}
+
+/// The body of an answer.
+pub(crate) async fn read(body: Incoming) -> Result<Bytes, NoAnswer> {
+    let body = Limited::new(body, LARGEST_ANSWER).collect().await;
+    let body = body.map_err(|error| NoAnswer::Unreachable(error.to_string()))?;
+    Ok(body.to_bytes())
 }

@@ -199,3 +199,36 @@ async fn a_lent_tunnel_is_held_until_its_program_is_gone() {
         hook().await.unwrap();
     }
 }
+
+/// Whoever lent it may know that Cloudflare lost it, which its program does not
+/// say.
+#[tokio::test]
+async fn the_program_of_a_lent_tunnel_starts_again_when_its_lender_asks() {
+    let bench = Bench::new().await;
+    bench.metrics.leads(&format!(
+        r#"{{"hostname":"{LENT}","service":"http://127.0.0.1:{PORT}"}},"#
+    ));
+    let server = server(&bench).await;
+    assert!(!server.lent.restart(1));
+    server.lent.lend(loan(&bench, "one"));
+    let open = Some(("one".to_owned(), State::Connected));
+    until("the lent tunnel", || server.held() == open).await;
+    let pid = || {
+        let held = server.lent.held().borrow().clone();
+        held.and_then(|held| held.program)
+            .map(|program| program.pid)
+    };
+    let first = pid().unwrap();
+    assert!(!server.lent.restart(first + 1));
+    assert!(server.lent.restart(first));
+    until("another program", || pid().is_some_and(|pid| pid != first)).await;
+    until("its connection", || server.held() == open).await;
+    assert_eq!(bench.read("ends").lines().count(), 1);
+    // What was asked of the first one is not asked of the second.
+    assert!(!server.lent.restart(first));
+    bench.clock.advance(LOOK).await;
+    assert_eq!(bench.starts(), 2);
+    for (_, hook) in &server.app.stop {
+        hook().await.unwrap();
+    }
+}

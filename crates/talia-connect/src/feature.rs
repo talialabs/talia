@@ -14,9 +14,10 @@ use crate::client::{self, Clients};
 use crate::files::Files;
 use crate::hooks::Hooks;
 use crate::http;
+use crate::internet::Internet;
 use crate::keeper::Keeper;
 use crate::link::Linker;
-use crate::reach::{Internet, Outside, Reach};
+use crate::reach::{Outside, Reach};
 use crate::sign_in::SignIn;
 use crate::waker::Waker;
 use crate::web::{NoAnswer, Web};
@@ -97,10 +98,8 @@ fn clients(
     let web = Web::new(Arc::clone(&asked.env.clock))?;
     let here = outside.is_some();
     let outside = outside.unwrap_or_else(|| {
-        Arc::new(Internet {
-            web: web.clone(),
-            clock: Arc::clone(&asked.env.clock),
-        })
+        let clock = Arc::clone(&asked.env.clock);
+        Arc::new(Internet::new(web.clone(), clock))
     });
     Ok(Clients {
         asked: Arc::clone(asked),

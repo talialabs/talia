@@ -2,29 +2,21 @@
 //! and what helps. Upstream: `cloud/ConnectReachability.ts`. Looked at when an
 //! app asks, when the tunnel changes, and every few minutes.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use serde::Serialize;
 use talia_kernel::Env;
-use talia_prims::{Clock, DateTimeUtc, timeout};
+use talia_prims::{DateTimeUtc, timeout};
 use talia_tunnel::{Held, Lent, Program};
-use tokio::net::{TcpStream, lookup_host};
-use url::Url;
+use tokio::sync::Notify;
 
+use crate::dead::Dead;
 use crate::files::{Files, Link};
-use crate::web::{NoAnswer, Web};
 
-/// Where `cloudflared` finds Cloudflare, over QUIC and HTTP/2 alike.
-const EDGE: [&str; 2] = ["region1.v2.argotunnel.com", "region2.v2.argotunnel.com"];
-const EDGE_PORT: u16 = 7844;
-const EDGE_PATIENCE: Duration = Duration::from_secs(5);
-const PATIENCE: Duration = Duration::from_secs(10);
-/// By its number, so that the answer is not this machine's own resolver's.
-const PUBLIC_DNS: &str = "https://1.1.1.1/dns-query";
-const DNS_PATIENCE: Duration = Duration::from_secs(5);
+/// Of Cloudflare, where `cloudflared` connects to.
+pub(crate) const EDGE_PORT: u16 = 7844;
 /// A new name is known some seconds after its tunnel is open. Asked for before
 /// that, this network's resolver would say for half an hour that there is none.
 const KNOWN: Duration = Duration::from_secs(10);
@@ -33,6 +25,9 @@ const KNOWN_LOOK: Duration = Duration::from_secs(1);
 const SETTLES: Duration = Duration::from_secs(3);
 /// What fails behind the tunnel changes nothing at the tunnel.
 const EVERY: Duration = Duration::from_mins(5);
+/// Cloudflare can know the tunnel, and the network be back, a little after the
+/// program says so, and nothing changes at the tunnel then.
+const AGAIN: Duration = Duration::from_secs(15);
 
 /// What came of a request to this server the way a phone goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,94 +53,6 @@ pub trait Outside: Send + Sync {
     async fn edge(&self) -> bool;
     /// Whether the public DNS has `host`, if that could be asked.
     async fn has_name(&self, host: &str) -> Option<bool>;
-}
-
-pub(crate) struct Internet {
-    pub web: Web,
-    pub clock: Arc<dyn Clock>,
-}
-
-/// `error_code` of Cloudflare's page, as JSON or as text.
-fn cloudflare_error(page: &str) -> Option<u16> {
-    let page = page.to_ascii_lowercase();
-    let mut rest = page.as_str();
-    while let Some(at) = rest.find("error") {
-        rest = &rest[at + "error".len()..];
-        let code = rest.strip_prefix(['_', ' ']);
-        let code = code.and_then(|rest| rest.strip_prefix("code"));
-        let code = code.map(|rest| rest.strip_prefix('"').unwrap_or(rest));
-        let code = code.and_then(|rest| rest.strip_prefix(':'));
-        let digits = code.and_then(|rest| rest.trim_start().get(..4));
-        if let Some(digits) = digits.filter(|it| it.bytes().all(|it| it.is_ascii_digit())) {
-            return digits.parse().ok();
-        }
-    }
-    None
-}
-
-#[async_trait]
-impl Outside for Internet {
-    async fn endpoint(&self, host: &str) -> Endpoint {
-        let address = format!("https://{host}/.well-known/t3/environment");
-        // A redirect is the answer: it is not followed.
-        let kind = "application/json";
-        match self.web.get_as(kind, &address, PATIENCE).await {
-            Ok(answer) => Endpoint::Status {
-                status: answer.status.as_u16(),
-                cloudflare: (answer.status.as_u16() == 530)
-                    .then(|| cloudflare_error(&answer.text()))
-                    .flatten(),
-            },
-            Err(NoAnswer::Late) => Endpoint::Late,
-            Err(NoAnswer::NoNetwork) => Endpoint::NoNetwork,
-            Err(_) => {
-                let looked = timeout(self.clock.as_ref(), PATIENCE, lookup_host((host, 443)));
-                match looked.await {
-                    Some(Err(error)) if is_no_such_name(&error) => {
-                        Endpoint::NoName(self.has_name(host).await)
-                    }
-                    Some(Err(_)) => Endpoint::NoName(None),
-                    _ => Endpoint::Failed,
-                }
-            }
-        }
-    }
-
-    async fn edge(&self) -> bool {
-        let opens = |host| async move {
-            let opened = TcpStream::connect((host, EDGE_PORT));
-            let opened = timeout(self.clock.as_ref(), EDGE_PATIENCE, opened).await;
-            matches!(opened, Some(Ok(_)))
-        };
-        let (one, other) = tokio::join!(opens(EDGE[0]), opens(EDGE[1]));
-        one || other
-    }
-
-    async fn has_name(&self, host: &str) -> Option<bool> {
-        let asked = [("name", host), ("type", "A")];
-        let address = Url::parse_with_params(PUBLIC_DNS, asked).ok()?;
-        let kind = "application/dns-json";
-        let answer = self.web.get_as(kind, address.as_str(), DNS_PATIENCE).await;
-        let answer: serde_json::Value = answer.ok()?.json()?;
-        match answer.get("Status")?.as_u64()? {
-            0 => Some(true),
-            3 => Some(false),
-            _ => None,
-        }
-    }
-}
-
-/// The resolver said that there is no such name, and not that it cannot tell.
-/// The words are those of the C library; there is no kind for it. Behind
-/// systemd-resolved it can say "busy" instead.
-fn is_no_such_name(error: &std::io::Error) -> bool {
-    if error.kind() == std::io::ErrorKind::ResourceBusy {
-        return true;
-    }
-    let said = error.to_string();
-    ["not known", "No address associated"]
-        .iter()
-        .any(|words| said.contains(words))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -322,10 +229,30 @@ fn classified(facts: &Facts, checked_at: DateTimeUtc) -> Reached {
 /// Which tunnel a check was about: whether there is one, and the program.
 type Checked = (bool, Option<u32>);
 
+/// A look that a check asks for.
+#[derive(Clone, Copy)]
+struct Later {
+    /// The number of that check.
+    after: u64,
+    at: Duration,
+}
+
+/// Takes a look that is due, and says which check asked for it.
+fn due(later: &mut Option<Later>, now: Duration) -> Option<u64> {
+    later.take_if(|later| later.at <= now).map(|it| it.after)
+}
+
 #[derive(Default)]
 struct Memory {
+    /// How many checks have begun: each has its number.
+    begun: u64,
     /// The number of the check, and what it was about.
     latest: Option<(u64, Checked, Reached)>,
+    dead: Dead,
+    /// Once more, if no other check has begun by then.
+    again: Option<Later>,
+    /// Whether Cloudflare still does not know the program.
+    confirm: Option<Later>,
     /// Until when the name of the program's tunnel may still be on its way.
     known: Option<(u32, Duration)>,
 }
@@ -335,8 +262,9 @@ pub(crate) struct Reach {
     lent: Arc<Lent>,
     env: Env,
     outside: Arc<dyn Outside>,
-    count: AtomicU64,
     memory: Mutex<Memory>,
+    /// A check asked for a look.
+    asked: Notify,
 }
 
 impl Reach {
@@ -346,8 +274,8 @@ impl Reach {
             lent,
             env,
             outside,
-            count: AtomicU64::new(0),
             memory: Mutex::default(),
+            asked: Notify::new(),
         }
     }
 
@@ -424,21 +352,50 @@ impl Reach {
 
     /// Looks now.
     pub(crate) async fn check(&self) -> Reached {
-        let number = self.count.fetch_add(1, Ordering::Relaxed) + 1;
+        self.look(true).await
+    }
+
+    /// Looks, and once more in a while where that can help, if `again` says so.
+    async fn look(&self, again: bool) -> Reached {
+        let number = {
+            let mut memory = self.memory();
+            memory.begun += 1;
+            memory.begun
+        };
         let files = self.files.clone();
         let link = tokio::task::spawn_blocking(move || files.link()).await;
         let link = link.ok().and_then(Result::ok).flatten();
         let facts = self.facts(link.as_ref()).await;
         let about = checked(link.as_ref(), facts.program.as_ref());
         let found = classified(&facts, DateTimeUtc::now(self.env.clock.as_ref()));
+        let now = self.env.clock.monotonic();
         let before = {
             let mut memory = self.memory();
+            if matches!(found, Reached::Reachable { .. }) {
+                memory.dead.reached(number);
+            }
             // A slow older one does not take the place of a newer.
             if memory.latest.as_ref().is_some_and(|it| it.0 > number) {
                 return found;
             }
+            // Cloudflare has no connection of a program that says it has some.
+            let dead = facts.program.as_ref().filter(|_| {
+                let cause = Cause::NoConnector;
+                matches!(&found, Reached::Unreachable { cause: it, .. } if *it == cause)
+            });
+            let dead = dead.map(|program| program.pid);
+            let restart = |pid| self.lent.restart(pid);
+            let after = number;
+            if let Some(at) = memory.dead.found(dead, number, now, restart) {
+                memory.confirm = Some(Later { after, at });
+            }
+            if again && (dead.is_some() || facts.endpoint == Some(Endpoint::NoNetwork)) {
+                let at = now + AGAIN;
+                memory.again = Some(Later { after, at });
+            }
             memory.latest.replace((number, about, found.clone()))
         };
+        self.asked.notify_one();
         self.log(before.map(|(_, _, before)| before).as_ref(), &found);
         found
     }
@@ -477,25 +434,57 @@ impl Reach {
                 program.map(|it| (it.pid, it.connections, it.protocol)),
             ))
         };
+        let clock = &self.env.clock;
         let mut seen = None;
+        // When the tunnel last changed, and that is not looked at yet.
+        let mut changed = None;
+        let mut every = clock.monotonic() + EVERY;
         loop {
             let now = of(&held.borrow_and_update());
             if now != seen {
-                tokio::select! {
-                    () = self.env.clock.sleep(SETTLES) => {}
-                    Ok(()) = held.changed() => continue,
-                }
                 seen = now;
-            } else {
-                tokio::select! {
-                    () = self.env.clock.sleep(EVERY) => {}
-                    Ok(()) = held.changed() => continue,
-                }
+                changed = Some(clock.monotonic() + SETTLES);
             }
-            if seen.is_some() {
-                self.check().await;
+            let next = self.next().into_iter().chain(changed);
+            let next = next.fold(every, Duration::min);
+            tokio::select! {
+                () = clock.sleep(next.saturating_sub(clock.monotonic())) => {}
+                Ok(()) = held.changed() => continue,
+                () = self.asked.notified() => continue,
+            }
+            let now = clock.monotonic();
+            let settled = changed.take_if(|at| *at <= now).is_some();
+            let regular = every <= now;
+            if regular {
+                every = now + EVERY;
+            }
+            let again = if settled || regular {
+                // It can make another that is due needless, so that one is next.
+                Some(true)
+            } else {
+                self.later(now)
+            };
+            if let Some(again) = again.filter(|_| seen.is_some()) {
+                self.look(again).await;
             }
         }
+    }
+
+    /// When a look that a check asked for is due.
+    fn next(&self) -> Option<Duration> {
+        let memory = self.memory();
+        let asked = [memory.again, memory.confirm];
+        asked.into_iter().flatten().map(|it| it.at).min()
+    }
+
+    /// Whether one is due now that is still wanted, and if so, whether it may
+    /// look once more.
+    fn later(&self, now: Duration) -> Option<bool> {
+        let mut memory = self.memory();
+        let again = due(&mut memory.again, now).is_some_and(|after| after == memory.begun);
+        let confirm = due(&mut memory.confirm, now);
+        let confirm = confirm.is_some_and(|after| memory.dead.began_with(after));
+        (again || confirm).then_some(confirm)
     }
 }
 
@@ -571,20 +560,6 @@ mod tests {
             let theirs = theirs.replace("T3 server", "talia server");
             let theirs: Value = serde_json::from_str(&theirs).unwrap();
             assert_eq!(ours, theirs, "{facts}");
-        }
-    }
-
-    #[test]
-    fn cloudflares_number_is_found_on_its_pages() {
-        for (page, code) in [
-            (r#"{"title":"Error 1033","error_code":1033}"#, Some(1033)),
-            ("error code: 1016", Some(1016)),
-            ("Error Code: 1033\n", Some(1033)),
-            ("error code: 10", None),
-            ("<h1>Error</h1> 1033", None),
-            ("", None),
-        ] {
-            assert_eq!(cloudflare_error(page), code, "{page}");
         }
     }
 }

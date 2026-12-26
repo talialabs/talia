@@ -44,3 +44,4 @@ url.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 talia-contracts = { path = "../talia-contracts" }
 talia-opencode = { path = "../talia-opencode" }
+tokio-rustls.workspace = true

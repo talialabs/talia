@@ -16,11 +16,13 @@
 mod asked;
 mod client;
 pub mod command;
+mod dead;
 mod desk;
 mod feature;
 mod files;
 mod hooks;
 mod http;
+mod internet;
 mod jwt;
 mod keeper;
 mod link;
