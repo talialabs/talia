@@ -9,6 +9,23 @@ Sends one kept report of a fault in talia (`talia-reports`) to talia's public is
 
 A report is noted as sent before it is, so that one which may have arrived is not sent twice; that note goes when GitHub surely refused. Five a day (`SENT_PER_DAY`), however often somebody presses. After a refusal, for example without a sign-in, the answer has the address of GitHub's own page with the text filled in.
 
+## A text by a model without tools
+
+`POST /api/talia/report-box/write` with `{selection, prompt}` has any provider but Claude write the text, and answers `{answer}` or `{why}`. Whoever writes reads what strangers wrote (the titles of open issues), so it may have no way to act. It is one question to the program that writes the titles of threads (`ReportModel`, `TextGenerator::ask_without_tools`), in an empty folder, with no thread. Nobody stands in for the one that was asked. A provider that does not say how it does this refuses.
+
+Measured in December 2026 with the real programs against a model on this machine that wrote down which tools it was offered:
+
+| Provider | Offered for a title | Offered for a report |
+| --- | --- | --- |
+| Codex 0.180.0 | a shell, web search, subagents and more, by model | `request_user_input`, which `codex exec` answers by itself |
+| OpenCode 1.19.6 and 2.4.2 | reading tools | none (`*` is denied) |
+| Pi 0.84.4 | none | none |
+| An API with the person's own key | none | none |
+
+What Codex offers differs by version and model, so it is not trusted: before each report the same command runs against a model in this process, and any other tool refuses the report (`talia-codex/src/text/bare.rs`).
+
+Not offered: Muse, Antigravity, Cursor, fx and agents that were added, which bring tools of their own that nothing here can take away. No report was written with a real account of Codex, OpenCode or Pi.
+
 ## Who may ask
 
 Only a session of the desktop app: a token, no cookie, of the device kind `desktop`. Turned away are talia's own commands and `/mcp` clients (`bot`), browsers (an agent can run code in a page that is signed in, with `preview_evaluate`), phones and everything that does not say what it is.

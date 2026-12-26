@@ -41,14 +41,19 @@ fn own(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
                 main.show_report_button(!on);
             }
         });
-    let write = Button::new("Write a report")
-        .variant(Variant::Secondary)
-        .size(Size::Xs)
-        .build(look.paint())
-        .on_press(|app: &mut App, tx: &mut Tx| app.write_report_here(tx))
-        .key("report-write")
-        .press_on_return();
     let waiting = main.reports_under_way().len() + main.reports_starting().count();
+    // The box shows what waits for the person before the field for a new one.
+    let write = Button::new(if waiting == 0 {
+        "Write a report"
+    } else {
+        "Open"
+    })
+    .variant(Variant::Secondary)
+    .size(Size::Xs)
+    .build(look.paint())
+    .on_press(|app: &mut App, tx: &mut Tx| app.write_report_here(tx))
+    .key("report-write")
+    .press_on_return();
     let about = match waiting {
         0 => "You read the text and send it yourself.".to_owned(),
         1 => "One is being written or waits for you.".to_owned(),

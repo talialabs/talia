@@ -78,6 +78,7 @@ mod escape_open;
 mod escape_table;
 mod escape_words;
 mod events;
+#[cfg(target_os = "linux")]
 mod everything;
 mod everywhere;
 mod fault_reports;
@@ -222,6 +223,7 @@ mod refused;
 mod releases;
 mod report_box;
 mod report_box_kept;
+mod report_settings;
 mod requests;
 mod restored;
 mod restoring;

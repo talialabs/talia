@@ -1,6 +1,7 @@
 //! Settings, Reports: made-up data for its pictures.
 
 use serde_json::{Value, json};
+use talia_native_client::wire::ModelSelection;
 
 use crate::app::App;
 use crate::app::settings::Page;
@@ -10,6 +11,9 @@ use crate::settings_scenes;
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-reports", |app| page(app, false)),
     ("settings-reports-dark", |app| open(app, true, "picture")),
+    ("settings-reports-writer", |app| writer(app, false)),
+    ("settings-reports-writer-dark", |app| writer(app, true)),
+    ("settings-reports-waiting", |app| waiting(app)),
     ("settings-reports-open", |app| open(app, false, "picture")),
     ("settings-reports-held", |app| open(app, false, "name")),
 ];
@@ -45,6 +49,46 @@ pub fn reports() -> Value {
     unclear["sentAt"] = "2026-12-21T11:25:00.000Z".into();
     json!({"repository": "talialabs/talia", "perDay": 5, "left": 3, "more": 0,
         "reports": [picture, name, there, unclear]})
+}
+
+/// A server with Claude, two that write from the words alone, and one that is not offered.
+#[must_use]
+pub fn writers() -> Value {
+    let mut config = settings_scenes::config(41);
+    let more = |id: &str, name: &str, model: &str, model_name: &str| {
+        json!({"instanceId": id, "driver": id, "displayName": name, "enabled": true,
+            "installed": true, "status": "ready", "auth": {"status": "authenticated"},
+            "models": [{"slug": model, "name": model_name, "isDefault": true}]})
+    };
+    if let Some(all) = config["providers"].as_array_mut() {
+        all.push(more("opencode", "OpenCode", "acme/swift", "Swift"));
+        all.push(more("muse", "Muse", "muse-1", "Muse 1"));
+    }
+    config
+}
+
+/// Codex is chosen, by which a report is written from the words alone.
+fn writer(app: &mut App, dark: bool) {
+    page(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&writers());
+        main.choose_report_writer(Some(&ModelSelection {
+            instance_id: "codex".into(),
+            model: "gpt-6-sol".into(),
+            options: Vec::new(),
+        }));
+    }
+}
+
+/// The button is hidden, and a report waits for the person.
+fn waiting(app: &mut App) {
+    crate::report_box_scenes::ready(app, false);
+    if let Some(main) = app.main_mut() {
+        main.close_report_box();
+        main.show_report_button(false);
+        main.open_settings(Page::Reports);
+        main.show_reports(&reports());
+    }
 }
 
 /// The settings at Reports.

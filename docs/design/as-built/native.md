@@ -6338,8 +6338,8 @@ points on, else the list. The choice of the list is not kept over a start.
   only while the server's last look was at exactly this text (`looked_at`); it looks when the typing rests for 0.6 s.
 - **The agent is a thread** (`report-box:<id>`) that this app started as it starts any other: in the project of a talia
   checkout if the server has one, else in the folder for threads without a project. The sidebar does not list it; the box has
-  "Open thread", and tells nothing over the window (`Facts::listed`). It is a Claude, or there is no report (see
-  `talia-reports.md`). Other clients of the server list it as "Report to talia". It is archived when the report is done with.
+  "Open thread", and tells nothing over the window (`Facts::listed`). It is a Claude; every
+  other program writes without a thread (below). Other clients of the server list it as "Report to talia". It is archived when the report is done with.
 - **What was written** is kept as the words of a message field are, under the key `report-box`; the text that the agent
   wrote and the person changed is kept by the thread's id. A start that fails puts words and pictures back.
 - The button shows the reports of one server: where a report waits or is on its way, else the one with the keyboard. Words on a
@@ -6349,6 +6349,15 @@ points on, else the list. The choice of the list is not kept over a start.
   `talia-launch-slots`); load balancing ("Auto balance") chooses machines, not accounts, and has no part in it. "Try again" sends
   the whole failed message once more (`retry::payload`), with another account if its own is at the limit. Where none has room
   the box says when the first one resets.
+- **Settings, Reports, "Your reports"** (`fault_reports_view.rs`, kept on this device). `reportButton` hides the button; the box
+  is then opened there or from the command palette, and what waits is still in it. `reportWriter` has the choice by server:
+  nothing is "Any with usage left" (a healthy Claude with room, then another program with room: `report_box::writer`), and a
+  chosen one is never replaced by itself. At its limit the box says so and offers another one for this report, by a press.
+- **Everything but Claude writes from the words alone** (`report_box::way`, `write_alone`): one request to the server, no thread,
+  no pictures, files or source, and no question back. The text comes back as one that the person changed
+  (`report-text:report-box:alone-<id>`), so it is there after a restart. Closed before the answer, the app has the words in the
+  box again and says that they may have been sent, as for a thread. Which providers may, and why the others may not, is in
+  `talia-report-sender.md`.
 - **A server that takes no reports from this sign-in** (`ReportsForbiddenError`: a session that is not the desktop app's, as
   `talia auth session issue` makes one) is answered with what to do (`fault_reports::refused`), here and in Settings,
   Reports, and everything typed stays. The app renews no sign-in for it: pairing itself always gives a good one.

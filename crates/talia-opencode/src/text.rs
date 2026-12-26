@@ -44,7 +44,8 @@ pub(crate) enum Tools {
     /// Zen refuses free models a request without tools.
     MayRead,
     /// SECURITY: nothing. OpenCode takes a tool out of its request that is
-    /// denied for everything; both versions were measured (`docs`).
+    /// denied for everything; both versions were measured
+    /// (`docs/design/as-built/talia-report-sender.md`).
     None,
 }
 

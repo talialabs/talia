@@ -323,7 +323,7 @@ fn without_room_on_any_account_nothing_starts_and_all_is_in_the_box_again() {
     assert!(asked(&runtime, LAUNCH).is_empty() && asked(&runtime, PERSIST).is_empty());
     press(&mut runtime, "report-button");
     let words = said(&runtime);
-    assert!(words.contains("No Claude account on this server has room now."));
+    assert!(words.contains("No account on this server that can write reports has room now."));
     // The second one's, which is the earlier.
     assert!(
         words.contains("The first one resets tomorrow at"),
@@ -419,7 +419,7 @@ fn a_limit_without_an_end_can_be_tried_again_with_the_only_account() {
 fn without_another_account_the_box_says_when_there_is_room() {
     let mut runtime = scene("report-no-room");
     let words = said(&runtime);
-    assert!(words.contains("No Claude account on this server has room now."));
+    assert!(words.contains("No account on this server that can write reports has room now."));
     assert!(
         words.contains("The first one resets tomorrow at"),
         "{words}"
