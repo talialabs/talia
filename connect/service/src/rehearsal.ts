@@ -235,6 +235,21 @@ for (const { type, name, text } of upload!["bindings"] as Array<Json>) {
   // The database's password is Hyperdrive's alone.
   Assert.doesNotMatch(`${name} ${text}`, /DATABASE_URL|made-up-p/u);
 }
+// The key for phone notices is a secret of the Worker and stands nowhere else.
+const pushKeys = (upload!["bindings"] as Array<Json>).filter(({ name }) => /PUSH_KEY/u.test(name));
+Assert.deepEqual(
+  pushKeys.map(({ type, name }) => [type, name]),
+  [["secret_text", "CONNECT_PUSH_KEY"]],
+);
+Assert.equal(
+  JSON.stringify(sent).split(process.env["CONNECT_PUSH_KEY"]!).length - 1,
+  1,
+  "the key for phone notices was sent more than once",
+);
+// T3's own push to phones, which reads the titles, stays off.
+for (const { name } of upload!["bindings"] as Array<Json>) {
+  Assert.doesNotMatch(name, /^(?:APNS_(?:TEAM|KEY|BUNDLE|PRIVATE)|FCM_SERVICE)/u);
+}
 // Which application is which: with the app's sign-in one gets into the machines, with the other not.
 const applications = (upload!["bindings"] as Array<Json>)
   .filter(({ name }) => name.endsWith("_OAUTH_CLIENT_ID"))

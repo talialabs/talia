@@ -36,7 +36,7 @@ mod waker;
 mod web;
 
 pub use address::{NoAddressNow, open_address};
-pub use feature::ConnectFeature;
+pub use feature::{ConnectFeature, Names};
 pub use files::{FileError, Files, Link, Preferences, Standing, Tunnel, Wish};
 pub use place::{NoPlace, Place};
 pub use reach::{Endpoint, Outside};

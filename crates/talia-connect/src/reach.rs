@@ -87,7 +87,7 @@ pub(crate) enum Reached {
         cause: Cause,
         reason: String,
         hint: Option<&'static str>,
-        fix: &'static str,
+        fix: String,
     },
 }
 
@@ -209,14 +209,14 @@ fn why(facts: &Facts) -> Option<(Cause, String, &'static str, Option<&'static st
     }
 }
 
-fn classified(facts: &Facts, checked_at: DateTimeUtc) -> Reached {
+fn classified(facts: &Facts, checked_at: DateTimeUtc, name: &dyn Fn(&str) -> String) -> Reached {
     match why(facts) {
         Some((cause, reason, fix, hint)) => Reached::Unreachable {
             checked_at,
             cause,
             reason,
             hint,
-            fix,
+            fix: name(fix),
         },
         None => Reached::Reachable {
             checked_at,
@@ -265,6 +265,8 @@ pub(crate) struct Reach {
     memory: Mutex<Memory>,
     /// A check asked for a look.
     asked: Notify,
+    /// Puts a command that a text names as it is called on this machine.
+    pub(crate) name: Box<dyn Fn(&str) -> String + Send + Sync>,
 }
 
 impl Reach {
@@ -276,6 +278,7 @@ impl Reach {
             outside,
             memory: Mutex::default(),
             asked: Notify::new(),
+            name: Box::new(str::to_owned),
         }
     }
 
@@ -367,7 +370,8 @@ impl Reach {
         let link = link.ok().and_then(Result::ok).flatten();
         let facts = self.facts(link.as_ref()).await;
         let about = checked(link.as_ref(), facts.program.as_ref());
-        let found = classified(&facts, DateTimeUtc::now(self.env.clock.as_ref()));
+        let now = DateTimeUtc::now(self.env.clock.as_ref());
+        let found = classified(&facts, now, &*self.name);
         let now = self.env.clock.monotonic();
         let before = {
             let mut memory = self.memory();
@@ -548,6 +552,7 @@ mod tests {
                     edge: facts["edgeReachable"].as_bool(),
                 },
                 at,
+                &str::to_owned,
             );
             let mut ours = serde_json::to_value(&ours).unwrap();
             // What helps is another command here.

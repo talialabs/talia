@@ -2,9 +2,9 @@
 //! on its page.
 
 use rune::{El, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::pullwork::{self, Action};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::pullwork::{At, Task};
 use crate::app::{App, Main};
@@ -22,16 +22,17 @@ fn button(
     run: impl Fn(&mut Main) + 'static,
 ) -> El {
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(busy)
+        .help(help.to_owned())
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 run(main);
             }
         })
-        .build(&look.kit)
         .key(key.to_owned())
-        .help(help.to_owned())
 }
 
 fn resolve(look: &Look, at: At, key: &str, words: &str) -> El {
@@ -102,18 +103,19 @@ pub fn page_resolve(look: &Look, main: &Main) -> El {
         "Resolve conflicts"
     };
     Button::new(words)
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .icon(&icons::WARNING)
         .disabled(!here && main.pull_fix_off())
+        .help(help)
+        .build(look.paint())
         .on_press(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.hand_off(At::Page, Task::Resolve);
             }
             app.hand_over(tx);
         })
-        .build(&look.kit)
         .key("pull-resolve")
-        .help(help)
 }
 
 /// "Ready for review" on the page of a draft.
@@ -127,17 +129,18 @@ pub fn page_ready(look: &Look, main: &Main, detail: &Detail) -> Option<El> {
     } else {
         "Ready for review"
     })
-    .variant(ButtonVariant::Neutral)
+    .variant(Variant::Secondary)
+    .size(Size::Xs)
     .disabled(busy)
+    .help(READY)
+    .build(look.paint())
     // It comes by itself to where "Resolve conflicts" was: a press for that one is not for it.
     .on_press(keys::meant_here(|app: &mut App, _: &mut Tx| {
         if let Some(main) = app.main_mut() {
             main.mark_ready(At::Page);
         }
     }))
-    .build(&look.kit)
-    .key("pull-ready")
-    .help(READY);
+    .key("pull-ready");
     let page = main.pull_key().unwrap_or_default();
     Some(keys::comes(
         ready,

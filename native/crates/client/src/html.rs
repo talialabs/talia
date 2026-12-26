@@ -100,32 +100,24 @@ pub fn of(name: &str, output: &Value, status: &str, thread: &str) -> Option<Page
     })
 }
 
-/// The room kept for a page before its picture is there (`htmlRenderFrameHeight`).
+/// The room kept for a page before it is drawn (`htmlRenderFrameHeight`). It is drawn as tall as it
+/// is, where the web app keeps it as low as the agent asked for and lets it scroll.
 #[must_use]
 pub fn frame_height(page: &Page, width: u32) -> u32 {
-    let measured = |width: u32| {
-        // The taller of the two measurements around it: a breakpoint can give either.
-        let above = page.heights.iter().position(|(at, _)| *at >= width);
-        let Some(above) = above else {
-            return page.heights.last().map(|(_, height)| *height);
-        };
-        let low = if page.heights[above].0 == width {
-            above
-        } else {
-            above.saturating_sub(1)
-        };
-        Some(page.heights[low].1.max(page.heights[above].1))
+    // The taller of the two measurements around it: a breakpoint can give either.
+    let above = page.heights.iter().position(|(at, _)| *at >= width);
+    let Some(above) = above else {
+        return page
+            .heights
+            .last()
+            .map_or(page.height, |(_, height)| *height);
     };
-    let (Some(column), Some(here)) = (measured(728), measured(width)) else {
-        return page.height;
-    };
-    // An agent that asked for less than the page takes keeps it that low.
-    let cap = if column > page.height {
-        page.height
+    let low = if page.heights[above].0 == width {
+        above
     } else {
-        pixels(MAX_HEIGHT, MAX_HEIGHT)
+        above.saturating_sub(1)
     };
-    here.min(cap)
+    page.heights[low].1.max(page.heights[above].1)
 }
 
 #[cfg(test)]
@@ -163,7 +155,7 @@ mod tests {
     }
 
     #[test]
-    fn the_room_follows_the_measured_heights_as_the_web_app_does() {
+    fn the_room_follows_the_measured_heights() {
         let page = |height: u64, heights: Value| {
             let mut said = output(heights);
             said["htmlRender"]["height"] = height.into();
@@ -175,8 +167,8 @@ mod tests {
         assert_eq!(frame_height(&measured, 500), 700);
         assert_eq!(frame_height(&measured, 900), 500);
         assert_eq!(frame_height(&measured, 2000), 450);
-        // Lower than the page was asked for: it stays that low.
-        assert_eq!(frame_height(&page(300, json!([[728, 500]])), 728), 300);
+        // Asked for lower than it is: it is drawn whole.
+        assert_eq!(frame_height(&page(300, json!([[728, 500]])), 728), 500);
     }
 
     #[test]

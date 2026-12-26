@@ -5,6 +5,7 @@
 use std::io::{self, Read as _};
 use std::path::Path;
 
+use hyper::{HeaderMap, StatusCode};
 use serde::Deserialize;
 use url::Url;
 
@@ -54,8 +55,35 @@ pub enum LookError {
     Silent,
     #[error("GitHub answered with {0}.")]
     Status(u16),
+    #[error("GitHub takes no more requests from this network for now. Try again later.")]
+    TooMany(Wait),
     #[error("GitHub's answer cannot be read.")]
     Unreadable,
+}
+
+/// How long GitHub wants no more requests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wait {
+    /// So many seconds.
+    For(i64),
+    /// Until this second of the clock on the wall.
+    Until(i64),
+    Unsaid,
+}
+
+/// Whether this refuses because there were too many requests from this address, as GitHub says it:
+/// <https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>.
+fn too_many(status: StatusCode, headers: &HeaderMap) -> Option<Wait> {
+    let number = |name: &str| headers.get(name)?.to_str().ok()?.trim().parse::<i64>().ok();
+    let wait = number("retry-after").map(Wait::For);
+    let is_used_up = number("x-ratelimit-remaining") == Some(0);
+    let until = { number("x-ratelimit-reset").filter(|_| is_used_up) }.map(Wait::Until);
+    let refuses = match status {
+        StatusCode::TOO_MANY_REQUESTS => true,
+        StatusCode::FORBIDDEN => is_used_up || wait.is_some(),
+        _ => false,
+    };
+    refuses.then(|| wait.or(until).unwrap_or(Wait::Unsaid))
 }
 
 #[derive(Deserialize)]
@@ -188,15 +216,19 @@ pub fn look(list: &str, this: &str, download: &str) -> Result<Option<Newer>, Loo
     let answer = runtime.block_on(crate::http::public(&url, &trust, "talia", LARGEST_LIST));
     // Dropping the runtime would wait for a name lookup that is still under way.
     runtime.shutdown_background();
-    let (status, body) = answer.map_err(|error| match error {
+    let answer = answer.map_err(|error| match error {
         HttpError::Silent => LookError::Silent,
         HttpError::Unreadable(_) => LookError::Unreadable,
         _ => LookError::Unreachable,
     })?;
+    let status = answer.status();
+    if let Some(wait) = too_many(status, answer.headers()) {
+        return Err(LookError::TooMany(wait));
+    }
     if !status.is_success() {
         return Err(LookError::Status(status.as_u16()));
     }
-    newer(this, &body, download)
+    newer(this, answer.body(), download)
 }
 
 const DISMISSED: &str = "dismissed-release";
@@ -296,6 +328,30 @@ mod tests {
         std::fs::write(bundle.join("MacOS/VERSION"), file).expect("written");
         assert_eq!(halves(&bundle.join("MacOS/talia-native")), said);
         assert_eq!(halves(folder.path()), None);
+    }
+
+    #[test]
+    fn a_refusal_for_too_many_requests_says_how_long() {
+        let said = |status: u16, headers: &[(&'static str, &str)]| {
+            let headers = headers.iter().map(|(name, value)| {
+                let name = hyper::header::HeaderName::from_static(name);
+                (name, value.parse().unwrap())
+            });
+            let status = StatusCode::from_u16(status).unwrap();
+            too_many(status, &headers.collect())
+        };
+        let (left, reset) = ("x-ratelimit-remaining", "x-ratelimit-reset");
+        let used_up = [(left, "0"), (reset, "1700")];
+        assert_eq!(said(403, &used_up), Some(Wait::Until(1700)));
+        assert_eq!(said(429, &used_up), Some(Wait::Until(1700)));
+        assert_eq!(said(403, &[("retry-after", "90")]), Some(Wait::For(90)));
+        assert_eq!(
+            said(429, &[(left, "7"), (reset, "1700")]),
+            Some(Wait::Unsaid)
+        );
+        // Forbidden for another reason, and the last request that was answered.
+        assert_eq!(said(403, &[(left, "7"), (reset, "1700")]), None);
+        assert_eq!(said(200, &used_up), None);
     }
 
     fn list(releases: &[(&str, bool, &str)]) -> Vec<u8> {

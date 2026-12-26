@@ -1,6 +1,8 @@
 //! `talia pair` and `talia auth …`: what they print lets somebody in, and what
 //! they revoke no longer does.
 
+use std::path::Path;
+
 use serde_json::{Value, json};
 use talia_store::rusqlite::Connection;
 use talia_store::{OwnerLock, StateDir};
@@ -392,6 +394,12 @@ async fn pair_connect_names_the_open_tunnel_and_nothing_else() {
     };
     let pair = ["pair", "--connect"];
     refused(&pair, "This machine is not linked to Talia Connect.").await;
+    // What it says to run works as it is written, for this program and this data.
+    let program = Path::new(env!("CARGO_BIN_EXE_talia")).canonicalize();
+    let program = program.expect("the program").display().to_string();
+    let folder = home.base_dir().display().to_string();
+    let hint = |words: &str| format!("`{program} {words} --base-dir {folder}`");
+    refused(&pair, &hint("connect")).await;
     refused(&["pair", "--connect", "--tailscale"], "Use one of them").await;
     let right = "cannot grant the right to set up Talia Connect";
     refused(&["pair", "--connect", "--administrative"], right).await;
@@ -433,6 +441,8 @@ async fn pair_connect_names_the_open_tunnel_and_nothing_else() {
     stands("opening");
     runs(json!({})).await;
     refused(&pair, "tunnel is not open.").await;
+    runs(json!({})).await;
+    refused(&pair, &hint("connect status")).await;
     stands("open");
     runs(json!({"devUrl": "http://127.0.0.1:5733"})).await;
     refused(&pair, "does not lead to").await;

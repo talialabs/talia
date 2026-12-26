@@ -2,8 +2,9 @@
 //! two buttons the web app shows, drawn in it.
 
 use rune::{El, col, el, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::appearance::{self, Style};
+use talia_native_parts::Paint;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
@@ -41,6 +42,11 @@ pub(crate) fn section(look: &Look, main: &Main, column: f32) -> El {
 fn card(look: &Look, style: Style, chosen: Style, width: f32, narrow: bool) -> El {
     let on = style == chosen;
     let kit = look.sample(style);
+    let paint = Paint {
+        kit: &kit,
+        styled: style != Style::default(),
+        ..look.paint()
+    };
     // Only to be looked at: the card is what is pressed.
     let sample = if narrow { col() } else { row() };
     let sample = sample
@@ -52,10 +58,16 @@ fn card(look: &Look, style: Style, chosen: Style, width: f32, narrow: bool) -> E
         .fill(look.panel)
         .child(
             Button::new("Approve")
-                .variant(ButtonVariant::Contrast)
-                .build(&kit),
+                .variant(Variant::Default)
+                .size(Size::Xs)
+                .build(paint),
         )
-        .child(Button::new("Button").build(&kit));
+        .child(
+            Button::new("Button")
+                .variant(Variant::Secondary)
+                .size(Size::Xs)
+                .build(paint),
+        );
     let name = row()
         .h(36.0)
         .px(12.0)

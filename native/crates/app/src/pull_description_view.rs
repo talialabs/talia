@@ -2,9 +2,9 @@
 //! pictures (`PullRequestSummaryTab`: "Description" and "Attachments").
 
 use rune::{El, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::{emoji, pictures, pull_comment, pull_media};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::pull_description::Drawn;
 use crate::app::{App, Main};
@@ -113,9 +113,10 @@ pub(crate) fn words(look: &Look, main: &Main, detail: &Detail) -> El {
     }
     let said = if open { "Show less" } else { "Read more" };
     let more = Button::new(said)
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, |main| main.toggle_pull_unfolded(FULL)))
-        .build(&look.kit)
         .key("pull-body-more");
     col().gap(2.0).child(drawn).child(row().child(more))
 }

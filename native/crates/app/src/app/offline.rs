@@ -65,6 +65,7 @@ impl App {
         if let Screen::Main(main) = &mut self.screen {
             mains.push(main);
         }
+        mains.iter_mut().for_each(|main| main.keep_page_heights());
         let written: Vec<_> = { mains.into_iter() }
             .filter_map(|main| match &mut main.server {
                 Server::Live(client) => Some(client.keep_now()),

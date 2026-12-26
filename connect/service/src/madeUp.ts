@@ -3,6 +3,8 @@ import * as FS from "node:fs";
 import * as OS from "node:os";
 import * as Path from "node:path";
 
+import { makePushKey } from "./pushKey.ts";
+
 export const ACCOUNT = "0".repeat(32);
 
 /** Replaces the whole environment, the home as well: nothing on this machine may be read by mistake. */
@@ -36,6 +38,7 @@ export const useMadeUpSettings = (changed: Record<string, string> = {}): void =>
     CLERK_CLI_OAUTH_CLIENT_ID: "made-up",
     CLERK_APP_OAUTH_CLIENT_ID: "made-up-app",
     CLERK_WEBHOOK_SIGNING_SECRET: "made-up-signing-secret",
+    CONNECT_PUSH_KEY: makePushKey(),
     ...changed,
   });
 };

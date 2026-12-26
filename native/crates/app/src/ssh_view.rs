@@ -1,7 +1,7 @@
 //! "Add environment" over SSH on the pairing screen, and what `ssh` asks, over whatever is shown.
 
 use rune::{Color, El, Tx, col, row, text};
-use rune_kit::{Button as KitButton, ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::ssh::{From as Source, Kind};
 use talia_native_parts::button::{Button, Size, Variant};
 
@@ -25,10 +25,11 @@ pub fn form(app: &App, look: &Look) -> El {
             .key("ssh-known");
     }
     let Some(form) = &app.ssh.form else {
-        return KitButton::new("Connect over SSH…")
-            .variant(ButtonVariant::Ghost)
+        return Button::new("Connect over SSH…")
+            .variant(Variant::Ghost)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(|app: &mut App, tx: &mut Tx| app.ssh_form(true, tx))
-            .build(&look.kit)
             .key("ssh-open");
     };
     let adding = app.ssh.adding();
@@ -136,23 +137,25 @@ pub fn form(app: &App, look: &Look) -> El {
         }))
         .children(form.problem.as_deref().map(|problem| alert(look, problem)))
         .child(
-            KitButton::new(match (adding, route.is_some()) {
+            Button::new(match (adding, route.is_some()) {
                 (true, true) => "Adding…",
                 (true, false) => "Connecting…",
                 (false, true) => "Add route",
                 (false, false) => "Add environment",
             })
-                .variant(ButtonVariant::Contrast)
+                .variant(Variant::Default)
+                .size(Size::Xs)
                 .disabled(waits)
+                .build(look.paint())
                 .on_press(|app: &mut App| app.ssh_add())
-                .build(&look.kit)
                 .key("ssh-add"),
         )
         .child(
-            KitButton::new("Close")
-                .variant(ButtonVariant::Ghost)
+            Button::new("Close")
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(|app: &mut App, tx: &mut Tx| app.ssh_form(false, tx))
-                .build(&look.kit)
                 .key("ssh-close"),
         )
 }

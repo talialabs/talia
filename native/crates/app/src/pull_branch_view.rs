@@ -2,9 +2,10 @@
 //! and the buttons of auto-merge.
 
 use rune::{El, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, MenuItem};
+use rune_kit::MenuItem;
 use talia_native_client::commits::pulls::{self, Detail};
 use talia_native_client::{pull_branch, pull_review};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::commits::pulls::{Page, Stack};
 use crate::app::notices::Notice;
@@ -42,8 +43,10 @@ pub(crate) fn behind(look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
                 pull_branch::update_words(&method)
             };
             let button = Button::new(words)
-                .variant(ButtonVariant::Neutral)
+                .variant(Variant::Secondary)
+                .size(Size::Xs)
                 .disabled(busy)
+                .build(look.paint())
                 .on_press(keys::confirms(
                     move |main| {
                         rebase
@@ -55,7 +58,6 @@ pub(crate) fn behind(look: &Look, main: &Main, page: &Page, detail: &Detail) -> 
                         act(app, |main| main.update_pull_branch(&drawn, &method, now));
                     },
                 ))
-                .build(&look.kit)
                 .key(key);
             // The other button of the two must not take the question back before it is asked.
             if rebase {
@@ -217,10 +219,11 @@ pub(crate) fn auto_button(look: &Look, main: &Main, detail: &Detail, auto: &Auto
         _ => None,
     };
     let button = Button::new(auto.words)
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .disabled(auto.disabled)
+        .build(look.paint())
         .on_press(auto.press())
-        .build(&look.kit)
         .key("pull-auto");
     let button = ends_question(button, main, "enable-auto-merge");
     match named {
@@ -300,9 +303,11 @@ pub(crate) fn approve(look: &Look, main: &Main, page: &Page, detail: &Detail) ->
         said_beside(look, "pull-approve-question", words)
     });
     let button = Button::new(words)
-        .variant(ButtonVariant::Neutral)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .icon(&icons::PLAY)
         .disabled(running.is_some() || page.merging || !page.fresh || main.pull_stack_held())
+        .build(look.paint())
         .on_press(keys::confirms(
             |main: &Main| main.pull_action_asked(ACTION),
             move |app: &mut App, _: &mut Tx| {
@@ -310,7 +315,6 @@ pub(crate) fn approve(look: &Look, main: &Main, page: &Page, detail: &Detail) ->
                 act(app, |main| main.press_pull_action(&drawn, ACTION, now));
             },
         ))
-        .build(&look.kit)
         // As wide either way, so that the confirming press lands on it.
         .min_w(220.0)
         .key("pull-do:approve-workflows");
@@ -354,14 +358,15 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
     let busy = running.is_some() || page.merging || !page.fresh || main.pull_stack_held();
     let copy = |key: &'static str, words: &'static str, what: String, said: &'static str| {
         Button::new(words)
-            .variant(ButtonVariant::Ghost)
+            .variant(Variant::Ghost)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 tx.copy(what.clone());
                 act(app, |main| {
                     main.notify(Notice::success(said));
                 });
             })
-            .build(&look.kit)
             .key(key)
     };
     let offered = [
@@ -410,8 +415,10 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
             };
             let drawn = drawn.clone();
             let button = Button::new(words)
-                .variant(ButtonVariant::Ghost)
+                .variant(Variant::Ghost)
+                .size(Size::Xs)
                 .disabled(busy || sent)
+                .build(look.paint())
                 .on_press(keys::confirms(
                     move |main: &Main| main.pull_action_asked(action),
                     move |app: &mut App, _: &mut Tx| {
@@ -419,7 +426,6 @@ pub(crate) fn more(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
                         act(app, |main| main.press_pull_action(&drawn, action, now));
                     },
                 ))
-                .build(&look.kit)
                 // As wide either way, so that the confirming press lands on it.
                 .min_w(if again.is_empty() { 0.0 } else { 180.0 })
                 .key(format!("pull-do:{action}"));

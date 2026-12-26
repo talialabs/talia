@@ -25,6 +25,11 @@ user, with systemd or, on a Mac, with launchd; and `talia update`, which fetches
   the user's slice and manager as root, and for the service as the user, in files `90-talia-protect.conf`. Those
   of T3 Code have another name, and neither touches the other's. The files and the root script are compared with
   what upstream's code gives (`tests/upstream/protect.mjs`).
+- `called.rs`: how a command that a text names is called here (upstream's `cli/invocation.ts`): `talia` when that
+  starts this very talia, else the full path, with `--base-dir` when the data is elsewhere. Texts stay as `talia …` in
+  the code; `Called::put` changes what is between the backquotes when they are printed (`talia-server/src/hints.rs`
+  does it for `connect`, `tunnel`, `pair`, `auth` and the like, and for the "Fix:" of a check). So never write a
+  command for *another* machine between backquotes in such a text. The app's own texts do not go through it.
 - `command.rs`: `talia install` (a script `~/.local/bin/talia`) and `talia uninstall` (service, command, versions;
   never the data). A version is removed only when nothing but the parts of a package is in it and no database
   or repository anywhere below (a `.DS_Store` of Finder is nobody's): a new part has to be added to `PARTS`,

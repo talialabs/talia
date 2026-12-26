@@ -4,9 +4,10 @@
 use std::sync::Arc;
 
 use rune::{El, TextEdit, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::workflows::Question;
 use talia_native_client::workflows::list::{Asked, Choice};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use super::small_button;
 use crate::app::workflows::Deciding;
@@ -186,20 +187,20 @@ fn choice_button(
 ) -> El {
     let (question, choice_) = (Arc::clone(question), choice.clone());
     let variant = if first {
-        ButtonVariant::Contrast
+        Variant::Default
     } else {
-        ButtonVariant::Neutral
+        Variant::Secondary
     };
     Button::new(choice.value.clone())
         .variant(variant)
-        .control_size(ControlSize::Small)
+        .size(Size::Micro)
         .disabled(locked)
+        .build(look.paint())
         .on_press(keys::meant(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = pressed(app) {
                 main.answer_workflow_question(&question, &choice_);
             }
         }))
-        .build(&look.kit)
         .key(format!("workflow-choice-{}", choice.value))
 }
 

@@ -5,9 +5,10 @@
 use std::cell::Cell;
 
 use rune::{El, Key, KeyEvent, Tx, col, el, icon, memo, row, text};
+use rune_kit::TextArea;
 use rune_kit::diff::{Annotation, DiffSelectPhase, DiffState, DiffView, LineRange};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextArea};
 use talia_native_client::pull_guide::{self, Excerpt, File, Stop};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::comment_help::Field;
 use crate::app::pull_guide_lines::{At, DRAFT, Draft, Drawn, file_name, name};
@@ -421,14 +422,14 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
         let of = at.clone();
         Button::new(words)
             .variant(variant)
-            .control_size(ControlSize::Small)
+            .size(Size::Micro)
             .disabled(off)
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 act(app, |main| run(main, &of));
                 // "Ask agent" may be for another machine.
                 app.hand_over(tx);
             })
-            .build(&look.kit)
     };
     let pane = main.pane();
     let (submit, escape, edit) = (at.clone(), at.clone(), at.clone());
@@ -466,9 +467,9 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
         area.build(&look.kit).prose().key(field_key(at))
     };
     let ask = if comments {
-        ButtonVariant::Neutral
+        Variant::Secondary
     } else {
-        ButtonVariant::Contrast
+        Variant::Default
     };
     // From the left, so that they are in sight however long the lines are.
     let foot = row()
@@ -479,17 +480,12 @@ fn field(look: &Look, main: &Main, at: &At, draft: &Draft) -> El {
         .child(text(send_keys()).key("keys").font(TINY).color(look.muted))
         .children(comments.then(|| {
             let add = Main::hold_guide_comment;
-            button("Add to review", ButtonVariant::Contrast, empty, add).key("pull-guide-add")
+            button("Add to review", Variant::Default, empty, add).key("pull-guide-add")
         }))
         .child(button("Ask agent", ask, empty, Main::ask_guide_lines).key("pull-guide-ask-lines"))
         .child(
-            button(
-                "Cancel",
-                ButtonVariant::Ghost,
-                false,
-                Main::cancel_guide_comment,
-            )
-            .key("pull-guide-cancel"),
+            button("Cancel", Variant::Ghost, false, Main::cancel_guide_comment)
+                .key("pull-guide-cancel"),
         );
     col()
         .key("pull-guide-new")
