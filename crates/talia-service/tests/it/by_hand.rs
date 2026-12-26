@@ -95,11 +95,29 @@ pub struct There {
 
 impl Drop for There {
     fn drop(&mut self) {
-        if let Some(pid) = serving(&self.machine).filter(|pid| *pid != std::process::id()) {
+        let noted = std::fs::read_to_string(self.own().join("server.pid"));
+        let noted = noted.ok().and_then(|pid| pid.trim().parse().ok());
+        // Another process can have the number of one that ended.
+        let is_version = |pid: &u32| {
+            let program = std::fs::read_link(format!("/proc/{pid}/exe"));
+            program.is_ok_and(|program| program.starts_with(self.machine.home()))
+        };
+        let pids = [serving(&self.machine), noted].into_iter().flatten();
+        for pid in pids.filter(is_version) {
             let _ = Program::new("kill").arg(pid.to_string()).status();
         }
         let _ = self.old.kill();
         let _ = self.old.wait();
+    }
+}
+
+/// It ends with the test, however that ends.
+struct Ends(Child);
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
 }
 
@@ -485,9 +503,10 @@ async fn an_update_whose_program_was_killed_still_goes_back() {
 }
 
 /// A server that is not ready, and that is called with what it was started with: a shell of its
-/// own that only waits.
+/// own that only waits. The folder is written as a `HOME` that ends in a slash makes it.
 const STARTS: &str = "cp /bin/sh \"$here/LICENSE\"\n\
-                      exec \"$here/LICENSE\" -c 'while :; do /bin/sleep 0.1; done' \"$@\"\n";
+                      exec \"$here/LICENSE\" -c 'while :; do /bin/sleep 0.1; done' \"$1\" \"$2\" \\\n\
+                      \"${3%/*}//${3##*/}\" --no-browser\n";
 
 /// It changes the database, for example. A second server would want the same data.
 #[tokio::test]
@@ -528,20 +547,17 @@ async fn another_talia_is_not_taken_for_the_one_that_was_started() {
     let shell = apps(machine).join("1111111/other");
     std::fs::copy("/bin/sh", &shell).unwrap();
     // The beginning of its folder's name is the same.
-    let mut other = Program::new(&shell)
+    let other = Program::new(&shell)
         .args(["-c", "while :; do /bin/sleep 0.1; done", "serve"])
         .arg("--base-dir")
         .arg(machine.home().join(".talia-2"))
         .spawn()
         .unwrap();
-    there.note(other.id());
+    let mut other = Ends(other);
+    there.note(other.0.id());
     machine.set("go", "");
-    let done = there.finish_left().await;
-    let still = other.try_wait().unwrap().is_none();
-    other.kill().unwrap();
-    other.wait().unwrap();
-    done.unwrap();
-    assert!(still, "it was ended");
+    there.finish_left().await.unwrap();
+    assert!(other.0.try_wait().unwrap().is_none(), "it was ended");
     let now = serving(machine).unwrap();
     assert_eq!(version(now), "2222222");
     assert_eq!(there.noted(), now);

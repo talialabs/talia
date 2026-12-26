@@ -238,32 +238,56 @@ fn an_update_whose_program_is_killed_is_finished_at_the_next_connection() {
     is_this_apps(&link, &scripted.there(), &there);
 }
 
-/// What is on record is no server any more: its number is another program's.
+/// It ends with the test, however that ends.
+struct Ends(std::process::Child);
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// What is on record is this app's server no more: its number is that of a talia with other data,
+/// whose folder's name begins the same.
 #[test]
-fn a_dead_port_is_not_kept_after_an_update_that_was_cut_off() {
+fn another_talia_is_neither_stopped_nor_asked_for_its_port() {
     let scripted = Scripted::new(json!({}));
     let there = TwoReleases::new(&scripted.there());
     let base = scripted.there().join(".talia");
     let own = base.join("ssh-launch").join(APP);
     std::fs::create_dir_all(&own).expect("a folder");
     std::fs::create_dir_all(base.join("userdata")).expect("a folder");
-    let mut other = std::process::Command::new("sleep")
-        .arg("600")
+    let other = std::process::Command::new("sh")
+        .args(["-c", "while :; do sleep 0.1; done", "serve", "--base-dir"])
+        .arg(scripted.there().join(".talia-2"))
+        .args(["--host", "127.0.0.1"])
         .spawn()
         .expect("a program");
-    let pid = other.id();
+    let mut other = Ends(other);
+    let pid = other.0.id();
     std::fs::write(own.join("server.pid"), format!("{pid}\n")).expect("the note");
     let record = format!("{{\"version\":1,\"pid\":{pid},\"port\":1}}");
     std::fs::write(base.join("userdata/server-runtime.json"), record).expect("the record");
     let journal = base.join("userdata/self-update.json");
     std::fs::write(journal, "{\"status\":\"begun\"}").expect("the journal");
     let link = connect(&scripted.options(), &devbox(), |_, _| String::new()).expect("connected");
-    // As after the port on record did not answer.
-    let port = link.server(APP, true);
-    other.kill().expect("ended");
-    other.wait().expect("ended");
-    assert_ne!(port.expect("a server"), 1);
+    assert!(link.stop_server(APP).is_err());
+    // As after the port on record did not answer, and with an update that was cut off.
+    assert_ne!(link.server(APP, true).expect("a server"), 1);
     assert_eq!(there.serving().expect("it runs").1, OLD);
+    is_this_apps(&link, &scripted.there(), &there);
+    assert!(other.0.try_wait().expect("asked").is_none(), "it was ended");
+}
+
+/// The script and the program that puts the newer server there write its folder in two ways then.
+#[test]
+fn a_home_that_ends_in_a_slash_changes_nothing() {
+    let scripted = Scripted::new(json!({ "ends": "/" }));
+    let (link, there, _) = started(&scripted);
+    link.update(APP, "one", NEW).expect("taken on");
+    assert_eq!(end(&link, "one"), Updating::Done);
+    assert_eq!(there.serving().expect("it runs").1, NEW);
     is_this_apps(&link, &scripted.there(), &there);
 }
 

@@ -1,7 +1,9 @@
 //! What a server leaves where others can see it: its record in the data
 //! folder, its lock, its log and its process.
 
+use std::ffi::OsStr;
 use std::io::{Read as _, Seek as _, SeekFrom};
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -173,17 +175,43 @@ pub fn last_errors(base_dir: &Path, since: Option<&str>) -> Vec<String> {
     errors.split_off(errors.len().saturating_sub(3))
 }
 
-/// What a process is called with, a blank between the words. Empty: it cannot be
-/// told.
-pub(crate) fn words_of(pid: u32) -> String {
-    let said = if cfg!(target_os = "macos") {
+/// Whether the process is a server that an app's script, or an update after it,
+/// started with this data: another talia can have the number by now. The same
+/// folder can be written in two ways, as where `HOME` ends in a slash.
+pub(crate) fn serves(pid: u32, base_dir: &Path) -> bool {
+    if cfg!(target_os = "macos") {
         let ask = ["-ww", "-o", "command=", "-p", &pid.to_string()];
-        let ran = std::process::Command::new("/bin/ps").args(ask).output();
-        ran.map(|ran| ran.stdout)
-    } else {
-        std::fs::read(format!("/proc/{pid}/cmdline"))
+        // Without it `ps` writes letters outside of ASCII in a way of its own.
+        let ran = std::process::Command::new("/bin/ps")
+            .args(ask)
+            .env("LC_ALL", "en_US.UTF-8")
+            .output();
+        let said = ran.map(|ran| ran.stdout).unwrap_or_default();
+        return line_serves(&String::from_utf8_lossy(&said), base_dir);
+    }
+    let said = std::fs::read(format!("/proc/{pid}/cmdline"));
+    words_serve(&said.unwrap_or_default(), base_dir)
+}
+
+fn words_serve(said: &[u8], base_dir: &Path) -> bool {
+    let words: Vec<&[u8]> = said.split(|byte| *byte == 0).collect();
+    words.windows(3).any(|words| {
+        let folder = Path::new(OsStr::from_bytes(words[2]));
+        words[0] == b"serve" && words[1] == b"--base-dir" && folder == base_dir
+    })
+}
+
+/// The same of one line, where a blank can also be in the folder's name: another
+/// option follows, or nothing.
+fn line_serves(said: &str, base_dir: &Path) -> bool {
+    let one_slash = |text: &str| {
+        let mut last = None;
+        let is_new = |ch: &char| last.replace(*ch) != Some('/') || *ch != '/';
+        text.chars().filter(is_new).collect::<String>()
     };
-    String::from_utf8_lossy(&said.unwrap_or_default()).replace('\0', " ")
+    let words = one_slash(&format!("serve --base-dir {}", base_dir.display()));
+    let said = one_slash(said.trim_end());
+    said.ends_with(&words) || said.contains(&format!("{words} --"))
 }
 
 /// The program a process runs, links resolved.
@@ -206,4 +234,38 @@ pub fn program_of(pid: u32) -> Option<PathBuf> {
     let program = std::fs::read_link(format!("/proc/{pid}/exe")).ok()?;
     let text = program.to_str()?;
     Some(text.strip_suffix(" (deleted)").unwrap_or(text).into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_is_known_by_its_folder_however_that_is_written() {
+        for (base, folder, fits) in [
+            ("/home/u/.talia", "/home/u/.talia", true),
+            ("/home/u/.talia", "/home/u//.talia", true),
+            ("/home/u//.talia", "/home/u/.talia", true),
+            ("/home/some body/.talia", "/home/some body//.talia", true),
+            ("/home/ü/.talia", "/home/ü/.talia", true),
+            ("/home/u/.talia", "/home/u/.talia-2", false),
+            ("/home/u/.talia", "/home/u/.talia 2", false),
+            ("/home/u/.talia", "/home/u/.talia/2", false),
+            ("/home/u/.talia", "/srv/home/u/.talia", false),
+        ] {
+            let base = Path::new(base);
+            for rest in [" --host 127.0.0.1", ""] {
+                let line = format!("/x/talia serve --base-dir {folder}{rest}\n");
+                assert_eq!(line_serves(&line, base), fits, "{line}");
+                let rest = rest.replace(' ', "\0");
+                let words = format!("/x/talia\0serve\0--base-dir\0{folder}{rest}\0");
+                assert_eq!(words_serve(words.as_bytes(), base), fits, "{words:?}");
+            }
+        }
+        assert!(!words_serve(
+            b"/x/talia\0status\0",
+            Path::new("/home/u/.talia")
+        ));
+        assert!(!words_serve(b"", Path::new("/home/u/.talia")));
+    }
 }

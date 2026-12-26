@@ -23,10 +23,13 @@ if [ -f "$log" ] && [ "$(wc -c <"$log")" -gt 1048576 ]; then
   rm -f "$log.tail"
 fi
 
-# The number of a server that ended may be another program's by now.
+# The number of a server that ended may be another program's by now, also that of a talia with other
+# data. The folder is the same with one slash as with two, which a `HOME` that ends in one makes;
+# another option follows it, or nothing.
 serving() {
-  case $(ps -ww -p "$1" -o command= 2>/dev/null) in
-  *"serve --base-dir $base"*) return 0 ;;
+  data=$(printf %s "$base" | tr -s /)
+  case $(ps -ww -p "$1" -o command= 2>/dev/null | tr -s /) in
+  *"serve --base-dir $data --"* | *"serve --base-dir $data") return 0 ;;
   esac
   return 1
 }

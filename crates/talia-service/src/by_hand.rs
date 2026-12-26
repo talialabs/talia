@@ -376,14 +376,6 @@ fn is_talia(around: &Around, pid: u32) -> bool {
     { server::program_of(pid).zip(apps) }.is_some_and(|(it, apps)| it.starts_with(apps))
 }
 
-/// Whether the process is a server that an app's script, or an update after it,
-/// started with this data: another talia can have the number by now.
-fn serves(pid: u32, base_dir: &Path) -> bool {
-    let words = server::words_of(pid);
-    let after = words.split_once(&format!("serve --base-dir {}", base_dir.display()));
-    after.is_some_and(|(_, after)| after.is_empty() || after.starts_with([' ', '\n']))
-}
-
 /// In the place of a service manager, for one server.
 pub struct Detached<'a> {
     around: &'a Around,
@@ -682,7 +674,7 @@ pub(crate) async fn finish_left(base_dir: &Path, around: &Around) -> Result<Stri
         return Ok(NOTHING.to_owned());
     };
     hand.pid = last;
-    let is_ours = runs(last) && is_talia(around, last) && serves(last, base_dir);
+    let is_ours = runs(last) && is_talia(around, last) && server::serves(last, base_dir);
     let pid = is_ours.then_some(last);
     if pid.is_none() && server::has_owner(base_dir)? {
         return Err(Refused("Another talia has the data there.".to_owned()));
