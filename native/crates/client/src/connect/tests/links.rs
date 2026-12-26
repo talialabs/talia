@@ -2,7 +2,7 @@
 
 use tokio::sync::{Semaphore, mpsc};
 
-use super::stand_in::{PAIRED, unlinked};
+use super::stand_in::{PAIRED, signed_for, unlinked};
 use super::*;
 use crate::connect::{Failure, Known, LinkStep, Told, link, switch};
 use crate::keys::Keys;
@@ -16,7 +16,7 @@ const CONFIG: &str = "machine/api/connect/relay-config";
 const UNLINK: &str = "machine/api/connect/unlink";
 const STATE: &str = "machine/api/connect/link-state";
 
-type End = Result<Option<&'static str>, Failure>;
+type End = Result<Option<String>, Failure>;
 
 /// What a press tells.
 struct Press(mpsc::UnboundedReceiver<Told>);
@@ -25,6 +25,18 @@ impl Press {
     async fn next(&mut self) -> Told {
         let told = tokio::time::timeout(PATIENCE, self.0.recv()).await;
         told.expect("in time").expect("an end before it is over")
+    }
+
+    /// Goes on until `step` begins.
+    async fn reaches(&mut self, step: LinkStep) {
+        while self.next().await != Told::Step(step) {}
+    }
+
+    /// Nothing more is told for a moment: it waits for something.
+    async fn waits(&mut self) {
+        let moment = Duration::from_millis(100);
+        let told = tokio::time::timeout(moment, self.0.recv()).await;
+        assert!(told.is_err(), "{told:?}");
     }
 
     async fn end(mut self) -> (Vec<LinkStep>, End) {
@@ -45,17 +57,25 @@ impl Press {
 impl Stage {
     /// The session of an app that was paired with the machine.
     fn paired(&self) -> Keys {
-        Keys::of(Session {
+        Keys::of(self.session())
+    }
+
+    fn session(&self) -> Session {
+        Session {
             origin: self.there.machine.clone(),
             environment_id: MACHINE.to_owned(),
             label: "A machine".to_owned(),
             token: Token::from(PAIRED.to_owned()),
-        })
+        }
     }
 
     fn press(&self, account: &Account, on: bool) -> Press {
+        Self::press_with(self.paired(), account, on)
+    }
+
+    fn press_with(keys: Keys, account: &Account, on: bool) -> Press {
         let (tell, told) = mpsc::unbounded_channel();
-        let began = account.switch(self.paired(), on, move |one| {
+        let began = account.switch(keys, on, move |one| {
             let _ = tell.send(one);
         });
         assert!(began);
@@ -189,11 +209,10 @@ async fn nobody_is_linked_without_a_sign_in() {
     // Turning it off needs none: the machine closes its tunnel.
     stage.linked_to("user_1");
     let (_, end) = stage.press(&account, false).end().await;
-    assert!(
-        end.expect("closed")
-            .expect("a word")
-            .contains("goes on listing")
-    );
+    let note = end.expect("closed").expect("a word");
+    assert!(note.contains("goes on listing"), "{note}");
+    // Where to take it out is named: the app has no list of its own.
+    assert!(note.contains(&stage.there.service), "{note}");
     assert_eq!(stage.state()["linked"], false);
     assert!(stage.listed());
 }
@@ -253,11 +272,9 @@ async fn an_answer_that_is_lost_is_asked_about() {
     assert_eq!(stage.press(&account, true).end().await.1, Ok(None));
     assert_eq!((stage.times(LISTED), stage.listed()), (0, true));
 
-    // The tunnel that is closed may have been the way there.
+    // It has closed its tunnel, and says so when it is asked again.
     stage.cut(UNLINK);
-    let failure = stage.press(&account, false).end().await.1;
-    let failure = failure.expect_err("nobody has said that it is closed");
-    assert!(failure.words.contains("did not confirm"), "{failure:?}");
+    assert_eq!(stage.press(&account, false).end().await.1, Ok(None));
     assert!(!stage.listed());
 
     // The service made a link and could not say so.
@@ -266,6 +283,78 @@ async fn an_answer_that_is_lost_is_asked_about() {
     failure.expect_err("there is no link to hand over");
     assert!(!stage.listed());
     assert_eq!(stage.state(), unlinked());
+}
+
+#[tokio::test]
+async fn a_machine_that_closes_the_way_it_was_reached_by_is_unlinked() {
+    // Cloudflare's own answers, once the machine's program has gone.
+    for status in [502, 530] {
+        let stage = Stage::new().await;
+        let account = stage.signed_in().await;
+        stage.linked_to("user_1");
+        for what in [UNLINK, STATE] {
+            stage.instead(what, status, json!("error code: 1033"));
+        }
+        let (steps, end) = stage.press(&account, false).end().await;
+        // It is out of the account. That its tunnel is closed nobody has said.
+        let note = end.expect("it is unlinked").expect("a word");
+        assert!(note.contains("did not confirm"), "{note}");
+        assert_eq!(steps, [LinkStep::Closing, LinkStep::Closing]);
+        assert_eq!((stage.times(LISTED), stage.listed()), (1, false));
+
+        // Without the service nothing is known to be done.
+        stage.linked_to("user_1");
+        stage.instead(LISTED, 500, json!({}));
+        let failure = stage.press(&account, false).end().await.1;
+        let failure = failure.expect_err("nobody has said anything");
+        assert!(failure.words.contains("did not confirm"), "{failure:?}");
+        assert!(failure.words.contains("may still list"), "{failure:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_connection_that_is_lost_for_a_moment_does_not_end_a_link() {
+    // While the service makes the tunnel, and while the machine opens it: then the answer is lost
+    // with the connection.
+    for (at, step) in [(LINKS, LinkStep::Making), (CONFIG, LinkStep::Opening)] {
+        let stage = Stage::new().await;
+        let account = stage.signed_in().await;
+        let there = Gate::new(stage.session(), Trust::default());
+        there.set(true);
+        let held = stage.hold(at);
+        if at == CONFIG {
+            stage.cut(CONFIG);
+        }
+        let mut press = Stage::press_with(there.keys(), &account, true);
+        heard(&stage, at).await;
+        press.reaches(step).await;
+        there.set(false);
+        held.add_permits(1);
+        press.waits().await;
+        there.set(true);
+        assert_eq!(press.end().await.1, Ok(None), "{at}");
+        assert_eq!((stage.times(LISTED), stage.listed()), (0, true), "{at}");
+    }
+}
+
+#[tokio::test]
+async fn a_link_that_nobody_can_ask_about_any_more_is_taken_back() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let there = Gate::new(stage.session(), Trust::default());
+    there.set(true);
+    let held = stage.hold(CONFIG);
+    stage.cut(CONFIG);
+    let press = Stage::press_with(there.keys(), &account, true);
+    heard(&stage, CONFIG).await;
+    // The server was taken out of the app.
+    there.set(false);
+    drop(there);
+    held.add_permits(1);
+    let (steps, end) = press.end().await;
+    end.expect_err("it is not known to be linked");
+    assert_eq!(steps.last(), Some(&LinkStep::TakingBack));
+    assert_eq!((stage.times(LISTED), stage.listed()), (1, false));
 }
 
 #[tokio::test]
@@ -309,10 +398,45 @@ async fn the_service_says_why_it_makes_no_link() {
         "cloudMintPublicKey": "x",
     });
     stage.instead(LINKS, 200, other);
+    let others = "/v1/client/environment-links/environment-2";
+    stage.instead(others, 200, json!({"ok": true}));
     let failure = stage.press(&account, true).end().await.1;
     let failure = failure.expect_err("it is of another");
     assert!(failure.words.contains("different environment"));
-    assert_eq!((stage.times(CONFIG), stage.times(LISTED)), (0, 1));
+    // The link that was made is taken back, and not one that was not.
+    assert_eq!((stage.times(CONFIG), stage.times(LISTED)), (0, 0));
+    assert_eq!(stage.times(others), 1);
+    assert!(!failure.words.contains("may still list"), "{failure:?}");
+}
+
+#[tokio::test]
+async fn a_proof_of_another_machine_does_not_reach_the_service() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let another = signed_for("environment-2", "made-up");
+    for proof in [another.as_str(), "no proof"] {
+        stage.instead(PROOF, 200, json!(proof));
+        let failure = stage.press(&account, true).end().await.1;
+        let failure = failure.expect_err("it is of another");
+        assert!(failure.words.contains("the one to be linked"));
+    }
+    assert_eq!((stage.times(LINKS), stage.times(LISTED)), (0, 0));
+}
+
+#[tokio::test]
+async fn a_link_with_another_service_is_left_alone() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    stage.linked_to("user_1");
+    stage.set("relayUrl", json!("https://relay.example.org"));
+    let before = stage.state();
+    for on in [true, false] {
+        let failure = stage.press(&account, on).end().await.1;
+        let failure = failure.expect_err("it is not Talia Connect's");
+        assert!(failure.words.contains("another service"), "{failure:?}");
+    }
+    assert_eq!(stage.state(), before);
+    assert_eq!((stage.times(CHALLENGES), stage.times(LISTED)), (0, 0));
 }
 
 #[tokio::test]
@@ -341,15 +465,30 @@ async fn the_service_that_does_not_hear_of_the_end_goes_on_listing_it() {
     assert!(failure.short.starts_with("Disconnected here, but"));
     assert_eq!(stage.state(), unlinked());
 
-    // A machine that does not close its tunnel stays in the account.
+    assert!(failure.words.contains(&stage.there.service), "{failure:?}");
+}
+
+#[tokio::test]
+async fn a_machine_that_does_not_close_its_tunnel_leaves_the_account() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
     stage.linked_to("user_1");
+    // It turns it down: nothing is done anywhere.
+    let refusal =
+        json!({"_tag": "EnvironmentScopeRequiredError", "requiredPermission": "relay:write"});
+    stage.instead(UNLINK, 403, refusal);
+    let failure = stage.press(&account, false).end().await.1;
+    failure.expect_err("it may not be done");
+    assert_eq!((stage.times(LISTED), stage.listed()), (0, true));
+
+    // It could not: the service, which can cut the tunnel off, is told. It is not said to be closed.
     let said = json!({"_tag": "EnvironmentHttpInternalServerError", "message": "It is open."});
     stage.instead(UNLINK, 500, said);
-    let times = stage.times(LISTED);
     let failure = stage.press(&account, false).end().await.1;
     let failure = failure.expect_err("it is open");
-    assert!(failure.words.ends_with("It is open."), "{failure:?}");
-    assert_eq!(stage.times(LISTED), times);
+    let words = "It is open. Talia Connect no longer leads anybody to it.";
+    assert!(failure.words.ends_with(words), "{failure:?}");
+    assert_eq!((stage.times(LISTED), stage.listed()), (1, false));
 }
 
 #[tokio::test]

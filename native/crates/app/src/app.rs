@@ -602,6 +602,8 @@ pub struct Main {
     /// The connection this screen took the place of, which may still give back what it had not
     /// had confirmed.
     closing: Option<Client>,
+    /// What came back from it and waits for a thread to be open.
+    returned: Vec<Event>,
     /// What the server calls its machine.
     pub environment: String,
     /// The threads whose details card the user has put away, or brought back (false).
@@ -1990,6 +1992,7 @@ impl Main {
             asked: crate::wire_guard::Asked::default(),
             origin: String::new(),
             closing: None,
+            returned: Vec::new(),
             view: View {
                 retry_in: std::time::Duration::ZERO,
                 connection: Connection::START,

@@ -456,7 +456,7 @@ impl StandIn {
             ("GET", "/api/connect/link-state") => (200, link.clone()),
             ("POST", "/api/connect/link-proof") => {
                 assert_eq!(body["relayIssuer"], self.service);
-                let proof = self.make("proof");
+                let proof = signed_for(MACHINE, &self.make("proof"));
                 let mut good = self.good.lock().expect("good");
                 good.proofs.insert(format!("link {proof}"));
                 (200, json!(proof))
@@ -466,6 +466,7 @@ impl StandIn {
                 link["managedTunnelActive"] = json!(true);
                 link["linkRevoked"] = json!(false);
                 link["cloudUserId"] = body["cloudUserId"].clone();
+                link["relayUrl"] = body["relayUrl"].clone();
                 (200, json!({"ok": true}))
             }
             ("POST", "/api/connect/unlink") => {
@@ -725,6 +726,12 @@ impl StandIn {
             Ok(_) => (200, json!({"body": String::from_utf8_lossy(&asked.body)})),
         }
     }
+}
+
+/// A proof as a machine writes one, which says that it is `environment_id`.
+pub fn signed_for(environment_id: &str, signature: &str) -> String {
+    let says = talia_json::stringify(&json!({ "environmentId": environment_id }));
+    format!("made-up.{}.{signature}", URL_SAFE_NO_PAD.encode(says))
 }
 
 /// A machine that is in nobody's account.

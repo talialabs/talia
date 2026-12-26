@@ -10,6 +10,7 @@ use crate::app::outside::ByHand;
 use crate::app::settings::Page;
 use rune::{Latest, Tx};
 use talia_native_client::client::{Action, Event};
+use talia_native_client::connect::Heard;
 use talia_native_client::machines_map::{Focus, node_id};
 use talia_native_client::offline::sweep_later as sweep_copies;
 use talia_native_client::pull_talk::Draft;
@@ -1240,6 +1241,7 @@ impl Main {
         if let Some(open) = open {
             self.switch(&open);
         }
+        self.connect_switch.take_over(old.connect_switch);
         self.take_over_errors(&mut old.notices);
         if let Some(lost) = lost {
             self.notify(Notice::error(lost));
@@ -1279,23 +1281,41 @@ impl Main {
 
     /// What a replaced connection gives back. True when there was something.
     pub(super) fn hear_closing(&mut self) -> bool {
-        let Some(client) = &mut self.closing else {
-            return false;
-        };
-        let events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
-        let back = events.into_iter().filter(|event| {
-            matches!(
-                event,
-                Event::Sent { .. } | Event::NotSent { .. } | Event::NotAnswered { .. }
-            )
-        });
+        let told = self.hear_link_behind();
         // Each goes before what is in the field: the last first keeps their order.
-        let back: Vec<_> = back.collect();
+        let back = std::mem::take(&mut self.returned);
         let heard = !back.is_empty();
         for event in back.into_iter().rev() {
             self.heard(event);
         }
-        heard
+        heard | told
+    }
+
+    /// What a replaced connection tells of the work on the machine's link, which goes on without
+    /// it. That is heard whatever is open; the rest waits for [`Main::hear_closing`].
+    pub(super) fn hear_link_behind(&mut self) -> bool {
+        let Some(client) = &mut self.closing else {
+            return false;
+        };
+        let events: Vec<_> = std::iter::from_fn(|| client.event()).collect();
+        let mut told = false;
+        for event in events {
+            match event {
+                // How the machine stands is asked on the new one.
+                Event::Connect {
+                    number,
+                    heard: heard @ Heard::Told(_),
+                } => {
+                    self.connect_heard(number, heard);
+                    told = true;
+                }
+                Event::Sent { .. } | Event::NotSent { .. } | Event::NotAnswered { .. } => {
+                    self.returned.push(event);
+                }
+                _ => {}
+            }
+        }
+        told
     }
 
     /// [`Main::take_news`] of a server that is not on the screen: nothing scrolls or takes the

@@ -44,6 +44,8 @@ pub struct State {
     waits: bool,
     /// As of the last look. None where the app has no Talia Connect.
     sign_in: Option<SignIn>,
+    /// The address of the account service. None in a picture.
+    service: Option<String>,
 }
 
 struct Switching {
@@ -52,6 +54,28 @@ struct Switching {
     step: LinkStep,
     /// It has ended, and how the machine stands since is being asked.
     ended: bool,
+    /// It was pressed on a connection that another one has replaced since.
+    behind: bool,
+}
+
+impl State {
+    /// The server was paired anew. What is under way is the account's and goes on, and so does what
+    /// waits for the sign-in.
+    pub(super) fn take_over(&mut self, old: Self) {
+        let switching = old.switching.map(|one| Switching {
+            behind: true,
+            ..one
+        });
+        *self = Self {
+            switching,
+            // Asked again on the new connection.
+            stale: true,
+            asking: None,
+            due: None,
+            shown: false,
+            ..old
+        };
+    }
 }
 
 /// None when it is not known.
@@ -70,6 +94,7 @@ impl Main {
         let sign_in = state.sign_in.as_ref()?;
         Some(Row::of(&Facts {
             known: &state.known,
+            service: state.service.as_deref(),
             may: May {
                 read: self.may(READ),
                 write: self.may(WRITE),
@@ -81,18 +106,6 @@ impl Main {
             failure: state.failure.as_ref(),
             away: state.stale,
         }))
-    }
-
-    /// Whether the row about approving devices stands under it: only a tunnel lets them in. Where
-    /// the app cannot tell, it stands.
-    pub(crate) fn connect_lets_in(&self) -> bool {
-        let state = &self.connect_switch;
-        match &state.known {
-            _ if state.sign_in.is_none() || self.may(READ) == Some(false) => true,
-            Known::Read(link) => link.is_on(),
-            Known::Unread => false,
-            Known::Old | Known::Failed(_) => true,
-        }
     }
 
     /// The connection is away: what was last heard may no longer hold.
@@ -136,6 +149,7 @@ impl Main {
                 LinkStep::Closing
             },
             ended: false,
+            behind: false,
         });
         let ask = Ask::Switch { account, on };
         self.act(Action::Connect { number, ask });
@@ -183,6 +197,7 @@ impl Main {
             on: true,
             step,
             ended: false,
+            behind: false,
         });
     }
 
@@ -190,7 +205,7 @@ impl Main {
         self.connect_switch.failure = Some(failure);
     }
 
-    fn connect_done(&mut self, on: bool, done: Result<Option<&'static str>, Failure>) {
+    fn connect_done(&mut self, on: bool, done: Result<Option<String>, Failure>) {
         // Whatever it ended with, the machine says how it stands. Until then the row keeps saying
         // what was done last: a change that failed may have been made in part.
         self.connect_switch.due = None;
@@ -207,7 +222,7 @@ impl Main {
                         "This environment is no longer available through Talia Connect.",
                     )
                 };
-                Notice::success(title).text(note.unwrap_or(words))
+                Notice::success(title).text(note.unwrap_or_else(|| words.to_owned()))
             }
             Err(failure) => {
                 let notice = Notice::error("Could not update Talia Connect").text(&failure.short);
@@ -257,6 +272,8 @@ impl App {
     /// After the servers were heard, and before the row is drawn.
     pub(super) fn tend_connect_switch(&mut self, tx: &mut Tx) -> bool {
         let now = self.time();
+        let account = self.connect_account().cloned();
+        let service = account.as_ref().map(Account::service);
         let sign_in = self.connect_sign_in().cloned();
         let sign_in = sign_in.or_else(|| self.pictured_sign_in.clone());
         let (mut changed, mut due) = (false, None);
@@ -264,9 +281,19 @@ impl App {
             let Some(main) = self.server_mut(&server) else {
                 continue;
             };
-            if main.connect_switch.sign_in != sign_in {
-                main.connect_switch.sign_in.clone_from(&sign_in);
+            changed |= main.hear_link_behind();
+            let state = &mut main.connect_switch;
+            if state.sign_in != sign_in || state.service.as_deref() != service {
+                state.sign_in.clone_from(&sign_in);
+                state.service = service.map(str::to_owned);
                 changed = true;
+            }
+            // Its end may have been said to a connection that is gone altogether.
+            if let (Some(account), Some(one)) = (&account, &mut state.switching)
+                && one.behind
+                && !account.is_switching(&server)
+            {
+                one.ended = true;
             }
             let next = main.tend_connect_link(now);
             due = due.into_iter().chain(next).min();
@@ -319,5 +346,46 @@ impl App {
     /// Draws the row as for somebody who is signed in or not, without an account: for a picture.
     pub fn picture_sign_in(&mut self, sign_in: SignIn) {
         self.pictured_sign_in = Some(sign_in);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Server;
+    use super::*;
+
+    fn fresh() -> Main {
+        Main::new(Server::Scripted(Vec::new()))
+    }
+
+    #[test]
+    fn what_is_under_way_goes_over_to_a_new_connection() {
+        let mut old = fresh();
+        old.connect_switch.sign_in = Some(SignIn::Out { why: None });
+        old.show_connect_step(LinkStep::Making);
+        old.connect_switch.waits = true;
+        let mut new = fresh();
+        new.take_over(old);
+        assert!(new.connect_switch.waits);
+        let words = |main: &Main| main.connect_row().expect("a row").words;
+        assert_eq!(words(&new), LinkStep::Making.words());
+        // The old connection goes on telling of it.
+        new.connect_heard(0, Heard::Told(Told::Step(LinkStep::Opening)));
+        assert_eq!(words(&new), LinkStep::Opening.words());
+        new.connect_heard(0, Heard::Told(Told::Done(Ok(None))));
+        let said = new.notices_said();
+        assert!(
+            said.iter()
+                .any(|(_, title, _)| title == "Talia Connect linked")
+        );
+
+        // Why it failed goes over too.
+        let failure = crate::connect_switch_scenes::no_place();
+        new.connect_switch.switching = None;
+        new.show_connect_failure(failure.clone());
+        let mut newer = fresh();
+        newer.take_over(new);
+        let note = newer.connect_row().expect("a row").note;
+        assert_eq!(note, Some(failure.words));
     }
 }

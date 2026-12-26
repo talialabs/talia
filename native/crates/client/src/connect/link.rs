@@ -14,6 +14,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hyper::body::Bytes;
 use hyper::header;
 use hyper::{Method, Request, StatusCode};
@@ -35,6 +37,12 @@ const LONGEST: usize = 600;
 const TUNNEL: &str = "cloudflare_tunnel";
 /// How often taking a link back is tried.
 const TAKES: u32 = 2;
+/// How long a connection to the machine that was lost on the way is waited for.
+const RETURNS: Duration = Duration::from_secs(30);
+/// The pause before a machine that did not say how it stands is asked again.
+const AGAIN: Duration = Duration::from_secs(1);
+/// How long a machine is asked whether its tunnel is closed. The way there may have been the tunnel.
+const LAST_LOOK: Duration = Duration::from_secs(10);
 
 /// What is being done, for a view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,7 +146,7 @@ impl From<Refusal> for Failure {
 pub enum Told {
     Step(Step),
     /// With what a person should know although it went well.
-    Done(Result<Option<&'static str>, Failure>),
+    Done(Result<Option<String>, Failure>),
 }
 
 const SIGN_IN_FIRST: &str = "Sign in to Talia Connect before enabling this.";
@@ -146,24 +154,35 @@ const CHANGED: &str = "Your Talia Connect sign-in changed, so the machine was no
     and turn it on again.";
 const ANOTHERS: &str = "This environment is already linked to a different cloud account. Unlink it \
     before switching accounts.";
-const STILL_LISTED: &str = "Talia Connect may still list this machine. Take it out in the list of \
-    your account's machines.";
-const STAYS_LISTED: &str = "The account goes on listing this machine. Sign in and take it out of \
-    the list to free its place.";
-const NOT_CONFIRMED: &str = "The machine did not confirm that its tunnel is closed. Talia Connect \
-    no longer leads anybody to it.";
+pub(super) const ELSEWHERE: &str = "This machine is linked with another service, not with Talia \
+    Connect. End that link where it was made, then turn this on here.";
+const NOT_ITSELF: &str = "The machine did not confirm that it is the one to be linked, so nothing \
+    was linked.";
+const NO_UNLINK: &str = "Could not unlink the environment from cloud";
+const NOT_CLOSED: &str = "The machine did not confirm that its tunnel is closed.";
+const NOBODY_LED: &str = "Talia Connect no longer leads anybody to it.";
 
 /// Why a machine has done nothing, or is not known to have.
 enum Not {
     /// Nothing reached it.
     Sent(String),
-    /// It may have heard it.
+    /// It may have heard it: the answer was lost, or is of whatever stands before the machine.
     Heard(String),
     /// It has said no.
     Said(StatusCode, String),
 }
 
 impl Not {
+    /// Only a machine that turns the request down has done nothing for sure: one that breaks off
+    /// may have done a part, or go on by itself.
+    fn may_be_done(&self) -> bool {
+        match self {
+            Self::Sent(_) => false,
+            Self::Heard(_) => true,
+            Self::Said(status, _) => !status.is_client_error(),
+        }
+    }
+
     /// `what` is upstream's sentence without its end.
     fn failure(&self, what: &str) -> Failure {
         let (Self::Sent(why) | Self::Heard(why) | Self::Said(_, why)) = self;
@@ -187,10 +206,7 @@ struct Refused {
 }
 
 /// What a machine's refusal says, with this product's name: a server of T3 Code says its own.
-fn words_of(status: StatusCode, body: &[u8]) -> String {
-    let Ok(refused) = serde_json::from_slice::<Refused>(body) else {
-        return format!("The server answered with {status}.");
-    };
+fn words_of(refused: &Refused) -> String {
     if refused.tag == "EnvironmentScopeRequiredError" {
         let words = match refused.permission.as_deref() {
             Some("relay:configure") => NO_CONFIGURE,
@@ -224,10 +240,18 @@ async fn machine(keys: &Keys, path: &str, body: Option<&Value>) -> Result<Bytes,
         error => Not::Heard(error.to_string()),
     })?;
     if status.is_success() {
-        Ok(body)
-    } else {
-        Err(Not::Said(status, words_of(status, &body)))
+        return Ok(body);
     }
+    if let Ok(refused) = serde_json::from_slice(&body) {
+        return Err(Not::Said(status, words_of(&refused)));
+    }
+    let words = format!("The server answered with {}.", status.as_u16());
+    // Cloudflare's, when the tunnel that was the way there is gone, or a proxy's.
+    Err(if status.is_server_error() {
+        Not::Heard(words)
+    } else {
+        Not::Said(status, words)
+    })
 }
 
 const LINK_STATE: &str = "/api/connect/link-state";
@@ -248,6 +272,50 @@ pub(crate) async fn state(keys: &Keys) -> Known {
         },
         Err(not) => unreadable(&not),
     }
+}
+
+/// Whether the machine says that its tunnel is closed. None when it cannot be asked.
+async fn is_closed(keys: &Keys) -> Option<bool> {
+    match tokio::time::timeout(LAST_LOOK, state(keys)).await {
+        Ok(Known::Read(state)) => Some(state.is_closed()),
+        _ => None,
+    }
+}
+
+/// Whether the machine has `link`. It is asked until it answers, or [`RETURNS`] is over: whatever
+/// took its last answer away may have taken the connection too.
+async fn has(keys: &Keys, link: &Link) -> bool {
+    let asking = async {
+        // An error says that nobody can ask any more: the client is gone.
+        while keys.connected().await.is_ok() {
+            match state(keys).await {
+                Known::Read(state) => {
+                    let whose = state.cloud_user_id.as_deref();
+                    return !state.needs_link() && whose == Some(link.cloud_user_id.as_str());
+                }
+                Known::Failed(_) => tokio::time::sleep(AGAIN).await,
+                Known::Old | Known::Unread => return false,
+            }
+        }
+        false
+    };
+    let has_it = tokio::time::timeout(RETURNS, asking).await;
+    has_it.unwrap_or(false)
+}
+
+/// `RelayEnvironmentLinkProofPayload`, as far as it is looked at here.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Signed {
+    environment_id: String,
+}
+
+/// Which machine a proof is of. That it is right is for the service to find out: here it only
+/// tells a wrong one before anything is made with it.
+fn signed_by(proof: &str) -> Option<String> {
+    let says = URL_SAFE_NO_PAD.decode(proof.split('.').nth(1)?).ok()?;
+    let says: Signed = serde_json::from_slice(&says).ok()?;
+    Some(says.environment_id)
 }
 
 /// `RelayEnvironmentLinkChallengeResponse`.
@@ -401,6 +469,18 @@ impl Drop for Turn {
 type Tell = dyn Fn(Told) + Send + Sync;
 
 impl Account {
+    /// The address of the account service.
+    #[must_use]
+    pub fn service(&self) -> &str {
+        &self.inner().asker.place.service
+    }
+
+    /// Whether this machine is being linked or unlinked.
+    #[must_use]
+    pub fn is_switching(&self, environment_id: &str) -> bool {
+        lock(&self.inner().switching).contains(environment_id)
+    }
+
     /// Links the machine that `keys` are of to this account, or ends its link. `tell` hears each
     /// step and then the end, whatever becomes of whoever pressed. Does nothing, and says false,
     /// while that machine is being switched already.
@@ -447,8 +527,12 @@ impl Inner {
         let id = keys.environment_id();
         let still = || self.same(turn).map_err(|_| Failure::new(CHANGED));
         tell(Told::Step(Step::Asking));
+        let service = &self.asker.place.service;
         // Asked now, and not what was heard when the page was drawn.
         match state(keys).await {
+            Known::Read(state) if state.is_elsewhere(service) => {
+                return Err(Failure::new(ELSEWHERE));
+            }
             Known::Read(state) if state.is_anothers(user) => return Err(Failure::new(ANOTHERS)),
             // Somebody else was faster.
             Known::Read(state) if !state.needs_link() => return Ok(()),
@@ -461,7 +545,6 @@ impl Inner {
                 ));
             }
         }
-        let service = &self.asker.place.service;
         let path = "/v1/client/environment-link-challenges";
         let wants = wants();
         let asked = self.as_account(turn, Method::POST, path, Some(&wants));
@@ -479,6 +562,9 @@ impl Inner {
         let proof = proof.map_err(|not| not.failure(no_proof))?;
         let proof: String = serde_json::from_slice(&proof)
             .map_err(|_| Not::Heard("The answer cannot be read.".to_owned()).failure(no_proof))?;
+        if signed_by(&proof).as_deref() != Some(id) {
+            return Err(Failure::new(NOT_ITSELF));
+        }
         still()?;
 
         tell(Told::Step(Step::Making));
@@ -487,25 +573,41 @@ impl Inner {
             still().err().unwrap_or_else(|| refusal.into())
         })?;
         let made = self.make(turn, &mut token, &proof).await;
-        let failure = match made {
-            Ok(link) => match link.is_of(id).and_then(|()| still()) {
-                Ok(()) => match self.hand_over(&link, keys, tell).await {
-                    Ok(()) => return Ok(()),
-                    // It has the link and says what is not well with it.
-                    Err((failure, true)) => return Err(failure),
-                    Err((failure, false)) => failure,
-                },
-                Err(failure) => failure,
-            },
-            Err((failure, true)) => failure,
+        let (failure, named) = match made {
+            Ok(link) => {
+                // A connection that was lost meanwhile comes back by itself.
+                let _ = tokio::time::timeout(RETURNS, keys.connected()).await;
+                let failure = match link.is_of(id).and_then(|()| still()) {
+                    Ok(()) => match self.hand_over(&link, keys, tell).await {
+                        Ok(()) => return Ok(()),
+                        // It has the link and says what is not well with it.
+                        Err((failure, true)) => return Err(failure),
+                        Err((failure, false)) => failure,
+                    },
+                    Err(failure) => failure,
+                };
+                (failure, link.environment_id)
+            }
+            Err((failure, true)) => (failure, id.to_owned()),
             Err((failure, false)) => return Err(failure),
         };
         tell(Told::Step(Step::TakingBack));
-        if self.take_out(&token, id).await.is_ok() {
+        // What was made is taken back, also when it is not what was asked for.
+        if self.take_out(&token, &named).await.is_ok() {
             Err(failure)
         } else {
-            Err(failure.and(STILL_LISTED))
+            Err(failure.and(&self.may_list()))
         }
+    }
+
+    /// Where a person takes a machine out of the account: the page, as `talia connect unlink` says.
+    fn on_page(&self) -> String {
+        format!("on your account's page ({})", self.asker.place.page)
+    }
+
+    fn may_list(&self) -> String {
+        let page = self.on_page();
+        format!("Talia Connect may still list this machine. Take it out {page}.")
     }
 
     /// Has the service make the link. When it does not say what became of it, there may be one: the
@@ -552,9 +654,7 @@ impl Inner {
             return Ok(());
         };
         // The answer was lost on its way, or the machine goes on by itself.
-        let has_it = !matches!(not, Not::Sent(_))
-            && matches!(state(keys).await, Known::Read(state) if !state.needs_link()
-                && state.cloud_user_id.as_deref() == Some(link.cloud_user_id.as_str()));
+        let has_it = not.may_be_done() && has(keys, link).await;
         if has_it && matches!(not, Not::Heard(_)) {
             return Ok(());
         }
@@ -586,56 +686,91 @@ impl Inner {
         user: Option<&str>,
         keys: &Keys,
         tell: &Tell,
-    ) -> Result<Option<&'static str>, Failure> {
+    ) -> Result<Option<String>, Failure> {
         let id = keys.environment_id();
         tell(Told::Step(Step::Closing));
-        // Whose link it is decides only who is told. The machine closes the tunnel of anybody's.
+        // Whose link it is decides only who is told. The machine closes the tunnel of anybody's,
+        // but a link with another service is not this switch's.
         let anothers = match state(keys).await {
+            Known::Read(state) if state.is_elsewhere(&self.asker.place.service) => {
+                return Err(Failure::new(ELSEWHERE));
+            }
             Known::Read(state) => state.is_anothers(user),
             _ => false,
         };
-        let closed = machine(keys, "/api/connect/unlink", None).await;
-        let unsure = match closed {
-            Ok(_) => false,
-            // The connection may have gone through the very tunnel that was closed.
-            Err(Not::Heard(_)) if turn.is_some() && !anothers => true,
-            Err(not) => return Err(not.failure("Could not unlink the environment from cloud")),
+        let doubt = match machine(keys, "/api/connect/unlink", None).await {
+            Ok(_) => None,
+            // It answers once its tunnel is closed. If that was the way there, the answer is lost;
+            // and if the tunnel does not close, the service can cut it off.
+            Err(not) if not.may_be_done() => Some(not),
+            Err(not) => return Err(not.failure(NO_UNLINK)),
         };
-        let Some(turn) = turn else {
-            return Ok(Some(STAYS_LISTED));
-        };
-        if anothers {
-            return Ok(None);
-        }
-        // What is not closed for sure is not said to be.
-        tell(Told::Step(if unsure {
-            Step::Closing
-        } else {
-            Step::Leaving
-        }));
-        let told = match self.token(turn, None).await {
-            Ok(token) => self.take_out(&token, id).await,
-            Err(refusal) => Err(refusal),
-        };
-        match told {
-            Ok(()) if unsure => Err(Failure::new(NOT_CONFIRMED)),
-            Ok(()) => Ok(None),
-            Err(refusal) if unsure => {
-                let failure = Failure::from(refusal);
-                Err(failure.and("The machine did not confirm that its tunnel is closed."))
+        let told = match turn.filter(|_| !anothers) {
+            Some(turn) => {
+                // What is not closed for sure is not said to be.
+                tell(Told::Step(if doubt.is_some() {
+                    Step::Closing
+                } else {
+                    Step::Leaving
+                }));
+                Some(match self.token(turn, None).await {
+                    Ok(token) => self.take_out(&token, id).await,
+                    Err(refusal) => Err(refusal),
+                })
             }
-            Err(refusal) => Err(Failure {
-                short: "Disconnected here, but Talia Connect still lists it. Take it out in the \
-                        list of your account's machines."
-                    .to_owned(),
-                words: format!(
-                    "Disconnected locally, but Talia Connect did not confirm it removed this \
-                     environment: {}",
-                    Failure::from(refusal.clone()).words
-                ),
-                full: None,
-                trace: refusal.trace().map(str::to_owned),
-            }),
+            None => None,
+        };
+        if let Some(not) = doubt {
+            let closed = is_closed(keys).await;
+            if closed != Some(true) {
+                let is_open = closed == Some(false) || matches!(not, Not::Said(..));
+                return self.in_doubt(&not, is_open, told);
+            }
+        }
+        match told {
+            Some(Ok(())) => Ok(None),
+            Some(Err(refusal)) => {
+                let page = self.on_page();
+                Err(Failure {
+                    short: format!(
+                        "Disconnected here, but Talia Connect still lists it. Take it out {page}."
+                    ),
+                    words: format!(
+                        "Disconnected locally, but Talia Connect did not confirm it removed this \
+                         environment: {} Take it out {page}.",
+                        Failure::from(refusal.clone()).words
+                    ),
+                    full: None,
+                    trace: refusal.trace().map(str::to_owned),
+                })
+            }
+            None if turn.is_none() => Ok(Some(format!(
+                "The account goes on listing this machine. Take it out {} to free its place.",
+                self.on_page()
+            ))),
+            None => Ok(None),
+        }
+    }
+
+    /// The end of an unlink of which the machine has not said that its tunnel is closed. `is_open`:
+    /// it has said that it is not. `told` is what the service said, where it was told.
+    fn in_doubt(
+        &self,
+        not: &Not,
+        is_open: bool,
+        told: Option<Result<(), Refusal>>,
+    ) -> Result<Option<String>, Failure> {
+        let failure = not.failure(NO_UNLINK);
+        match told {
+            Some(Ok(())) if is_open => Err(failure.and(NOBODY_LED)),
+            // As it is when the machine was reached through the tunnel that it has closed.
+            Some(Ok(())) => Ok(Some(format!("{NOT_CLOSED} {NOBODY_LED}"))),
+            Some(Err(refusal)) => {
+                let failure = Failure::from(refusal);
+                Err(failure.and(NOT_CLOSED).and(&self.may_list()))
+            }
+            None if is_open => Err(failure),
+            None => Err(failure.and(NOT_CLOSED)),
         }
     }
 }

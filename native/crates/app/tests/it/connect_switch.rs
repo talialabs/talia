@@ -20,6 +20,13 @@ use crate::{FRAME, dimmed_once, goes_on, later, scene_timed, settle};
 const SWITCH: &str = "talia-connect";
 const APPROVAL: &str = "connect-device-approval";
 
+/// One of the person's own, linked with the service of this app.
+fn ours(stage: &Stage) -> Value {
+    let mut state = linked();
+    state["relayUrl"] = Value::from(stage.there.service.as_str());
+    state
+}
+
 /// The page, with somebody signed in, and a machine that stands so.
 fn page(stage: &Stage, state: &Value) -> Runtime<App> {
     let mut runtime = without(stage, state);
@@ -111,11 +118,12 @@ fn the_switch_links_the_machine_and_says_what_happens() {
     let mut runtime = page(&stage, &unlinked());
     let before = presses(&mut runtime).len();
     assert_eq!(switch(&runtime), OFF);
-    // Devices only come in through a tunnel.
-    assert!(runtime.find(APPROVAL).is_none());
+    // Whether new devices wait can be said before there is a tunnel that lets them in.
+    assert!(runtime.find(APPROVAL).is_some());
 
     press(&mut runtime, SWITCH);
     assert_eq!(switch(&runtime), HELD);
+    assert!(runtime.find(APPROVAL).is_some());
     dimmed_once(&runtime, SWITCH);
     assert_eq!(presses(&mut runtime)[before..], [true]);
     runtime.state.press_connect_switch(true);
@@ -132,7 +140,7 @@ fn the_switch_links_the_machine_and_says_what_happens() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::General);
     settle(&mut runtime);
-    end(&mut runtime, Told::Done(Ok(None)), &linked());
+    end(&mut runtime, Told::Done(Ok(None)), &ours(&stage));
     assert_eq!(titles(&mut runtime)[0], "Talia Connect linked");
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::Access);
@@ -172,8 +180,19 @@ fn why_it_failed_stands_in_the_row() {
     // It stays for as long as the machine stands so, and goes when somebody linked it elsewhere.
     state_is(&mut runtime, &unlinked());
     assert!(runtime.find("talia-connect-note").is_some());
-    state_is(&mut runtime, &linked());
+    state_is(&mut runtime, &ours(&stage));
     assert!(!shows(&runtime, "its 3 machines, which"));
+}
+
+#[test]
+fn a_link_with_another_service_cannot_be_switched() {
+    let stage = Stage::new();
+    let mut runtime = page(&stage, &unlinked());
+    state_is(&mut runtime, &linked());
+    assert_eq!(switch(&runtime), None);
+    assert!(shows(&runtime, "linked with another service"));
+    state_is(&mut runtime, &ours(&stage));
+    assert_eq!(switch(&runtime), ON);
 }
 
 #[test]
@@ -194,7 +213,7 @@ fn a_machine_that_is_away_is_not_said_to_be_off() {
     // It is asked at once when it is back.
     connection(&mut runtime, State::Connected { failures: 0 });
     let main = runtime.state.main_mut().expect("the main screen");
-    says(main, &linked());
+    says(main, &ours(&stage));
     settle(&mut runtime);
     assert_eq!(switch(&runtime), ON);
 }
@@ -227,7 +246,7 @@ fn without_a_sign_in_the_switch_leads_there_and_goes_on() {
     assert_eq!(presses(&mut runtime), [true]);
 
     // Whoever signs out can still close the tunnel.
-    end(&mut runtime, Told::Done(Ok(None)), &linked());
+    end(&mut runtime, Told::Done(Ok(None)), &ours(&stage));
     runtime.state.sign_out_of_connect();
     settle(&mut runtime);
     assert_eq!(switch(&runtime), ON);

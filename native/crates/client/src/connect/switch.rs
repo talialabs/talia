@@ -10,7 +10,8 @@
 use serde::{Deserialize, Deserializer};
 
 use super::account::SignIn;
-use super::link::{Failure, Step};
+use super::link::{ELSEWHERE, Failure, Step};
+use super::place::origin;
 
 /// What the machine says of its link (`EnvironmentCloudLinkStateResult`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -20,6 +21,9 @@ pub struct LinkState {
     /// Whose account.
     #[serde(default)]
     pub cloud_user_id: Option<String>,
+    /// The address of the account service that it is linked with.
+    #[serde(default)]
+    relay_url: Option<String>,
     /// Not said by an older server.
     #[serde(default)]
     managed_tunnel_active: Option<bool>,
@@ -75,6 +79,20 @@ impl LinkState {
     pub fn is_anothers(&self, user: Option<&str>) -> bool {
         let whose = self.cloud_user_id.as_deref();
         self.linked && !self.link_revoked && whose.is_some() && user.is_some() && whose != user
+    }
+
+    /// Whether it is linked with another account service than `service`: a server of T3 Code is, when
+    /// its owner uses T3's own. Its tunnel may be closed then, as it may be linked for other things.
+    #[must_use]
+    pub fn is_elsewhere(&self, service: &str) -> bool {
+        let with = self.relay_url.as_deref();
+        let differs = with.is_some_and(|with| origin(with).as_deref() != Some(service));
+        self.linked && !self.link_revoked && differs
+    }
+
+    /// Whether it says that nothing of a link is left, the tunnel's program too.
+    pub(super) fn is_closed(&self) -> bool {
+        !self.linked && !self.managed_tunnel_active.unwrap_or(false)
     }
 
     #[must_use]
@@ -135,6 +153,8 @@ pub struct May {
 /// All that the row depends on.
 pub struct Facts<'a> {
     pub known: &'a Known,
+    /// The address of the account service of this app. None where that does not matter.
+    pub service: Option<&'a str>,
     pub may: May,
     pub sign_in: &'a SignIn,
     /// The switch was pressed and waits for the sign-in.
@@ -252,6 +272,10 @@ impl Row {
     }
 
     fn read(facts: &Facts<'_>, state: &LinkState) -> Self {
+        // Neither on nor off: turning it either way would end that link.
+        if { facts.service }.is_some_and(|service| state.is_elsewhere(service)) {
+            return Self::new(ELSEWHERE, Control::Nothing);
+        }
         let write = facts.may.write == Some(true);
         if state.is_on() {
             return Self::on(facts, state, write);
@@ -387,6 +411,7 @@ pub(super) mod tests {
         change(&mut case);
         Row::of(&Facts {
             known: &case.known,
+            service: Some("https://relay.example.org"),
             may: case.may,
             sign_in: &case.sign_in,
             waits: case.waits,
@@ -536,5 +561,16 @@ pub(super) mod tests {
         anothers["cloudUserId"] = json!("user_2");
         let shown = row(&anothers, |_| {});
         assert_eq!((shown.words.as_str(), shown.control), (ANOTHERS, ON));
+        // A link with another service is none of Talia Connect, whosever it is.
+        for tunnel in [true, false] {
+            anothers["managedTunnelActive"] = json!(tunnel);
+            anothers["relayUrl"] = json!("https://relay.example.com");
+            let shown = row(&anothers, |_| {});
+            let elsewhere = (ELSEWHERE, Control::Nothing);
+            assert_eq!((shown.words.as_str(), shown.control), elsewhere);
+        }
+        let mut ours = on();
+        ours["relayUrl"] = json!("https://relay.example.org/");
+        assert_eq!(row(&ours, |_| {}).control, ON);
     }
 }

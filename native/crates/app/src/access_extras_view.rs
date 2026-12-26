@@ -162,11 +162,8 @@ fn connect_row(look: &Look, main: &Main) -> Option<El> {
 /// "Require approval for new devices". None for a server that does not know the setting.
 fn approval_row(look: &Look, main: &Main) -> Option<El> {
     const TITLE: &str = "Require approval for new devices";
-    // A change that is under way or not confirmed is not hidden.
-    let open = main.approval_saving().is_some() || main.approval_unsure();
-    let said = main
-        .approval_required()
-        .filter(|_| open || main.connect_lets_in())?;
+    // Also before there is a tunnel: whoever wants it has it on before the first device comes.
+    let said = main.approval_required()?;
     let saving = main.approval_saving();
     let away = main.tunnel_stale();
     // On only where the server has said so: the next press then turns it on again.
