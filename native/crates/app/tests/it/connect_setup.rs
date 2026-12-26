@@ -9,11 +9,11 @@ use std::time::{Duration, Instant};
 
 use rune::{ElementInfo, Key, KeyEvent, Runtime};
 use serde_json::Value;
-use talia_native::SIZE;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::connect_devices_scenes::requires;
 use talia_native::connect_switch_scenes::{asked, linked, no_place, says, told, unlinked};
+use talia_native::{LEAST_SIZE, SIZE};
 use talia_native_client::connect::Told;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::{Action, Event, Refusal, settings};
@@ -160,6 +160,34 @@ fn after_a_sign_in_this_computer_is_offered_and_linked_by_a_press_alone() {
     assert!(!has(&runtime, CARD));
     time_goes_on(&mut runtime);
     assert!(!has(&runtime, CARD), "once for a sign-in");
+}
+
+/// It stood on one line, and its box cut it off on both sides.
+#[test]
+fn that_there_is_no_other_machine_is_read_whole_at_every_width() {
+    for size in [SIZE, LEAST_SIZE] {
+        let runtime = scene_with(scene_folder(), "connect-setup-no-others", size, goes_on);
+        let within = element(&runtime, "setup-machines").expect("the box").rect;
+        let mut all = runtime.elements().into_iter();
+        let words = all.find(|one| {
+            let mut text = one.text.iter();
+            text.any(|text| text.starts_with("No other environments"))
+        });
+        let words = words.expect("the words");
+        let ([x, _, w, _], [left, _, width, height]) = (within, words.rect);
+        assert!(
+            left >= x && left + width <= x + w,
+            "{size:?}: {words:?} in {within:?}"
+        );
+        // A line is under 20 high.
+        assert!(height > 30.0, "{size:?}: {words:?}");
+        // As far from the one side as from the other.
+        let (before, after) = (left - x, x + w - left - width);
+        assert!(
+            (before - after).abs() < 1.0,
+            "{size:?}: {before} and {after}"
+        );
+    }
 }
 
 #[test]
