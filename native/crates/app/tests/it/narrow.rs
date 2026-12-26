@@ -311,7 +311,8 @@ fn a_notice_over_the_narrowest_field_keeps_its_buttons() {
         "clone",
         "clone-failed",
         "handoff-adopt",
-        "handoff-moved",
+        // One that has moved is followed to the other machine, where there is no field.
+        "handoff-waits",
         "handoff-failed",
     ];
     let widths = [talia_native::LEAST_SIZE.0, 580.0];
