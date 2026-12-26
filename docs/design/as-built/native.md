@@ -500,7 +500,7 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
   door, the server's page and this computer's port, which must hear nothing. On a Mac
   `scripts/mac-run <app> <server> <folder> tab` does so in the app itself, with keys and presses.
 - Against the server's tab it lacks: agents, drawing on the page, marking, recording, touch for the sizes
-  of phones, and `localhost` of another machine. It has a find bar, sound and the system's scrolling.
+  of phones, and on a Mac `localhost` of another machine. It has a find bar, sound and the system's scrolling.
 
 **The page over the chat** (`browser_float*`). A button beside the address, or
 putting the panel away with a page in front, leaves it as a small player in the
