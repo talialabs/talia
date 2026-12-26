@@ -752,17 +752,11 @@ async fn connect_right(service: Arc<Service>, parts: Parts, _: axum::body::Body)
         .write(move |core, tx| core.give_connect_right(tx, &caller))
         .await
         .map_err(|error| service.refuse(&error, FAILED))?;
-    match connect_right {
-        ConnectRight::Has => Ok(answer::ok(&Right { connect_right })),
-        ConnectRight::Never => {
-            let standard = scopes::standard();
-            let lacks = { standard.iter() }.find(|scope| !session.scopes.contains(scope));
-            let lacks = lacks.copied().unwrap_or(Scope::RelayConfigure);
-            Err(answer::scope_required(service.random.as_ref(), lacks))
-        }
-        ConnectRight::Press | ConnectRight::SignIn => Err(answer::forbidden(
-            "This sign-in cannot switch Talia Connect on: only one that the talia app got with a \
-             pairing code can.",
-        )),
+    if connect_right == ConnectRight::Has {
+        return Ok(answer::ok(&Right { connect_right }));
     }
+    let standard = scopes::standard();
+    let lacks = { standard.iter() }.find(|scope| !session.scopes.contains(scope));
+    let lacks = lacks.copied().unwrap_or(Scope::RelayConfigure);
+    Err(answer::scope_required(service.random.as_ref(), lacks))
 }

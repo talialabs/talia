@@ -185,18 +185,6 @@ pub(crate) fn scope_required(random: &dyn Random, scope: Scope) -> Response {
     json(StatusCode::FORBIDDEN, &refusal)
 }
 
-/// `EnvironmentHttpForbiddenError`.
-pub(crate) fn forbidden(message: &'static str) -> Response {
-    #[derive(Serialize)]
-    struct Forbidden {
-        #[serde(rename = "_tag")]
-        tag: &'static str,
-        message: &'static str,
-    }
-    let tag = "EnvironmentHttpForbiddenError";
-    json(StatusCode::FORBIDDEN, &Forbidden { tag, message })
-}
-
 /// The answer to a request that failed. `internal` names what was not done
 /// when the server is at fault; the cause is only in the log.
 pub(crate) fn refusal(random: &dyn Random, error: &AuthError, internal: &str) -> Response {
