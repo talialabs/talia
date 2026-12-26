@@ -6,6 +6,8 @@
 //! - [`proof`] is this app's own key. What the service and the machines give is bound to it.
 //! - [`service`] asks the account service: which machines there are, how they are, a way to one.
 //! - [`machine`] is a session with one machine that this account opens, for [`crate::keys`].
+//! - [`roster`] is the list of the account's machines for a view, and [`saved`] how one of them is
+//!   kept among the saved servers.
 //! - The files are the store's ([`crate::store`]), as every other secret of this app.
 
 mod account;
@@ -13,6 +15,8 @@ mod machine;
 mod place;
 mod proof;
 mod refusal;
+mod roster;
+mod saved;
 mod service;
 mod sign_in;
 #[cfg(test)]
@@ -28,7 +32,10 @@ pub use machine::Machine;
 pub(crate) use machine::Pass;
 pub use place::Place;
 pub use refusal::{Kind, Refusal};
-pub use service::{Linked, Status};
+pub use roster::{Listed, Reach, Roster};
+pub(crate) use saved::no_token;
+pub use saved::{is_of, over_connect, saved};
+pub use service::{Linked, Status, TUNNELS};
 pub use sign_in::Step;
 
 type Clock = dyn Fn() -> Millis + Send + Sync;

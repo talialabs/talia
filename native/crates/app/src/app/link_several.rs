@@ -25,6 +25,7 @@ use talia_native_client::link_batch::{self, Blocked, Known, Links, blocked};
 use talia_native_client::linking::DEFAULT_ACCESS;
 use talia_native_client::{Action, Refusal};
 
+use super::connect::is_of_account;
 use super::notices::Notice;
 use super::settings::Page;
 use super::{App, Main};
@@ -303,6 +304,26 @@ impl App {
             .collect()
     }
 
+    /// Where another machine may reach a saved one, best first (`linkableMachines`): what it says
+    /// itself, the address it is saved under, and where the account has it. One over SSH or the
+    /// account is saved under a name that nothing resolves.
+    pub(super) fn link_urls(&self, saved: &talia_native_client::Machine) -> Vec<String> {
+        let screen = self.screen_of(&saved.environment_id);
+        let named = talia_native_client::ssh::over_ssh(&saved.origin) || is_of_account(saved);
+        // Where it was last, while the account's list is not there.
+        let last = || {
+            let main = screen.filter(|main| main.over_connect() && !main.origin.is_empty())?;
+            Some(main.origin.as_str())
+        };
+        let account = { self.connect.origin_of(&saved.environment_id) }.or_else(last);
+        let own = (!named).then_some(saved.origin.as_str());
+        let origins: Vec<&str> = own.into_iter().chain(account).collect();
+        match screen {
+            Some(main) => urls(main.server_config().value(), &origins),
+            None => urls(&serde_json::Value::Null, &origins),
+        }
+    }
+
     fn known_for_link(&self, server: &str) -> Option<Known> {
         let saved = { self.machines.known.iter() }.find(|one| one.environment_id == server)?;
         let Some(main) = self.screen_of(server) else {
@@ -310,7 +331,7 @@ impl App {
                 machine: Machine {
                     environment_id: server.to_owned(),
                     label: saved.label.clone(),
-                    urls: urls(&serde_json::Value::Null, &[&saved.origin]),
+                    urls: self.link_urls(saved),
                 },
                 ..Known::default()
             });
@@ -320,7 +341,7 @@ impl App {
             machine: Machine {
                 environment_id: server.to_owned(),
                 label: main.environment.clone(),
-                urls: urls(config, &[&saved.origin]),
+                urls: self.link_urls(saved),
             },
             connected: matches!(main.view.connection, Connection::Connected { .. }),
             may: main.handoff.may_link,

@@ -152,6 +152,18 @@ pub fn of_day_to_the_second(then: Millis) -> String {
     time.to_zoned_datetime(zone).strftime(format).to_string()
 }
 
+/// The day of something, in full: `Dec 26, 2026`.
+#[must_use]
+pub fn day(then: Millis) -> String {
+    let Ok(time) = jiff::Timestamp::from_millisecond(then) else {
+        return String::new();
+    };
+    let zone = jiff::tz::TimeZone::system();
+    time.to_zoned_datetime(zone)
+        .strftime("%b %-d, %Y")
+        .to_string()
+}
+
 /// When something was, as under an answer (`formatDayAwareTimestamp`): `3:04 PM`,
 /// `yesterday at 3:04 PM`, `12/20 3:04 PM`.
 #[must_use]

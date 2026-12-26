@@ -12,10 +12,9 @@ use hyper::Method;
 use serde::Deserialize;
 
 use super::World;
-use super::account::{Account, SignIn, lock};
+use super::account::{Account, SignIn, account_read, lock};
 use super::proof::{BadKey, Key, device_code};
 use super::refusal::{Kind, Refusal};
-use super::service::Linked;
 use super::web::{By, NoAnswer, Sent, ask};
 use crate::keys::OTHER_SERVER;
 use crate::store::Token;
@@ -43,7 +42,7 @@ struct Of {
     /// The sign-in it is used under. Once that is over, so is this.
     turn: u64,
     environment_id: String,
-    /// Where it was last.
+    /// Where it was last. Empty before that is known.
     origin: Mutex<String>,
     pass: Mutex<Option<Pass>>,
     /// Held while a session is asked for: once at a time.
@@ -88,16 +87,22 @@ impl std::fmt::Debug for Machine {
 
 impl Account {
     /// A machine of the account, to connect to with [`crate::Client::start_over_connect`]. None when
-    /// nobody is signed in.
+    /// nobody is signed in. While the files are read at the start there is one, which waits for that,
+    /// and when they could not be read there is one that says so and looks again.
     #[must_use]
-    pub fn machine(&self, linked: &Linked) -> Option<Machine> {
+    pub fn machine(&self, environment_id: &str) -> Option<Machine> {
         let turn = self.inner().turn();
-        matches!(self.sign_in_state(), SignIn::In { .. }).then(|| {
+        let state = self.sign_in_state();
+        let roster = self.roster();
+        let mut listed = roster.machines.iter().map(|one| &one.linked);
+        let listed = listed.find(|one| one.environment_id == environment_id);
+        let used = matches!(state, SignIn::In { .. } | SignIn::Loading);
+        (used || self.inner().is_unread()).then(|| {
             Machine(Arc::new(Of {
                 account: self.clone(),
                 turn,
-                environment_id: linked.environment_id.clone(),
-                origin: Mutex::new(linked.origin.clone()),
+                environment_id: environment_id.to_owned(),
+                origin: Mutex::new(listed.map_or_else(String::new, |one| one.origin.clone())),
                 pass: Mutex::default(),
                 asking: tokio::sync::Mutex::default(),
             }))
@@ -112,7 +117,8 @@ impl Machine {
     }
 
     /// Its address, which is no secret.
-    pub(crate) fn origin(&self) -> String {
+    #[must_use]
+    pub fn origin(&self) -> String {
         lock(&self.0.origin).clone()
     }
 
@@ -182,6 +188,11 @@ impl Machine {
     async fn ask(&self) -> Result<Pass, Refusal> {
         let (inner, id) = (self.0.account.inner(), &self.0.environment_id);
         let (trust, world) = (&inner.asker.trust, &inner.asker.world);
+        // Before this device's key, which is in the same file and would be made anew.
+        account_read(inner).await;
+        if inner.is_unread() {
+            inner.look(self.0.turn).await?;
+        }
         let way = inner.way(self.0.turn, id).await?;
         let origin = way.origin;
         let address = format!("{origin}/.well-known/t3/environment");
@@ -265,18 +276,20 @@ impl Machine {
     }
 
     /// Has a new session ahead of the end of each, while a socket is open
-    /// (`renewDpopBeforeExpiry`), and looks whether another running app has signed out. Ends when
-    /// there cannot be another session until somebody does something.
+    /// (`renewDpopBeforeExpiry`), and looks whether another running app has signed out. After a
+    /// refusal that somebody has to do something about it only looks. Ends with the sign-in.
     pub(crate) async fn keep_fresh(&self) {
-        loop {
+        let mut asks = true;
+        while self.signed_in().is_ok() {
             let ends = lock(&self.0.pass).as_ref().map(|pass| pass.expires_at);
             let left = ends.map_or(0, |ends| ends - EARLY - self.now());
             let left = Duration::from_millis(u64::try_from(left).unwrap_or(0));
+            let left = if asks { left } else { LONGEST_PAUSE };
             tokio::time::sleep(left.clamp(PAUSE, LONGEST_PAUSE)).await;
-            self.0.account.inner().look(self.0.turn).await;
-            match self.pass().await {
-                Err(refusal) if refusal.kind() != Kind::Later => return,
-                _ => {}
+            // Where the sign-in is over the loop ends.
+            let _ = self.0.account.inner().look(self.0.turn).await;
+            if asks && let Err(refusal) = self.pass().await {
+                asks = refusal.kind() == Kind::Later;
             }
         }
     }

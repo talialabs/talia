@@ -77,8 +77,8 @@ async fn a_server_of_the_account_is_used_without_pairing() {
     signed_in.expect("somebody is signed in");
 
     let machines = account.machines().await.expect("the machines");
-    let machine = account.machine(&machines[0]).expect("signed in");
-    let mut client = Client::start_over_connect(machine, || {}).expect("a thread");
+    let machine = { account.machine(&machines[0].environment_id) }.expect("signed in");
+    let mut client = Client::start_over_connect(machine, None, || {}).expect("a thread");
     until(&mut client, "the connection", |view| {
         matches!(view.connection, State::Connected { .. })
     })

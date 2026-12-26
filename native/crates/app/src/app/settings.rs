@@ -53,6 +53,8 @@ pub enum Page {
     Archived,
     /// The machines the server is linked with.
     Links,
+    /// The person's Talia Connect account.
+    Connect,
 }
 
 impl Page {
@@ -88,6 +90,7 @@ impl Page {
             Self::About => "about",
             Self::Archived => "archived",
             Self::Links => "links",
+            Self::Connect => "talia-connect",
         }
     }
 
@@ -122,6 +125,7 @@ impl Page {
             Self::About => "About",
             Self::Archived => "Archive",
             Self::Links => "Linked machines",
+            Self::Connect => "Talia Connect",
         }
     }
 
@@ -132,6 +136,7 @@ impl Page {
         match self {
             Self::Home => None,
             Self::Diagnostics => Some(Self::Maintenance),
+            Self::Connect => Some(Self::Environments),
             _ => Some(Self::Home),
         }
     }

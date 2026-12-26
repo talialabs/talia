@@ -82,6 +82,8 @@ mod comment_help_view;
 pub mod compaction;
 pub mod composer;
 pub mod connect_devices_scenes;
+mod connect_scenes;
+mod connect_view;
 mod context_handoff_view;
 mod corner_view;
 mod delete_dialog;
@@ -635,8 +637,10 @@ fn host_in(
                     let _ = menus.set_menu(menu::items(paired, released, rules));
                 }));
             }
-            // Only the app itself starts another program: a test gives its own.
+            // Only the app itself starts another program and asks a service of the internet: a test
+            // gives its own.
             if let Some(failed) = failed {
+                app.open_connect();
                 app.give_editors_here(app::open_in::system(move || {
                     failed.update(|app, _| app.link_not_opened());
                 }));

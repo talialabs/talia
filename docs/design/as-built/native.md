@@ -4847,10 +4847,15 @@ and what a folder says are recorded from the web app's own code
 - Cancelling a dictation still forgets the recording, also while it is being
   written down. Keeping it needs a place and a button for it: not built.
 
-## Talia Connect: the client library (`client/src/connect/`)
+## Talia Connect in the app (`client/src/connect/`, `app/src/app/connect.rs`)
 
-Signing in to the account in this app, and machines that are reached through it. Nothing of it is
-seen yet: the app does not call it.
+Signing in to the account in this app, and machines that are reached through it.
+
+In the window `app/src/app/connect.rs` is the one place that knows of it. `App::connect_who` says
+whether somebody is signed in, and as whom; `App::sign_in_to_connect(then)` opens the sign-in in the
+browser and calls `then` once, with whether somebody is signed in when it is over. The account's page
+with its machines is `Main::open_settings(Page::Connect)`. Only the real app
+has an account; a picture or a test has none, or gives its own (`App::use_connect`).
 
 - `Account` lives as long as the app, on a thread of its own: a renewing token is good once, so no
   window or connection that ends may take a renewal with it. An app that closes waits for
@@ -4871,7 +4876,7 @@ seen yet: the app does not call it.
   typing one would have all machines. Without a browser the address is there to be copied.
 - Only `invalid_grant` ends a sign-in; after any other refusal of a renewal the app tries again. A
   token that the service turns down before its end is renewed at once, as the clock may have been set
-  back, but not twice within ten minutes.
+  back, but not twice within ten minutes. A renewal that did not come about is tried at the next use.
 - Signing out tells the sign-in service that the renewing token is over, and waits for no answer.
 - The kind of a session is a property in `store/keys.rs` (`Way`), so everything that sends through
   `Keys` works over Connect. A request has `Authorization: DPoP` and a proof of its own; a ticket in
@@ -4887,7 +4892,43 @@ seen yet: the app does not call it.
 - Compared with upstream's code by `tests/upstream/connect.mjs`: proofs, device codes, refusals.
   `connect/tests/stand_in.rs` is the service of the tests; `tests/it/connect.rs` puts a real server behind
   it.
-- Not built: the copy for a start without the server (`offline`), and the list of machines on disk.
+- `connect/roster.rs` is the list of the account's machines and how each is; `Account::refresh` asks
+  for it at a new sign-in, when Environments or the account's page opens, and by their button. It is
+  of one sign-in and empty after it.
+
+### What is seen of it
+
+- A machine of the account is a saved server like any other (`connect/saved.rs`): an entry of
+  `sessions.json` with an address that leads nowhere (`https://<of this sign-in>.connect.invalid`) and
+  no secret, as a server over SSH has one. So the list, pins, drafts, the copy for a start without
+  the server, renaming and removing know nothing of Connect. The real address comes from the service.
+- Machines come by themselves, and connect. Not this computer's own server, not one of a version this
+  app cannot speak with, and not one that was removed on this device: `removed-servers.json` keeps
+  those until they are added again or somebody signs in anew.
+- The app has no routes: one server, one way. A machine that was paired, or is reached over SSH, stays
+  as it is, and Connect does nothing for it, as upstream until "Add route" is pressed there.
+- When the sign-in is over (here, by another copy of the app, or ended by the service) its machines
+  leave this device. What is kept on the disk stays there for when they come back: message drafts, drafts
+  on pull requests, messages that wait to be sent. A sign-in that could not be read (a damaged file) is
+  not over: nothing leaves, each machine is there with that reason and tries again, and goes on by itself
+  once the file can be read.
+- What is on a screen alone (`App::lost_with_screen`: unsaved files, words on issues, a rewritten title
+  of a pull request, what is typed into a card, and everything that a quit asks about) does not go
+  unasked. That last part is one list, `Main::unsaved_work`: a changed workflow definition, a typed
+  secret of a provider, unfinished line comments. The quit, "Remove" and the sign-out all read it, so
+  something new that can be left unsaved goes there. "Sign out" names it and asks. After an end that nobody asked for the machine stays, not connected, with a
+  notice that says why; signed in again its work goes over to the new connection, also an issue that is being
+  rewritten, but for what is typed into a card and a typed secret, which is told. It leaves once nothing is unsaved and it is not on the window, by "Remove",
+  or at the next start. The web app asks nothing: signing out takes the machines at once, with their drafts.
+- Coming and going is judged by what one running app knows, and done under the store's lock
+  (`store/of_account.rs`), where it is looked at again: a server with a way of its own is neither
+  written over nor removed, also while its pairing waits to be saved, and a copy of the app that is
+  signed out leaves the machines of one that is signed in alone.
+- Other machines are offered the address that the account has (`App::link_urls`), never the one that
+  leads nowhere; over SSH there is none to offer.
+- Deregister takes a machine out of the account; the saved server stays, as upstream's does.
+- Not built: upstream's question about T3 Connect at the first start with its "Skip for now", and its
+  dialog after the first sign-in. The first screen offers the sign-in beside pairing.
 
 ## An app of an MCP server in the answer
 

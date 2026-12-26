@@ -43,6 +43,7 @@ pub mod codex_setup;
 pub mod comment_help;
 pub mod commits;
 pub mod companions;
+pub mod connect;
 mod connect_devices;
 pub mod continuation;
 pub mod conversation;
@@ -489,6 +490,7 @@ pub struct App {
     /// The warning of a strained machine.
     pub(crate) pressure: pressure::State,
     pub ssh: ssh::State,
+    pub(crate) connect: connect::State,
 }
 
 pub enum Screen {
@@ -908,6 +910,7 @@ impl App {
             hidden_limits: store.hidden_limits(),
             pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),
+            connect: connect::State::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             snapshots: None,
@@ -1205,13 +1208,23 @@ impl App {
         } else {
             self.ssh_unlink(&session.environment_id);
         }
-        let origin = session.origin.clone();
         let environment_id = session.environment_id.clone();
-        let client = Client::start_keeping(session, self.store.clone(), move || {
+        let wake = move || {
             if let Some(waker) = &waker {
                 waker();
             }
-        })?;
+        };
+        let (origin, client) = if talia_native_client::connect::over_connect(&saved.origin) {
+            let machine = self.machine_of_account(&environment_id)?;
+            let kept = Some((&saved, self.store.clone()));
+            // Empty until the account has said where it is: then nothing makes a link to it.
+            let origin = machine.origin();
+            (origin, Client::start_over_connect(machine, kept, wake)?)
+        } else {
+            let origin = session.origin.clone();
+            let client = Client::start_keeping(session, self.store.clone(), wake)?;
+            (origin, client)
+        };
         let mut main = Main::new(Server::Live(client));
         main.sharing.on = self.sharing_on();
         main.sharing.saved = Some(saved.origin.clone());
@@ -1484,20 +1497,11 @@ impl App {
         let drafts: Vec<String> = (shown.into_iter())
             .chain(self.machines.every_parked_by_id())
             .flat_map(|(id, main)| {
-                let file = main.definition_dirty().then(|| {
-                    let file = main.definition_file().map_or("", |open| open.name.as_str());
-                    file.to_owned()
-                });
-                let secrets = main.unsendable_secrets().into_iter();
-                let secrets = secrets.map(|name| format!("the typed secret of {name}"));
-                // Words in a box on lines of a diff that were not added: no file has them.
-                let comments = main.open_comments().into_iter();
-                let comments = comments.map(|at| format!("the comment on {at}"));
                 let server = (self.machines.known.iter())
                     .find(|one| one.environment_id == id)
                     .map_or("this server", |one| one.label.as_str());
-                (file.into_iter().chain(secrets).chain(comments))
-                    .map(move |what| format!("{what} on {server}"))
+                let unsaved = main.unsaved_work(true).into_iter();
+                unsaved.map(move |what| format!("{what} on {server}"))
             })
             .collect();
         let unsaved = !drafts.is_empty();
@@ -1567,6 +1571,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.flush_parked();
     app.keep_before_quit();
     app.ssh.shut();
+    app.leave_connect();
     app.stop_here();
     // Last: from here on nothing is written.
     app.updater.leaves();
@@ -1623,6 +1628,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.hear_asked();
     changed |= app.take_pairing();
     changed |= app.tend_linked(tx);
+    changed |= app.connect_tick(tx);
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
     changed |= app.updater_tick(tx);

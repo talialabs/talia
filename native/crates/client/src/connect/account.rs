@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -24,7 +24,7 @@ use super::proof::Key;
 use super::refusal::{Kind, Refusal};
 use super::service::Bound;
 use super::sign_in::{Asker, Browse, CALLBACK_PORTS, Failure, Step, Tokens, Who};
-use super::{Place, World};
+use super::{Place, World, roster};
 use crate::store::Store;
 use crate::store::connect::{Kept, Trouble};
 use crate::transport::Trust;
@@ -51,6 +51,8 @@ pub enum SignIn {
     /// The person is signing in.
     Under(Step),
     In {
+        /// Another one for each sign-in, and no secret.
+        id: String,
         user: Option<String>,
         /// For people to read.
         identity: Option<String>,
@@ -67,7 +69,10 @@ pub(super) struct Inner {
     /// None once the last clone is gone.
     runtime: Option<Runtime>,
     view: watch::Sender<SignIn>,
-    wake: Box<dyn Fn() + Send + Sync>,
+    pub(super) wake: Box<dyn Fn() + Send + Sync>,
+    pub(super) roster: Mutex<roster::Kept>,
+    /// The files could not be read, so nobody knows whether somebody is signed in.
+    unread: AtomicBool,
     turn: watch::Sender<u64>,
     /// Held while the token is read or renewed: once at a time.
     live: tokio::sync::Mutex<Option<Live>>,
@@ -148,6 +153,12 @@ async fn blocking<T: Send + 'static>(
     done.unwrap_or_else(|error| Err(io::Error::other(error).into()))
 }
 
+/// Waits until the files were read at the start.
+pub(super) async fn account_read(inner: &Inner) {
+    let mut view = inner.view.subscribe();
+    let _ = view.wait_for(|now| *now != SignIn::Loading).await;
+}
+
 fn written(tokens: &Tokens) -> io::Result<String> {
     Ok(talia_json::stringify(&serde_json::to_value(tokens)?))
 }
@@ -204,6 +215,8 @@ impl Account {
             runtime: Some(runtime),
             view: watch::Sender::new(SignIn::Loading),
             wake: Box::new(wake),
+            roster: Mutex::default(),
+            unread: AtomicBool::new(false),
             turn: watch::Sender::new(0),
             live: tokio::sync::Mutex::default(),
             key: OnceCell::new(),
@@ -222,10 +235,22 @@ impl Account {
         &self.0
     }
 
+    /// Which service this is the account of, as the store tells them apart. No secret.
+    #[must_use]
+    pub fn place(&self) -> String {
+        self.0.asker.place.name()
+    }
+
     /// Whether somebody is signed in.
     #[must_use]
     pub fn sign_in_state(&self) -> SignIn {
         self.0.view.borrow().clone()
+    }
+
+    /// Whether it is known that nobody is signed in, and not only that the files cannot be read.
+    #[must_use]
+    pub fn is_out(&self) -> bool {
+        !self.0.is_unread() && matches!(self.sign_in_state(), SignIn::Out { .. })
     }
 
     /// Waits for one that `wanted` says yes to.
@@ -251,6 +276,13 @@ impl Account {
             drop(job);
         });
         Some(task.abort_handle())
+    }
+
+    /// Runs on the account's own thread. An app that closes does not wait for it.
+    pub(super) fn beside(&self, work: impl Future<Output = ()> + Send + 'static) {
+        if let Some(runtime) = &self.0.runtime {
+            runtime.spawn(work);
+        }
     }
 
     /// Waits until nothing is being read, renewed or forgotten any more, for an app that closes.
@@ -337,6 +369,11 @@ impl Account {
 }
 
 impl Inner {
+    /// Whether the files could not be read, so that nobody knows who is signed in.
+    pub(super) fn is_unread(&self) -> bool {
+        self.unread.load(Ordering::SeqCst)
+    }
+
     fn put(&self, state: SignIn) -> bool {
         self.view.send_if_modified(|now| {
             let news = *now != state;
@@ -355,11 +392,7 @@ impl Inner {
 
     /// [`Inner::show`], unless somebody has signed in or out since `turn`.
     fn show_under(&self, turn: u64, state: SignIn) {
-        let news = {
-            let now = self.turn.borrow();
-            *now == turn && self.put(state)
-        };
-        if news {
+        if self.during(turn, || self.put(state)) {
             (self.wake)();
         }
     }
@@ -375,6 +408,9 @@ impl Inner {
             }
             *turn += 1;
             next = Some(*turn);
+            // Before anybody sees the new state, and may ask for the new list.
+            self.unread.store(false, Ordering::SeqCst);
+            *lock(&self.roster) = roster::Kept::default();
             self.put(state);
             true
         });
@@ -382,6 +418,13 @@ impl Inner {
             (self.wake)();
         }
         next
+    }
+
+    /// Does something while `turn` is the number, which cannot change meanwhile. `work` must not ask
+    /// for the number.
+    pub(super) fn during(&self, turn: u64, work: impl FnOnce() -> bool) -> bool {
+        let now = self.turn.borrow();
+        *now == turn && work()
     }
 
     /// The number of the sign-in that is good now.
@@ -404,6 +447,7 @@ impl Inner {
 
     fn shown(kept: &Kept) -> SignIn {
         SignIn::In {
+            id: kept.id.clone(),
             user: kept.user.clone(),
             identity: kept.identity.clone(),
         }
@@ -430,9 +474,12 @@ impl Inner {
                 state
             }
             Ok(None) => SignIn::Out { why: None },
-            Err(error) => SignIn::Out {
-                why: Some(format!("The sign-in could not be read: {error}")),
-            },
+            Err(error) => {
+                self.unread.store(true, Ordering::SeqCst);
+                SignIn::Out {
+                    why: Some(format!("The sign-in could not be read: {error}")),
+                }
+            }
         };
         // The person may have signed out already, which forgets it next.
         self.show_under(turn, state);
@@ -446,33 +493,31 @@ impl Inner {
         }
         let live = guard.take();
         lock(&self.bound).clear();
-        let gone = loop {
+        let (secret, gone) = loop {
             let (store, name) = (self.store.clone(), self.asker.place.name());
             let gone = blocking(move || {
                 // Nothing is made where nothing was.
                 if !store.folder().exists() {
-                    return Ok(None);
+                    return Ok((None, Ok(())));
                 }
                 let held = store.hold_connect(TURN)?;
                 let secret = held.tokens(&name).ok().flatten();
-                held.forget(&name)?;
-                Ok(secret.map(|(_, secret)| secret))
+                // What was read is told to the service also when it could not be removed.
+                Ok((secret.map(|(_, secret)| secret), held.forget(&name)))
             });
             match gone.await {
                 // A sign-out is not given up because another app has a question open.
                 Err(Trouble::Busy) => {}
-                gone => break gone,
+                Err(trouble) => break (None, Err(trouble)),
+                Ok(gone) => break gone,
             }
         };
         drop(guard);
-        let kept: Option<Tokens> = match gone {
-            Ok(secret) => secret.and_then(|secret| serde_json::from_str(&secret).ok()),
-            Err(error) => {
-                let why = format!("The sign-in could not be removed from this computer: {error}");
-                self.show_under(turn, SignIn::Out { why: Some(why) });
-                None
-            }
-        };
+        if let Err(error) = gone {
+            let why = format!("The sign-in could not be removed from this computer: {error}");
+            self.show_under(turn, SignIn::Out { why: Some(why) });
+        }
+        let kept: Option<Tokens> = secret.and_then(|secret| serde_json::from_str(&secret).ok());
         // Those in the file may be another app's newer ones, unless ours never got there.
         let ours = live.filter(|live| live.unsaved || kept.is_none());
         if let Some(tokens) = ours.and_then(|live| live.tokens).or(kept) {
@@ -604,6 +649,7 @@ impl Inner {
         let refused = refused.map(str::to_owned);
         let (tell, told) = tokio::sync::oneshot::channel();
         account.job(|inner| async move {
+            account_read(&inner).await;
             let _ = tell.send(inner.fresh(turn, refused.as_deref()).await);
         });
         told.await.unwrap_or_else(|_| Err(Refusal::silent()))
@@ -611,10 +657,11 @@ impl Inner {
 
     /// Looks whether another running app has signed out or signed somebody else in, which ends
     /// `turn` here too.
-    pub(super) async fn look(self: &Arc<Self>, turn: u64) {
+    pub(super) async fn look(self: &Arc<Self>, turn: u64) -> Result<(), Refusal> {
         let account = Account(Arc::clone(self));
-        let (tell, told) = tokio::sync::oneshot::channel::<()>();
+        let (tell, told) = tokio::sync::oneshot::channel();
         account.job(|inner| async move {
+            account_read(&inner).await;
             let looked = {
                 let mut guard = inner.live.lock().await;
                 inner.known(turn, &mut guard).await
@@ -622,9 +669,9 @@ impl Inner {
             if looked.is_ok() {
                 inner.save().await;
             }
-            drop(tell);
+            let _ = tell.send(looked);
         });
-        let _ = told.await;
+        told.await.unwrap_or_else(|_| Err(Refusal::silent()))
     }
 
     fn unread(error: &Trouble) -> Refusal {
@@ -638,11 +685,37 @@ impl Inner {
         let (store, name) = (self.store.clone(), self.asker.place.name());
         let kept = blocking(move || store.connect_sign_in(&name)).await;
         let kept = kept.map_err(|error| Self::unread(&error))?;
+        if guard.is_none() && self.is_unread() {
+            return self.read_late(turn, guard, kept);
+        }
         let ours = guard.as_ref().map(|live| &live.kept.id);
         if ours.is_some() && ours == kept.as_ref().map(|kept| &kept.id) {
             return Ok(());
         }
         Err(self.changed(turn, guard, kept.as_ref(), None))
+    }
+
+    /// What could not be read at the start can be read by now: it goes on as if it had been then.
+    fn read_late(
+        &self,
+        turn: u64,
+        guard: &mut Option<Live>,
+        kept: Option<Kept>,
+    ) -> Result<(), Refusal> {
+        // Whoever signs in at this moment is not disturbed.
+        if !matches!(*self.view.borrow(), SignIn::Out { .. }) {
+            let words = "Somebody is signing in to Talia Connect.";
+            return Err(Refusal::new(Kind::Later, words));
+        }
+        let Some(kept) = kept else {
+            return Err(self.changed(turn, guard, None, None));
+        };
+        self.same(turn)?;
+        // In this order: between the two it would be known that nobody is.
+        self.show_under(turn, Self::shown(&kept));
+        self.unread.store(false, Ordering::SeqCst);
+        *guard = Some(Live::unread(kept));
+        Ok(())
     }
 
     async fn fresh(&self, turn: u64, refused: Option<&str>) -> Result<String, Refusal> {
@@ -669,21 +742,24 @@ impl Inner {
         // The other app renews the same one, and a renewing token is good once: whoever comes
         // second reads what the first one got.
         let (store, name) = (self.store.clone(), self.asker.place.name());
-        let at = name.clone();
+        let (at, unsaved, ours) = (name.clone(), live.unsaved, live.kept.clone());
         let read = blocking(move || {
             let held = store.hold_connect(TURN)?;
-            let read = held.tokens(&at)?;
-            Ok((held, read))
-        });
-        let (held, read) = read.await.map_err(|error| Self::unread(&error))?;
-        if !live.unsaved {
-            live.tokens = match read {
-                Some((kept, _)) if kept.id != live.kept.id => {
-                    return Err(self.changed(turn, &mut guard, Some(&kept), None));
-                }
-                Some((_, secret)) => serde_json::from_str(&secret).ok(),
-                None => None,
+            let kept = match store.connect_sign_in(&at) {
+                // It is written anew, as in `keep`.
+                Err(Trouble::Damaged) if unsaved => Some(ours),
+                kept => kept?,
             };
+            let read = if unsaved { None } else { held.tokens(&at)? };
+            Ok((held, kept, read))
+        });
+        let (held, kept, read) = read.await.map_err(|error| Self::unread(&error))?;
+        // Until `held` goes nobody else changes it, so what is written or forgotten below is ours.
+        if kept.as_ref().map(|kept| &kept.id) != Some(&live.kept.id) {
+            return Err(self.changed(turn, &mut guard, kept.as_ref(), None));
+        }
+        if !unsaved {
+            live.tokens = read.and_then(|(_, secret)| serde_json::from_str(&secret).ok());
         }
         let Some(tokens) = &live.tokens else {
             let _ = blocking(move || held.forget(&name)).await;
@@ -693,10 +769,13 @@ impl Inner {
         if good(tokens, EARLY) {
             return Ok(tokens.access.clone());
         }
-        if refused == Some(tokens.access.as_str()) {
+        let renewed = self.asker.renew(tokens).await;
+        // One that did not come about is tried again at the next use.
+        let answered = matches!(renewed, Ok(_) | Err(Failure::Refused(_)));
+        if answered && refused == Some(tokens.access.as_str()) {
             live.forced_at = Some(now);
         }
-        match self.asker.renew(tokens).await {
+        match renewed {
             Ok(next) => {
                 let access = next.access.clone();
                 let (kept, secret) = (live.kept.clone(), written(&next));

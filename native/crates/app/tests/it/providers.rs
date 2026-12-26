@@ -1188,6 +1188,22 @@ fn last_change(runtime: &Runtime<App>) -> (u64, Value) {
     found.expect("a change")
 }
 
+/// A quit sends it first. A server that goes takes it along.
+#[test]
+fn a_typed_secret_is_named_before_its_server_is_removed() {
+    let mut runtime = tall("providers-second");
+    let state = Connection::Connected { failures: 0 };
+    runtime.update(|app, _| app.main_mut().expect("main").view.connection = state);
+    settle(&mut runtime);
+    let loses = crate::environments_page::lost_on_removal(&mut runtime);
+    assert!(!loses.contains("the typed secret"), "{loses}");
+    let key = row_id(&runtime, "ANTHROPIC_API_KEY");
+    type_in(&mut runtime, &format!("provider-var-value-{key}"), TYPED);
+    let loses = crate::environments_page::lost_on_removal(&mut runtime);
+    assert!(loses.contains("the typed secret of Work"), "{loses}");
+    assert!(!loses.contains(TYPED));
+}
+
 /// What waits for a secret's answer goes with a quit, and with the settings closed before that
 /// answer; a quit names what a server does not take.
 #[test]

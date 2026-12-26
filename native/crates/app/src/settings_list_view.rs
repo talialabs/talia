@@ -122,6 +122,7 @@ fn summary(app: &App, main: &Main, page: Page, dark: bool) -> String {
         Page::Worktrees => "Branch naming, location".to_owned(),
         Page::Environments => main.environment.clone(),
         Page::Links => "Links between machines".to_owned(),
+        Page::Connect => "Your account".to_owned(),
         Page::Access => "Pairing, network access".to_owned(),
         Page::Secrets => "Secret providers".to_owned(),
         Page::Maintenance => "Background activity, storage".to_owned(),
@@ -196,6 +197,7 @@ pub(crate) fn pages(look: &Look, app: &App, main: &Main, current: Option<Page>, 
         .gap(10.0)
         .children(failing(look, app))
         .children(groups)
+        .children(crate::connect_view::foot(look, app, current))
 }
 
 /// Above the pages, for each machine whose agents could not start an MCP server: to where that is

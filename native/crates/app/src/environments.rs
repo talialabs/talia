@@ -5,6 +5,7 @@ use rune::{El, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
 use talia_native_client::connection::State as Connection;
 
+use crate::app::connect::is_of_account;
 use crate::app::settings::Page;
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL_MEDIUM, TINY};
@@ -93,18 +94,23 @@ pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
                 .wrap(),
         )
         .child(
-            text("This forgets its pairing and credentials here.")
+            text(if is_of_account(machine) {
+                "This forgets its pairing, credentials, and cached threads here."
+            } else {
+                "This forgets its pairing and credentials here."
+            })
+            .font(TINY)
+            .color(look.muted)
+            .wrap(),
+        )
+        .children(crate::connect_view::stays_in_account(look, app, machine))
+        // Two servers may have one name. One of the account has said above how it is reached.
+        .children((!is_of_account(machine)).then(|| {
+            text(crate::ssh_view::address(&machine.origin).to_owned())
                 .font(TINY)
                 .color(look.muted)
-                .wrap(),
-        )
-        // Two servers may have one name.
-        .child(
-            text(machine.origin.clone())
-                .font(TINY)
-                .color(look.muted)
-                .wrap_anywhere(),
-        )
+                .wrap_anywhere()
+        }))
         .children(lost)
         .children(
             app.machines

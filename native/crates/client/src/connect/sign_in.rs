@@ -61,6 +61,9 @@ pub enum Step {
 pub(super) enum Failure {
     #[error("Nobody approved the sign-in in time. Try again.")]
     Late,
+    /// The person said so.
+    #[error("The sign-in was not allowed.")]
+    Denied,
     /// Of [`CALLBACK_PORTS`].
     #[error(
         "Other programs use the ports 34338, 34339 and 34340 of this computer, and the browser comes back to one of them. Close one of these programs and try again."
@@ -74,6 +77,9 @@ pub(super) enum Failure {
     Silent,
     #[error("The sign-in service refused: {0}")]
     Refused(String),
+    /// It says nothing about what it was asked.
+    #[error("The sign-in service has a problem: {0}. Try again.")]
+    Failing(String),
     #[error("The sign-in service gave an answer that talia cannot read.")]
     Unreadable,
     /// The service no longer takes the token that renews.
@@ -136,7 +142,7 @@ fn who(id_token: &str) -> Option<Who> {
     let text = |name| claims.get(name)?.as_str().filter(|value| !value.is_empty());
     let mut names = ["email", "preferred_username", "sub"].into_iter();
     Some(Who {
-        identity: names.find_map(text).map(str::to_owned),
+        identity: names.find_map(text).map(crate::one_line),
         user: text("sub").map(str::to_owned),
     })
 }
@@ -146,17 +152,32 @@ fn refused(answer: &Answer) -> Failure {
     let said = said.map(|failed| failed.error_description.unwrap_or(failed.error));
     let said = said.map(|said| crate::one_line(&said));
     let status = answer.status;
+    if status >= 500 || status == 429 {
+        return Failure::Failing(format!("HTTP {status}"));
+    }
     Failure::Refused(match said {
         Some(said) if said.chars().count() <= LONGEST_REASON => format!("{said} (HTTP {status})"),
         _ => format!("HTTP {status}"),
     })
 }
 
-/// The browser's way back.
+/// What the browser says of a person who does not allow it (RFC 6749, 4.1.2.1).
+fn not_allowed(error: &str) -> Failure {
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || b"_-.".contains(&byte);
+    if error == "access_denied" {
+        Failure::Denied
+    } else if error.len() <= 64 && error.bytes().all(word) {
+        Failure::Refused(error.to_owned())
+    } else {
+        Failure::Unreadable
+    }
+}
+
+/// The browser's way back, with the code or with why there is none.
 fn come_back(
     request: &Request<Incoming>,
     state: &str,
-    codes: &mpsc::UnboundedSender<String>,
+    codes: &mpsc::UnboundedSender<Result<String, Failure>>,
 ) -> Response<Full<Bytes>> {
     let query = request.uri().query().unwrap_or_default();
     let value = |wanted: &str| {
@@ -164,13 +185,17 @@ fn come_back(
         let found = pairs.find(|(name, _)| name == wanted);
         found.map(|(_, value)| value)
     };
-    let ours = request.method() == Method::GET && request.uri().path() == "/callback";
-    let code = value("code")
-        .filter(|code| ours && !code.is_empty() && value("state").as_deref() == Some(state));
-    let (status, kind, body) = if let Some(code) = code {
-        let _ = codes.send(code.into_owned());
-        let page = include_str!("signed-in.html");
-        (StatusCode::OK, "text/html; charset=utf-8", page)
+    let ours = request.method() == Method::GET
+        && request.uri().path() == "/callback"
+        && value("state").as_deref() == Some(state);
+    let given = |name| value(name).filter(|value| ours && !value.is_empty());
+    const PAGE: &str = "text/html; charset=utf-8";
+    let (status, kind, body) = if let Some(code) = given("code") {
+        let _ = codes.send(Ok(code.into_owned()));
+        (StatusCode::OK, PAGE, include_str!("signed-in.html"))
+    } else if let Some(error) = given("error") {
+        let _ = codes.send(Err(not_allowed(&error)));
+        (StatusCode::OK, PAGE, include_str!("not-signed-in.html"))
     } else {
         let why = "Invalid Talia Connect authorization callback.";
         (StatusCode::BAD_REQUEST, "text/plain; charset=utf-8", why)
@@ -185,7 +210,11 @@ fn come_back(
 }
 
 /// Answers the browser until it is dropped.
-async fn listen(listener: TcpListener, state: String, codes: mpsc::UnboundedSender<String>) {
+async fn listen(
+    listener: TcpListener,
+    state: String,
+    codes: mpsc::UnboundedSender<Result<String, Failure>>,
+) {
     let state: Arc<str> = state.into();
     let mut open = JoinSet::new();
     loop {
@@ -335,7 +364,7 @@ impl Asker {
             }
             came.recv().await
         });
-        let code = came.await.ok().flatten().ok_or(Failure::Late)?;
+        let code = came.await.ok().flatten().ok_or(Failure::Late)??;
         say(Step::Finishing);
         let back = format!("http://127.0.0.1:{port}/callback");
         let fields = [

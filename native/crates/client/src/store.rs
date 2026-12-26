@@ -18,10 +18,18 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize, Serializer};
 
+use crate::connect::{no_token, over_connect};
+
 /// What Talia Connect keeps. A child, so that its files are written as the sessions are.
 pub(crate) mod connect;
 /// The one place that sends the token. A child of this module, so that it can read it.
 pub(crate) mod keys;
+/// The machines of an account. A child for the same reason.
+mod of_account;
+/// What a person removed. A child for the same reason.
+mod removed;
+
+pub use of_account::Adopted;
 
 /// What a server gave for one device. Only the store, which keeps it, and `keys`, which sends it,
 /// can read it: whoever else holds a session hands it to one of them.
@@ -418,7 +426,7 @@ impl Store {
     fn write(&self, all: &mut Sessions, set_aside: bool) -> io::Result<()> {
         if let Some(vault) = &self.vault {
             for session in &mut all.sessions {
-                if session.token.is_empty() {
+                if session.token.is_empty() || over_connect(&session.origin) {
                     continue;
                 }
                 // One that cannot be moved stays in the file rather than be lost.
@@ -511,6 +519,11 @@ impl Store {
         if !session.token.is_empty() {
             return Ok(session);
         }
+        // It never had one. A version from before Talia Connect moved the word in its place away.
+        if over_connect(&session.origin) {
+            session.token = no_token();
+            return Ok(session);
+        }
         let account = account(&session.environment_id, &session.origin);
         let why = match self.vault.as_ref().map(|vault| vault.get(&account)) {
             None => Locked::ElsewhereKept,
@@ -565,7 +578,9 @@ impl Store {
             .map(|known| account(&known.environment_id, &known.origin));
         let new = account(&session.environment_id, &session.origin);
         let mut kept = session.clone();
-        if let Some(vault) = &self.vault {
+        if let Some(vault) = &self.vault
+            && !over_connect(&session.origin)
+        {
             self.put(&**vault, &new, &session.token.0)?;
             kept.token = Token::default();
         }
@@ -576,6 +591,9 @@ impl Store {
         }
         all.current.clone_from(&session.environment_id);
         let written = self.write(&mut all, true);
+        if written.is_ok() {
+            self.is_back(&session.environment_id);
+        }
         if let Some(vault) = &self.vault {
             if written.is_ok() {
                 // The old address goes once the file names the new one. One that is not given up
@@ -657,7 +675,9 @@ impl Store {
             return Ok(false);
         };
         let mut all = self.read()?;
-        let in_file = |all: &Sessions| all.sessions.iter().any(|one| !one.token.is_empty());
+        let in_file = |all: &Sessions| {
+            { all.sessions.iter() }.any(|one| !one.token.is_empty() && !over_connect(&one.origin))
+        };
         if in_file(&all) {
             self.write(&mut all, true)?;
         }
@@ -716,9 +736,11 @@ impl Store {
             );
         }
         match &self.vault {
-            None if theirs
-                .iter()
-                .any(|entry| entry["token"].as_str() == Some("")) =>
+            None if theirs.iter().any(|entry| {
+                // One over Talia Connect has none, whatever an older version made of it.
+                entry["token"].as_str() == Some("")
+                    && !entry["origin"].as_str().is_some_and(over_connect)
+            }) =>
             {
                 return Err(io::Error::other(
                     "Its token is in the Keychain of the signed talia: remove it there.",
@@ -726,7 +748,9 @@ impl Store {
             }
             None => {}
             Some(vault) => {
-                for origin in theirs.iter().filter_map(|entry| entry["origin"].as_str()) {
+                let origins = theirs.iter().filter_map(|entry| entry["origin"].as_str());
+                // One over Talia Connect has no token of its own.
+                for origin in origins.filter(|origin| !over_connect(origin)) {
                     self.drop_entry(&**vault, &account(environment_id, origin))?;
                 }
             }

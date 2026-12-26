@@ -1,0 +1,654 @@
+//! Talia Connect as it is seen: signing in at the foot of the settings' list, on the page of the
+//! environments and beside the pairing link; the machines of the account that are not saved here;
+//! and the account's own page (`T3ConnectSidebarSignIn.tsx`, `CloudEnvironmentConnectList.tsx`,
+//! `T3ConnectUserProfilePage.tsx` and `TunnelUsage.tsx` of the web app).
+
+use rune::{El, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize};
+use talia_native_client::Machine;
+use talia_native_client::connect::{Listed, Reach, SignIn, Step, TUNNELS};
+use talia_native_client::time;
+
+use crate::app::App;
+use crate::app::connect::{InAccount, is_of_account};
+use crate::app::settings::Page;
+use crate::icons;
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::opened::opened;
+use crate::settings_page::{card, heading};
+
+const SIGN_IN: &str = "Sign in to Talia Connect";
+
+fn button(
+    look: &Look,
+    key: String,
+    words: &str,
+    named: String,
+    variant: ButtonVariant,
+    press: impl Fn(&mut App, &mut Tx) + 'static,
+) -> El {
+    Button::new(words)
+        .variant(variant)
+        .control_size(ControlSize::Small)
+        .on_press(press)
+        .build(&look.kit)
+        .key(key)
+        .label(named)
+        .press_on_return()
+}
+
+fn plain(look: &Look, key: &str, words: &str, press: impl Fn(&mut App, &mut Tx) + 'static) -> El {
+    let named = words.to_owned();
+    button(
+        look,
+        key.to_owned(),
+        words,
+        named,
+        ButtonVariant::Neutral,
+        press,
+    )
+}
+
+fn small(look: &Look, words: impl Into<String>) -> El {
+    text(words.into()).font(TINY).color(look.muted).wrap()
+}
+
+/// What stands under the offer: that the browser waits, with a way to give up, or why nobody is
+/// signed in.
+fn under(look: &Look, app: &App, at: &str) -> Vec<El> {
+    match app.connect_sign_in() {
+        Some(SignIn::Under(step)) => {
+            let words = match step {
+                Step::Starting => "Opening your browser…",
+                Step::Browser { .. } if app.connect.unopened => {
+                    "No browser opened. Open this address in one on this computer:"
+                }
+                Step::Browser { .. } => "Finish signing in in your browser.",
+                Step::Finishing => "Signing in…",
+            };
+            let address = match step {
+                Step::Browser { address, .. } => Some(address.clone()),
+                _ => None,
+            };
+            let shown = address.clone().filter(|_| app.connect.unopened);
+            vec![
+                small(look, words).key(format!("{at}-says")).role("status"),
+                col()
+                    .key(format!("{at}-address"))
+                    .children(shown.map(|address| {
+                        text(address)
+                            .font(TINY)
+                            .color(look.text)
+                            .selectable(true)
+                            .wrap_anywhere()
+                    })),
+                row()
+                    .key(format!("{at}-ways"))
+                    .gap(8.0)
+                    .child(plain(look, &format!("{at}-cancel"), "Cancel", |app, _| {
+                        app.cancel_connect_sign_in();
+                    }))
+                    .children(address.map(|address| {
+                        plain(look, &format!("{at}-copy"), "Copy link", move |_, tx| {
+                            tx.copy(address.clone());
+                        })
+                    })),
+            ]
+        }
+        Some(SignIn::Out { why: Some(why) }) => vec![
+            text(why.clone())
+                .key(format!("{at}-why"))
+                .role("alert")
+                .font(TINY)
+                .color(look.failed)
+                .wrap(),
+        ],
+        _ => Vec::new(),
+    }
+}
+
+/// The last row of the settings' list: signing in, or who is signed in, which leads to the account.
+pub(crate) fn foot(look: &Look, app: &App, current: Option<Page>) -> Option<El> {
+    let line = |sign, words: &str| {
+        row()
+            .role("button")
+            .focusable(true)
+            .press_on_return()
+            .min_h(32.0)
+            .px(10.0)
+            .py(4.0)
+            .gap(10.0)
+            .radius(8.0)
+            .items_center()
+            .child(icon(sign, 16.0).color(look.muted))
+            .child(
+                text(words.to_owned())
+                    .font(SMALL)
+                    .color(look.text)
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .truncate(),
+            )
+            .hover_fill(look.hover)
+    };
+    let shown = match app.connect_sign_in()? {
+        SignIn::Loading => return None,
+        SignIn::In { identity, .. } => {
+            let who = identity.as_deref().unwrap_or("Talia Connect");
+            let on = current == Some(Page::Connect);
+            let one = line(&icons::USER, who)
+                .key("nav-talia-connect")
+                .label(format!("Talia Connect account, {who}"))
+                .on_press(|app: &mut App| {
+                    app.leave_provider_on();
+                    if let Some(main) = app.main_mut() {
+                        main.open_settings(Page::Connect);
+                    }
+                });
+            vec![match current {
+                None => one,
+                Some(_) if on => one.checked(true).fill(look.hover),
+                Some(_) => one.checked(false),
+            }]
+        }
+        SignIn::Under(_) => vec![
+            row()
+                .key("nav-connect-under")
+                .min_h(32.0)
+                .px(10.0)
+                .gap(10.0)
+                .items_center()
+                .child(icon(&icons::USER, 16.0).color(look.muted))
+                .child(text(SIGN_IN).font(SMALL).color(look.muted).truncate()),
+            col()
+                .key("nav-connect-more")
+                .px(10.0)
+                .gap(6.0)
+                .children(under(look, app, "nav-connect")),
+        ],
+        SignIn::Out { .. } => vec![
+            line(&icons::USER, SIGN_IN)
+                .key("nav-connect-sign-in")
+                .label(SIGN_IN)
+                .on_press(|app: &mut App| app.sign_in_to_connect(|_, _, _| ())),
+            col()
+                .key("nav-connect-more")
+                .px(10.0)
+                .children(under(look, app, "nav-connect")),
+        ],
+    };
+    Some(
+        col()
+            .key("nav-connect")
+            .pt(10.0)
+            .gap(4.0)
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .children(shown),
+    )
+}
+
+/// Signing in as a row of a page. None while somebody is signed in.
+fn offer(look: &Look, app: &App) -> Option<El> {
+    let ends = match app.connect_sign_in()? {
+        SignIn::Loading | SignIn::In { .. } => return None,
+        SignIn::Under(_) => None,
+        SignIn::Out { .. } => Some(button(
+            look,
+            "connect-sign-in-here".to_owned(),
+            "Sign in",
+            SIGN_IN.to_owned(),
+            ButtonVariant::Neutral,
+            |app, _| app.sign_in_to_connect(|_, _, _| ()),
+        )),
+    };
+    let words = "The machines of your account appear here and connect by themselves.";
+    Some(
+        col()
+            .key("connect-offer")
+            .px(16.0)
+            .py(12.0)
+            .gap(8.0)
+            .child(
+                row()
+                    .gap(12.0)
+                    .items_center()
+                    .child(icon(&icons::CLOUD, 16.0).color(look.muted))
+                    .child(
+                        col()
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .gap(3.0)
+                            .child(text(SIGN_IN).font(SMALL_MEDIUM).color(look.text).wrap())
+                            .child(small(look, words)),
+                    )
+                    .children(ends),
+            )
+            .children(under(look, app, "connect-here")),
+    )
+}
+
+/// On the first screen, for whoever has no pairing link and a machine in their account.
+pub(crate) fn beside_pairing(look: &Look, app: &App) -> Option<El> {
+    offer(look, app).map(|offer| card(look, vec![offer]).key("connect-beside-pairing"))
+}
+
+/// Under the saved servers: signing in, or the machines of the account that are not among them.
+pub(crate) fn of_environments(look: &Look, app: &App) -> Option<El> {
+    let roster = &app.connect.roster;
+    let rows = match app.connect_sign_in()? {
+        SignIn::Loading => return None,
+        SignIn::Under(_) | SignIn::Out { .. } => offer(look, app).into_iter().collect(),
+        SignIn::In { .. } => {
+            let problem = roster.problem.as_ref().filter(|_| !roster.asking);
+            { problem.map(|problem| unlisted(look, &problem.to_string())) }
+                .into_iter()
+                .chain({ app.not_added().into_iter() }.map(|listed| not_added(look, listed)))
+                .collect::<Vec<_>>()
+        }
+    };
+    (!rows.is_empty()).then(|| {
+        col()
+            .key("connect-environments")
+            .gap(8.0)
+            .child(heading(look, "Talia Connect"))
+            .child(card(look, rows).key("connect-rows"))
+    })
+}
+
+/// The list of the account did not come.
+fn unlisted(look: &Look, why: &str) -> El {
+    col()
+        .key("connect-problem")
+        .role("alert")
+        .px(16.0)
+        .py(12.0)
+        .gap(6.0)
+        .items_start()
+        .child(
+            text("Could not load Talia Connect environments")
+                .font(SMALL_MEDIUM)
+                .color(look.failed)
+                .wrap(),
+        )
+        .child(small(look, why))
+        .child(plain(look, "connect-again", "Try again", |app, _| {
+            app.refresh_connect();
+        }))
+}
+
+fn not_added(look: &Look, listed: &Listed) -> El {
+    let id = listed.linked.environment_id.clone();
+    let label = listed.label().to_owned();
+    let state = |how: &str| format!("Talia Connect · Not added · {how}");
+    let words = match &listed.reach {
+        _ if listed.other_version => state("Client not supported"),
+        Reach::Checking => state("Checking relay status…"),
+        Reach::Online => state("Relay online"),
+        Reach::Offline { why } => why.clone().unwrap_or_else(|| state("Relay offline")),
+        Reach::Unknown { why } => why.clone(),
+    };
+    let add = (!listed.other_version).then(|| {
+        let id = id.clone();
+        button(
+            look,
+            format!("connect-add:{id}"),
+            "Add",
+            format!("Add {label}"),
+            ButtonVariant::Neutral,
+            move |app, _| app.add_of_account(&id),
+        )
+    });
+    row()
+        .key(format!("connect-machine:{id}"))
+        .role("listitem")
+        .px(16.0)
+        .py(12.0)
+        .gap(12.0)
+        .items_center()
+        .child(icon(&icons::SERVER, 16.0).color(look.muted))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                .child(text(label).font(SMALL_MEDIUM).color(look.text).truncate())
+                .child(small(look, words)),
+        )
+        .children(add)
+}
+
+/// In the question before a server is removed: that the account keeps it
+/// (`RemoveT3ConnectEnvironmentDialog.tsx`). None for a server that has nothing to do with it.
+pub(crate) fn stays_in_account(look: &Look, app: &App, machine: &Machine) -> Option<El> {
+    let there = app.in_account(&machine.environment_id);
+    let words = match there {
+        InAccount::Yes => {
+            "It stays on your Talia Connect account and keeps its host space. Deregister it in Talia Connect settings to free it."
+        }
+        _ if !is_of_account(machine) => return None,
+        InAccount::No => "It’s no longer on your Talia Connect account.",
+        InAccount::Unknown => {
+            "This doesn’t change your Talia Connect account. To deregister it there, use Talia Connect settings."
+        }
+    };
+    let leads = (there != InAccount::No && app.main().is_some()).then(|| {
+        plain(
+            look,
+            "remove-connect-settings",
+            "Talia Connect settings",
+            |app, _| {
+                app.ask_to_remove(None);
+                if let Some(main) = app.main_mut() {
+                    main.open_settings(Page::Connect);
+                }
+            },
+        )
+    });
+    Some(
+        col()
+            .key("remove-of-account")
+            .gap(6.0)
+            .items_start()
+            .child(small(look, words))
+            .children(leads),
+    )
+}
+
+/// The account: who, its machines and how many of its tunnels are in use.
+pub(crate) fn page(look: &Look, app: &App) -> El {
+    let page = col().key("connect-page").gap(24.0);
+    let Some(SignIn::In { identity, .. }) = app.connect_sign_in() else {
+        return page.children(offer(look, app).map(|offer| card(look, vec![offer])));
+    };
+    let who = identity.as_deref().unwrap_or("Talia Connect");
+    let account = row()
+        .key("connect-account")
+        .px(16.0)
+        .py(12.0)
+        .gap(12.0)
+        .items_center()
+        .child(icon(&icons::USER, 16.0).color(look.muted))
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                .child(
+                    text(who.to_owned())
+                        .font(SMALL_MEDIUM)
+                        .color(look.text)
+                        .truncate(),
+                )
+                .child(small(look, "Signed in to Talia Connect")),
+        )
+        .children(app.connect.signing_out.is_none().then(|| {
+            plain(look, "connect-sign-out", "Sign out", |app, _| {
+                app.ask_to_sign_out();
+            })
+        }));
+    let asked = app.connect.signing_out.as_deref();
+    let asked = asked.map(|loses| {
+        col()
+            .key("connect-sign-out-asked")
+            .px(16.0)
+            .pb(12.0)
+            .child(signing_out(look, loses))
+    });
+    let roster = &app.connect.roster;
+    let known = roster.sign_in.is_some();
+    let refresh = Button::new(if roster.asking {
+        "Refreshing…"
+    } else {
+        "Refresh"
+    })
+    .variant(ButtonVariant::Neutral)
+    .control_size(ControlSize::Small)
+    .disabled(roster.asking)
+    .on_press(|app: &mut App, _: &mut Tx| app.refresh_connect())
+    .build(&look.kit)
+    .key("connect-refresh")
+    .press_on_return();
+    let head = row()
+        .gap(12.0)
+        .items_center()
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                .child(heading(look, "Environments"))
+                .child(small(
+                    look,
+                    "Environments registered to your account. Connections on this device are managed in Settings.",
+                )),
+        )
+        .child(refresh);
+    let mut rows: Vec<El> = Vec::new();
+    if let Some(problem) = roster.problem.as_ref().filter(|_| !roster.asking) {
+        rows.push(unlisted(look, &problem.to_string()));
+    }
+    rows.extend({ roster.machines.iter() }.map(|listed| registered(look, app, listed)));
+    if rows.is_empty() {
+        rows.push(if known {
+            nothing(
+                look,
+                "No Talia Connect environments",
+                "Link an environment from its local Settings to make it available through Talia Connect.",
+            )
+        } else {
+            row()
+                .key("connect-loading")
+                .role("status")
+                .px(16.0)
+                .py(14.0)
+                .child(small(look, "Loading environments…"))
+        });
+    }
+    let account = col().child(account).children(asked);
+    page.child(card(look, vec![account])).child(
+        col()
+            .key("connect-registered")
+            .gap(12.0)
+            .child(head)
+            .children(known.then(|| {
+                let used = roster.machines.iter().filter(|one| one.linked.tunnel);
+                meter(look, used.count())
+            }))
+            .child(card(look, rows).key("connect-registered-rows")),
+    )
+}
+
+/// Asked before a sign-out that loses something. The web app asks nothing.
+fn signing_out(look: &Look, loses: &[String]) -> El {
+    let confirm = Button::new("Sign out")
+        .variant(ButtonVariant::Danger)
+        .control_size(ControlSize::Small)
+        .on_press(crate::keys::meant(|app: &mut App, _: &mut Tx| {
+            app.answer_sign_out(true);
+        }))
+        .build(&look.kit)
+        .key("connect-sign-out-confirm")
+        .press_on_return();
+    let cancel = Button::new("Cancel")
+        .variant(ButtonVariant::Neutral)
+        .control_size(ControlSize::Small)
+        .on_press(|app: &mut App, _: &mut Tx| app.answer_sign_out(false))
+        .build(&look.kit)
+        .key("connect-sign-out-cancel")
+        .press_on_return();
+    let line = |words: &String| {
+        text(words.clone())
+            .font(TINY)
+            .color(look.failed)
+            .wrap_anywhere()
+    };
+    col()
+        .key("connect-sign-out-question")
+        .role("alertdialog")
+        .label("Sign out of Talia Connect")
+        .on_escape(|app: &mut App, _: &mut Tx| app.answer_sign_out(false))
+        .padding(12.0)
+        .gap(8.0)
+        .radius(8.0)
+        .fill(look.raised)
+        .child(
+            text("Sign out of Talia Connect?")
+                .font(SMALL_MEDIUM)
+                .color(look.text)
+                .wrap(),
+        )
+        .child(small(
+            look,
+            "The machines of your account leave this device. Message drafts are kept. Not saved or sent, and lost:",
+        ))
+        .children(loses.iter().map(line))
+        .child(
+            row()
+                .gap(8.0)
+                // It has the keyboard, so that a second press of the key that asked says no.
+                .child(opened(cancel, "connect-sign-out-cancel"))
+                .child(confirm),
+        )
+}
+
+fn nothing(look: &Look, title: &str, words: &str) -> El {
+    col()
+        .key("connect-nothing")
+        .px(16.0)
+        .py(20.0)
+        .gap(4.0)
+        .items_center()
+        .child(
+            text(title.to_owned())
+                .font(SMALL_MEDIUM)
+                .color(look.text)
+                .wrap(),
+        )
+        .child(small(look, words))
+}
+
+/// "2 of 3 tunnels in use", with one part of the bar for each.
+fn meter(look: &Look, used: usize) -> El {
+    let words = format!("{used} of {TUNNELS} tunnels in use");
+    let full = used >= TUNNELS;
+    let ink = if full { look.waiting } else { look.text };
+    let parts = (0..TUNNELS).map(|at| {
+        let ink = if at < used { ink } else { look.line };
+        el().grow(1.0).h(6.0).radius(3.0).fill(ink)
+    });
+    col()
+        .key("connect-tunnels")
+        .role("meter")
+        .label(words.clone())
+        .max_w(384.0)
+        .gap(6.0)
+        .child(text(words).font(TINY).color(ink))
+        .child(row().gap(4.0).children(parts))
+}
+
+fn registered(look: &Look, app: &App, listed: &Listed) -> El {
+    let id = listed.linked.environment_id.clone();
+    let label = listed.label().to_owned();
+    let linked = listed.linked.linked_at.map_or_else(
+        || "Linked".to_owned(),
+        |at| format!("Linked {}", time::day(at)),
+    );
+    let way = if listed.linked.tunnel {
+        "Managed tunnel".to_owned()
+    } else {
+        listed.linked.origin.clone()
+    };
+    let asked = app.connect.asked_out.as_deref() == Some(&*id);
+    let going = app.connect.going_out.as_deref() == Some(&*id);
+    let ask = {
+        let id = id.clone();
+        button(
+            look,
+            format!("connect-deregister:{id}"),
+            "Deregister",
+            format!("Deregister {label}"),
+            ButtonVariant::Neutral,
+            move |app, _| app.ask_to_deregister(Some(&id)),
+        )
+    };
+    let question = asked.then(|| question(look, &id, &label, going));
+    col()
+        .key(format!("connect-registered:{id}"))
+        .role("listitem")
+        .px(16.0)
+        .py(12.0)
+        .gap(10.0)
+        .child(
+            row()
+                .gap(12.0)
+                .items_center()
+                .child(icon(&icons::SERVER, 16.0).color(look.muted))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(3.0)
+                        .child(text(label).font(SMALL_MEDIUM).color(look.text).truncate())
+                        .child(small(look, format!("{linked} · {way}"))),
+                )
+                .children((!asked).then_some(ask)),
+        )
+        .children(question)
+}
+
+fn question(look: &Look, id: &str, label: &str, going: bool) -> El {
+    let id = id.to_owned();
+    let confirm = Button::new(if going {
+        "Deregistering…"
+    } else {
+        "Deregister"
+    })
+    .variant(ButtonVariant::Danger)
+    .control_size(ControlSize::Small)
+    .disabled(going)
+    // A question that closes above moves this one under the pointer.
+    .on_press(crate::keys::meant(move |app: &mut App, _: &mut Tx| {
+        app.deregister(&id);
+    }))
+    .build(&look.kit)
+    .key("connect-deregister-confirm")
+    .press_on_return();
+    let cancel = Button::new("Cancel")
+        .variant(ButtonVariant::Neutral)
+        .control_size(ControlSize::Small)
+        .disabled(going)
+        .on_press(|app: &mut App, _: &mut Tx| app.ask_to_deregister(None))
+        .build(&look.kit)
+        .key("connect-deregister-cancel")
+        .press_on_return();
+    col()
+        .key("connect-deregister-question")
+        .role("alertdialog")
+        .label("Deregister server")
+        .on_escape(|app: &mut App, _: &mut Tx| app.ask_to_deregister(None))
+        .padding(12.0)
+        .gap(8.0)
+        .radius(8.0)
+        .fill(look.raised)
+        .child(
+            text("Deregister server")
+                .font(SMALL_MEDIUM)
+                .color(look.text)
+                .wrap(),
+        )
+        .child(small(
+            look,
+            format!("“{label}” will be removed from this account."),
+        ))
+        .child(small(
+            look,
+            "Talia Connect access will be revoked, any managed tunnel will be removed, and a host space will become available. Local connections on your devices are not changed.",
+        ))
+        .child(
+            row()
+                .gap(8.0)
+                // It has the keyboard, so that a second press of the key that asked says no.
+                .child(opened(cancel, "connect-deregister-cancel"))
+                .child(confirm),
+        )
+}

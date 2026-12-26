@@ -166,10 +166,11 @@ fn lines(app: &App, main: &Main, page: Page, part: Part) -> Vec<Line> {
                 let screen = app.server_screen(id);
                 let kind = screen.map(|main| main.drawn_config().machine());
                 let sign = glance_view::machine_sign(kind.unwrap_or_default());
-                let address = one.origin.split("://").last().unwrap_or_default();
+                let shown = crate::ssh_view::address(&one.origin);
+                let address = shown.split("://").last().unwrap_or_default();
                 Line {
                     detail: if same(&one.label) {
-                        one.origin.clone()
+                        shown.to_owned()
                     } else {
                         address.trim_end_matches('/').to_owned()
                     },

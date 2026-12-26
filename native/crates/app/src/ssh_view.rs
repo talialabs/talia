@@ -231,10 +231,13 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
     })
 }
 
-/// An address as it is shown: the one a machine reached over SSH is saved under is none.
+/// An address as it is shown: the one that a machine reached over SSH or Talia Connect is saved
+/// under is none.
 pub fn address(origin: &str) -> &str {
     if talia_native_client::ssh::over_ssh(origin) {
         "reached over SSH"
+    } else if talia_native_client::connect::over_connect(origin) {
+        "reached over Talia Connect"
     } else {
         origin
     }

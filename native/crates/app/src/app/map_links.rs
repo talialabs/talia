@@ -6,7 +6,6 @@ use std::collections::BTreeSet;
 
 use rune::Drag;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::handoff_link::urls;
 use talia_native_client::machines_map::{
     Action, Edge, Focus, Graph, Place, Rect, Stack, To, in_box, moves, stacks,
 };
@@ -115,15 +114,8 @@ impl App {
     /// Where another machine reaches this one, if this app knows.
     fn address_of(&self, environment_id: &str) -> Option<String> {
         let mut known = self.machines.known.iter();
-        let origin = &known
-            .find(|one| one.environment_id == environment_id)?
-            .origin;
-        let config = self.screen_of(environment_id).map(Main::server_config);
-        let found = match config {
-            Some(config) => urls(config.value(), &[origin]),
-            None => urls(&serde_json::Value::Null, &[origin]),
-        };
-        found.into_iter().next()
+        let saved = known.find(|one| one.environment_id == environment_id)?;
+        self.link_urls(saved).into_iter().next()
     }
 
     /// Asks whether a link is to be forgotten.
