@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use talia_app::{Need, ServerOptions, Want};
 use talia_import::{Error, Merged, Merger, Parts, Progress};
-use talia_kernel::{Cause, EventSink, SettingsTaken, SettingsWriter, cause};
+use talia_kernel::{Cause, EventSink, OF_AN_OLD_IMPORT, SettingsTaken, SettingsWriter, cause};
 use talia_log::Log;
 use talia_store::rusqlite::{Connection, types::ValueRef};
 use talia_store::{Options, StateDir, Store};
@@ -1061,9 +1061,25 @@ async fn every_setting_that_was_there_is_noted() {
     talia.sql(OWN).await;
     talia.merge(&home).await;
     talia.merge(&home).await;
-    let heard = settings.0.lock().unwrap();
     let noted = ["another here", "another key", "came", "the same"].map(str::to_owned);
-    assert_eq!(*heard, [BTreeSet::new(), BTreeSet::from(noted)]);
+    assert_eq!(
+        *settings.0.lock().unwrap(),
+        [BTreeSet::new(), BTreeSet::from(noted)]
+    );
+
+    // What an old import noted counts for the next one, and not again.
+    let note = talia.home.join("userdata/imported.json");
+    let old = std::fs::read_to_string(&note).unwrap();
+    let old = old.replace(
+        "\"the same\"",
+        &format!("\"the same\", \"{OF_AN_OLD_IMPORT}\""),
+    );
+    std::fs::write(&note, old).unwrap();
+    talia.merge(&home).await;
+    talia.merge(&home).await;
+    let heard = settings.0.lock().unwrap();
+    let old = heard.iter().map(|before| before.contains(OF_AN_OLD_IMPORT));
+    assert_eq!(old.collect::<Vec<_>>(), [false, false, true, false]);
 }
 
 /// Also a thread that was not converted yet, and one whose agent has no entry in

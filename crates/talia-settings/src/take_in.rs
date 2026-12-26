@@ -1,23 +1,37 @@
 //! What another server's settings say and these do not: for an import into a
 //! server that has settings of its own, which stay.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::Value;
-use talia_kernel::{Cause, SettingsTaken, cause};
+use talia_kernel::{Cause, OF_AN_OLD_IMPORT, SettingsTaken, cause};
 use talia_store::{StateDir, Store};
 
 use crate::error::ServerSettingsError;
 use crate::file::whole_keys;
 use crate::keybindings::{Keybindings, Rule};
+use crate::migrate::{
+    derive_legacy_project_overrides, migrate_provider_display_names, with_idle_compaction,
+};
 use crate::schema;
 use crate::service::SettingsService;
-use crate::value::Object;
+use crate::value::{Object, set};
 
 const PROJECTS: &str = "projectSettingsOverrides";
 const PULL: &str = "defaultAutoPull";
+/// Whether the settings of projects have moved here from their rows. It has to
+/// come, or a start would read those of the other app from the rows again.
+const FOLDED: &str = "projectSettingsFolded";
+/// These repeat other settings for older clients: a merge makes them anew.
+const REPEATED: [&str; 4] = [
+    "compactIdleThreads",
+    "projectAgentBrowserAccessOverrides",
+    "projectAutoPullOverrides",
+    "projectScriptOverrides",
+];
 
 /// How a keybinding is named in the answer.
 fn named(rule: &Rule) -> String {
@@ -122,6 +136,15 @@ impl<T> Default for Sorted<T> {
     }
 }
 
+/// The stored settings of a server on which nobody has set anything: what a load
+/// adds to the defaults is nothing that anybody chose.
+fn untouched() -> Result<Value, schema::Failed> {
+    let mut settings = schema::default_settings()?;
+    with_idle_compaction(&mut settings);
+    migrate_provider_display_names(&mut settings);
+    Ok(settings)
+}
+
 /// `mine` with what `theirs` has besides, and what became of each setting there
 /// that is no default. `before` are the paths that came earlier.
 ///
@@ -133,17 +156,26 @@ pub(crate) fn merged(
     theirs: &Value,
     before: &BTreeSet<String>,
 ) -> Result<(Value, Sorted<String>), schema::Failed> {
-    let defaults = schema::default_settings()?;
+    let defaults = untouched()?;
     let whole = whole_keys(&defaults);
+    let mut before = Cow::Borrowed(before);
+    if before.contains(OF_AN_OLD_IMPORT) {
+        before.to_mut().remove("idleCompaction");
+    }
     let mut merge = Merge {
         whole: &whole,
-        before,
+        before: &before,
         sorted: Sorted::default(),
     };
     let mut next = mine.clone();
     if let (Some(mine), Some(theirs)) = (next.as_object_mut(), theirs.as_object()) {
         merge.fields(mine, theirs, defaults.as_object(), "");
     }
+    if theirs.get(FOLDED) == Some(&Value::Bool(true)) {
+        set(&mut next, FOLDED, Value::Bool(true));
+    }
+    with_idle_compaction(&mut next);
+    derive_legacy_project_overrides(&mut next);
     Ok((next, merge.sorted))
 }
 
@@ -168,7 +200,8 @@ impl Merge<'_> {
                 place => format!("{place}.{key}"),
             };
             let default = defaults.and_then(|defaults| defaults.get(key));
-            if default == Some(their) {
+            let is_told = at != FOLDED && !REPEATED.contains(&&*at);
+            if default == Some(their) || !is_told {
                 continue;
             }
             // Each setting of a project for itself, also where the project has
@@ -241,6 +274,12 @@ impl SettingsService {
             let mut next = current.clone();
             let is_on = next.get(PULL) == Some(&Value::Bool(true));
             let _ = told.send(is_on);
+            // The load before this has moved what the rows of the projects here
+            // say. The rows that are about to come may be older than the settings
+            // that come after them, and nothing is to be read from them.
+            if !projects.is_empty() {
+                set(&mut next, FOLDED, Value::Bool(true));
+            }
             let writes = is_on && !projects.is_empty();
             if let Some(settings) = next.as_object_mut().filter(|_| writes) {
                 let entries = settings
@@ -270,9 +309,77 @@ mod tests {
 
     use super::*;
 
+    /// Or a setting that somebody chose there would not come, as it looked as if
+    /// somebody had chosen another one here.
+    #[tokio::test]
+    async fn a_server_that_nobody_changed_has_nothing_set() {
+        let folder = tempfile::tempdir().unwrap();
+        let state = StateDir::new(folder.path());
+        let database = Store::open(talia_store::Options::new(state)).await.unwrap();
+        let service = SettingsService::new(folder.path()).with_database(Arc::new(database));
+        let service = Arc::new(service);
+        service.load().await.unwrap();
+        assert_eq!(service.stored().unwrap(), untouched().unwrap());
+    }
+
+    /// The mode is one setting, though the file has it twice.
+    #[test]
+    fn the_mode_of_compaction_comes_whole_or_not_at_all() {
+        let nothing = BTreeSet::new();
+        let fresh = untouched().unwrap();
+        let with = |mode: &str| {
+            let mut settings = fresh.clone();
+            crate::migrate::set_idle_compaction(&mut settings, mode);
+            settings
+        };
+        let theirs = with("beforeCacheExpires");
+        let (next, sorted) = merged(&fresh, &theirs, &nothing).unwrap();
+        assert_eq!(
+            (next, sorted.taken),
+            (theirs.clone(), vec!["idleCompaction".to_owned()])
+        );
+        assert_eq!((sorted.kept, sorted.same), (vec![], vec![]));
+
+        // A note of it counts, but not one from when it could not come.
+        let mut before = BTreeSet::from(["idleCompaction".to_owned()]);
+        let again = merged(&fresh, &theirs, &before).unwrap().1;
+        assert_eq!((again.taken.len(), again.kept.len()), (0, 1));
+        before.insert(OF_AN_OLD_IMPORT.to_owned());
+        let again = merged(&fresh, &theirs, &before).unwrap().1;
+        assert_eq!((again.taken.len(), again.kept.len()), (1, 0));
+
+        let mine = with("off");
+        let (next, sorted) = merged(&mine, &theirs, &nothing).unwrap();
+        assert_eq!(
+            (next, sorted.kept),
+            (mine, vec!["idleCompaction".to_owned()])
+        );
+        assert_eq!((sorted.taken, sorted.same), (vec![], vec![]));
+    }
+
+    /// Under the ids that the projects have here, and nobody is told of it.
+    #[test]
+    fn what_repeats_other_settings_is_made_anew() {
+        let mine = untouched().unwrap();
+        let mut theirs = mine.clone();
+        theirs[PROJECTS] = json!({"here": {PULL: true}});
+        theirs["projectAutoPullOverrides"] = json!({"there": true});
+        theirs["projectScriptOverrides"] = json!({"there": []});
+        theirs[FOLDED] = json!(true);
+        let (next, sorted) = merged(&mine, &theirs, &BTreeSet::new()).unwrap();
+        assert_eq!(
+            sorted.taken,
+            ["projectSettingsOverrides.here.defaultAutoPull"]
+        );
+        assert_eq!((sorted.kept, sorted.same), (vec![], vec![]));
+        assert_eq!(next["projectAutoPullOverrides"], json!({"here": true}));
+        assert_eq!(next["projectScriptOverrides"], json!({}));
+        assert_eq!(next[FOLDED], json!(true));
+    }
+
     #[test]
     fn what_is_set_here_stays_and_the_rest_comes() {
-        let base = schema::default_settings().unwrap();
+        let base = untouched().unwrap();
         let with = |changes: Value| {
             let mut settings = base.clone();
             for (key, value) in changes.as_object().unwrap() {
