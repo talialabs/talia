@@ -1,9 +1,11 @@
 //! "Add environment" over SSH, and what `ssh` asks, for pictures. Invented hosts.
 
 use rune::TextEdit;
-use talia_native_client::ssh::{Found, From, Kind, Question, Target};
+use talia_native_client::ssh::{Found, From, Host, Kind, Question, Target};
 
+use crate::app::settings::Page;
 use crate::app::ssh::Form;
+use crate::app::ssh_many::{How, Many, Row};
 use crate::app::{App, Screen};
 use crate::scenes::Scene;
 
@@ -12,7 +14,40 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("ssh-add-dark", |app| add(app, true)),
     ("ssh-password", |app| asks(app, false, Kind::Password)),
     ("ssh-host-key-dark", |app| asks(app, true, Kind::HostKey)),
+    ("ssh-many", |app| many(app, false)),
+    ("ssh-many-dark", |app| many(app, true)),
 ];
+
+/// The list in the settings, with one of each kind.
+fn many(app: &mut App, dark: bool) {
+    crate::environments::scene(app, dark);
+    let one = |alias: &str, was_in_other_app, ticked, how| Row {
+        host: Host {
+            target: Target {
+                alias: alias.to_owned(),
+                hostname: alias.to_owned(),
+                username: None,
+                port: None,
+            },
+            was_in_other_app,
+        },
+        ticked,
+        how,
+    };
+    let away = "ssh: connect to host attic port 22: Connection timed out";
+    app.ssh.many = Some(Many {
+        rows: vec![
+            one("devbox", true, false, How::Added("Devbox".to_owned())),
+            one("tower", true, false, How::Connecting),
+            one("attic", false, false, How::Failed(away.to_owned())),
+            one("shed", false, true, How::Offered),
+            one("studio", false, false, How::Offered),
+        ],
+    });
+    if let Some(main) = app.main_mut() {
+        main.open_settings(Page::Environments);
+    }
+}
 
 fn add(app: &mut App, dark: bool) {
     app.dark = Some(dark);

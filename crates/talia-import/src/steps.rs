@@ -116,7 +116,8 @@ pub(crate) fn steps(report: &Report, brought: &Brought<'_>) -> Vec<Step> {
             machines,
             "On that machine, make a pairing code (`talia pair`, or in the other app Settings > \
              Connections). Then here: Settings > Linked machines (Connections in the browser), or \
-             `talia environment link <address> --pairing-code <code>`.",
+             `talia environment link <address> --pairing-code <code>`. Machines that you reach over \
+             SSH: Settings > Environments > Your machines over SSH, in the app.",
         );
     }
     if !access.devices.is_empty() {

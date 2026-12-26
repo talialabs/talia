@@ -224,6 +224,7 @@ pub mod snapshot_settings;
 pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
+pub mod ssh_many;
 pub mod starts;
 pub mod strip;
 pub(crate) mod sweep;

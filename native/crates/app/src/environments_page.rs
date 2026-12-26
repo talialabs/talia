@@ -31,6 +31,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32) -> El {
             "remote-environments",
             saved(look, app, main, column),
         ))
+        .child(crate::ssh_many_view::section(look, app))
         .children(crate::connect_view::of_environments(look, app))
 }
 
