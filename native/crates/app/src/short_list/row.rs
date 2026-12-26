@@ -439,7 +439,7 @@ impl It<'_> {
                 .color(ink)
                 .truncate()
                 .shrink();
-            let words = if self.thread.retitling {
+            let words = if title_light::runs(self.thread, self.app.now) {
                 title_light::over(look, words.color(look.section))
             } else if hovered {
                 words
@@ -597,7 +597,7 @@ impl It<'_> {
                 let words = text(self.thread.title.as_str())
                     .font(if self.chosen { TITLE } else { RESTING })
                     .truncate();
-                if self.thread.retitling {
+                if title_light::runs(self.thread, self.app.now) {
                     title_light::over(look, words.color(look.section)).grow(1.0)
                 } else {
                     words.color(rests).group_color(look.title).grow(1.0)

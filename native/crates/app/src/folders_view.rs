@@ -370,6 +370,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         hint,
         draft,
         swept,
+        lit,
     } = it;
     let (font, ink) = if chosen {
         (TITLE, look.title)
@@ -438,7 +439,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         .children(draft.then(|| sidebar::unsent(look)))
         .child(match title {
             Some(field) => field,
-            None if thread.retitling => sidebar::retitled(look, thread, font).grow(1.0),
+            None if lit => sidebar::retitled(look, thread, font).grow(1.0),
             None => text(thread.title.as_str())
                 .font(font)
                 .color(ink)

@@ -15,7 +15,7 @@ use crate::{scene, settle};
 
 /// How the next step is drawn. True: a sign moves, and Rune can draw it alone. False: nothing
 /// moves. Else why a whole frame is needed.
-fn step(runtime: &mut Runtime<App>) -> Result<bool, &'static str> {
+pub(crate) fn step(runtime: &mut Runtime<App>) -> Result<bool, &'static str> {
     match runtime.loop_step_checked_headless(0.1) {
         // Rune asks for a timer after it found that it can draw all that moves. In a scene one is
         // always due: its clock stands at a day that is over.

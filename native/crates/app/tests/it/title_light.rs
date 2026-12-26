@@ -8,15 +8,18 @@ use talia_native::app::row_layout::Edit;
 use talia_native_client::row_layout::Line;
 use talia_native_client::shell::Section;
 
+use crate::at_rest::step;
 use crate::list_motion::{put, told};
 use crate::short_drag::short;
 use crate::tidy::full_list;
-use crate::{scene, settle};
+use crate::{goes_on, later, scene, scene_timed, settle};
 
 fn retitles(runtime: &mut Runtime<App>, on: bool) {
     told(runtime, |shell| {
         let row = { shell.threads.iter_mut() }.find(|row| row.id == "t29");
-        Arc::make_mut(row.expect("the thread")).retitling = on;
+        let row = Arc::make_mut(row.expect("the thread"));
+        row.retitling = on;
+        row.retitling_since = on.then(goes_on);
     });
     settle(runtime);
 }
@@ -126,28 +129,34 @@ fn a_long_title_ends_where_it_did_while_it_is_written_anew() {
     }
 }
 
-/// The server it was asked of may be gone for good.
+/// The server may have lost it, and says nothing then.
 #[test]
-fn the_light_ends_by_itself_when_no_title_comes() {
+fn the_light_goes_out_when_no_title_comes() {
+    let mut runtime = scene_timed("several", goes_on);
+    full_list(&mut runtime, &[]);
+    retitles(&mut runtime, true);
+    later(179.0);
+    settle(&mut runtime);
+    assert!(light(&runtime).is_some());
+    assert_ne!(step(&mut runtime), Ok(false));
+    later(2.0);
+    settle(&mut runtime);
+    assert_eq!(light(&runtime), None);
+    // Nothing else moves here, and nothing of the light is left that has the window drawn.
+    assert_eq!(step(&mut runtime), Ok(false));
+}
+
+/// Everything lands at once when a thread is opened, which ends what runs a number of times.
+#[test]
+fn the_light_goes_on_when_everything_lands_at_once() {
     let mut runtime = scene("several");
     full_list(&mut runtime, &[]);
     retitles(&mut runtime, true);
-    for _ in 0..17 {
-        runtime.frame(10.0);
-    }
-    let at = |runtime: &Runtime<App>| light(runtime).expect("the light")[0];
-    let before = at(&runtime);
+    runtime.update(|_, tx| tx.settle_keep_scroll());
+    settle(&mut runtime);
+    let before = light(&runtime).expect("the light");
     runtime.frame(0.44);
-    assert_ne!(at(&runtime), before, "it still runs after 170 seconds");
-    runtime.frame(10.0);
-    runtime.frame(10.0);
-    let before = at(&runtime);
-    runtime.frame(0.44);
-    assert_eq!(at(&runtime), before);
-    assert_eq!(
-        runtime.loop_step_checked_headless(0.1).err(),
-        Some("no loop")
-    );
+    assert_ne!(light(&runtime), Some(before));
 }
 
 #[test]
