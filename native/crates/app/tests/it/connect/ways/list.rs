@@ -241,6 +241,22 @@ fn an_address_the_machine_tells_waits_for_a_yes_that_can_be_taken_back() {
     });
 }
 
+/// An order is on the disk a moment after it shows. The app waits for that when it quits; a test that
+/// drops it does not, as with [`until_forgotten`].
+fn until_ordered(stage: &Stage, runtime: &mut Runtime<App>, order: &[&str]) {
+    let server = stage.folder.path().join("app/servers").join(MACHINE);
+    let kept = || {
+        let mut copies = std::fs::read_dir(&server).ok()?.flatten();
+        copies.find_map(|copy| {
+            let text = std::fs::read(copy.path().join("found.json")).ok()?;
+            serde_json::from_slice::<Value>(&text).ok()
+        })
+    };
+    until(runtime, "the order on the disk", |_| {
+        kept().is_some_and(|file| file["told"]["order"] == json!(order))
+    });
+}
+
 /// It has a place among the others that the person can change, also behind the account.
 #[test]
 fn an_address_the_machine_tells_can_be_moved() {
@@ -271,6 +287,7 @@ fn an_address_the_machine_tells_can_be_moved() {
     assert_eq!(ways(&stage), [&*connect]);
 
     // The next start goes by it.
+    until_ordered(&stage, &mut runtime, &[&connect, &found]);
     drop(runtime);
     let mut runtime = stage.app();
     until(&mut runtime, "the way over the account", is_over_account);

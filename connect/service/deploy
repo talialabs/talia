@@ -60,9 +60,12 @@ must CLERK_APP_OAUTH_CLIENT_ID '[A-Za-z0-9_-]+' "the client id of the desktop ap
 [ -z "${CLERK_APP_OAUTH_CLIENT_ID:-}" ] || [ "$CLERK_APP_OAUTH_CLIENT_ID" != "${CLERK_CLI_OAUTH_CLIENT_ID:-}" ] ||
   complain "CLERK_APP_OAUTH_CLIENT_ID must be another application than CLERK_CLI_OAUTH_CLIENT_ID: with the app's sign-in one gets into the machines"
 must CLERK_WEBHOOK_SIGNING_SECRET 'whsec_.+' "the signing secret of Clerk's webhook"
-# May be missing: then phones get no notices, and all else works. inspect.ts reads the whole key.
+# May be missing or `none`, which is the same: then phones get no notices, and all else works. The service never sees the
+# word. inspect.ts reads the whole key.
+notices=on
+[ "${CONNECT_PUSH_KEY:-}" != none ] || { notices=off; unset CONNECT_PUSH_KEY; }
 [ -z "${CONNECT_PUSH_KEY:-}" ] ||
-  must CONNECT_PUSH_KEY '[A-Za-z0-9+/]{184}' "the key for phone notices, as connect/service/push-key makes it"
+  must CONNECT_PUSH_KEY '[A-Za-z0-9+/]{184}' "the key for phone notices, as connect/service/push-key makes it, or the word none: then phones get no notices"
 publishable=${CLERK_PUBLISHABLE_KEY:-} secret=${CLERK_SECRET_KEY:-}
 [ "${publishable:3:5}" = "${secret:3:5}" ] || complain "CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY are of two different Clerk instances"
 [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ "$CLOUDFLARE_API_TOKEN" != "${RELAY_CLOUDFLARE_API_TOKEN:-}" ] ||
@@ -84,8 +87,12 @@ fi
   warn "these are the keys of a development instance of Clerk. That is enough for a first trial, and not for people who rely on it."
 # No application has this id, so no token fits. The service goes on cleaning up after the tokens of before.
 [ "$CLERK_APP_OAUTH_CLIENT_ID" != none ] || warn "CLERK_APP_OAUTH_CLIENT_ID is none, so nobody gets in with the desktop app."
-[ -n "${CONNECT_PUSH_KEY:-}" ] ||
+# Without the word itself: GitHub masks it in the log, as it is the value of a secret.
+if [ "$notices" = off ]; then
+  warn "phone notices are switched off with CONNECT_PUSH_KEY, so no machine can send any (README.md, \"The key for phone notices\")."
+elif [ -z "${CONNECT_PUSH_KEY:-}" ]; then
   warn "CONNECT_PUSH_KEY is missing, so no machine can send notices to phones (README.md, \"The key for phone notices\")."
+fi
 # The last two labels: a browser counts everything below a registered domain as one site. For an ending
 # such as .co.uk this warns once too often.
 site() { [[ $1 =~ [^./]+\.[^./]+$ ]] && echo "${BASH_REMATCH[0]}"; }

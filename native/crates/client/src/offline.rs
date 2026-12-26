@@ -24,7 +24,7 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 use tokio::time::Instant;
 
-pub use diagnosis::{SIGN_IN, countdown, headline};
+pub use diagnosis::{SIGN_IN, awaiting, countdown, headline};
 pub use disk::{sweep, sweep_later};
 
 use crate::routes::FoundWays;

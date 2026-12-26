@@ -1,0 +1,281 @@
+//! Where an attempt to connect failed and why, as far as somebody said so. Upstream: the fields of
+//! `ConnectionFailureFields` in `client-runtime/src/connection/model.ts`.
+//!
+//! What nobody said stays `None`: whoever shows it names no place and no cause of its own.
+
+use std::fmt;
+
+use crate::http::HttpError;
+
+/// The parts of the way to a server, in their order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hop {
+    /// This one.
+    Device,
+    /// Talia Connect.
+    Service,
+    /// The machine's tunnel.
+    Tunnel,
+    /// talia on the machine.
+    Machine,
+}
+
+/// What the attempt went over.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Via {
+    /// An address of the machine's own.
+    #[default]
+    Direct,
+    /// Talia Connect and the machine's tunnel.
+    Connect,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    // What the service saw on its way to the machine, not what this device sees on its own.
+    TunnelDown,
+    OriginUnreachable,
+    Dns,
+    Tls,
+    Refused,
+    Timeout,
+    InvalidResponse,
+
+    ClockSkew,
+    SessionExpired,
+    SessionRevoked,
+    MissingCredential,
+    ProofRejected,
+    NotLinked,
+    ServiceError,
+    TunnelPending,
+    TunnelNotEnabled,
+    ApprovalPending,
+    /// The machine speaks an older version of the protocol than this app.
+    Outdated,
+    /// And a newer one.
+    Newer,
+}
+
+impl Cause {
+    /// `RelayEnvironmentEndpointFailure`. None for "unknown", and for a word from after this app.
+    pub(crate) fn of_endpoint(word: &str) -> Option<Self> {
+        Some(match word {
+            "tunnel_down" => Self::TunnelDown,
+            "origin_unreachable" => Self::OriginUnreachable,
+            "dns" => Self::Dns,
+            "tls" => Self::Tls,
+            "refused" => Self::Refused,
+            "timeout" => Self::Timeout,
+            "invalid_response" => Self::InvalidResponse,
+            _ => return None,
+        })
+    }
+
+    /// `DpopFailureReason`, the same way.
+    pub(crate) fn of_proof(word: &str) -> Option<Self> {
+        Some(match word {
+            "time_window" => Self::ClockSkew,
+            "key_mismatch" | "request_mismatch" | "token_mismatch" | "replay" | "invalid_proof" => {
+                Self::ProofRejected
+            }
+            _ => return None,
+        })
+    }
+}
+
+/// What kind of failure it is, for where no cause is known (`reason` in upstream's errors).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Class {
+    /// Nothing came back, at all or in time.
+    Unreachable,
+    Authentication,
+    Permission,
+    #[default]
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stop {
+    pub hop: Option<Hop>,
+    pub cause: Option<Cause>,
+    pub class: Class,
+    /// Of the HTTP answer that said so.
+    pub status: Option<u16>,
+}
+
+impl Stop {
+    /// Nobody could say where nothing came back from.
+    pub(crate) const UNREACHABLE: Self = Self {
+        hop: None,
+        cause: None,
+        class: Class::Unreachable,
+        status: None,
+    };
+
+    #[must_use]
+    pub fn at(hop: Hop) -> Self {
+        Self {
+            hop: Some(hop),
+            ..Self::default()
+        }
+    }
+
+    #[must_use]
+    pub fn class(self, class: Class) -> Self {
+        Self { class, ..self }
+    }
+
+    #[must_use]
+    pub fn cause(self, cause: impl Into<Option<Cause>>) -> Self {
+        Self {
+            cause: cause.into(),
+            ..self
+        }
+    }
+
+    pub(crate) fn status(self, status: impl Into<Option<u16>>) -> Self {
+        Self {
+            status: status.into(),
+            ..self
+        }
+    }
+}
+
+/// What a device shows that waits to be approved, so that a person can compare it. It is for this
+/// screen only.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Code(String);
+
+impl Code {
+    #[must_use]
+    pub fn new(code: &str) -> Self {
+        Self(code.to_owned())
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Code {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Code(..)")
+    }
+}
+
+/// `words` and the code that belongs to them, as they are shown.
+pub(crate) fn write_shown(
+    f: &mut fmt::Formatter<'_>,
+    words: &str,
+    code: Option<&Code>,
+) -> fmt::Result {
+    f.write_str(words)?;
+    match code {
+        Some(Code(code)) => write!(f, " It shows code {code}."),
+        None => Ok(()),
+    }
+}
+
+/// Why there is no connection. Shown (`Display`) it is a sentence for people.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Failure {
+    /// Without the code, but it may name an address.
+    pub words: String,
+    pub code: Option<Code>,
+    pub stop: Stop,
+    pub via: Via,
+    /// What the service or the machine calls the request that failed.
+    pub trace: Option<String>,
+}
+
+impl Failure {
+    #[must_use]
+    pub fn new(words: impl Into<String>, stop: Stop) -> Self {
+        Self {
+            words: words.into(),
+            code: None,
+            stop,
+            via: Via::Direct,
+            trace: None,
+        }
+    }
+
+    /// The server does not take what pairing gave.
+    #[must_use]
+    pub fn sign_in() -> Self {
+        let stop = Stop::at(Hop::Machine).class(Class::Authentication);
+        Self::new(crate::offline::SIGN_IN, stop)
+    }
+
+    /// Nothing is wrong: somebody has to approve this device on the machine.
+    #[must_use]
+    pub fn awaits_approval(&self) -> bool {
+        self.stop.cause == Some(Cause::ApprovalPending)
+    }
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_shown(f, &self.words, self.code.as_ref())
+    }
+}
+
+/// Without what it says: that may name an address, and this may be written to a log.
+impl fmt::Debug for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Failure")
+            .field("stop", &self.stop)
+            .field("via", &self.via)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Words that say nothing of where.
+impl From<String> for Failure {
+    fn from(words: String) -> Self {
+        Self::new(words, Stop::default())
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(words: &str) -> Self {
+        words.to_owned().into()
+    }
+}
+
+impl From<HttpError> for Failure {
+    fn from(error: HttpError) -> Self {
+        let stop = match &error {
+            HttpError::Unreachable(..) | HttpError::Silent => Stop::UNREACHABLE,
+            // Who answered is not known: it may be a proxy, or the outer end of the tunnel.
+            HttpError::Status(status) => Stop::default().status(status.as_u16()),
+            _ => Stop::default(),
+        };
+        Self::new(error.to_string(), stop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failure_in_a_log_says_neither_its_code_nor_its_words() {
+        let mut failure = Failure::new(
+            "Approve this device on Workshop.",
+            Stop::at(Hop::Machine).cause(Cause::ApprovalPending),
+        );
+        failure.code = Some(Code::new("AB12-CD34"));
+        assert_eq!(
+            failure.to_string(),
+            "Approve this device on Workshop. It shows code AB12-CD34."
+        );
+        let logged = format!("{failure:?} {:?}", failure.code);
+        assert!(logged.contains("ApprovalPending"), "{logged}");
+        for hidden in ["AB12", "CD34", "Workshop"] {
+            assert!(!logged.contains(hidden), "{logged}");
+        }
+    }
+}

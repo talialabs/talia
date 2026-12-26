@@ -67,6 +67,7 @@ fn offered(app: &App, main: &Main, page: Page) -> bool {
         Page::Secrets => main.offers_secrets(),
         // A system that cannot take a picture has no row that leads nowhere.
         Page::SnapShots => app.snapshots.is_some(),
+        Page::Connect => app.connect_sign_in().is_some(),
         _ => true,
     }
 }
@@ -197,7 +198,6 @@ pub(crate) fn pages(look: &Look, app: &App, main: &Main, current: Option<Page>, 
         .gap(10.0)
         .children(failing(look, app))
         .children(groups)
-        .children(crate::connect_view::foot(look, app, current))
 }
 
 /// Above the pages, for each machine whose agents could not start an MCP server: to where that is

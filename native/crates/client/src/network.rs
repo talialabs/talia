@@ -133,6 +133,21 @@ pub fn mcp_said(url: &str) -> String {
     }
 }
 
+/// The same for the address of the machine's Talia Connect tunnel. `reached`: what the machine found
+/// when it last looked at it from outside.
+#[must_use]
+pub fn mcp_said_over_connect(url: &str, reached: Option<bool>) -> String {
+    let said = match reached {
+        Some(true) => "Tunnel connected. Give this URL to a hosted agent, such as ChatGPT",
+        Some(false) => {
+            "Talia Connect is unreachable right now, so a hosted agent can use this URL after the \
+             tunnel recovers"
+        }
+        None => "Give this URL to a hosted agent, such as ChatGPT",
+    };
+    format!("{said}: {url}")
+}
+
 /// Whether an app that runs in somebody's cloud can reach it, as far as the address tells: https,
 /// and not a name or number of this machine, a local network or a tailnet.
 #[must_use]
@@ -219,7 +234,19 @@ mod tests {
         );
         assert_eq!(mcp_url("http://192.168.1.20:4773"), None);
         assert!(mcp_said("http://127.0.0.1:4773/mcp").contains("on this machine"));
-        assert!(public("https://box.example/mcp"));
+        let far = "https://box.example/mcp";
+        for (reached, said) in [
+            (
+                Some(true),
+                "Tunnel connected. Give this URL to a hosted agent",
+            ),
+            (Some(false), "Talia Connect is unreachable right now"),
+            (None, "Give this URL to a hosted agent"),
+        ] {
+            let words = mcp_said_over_connect(far, reached);
+            assert!(words.starts_with(said) && words.ends_with(far), "{words}");
+        }
+        assert!(public(far));
         for near in [
             "http://box.example",
             "https://box.tail1.ts.net",

@@ -18,6 +18,7 @@ use super::{
 };
 use crate::Client;
 use crate::connection::{State, WayOut};
+use crate::failure::Via;
 use crate::keys::{Gate, Landed, Route, Unopened};
 use crate::routes::Plan;
 use crate::store::connect::Kept;
@@ -244,6 +245,7 @@ async fn a_person_signs_in_by_the_browser_and_stays_signed_in() {
         account.sign_in_state(),
         SignIn::Under(Step::Browser { .. })
     ));
+    assert!(!account.takes_return(), "nobody has come back");
     let answer = get(&right).await;
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
     let answer = answer.to_ascii_lowercase();
@@ -255,6 +257,8 @@ async fn a_person_signs_in_by_the_browser_and_stays_signed_in() {
     };
     assert_eq!(user.as_deref(), Some("user_1"));
     assert_eq!(identity.as_deref(), Some("user_1@example.org"));
+    assert!(account.takes_return());
+    assert!(!account.takes_return(), "it is said once");
     assert!(finish(&account, PATIENCE).await);
 
     let again = stage.app().await;
@@ -327,6 +331,7 @@ async fn a_person_who_does_not_allow_it_can_try_again() {
             "{page}"
         );
         assert_eq!(why(&settled(&account).await), words);
+        assert!(account.takes_return(), "the browser is done with a no too");
     }
     stage.sign_in(&account).await;
 }
@@ -365,6 +370,7 @@ async fn a_cancelled_sign_in_leaves_nothing() {
     let back = stage.there.came_back(&until(&address).await);
     account.cancel();
     assert_eq!(account.sign_in_state(), SignIn::Out { why: None });
+    assert!(!account.takes_return());
     // The way back is closed, and free for the next try.
     let freed = async {
         while tokio::net::TcpStream::connect(("127.0.0.1", port))
@@ -1093,13 +1099,16 @@ async fn an_unapproved_device_says_its_code_until_it_is_approved() {
     let account = stage.signed_in().await;
     let machine = stage.machine(&account).await;
     stage.there.unapproved.store(true, Ordering::SeqCst);
-    let Err(Unopened::Unapproved(words)) = open(&gate(&machine)).await else {
+    let Err(Unopened::Unapproved(why)) = open(&gate(&machine)).await else {
         panic!("it is not approved");
     };
     let key = account.inner().key().await.expect("a key");
     let code = super::proof::device_code(key.thumbprint());
     let expected = format!("Approve this device on A machine. It shows code {code}.");
-    assert_eq!(words, expected);
+    assert_eq!(why.to_string(), expected);
+    assert!(why.awaits_approval() && why.via == Via::Connect, "{why:?}");
+    let logged = format!("{why:?}");
+    assert!(!logged.contains(&code) && !why.words.contains(&code));
     stage.there.unapproved.store(false, Ordering::SeqCst);
     assert!(open(&gate(&machine)).await.is_ok());
 }
@@ -1127,7 +1136,7 @@ async fn a_client_is_connected_until_the_person_signs_out() {
         panic!("{blocked:?}");
     };
     assert_eq!(way_out, WayOut::SignIn);
-    assert!(reason.contains("Sign in again"), "{reason}");
+    assert!(reason.words.contains("Sign in again"), "{reason}");
 }
 
 /// Waits until nothing is asked any more.

@@ -224,6 +224,7 @@ pub mod snapshot_settings;
 pub mod snooze_options;
 pub mod spread;
 pub mod ssh;
+pub mod ssh_many;
 pub mod starts;
 pub mod strip;
 pub(crate) mod sweep;
@@ -1633,6 +1634,8 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.hand_out_settings();
     app.tend_project_copies();
     app.flush_parked();
+    // Before the copies, which are written only for a server that is saved.
+    app.finish_keeping();
     app.keep_before_quit();
     app.ssh.shut();
     app.leave_connect();

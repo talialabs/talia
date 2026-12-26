@@ -99,7 +99,7 @@ a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: 
 - **Settings with their default again**: those that make a server remove, pull or update something shared by itself,
   and those that hold a path or an address outwards.
 - **Parked**: `Recovery::recover` with continuation off ends the turns as after a crash. Then the queue, unread
-  steers, delegated tasks, limit waits, guest links and pull request watches are ended by events. Schedules are
+  steers, delegated tasks, limit waits (also the note that a settled thread keeps of one), guest links and pull request watches are ended by events. Schedules are
   switched off, and so is "Automatically pull" of each project (in the settings; in the project's row until T3 Code has
   moved it there). The report names both, and the webhooks, which lose address and secret; outbox effects, wakes, workflow runs and settle scripts that wait are deleted. Queued messages are
   cancelled, not held: a held queue goes on with the next message.
@@ -120,6 +120,13 @@ a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: 
   of record, not with the error, which may quote it. If all of the thread can be read, the failure is another one and
   refuses the import. A broken record that neither
   recovery nor the list reads is not looked for: it is copied as it is.
+- **What talia does not have** (`not_here.rs`): the settings are read with talia's own schema, key by key, and what is
+  not in the result is named by its place. One of a project that cannot be read is no error in the schema, it is
+  missing: its entries are then read one by one, and only those that are unknown are named. Left alone is what a
+  server reads before the schema: MCP servers in the short form of other agents. An agent that no crate here runs (an account of GitHub Copilot, and Grok
+  Build, whose driver is still called `cursor`) is named with its threads, which can be read; its account does not stand
+  among the settings that came, and nobody is asked for its keys. Copilot itself runs here, from the ACP Registry. A column of a newer
+  database is said in words where a person can have seen what it holds, and left out of the report where nobody can.
 - **"No project"** is the project whose folder is `<home>/scratch`. In the copy it gets the target's folder, so that
   the server knows it and makes no second one. Its threads keep the folders they have below the source's `scratch`;
   one that worked in that folder itself gets it as its own. The old `scratch` is a tracked folder of the project,
@@ -188,7 +195,14 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
   HERE" if they differ. The whole report is `userdata/imported-<time>.txt`; an agent gets at most twenty names of a kind.
 - **What is left** (`steps.rs`), in the order to do it in: agent accounts, keys, MCP servers, issue trackers, machines, devices,
   T3 Connect, webhooks, drafts. Two only for somebody who moves for good: scheduled tasks and "Automatically pull".
-- **Not here, on purpose**: no key is copied, not even with a yes. `Report::secrets` has the names.
+- **Not here, on purpose**: no key is copied, not even with a yes. `Report::secrets` has the names. The other app keeps a variable or a
+  header that nobody marked as a secret in `settings.json` in clear. `settings.rs` tells those that hold one by the name (a part that ends
+  in KEY, TOKEN, SECRET, PASSWORD and the like) or by a key in the value (`sk-`, `ghp_`, `Bearer ` …), empties and names them, and marks
+  them, so that what is entered again goes to the secret files. It is a list and not complete, and the question says so. None of them:
+  numbers and switches (not under the name of a password), a path, and `${NAME}` alone or after a scheme, which a server fills in when a
+  session starts. A server that was pasted in as other agents write one (`env` and `headers` as `{NAME: value}`) is read before the
+  settings are, so its variables are listed first. A key inside of a command, its arguments, an address or a file of a workflow is not
+  looked for: cut out, the entry would not work or not even be read.
 
 Not copied and so not undone by the copy of the database: worktrees and branches, which both apps share.
 

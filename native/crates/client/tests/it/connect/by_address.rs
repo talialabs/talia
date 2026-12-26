@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 use talia_native_client::connect::{DeviceKey, pair_by_address_blocking};
 use talia_native_client::connection::WayOut;
+use talia_native_client::failure::Cause;
 use talia_native_client::time::millis;
 use talia_native_testing::token_of;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -41,15 +42,16 @@ async fn is_connected(client: &mut Client) {
     .await;
 }
 
-/// It is not let in, and does not try again by itself.
+/// It is not let in because its owner removed it, and does not try again by itself.
 async fn is_refused(client: &mut Client) {
     let view = until(client, "the refusal", |view| {
         matches!(view.connection, State::Blocked { .. })
     })
     .await;
-    let State::Blocked { way_out, .. } = &view.connection else {
+    let State::Blocked { reason, way_out } = &view.connection else {
         unreachable!("it is blocked");
     };
+    assert_eq!(reason.stop.cause, Some(Cause::SessionRevoked));
     assert_eq!(*way_out, WayOut::Pair);
 }
 

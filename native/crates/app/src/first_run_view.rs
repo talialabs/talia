@@ -616,7 +616,23 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
         .on_press(|app: &mut App| app.import_projects())
         .key("import-projects");
     let title = "Import projects and their threads";
-    let mut settings = vec![settings_page::setting(look, title, label, None, vec![open])];
+    // T3 Code has only the machine's name here. Beside "Import from T3 Code" the two look alike.
+    let config = app.main().map(|main| main.server_config().value());
+    let agents = config.and_then(welcome::sources);
+    let agents = agents.as_deref().unwrap_or("your agents");
+    let there = match label {
+        "" => String::new(),
+        label => format!(" on {label}"),
+    };
+    let about =
+        format!("Brings your past sessions of {agents}{there}, each as a thread in its project.");
+    let mut settings = vec![settings_page::setting(
+        look,
+        title,
+        &about,
+        None,
+        vec![open],
+    )];
     if app.main().is_some_and(Main::other_app_is_there) {
         let start = Button::new("Import")
             .variant(Variant::Outline)

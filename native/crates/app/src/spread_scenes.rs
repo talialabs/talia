@@ -12,6 +12,7 @@ use talia_native_client::{Action, Machine, usage};
 use crate::app::adding::Then;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
+use crate::offline_scenes::{OF_ACCOUNT, is_over_connect};
 use crate::scenes::{self, Scene};
 use crate::settings_scenes;
 
@@ -214,6 +215,21 @@ pub(crate) fn away(app: &mut App, dark: bool) {
     settings(app, dark);
     app.machines.known.push(known("env-attic", LONG_NAME));
     app.machines.hold_screen("env-attic", attic);
+}
+
+/// The list of machines, where "Tower" is not reached.
+pub(crate) fn not_reached(app: &mut App, connection: Connection) {
+    spread(app, false);
+    app.machines.map.as_list = true;
+    if is_over_connect(&connection) {
+        app.machines.known[1].origin = OF_ACCOUNT.to_owned();
+    }
+    if let Some(tower) = app.screen_of_mut("env-tower") {
+        tower.view.connection = connection;
+    }
+    if let Some(main) = app.main_mut() {
+        main.open_settings(Page::Environments);
+    }
 }
 
 /// Sixty letters.

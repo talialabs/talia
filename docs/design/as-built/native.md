@@ -3120,6 +3120,17 @@ thread and the width of the list stay.
   web app.
 - It is only shown: no stream goes on from it, and if the server's list or a
   thread cannot be read, what came from the copy is emptied.
+- Why there is no connection is a `failure::Failure`: the sentence, and the part of the way and the
+  cause as far as somebody said them. `offline/diagnosis.rs` makes the web app's headline of it
+  (`tests/upstream/diagnosis.mjs`). Three things are other than there, on purpose:
+  - A cause such as `dns` or `tls` comes from Talia Connect alone. What this device meets itself at the
+    tunnel's address is "This device can't reach …'s tunnel".
+  - An answer over the tunnel that is not talia's own (a 502, a 530) names no part of the way: it may
+    be the tunnel's outer end. The web app takes it for the machine.
+  - Where Talia Connect answers no without a known cause, it "returned an error". The web app says that
+    it cannot be reached.
+- The code that a device shows while it waits for approval is a field of its own (`Failure::code`). It is
+  in no `Debug`, and does not belong into anything that is copied.
 - Written as seldom as the web app writes (list 10 s, open thread 2 min and at
   leaving it), and also at the end of a turn and when the app closes, which
   waits half a second for it.
@@ -3632,10 +3643,19 @@ words), `app/src/app/access.rs`, `access_view.rs`.
 - "Use in another app (MCP)" (`client/src/mcp_apps.rs`, `app/access/mcp_apps.rs`,
   `mcp_apps_view.rs`): the web app's apps, steps and approval code, without the
   brands' logos and with talia's name. The web app opens it only over T3
-  Connect. Here the URL is the one this app reaches the server at, offered when
-  it is HTTPS or loopback; for a private address only the apps run by commands
-  and "Something else…" are offered. App links of their own schemes are not
-  opened. The line of linked machines and managed-policy refusals are not built.
+  Connect. Here the URL is that of the machine's Talia Connect tunnel once the
+  machine was reached there, else the one this app reaches the server at, when
+  that is HTTPS or loopback. Without a public address only the apps run by
+  commands and "Something else…" are offered, and below them stands what the
+  others need, with the row "Talia Connect" of the page itself, so there is one
+  switch with one set of rules. "Check again" has the machine look at its tunnel
+  (`POST /api/connect/reachability`); without a press it is asked every five
+  seconds while the dialog waits. If the tunnel closes under an app in a cloud,
+  its step gives way to that part: "Open in Claude" never opens with a local
+  address. The way in is the same as before: the tunnel already let `/mcp` and
+  its sign-in through (`talia-server/src/tunnel.rs`, `OPEN`), and the code is
+  what gives access. App links of their own schemes are not opened. The line of
+  linked machines and managed-policy refusals are not built.
 
 ### Devices of Talia Connect
 
@@ -4088,6 +4108,9 @@ Missing or not tried:
 - **What a quit used to lose** and is kept now, for every quit: half an answer to an agent's question (also in a side chat; it goes to
   the message when the question went meanwhile), and what is still being dictated (it is written down first; when that
   fails the app stays). Still lost: the title or description of a pull request that is being rewritten.
+  A pairing, a removal or a saved address that still waits for the Keychain, or for another running app that holds the lock, is
+  waited for (two seconds at most, `App::finish_keeping`), and so is the order of the addresses, with each server's copy (half a
+  second). Not waited for: taking away an address that was paired directly, which is back at the next start then.
 - A version that ends at once: the one before is back within a second on Linux, tried by hand; on GitHub's Mac 16 seconds after
   the broken version was put there, which counts the look, the fetch and the checks too. One that hangs without a window: after a minute
   (`swap::PATIENCE`), in which there is no app.
@@ -4203,9 +4226,15 @@ Missing or not tried:
   changed on a server, and "Use this icon everywhere" gives the shown one. The time is kept on this device with the
   icon, so nothing changes while machines connect; therefore a large SVG is kept too, as a thumbnail.
 - A picture as the icon is a path in the project's folder. A machine without that file has its automatic icon there
-  (`ProjectFaviconResolver`) and is drawn with the file of another copy. A picture from outside the folder (only from this machine's own file dialog) is a path of
-  one disk, so it is set on that machine alone and the dialog says so (upstream has no such choice with several
-  machines). One picked there that is inside the folder is saved by its place in it.
+  (`ProjectFaviconResolver`) and is drawn with the file of another copy. One picked in this machine's own file dialog that is
+  inside the folder is saved by its place in it.
+- A picture from outside the folder (only from that dialog; upstream has no such choice with several machines) is a path
+  of one disk. With one machine it stays that. With several the app reads it off its machine through the project's icon
+  (the path is set there first, because a server gives no other file), uploads it to each and names the upload in the
+  `project.update`; each server keeps it (`faviconUpload`, [`talia-projects.md`](talia-projects.md)). The capability is
+  `projectIconUploads`: while a machine is away or lacks it, nothing is changed anywhere. A kept picture is known by its
+  file name, the hash of what is in it, so the copies are known to have the same one. "Use this icon everywhere" does it
+  for a picture that only one machine has.
 - **The settings of a project** go to the same folder of the repository on each machine, not to the first of the group
   as upstream's: another folder is another project. The project's page names the machines that are not connected and so
   left out.
@@ -4744,7 +4773,9 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
   picked before is through, with "Import" and "Skip for now"; a row in Settings, Projects;
   and a card in the welcome that is opened from there. On that page "Import" is written down and begins after the last page, whose place its
   thread would take otherwise; the page is forgotten before it begins, so it begins once. Its button opens a new thread and sends the first message (`client/src/first_run/app_import.rs`,
-  `app/src/app/app_import.rs`); the agent does the rest with `talia_import`. The thread takes the default model if that is one of
+  `app/src/app/app_import.rs`); the agent does the rest with `talia_import`. It is one agent on this machine, in the project's
+  own folder on the branch that is there, whatever new threads usually get: a new worktree would wait for a branch, and
+  "Auto balance" for a machine. The thread takes the default model if that is one of
   Claude or Codex, else the first of these that is ready, as only their adapters can ask the person. None: the button says so.
 - While the welcome is in front, keys and menu entries for what is behind it do nothing (zoom, full
   screen and quit work).
@@ -5127,7 +5158,11 @@ While there is a key that cannot be read (a locked Keychain, or that of the sign
   own server, when it was paired by a link and gets a sign-in with every scope, keeps the one before until that runs
   out (`Marker::by_key`): to end it from the new one would end what else the key opens there.
 - A session whose first renewal is refused is tried once as it was saved: pairing may have had no answer to whether
-  it is renewed, and then its first hour is still good.
+  it is renewed, and then its first hour is still good. Not when the server says that the session expired or was
+  revoked: then nothing more is sent.
+- What the server says of the end is kept (`Unopened::SignIn`), also where it refuses the socket: "This device's
+  session on … expired" or "… access to … was revoked", with "Pair again". A machine that does not answer is only
+  away: what the app holds stays, and it tries again.
 - A proof is for an address. Behind a proxy that changes `Host`, or does not say `X-Forwarded-Proto: https`, the
   server refuses it (`request_mismatch`), and the app says what the proxy has to pass on. It asks for no plain token.
 - `http::own_session` has no key. `first_run` asks with it what a saved sign-in of this computer's own server may
@@ -5176,6 +5211,13 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   token that the service turns down before its end is renewed at once, as the clock may have been set
   back, but not twice within ten minutes. A renewal that did not come about is tried at the next use.
 - Signing out tells the sign-in service that the renewing token is over, and waits for no answer.
+- When the browser has come back, with a yes or a no, the app comes to the front (`Account::takes_return`, as
+  `focusWindow` of `@clerk/electron`); not when nobody answered in time. Whether the system lets it is the system's word.
+- "Manage account" opens the settings of our page, whose account menu at the foot has Clerk's pages: the app has no
+  session of Clerk's own to show them. The browser stays signed in there when the app signs out, and `/connect` sends
+  whoever is signed in straight on, so another account needs a sign-out there too. The row says so.
+- The sign-in stands below the settings' list and does not scroll with it. The search finds it and the account as
+  "Talia Connect account" (`preferences::CONNECT_ACCOUNT`), which upstream's search does not.
 - The kind of a session is a property in `store/keys.rs` (`Way`), so everything that sends through
   `Keys` works over Connect. A request has `Authorization: DPoP` and a proof of its own; a ticket in
   a path is proven as well. A 401 is answered with one new session and the request again, once.
@@ -5294,6 +5336,14 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   from then on it goes on and is kept (`registerSshConnection` in upstream's `onboarding.ts`, which goes on from
   the start). A question that nobody sees the page of any more is so not asked. Until that one has ended, the
   same machine is not added over SSH again: that would use a second code.
+- **"Your machines over SSH"** in Environments (`app/ssh_many.rs`, talia's own) connects several hosts, one after
+  the other, as "Connect over SSH…" does each. The list has the names of `~/.ssh/config` that are not here yet, not
+  those of `known_hosts`; none is ticked beforehand, none is tried again by itself. The next begins once the one before
+  is saved, so a machine that comes again under another name is refused before a second code is used; when one cannot
+  be saved, the rest does not begin, since only one such can be held for "Save again". "was in T3 Code" marks what the plain
+  `saved-environments.json` of its desktop app names (`client/src/ssh/many.rs`). That file is from before June 2026:
+  newer versions keep their machines encrypted, together with the tokens, and that is not opened. A machine that was
+  added there since is in the list only when the settings of `ssh` name it, and without the mark.
 - SSH may ask for a password, so where another way comes before it the connection over SSH is made only
   once it is needed (`App::ssh_when_needed`): the machine has been away for 3 s, or 10 s where a way comes after
   SSH or Talia Connect is among the ways, which are waited for (at the start the sign-in is read first), and the

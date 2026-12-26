@@ -14,7 +14,8 @@ use super::account::lock;
 use super::device::DeviceKey;
 use super::machine::{Given, LONGEST_PAUSE, PATIENCE, PAUSE, Pass};
 use super::refusal::Refusal;
-use crate::keys::{Keys, Unopened};
+use crate::failure::{Cause, Failure, Hop, Stop};
+use crate::keys::{self, Keys, Unopened};
 use crate::store::{Ends, Session, Token};
 
 /// Every clone is the same one.
@@ -71,7 +72,7 @@ impl ByKey {
             return Ok(pass);
         }
         let asked = tokio::time::timeout(PATIENCE, self.next(keys)).await;
-        let silent = |_| Err(Unopened::Failed("The server did not answer.".to_owned()));
+        let silent = |_| Err(Unopened::Failed(keys::silent()));
         let given = asked.unwrap_or_else(silent)?;
         *lock(&self.0.pass) = Some(given.clone());
         Ok(given)
@@ -93,7 +94,9 @@ impl ByKey {
         }
         let address = format!("{}/oauth/token", session.origin);
         let proof = key.prove("POST", &address, None, &device.world().once());
-        let proof = proof.map_err(|bad| Unopened::Failed(bad.to_string()))?;
+        let proof = proof.map_err(|bad| {
+            Unopened::Failed(Failure::new(bad.to_string(), Stop::at(Hop::Device)))
+        })?;
         let fields = token.renewal();
         let answer = keys.exchange(&session.origin, &proof, &fields).await;
         let (status, body) = answer?;
@@ -103,17 +106,19 @@ impl ByKey {
                 return Err(refusal.into());
             }
             // Pairing may have got no answer to whether this one is renewed. Then it is good for its
-            // first hour all the same.
-            if !self.0.is_answered.swap(true, Ordering::SeqCst) {
+            // first hour all the same, unless the server says that the session is over.
+            if !refusal.is_over() && !self.0.is_answered.swap(true, Ordering::SeqCst) {
                 return Ok(Pass::new(&session.origin, token.clone(), device, key));
             }
             // The person can pair it once more.
-            return Err(Unopened::SignIn);
+            return Err(Unopened::SignIn(refusal.into_sign_in()));
         }
         self.0.is_answered.store(true, Ordering::SeqCst);
         let given = serde_json::from_slice::<Given>(&body).ok();
         let given = given.filter(Given::is_bound).ok_or_else(|| {
-            Unopened::Failed("The server gave no session for this device's key.".to_owned())
+            let stop = Stop::at(Hop::Machine).cause(Cause::InvalidResponse);
+            let words = "The server gave no session for this device's key.";
+            Unopened::Failed(Failure::new(words, stop))
         })?;
         let pass = Pass::new(&session.origin, given.access_token.into(), device, key);
         Ok(pass.lasting(given.expires_in))

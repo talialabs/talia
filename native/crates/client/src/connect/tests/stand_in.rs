@@ -107,6 +107,8 @@ pub struct StandIn {
     pub gives_nothing_plain: AtomicBool,
     /// What the machine says to a renewal instead of granting it.
     pub on_renewal: Mutex<Option<(u16, Value)>>,
+    /// What the machine says of a session that it does not take: "session_expired", say.
+    pub over: Mutex<Option<&'static str>>,
     /// The machine knows nothing of pairing an address directly.
     pub is_older: AtomicBool,
     /// What is good now.
@@ -462,7 +464,7 @@ impl StandIn {
                         .body(Full::default())
                         .expect("an answer")
                 }
-                Err(why) => reply(refused(&why)),
+                Err(why) => reply(self.turns_down(&why)),
             });
         }
         let said = instead.unwrap_or_else(|| {
@@ -809,6 +811,14 @@ impl StandIn {
         real.map_or_else(|| MACHINE.to_owned(), |real| real.environment_id)
     }
 
+    fn turns_down(&self, why: &str) -> Said {
+        let (status, mut body) = refused(why);
+        if let Some(over) = *self.over.lock().expect("why") {
+            body["credentialFailureReason"] = over.into();
+        }
+        (status, body)
+    }
+
     /// Whether the session is good, and the proof of the key it is bound to.
     fn session(&self, origin: &str, asked: &Asked) -> Result<String, String> {
         let host = asked.header("host").to_owned();
@@ -862,7 +872,7 @@ impl StandIn {
         };
         let proven = self.proven(origin, asked, None).ok();
         let Some(key) = key.filter(|key| proven.as_ref() == Some(key)) else {
-            return Some(refused("another key, or it was taken away"));
+            return Some(self.turns_down("another key, or it was taken away"));
         };
         if code.is_some() && self.unapproved.load(Ordering::SeqCst) {
             return Some((500, json!({})));
@@ -998,7 +1008,7 @@ impl StandIn {
             );
         }
         match self.session(origin, asked) {
-            Err(why) => refused(&why),
+            Err(why) => self.turns_down(&why),
             Ok(key) if asked.path == "/api/auth/websocket-ticket/media" => {
                 let ticket = self.make("ticket");
                 { self.good.lock().expect("good") }

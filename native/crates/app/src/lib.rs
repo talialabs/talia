@@ -357,6 +357,7 @@ pub mod speaker;
 mod speech_models_view;
 mod spread_scenes;
 mod spread_view;
+mod ssh_many_view;
 mod ssh_scenes;
 mod ssh_view;
 mod starts_scenes;

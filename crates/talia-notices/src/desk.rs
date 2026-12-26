@@ -177,6 +177,11 @@ impl Desk {
             }
             if kept.phones.is_empty() {
                 kept.begun = now;
+                // Nobody followed the threads meanwhile: what waits to be sent
+                // since before then may be over.
+                for count in lock(&self.newest).values_mut() {
+                    *count += 1;
+                }
             }
             // One browser has one address, whatever device it was before.
             kept.phones.retain(is_other);

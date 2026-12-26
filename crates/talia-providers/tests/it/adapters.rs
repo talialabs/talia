@@ -95,6 +95,7 @@ async fn one_adapter_for_each_instance_of_a_built_driver() {
     let current = Arc::new(Mutex::new(settings(json!({"providerInstances": {
         "work": {"driver": "claudeAgent", "enabled": false, "config": {"homePath": "/h"}},
         "codex_work": {"driver": "codex"},
+        "pilot": {"driver": "githubCopilot"},
         "broken": {"driver": "claudeAgent", "config": {"binaryPath": 1}},
     }}))));
     let shared = Arc::clone(&current);
@@ -120,6 +121,12 @@ async fn one_adapter_for_each_instance_of_a_built_driver() {
     assert!(catalog.get(&id("codex_work")).await.is_none());
     assert!(catalog.get(&id("broken")).await.is_none());
     assert!(catalog.get(&id("nobody")).await.is_none());
+    // An account of an agent that only another app runs is told by its driver.
+    assert!(catalog.get(&id("pilot")).await.is_none());
+    let told = catalog.missing(&id("pilot"));
+    assert!(told.contains("this GitHub Copilot account"), "{told}");
+    let told = catalog.missing(&id("codex_work"));
+    assert!(told.ends_with("is registered for codex_work."), "{told}");
     assert_eq!(
         factory.built.lock().unwrap()[0],
         (

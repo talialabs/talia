@@ -119,6 +119,7 @@ pub fn page_of(web: &str) -> Option<Page> {
         "diagnostics" => Page::Diagnostics,
         "about" => Page::About,
         "archived" => Page::Archived,
+        preferences::ACCOUNT_PAGE => Page::Connect,
         _ => return None,
     })
 }

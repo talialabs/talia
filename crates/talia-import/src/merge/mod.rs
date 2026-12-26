@@ -22,8 +22,8 @@ use std::sync::Arc;
 
 use talia_app::{EnvironmentCapabilities, Need, Phase, Registry, ServerOptions, Want};
 use talia_kernel::{
-    AppImport, Env, EventSink, ProjectActions, Reads as _, RecordFilter, ScheduledTaskTools,
-    SettingsTaken, SettingsWriter, Write, cause,
+    AppImport, Env, EventSink, OF_AN_OLD_IMPORT, ProjectActions, Reads as _, RecordFilter,
+    ScheduledTaskTools, SettingsTaken, SettingsWriter, Write, cause,
 };
 use talia_log::Log;
 use talia_model::{EventBody, EventDraft, ProjectId, ThreadId};
@@ -38,6 +38,7 @@ pub use report::{LeftOut, Merged};
 pub(crate) use rows::{Keys, no_keys, removable};
 
 use crate::error::{Error, Result, file, merge as failed};
+use crate::not_here::{ACCOUNTS, UNKNOWN_SETTING, in_words};
 use crate::park::MovedThread;
 use crate::shared::{Came, Imported, Known, Shared};
 use crate::source::Source;
@@ -565,7 +566,12 @@ impl Merger {
             None => Err("this talia has no settings".to_owned()),
         };
         if let Ok(settings) = &settings {
-            self.change_note(|shared| shared.came.settings.extend(settings.seen().cloned()))?;
+            self.change_note(|shared| {
+                if settings.settings_failed.is_none() {
+                    shared.came.settings.remove(OF_AN_OLD_IMPORT);
+                }
+                shared.came.settings.extend(settings.seen().cloned());
+            })?;
         }
         let came = serde_json::json!(threads.brought).to_string();
         let checked =
@@ -801,7 +807,8 @@ fn told(
 ) -> Merged {
     // The settings of a project are under its id here now.
     const OF_PROJECTS: &str = "projectSettingsOverrides.";
-    for path in &mut report.secrets {
+    let paths = report.secrets.iter_mut();
+    for path in paths.chain(&mut report.unknown_settings) {
         let of_project = path.strip_prefix(OF_PROJECTS);
         let found = of_project.and_then(|rest| {
             { projects.ids.iter() }
@@ -842,9 +849,28 @@ fn told(
     let mut settings_not_taken: Vec<LeftOut> = { report.reset_settings.iter() }
         .map(|(setting, why)| left_out(setting, *why))
         .collect();
+    let unknown = report.unknown_settings.iter();
+    settings_not_taken.extend(unknown.map(|setting| left_out(setting, UNKNOWN_SETTING)));
     if report.unreadable_settings {
         settings_not_taken.push(left_out("settings.json", "it is not valid JSON"));
     }
+    let not_run = |path: &str| {
+        let id = path.strip_prefix(ACCOUNTS)?.split('.').next()?;
+        let account = report.accounts.get(id)?;
+        let agent = account.missing.as_ref()?;
+        Some(match &account.name {
+            name if name == agent => name.clone(),
+            name => format!("{name} ({agent})"),
+        })
+    };
+    let accounts: BTreeSet<String> = { settings.taken.iter() }
+        .filter_map(|path| not_run(path))
+        .collect();
+    let accounts_not_run = accounts.into_iter().collect();
+    let settings_taken = { settings.taken.iter() }
+        .filter(|path| not_run(path).is_none())
+        .cloned()
+        .collect();
     Merged {
         source: PathBuf::new(),
         went_on_after: None,
@@ -878,7 +904,12 @@ fn told(
         attachments: 0,
         schedules: tasks.came,
         workflows: None,
-        settings: settings.taken,
+        settings: settings_taken,
+        accounts_not_run,
+        unrunnable: { report.unrunnable.iter() }
+            .filter(|thread| new.contains(&thread.id))
+            .cloned()
+            .collect(),
         settings_kept: settings.kept,
         keybindings: settings.keybindings_taken,
         keybindings_kept: settings.keybindings_kept,
@@ -886,7 +917,8 @@ fn told(
         keybindings_failed: settings.keybindings_failed,
         settings_not_taken,
         not_known: { report.newer.iter() }
-            .flat_map(|newer| newer.left_out.iter().map(ToString::to_string))
+            .flat_map(|newer| newer.left_out.iter().filter_map(|name| in_words(name)))
+            .map(str::to_owned)
             .collect(),
         not_copied: not_copied.collect(),
     }

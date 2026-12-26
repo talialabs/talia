@@ -51,8 +51,8 @@ pub(crate) struct Course {
     /// What may still turn out to have finished, also when the person puts the
     /// thread away in that time.
     held: bool,
-    /// There was something to tell, and it could not be done yet.
-    owed: bool,
+    /// When it was to be looked at or told first, if that could not be done yet.
+    asked_at: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -71,13 +71,13 @@ impl Course {
 
     /// Nothing is known of it any more that a later look needs.
     pub(crate) fn is_over(&self) -> bool {
-        self.last.is_none() && self.counts_at.is_none() && !self.held && !self.owed
+        self.last.is_none() && self.counts_at.is_none() && !self.held && self.asked_at.is_none()
     }
 
-    /// As it was before a look whose news could not be told: the next look has
-    /// them again, however long that takes.
-    pub(crate) fn owing(self) -> Self {
-        Self { owed: true, ..self }
+    /// It could not be looked at, or its news not be told: what was news `now` still
+    /// is at the next look, however long that takes.
+    pub(crate) fn is_asked_again(&mut self, now: i64) {
+        self.asked_at.get_or_insert(now);
     }
 
     /// Whether `view`, the first that is known of its thread, shows something from
@@ -85,8 +85,8 @@ impl Course {
     /// thread that has an open question or ended elsewhere. An unrelated change of
     /// the thread makes it no news.
     fn is_old(&self, view: &View, now: i64) -> bool {
-        let is_first = self.last.is_none() && !self.owed;
-        let Some(phase) = view.phase.filter(|_| is_first) else {
+        let now = self.asked_at.unwrap_or(now);
+        let Some(phase) = view.phase.filter(|_| self.last.is_none()) else {
             return false;
         };
         let began = if phase.is_wait() {
@@ -117,7 +117,7 @@ impl Course {
         if self.last == stands && !finished_while_held {
             self.counts_at = None;
             self.held = false;
-            self.owed = false;
+            self.asked_at = None;
             return Step::default();
         }
         if matches!(view.phase, None | Some(Phase::Finished)) {
@@ -134,7 +134,7 @@ impl Course {
         // Put away while it was held: that is told, and then it is as good as gone.
         let put_away = finished_while_held && view.finished_and_settled;
         self.held = false;
-        self.owed = false;
+        self.asked_at = None;
         self.last = stands;
         let phase = if put_away {
             Some(Phase::Finished)
@@ -257,12 +257,21 @@ mod tests {
     #[test]
     fn what_could_not_be_told_is_told_later_however_long_it_takes() {
         let waits = view(Some(Phase::Approval), "one", SINCE + 1);
-        let mut course = Course::default().owing();
-        assert!(!course.is_over());
+        let asked = |at| {
+            let mut course = Course::default();
+            course.is_asked_again(at);
+            course.is_asked_again(at + FRESH);
+            assert!(!course.is_over());
+            course
+        };
+        let mut course = asked(SINCE + 2);
         let step = course.look(&waits, SINCE + 5 * FRESH, SINCE);
         assert_eq!(told(&step), Some("approval:one"));
+        // What was old already does not become news by that.
+        let step = asked(SINCE + 3 * FRESH).look(&waits, SINCE + 5 * FRESH, SINCE);
+        assert_eq!(told(&step), None);
         // Or it is over by then.
-        let mut course = Course::default().owing();
+        let mut course = asked(SINCE);
         course.look(&view(None, "", SINCE), SINCE + FRESH, SINCE);
         assert!(course.is_over());
     }

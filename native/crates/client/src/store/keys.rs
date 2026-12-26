@@ -47,6 +47,7 @@ use url::form_urlencoded::Serializer;
 use crate::client::NOT_CONNECTED;
 use crate::connect::{ByKey, DeviceKey, Kind, Machine, Pass, Refusal, Yes};
 use crate::connection::WayOut;
+use crate::failure::{self, Cause, Failure, Hop, Stop, Via};
 use crate::http::{HttpError, PROTOCOL};
 use crate::routes::{self, CHECK, Check, Class, Dial, Found, Plan, Tried};
 use crate::rpc::socket_url;
@@ -130,6 +131,10 @@ impl Route {
             Way::Connect(machine) if !machine.is_found() => Some(machine),
             _ => None,
         }
+    }
+
+    pub(crate) fn via(&self) -> Via {
+        self.account().map_or(Via::Direct, |_| Via::Connect)
     }
 
     pub(crate) fn is_found(&self) -> bool {
@@ -235,6 +240,15 @@ impl Shut {
     pub fn reason(&self) -> &str {
         match self {
             Self::Later(reason) | Self::Blocked(reason, _) => reason,
+        }
+    }
+
+    fn unopened(self) -> Unopened {
+        match self {
+            Self::Later(reason) => Unopened::Failed(Failure::new(reason, Stop::UNREACHABLE)),
+            Self::Blocked(reason, way_out) => {
+                Unopened::Blocked(Failure::new(reason, Stop::at(Hop::Device)), way_out)
+            }
         }
     }
 }
@@ -394,8 +408,8 @@ impl Gate {
         async move {
             let kinds: Vec<_> = { dialing.0.iter() }.map(|(route, _)| route.kind).collect();
             let (landed, tried) = routes::connect(&dialing, &kinds, &plan).await;
-            let silent = || Unopened::Failed("The server did not answer.".to_owned());
             let landed = landed.map(|(_, landed)| landed);
+            let silent = || Unopened::Failed(silent());
             (landed.map_err(|why| why.unwrap_or_else(silent)), tried)
         }
     }
@@ -490,12 +504,12 @@ impl Dial for Dialing {
             | Unopened::TunnelOff
             | Unopened::Unapproved(_) => Class::Later,
             // Whoever answers there may say anything: the other ways are tried all the same.
-            Unopened::OtherVersion if self.0[at].0.is_found() => Class::ByAccount,
-            Unopened::OtherVersion => Class::Unsupported,
+            Unopened::OtherVersion(_) if self.0[at].0.is_found() => Class::ByAccount,
+            Unopened::OtherVersion(_) => Class::Unsupported,
             // The person can pair it once more.
-            Unopened::SignIn if self.0[at].0.is_direct() => Class::NotTaken,
+            Unopened::SignIn(_) if self.0[at].0.is_direct() => Class::NotTaken,
             _ if !own => Class::ByAccount,
-            Unopened::SignIn => Class::NotTaken,
+            Unopened::SignIn(_) => Class::NotTaken,
             Unopened::OtherServer | Unopened::Blocked(..) => Class::Refused,
         }
     }
@@ -516,43 +530,74 @@ pub(crate) type Socket = WebSocketStream<Box<dyn transport::Stream>>;
 
 /// Why there is no connection to send on.
 pub(crate) enum Unopened {
-    /// In words for the person.
-    Failed(String),
-    SignIn,
+    Failed(Failure),
+    /// The server does not take what pairing gave.
+    SignIn(Failure),
     OtherServer,
-    OtherVersion,
+    OtherVersion(Failure),
     /// The server was reached and nothing listens on the port that the tunnel names.
     NothingThere,
     /// The port that the tunnel names is the server's own.
     OwnPort,
     /// The server's tunnel is switched off.
     TunnelOff,
-    /// Trying again would fail again: why, in words, and what helps.
-    Blocked(String, WayOut),
-    /// Its owner has to approve this device: what to do, in words.
-    Unapproved(String),
+    /// Trying again would fail again: why, and what helps.
+    Blocked(Failure, WayOut),
+    /// Its owner has to approve this device: what to do.
+    Unapproved(Failure),
 }
 
 impl From<Refusal> for Unopened {
     fn from(refusal: Refusal) -> Self {
         match refusal.kind() {
-            Kind::Later => Self::Failed(refusal.to_string()),
-            Kind::Blocked => Self::Blocked(refusal.to_string(), WayOut::None),
-            Kind::SignedOut => Self::Blocked(refusal.to_string(), WayOut::SignIn),
-            Kind::Unlinked => Self::Blocked(refusal.to_string(), WayOut::Link),
-            Kind::Unapproved => Self::Unapproved(refusal.to_string()),
-            Kind::NotTaken => Self::SignIn,
+            Kind::Later => Self::Failed(refusal.into()),
+            Kind::Blocked => Self::Blocked(refusal.into(), WayOut::None),
+            Kind::SignedOut => Self::Blocked(refusal.into(), WayOut::SignIn),
+            Kind::Unlinked => Self::Blocked(refusal.into(), WayOut::Link),
+            Kind::Unapproved => Self::Unapproved(refusal.into()),
+            Kind::NotTaken => Self::SignIn(refusal.into_sign_in()),
         }
     }
 }
 
+/// It is not known who did not.
+pub(crate) fn silent() -> Failure {
+    Failure::new("The server did not answer.", Stop::UNREACHABLE)
+}
+
+/// `theirs`: the version that the server speaks, which one from before there were versions does not
+/// say.
+fn other_version(theirs: Option<i64>, ours: i64) -> Failure {
+    let cause = match theirs.unwrap_or(1) < ours {
+        true => Cause::Outdated,
+        false => Cause::Newer,
+    };
+    let stop = Stop::at(Hop::Machine).cause(cause);
+    Failure::new("This server speaks another version.", stop)
+}
+
 impl Unopened {
+    /// The same of an attempt over this way.
+    fn over(mut self, via: Via) -> Self {
+        if let Self::Failed(why)
+        | Self::Blocked(why, _)
+        | Self::Unapproved(why)
+        | Self::OtherVersion(why)
+        | Self::SignIn(why) = &mut self
+        {
+            why.via = via;
+        }
+        self
+    }
+
     pub(crate) fn words(self) -> String {
         match self {
-            Self::Failed(why) | Self::Blocked(why, _) | Self::Unapproved(why) => why,
-            Self::SignIn => "The server does not accept this sign-in any more.".to_owned(),
+            Self::Failed(why)
+            | Self::Blocked(why, _)
+            | Self::Unapproved(why)
+            | Self::OtherVersion(why) => why.to_string(),
+            Self::SignIn(_) => "The server does not accept this sign-in any more.".to_owned(),
             Self::OtherServer => OTHER_SERVER.to_owned(),
-            Self::OtherVersion => "This server speaks another version.".to_owned(),
             Self::NothingThere => "Nothing listens on that port there.".to_owned(),
             Self::OwnPort => "That port is the server's own.".to_owned(),
             Self::TunnelOff => "The preview tunnel is switched off there.".to_owned(),
@@ -741,14 +786,20 @@ impl Keys {
 
     /// The worker's own connection over this way.
     async fn open(&self, route: Route) -> Result<Landed, Unopened> {
+        let via = route.via();
+        let opened = self.open_way(route).await;
+        opened.map_err(|why| why.over(via))
+    }
+
+    async fn open_way(&self, route: Route) -> Result<Landed, Unopened> {
         // Before the time for the socket begins: it may take a word of the account service.
         let pass = self.pass().await?;
         let address = socket_url(pass.origin());
         let opening = self.upgrade(&address, true, Some(PROTOCOL));
         let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opening)
             .await
-            .unwrap_or_else(|_| Err(Unopened::Failed("The server did not answer.".to_owned())));
-        if let (Way::ByKey(by_key), Opens::ByKey(pass), Err(Unopened::SignIn)) =
+            .unwrap_or_else(|_| Err(Unopened::Failed(silent())));
+        if let (Way::ByKey(by_key), Opens::ByKey(pass), Err(Unopened::SignIn(_))) =
             (&route.way, &pass, &opened)
         {
             by_key.drop_pass(pass);
@@ -766,13 +817,14 @@ impl Keys {
             machine.drop_pass(pass);
             // Pairing it anew is not the way out.
             match why {
-                Unopened::SignIn if !machine.is_direct() => {
-                    Unopened::Blocked(NOT_TAKEN.to_owned(), WayOut::None)
+                Unopened::SignIn(_) if !machine.is_direct() => {
+                    let stop = Stop::at(Hop::Machine).class(failure::Class::Authentication);
+                    Unopened::Blocked(Failure::new(NOT_TAKEN, stop), WayOut::None)
                 }
                 Unopened::OtherServer if machine.is_new(pass) => {
-                    Unopened::Blocked(OTHER_SERVER.to_owned(), WayOut::None)
+                    Unopened::Blocked(OTHER_SERVER.into(), WayOut::None)
                 }
-                Unopened::OtherServer => Unopened::Failed(OTHER_SERVER.to_owned()),
+                Unopened::OtherServer => Unopened::Failed(OTHER_SERVER.into()),
                 why => why,
             }
         });
@@ -815,8 +867,7 @@ impl Keys {
             Way::Paired(session) => Ok(Opens::Paired(session)),
             Way::ByKey(by_key) => Ok(Opens::ByKey(by_key.pass(self).await?)),
             Way::Connect(machine) => Ok(Opens::ByKey(machine.pass().await?)),
-            Way::Shut(_, Shut::Later(reason)) => Err(Unopened::Failed(reason)),
-            Way::Shut(_, Shut::Blocked(reason, way_out)) => Err(Unopened::Blocked(reason, way_out)),
+            Way::Shut(_, why) => Err(why.unopened()),
         }
     }
 
@@ -848,7 +899,7 @@ impl Keys {
     ) -> Result<(SendRequest<Full<Bytes>>, Environment), Unopened> {
         let failed = |error: &dyn std::fmt::Display| {
             let error = HttpError::Unreachable(origin.to_owned(), error.to_string());
-            Unopened::Failed(error.to_string())
+            Unopened::Failed(error.into())
         };
         let url = Url::parse(origin).map_err(|error| failed(&error))?;
         let trust = self.way().trust(&self.trust);
@@ -882,7 +933,7 @@ impl Keys {
                 .map_err(|error| failed(&error))?;
             let status = answer.status();
             if !status.is_success() {
-                return Err(Unopened::Failed(HttpError::Status(status).to_string()));
+                return Err(Unopened::Failed(HttpError::Status(status).into()));
             }
             let body = Limited::new(answer.into_body(), LARGEST_DESCRIPTION)
                 .collect()
@@ -890,7 +941,7 @@ impl Keys {
                 .map_err(|error| failed(&error))?
                 .to_bytes();
             let environment: Environment = serde_json::from_slice(&body).map_err(|error| {
-                Unopened::Failed(HttpError::Unreadable(error.to_string()).to_string())
+                Unopened::Failed(HttpError::Unreadable(error.to_string()).into())
             })?;
             if environment.environment_id != self.environment_id() {
                 return Err(Unopened::OtherServer);
@@ -899,7 +950,7 @@ impl Keys {
         };
         tokio::time::timeout(CHECK_PATIENCE, checking)
             .await
-            .unwrap_or_else(|_| Err(Unopened::Failed(HttpError::Silent.to_string())))
+            .unwrap_or_else(|_| Err(Unopened::Failed(HttpError::Silent.into())))
     }
 
     /// Sends on the connection that was checked. `while_up` says whether the client's own connection
@@ -916,8 +967,12 @@ impl Keys {
                 self.up().map_err(Unsent::Words)?;
             }
             let (mut sender, environment) = self.checked(origin).await.map_err(Unsent::Unopened)?;
-            if version.is_some() && environment.orchestration_protocol_version != version {
-                return Err(Unsent::Unopened(Unopened::OtherVersion));
+            let theirs = environment.orchestration_protocol_version;
+            if let Some(ours) = version
+                && theirs != version
+            {
+                let why = other_version(theirs, ours);
+                return Err(Unsent::Unopened(Unopened::OtherVersion(why)));
             }
             // It may have closed after its answer: then it is opened and asked again.
             if sender.ready().await.is_err() {
@@ -951,9 +1006,11 @@ impl Keys {
     ) -> Result<(StatusCode, Bytes), Unopened> {
         let failed = |error: &dyn std::fmt::Display| {
             let error = HttpError::Unreachable(origin.to_owned(), error.to_string());
-            Unopened::Failed(error.to_string())
+            Unopened::Failed(error.into())
         };
         let url = Url::parse(origin).map_err(|error| failed(&error))?;
+        let proof = secret(proof)
+            .map_err(|why| Unopened::Failed(Failure::new(why, Stop::at(Hop::Device))))?;
         let body = Serializer::new(String::new()).extend_pairs(fields).finish();
         let request = Request::builder()
             .method(Method::POST)
@@ -963,12 +1020,12 @@ impl Keys {
             .header("x-t3-orchestration-protocol", PROTOCOL)
             .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
             .header(header::CONTENT_LENGTH, body.len())
-            .header("dpop", secret(proof).map_err(Unopened::Failed)?)
+            .header("dpop", proof)
             .body(Full::new(Bytes::from(body)))
             .map_err(|error| failed(&error))?;
         let answered = self.on_checked(origin, request, None, false).await;
         let (answer, _) = answered.map_err(|error| match error {
-            Unsent::Words(why) => Unopened::Failed(why),
+            Unsent::Words(why) => Unopened::Failed(why.into()),
             Unsent::Lost(why) => failed(&why),
             Unsent::Unopened(why) => why,
         })?;
@@ -1085,7 +1142,7 @@ impl Keys {
     /// A socket at a path of the server's, with the token where `signed` (a ticket in the path
     /// signs for itself).
     pub(crate) async fn socket(&self, path: &str, signed: bool) -> Result<Socket, Unopened> {
-        self.up().map_err(Unopened::Failed)?;
+        self.up().map_err(|why| Unopened::Failed(why.into()))?;
         let keys = self.pinned();
         // `http` to `ws`, `https` to `wss`.
         let address = format!("{}{path}", keys.origin().replacen("http", "ws", 1));
@@ -1109,7 +1166,7 @@ impl Keys {
         version: Option<i64>,
         while_up: bool,
     ) -> Result<(Socket, Capabilities), Unopened> {
-        let failed = |error: &dyn std::fmt::Display| Unopened::Failed(error.to_string());
+        let failed = |error: &dyn std::fmt::Display| Unopened::Failed(error.to_string().into());
         let (mut parts, ()) = address
             .into_client_request()
             .map_err(|error| failed(&error))?
@@ -1135,11 +1192,12 @@ impl Keys {
             } else {
                 opens.prove_ticket(headers, &path)
             };
-            signing.map_err(Unopened::Failed)?;
+            signing.map_err(|why| Unopened::Failed(Failure::new(why, Stop::at(Hop::Device))))?;
             let origin = opens.origin();
             let answered = self.on_checked(origin, request, version, while_up).await;
             let (answer, environment) = answered.map_err(|error| match error {
-                Unsent::Words(why) | Unsent::Lost(why) => Unopened::Failed(why),
+                Unsent::Words(why) => Unopened::Failed(why.into()),
+                Unsent::Lost(why) => Unopened::Failed(Failure::new(why, Stop::UNREACHABLE)),
                 Unsent::Unopened(why) => why,
             })?;
             if answer.status() == StatusCode::UNAUTHORIZED
@@ -1156,13 +1214,15 @@ impl Keys {
             StatusCode::SWITCHING_PROTOCOLS => {}
             StatusCode::FORBIDDEN if says(TUNNEL_DISABLED) => return Err(Unopened::TunnelOff),
             StatusCode::FORBIDDEN if says(PORT_REFUSED) => return Err(Unopened::OwnPort),
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => return Err(Unopened::SignIn),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+                return Err(Unopened::SignIn(self.turned_down(answer).await));
+            }
             _ if says(PORT_REFUSED) => return Err(Unopened::NothingThere),
-            status => return Err(Unopened::Failed(HttpError::Status(status).to_string())),
+            status => return Err(Unopened::Failed(HttpError::Status(status).into())),
         }
         let accepted = answer.headers().get(header::SEC_WEBSOCKET_ACCEPT);
         if accepted.map(HeaderValue::as_bytes) != Some(accept.as_bytes()) {
-            return Err(Unopened::Failed("The server opened no socket.".to_owned()));
+            return Err(Unopened::Failed("The server opened no socket.".into()));
         }
         let upgraded = hyper::upgrade::on(&mut answer)
             .await
@@ -1170,6 +1230,20 @@ impl Keys {
         let stream: Box<dyn transport::Stream> = Box::new(TokioIo::new(upgraded));
         let socket = WebSocketStream::from_raw_socket(stream, Role::Client, None).await;
         Ok((socket, environment.capabilities))
+    }
+
+    /// Why the server did not take the session. One that is bound to this device's key ends without
+    /// the app knowing when, so what the server says of it is read.
+    async fn turned_down(&self, answer: Response<Incoming>) -> Failure {
+        if !matches!(self.way(), Way::ByKey(_)) {
+            return Failure::sign_in();
+        }
+        let status = answer.status().as_u16();
+        let body = Limited::new(answer.into_body(), LARGEST_DESCRIPTION).collect();
+        match tokio::time::timeout(CHECK, body).await {
+            Ok(Ok(body)) => Refusal::of_address(status, &body.to_bytes()).into_sign_in(),
+            _ => Failure::sign_in(),
+        }
     }
 
     /// Whether the server can be had now, and is the one of this session. Sends nothing of it.

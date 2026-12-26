@@ -6,10 +6,12 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use talia_native_client::Call;
-use talia_native_client::places::projects;
+use serde_json::json;
+use talia_native_client::attached::{self, Source};
+use talia_native_client::places::{files, projects};
 use talia_native_client::project_setup::icon;
 use talia_native_client::shell::groups::{groups, same_folder};
+use talia_native_client::{Call, Refusal};
 
 use super::notices::Notice;
 use super::palette_rest::why;
@@ -31,10 +33,17 @@ pub(super) enum Change {
         picture: Option<String>,
         chosen: Option<Value>,
     },
+    /// The picture that one of the copies has by a path outside the project's folder: for all.
+    Spread(String),
+    /// That picture itself, which each server keeps.
+    Picture {
+        name: String,
+        bytes: Arc<[u8]>,
+    },
 }
 
-/// Whether a picture's path is of one machine's disk and not of the project's folder, which has the
-/// same files on each.
+/// Whether a picture's path is of a disk and not of the project's folder, which has the same files
+/// on each machine.
 pub(crate) fn is_outside(picture: &str) -> bool {
     let bytes = picture.as_bytes();
     let slash = |at: usize| matches!(bytes.get(at), Some(b'/' | b'\\'));
@@ -42,16 +51,38 @@ pub(crate) fn is_outside(picture: &str) -> bool {
     slash(0) || (bytes.first() == Some(&b'~') && slash(1)) || (drive && slash(2))
 }
 
+/// The name of a picture that a server keeps itself: made of what is in it, so the same picture has
+/// the same on every machine (`talia-projects`, `pictures.rs`).
+fn kept_name(picture: &str) -> Option<&str> {
+    let (folder, name) = picture.rsplit_once('/')?;
+    let digest = name.split('.').next().unwrap_or_default();
+    let hashed = digest.len() == 64 && digest.bytes().all(|one| one.is_ascii_hexdigit());
+    (hashed && folder.ends_with("/project-icons")).then_some(name)
+}
+
+/// Whether a server keeps the picture itself.
+pub(crate) fn is_kept(picture: &str) -> bool {
+    kept_name(picture).is_some()
+}
+
+/// Of the same picture the same, on each machine.
+pub(crate) fn picture_name(picture: &str) -> &str {
+    let inside = picture.strip_prefix("./").unwrap_or(picture);
+    kept_name(picture).unwrap_or(inside)
+}
+
 impl Change {
-    fn call(&self, command: &str, project: &str) -> Call {
-        match self {
+    /// None where a picture goes first.
+    fn call(&self, command: &str, project: &str) -> Option<Call> {
+        Some(match self {
             Change::Title(title) => projects::rename(command, project, title),
             Change::Pinned(on) => projects::organize(command, project, "pinned", *on),
             Change::Archived { on, .. } => projects::organize(command, project, "archived", *on),
             Change::Icon { picture, chosen } => {
                 icon::update(command, project, picture.as_deref(), chosen.as_ref())
             }
-        }
+            Change::Spread(_) | Change::Picture { .. } => return None,
+        })
     }
 
     /// Whether it is for all that the lists show as one project, and not only for the same folder.
@@ -59,9 +90,13 @@ impl Change {
         matches!(self, Change::Pinned(_) | Change::Archived { .. })
     }
 
-    /// Whether the other machines cannot use it.
-    fn stays(&self) -> bool {
-        matches!(self, Change::Icon { picture: Some(picture), .. } if is_outside(picture))
+    /// The path of a picture that the other machines do not have there.
+    fn outside(&self) -> Option<&str> {
+        match self {
+            Change::Icon { picture, .. } => picture.as_deref().filter(|one| is_outside(one)),
+            Change::Spread(path) => Some(path),
+            _ => None,
+        }
     }
 
     fn failed(&self) -> &'static str {
@@ -71,10 +106,12 @@ impl Change {
             Change::Pinned(false) => "Failed to unpin project",
             Change::Archived { on: true, .. } => "Failed to archive project",
             Change::Archived { on: false, .. } => "Failed to unarchive project",
-            Change::Icon { .. } => "Failed to update project icon",
+            Change::Icon { .. } | Change::Spread(_) | Change::Picture { .. } => ICON_FAILED,
         }
     }
 }
+
+const ICON_FAILED: &str = "Failed to update project icon";
 
 /// What a server's screen has of this.
 #[derive(Default)]
@@ -94,7 +131,7 @@ impl State {
         match change {
             Change::Title(_) => &mut self.naming,
             Change::Pinned(_) | Change::Archived { .. } => &mut self.organizing,
-            Change::Icon { .. } => &mut self.giving,
+            Change::Icon { .. } | Change::Spread(_) | Change::Picture { .. } => &mut self.giving,
         }
     }
 }
@@ -113,6 +150,11 @@ pub(crate) struct Copied {
     pub(crate) icon: Option<Value>,
     /// The machine is not connected.
     pub(crate) away: bool,
+}
+
+/// Whether these are on more than one machine.
+fn are_several(copies: &[Copied]) -> bool {
+    copies.iter().any(|one| one.server != copies[0].server)
 }
 
 impl App {
@@ -213,7 +255,7 @@ impl App {
                 })
             })
             .collect();
-        self.change_copies(&copies, &Change::Pinned(pinned));
+        self.change_copies(&copies, &Change::Pinned(pinned), are_several(&copies));
     }
 
     /// Sends the names, icons, pins and archives that were changed to every machine that has the project, and says
@@ -228,9 +270,6 @@ impl App {
                 changed = true;
                 let screens: Vec<_> = self.all_screens().collect();
                 let mut copies = self.copies(&screens, &server, &project, !change.organizes());
-                if change.stays() {
-                    copies.retain(|one| one.server == server);
-                }
                 if let Change::Archived { told, .. } = &change {
                     copies.retain(|one| {
                         let mut told = told.iter();
@@ -245,7 +284,19 @@ impl App {
                     }
                     continue;
                 }
-                let went = self.change_copies(&copies, &change);
+                // For one machine alone the path is enough.
+                let alone = matches!(change, Change::Icon { .. }) && copies.len() == 1;
+                if let Some(path) = change.outside().filter(|_| !alone) {
+                    self.get_picture(&copies, &change, path);
+                    continue;
+                }
+                let several = are_several(&copies);
+                if let Change::Picture { name, .. } = &change {
+                    let has =
+                        |one: &Copied| one.picture.as_deref().and_then(kept_name) == Some(name);
+                    copies.retain(|one| one.icon.is_some() || !has(one));
+                }
+                let went = self.change_copies(&copies, &change, several);
                 if let (false, Change::Title(title)) = (went, &change)
                     && let Some(main) = self.server_mut(&server)
                 {
@@ -280,10 +331,29 @@ impl App {
         changed
     }
 
+    /// Has the machine whose picture it is read it, for all of these. Nothing is changed while one
+    /// of them cannot take it, which is said.
+    fn get_picture(&mut self, copies: &[Copied], change: &Change, path: &str) {
+        if let Some(why) = self.cannot_change(copies, change) {
+            if let Some(main) = self.main_mut() {
+                main.notify(Notice::error(change.failed()).text(why));
+            }
+            return;
+        }
+        // One that is chosen now is of the machine it is chosen on, which is the first.
+        let chosen = matches!(change, Change::Icon { .. });
+        let mut from = copies.iter();
+        let from = from.find(|one| chosen || one.picture.as_deref() == Some(path));
+        if let Some(from) = from
+            && let Some(main) = self.server_mut(&from.server)
+        {
+            main.get_own_picture(&from.project, path, chosen);
+        }
+    }
+
     /// Whether the change was sent. It is not while one of the machines cannot take it, which is
-    /// said.
-    fn change_copies(&mut self, copies: &[Copied], change: &Change) -> bool {
-        let several = copies.iter().any(|one| one.server != copies[0].server);
+    /// said. With `several` machines each is named, also when only one is left to be told.
+    fn change_copies(&mut self, copies: &[Copied], change: &Change, several: bool) -> bool {
         if several && let Some(why) = self.cannot_change(copies, change) {
             if let Some(main) = self.main_mut() {
                 main.notify(Notice::error(change.failed()).text(why));
@@ -310,6 +380,11 @@ impl App {
                     Change::Archived { .. } => "cannot archive projects",
                     _ => "does not keep pins",
                 };
+                Some(format!("{name} {what}. Update it and try again."))
+            } else if (change.outside().is_some() || matches!(change, Change::Picture { .. }))
+                && !screen.keeps_project_pictures()
+            {
+                let what = "cannot keep a picture from outside the project";
                 Some(format!("{name} {what}. Update it and try again."))
             } else {
                 None
@@ -361,6 +436,73 @@ impl Main {
         outbox.push((project.to_owned(), Change::Icon { picture, chosen }));
     }
 
+    /// Gives the picture at this path, which one of the machines has, to every one.
+    pub(super) fn spread_picture(&mut self, project: &str, path: String) {
+        let outbox = &mut self.project_setup.copies.outbox;
+        outbox.push((project.to_owned(), Change::Spread(path)));
+    }
+
+    /// Reads a picture from outside the project's folder off this server, through the project's
+    /// icon: `chosen` has it set as that first. Then it goes to every machine.
+    fn get_own_picture(&mut self, project: &str, path: &str, chosen: bool) {
+        self.project_setup.copies.giving += 1;
+        let (project, path) = (project.to_owned(), path.to_owned());
+        if !chosen {
+            self.read_own_picture(project, path);
+            return;
+        }
+        self.forget_project_picture(&project, Some(&path));
+        let call = icon::update(&self.new_id("command"), &project, Some(&path), None);
+        self.call(call, move |main, answer| match answer {
+            Ok(_) => main.read_own_picture(project, path),
+            Err(refusal) => main.picture_failed(why(&refusal)),
+        });
+    }
+
+    fn read_own_picture(&mut self, project: String, path: String) {
+        const GONE: &str = "The picture is not there any more. Choose it again.";
+        let Some(folder) = self.project(&project).map(|one| one.workspace_root.clone()) else {
+            self.project_setup.copies.giving -= 1;
+            return;
+        };
+        let resource = json!({"_tag": "project-favicon", "cwd": folder, "path": path});
+        let call = Call::read("assets.createUrl", json!({ "resource": resource }));
+        self.call(call, move |main, answer| {
+            let answer = match answer {
+                Ok(answer) => answer,
+                Err(refusal) => return main.picture_failed(why(&refusal)),
+            };
+            // Without that file the server names the one it finds instead.
+            let address = attached::address(&answer).filter(|_| answer["sourcePath"] == *path);
+            let Some(address) = address else {
+                return main.picture_failed(GONE.to_owned());
+            };
+            let name = path
+                .rsplit(['/', '\\'])
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            let read = move |main: &mut Self, file: Result<attached::File, Refusal>| match file {
+                Ok(file) => {
+                    let copies = &mut main.project_setup.copies;
+                    copies.giving -= 1;
+                    let bytes = file.bytes;
+                    let change = Change::Picture { name, bytes };
+                    copies.outbox.push((project, change));
+                }
+                Err(refusal) => main.picture_failed(why(&refusal)),
+            };
+            main.get_file(Source::Path(address.to_owned()), |_| None, read);
+        });
+    }
+
+    /// The app says it, with the machine's name.
+    fn picture_failed(&mut self, why: String) {
+        let copies = &mut self.project_setup.copies;
+        copies.giving -= 1;
+        copies.refused.push((ICON_FAILED, why));
+    }
+
     /// A pin or an archive was sent and not answered.
     #[must_use]
     pub fn organizing_project(&self) -> bool {
@@ -377,29 +519,83 @@ impl Main {
     pub fn giving_icon(&self) -> bool {
         let copies = &self.project_setup.copies;
         let mut queued = copies.outbox.iter();
-        copies.giving > 0 || queued.any(|(_, one)| matches!(one, Change::Icon { .. }))
+        let is_icon = |one: &Change| one.failed() == ICON_FAILED;
+        copies.giving > 0 || queued.any(|(_, one)| is_icon(one))
     }
 
     fn change_copy(&mut self, project: &str, change: Change, several: bool) {
         if let Change::Icon { picture, .. } = &change {
             self.forget_project_picture(project, picture.as_deref());
         }
-        let call = change.call(&self.new_id("command"), project);
-        *self.project_setup.copies.waiting(&change) += 1;
         let project = project.to_owned();
-        self.call(call, move |main, answer| {
-            *main.project_setup.copies.waiting(&change) -= 1;
-            let Err(refusal) = answer else { return };
-            if let Change::Title(title) = &change {
-                main.rename_refused(&project, title);
-            }
-            // Where several have it the machine is named, by the app, which knows them.
-            if several {
-                let refused = &mut main.project_setup.copies.refused;
-                refused.push((change.failed(), why(&refusal)));
-            } else {
-                main.notify(Notice::error(change.failed()).text(why(&refusal)));
-            }
+        if let Some(call) = change.call(&self.new_id("command"), &project) {
+            *self.project_setup.copies.waiting(&change) += 1;
+            self.call(call, move |main, answer| {
+                main.copy_changed(&project, &change, several, answer);
+            });
+        } else if let Change::Picture { name, bytes } = &change {
+            *self.project_setup.copies.waiting(&change) += 1;
+            let file = files::File::new(0, name, bytes.to_vec());
+            self.send_picture(project, file, move |main, project, answer| {
+                main.copy_changed(project, &change, several, answer);
+            });
+        }
+    }
+
+    /// Uploads a picture and has the project take it.
+    fn send_picture(
+        &mut self,
+        project: String,
+        file: files::File,
+        then: impl FnOnce(&mut Self, &str, Result<Value, Refusal>) + 'static,
+    ) {
+        self.call(file.ask(), move |main, answer| {
+            let place = match answer {
+                Ok(place) => place,
+                refused => return then(main, &project, refused),
+            };
+            let Some((upload, path)) = files::address(&place) else {
+                let refusal = Refusal {
+                    tag: String::new(),
+                    text: "Upload failed.".to_owned(),
+                };
+                return then(main, &project, Err(refusal));
+            };
+            let upload = upload.to_owned();
+            main.upload(
+                path.to_owned(),
+                file.mime,
+                file.bytes,
+                move |main, answer| {
+                    if answer.is_err() {
+                        return then(main, &project, answer);
+                    }
+                    let command = main.new_id("command");
+                    let call = icon::update_with_upload(&command, &project, &upload);
+                    main.call(call, move |main, answer| then(main, &project, answer));
+                },
+            );
         });
+    }
+
+    fn copy_changed(
+        &mut self,
+        project: &str,
+        change: &Change,
+        several: bool,
+        answer: Result<Value, Refusal>,
+    ) {
+        *self.project_setup.copies.waiting(change) -= 1;
+        let Err(refusal) = answer else { return };
+        if let Change::Title(title) = change {
+            self.rename_refused(project, title);
+        }
+        // Where several have it the machine is named, by the app, which knows them.
+        if several {
+            let refused = &mut self.project_setup.copies.refused;
+            refused.push((change.failed(), why(&refusal)));
+        } else {
+            self.notify(Notice::error(change.failed()).text(why(&refusal)));
+        }
     }
 }

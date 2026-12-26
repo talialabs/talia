@@ -23,10 +23,13 @@ if [ -f "$log" ] && [ "$(wc -c <"$log")" -gt 1048576 ]; then
   rm -f "$log.tail"
 fi
 
-# The number of a server that ended may be another program's by now.
+# The number of a server that ended may be another program's by now, also that of a talia with other
+# data. The folder is the same with one slash as with two, which a `HOME` that ends in one makes;
+# another option follows it, or nothing.
 serving() {
-  case $(ps -ww -p "$1" -o command= 2>/dev/null) in
-  *"serve --base-dir $base"*) return 0 ;;
+  data=$(printf %s "$base" | tr -s /)
+  case $(ps -ww -p "$1" -o command= 2>/dev/null | tr -s /) in
+  *"serve --base-dir $data --"* | *"serve --base-dir $data") return 0 ;;
   esac
   return 1
 }
@@ -184,7 +187,7 @@ if { [ "$mode" = fresh ] || ! alive; } && ! replacing && grep -Eq \
     sleep 1
     waited=$((waited + 1))
   done
-  own_one && mode=keep
+  own_one && serving "$(field pid)" && mode=keep
 fi
 
 # The new server is waited for. One that runs already is good, also when another did not answer.
@@ -198,7 +201,7 @@ while replacing; do
   sleep 1
   waited=$((waited + 1))
 done
-[ "$waited" -gt 0 ] && mode=keep
+[ "$waited" -gt 0 ] && serving "$(field pid)" && mode=keep
 
 # "fresh" starts one although the record names a process that runs: it is no server.
 if [ "$mode" = fresh ] || ! alive; then

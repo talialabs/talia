@@ -14,6 +14,7 @@ use super::proof::Key;
 use super::refusal::{Kind, Refusal};
 use super::{Place, World};
 use crate::connection::WayOut;
+use crate::failure::{Failure, Hop, Stop};
 use crate::keys::Unopened;
 use crate::store::Store;
 use crate::store::connect::Trouble;
@@ -76,16 +77,17 @@ impl DeviceKey {
     /// The key that something was bound to before. Another one would not open it.
     pub(super) async fn known_key(&self) -> Result<Arc<Key>, Unopened> {
         let key = self.read(|| Err(none())).await;
+        let here = |words| Failure::new(words, Stop::at(Hop::Device));
         key.map_err(|error| match &error {
-            Trouble::Busy => Unopened::Failed(unusable(&error)),
+            Trouble::Busy => Unopened::Failed(here(unusable(&error))),
             Trouble::Io(why) if why.kind() == io::ErrorKind::NotFound => Unopened::Blocked(
-                "This device's key is not there any more. Pair this server again.".to_owned(),
+                here("This device's key is not there any more. Pair this server again.".to_owned()),
                 WayOut::Pair,
             ),
             // It may give it when it is asked again, which the person decides.
-            Trouble::Io(_) => Unopened::Blocked(unusable(&error), WayOut::None),
+            Trouble::Io(_) => Unopened::Blocked(here(unusable(&error)), WayOut::None),
             Trouble::Elsewhere | Trouble::Damaged => {
-                Unopened::Blocked(unusable(&error), WayOut::Pair)
+                Unopened::Blocked(here(unusable(&error)), WayOut::Pair)
             }
         })
     }

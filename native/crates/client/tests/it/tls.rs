@@ -217,8 +217,8 @@ async fn a_certificate_that_does_not_hold_gets_nothing() {
     let State::Waiting { reason, .. } = view.connection else {
         unreachable!();
     };
-    assert!(reason.contains("certificate"), "{reason}");
-    assert!(!reason.contains("a-made-up-token"), "{reason}");
+    assert!(reason.words.contains("certificate"), "{reason}");
+    assert!(!reason.words.contains("a-made-up-token"), "{reason}");
     for heard in [heard, other_heard, late_heard] {
         assert_eq!(*heard.lock().expect("what was heard"), Vec::<String>::new());
     }
@@ -261,7 +261,7 @@ async fn the_socket_goes_over_the_connection_that_was_checked() {
         unreachable!();
     };
     assert!(
-        reason.contains("Its certificate is signed by nobody"),
+        reason.words.contains("Its certificate is signed by nobody"),
         "{reason}"
     );
     assert_eq!(asked(&heard), first);

@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::PathBuf;
 
 use crate::access::Access;
 use crate::antigravity::Antigravity;
 use crate::newer::Newer;
+use crate::not_here::{Account, COPILOT, UNKNOWN_SETTING, Unrunnable, in_words, is_of_none};
 use crate::park::{MovedThread, Stopped, SwitchedOff};
 use crate::sign_ins::SignIn;
 use crate::unreadable::Unreadable;
@@ -55,6 +57,12 @@ pub struct Report {
     pub secrets: Vec<String>,
     /// Settings with their default again, and why.
     pub reset_settings: Vec<(String, &'static str)>,
+    /// Settings that this talia does not have, by their place.
+    pub unknown_settings: Vec<String>,
+    /// The accounts of the settings, by id.
+    pub(crate) accounts: BTreeMap<String, Account>,
+    /// Threads that came, and whose agent talia cannot run.
+    pub unrunnable: Vec<Unrunnable>,
     /// `settings.json` could not be read and was not copied.
     pub unreadable_settings: bool,
     /// Files that stayed behind.
@@ -64,6 +72,35 @@ pub struct Report {
 /// A name on one line: a terminal obeys what a title may hold.
 pub(crate) fn plain(name: &str) -> String {
     name.replace(char::is_control, " ")
+}
+
+/// The titles of the threads of each agent.
+pub(crate) fn by_agent(threads: &[Unrunnable]) -> BTreeMap<&str, Vec<&str>> {
+    let mut agents: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for thread in threads {
+        let titles = agents.entry(&thread.agent).or_default();
+        titles.push(&thread.title);
+    }
+    agents
+}
+
+/// What stands before the `count` threads of an agent that talia cannot run.
+pub(crate) fn of_agent(agent: &str, count: usize) -> String {
+    let (these, their, one) = match count {
+        1 => ("This thread", "its", "it"),
+        _ => ("These threads", "their", "one"),
+    };
+    let (cannot, instead) = if agent == COPILOT {
+        let instead =
+            " (GitHub Copilot can be added from the ACP Registry, in Settings > Providers)";
+        (format!("use {their} GitHub Copilot account"), instead)
+    } else {
+        (format!("run {agent}"), "")
+    };
+    format!(
+        "{these} came and can be read, but talia cannot {cannot}. To go on in {one}, pick another \
+         agent{instead}:"
+    )
 }
 
 fn tell_files(f: &mut fmt::Formatter<'_>, files: &[(PathBuf, String)]) -> fmt::Result {
@@ -84,6 +121,10 @@ impl Stopped {
             (self.pull_request_watches, "pull request watches"),
             (self.workflow_runs, "workflow runs"),
             (self.guest_links, "guest links"),
+            (
+                self.limit_notes,
+                "notes about a reached usage limit, after which only the other app may go on by itself",
+            ),
         ];
         { ended.iter().filter(|(count, _)| *count > 0) }
             .map(|(count, what)| format!("{count} {what}"))
@@ -223,6 +264,12 @@ impl Access {
 }
 
 impl Report {
+    /// The places of the keys that a person enters again: not those of an
+    /// account that nobody can use here.
+    pub(crate) fn keys_to_enter(&self) -> impl Iterator<Item = &String> {
+        { self.secrets.iter() }.filter(|path| !is_of_none(path, &self.accounts))
+    }
+
     fn tell_moves(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut tell = |threads: &[MovedThread], what: &str| {
             if threads.is_empty() {
@@ -320,8 +367,11 @@ impl fmt::Display for Report {
                 "The other app is newer than this talia (database migration {from}; talia knows up \
                  to {to}). The copy is as talia knows it."
             )?;
-            if !newer.left_out.is_empty() {
-                let names = newer.left_out.join(", ");
+            let names: Vec<&str> = { newer.left_out.iter() }
+                .filter_map(|name| in_words(name))
+                .collect();
+            if !names.is_empty() {
+                let names = names.join(", ");
                 writeln!(f, "Left out, because only the newer app has it: {names}.")?;
             }
         } else if from != to {
@@ -356,12 +406,12 @@ impl fmt::Display for Report {
         if self.unreadable_settings {
             writeln!(f, "\nNot copied: settings.json, which is not valid JSON.")?;
         }
-        if !self.secrets.is_empty() {
+        if self.keys_to_enter().next().is_some() {
             writeln!(
                 f,
                 "\nSecrets are not copied. Enter these again in the settings:"
             )?;
-            for secret in &self.secrets {
+            for secret in self.keys_to_enter() {
                 writeln!(f, "  {secret}")?;
             }
         }
@@ -376,6 +426,18 @@ impl fmt::Display for Report {
             }
         }
         self.access.tell(f)?;
+        if !self.unknown_settings.is_empty() {
+            writeln!(f, "\nSettings that do nothing here, as {UNKNOWN_SETTING}:")?;
+            for setting in &self.unknown_settings {
+                writeln!(f, "  {}", plain(setting))?;
+            }
+        }
+        for (agent, threads) in by_agent(&self.unrunnable) {
+            writeln!(f, "\n{}", of_agent(agent, threads.len()))?;
+            for title in threads {
+                writeln!(f, "  {}", plain(title))?;
+            }
+        }
         if !self.reset_settings.is_empty() {
             writeln!(f, "\nSettings that have their default in the copy:")?;
             for (setting, why) in &self.reset_settings {

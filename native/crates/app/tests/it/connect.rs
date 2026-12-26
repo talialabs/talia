@@ -4,13 +4,13 @@ use std::cell::Cell;
 use std::io::{Read as _, Write as _};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rune::{Env, Runtime, TextEdit};
-use talia_native::app::App;
 use talia_native::app::connect::Who;
 use talia_native::app::settings::Page;
-use talia_native::{SIZE, host_with};
+use talia_native::app::{App, closing};
+use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::connect::{Account, Place};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::ssh::Options;
@@ -193,6 +193,91 @@ fn whoever_asks_for_the_sign_in_hears_how_it_ended() {
     runtime.frame(FRAME);
     assert_eq!(runtime.state.connect_who(), None);
     drop(stage.threads);
+}
+
+/// The window is closed, as on a Mac: that it is brought back is what a test can see of it.
+#[test]
+fn the_app_comes_forward_when_the_browser_is_done() {
+    let stage = Stage::new();
+    let mut runtime = stage.app();
+    let opened = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&opened);
+    runtime.update(move |app, _| {
+        app.outlives_window(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+    });
+
+    // Given up in the app itself: nothing has come back.
+    let ended = ask(&mut runtime);
+    until_page(&mut runtime, &Cell::default());
+    runtime.update(closing::closed);
+    assert!(runtime.state.is_window_closed());
+    runtime.state.cancel_connect_sign_in();
+    until(&mut runtime, "the end", |_| ended.get().is_some());
+    assert_eq!(opened.load(Ordering::SeqCst), 0);
+
+    let ended = ask(&mut runtime);
+    stage.say_yes(&mut runtime);
+    until(&mut runtime, "the end", |_| ended.get() == Some(true));
+    assert_eq!(opened.load(Ordering::SeqCst), 1);
+    assert!(!runtime.state.is_window_closed());
+
+    // Another look at the sign-in that is there does not bring it again.
+    runtime.update(closing::closed);
+    some_frames(&mut runtime);
+    assert_eq!(opened.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn the_account_is_managed_in_the_browser() {
+    let stage = Stage::new();
+    paired(&stage, "workshop");
+    let mut runtime = signed_in(&stage);
+    let main = runtime.state.main_mut().expect("the workshop's");
+    main.open_settings(Page::Connect);
+    until(&mut runtime, "the page", |runtime| {
+        runtime.find("connect-manage").is_some()
+    });
+    drop(runtime.take_url_requests());
+    runtime.click("connect-manage");
+    runtime.frame(FRAME);
+    let page = stage.there.variable("TALIA_CONNECT_PAGE_URL");
+    let page = format!("{}/settings", page.expect("the page"));
+    assert_eq!(runtime.take_url_requests(), [page]);
+}
+
+fn rect_of(runtime: &Runtime<App>, key: &str) -> [f32; 4] {
+    let mut all = runtime.elements().into_iter();
+    let found = all.find(|one| one.key.as_deref() == Some(key));
+    found.unwrap_or_else(|| panic!("no {key}")).rect
+}
+
+/// In a low window, with the list as a page of its own and beside a page.
+#[test]
+fn the_sign_in_stays_in_sight_below_the_settings_list() {
+    for (scene, row) in [
+        ("connect-settings", "nav-connect-sign-in"),
+        ("connect-settings-in", "nav-talia-connect"),
+    ] {
+        for width in [700.0, 1800.0] {
+            let height = 420.0;
+            let mut runtime = crate::scene_in(scene, (width, height), || scenes::NOW);
+            let before = rect_of(&runtime, row);
+            assert!(
+                before[1] + before[3] <= height,
+                "{scene} {width}: {before:?}"
+            );
+            let [x, y, w, h] = rect_of(&runtime, "nav-general");
+            runtime.wheel(x + w / 2.0, y + h / 2.0, -100_000.0);
+            crate::settle(&mut runtime);
+            assert!(rect_of(&runtime, "nav-general")[1] < y, "the list scrolls");
+            assert_eq!(rect_of(&runtime, row), before, "{scene} {width}");
+            // The last page of the list ends above it.
+            let last = rect_of(&runtime, "nav-about");
+            assert!(last[1] + last[3] <= before[1], "{scene} {width}: {last:?}");
+        }
+    }
 }
 
 /// A picture and an app whose service is set up wrongly.
@@ -605,7 +690,7 @@ fn a_sign_in_that_cannot_be_read_removes_nothing() {
     until(&mut runtime, "its reason", |runtime| {
         runtime.state.main().is_some_and(|main| {
             matches!(&main.view.connection, Connection::Waiting { reason, .. }
-                if reason.contains("sign-in could not be read"))
+                if reason.words.contains("sign-in could not be read"))
         })
     });
     let main = runtime.state.main_mut().expect("its screen");

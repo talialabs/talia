@@ -223,11 +223,11 @@ pub(crate) fn why_not(around: &Around, base_dir: &Path, pid: u32) -> Option<&'st
              else would start it again. Stop it, run `talia update` there, and start it again.",
         );
     }
-    held(around, base_dir, pid)
+    held(around, pid)
 }
 
 /// What else holds a process on Linux. What cannot be read counts as something.
-fn held(around: &Around, base_dir: &Path, pid: u32) -> Option<&'static str> {
+fn held(around: &Around, pid: u32) -> Option<&'static str> {
     const TERMINAL: &str = "talia was started by hand in a terminal there. Stop it with Ctrl+C, \
                             run `talia update` on that machine, and start it again.";
     const CONTAINER: &str = "talia runs in a container there, which would lose the new version \
@@ -253,12 +253,13 @@ fn held(around: &Around, base_dir: &Path, pid: u32) -> Option<&'static str> {
         return Some(TERMINAL);
     }
     // Whoever started it has gone: it is init's, or the user's manager's. Or it
-    // was the program of an update, which ends as soon as it has seen it.
+    // was the program of an update, which ends as soon as it has seen it. That
+    // is told by its words: its mark goes a moment before it does.
     let name = read(format!("proc/{parent}/comm")).unwrap_or_default();
     let is_updater = || {
         let words = read(format!("proc/{parent}/cmdline")).unwrap_or_default();
-        noted(&mark(base_dir)).map(|pid| pid.to_string()).as_deref() == Some(*parent)
-            && words.split('\0').any(|word| COMMANDS.contains(&word))
+        let mut words = words.split('\0').skip(1);
+        words.next() == Some("service") && words.next().is_some_and(|it| COMMANDS.contains(&it))
     };
     let is_left = match name.trim() {
         "systemd" => true,
@@ -673,7 +674,8 @@ pub(crate) async fn finish_left(base_dir: &Path, around: &Around) -> Result<Stri
         return Ok(NOTHING.to_owned());
     };
     hand.pid = last;
-    let pid = Some(last).filter(|pid| runs(*pid) && is_talia(around, *pid));
+    let is_ours = runs(last) && is_talia(around, last) && server::serves(last, base_dir);
+    let pid = is_ours.then_some(last);
     if pid.is_none() && server::has_owner(base_dir)? {
         return Err(Refused("Another talia has the data there.".to_owned()));
     }

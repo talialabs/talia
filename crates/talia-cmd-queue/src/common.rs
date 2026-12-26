@@ -8,7 +8,7 @@ use talia_kernel::{
     Write, cause,
 };
 use talia_model::*;
-use talia_provider::{KnownFailure, ProviderAdapter};
+use talia_provider::{KnownFailure, ProviderAdapter, adapter_missing};
 use talia_rules as rules;
 
 use crate::Queue;
@@ -79,14 +79,6 @@ pub(crate) fn run_updated(run: Run, now: Timestamp) -> EventDraft {
     EventDraft::new(thread, now, body)
         .run(id)
         .instance(instance)
-}
-
-/// `ProviderAdapterRegistryLookupError`.
-fn adapter_missing(instance: &ProviderInstanceId) -> String {
-    if instance.as_str() == "grok" {
-        return "The legacy Grok Build ACP integration was retired. Choose another provider to continue.".to_owned();
-    }
-    format!("No orchestration provider adapter is registered for {instance}.")
 }
 
 impl Queue {
@@ -191,11 +183,11 @@ impl Queue {
         run_id: &RunId,
         instance: &ProviderInstanceId,
     ) -> Result<Arc<dyn ProviderAdapter>, DispatchError> {
-        let adapter = match self.services().adapters.get() {
-            Some(adapters) => adapters.get(instance).await,
-            None => None,
+        let Some(adapters) = self.services().adapters.get() else {
+            return Err(failed(run_id, adapter_missing(instance, instance.as_str())));
         };
-        adapter.ok_or_else(|| failed(run_id, adapter_missing(instance)))
+        let adapter = adapters.get(instance).await;
+        adapter.ok_or_else(|| failed(run_id, adapters.missing(instance)))
     }
 
     /// Upstream's `nextTurnItemOrdinal`.

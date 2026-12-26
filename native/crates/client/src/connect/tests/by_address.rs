@@ -4,7 +4,9 @@ use super::stand_in::{PAIRED, SCOPE, unproven};
 use super::*;
 use crate::connect::DeviceKey;
 use crate::connect::by_address::pair_by_address;
+use crate::failure::{Cause, Class, Failure, Hop, Stop};
 use crate::http::HttpError;
+use crate::offline::headline;
 use crate::pairing::Pairing;
 use crate::store::{Ends, Session};
 
@@ -151,7 +153,7 @@ async fn another_device_cannot_use_what_is_saved() {
     made.expect("a key");
     let mut gate = gate_with(session.clone(), &account.device_key());
     let why = connects(&mut gate).await.expect_err("another key");
-    assert!(matches!(why, Unopened::SignIn), "{}", why.words());
+    assert!(matches!(why, Unopened::SignIn(_)), "{}", why.words());
 
     // Nor can an app that has none to give.
     let mut gate = Gate::by(Route::paired("", session), Vec::new(), Trust::default());
@@ -178,7 +180,7 @@ async fn a_device_that_its_owner_removed_is_paired_again_by_the_person_alone() {
     assert_eq!(post(&gate, "one").await.0, 401);
     let written = paired.sessions();
     let why = connects(&mut gate).await.expect_err("it was removed");
-    assert!(matches!(why, Unopened::SignIn), "{}", why.words());
+    assert!(matches!(why, Unopened::SignIn(_)), "{}", why.words());
     // Nothing else is asked for, and it stays in the list.
     assert_eq!(paired.stage.times(FOR_A_CODE), 0);
     assert_eq!(paired.sessions(), written);
@@ -261,7 +263,7 @@ async fn a_printed_code_gives_what_it_gave_before_and_not_one_right_more() {
     assert_eq!(post(&gate, "one").await.0, 200);
     *paired.there().paired.lock().expect("the token") = None;
     let why = connects(&mut gate).await.expect_err("it is over");
-    assert!(matches!(why, Unopened::SignIn), "{}", why.words());
+    assert!(matches!(why, Unopened::SignIn(_)), "{}", why.words());
     assert_eq!(paired.stage.times("machine/oauth/token"), there);
     assert_eq!(paired.stage.times(FOR_A_CODE), 1);
 }
@@ -306,9 +308,10 @@ async fn where_a_plain_one_cannot_be_had_the_hour_stays_and_nothing_is_tried_aga
         // The hour is over.
         paired.there().later(2 * 60 * 60);
         paired.there().end_sessions();
+        *paired.there().over.lock().expect("why") = Some("session_expired");
         assert_eq!(post(&gate, "two").await.0, 401);
         let why = connects(&mut gate).await.expect_err("it is over");
-        assert!(matches!(why, Unopened::SignIn), "{}", why.words());
+        assert_eq!(over(why).stop.cause, Some(Cause::SessionExpired));
         assert_eq!(paired.stage.times("machine/oauth/token"), tokens);
         assert_eq!(paired.stage.times(FOR_A_CODE), 1);
     }
@@ -503,7 +506,7 @@ async fn a_printed_code_whose_first_renewal_had_no_answer_is_good_for_its_hour()
     let why = sent.await.expect_err("it is over");
     assert!(matches!(why, HttpError::NotSent(_)), "{why:?}");
     let why = connects(&mut gate).await.expect_err("it is over");
-    assert!(matches!(why, Unopened::SignIn), "{}", why.words());
+    assert!(matches!(why, Unopened::SignIn(_)), "{}", why.words());
     assert_eq!(paired.stage.times(FOR_A_CODE), 0);
     paired.is_all_proven();
 }
@@ -518,8 +521,113 @@ async fn one_that_ended_unused_is_paired_again_and_stays_in_the_list() {
     let account = paired.stage.app().await;
     let mut gate = gate_with(session, &account.device_key());
     let why = connects(&mut gate).await.expect_err("it is over");
-    assert!(matches!(why, Unopened::SignIn), "{}", why.words());
+    assert!(matches!(why, Unopened::SignIn(_)), "{}", why.words());
     assert_eq!(paired.sessions(), written);
+}
+
+fn over(why: Unopened) -> Failure {
+    match why {
+        Unopened::SignIn(failure) => failure,
+        why => panic!("{}", why.words()),
+    }
+}
+
+/// The machine says of a session why it is over, and the person reads that beside "Pair again".
+#[tokio::test]
+async fn one_that_is_over_says_why_and_is_not_sent_once_more() {
+    for (said, cause, shown) in [
+        (
+            "session_expired",
+            Cause::SessionExpired,
+            "This device's session on Workshop expired",
+        ),
+        (
+            "session_revoked",
+            Cause::SessionRevoked,
+            "This device's access to Workshop was revoked",
+        ),
+    ] {
+        let paired = Paired::new().await;
+        let session = paired.saved(CODE).await;
+        let there = paired.there();
+        there.end_direct();
+        *there.over.lock().expect("why") = Some(said);
+        let mut gate = gate_with(session, &paired.account.device_key());
+        // The first time in this run too, when it is not known yet that the machine renews it.
+        for _ in 0..2 {
+            let failure = over(connects(&mut gate).await.expect_err("it is over"));
+            let stop = Stop::at(Hop::Machine).class(Class::Authentication);
+            assert_eq!(failure.stop, stop.cause(cause));
+            assert_eq!(headline("Workshop", &failure), shown);
+        }
+        assert!(there.signed.lock().expect("signed").is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_machine_that_is_away_is_not_taken_for_one_that_refuses() {
+    let paired = Paired::new().await;
+    let session = paired.saved(CODE).await;
+    let mut gate = gate_with(session, &paired.account.device_key());
+    connects(&mut gate)
+        .await
+        .map_err(Unopened::words)
+        .expect("a socket");
+    let renewals = || paired.stage.times("machine/oauth/token");
+    let before = renewals();
+    let away = |is_away: bool| {
+        let who = "machine/.well-known/t3/environment".to_owned();
+        let mut cut = paired.there().cut.lock().expect("the cuts");
+        match is_away {
+            true => cut.insert(who),
+            false => cut.remove(&who),
+        };
+    };
+    let is_away = |why: Unopened| {
+        let Unopened::Failed(failure) = why else {
+            panic!("{}", why.words());
+        };
+        assert_eq!(failure.stop, Stop::UNREACHABLE);
+        assert_eq!(
+            headline("Workshop", &failure),
+            "talia on Workshop did not answer"
+        );
+    };
+    away(true);
+    is_away(connects(&mut gate).await.expect_err("it is away"));
+    away(false);
+    connects(&mut gate)
+        .await
+        .map_err(Unopened::words)
+        .expect("a socket");
+    assert_eq!(renewals(), before, "what it had was kept");
+
+    // The same while the next one is due.
+    paired.there().later(2 * 60 * 60);
+    away(true);
+    is_away(connects(&mut gate).await.expect_err("it is away"));
+    away(false);
+    connects(&mut gate)
+        .await
+        .map_err(Unopened::words)
+        .expect("a socket");
+    assert_eq!(renewals(), before + 1);
+}
+
+/// It answers, but with no session that is good for this device's key alone.
+#[tokio::test]
+async fn an_answer_without_a_bound_session_names_the_machine() {
+    let paired = Paired::new().await;
+    let session = paired.saved(CODE).await;
+    let plain = json!({"access_token": "made-up", "token_type": "Bearer", "expires_in": 3600});
+    *paired.there().on_renewal.lock().expect("the answer") = Some((200, plain));
+    let mut gate = gate_with(session, &paired.account.device_key());
+    let Err(Unopened::Failed(failure)) = connects(&mut gate).await else {
+        panic!("it is no session");
+    };
+    let stop = Stop::at(Hop::Machine).cause(Cause::InvalidResponse);
+    assert_eq!(failure.stop, stop);
+    assert!(paired.there().signed.lock().expect("signed").is_empty());
 }
 
 #[tokio::test]
