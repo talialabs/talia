@@ -55,6 +55,8 @@ pub struct Run {
     pub note: Option<String>,
     /// When it was pressed.
     begun: Millis,
+    /// It is part of a run over every machine, which says how it went.
+    quiet: bool,
     /// Why it did not work.
     pub failed: Option<String>,
     method: Method,
@@ -446,6 +448,14 @@ impl Main {
         }
     }
 
+    /// The same for a run over every machine, which says itself how it went (`quiet`).
+    pub(super) fn start_quiet_update(&mut self) {
+        self.start_server_update();
+        if let Some(run) = { self.updates.run.as_mut() }.filter(|run| run.failed.is_none()) {
+            run.quiet = true;
+        }
+    }
+
     /// The number of the update that takes the place of an earlier one.
     fn begin_run(&mut self, to: String, talia: bool, method: Method, reports: bool) -> u64 {
         self.forget_update();
@@ -462,6 +472,7 @@ impl Main {
             stage: Stage::Downloading,
             note: None,
             begun: self.updates.now,
+            quiet: false,
             failed: None,
             method,
             reports,
@@ -512,7 +523,7 @@ impl Main {
         let Some(run) = &self.updates.run else {
             return;
         };
-        let (notice, goes) = (run.notice, run.failed.is_none());
+        let (notice, goes) = (run.notice, run.failed.is_none() && !run.quiet);
         let title = format!("{} updated", run.label);
         let words = format!("{} runs there now.", run.version());
         self.forget_update();
@@ -540,6 +551,7 @@ impl Main {
         if let Some(run) = self.run_of(number) {
             run.stage = Stage::Resuming;
             run.deadline = Some(handed.until);
+            run.quiet = true;
             run.accepted = Some(accepted);
         }
     }
@@ -765,8 +777,11 @@ impl Main {
                     format!("Reconnected on t3@{}.", accepted.target)
                 };
                 let title = format!("{} updated", run.label);
+                let quiet = run.quiet;
                 self.forget_update();
-                self.notify(Notice::success(title).text(words));
+                if !quiet {
+                    self.notify(Notice::success(title).text(words));
+                }
             }
         }
     }
@@ -780,8 +795,12 @@ impl Main {
         run.nudge = None;
         run.follow_due = None;
         let title = format!("{} update failed", run.label);
+        let quiet = run.quiet;
         if let Some(lifecycle) = run.lifecycle.take() {
             self.unfollow(lifecycle);
+        }
+        if quiet {
+            return;
         }
         let notice = self.notify(Notice::error(title).text(why));
         if let Some(run) = &mut self.updates.run {
@@ -1047,6 +1066,7 @@ mod tests {
             stage: Stage::Downloading,
             note: None,
             begun: 0,
+            quiet: false,
             failed: None,
             method,
             reports: true,

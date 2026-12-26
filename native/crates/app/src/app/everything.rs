@@ -772,6 +772,8 @@ impl App {
             return;
         };
         self.everything.open = false;
+        // The app that starts says how the rest went.
+        self.everything.told = false;
         if is_ready {
             app.stands = Own::Restarts;
             self.restart_as_told();
@@ -932,7 +934,9 @@ impl App {
         let mut changed = run != before;
         self.say_of_restart(run.own() == Some(&Own::Restarts));
         changed |= self.tell_how_it_went(&run, now);
-        // What is through and not looked at is told by the machines' own messages.
+        if before.is_open() && !run.is_open() && !run.is_empty() {
+            self.tell_the_end(&run);
+        }
         let is_seen = self.everything.open && !run.is_empty();
         if !run.is_through() || is_seen || self.everything.tells.is_some() {
             self.everything.run = Some(run);
@@ -1066,6 +1070,21 @@ impl App {
         }
     }
 
+    /// Once nothing of it goes on any more, to whoever has closed the window.
+    fn tell_the_end(&mut self, run: &Run) {
+        self.everything.told = true;
+        self.everything.tells = None;
+        // The programs of the agents have a message of their own.
+        let has_servers = run.steps.iter().any(|step| step.itself != Part::No);
+        if self.everything.open || !(has_servers || run.has_failed()) {
+            return;
+        }
+        let notice = run.told(self.updated());
+        if let (Some(notice), Some(main)) = (notice, self.main_mut()) {
+            main.notify(notice.lasting(SAID));
+        }
+    }
+
     /// After a start: how the run went that the start before it began.
     fn tell_how_it_went(&mut self, run: &Run, now: Millis) -> bool {
         let Some(until) = self.everything.tells else {
@@ -1085,7 +1104,7 @@ impl App {
         }
         self.everything.tells = None;
         self.everything.told = true;
-        let notice = run.told();
+        let notice = run.told(self.updated());
         if let (Some(notice), Some(main)) = (notice, self.main_mut()) {
             main.notify(notice.lasting(SAID));
         }
@@ -1197,8 +1216,9 @@ impl Run {
         }
     }
 
-    /// What the app that starts says of it (`getUpdateEverythingToastView`).
-    fn told(&self) -> Option<Notice> {
+    /// What is said of it in a message (`getUpdateEverythingToastView`). `well`: when all of it went
+    /// well.
+    fn told(&self, well: &str) -> Option<Notice> {
         let mut lines: Vec<String> = Vec::new();
         for step in &self.steps {
             lines.extend(step.failure().map(|why| format!("{}: {why}", step.label)));
@@ -1217,11 +1237,9 @@ impl Run {
             (true, _) => {
                 return Some(Notice::error("Not everything was updated").text(lines.join("\n")));
             }
-            (false, Some(Own::Done)) if open.is_empty() => {
-                return Some(Notice::success("Everything is updated"));
-            }
+            (false, _) if open.is_empty() => return Some(Notice::success(well)),
             (false, Some(Own::Done)) => "This app is updated",
-            // The machines say so themselves.
+            // It is said when they are done.
             (false, _) => return None,
         };
         Some(Notice::success(title).text(lines.join("\n")))
@@ -1295,7 +1313,7 @@ impl Main {
         match step.itself {
             // The end of an installer is heard a moment after its answer.
             Part::Waits if !self.is_installing() => {
-                self.start_server_update();
+                self.start_quiet_update();
                 step.itself = if self.server_updating() {
                     Part::Runs
                 } else if self.server_offer().is_none() {

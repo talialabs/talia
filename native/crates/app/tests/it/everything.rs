@@ -305,9 +305,25 @@ fn this_app_waits_until_every_server_has_its_update_and_not_for_its_end() {
     assert!(!runtime.state.updater.versions.waits());
     assert_eq!(own(&runtime), Some(Own::Asks));
     assert!(says(&runtime, "is ready. Restart to update."));
-    press(&mut runtime, "updates-dismiss");
+    // "Later" puts off this app and nothing else.
+    press(&mut runtime, "updates-later");
     assert!(!runtime.state.updater.versions.waits());
-    assert_eq!(sign(&runtime), Some(Sign::Everything));
+    assert_eq!(own(&runtime), None);
+    assert_eq!(steps(&runtime)[2], ("Attic".to_owned(), Part::Runs));
+    // One message says at the end how all of it went, and no machine has one of its own.
+    assert!(main_of(&runtime).notices_said().is_empty());
+    aside_is_back(&mut runtime, "attic");
+    let said = main_of(&runtime).notices_said();
+    let titles: Vec<&str> = said.iter().map(|(_, title, _)| title.as_str()).collect();
+    assert_eq!(titles, ["Not everything was updated"]);
+}
+
+/// The server has restarted into its update.
+fn aside_is_back(runtime: &mut Runtime<App>, server: &str) {
+    let ready = json!({"type": "ready", "payload": {"at": "new",
+        "environment": {"serverVersion": "0.1.17"}, "updateOutcome": {"id": server,
+        "status": "committed", "fromVersion": "0.1.17", "targetVersion": "0.1.17"}}});
+    aside_says(runtime, server, LIFECYCLE, News::Values(vec![ready]));
 }
 
 fn own(runtime: &Runtime<App>) -> Option<Own> {
@@ -459,11 +475,7 @@ fn the_app_that_starts_says_what_failed_and_follows_what_goes_on() {
     assert!(words.ends_with("Attic is still being updated."), "{words}");
     // It asks for nothing again, and hears of that very update.
     assert_eq!(asked_of(&mut runtime, "attic"), None);
-    let told = json!({"type": "ready", "payload": {"at": "new",
-        "environment": {"serverVersion": "0.1.17"},
-        "updateOutcome": {"id": "attic", "status": "committed", "fromVersion": "0.1.17",
-        "targetVersion": "0.1.17"}}});
-    aside_says(&mut runtime, "attic", LIFECYCLE, News::Values(vec![told]));
+    aside_is_back(&mut runtime, "attic");
     assert_eq!(steps(&runtime)[2].1, Part::Done);
     assert_eq!(
         label(&runtime, "updates-card").as_deref(),

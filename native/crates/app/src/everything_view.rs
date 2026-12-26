@@ -416,8 +416,13 @@ fn during(app: &App, look: &Look, run: &Run) -> (String, Vec<El>, Vec<El>) {
     let strong = |key, words, press| button(look, key, words, ButtonVariant::Contrast, press);
     let mut buttons: Vec<El> = Vec::new();
     if failed || asks {
-        let words = if asks { "Later" } else { "Dismiss" };
-        buttons.push(quiet("updates-dismiss", words, App::dismiss_updates));
+        // What still goes on is not put away with this app's restart.
+        buttons.push(if run.is_open() {
+            quiet("updates-later", "Later", App::restart_later)
+        } else {
+            let words = if asks { "Later" } else { "Dismiss" };
+            quiet("updates-dismiss", words, App::dismiss_updates)
+        });
         if failed && asks {
             buttons.push(quiet("updates-go", "Retry", App::update_everything));
         } else if failed {

@@ -4050,7 +4050,8 @@ Missing or not tried:
   answers that it is at an update already is followed to that one's end (`Accepted::joined`): no id is known, so its release ends it.
 - **This app is a line of the run** (`OwnStep`), and why it failed stays there. It waits for each server to take its update on, not for the end
   of it, as upstream. Then it restarts when the person pauses, with "Later" in a message and in the window. After a failure it does not restart by
-  itself (`Own::Asks`): the window has "Restart to update". "Later" and "Dismiss" leave the version ready, and the arrow offers it.
+  itself (`Own::Asks`): the window has "Restart to update". During a run the machines have no messages of their own (upstream's `quiet`);
+  when nothing of it goes on any more and the window is closed, one message says how all of it went. "Later" and "Dismiss" leave the version ready, and the arrow offers it.
 - **What is left of a run is in `update-run.json`** (`updates/kept.rs`: names, reasons, ids; no token), written whenever it
   changes, so that it outlives the replacement, a quit and a crash. The next start reads it once the list of machines was read
   (`App::resume`, not `App::found`, which comes before the first frame), says in one message how it went, and the arrow and the window go
