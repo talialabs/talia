@@ -697,6 +697,7 @@ impl It<'_> {
             hint: self.hint.as_deref(),
             draft: self.draft,
             swept: self.swept,
+            lit: title_light::runs(self.thread, now),
         };
         let second = sidebar::folder_lines(
             look,

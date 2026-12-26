@@ -129,18 +129,23 @@ fn a_long_title_ends_where_it_did_while_it_is_written_anew() {
     }
 }
 
+/// A scene has no server that is watched for the time, so the window is told of it.
+fn goes_on_by(runtime: &mut Runtime<App>, seconds: f64) {
+    later(seconds);
+    runtime.update(|app, _| app.now = app.time());
+    settle(runtime);
+}
+
 /// The server may have lost it, and says nothing then.
 #[test]
 fn the_light_goes_out_when_no_title_comes() {
     let mut runtime = scene_timed("several", goes_on);
     full_list(&mut runtime, &[]);
     retitles(&mut runtime, true);
-    later(179.0);
-    settle(&mut runtime);
+    goes_on_by(&mut runtime, 179.0);
     assert!(light(&runtime).is_some());
     assert_ne!(step(&mut runtime), Ok(false));
-    later(2.0);
-    settle(&mut runtime);
+    goes_on_by(&mut runtime, 2.0);
     assert_eq!(light(&runtime), None);
     // Nothing else moves here, and nothing of the light is left that has the window drawn.
     assert_eq!(step(&mut runtime), Ok(false));
