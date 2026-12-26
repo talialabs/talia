@@ -43,6 +43,7 @@ pub mod codex_setup;
 pub mod comment_help;
 pub mod commits;
 pub mod companions;
+pub mod connect;
 mod connect_devices;
 pub mod continuation;
 pub mod conversation;
@@ -486,6 +487,7 @@ pub struct App {
     /// The warning of a strained machine.
     pub(crate) pressure: pressure::State,
     pub ssh: ssh::State,
+    pub(crate) connect: connect::State,
 }
 
 pub enum Screen {
@@ -905,6 +907,7 @@ impl App {
             hidden_limits: store.hidden_limits(),
             pressure: pressure::State::load(&store),
             ssh: ssh::State::default(),
+            connect: connect::State::default(),
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             snapshots: None,
@@ -1563,6 +1566,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.flush_parked();
     app.keep_before_quit();
     app.ssh.shut();
+    app.leave_connect();
     app.stop_here();
     // Last: from here on nothing is written.
     app.updater.leaves();
@@ -1619,6 +1623,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.hear_asked();
     changed |= app.take_pairing();
     changed |= app.tend_linked(tx);
+    changed |= app.connect_tick(tx);
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
     changed |= app.updater_tick(tx);

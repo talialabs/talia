@@ -4849,8 +4849,12 @@ and what a folder says are recorded from the web app's own code
 
 ## Talia Connect: the client library (`client/src/connect/`)
 
-Signing in to the account in this app, and machines that are reached through it. Nothing of it is
-seen yet: the app does not call it.
+Signing in to the account in this app, and machines that are reached through it.
+
+In the window `app/src/app/connect.rs` is the one place that knows of it. `App::connect_who` says
+whether somebody is signed in, and as whom; `App::sign_in_to_connect(then)` opens the sign-in in the
+browser and calls `then` once, with whether somebody is signed in when it is over. Only the real app
+has an account; a picture or a test has none, or gives its own (`App::use_connect`).
 
 - `Account` lives as long as the app, on a thread of its own: a renewing token is good once, so no
   window or connection that ends may take a renewal with it. An app that closes waits for

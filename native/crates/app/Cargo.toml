@@ -54,6 +54,14 @@ rune-host.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
+# The stand-in for the services of Talia Connect (tests/it/connect.rs).
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+ring.workspace = true
+sha2.workspace = true
+tokio-tungstenite.workspace = true
+url.workspace = true
 rcgen.workspace = true
 rqrr.workspace = true
 # A scripted speech service behind a real server (tests/it/real_rows_e.rs).
