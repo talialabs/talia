@@ -10,7 +10,7 @@ use tokio::process::Command;
 use crate::launchd::Launchd;
 use crate::systemd::Systemd;
 use crate::unit::{self, LABEL, UNIT};
-use crate::{Around, Install, Refused, shown};
+use crate::{LOOK, Around, Install, Refused, shown};
 
 /// For what only asks or tells.
 pub const SHORT: Duration = Duration::from_secs(20);
@@ -122,6 +122,9 @@ pub fn usual_unit(around: &Around) -> PathBuf {
     config.join("systemd/user").join(UNIT)
 }
 
+/// How often a manager is asked that lingering has just started.
+const WAKES: u32 = 10;
+
 /// The user's manager cannot be asked.
 pub struct Unreachable {
     pub why: Refused,
@@ -151,6 +154,24 @@ impl<'a> Manager<'a> {
         } else {
             Self::Systemd(Systemd::reach(around).await?)
         })
+    }
+
+    /// The same, where `installs` asks for services that run by themselves: a
+    /// user who is not signed in, as one that only `su` or cron runs as, has no
+    /// manager until its services run without that.
+    pub async fn reach_or_wake(around: &'a Around, installs: bool) -> Result<Self, Unreachable> {
+        let mut reached = Self::reach(around).await;
+        let sleeps = reached.as_ref().is_err_and(|why| why.has_manager);
+        if installs && !around.launchd && sleeps && Systemd::linger(around).await.is_ok() {
+            for _ in 0..WAKES {
+                around.clock.sleep(LOOK).await;
+                reached = Self::reach(around).await;
+                if reached.is_ok() {
+                    break;
+                }
+            }
+        }
+        reached
     }
 
     pub fn unit(&self) -> PathBuf {

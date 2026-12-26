@@ -11,6 +11,7 @@
 mod ahead;
 mod called;
 mod command;
+mod ensure;
 mod feature;
 mod fetch;
 mod github;
@@ -42,6 +43,7 @@ use talia_prims::{Clock, DateTimeUtc};
 pub use crate::ahead::SPEAKS;
 pub use crate::called::Called;
 pub use crate::command::misplaced;
+pub use crate::ensure::{Ensured, ensure};
 pub use crate::feature::SelfUpdateFeature;
 pub use crate::fetch::Fetch;
 pub use crate::github::Token;
@@ -53,7 +55,7 @@ use crate::systemd::Systemd;
 pub use crate::systemd::is_inside;
 use crate::unit::EVERYWHERE;
 pub use crate::unit::{ENVIRONMENT_FILE, LABEL, UNIT, output_file};
-pub use crate::up::{Connect, Up};
+pub use crate::up::{Choice, Connect, Doing, Link, Picked, Up};
 pub use crate::update::PATIENCE as NEW_VERSION_PATIENCE;
 
 /// Where `scripts/install` puts the version in use, below the home. It is a
@@ -68,9 +70,6 @@ pub const LAST_MIGRATION: [&str; 2] = ["service", "last-migration"];
 /// changes a large database goes on after that.
 const LOOK: Duration = Duration::from_millis(500);
 const PATIENCE: u32 = 120;
-/// How often a manager is asked that lingering has just started.
-const WAKES: u32 = 10;
-
 /// How often in a row the manager may not answer meanwhile, on a machine that
 /// has much to do. Each time takes up to 20 seconds.
 const SILENCE: u32 = 30;
@@ -195,6 +194,8 @@ pub struct Around {
     pub version_of: fn(&Path) -> String,
     /// How Talia Connect is for a data folder; None in a talia without it.
     pub connect: fn(&Path) -> Option<Connect>,
+    /// Turns that on and off, for `talia up`.
+    pub link: Arc<dyn Link>,
     /// The address other devices reach a server at, by its host, its port and
     /// whether it serves the private network (`--lan`).
     pub address: fn(&str, u16, bool) -> String,
@@ -205,6 +206,8 @@ pub struct Around {
     pub progress: fn(&str),
     /// Asks a question, with the answer of an empty line.
     pub ask: fn(&str, bool) -> Answer,
+    /// Asks which of some ways are to be open.
+    pub choose: fn(&str, &[Choice]) -> Picked,
     /// How often a new version is looked at before it counts as one that does
     /// not get ready: [`NEW_VERSION_PATIENCE`], but in tests.
     pub patience: u32,
@@ -237,6 +240,16 @@ impl Around {
         let path = command::search_path(self);
         let program = called::installed_or(&self.home, &path, self.program_file.as_deref());
         format!("{program} {words}")
+    }
+
+    fn refuse_root(&self) -> Result<(), Refused> {
+        match self.sudo {
+            false => Ok(()),
+            true => Err(Refused(
+                "Run this as yourself, without sudo: what it makes would be root's otherwise."
+                    .to_owned(),
+            )),
+        }
     }
 
     /// The options as somebody would type them, for `serve` or for `service
@@ -286,12 +299,7 @@ impl Around {
 
 /// Does what was asked and gives what to tell.
 pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
-    if around.sudo {
-        return Err(Refused(
-            "Run this as yourself, without sudo: what it makes would be root's otherwise."
-                .to_owned(),
-        ));
-    }
+    around.refuse_root()?;
     match command {
         Command::AddCommand => return command::put(around),
         Command::RemoveAll { yes } => return command::uninstall(around, yes).await,
@@ -299,24 +307,11 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         Command::Finish(id) => return press::finish(&id, around).await,
         _ => {}
     }
-    let mut reached = Manager::reach(around).await;
-    let installs = !around.launchd && matches!(command, Command::Install(_) | Command::Up(_));
-    if installs && reached.as_ref().is_err_and(|why| why.has_manager) {
-        // A user who is not signed in, as one that only `su` or cron runs as, has
-        // no manager until its services run without that.
-        if Systemd::linger(around).await.is_ok() {
-            for _ in 0..WAKES {
-                around.clock.sleep(LOOK).await;
-                reached = Manager::reach(around).await;
-                if reached.is_ok() {
-                    break;
-                }
-            }
-        }
-    }
+    let installs = matches!(command, Command::Install(_) | Command::Up(_));
+    let reached = Manager::reach_or_wake(around, installs).await;
     let manager = match (reached, &command) {
         (Ok(manager), _) => manager,
-        (Err(why), Command::Up(up)) => return up::up_without(up, around, &why.why),
+        (Err(why), Command::Up(up)) => return up::up_without(up, around, &why.why).await,
         (Err(why), Command::Overview { base_dir, json }) => {
             return up::status_without(base_dir, *json, around, &why);
         }
