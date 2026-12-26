@@ -532,6 +532,17 @@ impl StandIn {
         let mut link = self.link.lock().expect("the link");
         match (asked.method.as_str(), asked.path.as_str()) {
             ("GET", "/api/connect/link-state") => (200, link.clone()),
+            ("POST", "/api/talia/connect-right") => {
+                link["linkableHere"] = json!(true);
+                (200, json!({"connectRight": "has"}))
+            }
+            ("POST", "/api/connect/link-proof") if link["linkableHere"] == json!(false) => {
+                let tag = "EnvironmentScopeRequiredError";
+                (
+                    403,
+                    json!({"_tag": tag, "requiredPermission": "relay:configure"}),
+                )
+            }
             ("POST", "/api/connect/link-proof") => {
                 assert_eq!(body["relayIssuer"], self.service);
                 let proof = signed_for(MACHINE, &self.make("proof"));
@@ -809,7 +820,7 @@ impl StandIn {
             });
             return (200, body);
         }
-        if asked.path.starts_with("/api/connect/") {
+        if asked.path.starts_with("/api/connect/") || asked.path == "/api/talia/connect-right" {
             return self.own_link(asked);
         }
         // An address that says itself who may have it.

@@ -5,7 +5,7 @@
 
 use rune::{El, col, el, row, text};
 use rune_kit::SelectOption;
-use talia_native_client::connect::Control;
+use talia_native_client::connect::{Command, Control};
 use talia_native_client::preferences::TALIA_CONNECT;
 use talia_native_client::settings::Machine;
 use talia_native_parts::button::{Button, Size, Variant};
@@ -14,6 +14,7 @@ use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::preferences_view::around;
+use crate::rows::copy_button;
 use crate::settings_page::{Pick, card, heading, pick, setting, setting_noted, switch};
 
 const ABOUT_TUNNEL: &str = "Lets other devices open this machine's local servers: browser tabs \
@@ -109,6 +110,40 @@ fn tunnel_row(look: &Look, main: &Main) -> El {
         .key("preview-tunnel-row")
 }
 
+/// What to run in a terminal, to be copied, and what to do when that is not there.
+pub(crate) fn command_block(look: &Look, key: &str, command: &Command) -> El {
+    let line = row()
+        .items_center()
+        .gap(8.0)
+        .pl(10.0)
+        .pr(4.0)
+        .py(4.0)
+        .radius(8.0)
+        .fill(look.code)
+        .border(1.0, look.line)
+        .child(
+            text(command.line.clone())
+                .key(key.to_owned())
+                .font(TINY.mono())
+                .color(look.text)
+                .grow(1.0)
+                .min_w(0.0)
+                .wrap_anywhere(),
+        )
+        .child(copy_button(
+            look.muted,
+            look.hover,
+            &format!("{key}-copy"),
+            "Copy command",
+            &command.line,
+        ));
+    let otherwise = { command.otherwise }.map(|words| {
+        let words = text(words).font(TINY).color(look.muted);
+        words.wrap_anywhere()
+    });
+    col().py(3.0).gap(6.0).child(line).children(otherwise)
+}
+
 /// Whether the machine is in the person's account. None where the app has no Talia Connect.
 fn connect_row(look: &Look, main: &Main) -> Option<El> {
     let shown = main.connect_row()?;
@@ -164,6 +199,11 @@ fn connect_row(look: &Look, main: &Main) -> Option<El> {
         });
         col().gap(6.0).items_start().child(words).child(there)
     });
+    let command = shown.command.as_ref();
+    let note = match command.map(|one| command_block(look, "talia-connect-command", one)) {
+        Some(command) => Some(col().gap(3.0).child(command).children(note)),
+        None => note,
+    };
     let row = setting_noted(look, "Talia Connect", &shown.words, note, None, control);
     Some(row.key("talia-connect-row"))
 }
