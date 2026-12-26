@@ -68,7 +68,9 @@ fn a_light_runs_over_a_title_that_is_written_anew_and_its_words_stay() {
         let [below, .., over] = &titles(&runtime)[..] else {
             panic!("{what}: the title is not there twice");
         };
-        assert_eq!(below.rect, over.rect, "{what}");
+        // One may be as wide as its words and the other as its place.
+        let place = |one: &ElementInfo| [one.rect[0], one.rect[1], one.rect[3]];
+        assert_eq!(place(below), place(over), "{what}");
         assert_ne!(below.text_color, over.text_color, "{what}");
         // Four times a fifth of its way: it is never where it began.
         for _ in 0..4 {
