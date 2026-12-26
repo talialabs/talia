@@ -10,9 +10,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use indexmap::IndexMap;
+use serde::de::IgnoredAny;
 use serde::ser::{SerializeSeq as _, Serializer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use serde_json::value::RawValue;
 
 use crate::records::{Names, Provider, Record, SYNTHETIC, Speed, Totals};
 use crate::scan::{Library, Saved, Transcript};
@@ -241,15 +243,19 @@ fn row(
     })
 }
 
+/// A saved file. What it holds of each transcript stays text until
+/// [`entries`] takes it: parsed all at once, a file needs twelve times its
+/// size, and glibc keeps that (`docs/design/as-built/talia-memory.md`).
 #[derive(Deserialize)]
-struct Read {
+struct Read<'a> {
     version: u64,
     /// Upstream names a file, and writes what changed since into another.
     #[serde(default, rename = "baseId")]
     base: Option<String>,
     models: Vec<String>,
     sessions: Vec<String>,
-    files: IndexMap<String, Value>,
+    #[serde(borrow)]
+    files: IndexMap<String, &'a RawValue>,
     #[serde(default)]
     sources: IndexMap<String, Value>,
     #[serde(default, rename = "coveredSince")]
@@ -260,7 +266,7 @@ struct Read {
     pi_cache_write_1h: Value,
 }
 
-impl Read {
+impl Read<'_> {
     /// Whether an older reader of `provider` got something wrong, so that a
     /// transcript that is still there is read again. One that was deleted stays
     /// counted as it was.
@@ -284,9 +290,11 @@ impl Read {
         sessions: &[Arc<str>],
     ) -> Option<(Provider, Saved)> {
         let provider = Provider::of_transcripts(value["p"].as_str()?)?;
-        let mut records = Vec::new();
-        for list in ["r", "t"] {
-            for held in value[list].as_array()? {
+        let lists = [value["r"].as_array()?, value["t"].as_array()?];
+        // They are kept, so without room to spare.
+        let mut records = Vec::with_capacity(lists.iter().map(|list| list.len()).sum());
+        for list in lists {
+            for held in list {
                 let mut record = row(held, provider, models, sessions)?;
                 // Saved by versions that did not yet leave it out.
                 if provider == Provider::Claude && &*record.model == SYNTHETIC {
@@ -343,22 +351,24 @@ fn keyed_by_time(record: &mut Record) {
     }
 }
 
-fn parsed(text: &[u8]) -> Option<Read> {
-    let read = serde_json::from_slice::<Read>(text).ok()?;
+fn parsed(text: &[u8]) -> Option<Read<'_>> {
+    let read = serde_json::from_slice::<Read<'_>>(text).ok()?;
     (read.version == VERSION).then_some(read)
 }
 
 type Entries = Vec<((Provider, PathBuf), Saved)>;
 
 /// The transcripts of a saved file, and false when a damaged one was left out.
-fn entries(read: &Read, names: &mut Names) -> (Entries, bool) {
+fn entries(read: &Read<'_>, names: &mut Names) -> (Entries, bool) {
     let mut known =
         |list: &[String]| -> Vec<Arc<str>> { list.iter().map(|name| names.of(name)).collect() };
     let models = known(&read.models);
     let sessions = known(&read.sessions);
     let mut taken = Vec::with_capacity(read.files.len());
-    for (path, value) in &read.files {
-        if let Some((provider, saved)) = read.entry(value, &models, &sessions) {
+    for (path, text) in &read.files {
+        let value = serde_json::from_str::<Value>(text.get()).ok();
+        let entry = value.and_then(|value| read.entry(&value, &models, &sessions));
+        if let Some((provider, saved)) = entry {
             taken.push(((provider, PathBuf::from(path)), saved));
         }
     }
@@ -380,7 +390,7 @@ fn take_sources(sources: IndexMap<String, Value>, library: &mut Library) {
 
 /// Takes what a saved file of this version holds. False when a damaged entry
 /// was left out.
-fn take(read: Read, library: &mut Library) -> bool {
+fn take(read: Read<'_>, library: &mut Library) -> bool {
     let (files, whole) = entries(&read, &mut library.names);
     library.files.extend(files);
     take_sources(read.sources, library);
@@ -391,12 +401,11 @@ fn take(read: Read, library: &mut Library) -> bool {
     whole
 }
 
-/// A file of an older version, or `None` when there is none that is JSON. One
+/// What a file of an older version holds, or `None` when it is not JSON. One
 /// of a version that is not understood holds nothing.
-fn older(file: &Path) -> Option<Option<Read>> {
-    let text = std::fs::read(file).ok()?;
-    let value: Value = serde_json::from_slice(&text).ok()?;
-    let read = Read::deserialize(value).ok();
+fn older(text: &[u8]) -> Option<Option<Read<'_>>> {
+    serde_json::from_slice::<IgnoredAny>(text).ok()?;
+    let read = serde_json::from_slice::<Read<'_>>(text).ok();
     Some(read.filter(|read| (OLDEST..=VERSION).contains(&read.version)))
 }
 
@@ -405,7 +414,10 @@ fn older(file: &Path) -> Option<Option<Read>> {
 /// there is no such file. Coverage is not taken: it holds of this version's
 /// files only.
 fn take_older(state_dir: &Path, name: &str, library: &mut Library, current: bool) -> bool {
-    let Some(read) = older(&state_dir.join(name)) else {
+    let Ok(text) = std::fs::read(state_dir.join(name)) else {
+        return false;
+    };
+    let Some(read) = older(&text) else {
         return false;
     };
     library.changed = true;
@@ -419,7 +431,8 @@ fn take_older(state_dir: &Path, name: &str, library: &mut Library, current: bool
         library.files.entry(key).or_insert(saved);
     }
     let changes = state_dir.join(format!("{name}.changes"));
-    let changes = match older(&changes) {
+    let text = std::fs::read(&changes).unwrap_or_default();
+    let changes = match older(&text) {
         Some(changes) => changes,
         // It may hold usage that the file lacks: kept for a later start.
         None if changes.exists() => {
@@ -621,6 +634,28 @@ mod tests {
             assert_eq!(std::fs::read_to_string(aside).ok().as_deref(), Some(text));
             assert_eq!(file.exists(), !moved);
         }
+    }
+
+    /// Each is read by itself, so what is wrong within one says nothing of the
+    /// others.
+    #[test]
+    fn an_entry_that_cannot_be_parsed_costs_the_others_nothing() {
+        let row = r#"[1,0,0,2,3,4,5,0,"key",null,0]"#;
+        let good = format!(r#"{{"s":1,"m":1,"p":"claude","r":[{row}],"t":[{row}]}}"#);
+        let bad = good.replace("[1,0,0,", "[1e999,0,0,");
+        let folder = tempfile::tempdir().expect("a folder");
+        let text = format!(
+            r#"{{"files":{{"/a":{good},"/b":{bad},"/c":{good}}},"version":21,"models":["m"],"sessions":["s"]}}"#
+        );
+        std::fs::write(folder.path().join(TRANSCRIPTS), text).expect("written");
+        let mut library = Library::default();
+        load(folder.path(), &mut library);
+        let mut held: Vec<_> = library.files.iter().collect();
+        held.sort_unstable_by_key(|((_, path), _)| path);
+        let held = held
+            .iter()
+            .map(|((_, path), saved)| (path.to_str(), saved.read.records.len()));
+        assert_eq!(held.collect::<Vec<_>>(), [(Some("/a"), 2), (Some("/c"), 2)]);
     }
 
     #[test]
