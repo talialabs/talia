@@ -584,6 +584,11 @@ const EXPECTED_ON: &[(&str, &str, &str)] = &[
         "button \"Remove Tailscale HTTPS route\"",
         "the same",
     ),
+    (
+        "import-sessions",
+        "button \"Last 30 days\"",
+        "those are ticked already when the list opens",
+    ),
 ];
 
 /// The message about a device that asks another server lies over the machine of the new thread in
