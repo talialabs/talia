@@ -14,7 +14,7 @@ mod run;
 use std::sync::Arc;
 
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button as KitButton, ButtonVariant, ControlSize, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::time::{Millis, age};
 use talia_native_client::workflows::list::{self, Node, Row, Tone};
 use talia_native_client::workflows::{Reference, Snapshot};
@@ -222,7 +222,7 @@ fn confirm(
                     look,
                     &format!("{key}-no"),
                     "Cancel",
-                    ButtonVariant::Neutral,
+                    Variant::Secondary,
                     false,
                     no,
                 ))
@@ -230,7 +230,7 @@ fn confirm(
                     look,
                     &format!("{key}-yes"),
                     "Confirm",
-                    ButtonVariant::Danger,
+                    Variant::DestructiveOutline,
                     false,
                     yes,
                 )),
@@ -567,15 +567,15 @@ pub(crate) fn small_button(
     label: &str,
     press: impl Fn(&mut Main) + 'static,
 ) -> El {
-    KitButton::new(label.to_owned())
-        .variant(ButtonVariant::Neutral)
-        .control_size(ControlSize::Small)
+    Button::new(label.to_owned())
+        .variant(Variant::Secondary)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
             }
         })
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -795,16 +795,16 @@ fn detail(app: &App, main: &Main, dark: bool, snapshot: &Snapshot, none: bool) -
 /// On a narrow page the list's way back stands above what is read.
 fn back_to_list(look: &Look, main: &Main) -> Option<El> {
     main.workflows_narrow().then(|| {
-        let button = KitButton::new("Back to the list")
-            .variant(ButtonVariant::Neutral)
-            .control_size(ControlSize::Small)
+        let button = Button::new("Back to the list")
+            .variant(Variant::Secondary)
+            .size(Size::Micro)
+            .build(look.paint())
             .on_press(|app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.show_workflows_detail(false);
                     tx.blur();
                 }
             })
-            .build(&look.kit)
             .key("workflow-to-list");
         row()
             .key("workflow-to-list-row")

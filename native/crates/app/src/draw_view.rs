@@ -5,7 +5,8 @@ use rune::{
     Color, Drag, El, Icon, Key, KeyEvent, LineCap, Phase, Shape, SurfaceFit, Tx, canvas, col, el,
     hex, icon, row, text,
 };
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::TextInput;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::drawing::{COLORS, Drawing};
 use crate::app::viewer::Open;
@@ -136,16 +137,16 @@ pub fn tools(look: &Look, drawing: &Drawing) -> Vec<El> {
             .on_press(act(move |main| main.drawing_color(index)))
     });
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Ghost)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Ghost)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(act(Main::cancel_drawing))
-        .build(&look.kit)
         .key("cancel-drawing");
     let done = Button::new("Done")
-        .variant(ButtonVariant::Contrast)
-        .control_size(ControlSize::Small)
+        .variant(Variant::Default)
+        .size(Size::Micro)
+        .build(look.paint())
         .on_press(act(Main::finish_drawing))
-        .build(&look.kit)
         .key(DONE)
         // Return is Done, wherever in the dialog the keyboard is.
         .default_button()

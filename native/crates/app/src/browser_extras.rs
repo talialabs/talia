@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use rune::{Color, El, FileDialogOptions, TextEdit, Tx, col, el, icon, row, text};
-use rune_kit::{Button as KitButton, ButtonVariant, TextInput};
+use rune_kit::TextInput;
 use talia_native_client::attached::bytes;
 use talia_native_client::browser::origin;
 use talia_native_client::browser_extras::{Chooser, endings};
@@ -308,8 +308,10 @@ fn offered(look: &Look, offered: &Offered, can_save: bool) -> El {
     });
     let save = again.filter(|_| can_save).map(|words| {
         let id = id.clone();
-        KitButton::new(words)
-            .variant(ButtonVariant::Neutral)
+        Button::new(words)
+            .variant(Variant::Secondary)
+            .size(Size::Xs)
+            .build(look.paint())
             .on_press(move |app: &mut App| {
                 let Some(folder) = app.downloads.clone() else {
                     return;
@@ -318,7 +320,6 @@ fn offered(look: &Look, offered: &Offered, can_save: bool) -> El {
                     main.save_browser_download(&id, &folder);
                 }
             })
-            .build(&look.kit)
             .key(format!("browser-download:save:{}", offered.download.id))
             .label(format!("{words} {name}"))
     });
