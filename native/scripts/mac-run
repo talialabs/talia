@@ -387,6 +387,7 @@ SWIFT
   shows() { # shows <what this proves> <pattern of a line>
     for _ in $(seq 40); do
       if last | grep -qE -- "$2"; then note "ok      tab: $1"; return 0; fi
+      kill -0 "$pid" 2>/dev/null || { error "tab: $1: the app has ended"; return 1; }
       sleep 0.25
     done
     error "tab: $1: no line like $2 in: $(last | tr '\n' ';')"
@@ -396,11 +397,11 @@ SWIFT
   in_front
   sleep 2
   picture tab
-  # Its place: in the corner of the window, with the panel's margin around.
+  # Its place: in the corner of the window, 8 points from the side, above the bar of 36 points at the lower edge.
   read -r _ x y width height < <("$dir/windows" "$pid" 2>> "$out/capture.log")
   room=$(last | sed -n 's/^room Some((\([0-9]*\)[0-9.]*, \([0-9]*\).*/\1 \2/p')
   note "        tab: window $x $y $width $height, page $room"
-  x=$((x + width - 8 - ${room% *})) y=$((y + height - 8 - ${room#* }))
+  x=$((x + width - 8 - ${room% *})) y=$((y + height - 36 - ${room#* }))
   touch_() { "$dir/press" "$((x + $1))" "$((y + $2))" "${3:-}" >> "$out/capture.log" 2>&1; sleep 1; }
   touch_ 60 25
   shows "a link leads on" "/two \"Two\" loading=false back=true"
@@ -426,7 +427,8 @@ SWIFT
   keys 'keystroke "a door" & return'
   shows "and is answered" '"a door" .* asks=nothing'
   touch_ 60 185
-  shows "a download comes" '^download "a b.txt" 17'
+  # WebKit makes "_" of the "/" that the site put into the name.
+  shows "a download comes" '^download "[^"/]*a b.txt" 17'
   touch_ 60 65
   shows "a link opens another tab" "/two \"Two\" .* seen=true"
   picture tab-new
@@ -449,6 +451,8 @@ SWIFT
   shows "the page is told of the system's colours" '"dark true"'
   picture tab-dark
   appearance Light
+  # One that has crashed does not end by a key.
+  if ! kill -0 "$pid" 2>/dev/null; then error "tab: the app has ended by itself"; tail -20 "$log"; return; fi
   # A page cannot keep this key from the menu bar.
   keys 'keystroke "q" using command down'
   for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
@@ -480,5 +484,6 @@ fi
 
 # What macOS wrote down if the app crashed.
 find "$HOME/Library/Logs/DiagnosticReports" -name 'talia-native*' -exec cp {} "$out/" \; 2>/dev/null
+for crash in "$out"/talia-native*.ips; do [ -e "$crash" ] && error "the app crashed: ${crash##*/}"; done
 cat "$out/summary.txt"
 exit $failed

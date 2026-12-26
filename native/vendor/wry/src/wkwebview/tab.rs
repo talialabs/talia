@@ -505,9 +505,11 @@ impl State {
           NSURLCredentialPersistence::ForSession,
         )
       });
-      // Without one it goes on, to what the server says to those it does not know.
-      let credential = credential.map_or(null_mut(), |one| Retained::as_ptr(&one).cast_mut());
-      sign_in.call((NSURLSessionAuthChallengeDisposition::UseCredential, credential));
+      // Without one it goes on, to what the server says to those it does not know. Ours is there until
+      // WebKit has taken it: the pointer alone does not keep it.
+      let pointer = credential.as_ref().map_or(null_mut(), |one| Retained::as_ptr(one).cast_mut());
+      sign_in.call((NSURLSessionAuthChallengeDisposition::UseCredential, pointer));
+      drop(credential);
       self.say(Said::SignedIn);
     }
   }
@@ -592,6 +594,38 @@ impl State {
     let mut running = self.running.borrow_mut();
     let at = { running.iter() }.position(|one| std::ptr::eq(&*one._delegate, load))?;
     Some(running.swap_remove(at))
+  }
+}
+
+/// Turns the round corners of a view of Rune's the right way up.
+///
+/// Rune cuts them out with a layer that it makes when the view is first shown. It asks then whether the
+/// view's own layer counts from the top, and that says no until it is in the window: so the corners
+/// meant for the lower edge are cut from the upper one, until the size changes.
+pub fn turns_corners(place: &impl HasWindowHandle) {
+  let Ok(handle) = place.window_handle() else {
+    return;
+  };
+  let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
+    return;
+  };
+  // SAFETY: the handle is of a view that is there as long as `place` is borrowed.
+  let place: &NSView = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
+  // SAFETY: of a view, the one it is in; asked on the main thread, where a handle of AppKit's is.
+  let around = unsafe { place.superview() };
+  for view in [Some(place), around.as_deref()].into_iter().flatten() {
+    // SAFETY: a layer has these since macOS 10.6, and gives them on the main thread.
+    unsafe {
+      let layer: Option<Retained<AnyObject>> = msg_send![view, layer];
+      let Some(layer) = layer else { continue };
+      let mask: Option<Retained<AnyObject>> = msg_send![&layer, mask];
+      let Some(mask) = mask else { continue };
+      let from_top: bool = msg_send![&layer, contentsAreFlipped];
+      let is_turned: bool = msg_send![&mask, isGeometryFlipped];
+      if from_top && is_turned {
+        let () = msg_send![&mask, setGeometryFlipped: false];
+      }
+    }
   }
 }
 

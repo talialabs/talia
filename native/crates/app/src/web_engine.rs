@@ -306,6 +306,7 @@ mod system {
                 return Err(Lost::Page("The app said too much at once.".to_owned()));
             }
             if self.view.borrow().is_some() {
+                wry::tab::turns_corners(&self.slot);
                 return Ok(true);
             }
             if !self.slot.in_window() {
@@ -315,6 +316,7 @@ mod system {
                 .start()
                 .map_err(|error| Lost::Engine(error.to_string()))?;
             *self.view.borrow_mut() = Some(view);
+            wry::tab::turns_corners(&self.slot);
             Ok(true)
         }
 

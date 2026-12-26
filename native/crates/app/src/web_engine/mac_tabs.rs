@@ -11,7 +11,7 @@ use std::rc::{Rc, Weak};
 
 use rune::{El, Key, KeyEvent, NativeView, Tx};
 use talia_native_client::browser_extras::Scheme;
-use wry::tab::{Clears, Downloads, Said, Store, Tab as View};
+use wry::tab::{Clears, Downloads, Said, Store, Tab as View, turns_corners};
 
 use super::tab::{
     Clear, Does, Downloaded, Failed, Found, News, Opened, Place, Profile, Question, Tab, all_gone,
@@ -213,6 +213,7 @@ impl Web for Page {
             }
             self.is_placed.set(true);
         }
+        turns_corners(&self.slot);
         Ok(self.is_placed.get())
     }
 
