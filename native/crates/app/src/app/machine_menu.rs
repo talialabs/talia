@@ -73,7 +73,7 @@ impl App {
         self.machines.row.signs = false;
     }
 
-    pub(crate) fn show_machine_signs(&mut self, shown: bool) {
+    pub fn show_machine_signs(&mut self, shown: bool) {
         self.machines.row.signs = shown;
     }
 

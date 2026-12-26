@@ -370,7 +370,10 @@ pub fn may(app: &mut App, id: &str, scopes: &[&str]) {
         return;
     };
     let asked = actions.iter().rev().find_map(|action| match action {
-        Action::Access { number, ask } if matches!(ask, Ask::Session) => Some(*number),
+        Action::Access {
+            number,
+            ask: Ask::Session,
+        } => Some(*number),
         _ => None,
     });
     if let Some(number) = asked {
