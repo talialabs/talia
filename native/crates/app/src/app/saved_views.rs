@@ -8,6 +8,7 @@ use talia_native_client::store::Store;
 use talia_native_client::time::Millis;
 
 use crate::app::Main;
+use crate::app::pages::Page;
 
 /// The web app's sentences that name the list.
 pub struct Words {
@@ -29,6 +30,8 @@ pub trait ViewsPage: 'static {
     const WORDS: Words;
     /// The file the views are kept in.
     const FILE: &'static str;
+    /// The page with the list.
+    const PAGE: Page;
 
     fn saved(main: &Main) -> &SavedViews<Self::Filter>;
     fn saved_mut(main: &mut Main) -> &mut SavedViews<Self::Filter>;
@@ -76,11 +79,6 @@ impl<F: ViewFilter> SavedViews<F> {
     #[must_use]
     pub fn list(&self) -> &[SavedView<F>] {
         &self.list
-    }
-
-    #[must_use]
-    pub fn editor(&self) -> Option<&Editor> {
-        self.editor.as_ref()
     }
 
     /// The chosen view, and whether the list is now narrowed otherwise than it says.
@@ -154,6 +152,13 @@ impl Main {
         let saved = V::saved_mut(self);
         saved.name = TextEdit::new(&name);
         saved.editor = Some(Editor { renaming });
+    }
+
+    /// The dialog that names a view, while its page is in front. Elsewhere it waits.
+    #[must_use]
+    pub fn view_editor<V: ViewsPage>(&self) -> Option<&Editor> {
+        let editor = V::saved(self).editor.as_ref();
+        editor.filter(|_| self.page() == Some(V::PAGE))
     }
 
     pub fn close_view_dialog<V: ViewsPage>(&mut self) {

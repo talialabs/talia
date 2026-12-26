@@ -17,6 +17,7 @@ use rune::{
 use rune_kit::{Menu, MenuEntry, MenuItem, TextInput};
 use talia_native_client::browse::{self as calls, Line, Switches};
 use talia_native_client::file_tools::{self, Form};
+use talia_native_parts::button::{Button, Variant};
 
 use crate::app::browse::{Instead, Mark, Tree, WAKE};
 use crate::app::right::Surface;
@@ -368,22 +369,15 @@ fn tree(app: &App, main: &Main, dark: bool) -> El {
         .then(|| note(look, "files-loading", "Loading files…"));
     let body = match instead {
         Some(Instead::Failed(why)) => state(look, &icons::WARNING, "Can't list files", why).child(
-            el().key("files-retry")
-                .role("button")
-                .focusable(true)
-                .label("Retry")
-                .px(12.0)
-                .h(28.0)
-                .center()
-                .radius(7.0)
-                .border(1.0, look.line)
-                .hover_fill(look.hover)
+            Button::new("Retry")
+                .variant(Variant::Outline)
+                .build(look.paint())
+                .key("files-retry")
                 .on_press(|app: &mut App| {
                     if let Some(main) = app.main_mut() {
                         main.refresh_files();
                     }
-                })
-                .child(text("Retry").font(TINY_MEDIUM).color(look.text)),
+                }),
         ),
         Some(Instead::Empty) => state(
             look,

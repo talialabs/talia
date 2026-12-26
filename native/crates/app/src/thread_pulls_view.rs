@@ -596,7 +596,7 @@ pub fn menus(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
 
 fn reference(app: &mut App) -> &mut TextEdit {
     match &mut app.screen {
-        Screen::Main(main) => match &mut main.thread_pulls.dialog {
+        Screen::Main(main) => match main.link_dialog_mut() {
             Some(dialog) => &mut dialog.reference,
             None => &mut app.nowhere,
         },
@@ -615,7 +615,7 @@ fn key(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
 
 /// "Link pull request".
 pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
-    let dialog = main.thread_pulls.dialog.as_ref()?;
+    let dialog = main.link_dialog()?;
     let look = app.look(dark);
     let resolved = main.link_resolved();
     let written = dialog.reference.text.trim();
@@ -648,7 +648,7 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
             let now = app.time();
             act(app, |main| {
                 main.link_reference_typed();
-                if let Some(dialog) = &mut main.thread_pulls.dialog {
+                if let Some(dialog) = main.link_dialog_mut() {
                     dialog.dirty = true;
                 }
                 if let Some(due) = main.preview_tick(now) {

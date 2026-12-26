@@ -22,7 +22,8 @@ const DEBOUNCE_MS: Millis = 450;
 
 #[derive(Default)]
 pub struct Pulls {
-    pub dialog: Option<Dialog>,
+    /// By the new thread each was opened for.
+    dialogs: HashMap<String, Dialog>,
     /// What a request resolved to, by the folder and the reference.
     found: HashMap<(String, String), Found>,
     /// The open requests of a project, for its list of refs.
@@ -45,7 +46,6 @@ const MOVED: &str = "Draft changed while preparing this message. Review it and s
 
 pub struct Dialog {
     number: u64,
-    draft: String,
     cwd: String,
     pub field: TextEdit,
     /// What the field held when it was last looked at.
@@ -84,10 +84,14 @@ pub struct Shown<'a> {
 }
 
 impl Pulls {
-    /// What the open dialog shows.
+    /// The dialog of that number, which an answer is for.
+    fn numbered(&mut self, number: u64) -> Option<&mut Dialog> {
+        self.dialogs.values_mut().find(|one| one.number == number)
+    }
+
+    /// What a dialog shows.
     #[must_use]
-    pub fn shown(&self) -> Option<Shown<'_>> {
-        let dialog = self.dialog.as_ref()?;
+    pub fn shown<'a>(&'a self, dialog: &'a Dialog) -> Shown<'a> {
         let reference = pull::reference(&dialog.field.text);
         let found = reference.as_ref().and_then(|one| {
             let at = (dialog.cwd.clone(), one.clone());
@@ -102,16 +106,28 @@ impl Pulls {
         let refusal = refused
             .map(|(_, why)| why.as_str())
             .or_else(|| failed.filter(|_| !resolving && found.is_none()));
-        Some(Shown {
+        Shown {
             reference,
             found,
             resolving,
             refusal,
-        })
+        }
     }
 }
 
 impl Main {
+    /// The dialog of the new thread that is open. That of another one waits there, with what was
+    /// typed; upstream closes it (`useThreadOverlay` in `ChatOverlayHosts.tsx`).
+    #[must_use]
+    pub fn checkout_dialog(&self) -> Option<&Dialog> {
+        self.starts.pulls.dialogs.get(self.thread_id()?)
+    }
+
+    pub fn checkout_dialog_mut(&mut self) -> Option<&mut Dialog> {
+        let draft = self.thread_id()?.to_owned();
+        self.starts.pulls.dialogs.get_mut(&draft)
+    }
+
     /// Opens the dialog for the new thread that is open, with what was picked or typed in its list
     /// of refs.
     pub fn open_checkout(&mut self, initial: &str) {
@@ -123,10 +139,9 @@ impl Main {
         self.starts.pulls.opened += 1;
         let mut field = TextEdit::new(initial);
         field.set_selection(0, initial.len());
-        self.starts.pulls.dialog = Some(Dialog {
+        let dialog = Dialog {
             number: self.starts.pulls.opened,
-            draft: id,
-            cwd,
+            cwd: cwd.clone(),
             field,
             seen: initial.to_owned(),
             dirty: false,
@@ -136,29 +151,30 @@ impl Main {
             failed: None,
             preparing: None,
             refused: None,
-        });
+        };
+        self.starts.pulls.dialogs.insert(id, dialog);
         // What it was opened with does not wait.
         self.settle_checkout();
         // The dialog's words are the forge's.
-        if let Some(cwd) = self.starts.pulls.dialog.as_ref().map(|one| one.cwd.clone()) {
-            self.ask_folder(cwd);
-        }
+        self.ask_folder(cwd);
     }
 
     /// Closes the dialog, unless a checkout runs. Says whether it is closed.
     pub fn close_checkout(&mut self) -> bool {
-        let dialog = self.starts.pulls.dialog.as_ref();
+        let dialog = self.checkout_dialog();
         if dialog.is_some_and(|dialog| dialog.preparing.is_some()) {
             return false;
         }
-        self.starts.pulls.dialog = None;
+        if let Some(draft) = self.thread_id().map(str::to_owned) {
+            self.starts.pulls.dialogs.remove(&draft);
+        }
         true
     }
 
     /// Takes up what was typed once it has rested. Says whether that changed anything, and when to
     /// look again.
     pub(crate) fn checkout_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
-        let Some(dialog) = &mut self.starts.pulls.dialog else {
+        let Some(dialog) = self.checkout_dialog_mut() else {
             return (false, None);
         };
         if dialog.field.text != dialog.seen {
@@ -170,15 +186,16 @@ impl Main {
             self.settle_checkout();
             return (true, None);
         }
-        (
-            false,
-            self.starts.pulls.dialog.as_ref().and_then(|one| one.due),
-        )
+        (false, dialog.due)
     }
 
     /// Resolves the field's reference, if it has one and it is not known yet.
     fn settle_checkout(&mut self) {
-        let Some(dialog) = &mut self.starts.pulls.dialog else {
+        let Some(draft) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let pulls = &mut self.starts.pulls;
+        let Some(dialog) = pulls.dialogs.get_mut(&draft) else {
             return;
         };
         let reference = pull::reference(&dialog.field.text);
@@ -190,7 +207,7 @@ impl Main {
             return;
         };
         let at = (dialog.cwd.clone(), reference);
-        if self.starts.pulls.found.contains_key(&at) {
+        if pulls.found.contains_key(&at) {
             return;
         }
         dialog.asking = true;
@@ -206,7 +223,7 @@ impl Main {
                 Ok(None) => Some("The server's answer names no pull request.".to_owned()),
                 Err(refusal) => Some(refusal_words(&refusal)),
             };
-            let dialog = pulls.dialog.as_mut().filter(|one| one.number == number);
+            let dialog = pulls.numbered(number);
             if let Some(dialog) = dialog.filter(|one| one.settled.as_ref() == Some(&at.1)) {
                 dialog.asking = false;
                 dialog.failed = failed;
@@ -216,11 +233,15 @@ impl Main {
 
     /// Checks the request out, in a new worktree or in the project's folder, once.
     pub fn confirm_checkout(&mut self, worktree: bool) {
-        let Some(shown) = self.starts.pulls.shown() else {
+        let Some(dialog) = self.checkout_dialog() else {
             return;
         };
+        let shown = self.starts.pulls.shown(dialog);
         let (reference, known) = (shown.reference, shown.found.is_some());
-        let Some(dialog) = &mut self.starts.pulls.dialog else {
+        let Some(draft) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let Some(dialog) = self.starts.pulls.dialogs.get_mut(&draft) else {
             return;
         };
         if dialog.preparing.is_some() {
@@ -235,13 +256,10 @@ impl Main {
         }
         dialog.preparing = Some(worktree);
         dialog.refused = None;
-        let (number, draft) = (dialog.number, dialog.draft.clone());
+        let (number, cwd) = (dialog.number, dialog.cwd.clone());
         let run = self.begin_checkout(&draft, None);
-        let Some(dialog) = &self.starts.pulls.dialog else {
-            return;
-        };
-        let payload = pull::prepare(&dialog.cwd, &reference, worktree, &draft);
-        let forge = self.starts.folders.get(&dialog.cwd);
+        let payload = pull::prepare(&cwd, &reference, worktree, &draft);
+        let forge = self.starts.folders.get(&cwd);
         let forge = forge.and_then(|one| one.provider.as_ref());
         let forge = forge.map(|(kind, name)| (kind.as_str(), name.as_str()));
         let (_, term) = pull::presentation(&reference, forge);
@@ -250,12 +268,12 @@ impl Main {
         let call = Call::change("git.preparePullRequestThread", payload);
         self.call(call, move |main, answer| {
             let current = main.end_checkout(&draft, run);
-            let dialog = main.starts.pulls.dialog.as_mut();
-            let dialog = dialog.filter(|one| one.number == number);
+            let seen = main.keyboard_thread() == Some(draft.as_str());
+            let dialog = main.starts.pulls.numbered(number);
             let refusal = match answer.map(|answer| Prepared::read(&answer)) {
                 Ok(Some(prepared)) => {
                     if dialog.is_some() {
-                        main.starts.pulls.dialog = None;
+                        main.starts.pulls.dialogs.remove(&draft);
                     }
                     // A later checkout of the same thread has the last word.
                     if current {
@@ -267,14 +285,14 @@ impl Main {
                 Ok(None) => "The server's answer names no branch.".to_owned(),
                 Err(refusal) => refusal_words(&refusal),
             };
-            match dialog {
-                Some(dialog) => {
-                    dialog.preparing = None;
-                    dialog.refused = Some((reference, refusal));
-                }
-                None => {
-                    main.notify(Notice::error("Failed to prepare the thread.").text(refusal));
-                }
+            let waits = dialog.is_some();
+            if let Some(dialog) = dialog {
+                dialog.preparing = None;
+                dialog.refused = Some((reference, refusal.clone()));
+            }
+            // Nobody sees the dialog of a thread that is not open.
+            if !(waits && seen) {
+                main.notify(Notice::error("Failed to prepare the thread.").text(refusal));
             }
         });
     }

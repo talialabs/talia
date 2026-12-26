@@ -137,7 +137,7 @@ pub fn overlays(app: &App, main: &Main, dark: bool) -> Vec<El> {
     if let Some(id) = &main.turns.plan_menu {
         over.extend(menu(look, main, app.downloads.is_some(), id));
     }
-    if let Some(save) = &main.turns.plan_save {
+    if let Some(save) = main.plan_save_shown() {
         let close = |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_plan_save();

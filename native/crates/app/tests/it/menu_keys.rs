@@ -728,8 +728,8 @@ fn the_keys_for_the_workspace_need_a_new_thread() {
     assert!(runtime.find("mode:New worktree").is_some());
 }
 
-/// The keys of its files are for it as well: its list opens at its own button, and the files keep
-/// the keys.
+/// The keys of its files are for it as well: its list opens at its own button and has the keyboard,
+/// and the files are still the pane in front.
 #[test]
 fn the_list_of_a_new_thread_opens_from_its_files_too() {
     let mut runtime = scene("new-thread");
@@ -746,6 +746,8 @@ fn the_list_of_a_new_thread_opens_from_its_files_too() {
     assert_eq!(front(&runtime), Some(Surface::Files));
     shortcut(&mut runtime, 'x');
     assert!(runtime.find("mode:New worktree").is_some());
+    let at = focused(&runtime);
+    assert!(at.contains("mode:"), "the keyboard is at {at:?}");
     assert_eq!(front(&runtime), Some(Surface::Files));
 }
 

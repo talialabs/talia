@@ -90,6 +90,7 @@ struct Find {
 
 /// "Go to file".
 pub struct Picker {
+    thread: Option<String>,
     pub cwd: Option<String>,
     pub input: TextEdit,
     query: String,
@@ -105,6 +106,7 @@ pub struct Picker {
 /// "Search in all files".
 #[derive(Default)]
 pub struct Search {
+    thread: Option<String>,
     pub cwd: Option<String>,
     pub input: TextEdit,
     pub switches: Switches,
@@ -431,21 +433,10 @@ impl Main {
     /// Called whenever the view changes: a file may have appeared, and the dialogs belong to the
     /// thread they were opened in.
     pub(super) fn watch_workspace(&mut self) {
-        let cwd = self.project_folder();
-        if self
-            .browse
-            .picker
-            .as_ref()
-            .is_some_and(|one| one.cwd != cwd)
-        {
+        if self.picker().is_none() {
             self.browse.picker = None;
         }
-        if self
-            .browse
-            .search
-            .as_ref()
-            .is_some_and(|one| one.cwd != cwd)
-        {
+        if self.content_search().is_none() {
             self.browse.search = None;
         }
         self.every_pane(Self::load_shown_tree);
@@ -845,9 +836,16 @@ impl Main {
 
     // "Go to file".
 
+    /// Whether the open thread and its folder are still those a dialog was opened for.
+    fn browse_is_of(&self, thread: Option<&str>, cwd: Option<&String>) -> bool {
+        self.thread_id() == thread && self.project_folder().as_ref() == cwd
+    }
+
     #[must_use]
     pub fn picker(&self) -> Option<&Picker> {
-        self.browse.picker.as_ref()
+        let picker = self.browse.picker.as_ref()?;
+        self.browse_is_of(picker.thread.as_deref(), picker.cwd.as_ref())
+            .then_some(picker)
     }
 
     pub fn picker_input(&mut self) -> Option<&mut TextEdit> {
@@ -859,6 +857,7 @@ impl Main {
         self.browse.search = None;
         let cwd = self.project_folder();
         self.browse.picker = Some(Picker {
+            thread: self.thread_id().map(str::to_owned),
             pending: cwd.is_some(),
             cwd,
             input: TextEdit::new(""),
@@ -939,7 +938,7 @@ impl Main {
 
     /// Opens the file of this row, unless the list answers an older query. True when it did.
     pub fn picker_pick(&mut self, index: usize) -> bool {
-        let picker = self.browse.picker.as_ref().filter(|one| !one.pending);
+        let picker = self.picker().filter(|one| !one.pending);
         let Some(path) = picker.and_then(|one| Some(one.found.get(index)?.path.clone())) else {
             return false;
         };
@@ -952,7 +951,9 @@ impl Main {
 
     #[must_use]
     pub fn content_search(&self) -> Option<&Search> {
-        self.browse.search.as_ref()
+        let search = self.browse.search.as_ref()?;
+        self.browse_is_of(search.thread.as_deref(), search.cwd.as_ref())
+            .then_some(search)
     }
 
     pub fn content_input(&mut self) -> Option<&mut TextEdit> {
@@ -962,6 +963,7 @@ impl Main {
     pub fn open_content_search(&mut self) {
         self.browse.picker = None;
         self.browse.search = Some(Search {
+            thread: self.thread_id().map(str::to_owned),
             cwd: self.project_folder(),
             ..Search::default()
         });
@@ -1036,7 +1038,7 @@ impl Main {
 
     /// Opens the file of this match at its line, unless the list is not current. True when it did.
     pub fn content_pick(&mut self, index: usize) -> bool {
-        let search = self.browse.search.as_ref();
+        let search = self.content_search();
         let current = search.filter(|one| !one.pending && one.error.is_none());
         let Some(found) = current.and_then(|one| one.results.lines.get(index)) else {
             return false;
