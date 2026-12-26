@@ -140,10 +140,12 @@ impl App {
         if self.ahead.held.is_empty() && !self.ahead.told {
             return;
         }
-        let Some(main) = self.main() else {
-            return;
-        };
-        let servers: Vec<(String, Vec<String>)> = { self.every_screen(main) }
+        let main = self.main();
+        // While another server is paired they stand behind that page.
+        let behind = main.is_none().then(|| self.machines.every_parked_by_id());
+        let servers: Vec<(String, Vec<String>)> = { main.into_iter() }
+            .flat_map(|main| self.every_screen(main))
+            .chain(behind.into_iter().flatten())
             .map(|(server, screen)| {
                 // Not one that only this app has yet, nor one that is gone.
                 let threads = { self.ahead.held.iter() }

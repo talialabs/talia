@@ -490,19 +490,25 @@ fn the_last_thread_of_a_shelf_can_be_taken_back_there() {
     }
 }
 
-/// The last one, above the card, is settled under the drag: the card stays below the others.
+/// The last one, above the card, is settled or pinned under the drag: the card stays below the
+/// others.
 #[test]
 fn a_card_at_the_end_stays_there_when_the_last_thread_leaves() {
-    let mut runtime = few(&["t30", "t29", "t28", "t27"]);
-    let (first, last) = (card(&runtime, "t30").0, card(&runtime, "t27").0);
-    let at = take(&mut runtime, first, 30.0, [0.0, last[1] - first[1]]);
-    settle(&mut runtime);
-    told(&mut runtime, |shell| put(shell, "t27", Section::Settled));
-    settle(&mut runtime);
-    runtime.pointer_up(at[0], at[1]);
-    settle(&mut runtime);
-    let tops = ["t29", "t28", "t30"].map(|id| card(&runtime, id).0[1]);
-    assert!(tops.is_sorted(), "{tops:?}");
+    for pins in [false, true] {
+        let mut runtime = few(&["t30", "t29", "t28", "t27"]);
+        let (first, last) = (card(&runtime, "t30").0, card(&runtime, "t27").0);
+        let at = take(&mut runtime, first, 30.0, [0.0, last[1] - first[1]]);
+        settle(&mut runtime);
+        told(&mut runtime, |shell| match pins {
+            true => pin(shell, "t27"),
+            false => put(shell, "t27", Section::Settled),
+        });
+        settle(&mut runtime);
+        runtime.pointer_up(at[0], at[1]);
+        settle(&mut runtime);
+        let tops = ["t29", "t28", "t30"].map(|id| card(&runtime, id).0[1]);
+        assert!(tops.is_sorted(), "pinned {pins}: {tops:?}");
+    }
 }
 
 /// What is told is what was shown, also when another thread came meanwhile.

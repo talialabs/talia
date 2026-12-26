@@ -7,11 +7,11 @@ use rune::{Key, KeyEvent, Runtime};
 use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::right::Surface;
-use talia_native_client::Action;
-use talia_native_client::View;
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Item, ThreadView};
+use talia_native_client::{Action, Beside, View};
 
+use crate::drag_motion::card;
 use crate::window::{actions, main_of};
 use crate::{FRAME, scene, settle};
 
@@ -373,4 +373,65 @@ fn a_thread_loads_the_pages_again_that_it_was_left_in() {
         (after - before).abs() < 1.0,
         "{row}: {before} became {after}"
     );
+}
+
+/// One that is loaded ahead is there as its row is pressed, and the conversation stands where the
+/// reader left the one before.
+#[test]
+fn a_thread_that_was_there_before_it_was_opened_shows_its_end_in_its_first_picture() {
+    for loaded in [true, false] {
+        let mut runtime = scene("turns");
+        // The pane is one of the layout from here on, as in the app.
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let own = main.thread_id().expect("a thread").to_owned();
+            main.open_thread(&own);
+        });
+        drawn(&mut runtime);
+        let main = main_of(&runtime);
+        let pane = main.scroll_key();
+        let own = main.thread_id().expect("a thread");
+        let mut threads = main.view.shell.threads.iter();
+        let other = threads
+            .find(|one| one.id != own && runtime.find(&format!("{}/card", one.id)).is_some())
+            .expect("another with a card");
+        let other = other.id.clone();
+        let mut view = main.view.clone();
+        let mut thread = view.thread.as_deref().expect("a thread").clone();
+        thread.id.clone_from(&other);
+        let mut ahead = |loaded: bool| {
+            thread.loaded = loaded;
+            let one = Beside {
+                thread: Arc::new(thread.clone()),
+                changes: None,
+                no_repository: false,
+                details: Arc::default(),
+            };
+            view.beside = Arc::new([(other.clone(), one)].into());
+            view.clone()
+        };
+        let (first, then) = (ahead(loaded), ahead(true));
+        sent(&mut runtime, first);
+        to_the_top(&mut runtime);
+        assert!(top(&runtime, "ask-0") > 0.0, "not scrolled up");
+        // Not by `click`: that settles the window first, which takes a conversation to its end.
+        let [x, y, width, height] = card(&runtime, &other).0;
+        let (x, y) = (x + width / 2.0, y + height / 2.0);
+        runtime.pointer_move(x, y);
+        runtime.frame(FRAME);
+        assert!(top(&runtime, "ask-0") > 0.0, "it moved before the press");
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        runtime.frame(FRAME);
+        assert_eq!(main_of(&runtime).thread_id(), Some(&*other));
+        assert_eq!(main_of(&runtime).scroll_key(), pane, "in another pane");
+        if !loaded {
+            sent(&mut runtime, then);
+        }
+        let soon = room_under(&runtime);
+        assert!((0.0..80.0).contains(&soon), "loaded {loaded}: {soon}");
+        drawn(&mut runtime);
+        let after = room_under(&runtime);
+        assert!((0.0..80.0).contains(&after), "loaded {loaded}: {after}");
+    }
 }
