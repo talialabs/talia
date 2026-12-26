@@ -224,7 +224,7 @@ fn the_machines_of_the_account_come_connect_and_go_with_the_sign_in() {
     });
     assert_eq!(runtime.state.machines.current.as_deref(), Some(MACHINE));
     let named = (MACHINE.to_owned(), "Renamed".to_owned());
-    assert_eq!(saved(&stage), [named.clone()]);
+    assert_eq!(saved(&stage), [named]);
     let main = runtime.state.main().expect("its screen");
     assert_eq!(main.origin, stage.there.machine);
 
