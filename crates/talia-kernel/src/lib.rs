@@ -60,6 +60,6 @@ pub use secrets::{
 };
 pub use sink::{
     CancelEffects, CommandCommit, CommandReceipt, Committed, EventSink, EventStream, Guard,
-    ReceiptStatus, RejectedCommand, SinkError, Subscription, Write, Written,
+    ReceiptStatus, RejectedCommand, SinkError, Subscription, WorkRecord, Write, Written,
 };
 pub use tables::{CommandTable, EffectTable, OrchestrationRegistry, ReactorList};

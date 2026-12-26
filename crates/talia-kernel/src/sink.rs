@@ -167,6 +167,21 @@ pub enum Guard {
     ProviderThreadUnchanged(Box<ProviderThread>),
     TurnItemUnchanged(Box<TurnItem>),
     SubagentUnchanged(Box<Subagent>),
+    /// The stored record did not end after `at`, when an older snapshot of it was
+    /// taken: written late, that would open the ended work again.
+    NotEndedAfter {
+        record: WorkRecord,
+        at: Timestamp,
+    },
+}
+
+/// A record that is at work and then ends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorkRecord {
+    Node(NodeId),
+    Subagent(NodeId),
+    TurnItem(TurnItemId),
+    ProviderTurn(ProviderTurnId),
 }
 
 #[derive(Clone, Debug, Default)]

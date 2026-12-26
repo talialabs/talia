@@ -20,14 +20,14 @@ use talia_contracts::{
 };
 use talia_kernel::{
     Cause, Dispatcher, Env, EventSink, Guard, HubResets, ProviderSnapshots, ReadError, Reads,
-    RecordFilter, SessionEventStore, SinkError, VcsStatusRefresh, Write, cause,
+    RecordFilter, SessionEventStore, SinkError, VcsStatusRefresh, WorkRecord, Write, cause,
 };
 use talia_model::*;
 use talia_provider::failure::{FailurePlace, failure_item};
 use talia_provider::{AdapterEvent, SelectionChange, SteerStatus, TerminalStatus};
 
 use crate::bounds::{bound_for_storage, with_step_durations};
-use crate::items::{End, ItemFields, given, is_ended_turn};
+use crate::items::{Active, End, ItemFields, given, is_ended_turn};
 use crate::rewind::{rolled_back, runs_off_native_branch};
 
 pub(crate) struct Ingestor {
@@ -70,6 +70,32 @@ pub(crate) enum While {
     Running,
     /// No later run has used the native conversation.
     OwnsThread,
+    /// The work that the event has as going on did not end after the event: its
+    /// write was held up.
+    NotEndedSince,
+}
+
+/// `endedAfterSnapshot`: a Stop and the end of a session end stored work
+/// directly, past the events that wait.
+fn not_ended_since(event: &AdapterEvent) -> Guard {
+    let (record, at) = match event {
+        AdapterEvent::SubagentUpdated { subagent, .. } if subagent.status.active() => (
+            WorkRecord::Subagent(subagent.id.clone()),
+            Some(subagent.updated_at),
+        ),
+        AdapterEvent::NodeUpdated(node) if node.status.active() => {
+            (WorkRecord::Node(node.id.clone()), node.started_at)
+        }
+        AdapterEvent::TurnItemUpdated { item, .. } if item.is_active() => (
+            WorkRecord::TurnItem(item.id().clone()),
+            Some(talia_rules::TurnItemFields::updated_at(&**item)),
+        ),
+        AdapterEvent::TurnUpdated { turn, .. } if !is_ended_turn(turn.status) => {
+            (WorkRecord::ProviderTurn(turn.id.clone()), turn.started_at)
+        }
+        _ => return Guard::None,
+    };
+    at.map_or(Guard::None, |at| Guard::NotEndedAfter { record, at })
 }
 
 impl Origin {
@@ -92,9 +118,10 @@ impl Origin {
         }
     }
 
-    fn guard(&self, condition: While) -> Guard {
+    fn guard(&self, condition: While, event: &AdapterEvent) -> Guard {
         match condition {
             While::Always => Guard::None,
+            While::NotEndedSince => not_ended_since(event),
             While::Running => self.running(),
             While::OwnsThread => Guard::ProviderThreadOwner {
                 provider_thread_id: self.provider_thread.clone(),
@@ -396,7 +423,7 @@ impl Ingestor {
             events,
             guard: origin
                 .turn
-                .map_or(Guard::None, |turn| turn.guard(condition)),
+                .map_or(Guard::None, |turn| turn.guard(condition, event)),
             guard_pending_request_cancellations: match event {
                 AdapterEvent::TurnTerminal { .. } | AdapterEvent::TurnUpdated { .. } => true,
                 AdapterEvent::RuntimeRequestUpdated { request, .. } => {

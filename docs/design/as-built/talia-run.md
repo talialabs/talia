@@ -61,6 +61,12 @@ that close first look like agents that died.
   whose turns are gone become `rolled_back` and their ready checkpoints stale (`rewind.rs`, checked
   against upstream's function on 300 made-up threads and by scenario `59-pi-undo-fork`).
 
+- After the run has ended, a write that the storage refuses (a full disk, a lock) is tried again until it
+  succeeds, up to every 30 seconds, and the events behind it wait; one that can never succeed is passed over
+  (upstream af6c27959, after the pin). Otherwise nobody would hear that a subagent ended. What is written
+  after such a wait does not open work that ended meanwhile (`Guard::NotEndedAfter`). Upstream also tries
+  at each new event; here the time alone decides.
+
 ## Not built
 
 - Nothing provides `HubResets` yet: it comes with the hub sources of `talia-usage`.
