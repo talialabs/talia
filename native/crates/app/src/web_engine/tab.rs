@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use rune::Waker;
+use talia_native_client::browser::driver::{self, Order};
 use talia_native_client::browser::stand_in::StandIn;
 use talia_native_client::browser_extras::Scheme;
 
@@ -144,6 +145,8 @@ pub struct Opened {
     /// The server is on this computer: its `localhost` is this one's. Else such an address is had
     /// from the server's computer, by a door, or not at all ([`News::Local`]).
     pub with_server: bool,
+    /// The server, which is on this computer, may have agents work in it ([`Does::Driven`]).
+    pub drives: bool,
     pub waker: Option<Waker>,
 }
 
@@ -194,6 +197,27 @@ pub enum Does {
     WithServer(bool),
     /// The answer to [`News::Local`], for all tabs of the profile.
     Door(Way),
+    /// What is done in the page for an agent, of those orders that no other word here is for.
+    Driven(Order),
+    /// Whether it draws and takes presses also while nobody sees it, since an agent works in it.
+    Kept(bool),
+    /// How large it is for as long as nobody has looked at it.
+    Size(u16, u16),
+}
+
+impl From<Order> for Does {
+    fn from(order: Order) -> Self {
+        match order {
+            Order::Go(address) => Self::Go(address),
+            Order::Back => Self::Back,
+            Order::Forward => Self::Forward,
+            Order::Stop => Self::Stop,
+            Order::Reload { is_hard: false } => Self::Reload,
+            Order::Reload { is_hard: true } => Self::HardReload,
+            Order::Answer(accepts, words) => Self::Answer(accepts, words),
+            order => Self::Driven(order),
+        }
+    }
 }
 
 /// The way to `localhost` of the server's computer: the proxy's address, which has the key in it,
@@ -311,6 +335,9 @@ pub enum News {
     },
     /// No tab of the profile is there any more, and the door of this wish is not used.
     Free(u64),
+    /// Of a tab that agents work in: what its page's script says, what came of an order, and when a
+    /// load begins and its page comes, all in the order in which they were.
+    Driven(driver::Heard),
 }
 
 /// Why the engine can take no door.

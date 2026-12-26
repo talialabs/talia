@@ -13,6 +13,7 @@ use std::rc::Rc;
 use rune::{TextEdit, Tx};
 use serde_json::{Value, json};
 use talia_native_client::browser::door::{Door, Why};
+use talia_native_client::browser::driver::Driver;
 use talia_native_client::browser::here::{self, Own, Place};
 use talia_native_client::browser::stand_in::StandIn;
 use talia_native_client::browser::{self, Failure, Input, Seen, Tab as Known};
@@ -22,6 +23,7 @@ use talia_native_client::browser_settings;
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Store};
 
+use super::driven::Hosting;
 use super::{Live, PAGE, refused};
 use crate::app::browser_extras::{Offered, Saving};
 use crate::app::notices::Notice;
@@ -39,7 +41,7 @@ pub const ELSEWHERE: i64 = -1001;
 /// The code of a page on `localhost` of the server's computer that did not come from there, whose
 /// words say why.
 pub const NO_WAY: i64 = -1002;
-const BLANK: &str = "about:blank";
+pub(super) const BLANK: &str = "about:blank";
 /// The numbers of the doors among all that is watched.
 pub const DOORS: u64 = 1 << 36;
 /// Where a page is, is told to the server no more often than this.
@@ -54,26 +56,37 @@ const MOST_PAGES: usize = 60;
 type Key = (String, String);
 
 /// A tab's page.
-struct Page {
+pub(super) struct Page {
     /// The run of the server that its tab's name is of; empty while that is not known.
     epoch: String,
     /// That run is over: the page has a name of its own until the server gave it another tab.
     waits: bool,
     /// None once it ended by itself.
-    web: Option<Rc<dyn Tab>>,
+    pub(super) web: Option<Rc<dyn Tab>>,
+    /// The tab is the server's, which has agents work in it and says itself where the page is
+    /// ([`super::driven`]).
+    pub(super) is_servers: bool,
+    /// By which the server drives it. None while the page is no more.
+    pub(super) driver: Option<Driver>,
+    /// Its end was asked for, and it comes back by itself.
+    pub(super) is_killed: bool,
+    /// Whether it is drawn while nobody looks, and how large it is then.
+    pub(super) is_kept: bool,
+    pub(super) was_seen: bool,
+    pub(super) size: Option<(u16, u16)>,
     /// The number of the [`Live`] that shows it.
-    watcher: Option<u64>,
-    place: Place,
+    pub(super) watcher: Option<u64>,
+    pub(super) place: Place,
     /// The load that failed: what the engine says of where it is after it is of the page before.
     failed: Option<u32>,
     /// That page before, which is what "Back" goes to.
-    before: Option<Place>,
+    pub(super) before: Option<Place>,
     /// What it asks and what a server asks for it, in the socket's words. Both can be at once.
     question: Value,
     sign_in: Value,
     chooser: Option<Value>,
-    zoom: f64,
-    scheme: Option<(Scheme, bool)>,
+    pub(super) zoom: f64,
+    pub(super) scheme: Option<(Scheme, bool)>,
     /// What the server was told last, and when it is told again.
     told: Option<Place>,
     report: Option<Millis>,
@@ -87,6 +100,12 @@ impl Page {
             epoch: String::new(),
             waits: false,
             web,
+            is_servers: false,
+            driver: None,
+            is_killed: false,
+            is_kept: false,
+            was_seen: false,
+            size: None,
             watcher: None,
             place,
             failed: None,
@@ -103,7 +122,7 @@ impl Page {
         }
     }
 
-    fn does(&self, does: Does) {
+    pub(super) fn does(&self, does: Does) {
         if let Some(web) = &self.web {
             web.does(does);
         }
@@ -118,7 +137,7 @@ impl Page {
         }
     }
 
-    fn goes(&mut self, url: String) {
+    pub(super) fn goes(&mut self, url: String) {
         self.does(Does::Go(url.clone()));
         // The address is there at once; the engine says the rest.
         self.place.failure = None;
@@ -184,7 +203,11 @@ struct Doorway {
 
 #[derive(Default)]
 pub(crate) struct State {
-    pages: HashMap<Key, Page>,
+    pub(super) pages: HashMap<Key, Page>,
+    /// This app as the one that draws the server's tabs.
+    pub(in crate::app) hosting: Hosting,
+    /// Counts what is said of agents' pointers.
+    pub(super) pointed: u64,
     doors: HashMap<Profile, Doorway>,
     files: HashMap<String, Kept>,
     /// The run of the server that this connection is with; empty while it has not said it. Nothing
@@ -198,7 +221,7 @@ pub(crate) struct State {
     now: Millis,
     downloads: Option<PathBuf>,
     /// The server is on this computer: its `localhost` is this one's.
-    with_server: bool,
+    pub(super) with_server: bool,
     /// A question's field that takes the keyboard from its page, by the pane and its key.
     focus: Option<(String, String)>,
     /// The page whose question has the keyboard now, and its pane: it gets it back.
@@ -311,7 +334,7 @@ impl Main {
     }
 
     /// Whether the address is one of another computer that nothing leads to from here.
-    fn is_of_the_server(&self, url: &str) -> bool {
+    pub(super) fn is_of_the_server(&self, url: &str) -> bool {
         if !self.is_far(url) {
             return false;
         }
@@ -354,14 +377,14 @@ impl Main {
         self.tell_browser(&Input::Reload);
     }
 
-    fn frame_here(&self, tab: &Known) -> Option<Frame> {
+    pub(super) fn frame_here(&self, tab: &Known) -> Option<Frame> {
         let area = self.page.area?;
         let room = (area.width, area.height);
         Some(framed(room, tab.shown.viewport.size(), tab.shown.zoom()))
     }
 
     /// Starts the page of a tab. What it cannot be started with is said over its place.
-    fn start_here(&mut self, key: &Key, url: &str) {
+    pub(super) fn start_here(&mut self, key: &Key, url: &str) {
         let (Some(engine), waker) = self.web_engine() else {
             return;
         };
@@ -373,10 +396,11 @@ impl Main {
             return;
         }
         let epoch = self.run_of_thread(&key.0);
+        let is_servers = known.is_servers;
         let place = Place {
             url: url.to_owned(),
             title: known.title.clone(),
-            loading: true,
+            loading: !url.is_empty(),
             ..Place::default()
         };
         let folder = store.browser_folder();
@@ -396,6 +420,7 @@ impl Main {
                     profile,
                     downloads,
                     with_server: self.browser.here.with_server,
+                    drives: is_servers,
                     waker,
                 })
             });
@@ -405,8 +430,10 @@ impl Main {
                 let mut page = Page::new(Some(web), place);
                 page.watcher = watcher;
                 page.epoch = epoch;
+                page.is_servers = is_servers;
                 page.does(Does::Seen(watcher.is_some()));
                 self.browser.here.pages.insert(key.clone(), page);
+                self.gives_page(key);
                 self.fit_here();
                 self.is_at(key);
             }
@@ -464,6 +491,7 @@ impl Main {
         page.before = None;
         page.question = Value::Null;
         page.sign_in = Value::Null;
+        self.takes_page(key);
         self.asks_here(key);
         self.is_at(key);
     }
@@ -473,6 +501,7 @@ impl Main {
         let number = self.watch_number();
         let known = { self.browser.threads.get(&thread) }.and_then(|tabs| tabs.get(&tab));
         let url = known.map(|tab| tab.url.clone()).unwrap_or_default();
+        let is_servers = known.is_some_and(|tab| tab.is_servers);
         let key = (thread, tab);
         self.page.live = Some(Live::here(key.0.clone(), key.1.clone(), number));
         let is_elsewhere = self.is_of_the_server(&url);
@@ -484,7 +513,7 @@ impl Main {
                 page.does(Does::Seen(true));
                 self.fit_here();
             }
-            None if url.is_empty() || is_elsewhere => {}
+            None if url.is_empty() && !is_servers || is_elsewhere => {}
             None => {
                 let mut page = Page::new(None, Place::default());
                 page.watcher = Some(number);
@@ -519,6 +548,7 @@ impl Main {
     pub(super) fn ends_here(&mut self, thread: &str, tab: &str) {
         let key = (thread.to_owned(), tab.to_owned());
         self.keep_own_tab(&key, false);
+        self.takes_page(&key);
         self.browser.here.pages.remove(&key);
         let saving = |id: &str| {
             let mut offered = self.browser_extras.offered.iter();
@@ -622,6 +652,17 @@ impl Main {
             }
         }
         if let Some(mut page) = self.browser.here.pages.remove(&old) {
+            let known = self
+                .browser
+                .threads
+                .get(thread)
+                .and_then(|tabs| tabs.get(&new.1));
+            // Its name of its own is no tab of the server's.
+            let is_servers = known.is_none_or(|tab| tab.is_servers);
+            self.browser
+                .here
+                .hosting
+                .moves(&mut page, &old, &new, is_servers);
             page.watcher = None;
             page.waits = false;
             page.epoch = epoch;
@@ -636,7 +677,11 @@ impl Main {
         let Some(tabs) = self.browser.threads.get(thread) else {
             return;
         };
-        if tabs.epoch().is_empty() || !is_there && !tabs.get(tab).is_some_and(|tab| tab.here) {
+        let known = tabs.get(tab);
+        // The server knows its own.
+        let is_servers = known.is_some_and(|tab| tab.is_servers);
+        if tabs.epoch().is_empty() || is_servers || !is_there && !known.is_some_and(|tab| tab.here)
+        {
             return;
         }
         let own = Own {
@@ -685,7 +730,7 @@ impl Main {
     }
 
     /// A page is somewhere else than it was.
-    fn is_at(&mut self, key: &Key) {
+    pub(super) fn is_at(&mut self, key: &Key) {
         let due = self.browser.here.now + REPORT_AFTER;
         let Some(page) = self.browser.here.pages.get_mut(key) else {
             return;
@@ -754,6 +799,8 @@ impl Main {
             return self.start_here(key, &url);
         }
         page.goes(url);
+        // One that ended by itself was taken from the server.
+        self.gives_page(key);
         self.is_at(key);
     }
 
@@ -960,11 +1007,12 @@ impl Main {
     pub(in crate::app) fn tick_here(&mut self, now: Millis) -> (bool, Option<Millis>) {
         self.browser.here.now = now;
         self.tend_doors();
+        self.tend_hosting();
         if self.browser.here.pages.is_empty() {
             return (false, None);
         }
         self.every_pane(Self::fit_here);
-        let (mut changed, mut due) = (false, None::<Millis>);
+        let (mut changed, mut due) = (self.tend_driven(), None::<Millis>);
         let mut again = |at: Millis| due = Some(due.map_or(at, |due| due.min(at)));
         let keys: Vec<Key> = self.browser.here.pages.keys().cloned().collect();
         for key in keys {
@@ -1015,6 +1063,11 @@ impl Main {
         if let Some(at) = self.report_here(now) {
             again(at);
         }
+        // What was just heard is often answered at once.
+        changed |= self.tend_driven();
+        if self.browser.here.pages.values().any(|page| page.is_kept) {
+            again(now + LATER);
+        }
         (changed, due)
     }
 
@@ -1029,6 +1082,11 @@ impl Main {
             News::Failed(failed) => self.why_no_way(key, &failed.url),
             _ => None,
         };
+        if let Some(driver) =
+            { self.browser.here.pages.get(key) }.and_then(|page| page.driver.clone())
+        {
+            self.tells_driver(key, &driver, &news);
+        }
         let Some(page) = self.browser.here.pages.get_mut(key) else {
             return;
         };
@@ -1050,7 +1108,8 @@ impl Main {
                     page.place.failure = None;
                     page.place.loading = at.loading;
                     page.place.title = at.title;
-                    if !at.url.is_empty() {
+                    // A tab that nobody gave an address yet is at none.
+                    if !(at.url.is_empty() || at.url == BLANK && page.place.url.is_empty()) {
                         page.place.url = at.url;
                     }
                 } else if !is_elsewhere
@@ -1094,6 +1153,10 @@ impl Main {
                 if known.is_some_and(|known| known.wish <= wish) {
                     self.shuts_door(&profile);
                 }
+            }
+            News::Driven(_) => {}
+            News::Crashed(_) if page.is_killed => {
+                page.is_killed = false;
             }
             News::Crashed(begun) => {
                 page.failed = Some(begun);
@@ -1283,7 +1346,7 @@ impl Main {
     }
 
     /// Says it as the page's socket would, where the page is on the screen.
-    fn says_here(&mut self, key: &Key, message: Value) {
+    pub(super) fn says_here(&mut self, key: &Key, message: Value) {
         let page = self.browser.here.pages.get(key);
         if let Some(number) = page.and_then(|page| page.watcher) {
             let seen = Seen::Said(message);
@@ -1349,7 +1412,8 @@ impl Main {
             return None;
         }
         for (key, page) in &mut here.pages {
-            if page.waits || page.epoch != here.epoch {
+            // Of its own tabs the server hears from their pages.
+            if page.waits || page.is_servers || page.epoch != here.epoch {
                 continue;
             }
             let Some(at) = page.report.filter(|_| !page.reporting) else {
@@ -1572,6 +1636,7 @@ impl State {
             page.watcher = None;
             page.told_anew();
         }
+        self.hosting.goes_on();
         // They ended with the connection. One that never came to be has its reason still.
         for doorway in self.doors.values_mut() {
             doorway.again = doorway.number.take().is_some() || doorway.is_given;

@@ -97,7 +97,7 @@ pub enum Order {
 }
 
 /// What the engine says.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Heard {
     /// Words of [`PAGE`], which are to be answered by this number.
     Said(u64, String),

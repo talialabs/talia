@@ -1,0 +1,405 @@
+//! The server's own tabs that run in this computer's web engine, as in upstream's desktop app: the
+//! server drives the page the person sees, and has agents work in it.
+//!
+//! That is so only with the server on this computer, for whose app this one then stands ([`Host`]).
+//! It says which pages it has; what the server does in one comes as an [`Order`], for that page
+//! alone, and what the engine says goes back.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use serde_json::{Value, json};
+use talia_native_client::Action;
+use talia_native_client::browser::Seen;
+use talia_native_client::browser::driver::{Driver, Heard, Order};
+use talia_native_client::browser::here;
+use talia_native_client::browser::host::{Host, Said};
+use talia_native_client::browser_settings;
+
+use super::here::{BLANK, Page};
+use crate::app::Main;
+use crate::web_engine::tab::{Does, News};
+
+type Key = (String, String);
+
+/// The numbers of the hosts among all that is watched.
+pub const HOSTS: u64 = 1 << 37;
+/// A page that nobody has looked at yet is as large as one of the server's browser.
+const UNSEEN: (u32, u32) = (1280, 800);
+const LARGEST: f64 = 8000.0;
+
+#[derive(Default)]
+pub(crate) struct Hosting {
+    host: Option<Host>,
+    /// The number of its watch, over this connection.
+    number: Option<u64>,
+    /// The server takes this app for the one that draws its tabs.
+    is_open: bool,
+    /// The state directory of the server on this computer.
+    pub(in crate::app) state: Option<PathBuf>,
+    /// The sizes that somebody elsewhere looks at tabs in.
+    sizes: HashMap<Key, (u32, u32)>,
+}
+
+impl Hosting {
+    /// Over the next connection it is said anew which pages are here.
+    pub(super) fn goes_on(&mut self) {
+        self.number = None;
+        self.is_open = false;
+    }
+
+    /// The page goes on under another name, which is one of the server's tabs or not any more.
+    pub(super) fn moves(&self, page: &mut Page, old: &Key, new: &Key, is_servers: bool) {
+        page.is_servers &= is_servers;
+        if let Some(host) = &self.host {
+            if page.is_servers && page.driver.is_some() {
+                host.moves(old, new);
+            } else if page.driver.take().is_some() {
+                host.detach(old);
+            }
+        }
+    }
+}
+
+impl Main {
+    /// New tabs are the server's own, which run here all the same.
+    pub(super) fn draws_for_server(&self) -> bool {
+        self.browser.here.hosting.is_open && self.why_not_here().is_none()
+    }
+
+    /// A page of this app's becomes a tab of the server's, for which the server may only now begin
+    /// to hear of this app.
+    pub(super) fn will_draw_for_server(&self) -> bool {
+        self.browser.here.hosting.host.is_some() && self.why_not_here().is_none()
+    }
+
+    fn hosts(&self) -> bool {
+        browser_settings::on_this_computer(self.device())
+            && self.browser.here.with_server
+            && self.browser.here.hosting.state.is_some()
+            && self.why_not_here().is_none()
+            && self.kept_store().is_some()
+    }
+
+    /// Stands for the app of the server on this computer as long as that is wanted.
+    pub(super) fn tend_hosting(&mut self) {
+        if !self.hosts() {
+            if self.browser.here.hosting.host.is_some() {
+                self.stops_hosting();
+            }
+            return;
+        }
+        if self.browser.here.hosting.number.is_some() {
+            return;
+        }
+        let number = HOSTS + self.watch_number();
+        let waker = self.web_engine().1;
+        let hosting = &mut self.browser.here.hosting;
+        let Some(folder) = hosting.state.clone() else {
+            return;
+        };
+        let host = hosting.host.get_or_insert_with(|| {
+            Host::new(folder, move || {
+                if let Some(waker) = &waker {
+                    waker();
+                }
+            })
+        });
+        let host = host.clone();
+        hosting.number = Some(number);
+        self.act(Action::Host { number, host });
+    }
+
+    fn stops_hosting(&mut self) {
+        let state = self.browser.here.hosting.state.take();
+        let old = std::mem::take(&mut self.browser.here.hosting);
+        self.browser.here.hosting.state = state;
+        if let Some(number) = old.number {
+            self.act(Action::Unwatch { number });
+        }
+        self.draws_tabs(false);
+        for (key, _) in self.servers_pages() {
+            self.gives_back(&key);
+        }
+    }
+
+    /// The pages of the server's tabs, and whether each is driven now.
+    fn servers_pages(&self) -> Vec<(Key, bool)> {
+        let pages = self.browser.here.pages.iter();
+        let pages = pages.filter(|(_, page)| page.is_servers);
+        pages
+            .map(|(key, page)| (key.clone(), page.driver.is_some()))
+            .collect()
+    }
+
+    fn draws_tabs(&mut self, is: bool) {
+        for tabs in self.browser.threads.values_mut() {
+            tabs.draws(is);
+        }
+    }
+
+    /// What the server says of this app as a whole.
+    pub(in crate::app) fn host_seen(&mut self, number: u64, seen: &Seen) {
+        let hosting = &mut self.browser.here.hosting;
+        if hosting.number != Some(number) {
+            return;
+        }
+        hosting.is_open = matches!(seen, Seen::Open);
+        if matches!(seen, Seen::Over { .. }) {
+            hosting.number = None;
+        }
+        let is_open = hosting.is_open;
+        self.draws_tabs(is_open);
+        self.sync_browser();
+    }
+
+    /// The tab runs in the server's browser from here on.
+    fn gives_back(&mut self, key: &Key) {
+        self.takes_page(key);
+        self.browser.here.pages.remove(key);
+        if let Some(tabs) = self.browser.threads.get_mut(&key.0) {
+            tabs.runs_at(&key.1, None);
+        }
+        self.every_pane(|main| {
+            let live = main.page.live.as_ref();
+            if live.is_some_and(|live| live.here && live.thread == key.0 && live.tab == key.1) {
+                let _ = main.leave_watched_page();
+            }
+        });
+    }
+
+    /// The server said something of a tab. One that it wants drawn is started, whoever opened it and
+    /// whatever is on the screen: an agent works in it.
+    pub(super) fn server_said(&mut self, thread: &str, event: &Value) {
+        let Some(id) = event["tabId"].as_str() else {
+            return;
+        };
+        let key = (thread.to_owned(), id.to_owned());
+        let known = { self.browser.threads.get(thread) }.and_then(|tabs| tabs.get(id));
+        let Some((is_ours, url)) = known
+            .filter(|tab| tab.is_servers)
+            .map(|tab| (tab.here, tab.url.clone()))
+        else {
+            return;
+        };
+        let page = self.browser.here.pages.get(&key);
+        if !is_ours {
+            if page.is_some() {
+                self.gives_back(&key);
+            }
+            return;
+        }
+        // So it says every second that it wants the tab.
+        let is_wanted =
+            event["type"] == "opened" || event["type"] == "resized" && event["request"].is_null();
+        if !is_wanted || !self.browser.here.hosting.is_open {
+            return;
+        }
+        match page {
+            Some(page) if page.driver.is_some() => {}
+            // It ended by itself.
+            Some(page) if page.web.is_some() => self.loads_again(&key),
+            Some(_) => self.start_here(&key, &url),
+            // One that this app asked for gets its page with the answer.
+            None if self.browser.opening > 0 || !self.browser.reopening.is_empty() => {}
+            None => self.start_here(&key, &url),
+        }
+    }
+
+    fn loads_again(&mut self, key: &Key) {
+        if let Some(page) = self.browser.here.pages.get_mut(key) {
+            let url = page.place.url.clone();
+            if url.is_empty() {
+                page.does(Does::Go(BLANK.to_owned()));
+            } else {
+                page.goes(url);
+            }
+        }
+        self.gives_page(key);
+    }
+
+    /// The page is there: the server may drive it, if the tab is one of its own.
+    pub(super) fn gives_page(&mut self, key: &Key) {
+        let waker = self.web_engine().1;
+        let here = &mut self.browser.here;
+        let page = { here.pages.get_mut(key) }
+            .filter(|page| page.is_servers && page.driver.is_none() && page.web.is_some());
+        let (Some(page), Some(host)) = (page, &here.hosting.host) else {
+            return;
+        };
+        let driver = host.attach(key, move || {
+            if let Some(waker) = &waker {
+                waker();
+            }
+        });
+        host.shown(key, page.watcher.is_some());
+        page.driver = Some(driver);
+    }
+
+    /// The page is no more, or is not the server's to drive.
+    pub(super) fn takes_page(&mut self, key: &Key) {
+        let here = &mut self.browser.here;
+        here.hosting.sizes.remove(key);
+        let driver = { here.pages.get_mut(key) }.and_then(|page| page.driver.take());
+        if let (Some(_), Some(host)) = (driver, &here.hosting.host) {
+            host.detach(key);
+        }
+    }
+
+    /// Does what the server wants done. True when there is something to draw.
+    pub(super) fn tend_driven(&mut self) -> bool {
+        let Some(host) = self.browser.here.hosting.host.clone() else {
+            return false;
+        };
+        let mut changed = false;
+        for said in host.said() {
+            match said {
+                Said::Pointer { key, x, y, presses } => {
+                    let phase = if presses { "click" } else { "move" };
+                    self.browser.here.pointed += 1;
+                    let sequence = self.browser.here.pointed;
+                    let at = json!({"type": "pointer", "phase": phase, "x": x, "y": y, "sequence": sequence});
+                    self.says_here(&key, at);
+                    changed = true;
+                }
+                Said::Size(key, Some(size)) => {
+                    self.browser.here.hosting.sizes.insert(key, size);
+                }
+                Said::Size(key, None) => {
+                    self.browser.here.hosting.sizes.remove(&key);
+                }
+            }
+        }
+        for (key, is_driven) in self.servers_pages() {
+            let Some(page) = self.browser.here.pages.get_mut(&key).filter(|_| is_driven) else {
+                continue;
+            };
+            let Some(driver) = page.driver.clone() else {
+                continue;
+            };
+            let is_seen = page.watcher.is_some();
+            host.shown(&key, is_seen);
+            // Before what is done in it: a page that is not drawn takes no press.
+            let is_used = host.is_used(&key);
+            if std::mem::replace(&mut page.is_kept, is_used) != is_used {
+                page.does(Does::Kept(is_used));
+            }
+            if is_seen {
+                page.was_seen = true;
+                page.size = None;
+            } else {
+                self.fit_unseen(&key);
+            }
+            for order in driver.orders() {
+                self.obeys(&key, order);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Zoom, colours and size of a page that nobody looks at.
+    fn fit_unseen(&mut self, key: &Key) {
+        let known = { self.browser.threads.get(&key.0) }.and_then(|tabs| tabs.get(&key.1));
+        let Some(shown) = known.map(|tab| &tab.shown) else {
+            return;
+        };
+        let (zoom, scheme) = (shown.zoom(), (shown.scheme, self.browser.here.dark.get()));
+        let wanted =
+            { shown.viewport.size() }.or_else(|| self.browser.here.hosting.sizes.get(key).copied());
+        let Some(page) = self.browser.here.pages.get_mut(key) else {
+            return;
+        };
+        if (page.zoom - zoom).abs() > 1e-6 {
+            page.zoom = zoom;
+            page.does(Does::Zoom(zoom));
+        }
+        if page.scheme != Some(scheme) {
+            page.scheme = Some(scheme);
+            page.does(Does::Scheme(scheme.0, scheme.1));
+        }
+        // One that was seen stays as large as it was.
+        let Some((width, height)) = wanted.or((!page.was_seen).then_some(UNSEEN)) else {
+            return;
+        };
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "within the bounds"
+        )]
+        let side = |side: u32| (f64::from(side) * zoom).round().clamp(1.0, LARGEST) as u16;
+        let size = (side(width), side(height));
+        if page.size.replace(size) != Some(size) {
+            page.does(Does::Size(size.0, size.1));
+        }
+    }
+
+    /// Does one thing in the page.
+    fn obeys(&mut self, key: &Key, order: Order) {
+        let Some(page) = self.browser.here.pages.get_mut(key) else {
+            return;
+        };
+        match order {
+            // The engine may still be at the page before one that failed.
+            Order::Go(url) => page.goes(url),
+            Order::Reload { .. } if page.place.failure.is_some() => {
+                let url = page.place.url.clone();
+                page.goes(url);
+            }
+            Order::Back if let Some(before) = page.before.take() => page.goes(before.url),
+            Order::Kill => {
+                page.is_killed = true;
+                page.does(Does::from(order));
+                return;
+            }
+            order => return page.does(Does::from(order)),
+        }
+        self.is_at(key);
+    }
+
+    /// What the engine says of the page, for the server.
+    pub(super) fn tells_driver(&mut self, key: &Key, driver: &Driver, news: &News) {
+        let here = &self.browser.here;
+        let Some(page) = here.pages.get(key) else {
+            return;
+        };
+        driver.hears(match news {
+            News::Driven(heard) => heard.clone(),
+            News::At(at) => {
+                let is_blocked = at.url == BLANK && here::blocked_port(&page.place.url).is_some();
+                if is_blocked && page.place.loading {
+                    Heard::Failed {
+                        begun: at.begun,
+                        description: "ERR_UNSAFE_PORT".to_owned(),
+                    }
+                } else {
+                    Heard::At {
+                        begun: at.begun,
+                        url: at.url.clone(),
+                        loading: at.loading,
+                        back: at.back || page.before.is_some(),
+                        forward: at.forward,
+                    }
+                }
+            }
+            News::Failed(failed) => {
+                // For a server that was not there yet.
+                if let Some(host) = &here.hosting.host {
+                    host.failed(key, &failed.url, failed.code, &failed.description);
+                }
+                Heard::Failed {
+                    begun: failed.begun,
+                    description: failed.description.clone(),
+                }
+            }
+            News::Crashed(_) => Heard::Crashed,
+            News::Asks(question) => Heard::Asks {
+                kind: question.kind.to_owned(),
+                message: question.message.clone(),
+                default: question.default.clone(),
+            },
+            News::Asked => Heard::Asked,
+            _ => return,
+        });
+    }
+}

@@ -116,7 +116,7 @@ static GHashTable *running, *kept;
 static WebKitWebContext *context;
 static WebKitSettings *settings;
 static const char *downloads;
-/* With them a tab is one that the server drives. */
+/* What a tab gets that the server drives. */
 static char *driver, *console;
 /* What pages may ask for, by where the server is, and the third while no page gets anything of localhost. */
 static WebKitUserContentFilter *for_here, *for_elsewhere, *for_all;
@@ -134,7 +134,7 @@ static gboolean is_guarded;
 static guint looks;
 static guint next_new = FIRST_OF_PAGES, next_download = 1;
 
-static WebKitWebView *made(Tab *tab, WebKitWebView *opener);
+static WebKitWebView *made(Tab *tab, WebKitWebView *opener, gboolean drives);
 static gboolean is_local(const char *address);
 
 static char *cut(const char *words, glong most) {
@@ -793,7 +793,7 @@ static GtkWidget *opens(WebKitWebView *of, WebKitNavigationAction *action, gpoin
   Tab *new = g_new0(Tab, 1);
   new->number = next_new++;
   new->is_new = TRUE;
-  WebKitWebView *view = made(new, of);
+  WebKitWebView *view = made(new, of, FALSE);
   char *number = g_strdup_printf("%u", new->number);
   tell("popup", tab->number, number, NULL);
   g_free(number);
@@ -1032,7 +1032,7 @@ static void realized(GtkWidget *widget, gpointer data) {
 /* The app closes tabs, the display only asks: nobody else ends one. */
 static gboolean stays(GtkWidget *window, GdkEvent *event, gpointer data) { return TRUE; }
 
-static WebKitWebView *made(Tab *tab, WebKitWebView *opener) {
+static WebKitWebView *made(Tab *tab, WebKitWebView *opener, gboolean drives) {
   WebKitUserContentManager *content = tab->content = webkit_user_content_manager_new();
   webkit_user_content_manager_add_filter(content, is_here ? for_here : for_elsewhere);
   if (is_closed) webkit_user_content_manager_add_filter(content, for_all);
@@ -1043,7 +1043,7 @@ static WebKitWebView *made(Tab *tab, WebKitWebView *opener) {
                             content, "settings", settings, NULL);
   tab->view = view;
   /* The server's own computer alone: another one's agents do not work here. */
-  if (driver && is_here) tab->drive = drive_new(tab->number, view, content, driver, console);
+  if (drives && driver && is_here) tab->drive = drive_new(tab->number, view, content, driver, console);
   g_object_set_data(G_OBJECT(view), "tab", tab);
   g_signal_connect(view, "notify::uri", G_CALLBACK(changed), tab);
   g_signal_connect(view, "notify::title", G_CALLBACK(changed), tab);
@@ -1161,7 +1161,7 @@ static void told(char *line) {
     tab->number = number;
     /* What the tabs before it left behind has nobody to go wrong for. */
     if (!g_hash_table_size(all)) needs_no_door();
-    made(tab, NULL);
+    made(tab, NULL, !strcmp(more, "1"));
     go(tab, with);
   } else if (!tab) {
     /* It has just been closed. */

@@ -404,8 +404,9 @@ impl Tab {
         full: bool,
         pixels: bool,
     ) -> Result<(Value, Option<Value>), Failed> {
+        let fits = |width: f64| (MAX_WIDTH / width).min(1.0);
         let (width, _) = self.layout_size();
-        let scale = (MAX_WIDTH / (f64::from(width) * self.device_scale())).min(1.0);
+        let mut scale = fits(f64::from(width) * self.device_scale());
         if !pixels {
             let (width, height) = self.layout_size();
             let device = scale * self.device_scale();
@@ -418,6 +419,10 @@ impl Tab {
         };
         let data = data?;
         let size = png_size(&data).unwrap_or_default();
+        if self.drawn().is_some() {
+            // The app's screen has the scale it has.
+            scale = fits(f64::from(size.0).max(1.0));
+        }
         let picture = |data: &str, (width, height): (u32, u32)| json!({ "mimeType": "image/png", "data": data, "width": width, "height": height });
         if scale >= 1.0 {
             return Ok((picture(&data, size), None));

@@ -32,7 +32,7 @@ const IDENTITY: &str = "environment-id";
 /// Until it is tried again where another app has the tabs, or the connection broke.
 const AGAIN: Duration = Duration::from_secs(10);
 /// So long after an agent's last word its page counts as looked at.
-const LINGERS: Duration = Duration::from_secs(20);
+const LINGERS: Duration = Duration::from_secs(60);
 /// What was said and the app has not taken yet.
 const MOST_SAID: usize = 200;
 
@@ -55,6 +55,8 @@ pub enum Said {
 
 struct Page {
     driver: Driver,
+    /// Its name, which another run of the server gives anew.
+    of: Arc<Mutex<Key>>,
     messages: mpsc::UnboundedSender<String>,
     shown: Option<bool>,
     used: Option<Instant>,
@@ -160,16 +162,19 @@ impl Host {
 
     /// The app has a page for this tab, which the server may drive from now on.
     pub fn attach(&self, key: &Key, wake: impl Fn() + Send + Sync + 'static) -> Driver {
-        let (host, of) = (Arc::downgrade(&self.0), key.clone());
+        let of = Arc::new(Mutex::new(key.clone()));
+        let (host, named) = (Arc::downgrade(&self.0), Arc::clone(&of));
         let to_server = move |message: String| {
             if let Some(host) = host.upgrade() {
-                Self(host).send(about("cdp", &of, &json!({ "message": message })));
+                let key = named.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                Self(host).send(about("cdp", &key, &json!({ "message": message })));
             }
         };
         let driver = Driver::new(to_server, wake);
         let (messages, inbox) = mpsc::unbounded_channel();
         let page = Page {
             driver: driver.clone(),
+            of,
             messages,
             shown: None,
             used: None,
@@ -188,6 +193,25 @@ impl Host {
     pub fn detach(&self, key: &Key) {
         if self.lock().pages.remove(key).is_some() {
             self.send(about("detached", key, &Value::Null));
+        }
+    }
+
+    /// The page goes on as another tab.
+    pub fn moves(&self, old: &Key, new: &Key) {
+        let shown = {
+            let mut state = self.lock();
+            let Some(page) = state.pages.remove(old) else {
+                return;
+            };
+            new.clone_into(&mut page.of.lock().unwrap_or_else(PoisonError::into_inner));
+            let shown = page.shown;
+            state.pages.insert(new.clone(), page);
+            shown
+        };
+        self.send(about("detached", old, &Value::Null));
+        self.send(about("attached", new, &Value::Null));
+        if let Some(shown) = shown {
+            self.send(about("shown", new, &json!({ "shown": shown })));
         }
     }
 
@@ -294,6 +318,7 @@ impl Host {
         mut inbox: mpsc::UnboundedReceiver<String>,
         tell: Arc<dyn Fn(Seen) + Send + Sync>,
     ) {
+        self.begins_anew();
         let session = keys.clone();
         let over = async {
             tokio::select! {
@@ -307,6 +332,20 @@ impl Host {
             () = over => {}
         }
         self.lock().out = None;
+    }
+
+    /// The pages of the connection before have nobody who answers for them.
+    fn begins_anew(&self) {
+        let mut state = self.lock();
+        let mut new = Vec::new();
+        for page in state.pages.values_mut() {
+            let (messages, inbox) = mpsc::unbounded_channel();
+            page.messages = messages;
+            new.push((page.driver.clone(), inbox));
+        }
+        state.new = new;
+        state.said.clear();
+        state.working.clear();
     }
 
     /// Answers for the pages, also while there is no connection: the engine speaks on.
