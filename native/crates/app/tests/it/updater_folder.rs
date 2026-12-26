@@ -369,6 +369,38 @@ fn what_others_can_write_to_or_what_is_not_its_sum_is_refused_aloud() {
     }
 }
 
+/// The window of a run in which this app failed: its "Retry" is the only thing that downloads again.
+#[test]
+fn a_retry_of_a_run_downloads_again_what_this_app_could_not_download() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut folder = Folder::new(scene("light"));
+    folder.put("0.2.0", "Lists", FITS);
+    let version = folder.versions.join("0.2.0");
+    let mode = std::fs::Permissions::from_mode(0o775);
+    std::fs::set_permissions(&version, mode).expect("its mode");
+    folder.until("failure", |runtime| {
+        says(runtime, "Could not download update")
+    });
+    folder.runtime.update(|app, _| {
+        app.update_everything();
+        app.open_updates();
+    });
+    let own = |runtime: &Runtime<App>| {
+        let run = runtime.state.everything.run();
+        run.and_then(|run| run.own().cloned())
+    };
+    let failed = |runtime: &Runtime<App>| matches!(own(runtime), Some(Own::Failed(_)));
+    folder.until("end of the run", failed);
+    close(&version);
+    for _ in 0..5 {
+        folder.pass(60_000);
+    }
+    assert!(failed(&folder.runtime), "nothing tries again by itself");
+    folder.click("updates-go");
+    folder.is_ready("0.2.0");
+    assert!(!failed(&folder.runtime), "{:?}", own(&folder.runtime));
+}
+
 /// The scene's server is the one the app started: its threads would be interrupted.
 fn with_agents() -> Folder {
     let mut folder = Folder::new(scene("light"));

@@ -371,7 +371,11 @@ impl App {
         if state.answering.is_some() || !there {
             return;
         }
-        let Some(account) = self.connect_account().cloned() else {
+        let what = match decision {
+            Decision::Approve => "let in",
+            Decision::Reject => "turn away",
+        };
+        let Some(account) = self.ask_account(what).cloned() else {
             return;
         };
         let state = &mut self.connect_requests;

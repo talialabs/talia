@@ -10,6 +10,7 @@ use crate::app::everything::{Own, OwnStep, Part, Run, Step};
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::beside_scenes;
+use crate::release_scenes;
 use crate::scenes::{self, Scene};
 use crate::settings_scenes;
 use crate::usage_scenes;
@@ -82,6 +83,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         update.found(NEW);
         update.download_failed("The connection to GitHub was lost.");
         app.updater.show(update, None);
+        // "Retry" begins to download again.
+        app.updater.show_installed(release_scenes::installed(OLD));
         for id in ["lighthouse", "harbour", "attic"] {
             back(app, id);
         }

@@ -105,7 +105,8 @@ fn place(element: &ElementInfo) -> (String, String) {
     (element.path.clone(), name(element))
 }
 
-/// All that a press can change: what is on the screen and what was asked of the servers. The list
+/// All that a press can change: what is on the screen and what was asked of the servers and of the
+/// Talia Connect account. The list
 /// has the threads of all of them, so a press there can be for one that is not in front. A message
 /// that a window covers is marked in the list as not sent, and what is added to it after that
 /// changes only its words.
@@ -148,6 +149,8 @@ fn seen(runtime: &Runtime<App>) -> String {
             writeln!(seen, "not sent {:?}", main.own_words(thread)).expect("a string takes it");
         }
     }
+    let account = runtime.state.asked_of_no_account();
+    writeln!(seen, "asked the account {account:?}").expect("a string takes it");
     seen
 }
 
@@ -253,12 +256,17 @@ fn shown_in_the_tree(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
 
 /// Whether a reason is given for it. One for a control by itself holds after a press of another
 /// one too: which of the screens presses it, and after what, differs from run to run.
-fn is_expected(control: &str) -> bool {
-    EXPECTED.iter().any(|(expected, _)| {
-        control.strip_prefix(expected).is_some_and(|rest| {
-            rest.is_empty() || rest.starts_with(" after ") && !expected.contains(" after ")
+fn is_expected(screen: &str, control: &str) -> bool {
+    let here = { EXPECTED_ON.iter() }.filter(|(of, ..)| *of == screen);
+    let here = here.map(|(_, expected, _)| *expected);
+    { EXPECTED.iter() }
+        .map(|(expected, _)| *expected)
+        .chain(here)
+        .any(|expected| {
+            control.strip_prefix(expected).is_some_and(|rest| {
+                rest.is_empty() || rest.starts_with(" after ") && !expected.contains(" after ")
+            })
         })
-    })
 }
 
 /// Whether a second press of the same button only says again what is wrong, as a form does with a
@@ -273,7 +281,9 @@ fn is_covered(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
     let [x, y, width, height] = element.rect;
     let (x, y) = (x + width / 2.0, y + height / 2.0);
     let all = runtime.elements();
-    ["#0/notices/", "/report-box"].iter().any(|over| {
+    // The second: those of a server that is not in front.
+    let over = ["#0/notices/", "#0/notices:", "/report-box"];
+    over.iter().any(|over| {
         !element.path.contains(over)
             && all.iter().any(|one| {
                 let [left, top, width, height] = one.rect;
@@ -562,6 +572,43 @@ const EXPECTED: &[(&str, &str)] = &[
     ),
 ];
 
+/// The same on one screen alone: on every other one the control has to do something.
+const EXPECTED_ON: &[(&str, &str, &str)] = &[
+    (
+        "connect-remove",
+        "button \"Remove Studio…\"",
+        "its question is open already in the scene of it",
+    ),
+    (
+        "connect-routes-remove",
+        "button \"Remove Tailscale HTTPS route\"",
+        "the same",
+    ),
+];
+
+/// The message about a device that asks another server lies over the machine of the new thread in
+/// the details card, which can be chosen once it is closed.
+#[test]
+fn the_machine_of_a_new_thread_is_chosen_when_the_message_over_it_is_closed() {
+    let mut runtime = Screens {
+        screen: "connect-device-waits",
+    }
+    .open();
+    let machine = "button \"Run on: Checking machines…\"";
+    let under = { controls(&runtime).into_iter() }
+        .find(|one| name(one) == machine && is_covered(&runtime, one));
+    let under = under.expect("the message lies over it");
+    let close = { controls(&runtime).into_iter() }
+        .find(|one| one.path.contains("#0/notices:") && one.path.ends_with("/close"));
+    let close = close.expect("the message of the other server");
+    assert_eq!(press(&mut runtime, &close), Some(true));
+    stand(&mut runtime);
+    let here = { controls(&runtime).into_iter() }.find(|one| place(one) == place(&under));
+    let here = here.expect("it is still there");
+    assert!(!is_covered(&runtime, &here));
+    assert_eq!(press(&mut runtime, &here), Some(true));
+}
+
 /// The tools of a device lie over its button for a screenshot, which works once they are closed.
 #[test]
 fn a_screenshot_is_saved_when_the_tools_over_its_button_are_closed() {
@@ -843,10 +890,11 @@ fn every_control_of(part: usize) {
         pressed += presses;
         off.extend(disabled);
         for control in here {
-            dead.entry(control).or_default().push(screen);
+            if !is_expected(screen, &control) {
+                dead.entry(control).or_default().push(screen);
+            }
         }
     }
-    dead.retain(|control, _| !is_expected(control));
     println!("{pressed} presses; shown as disabled: {off:#?}");
     assert!(dead.is_empty(), "{pressed} presses, dead: {dead:#?}");
 }

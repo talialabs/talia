@@ -35,6 +35,15 @@ fn found(app: &mut App) {
     app.releases.found(newer());
 }
 
+/// This app in a folder that is not there: a press goes as far as looking for it, and says so.
+pub(crate) fn installed(this: &str) -> Installed {
+    Installed {
+        package: LINUX,
+        app: "/no-such-folder/talia-desktop".into(),
+        this: this.to_owned(),
+    }
+}
+
 /// A copy that the app can replace has fetched the newer version: the sign, and the question that
 /// a press of it asks.
 pub(crate) fn fetched(app: &mut App, dark: bool, asks: bool) {
@@ -42,17 +51,11 @@ pub(crate) fn fetched(app: &mut App, dark: bool, asks: bool) {
     found(app);
     let mut update = Update::new("0.1.0", true, true);
     update.download_done("0.2.0");
-    // In a folder that is not there: a press goes as far as looking for it, and says so.
-    let installed = Installed {
-        package: LINUX,
-        app: "/no-such-folder/talia-desktop".into(),
-        this: "0.1.0".to_owned(),
-    };
     let ready = Ready {
         version: "0.2.0".to_owned(),
         seal: Seal::of_nothing(),
     };
-    app.updater.show_ready(installed, ready);
+    app.updater.show_ready(installed("0.1.0"), ready);
     app.updater.show(update, Some(newer()));
     if asks {
         app.updater.ask();
