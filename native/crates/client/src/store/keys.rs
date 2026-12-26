@@ -702,6 +702,23 @@ fn secret(text: &str) -> Result<HeaderValue, String> {
     Ok(value)
 }
 
+/// The opening of a socket to the server of `origin` where a file leads there. A session that is bound
+/// to a key proves the address that it is for, so the server has to see that one: also that it is
+/// `https`, which a proxy says on the usual way.
+#[cfg(unix)]
+fn asked_through_a_file(
+    origin: &str,
+    path: &str,
+) -> Result<Request<()>, tokio_tungstenite::tungstenite::Error> {
+    let (scheme, host) = origin.split_once("://").unwrap_or(("http", origin));
+    let mut request = format!("ws://{host}{path}").into_client_request()?;
+    if scheme == "https" {
+        let https = HeaderValue::from_static("https");
+        request.headers_mut().insert("x-forwarded-proto", https);
+    }
+    Ok(request)
+}
+
 /// The session as it is good for one request.
 enum Opens {
     Paired(Arc<Session>),
@@ -1173,11 +1190,8 @@ impl Keys {
             if stream.peer_cred().map_err(|error| failed(&error))?.uid() != own {
                 return Err(Unopened::OtherServer);
             }
-            // A session that is bound to a key proves the address that it is for.
-            let address = format!("{}{path}", opens.origin().replacen("http", "ws", 1));
-            let mut request = address
-                .into_client_request()
-                .map_err(|error| failed(&error))?;
+            let mut request =
+                asked_through_a_file(opens.origin(), path).map_err(|error| failed(&error))?;
             opens
                 .sign(request.headers_mut(), &Method::GET, path)
                 .map_err(|why| Unopened::Failed(why.into()))?;
@@ -1392,6 +1406,28 @@ mod tests {
         "themes/open_vsx/web.rs",
         "updater/fetch.rs",
     ];
+
+    /// As the server's proof of a key reads it (`url_of` in `talia-auth`).
+    #[cfg(unix)]
+    #[test]
+    fn the_server_behind_a_file_sees_the_address_that_the_session_is_for() {
+        for (origin, host, says) in [
+            ("http://127.0.0.1:3773", "127.0.0.1:3773", None),
+            ("http://[::1]:3773", "[::1]:3773", None),
+            ("https://desk.example", "desk.example", Some("https")),
+            (
+                "https://desk.example:8443",
+                "desk.example:8443",
+                Some("https"),
+            ),
+        ] {
+            let request = super::asked_through_a_file(origin, "/api/preview/app").unwrap();
+            let sent = |name| { request.headers().get(name) }.map(|value| value.to_str().unwrap());
+            assert_eq!(sent("host"), Some(host));
+            assert_eq!(sent("x-forwarded-proto"), says);
+            assert_eq!(request.uri().path(), "/api/preview/app");
+        }
+    }
 
     /// Who may name the header that opens something. `connect/web.rs` asks the account service with
     /// the account's own token, and opens no connection itself. The stand-in and the
