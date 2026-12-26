@@ -545,6 +545,9 @@ SWIFT
     keys 'keystroke "l" using command down'; sleep 1
     keys "keystroke \"$at/near?$number\" & return"
     shows "and a page of there does" '"near got got got" loading=false'
+    keys 'keystroke "l" using command down'; sleep 1
+    keys "keystroke \"http://localhost:$port/near?$number\" & return"
+    shows "and one on localhost of the server does not" 'localhost:.*"near nothing nothing nothing" loading=false'
   fi
   appearance Dark
   keys 'keystroke "l" using command down'; sleep 1

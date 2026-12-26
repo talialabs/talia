@@ -535,7 +535,8 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     `LocalNetworkAccess` does nothing yet (tried on 2.50).
   - A rule sees the name and not the address it leads to, so a public name that leads into the network gets through
     (Chromium looks at the address). The page in the address field counts, so a public frame inside a page of there may ask, and an
-    empty window that such a page opens may not. A page can send the whole tab there, as in Chromium. WebRTC is not covered.
+    empty window that such a page opens may not. A page can send the whole tab there, as in Chromium. WebRTC is not
+    covered. Not tried: a video in parts (HLS) on a Mac, whose parts the system may fetch past the rules.
 - The page is not trusted. Lines from the engine have a length, a number of tabs, news and downloads
   that is kept to; an address is `http`, `https` or `about:blank`; a window opens only after a press; camera,
   microphone, place and notifications are refused. A download goes into a folder of this run, under a
