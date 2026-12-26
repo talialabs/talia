@@ -395,6 +395,10 @@ impl ServerUpdates for Updates {
         })
     }
 
+    fn installation(&self) -> Map<String, Value> {
+        Map::from_iter([("release".to_owned(), json!("0.4.0"))])
+    }
+
     fn outcome(&self) -> Option<Value> {
         Some(json!({
             "id": "one", "fromVersion": "0.1.17", "targetVersion": "0.1.17",
@@ -426,11 +430,21 @@ async fn a_newer_version_that_waits_and_how_an_update_ended_are_said() {
         Updates.outcome().as_ref()
     );
     let config = server.call("server.getConfig").await;
-    for environment in [&ready["payload"]["environment"], &config["environment"]] {
+    let snapshot = server.subscribe("subscribeServerConfig").next().await;
+    for environment in [
+        &ready["payload"]["environment"],
+        &config["environment"],
+        &snapshot["config"]["environment"],
+    ] {
         assert_eq!(environment["serverVersion"], "talia 0.4.0 (0.5.0 is ready)");
         let capabilities = &environment["capabilities"];
         assert_eq!(capabilities["serverSelfUpdate"], "boot-service");
         assert_eq!(capabilities["repositoryIdentity"], true);
+        // Also what only talia's own apps read.
+        assert_eq!(
+            capabilities["serverInstallation"],
+            json!({ "kind": "talia", "release": "0.4.0" })
+        );
     }
 }
 

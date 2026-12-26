@@ -283,7 +283,7 @@ fn stopped(around: &Around, here: &Here<'_>, version: &str, underway: &Underway)
 
 /// The command that makes `folder` the installed version again where there is no
 /// service.
-fn back_to(around: &Around, folder: &Path) -> String {
+pub(crate) fn back_to(around: &Around, folder: &Path) -> String {
     let app = around.home.join(crate::APP);
     format!(
         "ln -sfn {} {}",

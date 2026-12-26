@@ -10,6 +10,8 @@ use talia_contracts::ServerLifecycleStreamEvent;
 use talia_kernel::LifecycleNotices;
 use tokio::sync::broadcast::{self, error::RecvError};
 
+use crate::config::with_installation;
+
 #[derive(Default)]
 struct State {
     sequence: u64,
@@ -40,8 +42,10 @@ impl Lifecycle {
             "type": kind,
             "payload": payload,
         });
-        let event: ServerLifecycleStreamEvent = serde_json::from_value(event)?;
-        let event = serde_json::to_value(event)?;
+        let capabilities = "/payload/environment/capabilities";
+        let event = with_installation(event, capabilities, |event| {
+            serde_json::to_value(serde_json::from_value::<ServerLifecycleStreamEvent>(event)?)
+        })?;
         state.sequence += 1;
         state.latest.retain(|other| other["type"] != kind);
         state.latest.push(event.clone());

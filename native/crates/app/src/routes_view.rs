@@ -55,14 +55,23 @@ fn sign(look: &Look, drawn: &'static Icon, name: String, on: bool) -> El {
         .build(look.paint())
 }
 
+/// The room of a button, so that those of all ways stand below each other.
+fn no_button() -> El {
+    let side = Square::Xs.bounds().high;
+    el().size(side, side)
+}
+
 /// All ways to a server, the preferred one first.
 pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El {
     let ways = app.listed_ways(machine);
-    let count = ways.iter().filter(|way| way.own.is_some()).count();
+    let count = ways.len();
+    // The last one of the person's own stays.
+    let own = ways.iter().filter(|way| way.own).count();
     let asked = app.asks_to_remove_way(&machine.environment_id);
-    let rows = ways.into_iter().map(|way| {
-        let asks = asked == Some(&*way.saved) && count > 1;
-        one(look, &machine.environment_id, way, count, asks)
+    let rows = ways.into_iter().enumerate().map(|(at, way)| {
+        let goes = way.own && own > 1;
+        let asks = asked == Some(&*way.saved) && goes;
+        one(look, &machine.environment_id, way, (at, count), goes, asks)
     });
     let list = col()
         .key(format!("routes:{}", machine.environment_id))
@@ -95,8 +104,15 @@ fn badge(words: &str, ink: rune::Color) -> El {
     text(words.to_owned()).font(TINY_MEDIUM).color(ink)
 }
 
-/// `count`: how many are the person's own.
-fn one(look: &Look, id: &str, way: Listed, count: usize, asks: bool) -> El {
+/// `at`: its place among so many. `goes`: it can be taken away, which `asks` whether it is meant.
+fn one(
+    look: &Look,
+    id: &str,
+    way: Listed,
+    (at, count): (usize, usize),
+    goes: bool,
+    asks: bool,
+) -> El {
     let Listed {
         saved,
         label,
@@ -108,12 +124,9 @@ fn one(look: &Look, id: &str, way: Listed, count: usize, asks: bool) -> El {
         unencrypted,
     } = way;
     let several = count > 1;
-    // What the server tells itself is told again: it has nothing to be pressed.
-    let moved = own.filter(|_| several);
-    let at = own.unwrap_or(0);
     let shown = match own {
-        Some(_) => address.clone(),
-        None => address.as_ref().map(|address| match &unencrypted {
+        true => address.clone(),
+        false => address.as_ref().map(|address| match &unencrypted {
             // The question below says so.
             Some(one) if one.asks && !one.allowed => address.clone(),
             Some(_) => format!("{address} · found automatically, not encrypted"),
@@ -183,15 +196,12 @@ fn one(look: &Look, id: &str, way: Listed, count: usize, asks: bool) -> El {
         .min_h(ROW)
         .gap(8.0)
         .items_center()
-        // Without a grip its words begin where those of the others do.
-        .children(several.then(|| match own {
-            Some(at) => grip(look, id, &saved, at),
-            None => el().size(24.0, 24.0),
-        }))
+        .children(several.then(|| grip(look, id, &saved, at)))
         .child(name)
-        .children(moved.map(|_| moves(false)))
-        .children(moved.map(|_| moves(true)))
-        .children(moved.map(|_| removes()));
+        .children(several.then(|| moves(false)))
+        .children(several.then(|| moves(true)))
+        // What the server tells itself would be told again. The room stays.
+        .children(several.then(|| if goes { removes() } else { no_button() }));
     col()
         .key(format!("route:{saved}"))
         .role("listitem")

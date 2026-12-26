@@ -542,6 +542,7 @@ fn host_in(
                 home: here.home.clone(),
                 program: here.program.clone()?,
                 path: std::env::var("PATH").ok(),
+                shell: std::env::var("SHELL").ok(),
             })
         });
         app.here.config = here;

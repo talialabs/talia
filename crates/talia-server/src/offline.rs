@@ -46,7 +46,7 @@ pub(crate) async fn open(options: ServerOptions) -> Result<Local, LocalError> {
         store: store.clone(),
         env: system_env(),
     };
-    let mut features = features(false, false);
+    let mut features = features(false, talia_service::Serves::Nobody);
     // A command starts no agent. With scopes it would do what a server's start
     // does: ask systemd for units and stop what a killed server left. Upstream's
     // command line has no scopes either.

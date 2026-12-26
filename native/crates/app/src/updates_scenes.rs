@@ -2,14 +2,17 @@
 
 use serde_json::{Value, json};
 use talia_native_client::attached::File;
+use talia_native_client::command_link;
 use talia_native_client::updater::states::Update;
 use talia_native_client::updates::{self as update, install};
 use talia_native_client::{Action, Event, News, Refusal};
 
+use crate::app::about::Computer;
 use crate::app::everything::{Own, OwnStep, Part, Run, Step};
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::beside_scenes;
+use crate::palette_scenes;
 use crate::release_scenes;
 use crate::scenes::{self, Scene};
 use crate::settings_scenes;
@@ -95,6 +98,24 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         app.everything.open = true;
         app.everything.unfolded = Some(true);
     }),
+    ("updates-ssh", over_ssh),
+    ("updates-ssh-running", over_ssh_run),
+    ("updates-ssh-failed", |app| {
+        over_ssh_run(app);
+        back(app, "lighthouse");
+        let why = "talia 1a2b3c4, release 0.1.0-rehearsal.40 does not start:\nThe port is taken.\n\
+                   The version before runs again.";
+        if let Some(main) = app.server_mut("harbour")
+            && let Some(number) = main.updates.run().map(|run| run.number())
+        {
+            main.failed_over_ssh(number, why.to_owned());
+        }
+    }),
+    ("updates-ssh-done", |app| {
+        over_ssh_run(app);
+        back(app, "lighthouse");
+        back(app, "harbour");
+    }),
     ("update-running", |app| {
         running(app, false);
     }),
@@ -117,6 +138,23 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         if let Some(main) = app.main_mut() {
             main.open_settings(Page::About);
         }
+    }),
+    ("about-command", |app| {
+        command(app, false, command_link::State::Missing);
+    }),
+    ("about-command-installed", |app| {
+        command(app, false, command_link::State::Installed);
+    }),
+    ("about-command-installed-dark", |app| {
+        command(app, true, command_link::State::Installed);
+    }),
+    ("about-command-other-shell", |app| {
+        command(app, false, command_link::State::Installed);
+        app.about.computer = Some(mac("/opt/homebrew/bin/nu"));
+    }),
+    ("palette-command", |app| {
+        palette_scenes::open(app, false, "talia command");
+        app.about.computer = Some(mac("/bin/zsh"));
     }),
     ("update-providers", |app| providers(app, false, None)),
     ("update-providers-dark", |app| providers(app, true, None)),
@@ -232,13 +270,10 @@ fn offered_talia(app: &mut App, dark: bool, (this, own): (&str, &str), others: &
 /// Four machines are behind, and so is this app where it is of the old release. One of them cannot
 /// update itself.
 fn machines(app: &mut App, dark: bool, this: &str) {
-    let by_hand = json!({"kind": "talia", "release": OLD, "cannotUpdate": "talia was started by \
-        hand there, not as its background service. Stop it, run `talia update` on that machine, \
-        and start it again."});
     let others = [
         ("Harbour", updates_to_newest(OLD)),
         ("Attic", updates_to_newest("0.1.0-rehearsal.30")),
-        ("Workshop", by_hand),
+        ("Workshop", by_hand()),
     ];
     offered_talia(app, dark, (this, OLD), &others);
     let mut ready = Update::new(this, true, true);
@@ -254,6 +289,41 @@ fn machines(app: &mut App, dark: bool, this: &str) {
     }
     app.everything.open = true;
     app.everything.unfolded = Some(true);
+}
+
+/// What a server says of itself that is of the old release and that somebody has started.
+fn by_hand() -> Value {
+    json!({"kind": "talia", "release": OLD, "cannotUpdate": "talia was started by hand there, not \
+        as its background service. Stop it, run `talia update` on that machine, and start it \
+        again."})
+}
+
+/// Two were started by hand. "Harbour" was by this app, over SSH, which is new already.
+fn over_ssh(app: &mut App) {
+    let others = [("Harbour", by_hand()), ("Workshop", by_hand())];
+    offered_talia(app, false, (NEW, OLD), &others);
+    app.updater.show(Update::new(NEW, true, true), None);
+    app.ssh.assume_ours("harbour");
+    app.aim_servers();
+    for id in ["lighthouse", "harbour", "workshop"] {
+        if let Some(main) = app.server_mut(id) {
+            session(main);
+        }
+    }
+    app.everything.open = true;
+    app.everything.unfolded = Some(true);
+}
+
+/// "Update" was pressed: one restarts, and the machine of the other fetches the new version.
+fn over_ssh_run(app: &mut App) {
+    over_ssh(app);
+    app.update_everything();
+    accepts(app, "lighthouse");
+    if let Some(main) = app.server_mut("harbour")
+        && let Some(number) = main.updates.run().map(|run| run.number())
+    {
+        main.taken_over_ssh(number, "harbour".to_owned());
+    }
 }
 
 /// "Update" was pressed: one still downloads, one installs, and one restarts.
@@ -348,6 +418,33 @@ fn stream(main: &mut Main, method: &str, news: News) {
     });
     if let Some(number) = asked {
         main.heard(Event::Streamed { number, news });
+    }
+}
+
+/// A Mac that nobody has, with this shell.
+fn mac(shell: &str) -> Computer {
+    Computer {
+        home: "/Users/keeper/".into(),
+        program: "/Applications/talia.app/Contents/MacOS/talia".into(),
+        path: None,
+        shell: Some(shell.to_owned()),
+    }
+}
+
+/// Its About page: how the command stands is said, never read.
+fn command(app: &mut App, dark: bool, state: command_link::State) {
+    offered(app, dark, "respawn");
+    let computer = mac("/bin/zsh");
+    app.about.command = Some(command_link::Status {
+        link: command_link::link_of(&computer.home),
+        state,
+        shadowed_by: None,
+        on_path: false,
+        temporary: false,
+    });
+    app.about.computer = Some(computer);
+    if let Some(main) = app.main_mut() {
+        main.open_settings(Page::About);
     }
 }
 

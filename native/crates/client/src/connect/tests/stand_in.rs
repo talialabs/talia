@@ -21,7 +21,7 @@ use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use tokio::net::TcpListener;
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, watch};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message as Frame;
 use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
@@ -85,6 +85,8 @@ pub struct StandIn {
     pub real: Mutex<Option<Real>>,
     /// What the machine tells of its addresses in its configuration, while it tells any.
     pub endpoints: Arc<Mutex<Option<Value>>>,
+    /// How often the sockets of all clients were ended.
+    pub ended: watch::Sender<u64>,
     /// The token of a device that was paired with the machine. It is good at any address but the
     /// one the account gives, where a session of the account is good as well.
     pub paired: Mutex<Option<String>>,
@@ -222,6 +224,11 @@ impl StandIn {
     /// Takes every token of the account back, and not what renews them.
     pub fn end_access(&self) {
         self.good.lock().expect("good").access.clear();
+    }
+
+    /// Every client loses its connection.
+    pub fn ends_sockets(&self) {
+        self.ended.send_modify(|count| *count += 1);
     }
 
     /// How many renewing tokens are good.
@@ -381,13 +388,17 @@ impl StandIn {
                     // Open until the app lets go.
                     let is_main = asked.path == "/ws";
                     let endpoints = Arc::clone(&self.endpoints);
+                    let mut ended = self.ended.subscribe();
                     tokio::spawn(async move {
                         let Ok(open) = upgrading.await else {
                             return;
                         };
                         let mut open = TokioIo::new(open);
                         if is_main {
-                            stays_up(open, &endpoints).await;
+                            tokio::select! {
+                                () = stays_up(open, &endpoints) => {}
+                                _ = ended.changed() => {}
+                            }
                         } else {
                             let _ = tokio::io::copy(&mut open, &mut tokio::io::sink()).await;
                         }

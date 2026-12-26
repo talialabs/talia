@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use talia_app::Feature;
+use talia_service::Serves;
 
 /// Every feature crate, one line each: `Box::new(talia_x::X)`. The order is the
 /// order of the start hooks within a phase; stop hooks run in reverse, so
@@ -9,7 +10,7 @@ use talia_app::Feature;
 /// `private_network_only` is `--lan`: the config then offers no address of a
 /// cloud machine's private network. `serves`: the server is the user's service,
 /// which can update itself.
-pub fn features(private_network_only: bool, serves: bool) -> Vec<Box<dyn Feature>> {
+pub fn features(private_network_only: bool, serves: Serves) -> Vec<Box<dyn Feature>> {
     vec![
         // The first to start and the last to stop: it holds the agents of all others.
         Box::new(talia_agent_scope::AgentScopeFeature),

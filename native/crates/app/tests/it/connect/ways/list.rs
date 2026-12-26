@@ -194,9 +194,14 @@ fn an_address_the_machine_tells_waits_for_a_yes_that_can_be_taken_back() {
     });
     assert!(says(&runtime, QUESTION) && says(&runtime, "Use it") && says(&runtime, &found));
     assert!(says(&runtime, "3 routes"));
-    for button in ["remove", "up", "down", "grip"] {
+    for (button, there) in [
+        ("remove", false),
+        ("up", true),
+        ("down", true),
+        ("grip", true),
+    ] {
         let of = |way: &str| runtime.find(&format!("route-{button}:{way}")).is_some();
-        assert!(!of(&found) && of(&account(&stage)), "{button}");
+        assert!(of(&found) == there && of(&account(&stage)), "{button}");
     }
 
     // Not pressed, nothing happens, and it is not said again.
@@ -233,6 +238,52 @@ fn an_address_the_machine_tells_waits_for_a_yes_that_can_be_taken_back() {
     signs_out(&mut runtime);
     until(&mut runtime, "the end of it", |runtime| {
         over(runtime).is_none()
+    });
+}
+
+/// It has a place among the others that the person can change, also behind the account.
+#[test]
+fn an_address_the_machine_tells_can_be_moved() {
+    let stage = Stage::new();
+    let (_near, found) = also_tells(&stage);
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the way over the account", is_over_account);
+    runtime.state.use_unencrypted(MACHINE, true);
+    until(&mut runtime, "the address it told", at(&found));
+    let connect = account(&stage);
+    let listed = |runtime: &Runtime<App>| -> Vec<String> {
+        let top = |way: &str| {
+            let grip = runtime.find(&format!("route-grip:{way}"));
+            grip.expect("its grip").1
+        };
+        let mut ways = vec![found.clone(), connect.clone()];
+        ways.sort_by(|one, other| top(one).total_cmp(&top(other)));
+        ways
+    };
+    lists(&mut runtime);
+    assert_eq!(listed(&runtime), [&*found, &*connect]);
+    runtime.click(&format!("route-down:{found}"));
+    until(&mut runtime, "the way over the account", is_over_account);
+    until(&mut runtime, "the order", |runtime| {
+        listed(runtime) == [&*connect, &*found]
+    });
+    // It is nothing that is saved.
+    assert_eq!(ways(&stage), [&*connect]);
+
+    // The next start goes by it.
+    drop(runtime);
+    let mut runtime = stage.app();
+    until(&mut runtime, "the way over the account", is_over_account);
+    lists(&mut runtime);
+    until(&mut runtime, "both", |runtime| {
+        runtime.find(&format!("route-up:{found}")).is_some()
+    });
+    assert_eq!(listed(&runtime), [&*connect, &*found]);
+    runtime.state.drag_way(MACHINE, &connect, 1);
+    runtime.state.let_way_go(true);
+    until(&mut runtime, "the address it told", at(&found));
+    until(&mut runtime, "the order", |runtime| {
+        listed(runtime) == [&*found, &*connect]
     });
 }
 

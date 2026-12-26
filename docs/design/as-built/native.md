@@ -4122,7 +4122,9 @@ Missing or not tried:
   no agent worked at the press. Where this app's own server does not say who works, the person is asked.
 - **Every server of talia goes to one release**: the one this app gets by the same press, else its own (`App::aim_servers`, each
   tick; `updates::offer` with a `goal`). The server's `serverVersion` stays upstream's through many releases, so
-  `capabilities.serverInstallation` is read: `release`, and `updatesTo` or `cannotUpdate` with why. The press names the release and
+  `capabilities.serverInstallation` is read: `release`, and `updatesTo` or `cannotUpdate` with why. Servers from
+  before `with_installation` (talia-service.md) say it only at `/.well-known/t3/environment`, which every connection reads first: it is put into their
+  configuration and `ready` where they leave it out (`updates::complete`). The press names the release and
   the server fetches it then. What already waits there and is as new or newer is taken instead. A server from before
   those fields that has nothing waiting is told of in words only: its release is not known, and it refuses a version it does not
   have. A build from source has no goal, and this app's own server never has one.
@@ -4154,7 +4156,10 @@ Missing or not tried:
 - Not as in the web app: servers in the app are replaced with it and have no row of their own; this app restarts when the person
   pauses, not after a countdown of five seconds, and not by itself after a failure; the message after the restart stands beside the run in the arrow; a server is
   fetched after the agents' programs of its machine and not while they are updated; a thread's composer says nothing of its server's
-  update, the sidebar does; a server over SSH that this app started is not replaced, and says why.
+  update, the sidebar does.
+- **A server that this app started over SSH** (`Method::Ssh`, `app/ssh/replace.rs`) and that is too old to be asked: its machine is told over
+  the connection ([native-ssh.md](native-ssh.md)). This app waits with its own restart until the machine has taken the update on; `Handed::ssh`
+  has the next start ask that machine again. Its other servers over SSH are asked as every server is.
 - Known and not repaired: a machine that goes away while its agents' installer runs leaves the run open until its answer is given up (30
   minutes), and this app's own update waits with it; "When they are done" is lost when the page that adds a server is open for five
   seconds, and by a quit; a server that was only downloading when this app was quit, and failed then, is said to have failed after 32 minutes at the latest.
@@ -4315,8 +4320,18 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - `app/about.rs`, `about_view.rs`, `client/{command_link,about_licenses}.rs`. The command is a link
   `~/.local/bin/talia` to the program the app uses. A link or file of something else is never
   touched; a link of an older installation is replaced. Only the running app has a computer to
-  install on (`About::computer`): a test says its own. No "Add to PATH" (it would write a shell's
-  files); the row says which folder to add. Not on Windows.
+  install on (`About::computer`): a test says its own. Not on Windows. The palette's "Install the talia
+  command in your terminal" opens the page and presses nothing.
+- No folder of a new Mac's `PATH` (`/etc/paths`) can be written to without a password, so the link is in
+  `~/.local/bin` there too. No "Add to PATH" (it would write a shell's files): the row has the line to
+  copy, as `talia install` says it, and for a shell it does not know only the folder. It is a condition ("if a new terminal does not find it") as an app that
+  Finder starts has not the `PATH` of a terminal.
+- An app on a disk image (a read-only disk below `/Volumes`) or translocated by macOS makes no link: its
+  path ends with it. An update of the app puts the next one at the same path, so the link stays good;
+  after a move the row says that the link leads nowhere, and Install puts it right. After a move of an app
+  that also had another name than the download's, the link counts as something else's.
+- The app's server has its data in `~/.talia` (`serve --service --base-dir`), where the command looks by
+  itself: `talia connect` finds the running one by its lock, and a second `talia serve` ends with 78.
 - The licences are `client/data/licenses.json.gz`, made by `native/scripts/licenses` from both lock
   files, Rune's notices and the server's compiled-in files. Run it after a dependency changes; a
   test fails on an entry whose version is in no lock file. The JavaScript libraries of the web app
@@ -5312,9 +5327,12 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
       middle, when Tailscale goes off and an ordinary route leads to that number. So there the connection is held to the
       interface that was found (`hold_to`, `SO_BINDTODEVICE`), before anything is sent; if that fails, it is not used.
       A normal user may do that since Linux 5.7; on an older one a plain address of Tailscale is never used by itself.
-      A Mac is not held: by Apple's published source it takes a number only from the interface it sends by
-      (`ip6_select_src_strong_end`), and sends nothing more once the connection's number is gone (`tcp_output.c`). That
-      was read and not tried on a Mac.
+      A Mac is not held, by Apple's published source (xnu), which was read and not tried on a Mac. It takes a number only
+      from the interface it sends by (`ip6_select_src_strong_end`). Once the number is gone, the connection sends nothing
+      more (`tcp_output.c`). Where the number stays and its route goes, each packet is sent by the interface that has the
+      number all the same: `in_selectsrcif` for IPv4, `selectroute` for IPv6. One exception for IPv4: where the Mac
+      forwards for others (`ipforwarding`, as with Internet Sharing) and the machine's number is directly on an ordinary
+      link, which takes an ordinary network in `100.64.0.0/10`, it leaves by that link.
     - The yes is of the machine's id and this device, in `unencrypted.json`, for all such addresses that it tells later.
       "Stop using it" takes it back: everything that goes there ends at once, also forwarded ports and pages, which
       hold on to the address they began at, and nothing that waits is sent there any more (`Yes` in
@@ -5331,7 +5349,15 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
     account: the machine ends it by its time.
   - At most 16 different addresses of a machine are taken (`MOST`).
   - Where the person put Talia Connect before another way, they stand behind it: whoever wants the account first gets
-    it first. Upstream puts them before it all the same. Not built: their place cannot be changed.
+    it first. Upstream puts them before it all the same.
+  - The person can put them in any place among the saved ones, as upstream. The saved servers keep the order of the
+    saved ways alone, so an app from before reads them as it did; the order of all is in `found.json` (`FoundWays::order`),
+    which the client keeps (`Action::NewOrder`). Where the two do not agree (another copy of the app changed the saved
+    ones), each found way stays next to the one it was put behind (`FoundWays::beside`). One that is not told for a while
+    gets its place back. The order goes with the copy of the server on the disk, after which they stand as new ones do.
+  - Where the order was changed by an app from before, and the token of a way behind Talia Connect is not read yet
+    (a question of the Keychain is open), the client does not know that way, takes Talia Connect for the last, and has
+    the found ones before it for that long. After a move with this version the order of all says where the known ones go.
 - `checkHttpOrigin` is no
   check of a pairing link: upstream asks by it whether the HTTP address still answers after an upload or a picture failed.
 

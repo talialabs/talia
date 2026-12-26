@@ -344,9 +344,11 @@ fn devices_step(look: &Look, app: &App) -> El {
     let roster = &app.connect.roster;
     let machines = app.setup_machines();
     let alone = |words: &str| {
-        row().justify_center().px(16.0).py(24.0).child(
+        // Not in a row: there the words keep the width of one line, whatever holds them.
+        col().px(16.0).py(24.0).child(
             text(words.to_owned())
                 .role("status")
+                .w_full()
                 .font(SMALL)
                 .color(look.muted)
                 .align(Align::Center)
