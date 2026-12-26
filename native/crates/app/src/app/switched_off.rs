@@ -199,3 +199,68 @@ impl App {
         ));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use talia_native_client::{Session, Store};
+
+    use super::*;
+
+    fn session(id: &str, port: u16) -> Session {
+        Session {
+            origin: format!("http://127.0.0.1:{port}"),
+            environment_id: id.to_owned(),
+            label: "Studio".to_owned(),
+            token: "made-up".into(),
+        }
+    }
+
+    /// Whoever wants to connect: none gets a screen of it, and none switches it on.
+    #[test]
+    fn no_way_leads_to_one_that_is_off_but_that_a_person_adds_it() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        store.save(&session("one", 1)).expect("saved");
+        store.switch_off("one", true).expect("switched off");
+        let mut app = App::new(store.clone(), || 0);
+        app.read_machines();
+        let off = |app: &App| app.is_switched_off("one") && !app.has_screen("one");
+        assert!(off(&app));
+
+        assert!(app.connected(session("one", 1), false).is_err());
+        // The account has it at another address, or renews its session.
+        app.put_in_place(session("one", 2));
+        assert!(off(&app));
+        app.connect_next(vec!["one".to_owned()], None);
+        assert!(off(&app));
+        app.ssh_connect("one");
+        assert!(!app.ssh.connecting("one"));
+        app.connect_linked("one", "thread");
+        let said = app.machines.said().unwrap_or_default().to_owned();
+        assert!(said.contains("“Studio” is switched off"), "{said}");
+        // The answer to a request of before it was switched off.
+        assert!(!app.take_linked(session("one", 1), None));
+        assert!(off(&app));
+        assert!(store.switched_off().contains("one"));
+
+        app.take_session(session("one", 1));
+        assert!(!app.is_switched_off("one") && app.has_screen("one"));
+        assert!(store.switched_off().is_empty());
+    }
+
+    /// Upstream has no such switch for it, so what another device wrote does not hide it.
+    #[test]
+    fn the_server_of_this_computer_is_never_off() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path());
+        store.save(&session("one", 1)).expect("saved");
+        store.switch_off("one", true).expect("switched off");
+        let mut app = App::new(store, || 0);
+        app.read_machines();
+        assert!(app.is_switched_off("one"));
+        app.take_session(session("one", 1));
+        app.show_as_own();
+        app.machines.off.insert("one".to_owned());
+        assert!(!app.is_switched_off("one") && !app.has_switch("one"));
+    }
+}

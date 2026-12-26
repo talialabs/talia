@@ -611,7 +611,7 @@ pub struct Main {
     /// Where the reader left each thread.
     pub(crate) readings: reading_place::Readings,
     /// The environment of this screen's server, which its places carry.
-    machine: String,
+    pub(crate) machine: String,
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
     /// What to say again at a thread whose words are in its field although the server may have

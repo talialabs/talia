@@ -790,7 +790,7 @@ impl App {
 
     /// Keeps the session of a machine that was connected to from a linked thread; `thread` is
     /// opened there. False where the person is asked first, or the machine is switched off.
-    fn take_linked(&mut self, session: Session, thread: Option<&str>) -> bool {
+    pub(super) fn take_linked(&mut self, session: Session, thread: Option<&str>) -> bool {
         // A machine saved with another address keeps it until the person says otherwise.
         if let Some(was) = self.store.elsewhere(&session) {
             self.ask_to_replace(was, session);
