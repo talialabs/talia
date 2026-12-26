@@ -25,6 +25,8 @@ jobs:
       - run: native/scripts/cut/linux-test
       - run: native/scripts/cut/kept-program-test
       - run: native/scripts/cut/server-key-test
+      - run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal --no-self-update
+      - run: native/scripts/cut/warm-test
 
   mac:
     runs-on: macos-15

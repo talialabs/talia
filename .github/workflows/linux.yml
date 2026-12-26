@@ -40,9 +40,13 @@ jobs:
     needs: which
     if: needs.which.outputs.version != ''
     uses: ./.github/workflows/linux-app.yml
+    permissions:
+      contents: read
+      actions: read
     with:
       version: ${{ needs.which.outputs.version }}
       commit: ${{ needs.which.outputs.commit }}
+      keep: true
 
   add:
     needs: [which, build]

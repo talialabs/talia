@@ -3,6 +3,7 @@
 #
 #   native/scripts/cut/linux which                       the newest version, if it has no Linux app yet: version= and commit= into $GITHUB_OUTPUT
 #   native/scripts/cut/linux servers <run> <folder>       puts the servers into the release that a run of version.yml made, of their version
+#   native/scripts/cut/linux server <version> <commit> <folder>   the server for x64 that the version has already, for its Linux app. Exit 3: it has none
 #   native/scripts/cut/linux add <version> <file> <sum>…  puts files into the release, and their lines into SHA256SUMS
 #
 # What is out for the Mac stays byte for byte as it is, and so do its lines. The text stays too: the app shows it as what is new.
@@ -111,5 +112,20 @@ servers)
   "$0" add "$version" "${given[@]}"
   [ ${#lacks[@]} = 0 ] || fail "run $run did not make ${lacks[*]}: machines that need it stay at the version before"
   ;;
-*) sed -n 's/^# \{0,1\}//p' "$0" | sed -n 2,8p; exit 2 ;;
+server)
+  version=$2 commit=$3 to=$4 its=talia-linux-x64
+  id=$(gh api "repos/$repo/releases?per_page=100" --jq ".[] | select(.draft | not) | select(.tag_name == \"v$version\") | .id")
+  file=; [ -z "$id" ] || file=$(asset "$id" "$its.tar.gz")
+  [ -n "$file" ] || { echo "v$version has no $its.tar.gz: the server is built"; exit 3; }
+  mkdir -p "$to"
+  gh api -H 'Accept: application/octet-stream' "repos/$repo/releases/assets/$file" > "$to/$its.tar.gz"
+  sums=$(asset "$id" SHA256SUMS)
+  [ -n "$sums" ] || fail "v$version has no SHA256SUMS"
+  gh api -H 'Accept: application/octet-stream' "repos/$repo/releases/assets/$sums" > "$to/SHA256SUMS"
+  (cd "$to" && grep -xE "[0-9a-f]{64}  $its\.tar\.gz" SHA256SUMS | sha256sum -c -) || fail "not the $its.tar.gz that v$version lists"
+  tar -xzf "$to/$its.tar.gz" -C "$to" --strip-components=1 "$its/talia" "$its/VERSION"
+  short=$(sed -n 's/^talia //p' "$to/VERSION")
+  grep -xF "release $version" "$to/VERSION" && [[ $short =~ ^[0-9a-f]{7,40}$ && $commit = "$short"* ]] || fail "$its.tar.gz of v$version is of something else"
+  ;;
+*) sed -n 's/^# \{0,1\}//p' "$0" | sed -n 2,9p; exit 2 ;;
 esac

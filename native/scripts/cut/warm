@@ -2,7 +2,7 @@
 # Keeps a build folder of cargo from one machine to the next, with the compiler's own notes of the build before
 # (incremental), so that a fix compiles what it changed. <area>: `app` (native/target) or `server` (target).
 #
-#   native/scripts/cut/warm build <area> <cargo's words>   cargo build, and notes what it used
+#   native/scripts/cut/warm build <area> <cargo's words>   cargo build, and notes what it used in <target>/used.json (package.sh does it, too)
 #   native/scripts/cut/warm pack <area> <file>             after that
 #   native/scripts/cut/warm unpack <area> <file>           before it, in a fresh checkout
 #   native/scripts/cut/warm mark <area>                    only the last part of `unpack`, for a trial of it
@@ -23,13 +23,14 @@ esac
 sources() { git ls-files -s | LC_ALL=C sort; }
 mark() {
   sources >"$target/now"
+  touch "$target/begun"
   LC_ALL=C comm -12 "$target/sources" "$target/now" | cut -f2- | tr '\n' '\0' | xargs -0 touch -h -t 202001010000
   echo "warm: $(LC_ALL=C comm -13 "$target/sources" "$target/now" | wc -l | tr -d ' ') files differ from the build before"
 }
 case $do in
   build)
     shift 2
-    mkdir -p "$target"; touch "$target/begun"
+    mkdir -p "$target"
     (cd "$in" && cargo build --release --locked --message-format=json-render-diagnostics "$@") >"$target/used.json" ;;
   pack)
     [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "warm: the sources differ from git's" >&2; exit 1; }
@@ -37,7 +38,8 @@ case $do in
     python3 -I - "$target" <<'P'
 import json, os, re, shutil, sys
 target = sys.argv[1]
-begun = os.path.getmtime(f"{target}/begun")
+# When the folder came here. Without one there is nothing of an earlier build in it.
+begun = os.path.getmtime(f"{target}/begun") if os.path.exists(f"{target}/begun") else 0
 used = set()
 for line in open(f"{target}/used.json"):
     said = json.loads(line)
