@@ -16,7 +16,7 @@ use talia_native_client::browser::here;
 use talia_native_client::browser::host::{Host, Said};
 use talia_native_client::browser_settings;
 
-use super::here::{BLANK, Page};
+use super::here::{BLANK, Page, framed};
 use crate::app::Main;
 use crate::web_engine::tab::{Does, News};
 
@@ -26,7 +26,7 @@ type Key = (String, String);
 pub const HOSTS: u64 = 1 << 37;
 /// A page that nobody has looked at yet is as large as one of the server's browser.
 const UNSEEN: (u32, u32) = (1280, 800);
-const LARGEST: f64 = 8000.0;
+const LARGEST: f32 = 8000.0;
 
 #[derive(Default)]
 pub(crate) struct Hosting {
@@ -310,25 +310,23 @@ impl Main {
         let Some(page) = self.browser.here.pages.get_mut(key) else {
             return;
         };
-        if (page.zoom - zoom).abs() > 1e-6 {
-            page.zoom = zoom;
-            page.does(Does::Zoom(zoom));
-        }
+        // One that was seen stays as large as it was.
+        let size = wanted.or((!page.was_seen).then_some(UNSEEN));
+        let frame = framed((LARGEST, LARGEST), size, zoom);
+        page.zooms(frame.zoom);
         if page.scheme != Some(scheme) {
             page.scheme = Some(scheme);
             page.does(Does::Scheme(scheme.0, scheme.1));
         }
-        // One that was seen stays as large as it was.
-        let Some((width, height)) = wanted.or((!page.was_seen).then_some(UNSEEN)) else {
+        if size.is_none() {
             return;
-        };
+        }
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
-            reason = "within the bounds"
+            reason = "whole and within the bounds"
         )]
-        let side = |side: u32| (f64::from(side) * zoom).round().clamp(1.0, LARGEST) as u16;
-        let size = (side(width), side(height));
+        let size = (frame.width as u16, frame.height as u16);
         if page.size.replace(size) != Some(size) {
             page.does(Does::Size(size.0, size.1));
         }

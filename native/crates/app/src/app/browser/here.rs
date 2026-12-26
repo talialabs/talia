@@ -128,6 +128,14 @@ impl Page {
         }
     }
 
+    /// Also when only the last digits are others: a page's width depends on them.
+    pub(super) fn zooms(&mut self, zoom: f64) {
+        if self.zoom.to_bits() != zoom.to_bits() {
+            self.zoom = zoom;
+            self.does(Does::Zoom(zoom));
+        }
+    }
+
     /// What the person is asked now: one thing at a time.
     fn asks(&self) -> &Value {
         if self.question.is_null() {
@@ -260,7 +268,7 @@ fn control(dialog: &Value) -> Value {
 /// large, and the page is exactly as wide as it was asked for, or a site's rules for that width would
 /// not hold; its height can be some points less.
 #[expect(clippy::cast_possible_truncation, reason = "points of a window")]
-fn framed(room: (f32, f32), size: Option<(u32, u32)>, zoom: f64) -> Frame {
+pub(super) fn framed(room: (f32, f32), size: Option<(u32, u32)>, zoom: f64) -> Frame {
     let Some((width, height)) = size else {
         return Frame {
             width: room.0,
@@ -268,7 +276,7 @@ fn framed(room: (f32, f32), size: Option<(u32, u32)>, zoom: f64) -> Frame {
             zoom,
         };
     };
-    let asked = f64::from(width) as f32;
+    let (asked, tall) = (f64::from(width) as f32, f64::from(height));
     let (width, height) = (f64::from(width) * zoom, f64::from(height) * zoom);
     let fits = (f64::from(room.0) / width)
         .min(f64::from(room.1) / height)
@@ -283,7 +291,8 @@ fn framed(room: (f32, f32), size: Option<(u32, u32)>, zoom: f64) -> Frame {
     }
     Frame {
         width: drawn,
-        height: whole(height * fits),
+        // Never more than it was asked for either.
+        height: whole((height * fits).min(tall * f64::from(zoom))),
         zoom: zoom.into(),
     }
 }
@@ -872,10 +881,7 @@ impl Main {
         if page.web.is_none() {
             return;
         }
-        if (page.zoom - frame.zoom).abs() > 1e-6 {
-            page.zoom = frame.zoom;
-            page.does(Does::Zoom(frame.zoom));
-        }
+        page.zooms(frame.zoom);
         if page.scheme != Some(scheme) {
             page.scheme = Some(scheme);
             page.does(Does::Scheme(scheme.0, scheme.1));
@@ -1688,6 +1694,15 @@ mod tests {
                 "{asked}: {has}"
             );
             assert_eq!((small.width.fract(), small.height.fract()), (0.0, 0.0));
+            assert!(
+                f64::from(small.height) / small.zoom <= 700.0 + 1e-3,
+                "{asked}"
+            );
         }
+        // Where nobody looks.
+        let unseen = framed((8000.0, 8000.0), Some((1024, 768)), 0.8);
+        #[expect(clippy::cast_possible_truncation, reason = "as the engine has it")]
+        let has = unseen.width / unseen.zoom as f32;
+        assert!((1024.0..1024.01).contains(&has), "{has}");
     }
 }

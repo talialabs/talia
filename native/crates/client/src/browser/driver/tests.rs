@@ -565,6 +565,62 @@ async fn a_page_that_hangs_unseen_is_ended_by_who_leaves_it() {
     assert_eq!(answer["result"]["loaderId"], "load-2");
 }
 
+/// It lets go just as it is ended, and what it began to load then ends with it.
+#[tokio::test(start_paused = true)]
+async fn what_a_page_begins_while_it_is_ended_is_sent_again() {
+    let next = "https://b.example/";
+    let begins = || Heard::Begun {
+        begun: 2,
+        url: next.into(),
+    };
+    // Told in one go, or with time between.
+    for rests in [false, true] {
+        let mut stage = Stage::on_a_page();
+        let _ = stage.driver.orders();
+        stage.asks(1, "Page.navigate", json!({"url": next}));
+        Stage::rest().await;
+        tokio::time::sleep(STUCK * 2).await;
+        assert!(stage.driver.orders().contains(&Order::Kill));
+        stage.driver.hears(begins());
+        if rests {
+            Stage::rest().await;
+        }
+        stage.driver.hears(Heard::Crashed);
+        Stage::rest().await;
+        assert_eq!(stage.driver.orders(), [Order::Go(next.into())]);
+        stage.loads(3, next, "next");
+        let answer = stage.answer(1, |_, _| Value::Null).await;
+        assert_eq!(answer["result"]["loaderId"], "load-3");
+        assert!(answer["result"].get("errorText").is_none());
+    }
+    // Nobody else sends it there when the page went by itself.
+    let mut stage = Stage::on_a_page();
+    let _ = stage.driver.orders();
+    stage.asks(1, "Runtime.terminateExecution", json!({}));
+    Stage::rest().await;
+    tokio::time::sleep(STUCK * 2).await;
+    assert!(stage.driver.orders().contains(&Order::Kill));
+    stage.driver.hears(begins());
+    stage.driver.hears(Heard::Crashed);
+    Stage::rest().await;
+    assert_eq!(stage.driver.orders(), [Order::Go(next.into())]);
+}
+
+/// After it was ended it loads again, and its site takes its time.
+#[tokio::test(start_paused = true)]
+async fn a_page_that_is_still_to_come_is_not_stuck() {
+    let mut stage = Stage::on_a_page();
+    stage.driver.hears(Heard::Crashed);
+    let _ = stage.driver.orders();
+    let script = json!({"expression": "1", "awaitPromise": true});
+    stage.asks(1, "Runtime.evaluate", script);
+    stage.asks(2, "Runtime.terminateExecution", json!({}));
+    Stage::rest().await;
+    tokio::time::sleep(STUCK * 3).await;
+    Stage::rest().await;
+    assert!(!stage.driver.orders().contains(&Order::Kill));
+}
+
 #[tokio::test(start_paused = true)]
 async fn words_of_nobody_known_do_nothing() {
     let mut stage = Stage::on_a_page();
