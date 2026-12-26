@@ -5090,6 +5090,47 @@ and what a folder says are recorded from the web app's own code
 - Cancelling a dictation still forgets the recording, also while it is being
   written down. Keeping it needs a place and a button for it: not built.
 
+## Pairing by address with this device's key (`connect/by_address.rs`, `by_key.rs`, `device.rs`)
+
+As `preparePairingRegistration` in upstream's `connection/onboarding.ts`: the code goes with a proof of the
+device's key, and the session is good with that key alone, for an hour, and renewed with it. The key is the one of
+Talia Connect (`connect.json`, on a Mac the Keychain), made when it is first needed, whoever is signed in.
+
+| Way | Now |
+| --- | --- |
+| A link, address and code, a code of `talia pair` | bound to the key |
+| "Add route" by address, "Pair again" at an address | the same |
+| A machine that a linked server offers (`linked.rs`) | the same |
+| The code that a starting server prints | **not bound**, see below |
+| Over SSH, this computer's own server | plain, as before: nothing is sent over a network that others are on |
+| A link between two servers | not touched, no app takes part |
+| Paired before | plain, as it was: not changed, not renewed, not asked for again |
+| A server without `accessTokenRenewal`, or a key that cannot be had | plain, as before |
+
+- What is saved is the first token with `DPoP ` before it, at the place where a plain one would be. It is written
+  once: both servers renew for any token the session had, also one that is over (`talia-auth`'s
+  `dpop-renewal.json` has upstream's answers), so what follows is in memory only and nothing is lost by a crash.
+- An app from before reads the file as ever, sends that text as a plain token, hears 401 and says "Pair again". Its
+  other machines, and this entry, stay.
+- `ByKey::next` is the one place where the end is moved. As in upstream a session ends when it was not used for 30
+  days; a plain one ends 30 days after it was made.
+- A key that is gone, or that is of another device, is not made anew for a server that was paired: "Pair again".
+- Who removes the device at the machine ends every session of its key there, and its unused codes.
+- `http::own_session` has no key. `first_run` asks with it what a saved sign-in of this computer's own server may
+  do; for one that somebody paired by a link it hears nothing, and takes it for one that may do less.
+- **The code that a starting server prints** (`talia serve`, `t3 serve`) buys a bound session for one hour that is
+  not renewed. Nothing says so before. In upstream's app one pairs again after the hour. Here the app asks at once
+  for a renewal; if the server refuses the session itself (401 `invalid_credential`, not only the proof), it uses
+  the session to ask for a code with the same rights and changes that for a plain token at the same address: a fixed
+  30 days, not bound to the key, as such a code gave before. It is not bound on purpose: with a proof
+  the second code would give a session that is renewed without end, more than the server means such a code to give and
+  more than upstream has. So removing the device's other sessions does not end this one. If one of the two steps fails, the unused code
+  is taken back, the hour stays (saved with `DPoP-hour `), and the app says that it must be paired again then.
+  Nothing is tried twice. The first session ends after its hour, and until then the machine lists the device twice:
+  the new session cannot end it alone, as removing it ends every session of the key.
+- Over plain HTTP somebody in between can say "not renewed", or leave `accessTokenRenewal` out, and get the plain
+  pairing of before. Upstream believes the second one, too.
+
 ## Talia Connect in the app (`client/src/connect/`, `app/src/app/connect.rs`)
 
 Signing in to the account in this app, and machines that are reached through it.

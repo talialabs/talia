@@ -89,10 +89,14 @@ impl Stage {
         runtime
     }
 
-    pub(crate) fn give_account(&self, runtime: &mut Runtime<App>) {
+    /// The account of whoever is signed in to the app of this store, which is nobody at first.
+    pub(crate) fn account_in(&self, store: Store) -> Account {
         let place = Place::read(|name| self.there.variable(name)).expect("a place");
-        let account = Account::open_at(self.store(), place, 0).expect("a thread");
-        runtime.state.use_connect(account);
+        Account::open_at(store, place, 0).expect("a thread")
+    }
+
+    pub(crate) fn give_account(&self, runtime: &mut Runtime<App>) {
+        runtime.state.use_connect(self.account_in(self.store()));
         if !self.sets_up.get() {
             for user in ["user_1", "user_2"] {
                 runtime.state.never_set_up(user);

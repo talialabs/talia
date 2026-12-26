@@ -370,3 +370,50 @@ async fn whoever_else_answers_there_gets_no_code() {
     assert!(matches!(why, Unopened::OtherServer), "{}", why.words());
     assert_eq!(paired.stage.times("machine/oauth/token"), there);
 }
+
+/// An app from before reads this file as it always did: its code for it did not change since.
+#[tokio::test]
+async fn what_is_saved_has_the_form_that_an_app_from_before_reads_and_keeps_the_others() {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Entry {
+        origin: String,
+        environment_id: String,
+        label: String,
+        token: String,
+    }
+
+    let paired = Paired::new().await;
+    let store = paired.stage.store();
+    let other = Session {
+        origin: "http://127.0.0.1:1".to_owned(),
+        environment_id: "another".to_owned(),
+        label: "Another".to_owned(),
+        token: "made-up-other".into(),
+    };
+    store.save(&other).expect("saved");
+    let session = paired.pairs(CODE).await.expect("a session");
+    store.save(&session).expect("saved");
+
+    let file: Value = serde_json::from_str(&paired.sessions()).expect("JSON");
+    let entries: Vec<Entry> = serde_json::from_value(file["sessions"].clone()).expect("the form");
+    let mut said: Vec<_> = { entries.iter() }
+        .map(|one| (&*one.environment_id, &*one.origin, &*one.label))
+        .collect();
+    said.sort_unstable();
+    let origin = paired.origin();
+    let new = (MACHINE, &*origin, &*session.label);
+    assert_eq!(said, [("another", &*other.origin, "Another"), new]);
+    let token = |id| { entries.iter() }.find(|one| one.environment_id == id);
+    let kept = token("another").map(|one| &*one.token);
+    assert_eq!(kept, Some("made-up-other"));
+    let kept = token(MACHINE).expect("it is there");
+    assert!(kept.token.starts_with("DPoP "));
+
+    // What it writes about one leaves the other as it is.
+    store.rename("another", "Renamed").expect("written");
+    let read = |id: &str| store.open(id).expect("it is saved").ok();
+    assert_eq!(read(MACHINE).map(|one| one.token), Some(session.token));
+    store.remove(MACHINE).expect("written");
+    assert_eq!(read("another").map(|one| one.token), Some(other.token));
+}

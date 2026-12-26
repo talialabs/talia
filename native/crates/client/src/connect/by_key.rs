@@ -133,7 +133,10 @@ impl ByKey {
     /// Has the next one ahead of the end of each while a socket is open, until the server or the
     /// person's Keychain says no.
     pub(crate) async fn keep_fresh(&self, keys: &Keys) {
-        while self.0.ends == Ends::Unused {
+        if self.0.ends == Ends::InAnHour {
+            return;
+        }
+        loop {
             let now = self.0.device.world().now();
             let left = lock(&self.0.pass).as_ref().map_or(0, |pass| pass.left(now));
             let left = Duration::from_millis(u64::try_from(left).unwrap_or(0));
