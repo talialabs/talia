@@ -26,6 +26,8 @@ mod stand_in;
 
 use stand_in::{MACHINE, StandIn};
 
+mod ways;
+
 pub(crate) struct Stage {
     pub(crate) there: Arc<StandIn>,
     folder: TempDir,
