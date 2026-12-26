@@ -19,6 +19,7 @@ use talia_native_client::access::{
     self, Access, Ask, Device, Link, NewLink, Preset, Reply, Secret,
 };
 use talia_native_client::commits::refusal_words;
+use talia_native_client::connect::over_connect;
 use talia_native_client::connect_devices::{Request, Trusted};
 use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::network::{self, Endpoint, EndpointKind, Exposure};
@@ -126,6 +127,9 @@ pub struct State {
     shared: HashSet<String>,
     /// The address the links name, if the person chose one.
     address: Option<String>,
+    /// The links that the person gave this machine's Talia Connect address. For each anew, and
+    /// apart from `address`: a link with it works from anywhere.
+    from_anywhere: HashSet<String>,
     dialog: Option<Dialog>,
     wizard: Option<Wizard>,
     confirm: Option<Confirm>,
@@ -292,6 +296,7 @@ impl Main {
     fn forget_link(&mut self, id: &str) {
         self.access.codes.remove(id);
         self.access.shared.remove(id);
+        self.access.from_anywhere.remove(id);
         self.access.made.retain(|one| one.id != id);
         self.access.until.remove(id);
     }
@@ -633,15 +638,44 @@ impl Main {
         self.access.shared.contains(id)
     }
 
-    /// The addresses a link can name.
+    /// The addresses a link can name, but for the one of [`Self::connect_address`].
     #[must_use]
     pub fn link_addresses(&self) -> Vec<String> {
-        access::addresses(&self.origin, self.server_config().value())
+        // Over the account the app reaches the machine at that one.
+        let way = self.view.way.as_ref();
+        let by_account = way.map_or(self.over_connect(), |way| over_connect(&way.saved));
+        let origin = if by_account { "" } else { &self.origin };
+        let mut all = access::addresses(origin, self.server_config().value());
+        let connect = self.connect_address();
+        all.retain(|one| Some(one) != connect.as_ref());
+        all
     }
 
-    /// The one the links name: the chosen one, else the first.
+    /// The machine's Talia Connect address where the link with this id can name it. Not one that may
+    /// set up Talia Connect, as `talia pair --connect`.
     #[must_use]
-    pub fn link_address(&self) -> Option<String> {
+    pub fn link_connect_address(&self, id: &str) -> Option<String> {
+        let links = self.open_links()?;
+        let link = links.into_iter().find(|one| one.id == id)?;
+        let sets_up = link.scopes.iter().any(|one| one == access::RELAY_CONFIGURE);
+        self.connect_address().filter(|_| !sets_up)
+    }
+
+    /// Whether the person gave this link the Talia Connect address, and it still leads here.
+    #[must_use]
+    pub fn link_from_anywhere(&self, id: &str) -> bool {
+        self.access.from_anywhere.contains(id) && self.link_connect_address(id).is_some()
+    }
+
+    /// The one this link names: what was chosen for it, else the first. None when there is only the
+    /// Talia Connect address and nobody chose it.
+    #[must_use]
+    pub fn link_address(&self, id: &str) -> Option<String> {
+        if self.access.from_anywhere.contains(id)
+            && let Some(address) = self.link_connect_address(id)
+        {
+            return Some(address);
+        }
         let all = self.link_addresses();
         let chosen = self.access.address.as_ref();
         { all.iter() }
@@ -652,8 +686,8 @@ impl Main {
 
     /// Who can reach the address the links name, where the server says.
     #[must_use]
-    pub fn link_audience(&self) -> Option<&'static str> {
-        access::audience(&self.link_address()?, self.server_config().value())
+    pub fn link_audience(&self, id: &str) -> Option<&'static str> {
+        access::audience(&self.link_address(id)?, self.server_config().value())
     }
 
     /// The server takes nothing of this app any more: it has to pair again.
@@ -772,6 +806,16 @@ impl Main {
 
     pub fn choose_address(&mut self, address: &str) {
         self.access.address = Some(address.to_owned());
+    }
+
+    /// The address of one link. Talia Connect's is chosen for this link only.
+    pub fn choose_link_address(&mut self, id: &str, address: &str) {
+        if self.link_connect_address(id).as_deref() == Some(address) {
+            self.access.from_anywhere.insert(id.to_owned());
+        } else {
+            self.access.from_anywhere.remove(id);
+            self.choose_address(address);
+        }
     }
 
     fn note_copied(&mut self, what: &str, now: Millis) {

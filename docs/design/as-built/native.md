@@ -3597,6 +3597,20 @@ words), `app/src/app/access.rs`, `access_view.rs`.
   lists in `directEndpoints`; a loopback address gets no QR code, as the web
   app. The code is made by `qrcodegen` (MIT), as the server's is; a test reads
   it back with `rqrr` (dev-dependency, MIT or Apache-2.0, and ISC).
+- Not upstream's: a link can also name the machine's Talia Connect address
+  (`tunnelHostname` of the link state, which the server says only while the
+  tunnel is open; asked every 30 seconds while the page is shown). It is offered
+  only while the last answer is of this connection and this opening of the page,
+  and while nothing is being switched. The person chooses it for each link anew;
+  a machine that the app reaches over the account has no other address by itself,
+  so there the link waits for the choice. Beside it stands that the link lets in
+  from anywhere and that "Require approval for new devices" does not ask for it.
+  A link with "Configure relay (admin)" is not offered it, as `talia pair
+  --connect`. The made-up address that a machine of an account is saved under
+  (`.connect.invalid`) is never in a link. If the tunnel closes, the link names
+  the address before it again. Not recognised: a session without "View relay" that
+  was paired at the Connect address itself; there it is where the app reaches the
+  server, and is offered as that.
 - Unlike the web app: revoking a device asks first. The web app has no button
   for this app's own access and the server refuses it; so there is none here.
   Neither has a way to rename a device.

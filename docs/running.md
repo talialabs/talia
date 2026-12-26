@@ -334,6 +334,10 @@ is enough to report a problem**; the times in the log are UTC.
 - With talia already running, `talia pair --tailscale` publishes it the same way and prints a
   link with that address. That route stays when the command and talia have ended, and then leads
   to whatever takes talia's port: `tailscale serve --https=443 --set-path=/ off` removes it.
+- On a machine that is linked to Talia Connect, `talia pair --connect` prints a link and a QR code
+  with its Talia Connect address, for a device that is not at home. Whoever has that link gets in
+  once, from anywhere, until it is used or expires, and "Require approval for new devices" does not
+  ask for it.
 - `--lan` listens on every address and closes every connection that is not from this
   machine, a local network or the tailnet; `--host <address>` listens on one address and
   filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees

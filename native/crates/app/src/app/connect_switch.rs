@@ -37,6 +37,9 @@ pub struct State {
     due: Option<Millis>,
     /// The page was shown at the last look.
     shown: bool,
+    /// It was heard over the connection there is now, and the page was not closed since: an address
+    /// of the time before may lead nowhere.
+    fresh: bool,
     /// The setup after a sign-in needs it, whatever page is shown.
     wanted: bool,
     /// The press under way.
@@ -87,6 +90,7 @@ impl State {
             asking: None,
             due: None,
             shown: false,
+            fresh: false,
             wanted: false,
             // Its answer goes with the old connection. The machine is asked how it stands.
             holding: None,
@@ -201,6 +205,7 @@ impl Main {
     pub(super) fn connect_switch_lost(&mut self) {
         let state = &mut self.connect_switch;
         state.stale = true;
+        state.fresh = false;
         state.due = None;
         // Whatever comes of that is from before.
         state.asking = None;
@@ -263,6 +268,19 @@ impl Main {
         is_on(&self.connect_switch.known) == Some(true) && !self.connect_is_anothers()
     }
 
+    /// Where its tunnel leads to it, for a pairing link: only while it is linked with Talia Connect,
+    /// the tunnel is open, and nothing is being changed about that.
+    pub(crate) fn connect_address(&self) -> Option<String> {
+        let state = &self.connect_switch;
+        let Known::Read(link) = &state.known else {
+            return None;
+        };
+        let service = state.service.as_deref();
+        let elsewhere = service.is_some_and(|service| link.is_elsewhere(service));
+        let holds = state.fresh && !state.stale && state.switching.is_none() && !elsewhere;
+        link.address().filter(|_| holds)
+    }
+
     /// Whether it is on for another account than the one that is signed in here.
     pub(crate) fn connect_is_anothers(&self) -> bool {
         let user = match &self.connect_switch.sign_in {
@@ -307,6 +325,7 @@ impl Main {
                 }
                 state.asking = None;
                 state.stale = false;
+                state.fresh = true;
                 state.holding = None;
                 let ended = { state.switching.as_ref() }.is_some_and(|one| one.ended);
                 if ended {
@@ -410,6 +429,9 @@ impl Main {
         let there = self.connect_there();
         let state = &mut self.connect_switch;
         state.sign_in.as_ref()?;
+        if !shown {
+            state.fresh = false;
+        }
         if opened {
             state.due = None;
         }

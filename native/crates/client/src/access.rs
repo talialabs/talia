@@ -35,7 +35,8 @@ pub const READ: &str = "access:read";
 /// To make links and to revoke.
 pub const WRITE: &str = "access:write";
 
-const RELAY_CONFIGURE: &str = "relay:configure";
+/// To set up Talia Connect for the machine.
+pub const RELAY_CONFIGURE: &str = "relay:configure";
 const TERMINAL_READ: &str = "terminal:read";
 const TERMINAL_OPERATE: &str = "terminal:operate";
 
@@ -732,13 +733,19 @@ pub fn addresses(origin: &str, config: &Value) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
     for base in std::iter::once(origin).chain(direct) {
         let base = base.trim_end_matches('/');
-        if !base.is_empty() && !all.iter().any(|one| one == base) {
+        // A machine of an account is saved under an address that leads nowhere.
+        let real = !base.is_empty() && !crate::connect::over_connect(base);
+        if real && !all.iter().any(|one| one == base) {
             all.push(base.to_owned());
         }
     }
     all.sort_by_key(|base| loopback(base));
     all
 }
+
+/// What stands beside a link with the machine's Talia Connect address.
+pub const FROM_ANYWHERE: &str = "Whoever has this link gets in once, from anywhere, until it is used \
+    or expires. \u{201c}Require approval for new devices\u{201d} does not ask for it.";
 
 /// Who can reach an address the server lists, as the web app says it (`endpointShareHint`). None
 /// for one that the server does not list.
@@ -977,6 +984,11 @@ mod tests {
         assert_eq!(
             addresses("https://box.example", &Value::Null),
             ["https://box.example"]
+        );
+        // What a machine of an account is saved under leads nowhere.
+        assert_eq!(
+            addresses("https://0123456789abcdef.connect.invalid/", &config),
+            ["http://192.168.1.20:4773"]
         );
     }
 
