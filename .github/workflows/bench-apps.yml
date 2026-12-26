@@ -54,6 +54,7 @@ jobs:
           ditto -x -k dl/talia/*.zip apps/talia
       - name: Measure
         env:
+          TALIA_AGENT_SCOPES: ""
           ROUNDS: ${{ inputs.rounds || '1' }}
           ONLY: ${{ inputs.only }}
         run: |
