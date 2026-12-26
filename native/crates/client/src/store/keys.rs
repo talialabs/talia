@@ -158,6 +158,10 @@ pub(crate) enum Unopened {
     OtherVersion,
     /// The server was reached and nothing listens on the port that the tunnel names.
     NothingThere,
+    /// The port that the tunnel names is the server's own.
+    OwnPort,
+    /// The server's tunnel is switched off.
+    TunnelOff,
     /// Trying again would fail again: why, in words, and what helps.
     Blocked(String, WayOut),
     /// Its owner has to approve this device: what to do, in words.
@@ -184,6 +188,8 @@ impl Unopened {
             Self::OtherServer => OTHER_SERVER.to_owned(),
             Self::OtherVersion => "This server speaks another version.".to_owned(),
             Self::NothingThere => "Nothing listens on that port there.".to_owned(),
+            Self::OwnPort => "That port is the server's own.".to_owned(),
+            Self::TunnelOff => "The preview tunnel is switched off there.".to_owned(),
         }
     }
 }
@@ -197,8 +203,9 @@ pub(crate) enum Unanswered {
     Lost(String),
 }
 
-/// Set by the server's tunnel when it reached the port and nothing listens.
+/// Set by the server's tunnel when it reached the port and nothing listens, and for its own port.
 const PORT_REFUSED: &str = "x-t3-tunnel-port-refused";
+const TUNNEL_DISABLED: &str = "x-t3-tunnel-disabled";
 const SOCKET_OPEN_TIMEOUT: Duration = Duration::from_secs(15);
 /// To open a connection and to be told on it which server it is.
 const CHECK_PATIENCE: Duration = Duration::from_secs(15);
@@ -589,10 +596,13 @@ impl Keys {
             }
             break (answer, environment);
         };
+        let says = |name| answer.headers().contains_key(name);
         match answer.status() {
             StatusCode::SWITCHING_PROTOCOLS => {}
+            StatusCode::FORBIDDEN if says(TUNNEL_DISABLED) => return Err(Unopened::TunnelOff),
+            StatusCode::FORBIDDEN if says(PORT_REFUSED) => return Err(Unopened::OwnPort),
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => return Err(Unopened::SignIn),
-            _ if answer.headers().contains_key(PORT_REFUSED) => return Err(Unopened::NothingThere),
+            _ if says(PORT_REFUSED) => return Err(Unopened::NothingThere),
             status => return Err(Unopened::Failed(HttpError::Status(status).to_string())),
         }
         let accepted = answer.headers().get(header::SEC_WEBSOCKET_ACCEPT);

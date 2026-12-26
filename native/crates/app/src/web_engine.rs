@@ -87,6 +87,11 @@ pub trait Engine {
             "This computer's web engine has no tabs.".to_owned(),
         ))
     }
+    /// Whether its tabs can be given a door to `localhost` of another computer
+    /// ([`tab::News::Local`]).
+    fn takes_doors(&self) -> bool {
+        false
+    }
     /// Throws away what a profile keeps, also where none of its tabs runs.
     fn clear(&self, _profile: &tab::Profile, _what: tab::Clear) {}
     /// Throws away all that is kept of the profiles in this folder, which is one server's

@@ -6,7 +6,7 @@ use rune_kit::TextInput;
 use talia_native_client::browser::Tab;
 use talia_native_parts::button::{IconButton, Square};
 
-use crate::app::browser::here::{ELSEWHERE, STOPPED};
+use crate::app::browser::here::{ELSEWHERE, NO_WAY, STOPPED};
 use crate::app::browser::{Live, PAGE};
 use crate::app::{App, Main};
 use crate::browser_view::{again, cover, line, title};
@@ -89,6 +89,18 @@ pub(crate) fn notice(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
             reload,
         ];
         return Some(cover(look, words).key("browser-stopped"));
+    }
+    if let Some(failure) = { tab.failure.as_ref() }.filter(|failure| failure.code == NO_WAY) {
+        let host = talia_native_client::browser::host(&tab.url).unwrap_or_else(|| tab.url.clone());
+        return Some(instead(vec![
+            title(look, format!("{host} isn’t responding")),
+            line(look, failure.description.clone()),
+            again(look, "Retry", |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.reload_browser();
+                }
+            }),
+        ]));
     }
     let is_elsewhere = match &tab.failure {
         Some(failure) => failure.code == ELSEWHERE,

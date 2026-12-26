@@ -103,10 +103,15 @@ pub fn is_loopback(address: &str) -> bool {
 }
 
 pub(super) fn is_own_machine(url: &Url) -> bool {
-    let own = |ip: IpAddr| ip.is_loopback() || ip.is_unspecified();
-    match url.host() {
-        Some(Host::Domain(name)) => {
-            let name = name.trim_end_matches('.');
+    url.host().is_some_and(|host| is_own(&host))
+}
+
+/// The same of a host alone.
+pub(super) fn is_own(host: &Host<&str>) -> bool {
+    match host {
+        Host::Domain(name) => {
+            let name = name.trim_end_matches('.').to_ascii_lowercase();
+            let name = name.as_str();
             // As `/etc/hosts` of many systems has them too.
             [
                 "localhost",
@@ -117,10 +122,17 @@ pub(super) fn is_own_machine(url: &Url) -> bool {
             .contains(&name)
                 || name.ends_with(".localhost")
         }
-        Some(Host::Ipv4(ip)) => own(ip.into()),
-        Some(Host::Ipv6(ip)) => own(ip.to_ipv4_mapped().map_or(ip.into(), IpAddr::from)),
-        None => false,
+        Host::Ipv4(ip) => is_own_address((*ip).into()),
+        Host::Ipv6(ip) => is_own_address((*ip).into()),
     }
+}
+
+pub(super) fn is_own_address(ip: IpAddr) -> bool {
+    let ip = match ip {
+        IpAddr::V6(six) => six.to_ipv4_mapped().map_or(ip, IpAddr::from),
+        IpAddr::V4(_) => ip,
+    };
+    ip.is_loopback() || ip.is_unspecified()
 }
 
 /// A tab of this device, as it is written down.

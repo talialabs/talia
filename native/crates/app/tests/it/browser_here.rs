@@ -6,11 +6,14 @@ use std::rc::Rc;
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::browser::PAGE;
+use talia_native::app::right::Surface;
 use talia_native::app::{App, Server, poll};
 use talia_native::web_engine::tab::{
-    Clear, Does, Downloaded, Failed, News, Place, Profile, Question,
+    Cannot, Clear, Does, Downloaded, Failed, News, Place, Profile, Question, Way,
 };
 use talia_native::web_engine::{Lost, scripted::Browsed, scripted::Scripted};
+use talia_native_client::browser::Seen;
+use talia_native_client::browser::door::Door;
 use talia_native_client::{Action, Event, NOT_REACHED, News as Said, Refusal, Store};
 use tempfile::TempDir;
 
@@ -609,6 +612,127 @@ fn what_is_not_of_this_computer_stays_the_servers() {
     });
     let asked = trial.opens(Some("https://a.example/"), "tab_u");
     assert_eq!(asked["runtime"], "server");
+}
+
+impl Trial {
+    /// The doors that the client was asked for, and those that were given up.
+    fn doors(&self) -> (Vec<(u64, Door)>, Vec<u64>) {
+        let main = self.runtime.state.main().expect("the main screen");
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scripted server");
+        };
+        let (mut asked, mut left) = (Vec::new(), Vec::new());
+        for action in actions {
+            match action {
+                Action::Door { number, door } => asked.push((*number, door.clone())),
+                Action::Unwatch { number } => left.push(*number),
+                _ => {}
+            }
+        }
+        left.retain(|left| asked.iter().any(|(number, _)| number == left));
+        (asked, left)
+    }
+
+    fn door_says(&mut self, number: u64, seen: Seen) {
+        self.runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            main.heard(Event::Seen { number, seen });
+        });
+        self.tick();
+    }
+}
+
+fn wishes(wish: u64) -> News {
+    News::Local { wish, cannot: None }
+}
+
+fn no_door(wish: u64) -> Does {
+    Does::Door(Way { wish, proxy: None })
+}
+
+fn failed(begun: u32, url: &str) -> News {
+    News::Failed(Failed {
+        begun,
+        url: url.to_owned(),
+        code: -102,
+        description: "ERR_CONNECTION_REFUSED".to_owned(),
+    })
+}
+
+#[test]
+fn the_servers_localhost_opens_here_where_the_engine_takes_a_door() {
+    let mut trial = on();
+    trial.engine.4.set(true);
+    let asked = trial.opens(Some("localhost:5173"), "tab_5");
+    assert_eq!(asked["runtime"], "desktop");
+    assert_eq!(trial.page(0).opened.address, "http://localhost:5173/");
+    assert!(!trial.page(0).opened.with_server);
+    // No door before a page goes there, and one for all that wait.
+    assert!(trial.doors().0.is_empty());
+    trial.opens(Some("https://a.example/"), "tab_6");
+    trial.did(0);
+    trial.did(1);
+    trial.says(0, vec![wishes(7)]);
+    trial.says(1, vec![wishes(7)]);
+    let (asked, left) = trial.doors();
+    let [(number, _)] = asked[..] else {
+        panic!("{asked:?}")
+    };
+    assert!(left.is_empty());
+    // It ends before it listened: the page is told so, and its failure has the reason.
+    let over = Seen::Over {
+        code: 0,
+        reason: String::new(),
+    };
+    trial.door_says(number, over);
+    let given = |trial: &Trial| -> Vec<Does> {
+        let all = trial.did(0).into_iter().chain(trial.did(1));
+        all.filter(|did| matches!(did, Does::Door(_))).collect()
+    };
+    assert_eq!(given(&trial), [no_door(7)]);
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_surface(Surface::Browser("tab_5".into()));
+    });
+    trial.tick();
+    trial.says(0, vec![failed(1, "http://localhost:5173/")]);
+    assert!(trial.named("localhost:5173 isn’t responding"));
+    assert!(trial.named("can't open the way to the server's localhost"));
+    // Tried again, the engine wishes anew, and what was said of the wish before is old.
+    trial.runtime.click("browser-elsewhere:Retry");
+    trial.says(0, vec![wishes(9), News::Free(7)]);
+    let (asked, left) = trial.doors();
+    assert_eq!((asked.len(), left.len()), (2, 0));
+    trial.says(0, vec![place(2, "http://localhost:5173/", "The lamp")]);
+    assert!(trial.named("The lamp"));
+    // Not used any more, and wished for once more.
+    trial.says(1, vec![News::Free(9)]);
+    assert_eq!(trial.doors().1, [asked[1].0]);
+    trial.says(1, vec![wishes(12)]);
+    // It goes with the last tab.
+    for tab in ["browser:tab_5", "browser:tab_6"] {
+        assert_eq!(trial.doors().1.len(), 1);
+        trial.runtime.update(move |app, _| {
+            app.main_mut().expect("main").close_surface(tab);
+        });
+        trial.tick();
+    }
+    let (asked, left) = trial.doors();
+    assert_eq!(left, [asked[1].0, asked[2].0]);
+}
+
+#[test]
+fn a_computer_with_a_proxy_opens_no_door() {
+    let mut trial = on();
+    trial.engine.4.set(true);
+    trial.opens(Some("http://localhost:5173/"), "tab_5");
+    trial.did(0);
+    let cannot = Some(Cannot::Proxy);
+    trial.says(0, vec![News::Local { wish: 7, cannot }]);
+    assert!(trial.doors().0.is_empty());
+    assert_eq!(trial.did(0), [no_door(7)]);
+    trial.says(0, vec![failed(1, "http://localhost:5173/")]);
+    assert!(trial.named("This computer uses a proxy"));
 }
 
 #[test]

@@ -140,6 +140,9 @@ pub struct Opened {
     pub profile: Profile,
     /// The folder that downloads come into. It is the engine's.
     pub downloads: PathBuf,
+    /// The server is on this computer: its `localhost` is this one's. Else such an address is had
+    /// from the server's computer, by a door, or not at all ([`News::Local`]).
+    pub with_server: bool,
     pub waker: Option<Waker>,
 }
 
@@ -186,6 +189,28 @@ pub enum Does {
     Find(String),
     /// The next place of the words, or the one before.
     FindOn(bool),
+    /// See [`Opened::with_server`]. For all tabs of the profile.
+    WithServer(bool),
+    /// The answer to [`News::Local`], for all tabs of the profile.
+    Door(Way),
+}
+
+/// The way to `localhost` of the server's computer: the proxy's address, which has the key in it,
+/// or none, and then what goes there fails.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Way {
+    /// Which [`News::Local`] it answers.
+    pub wish: u64,
+    pub proxy: Option<String>,
+}
+
+impl fmt::Debug for Way {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Way")
+            .field("wish", &self.wish)
+            .field("is_open", &self.proxy.is_some())
+            .finish()
+    }
 }
 
 /// Where a tab is.
@@ -277,6 +302,23 @@ pub enum News {
     Broken(String),
     /// Where the words were found.
     Found(Found),
+    /// A tab goes to `localhost` of the server's computer and waits for [`Does::Door`]. A later
+    /// wish has a larger number.
+    Local {
+        wish: u64,
+        cannot: Option<Cannot>,
+    },
+    /// No tab of the profile is there any more, and the door of this wish is not used.
+    Free(u64),
+}
+
+/// Why the engine can take no door.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cannot {
+    /// This computer has a proxy of its own, which would be passed by.
+    Proxy,
+    /// Nothing would keep other sites away from it.
+    Guard,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -309,7 +351,8 @@ pub(crate) fn failure(kind: &str, code: i64, words: &str) -> (i64, String) {
             (-118, "ERR_CONNECTION_TIMED_OUT")
         }
         ("g-io-error-quark", 44) | ("NSURLErrorDomain", -1005) => (-101, "ERR_CONNECTION_RESET"),
-        ("g-io-error-quark", 37..=38) | ("NSURLErrorDomain", -1009) => {
+        ("g-io-error-quark", 37) => (-109, "ERR_ADDRESS_UNREACHABLE"),
+        ("g-io-error-quark", 38) | ("NSURLErrorDomain", -1009) => {
             (-106, "ERR_INTERNET_DISCONNECTED")
         }
         ("NSURLErrorDomain", -1007) => (-310, "ERR_TOO_MANY_REDIRECTS"),

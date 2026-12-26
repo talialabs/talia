@@ -266,7 +266,7 @@ async fn serve_port(
 }
 
 /// Resolves when the caller wants no more.
-async fn stopped(inbox: &mut mpsc::UnboundedReceiver<String>) {
+pub(crate) async fn stopped(inbox: &mut mpsc::UnboundedReceiver<String>) {
     while inbox.recv().await.is_some() {}
 }
 
@@ -320,6 +320,11 @@ async fn serve(
     let Ok(socket) = server.dial(port).await else {
         return;
     };
+    carry(connection, socket).await;
+}
+
+/// Passes on what both ends say until one has said all.
+pub(crate) async fn carry(connection: TcpStream, socket: Socket) {
     let (mut from_client, mut to_client) = connection.into_split();
     let (mut to_server, mut from_server) = socket.split();
     {

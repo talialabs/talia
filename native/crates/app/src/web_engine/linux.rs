@@ -75,6 +75,10 @@ impl Engine for System {
         self.browsers.open(opened)
     }
 
+    fn takes_doors(&self) -> bool {
+        true
+    }
+
     fn clear(&self, profile: &Profile, what: Clear) {
         self.browsers.clear(profile, what);
     }

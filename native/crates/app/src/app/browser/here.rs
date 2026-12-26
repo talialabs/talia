@@ -12,26 +12,35 @@ use std::rc::Rc;
 
 use rune::{TextEdit, Tx};
 use serde_json::{Value, json};
-use talia_native_client::Store;
+use talia_native_client::browser::door::{Door, Why};
 use talia_native_client::browser::here::{self, Own, Place};
 use talia_native_client::browser::{self, Failure, Input, Seen, Tab as Known};
 use talia_native_client::browser_extras::{Adjust, Download, Scheme};
 use talia_native_client::browser_files::{self, Job, safe_name};
 use talia_native_client::browser_settings;
 use talia_native_client::time::Millis;
+use talia_native_client::{Action, Store};
+use url::Url;
 
 use super::{Live, PAGE, refused};
 use crate::app::browser_extras::{Offered, Saving};
 use crate::app::notices::Notice;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
-use crate::web_engine::tab::{self, Clear, Does, Downloaded, Found, News, Opened, Profile, Tab};
+use crate::web_engine::tab::{
+    self, Cannot, Clear, Does, Downloaded, Found, News, Opened, Profile, Tab, Way,
+};
 use crate::web_engine::{Lost, is_web};
 
 /// The code of a page that ran and ended.
 pub const STOPPED: i64 = -1000;
 /// The code of an address that a page went to and that is not this computer's.
 pub const ELSEWHERE: i64 = -1001;
+/// The code of a page on `localhost` of the server's computer that did not come from there, whose
+/// words say why.
+pub const NO_WAY: i64 = -1002;
+/// The numbers of the doors among all that is watched.
+pub const DOORS: u64 = 1 << 36;
 /// Where a page is, is told to the server no more often than this.
 const REPORT_AFTER: Millis = 200;
 /// How soon a page that waits for the window is asked again, and once it has waited long.
@@ -154,9 +163,26 @@ struct Kept {
     file: Rc<Downloaded>,
 }
 
+/// The way of a profile's tabs to `localhost` of the server's computer, while one of them is there.
+#[derive(Debug)]
+struct Doorway {
+    /// The last wish that it is for.
+    wish: u64,
+    /// The number of its watch. None when that ended, or was another connection's.
+    number: Option<u64>,
+    door: Door,
+    /// Why there is none, whatever the port.
+    why: Option<Why>,
+    /// It listened, and the engine has it.
+    is_given: bool,
+    /// It went with the connection before this one: the engine is given another.
+    again: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct State {
     pages: HashMap<Key, Page>,
+    doors: HashMap<Profile, Doorway>,
     files: HashMap<String, Kept>,
     /// The run of the server that this connection is with; empty while it has not said it. Nothing
     /// is told it before: its tabs could have the names of ours.
@@ -281,7 +307,17 @@ impl Main {
         self.opens_here() && !url.is_some_and(|url| self.is_of_the_server(url))
     }
 
+    /// Whether the address is one of another computer that nothing leads to from here.
     fn is_of_the_server(&self, url: &str) -> bool {
+        self.is_far(url)
+            && !self
+                .web_engine()
+                .0
+                .is_some_and(|engine| engine.takes_doors())
+    }
+
+    /// Whether the address is `localhost` of a server on another computer.
+    fn is_far(&self, url: &str) -> bool {
         !self.browser.here.with_server && here::is_loopback(url)
     }
 
@@ -354,6 +390,7 @@ impl Main {
                     address: address.to_owned(),
                     profile,
                     downloads,
+                    with_server: self.browser.here.with_server,
                     waker,
                 })
             });
@@ -782,9 +819,133 @@ impl Main {
         }
     }
 
+    /// A tab of the profile goes to `localhost` of the server's computer and waits.
+    fn wishes_door(&mut self, profile: Profile, wish: u64, cannot: Option<Cannot>) {
+        // The engine goes there by itself.
+        if self.browser.here.with_server {
+            return;
+        }
+        let known = self.browser.here.doors.get(&profile);
+        if known.is_some_and(|known| known.wish >= wish) {
+            return;
+        }
+        self.shuts_door(&profile);
+        let why = cannot.map(|cannot| match cannot {
+            Cannot::Proxy => Why::Proxy,
+            Cannot::Guard => Why::Shut,
+        });
+        let doorway = Doorway {
+            wish,
+            number: None,
+            door: Door::default(),
+            why,
+            is_given: false,
+            again: false,
+        };
+        self.browser.here.doors.insert(profile.clone(), doorway);
+        if why.is_some() {
+            self.gives_door(&profile);
+        } else {
+            self.opens_door(&profile);
+        }
+    }
+
+    fn opens_door(&mut self, profile: &Profile) {
+        let number = DOORS + self.watch_number();
+        let Some(doorway) = self.browser.here.doors.get_mut(profile) else {
+            return;
+        };
+        doorway.number = Some(number);
+        doorway.door = Door::default();
+        doorway.why = None;
+        doorway.is_given = false;
+        doorway.again = false;
+        let door = doorway.door.clone();
+        self.act(Action::Door { number, door });
+    }
+
+    fn shuts_door(&mut self, profile: &Profile) {
+        let doorway = self.browser.here.doors.remove(profile);
+        if let Some(number) = doorway.and_then(|doorway| doorway.number) {
+            self.act(Action::Unwatch { number });
+        }
+    }
+
+    /// Tells the engine where the door is, or that there is none.
+    fn gives_door(&self, profile: &Profile) {
+        let here = &self.browser.here;
+        let Some(doorway) = here.doors.get(profile) else {
+            return;
+        };
+        let way = Way {
+            wish: doorway.wish,
+            proxy: doorway.door.address(),
+        };
+        // One tab hears it for all.
+        let mut tabs = here.pages.iter().filter(|(_, page)| page.web.is_some());
+        if let Some((_, page)) = tabs.find(|(key, _)| self.profile_here(key) == *profile) {
+            page.does(Does::Door(way));
+        }
+    }
+
+    /// What a door says: that it listens, or that it ended by itself.
+    pub(in crate::app) fn door_seen(&mut self, number: u64, seen: &Seen) {
+        let mut all = self.browser.here.doors.iter_mut();
+        let Some((profile, doorway)) = all.find(|(_, one)| one.number == Some(number)) else {
+            return;
+        };
+        if matches!(seen, Seen::Over { .. }) {
+            doorway.number = None;
+            // It was there until the session was over.
+            let was_there = doorway.why.is_none() && doorway.is_given;
+            doorway.why = Some(if was_there {
+                Why::Unreachable
+            } else {
+                Why::Shut
+            });
+        } else {
+            doorway.is_given = true;
+        }
+        let profile = profile.clone();
+        self.gives_door(&profile);
+    }
+
+    /// Shuts the doors that no tab uses, and opens those anew that went with the last connection.
+    fn tend_doors(&mut self) {
+        if self.browser.here.doors.is_empty() {
+            return;
+        }
+        let pages = self.browser.here.pages.keys();
+        let used: Vec<Profile> = pages.map(|key| self.profile_here(key)).collect();
+        let doors: Vec<_> = { self.browser.here.doors.iter() }
+            .map(|(profile, doorway)| (profile.clone(), doorway.again))
+            .collect();
+        for (profile, again) in doors {
+            if !used.contains(&profile) {
+                self.shuts_door(&profile);
+            } else if again {
+                self.opens_door(&profile);
+                // Until it listens nothing is sent to where the last one was.
+                self.gives_door(&profile);
+            }
+        }
+    }
+
+    /// Why this address of the server's computer was not reached, where that is known.
+    fn why_no_way(&self, key: &Key, url: &str) -> Option<String> {
+        if !self.is_far(url) {
+            return None;
+        }
+        let port = Url::parse(url).ok()?.port_or_known_default()?;
+        let doorway = self.browser.here.doors.get(&self.profile_here(key))?;
+        let why = doorway.why.or_else(|| doorway.door.why(port))?;
+        Some(why.words(port))
+    }
+
     /// Hears what the pages said. Whether there is something to draw, and when to come again.
     pub(in crate::app) fn tick_here(&mut self, now: Millis) -> (bool, Option<Millis>) {
         self.browser.here.now = now;
+        self.tend_doors();
         if self.browser.here.pages.is_empty() {
             return (false, None);
         }
@@ -850,6 +1011,10 @@ impl Main {
             News::Failed(failed) => self.is_of_the_server(&failed.url),
             _ => false,
         };
+        let no_way = match &news {
+            News::Failed(failed) => self.why_no_way(key, &failed.url),
+            _ => None,
+        };
         let Some(page) = self.browser.here.pages.get_mut(key) else {
             return;
         };
@@ -891,8 +1056,23 @@ impl Main {
                 self.is_at(key);
             }
             News::Failed(failed) => {
-                page.fails(failed.begun, failed.url, failed.code, failed.description);
+                let (code, description) = no_way.map_or_else(
+                    || (failed.code, failed.description),
+                    |words| (NO_WAY, words),
+                );
+                page.fails(failed.begun, failed.url, code, description);
                 self.is_at(key);
+            }
+            News::Local { wish, cannot } => {
+                let profile = self.profile_here(key);
+                self.wishes_door(profile, wish, cannot);
+            }
+            News::Free(wish) => {
+                let profile = self.profile_here(key);
+                let known = self.browser.here.doors.get(&profile);
+                if known.is_some_and(|known| known.wish <= wish) {
+                    self.shuts_door(&profile);
+                }
             }
             News::Crashed(begun) => {
                 page.failed = Some(begun);
@@ -1322,7 +1502,13 @@ impl Main {
 
     /// Whether the server is on this computer, which is known only some time after the start.
     pub(in crate::app) fn note_server_here(&mut self, is: bool) {
-        if std::mem::replace(&mut self.browser.here.with_server, is) || !is {
+        if std::mem::replace(&mut self.browser.here.with_server, is) == is {
+            return;
+        }
+        for page in self.browser.here.pages.values() {
+            page.does(Does::WithServer(is));
+        }
+        if !is {
             return;
         }
         // What was taken for another machine's is this one's after all.
@@ -1355,6 +1541,10 @@ impl State {
         for page in self.pages.values_mut() {
             page.watcher = None;
             page.told_anew();
+        }
+        // They ended with the connection. One that never came to be has its reason still.
+        for doorway in self.doors.values_mut() {
+            doorway.again = doorway.number.take().is_some() || doorway.is_given;
         }
     }
 }

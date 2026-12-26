@@ -2601,6 +2601,9 @@ impl Main {
             Event::Seen { number, seen } if number >= devices_tools::HUB => {
                 self.every_pane(|main| main.device_hub_seen(number, &seen));
             }
+            Event::Seen { number, seen } if number >= browser::here::DOORS => {
+                self.door_seen(number, &seen);
+            }
             Event::Seen { number, seen } if number >= details_card::WATCHES => {
                 self.forward_seen(number, &seen);
             }

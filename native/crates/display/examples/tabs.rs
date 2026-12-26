@@ -6,7 +6,7 @@
 //! `> <word> <n> <field>...` goes to the program (`tabs.c`), with `BASE` for the base. `wait <ms>`,
 //! `size <n> <w> <h> <scale>`, `at <n> <x> <y>`, `press`, `middle`, `right`, `focus <n>`,
 //! `type <text>`, `key <name>`, `keep <n> <file>` (a PPM picture), `pictures <n>`, `closed <n>`,
-//! `save <download>`, `files` (what lies in the downloads), `crash` (ends what runs the pages).
+//! `door [<proxy>]` (the answer to the last wish for one), `save <download>`, `files` (what lies in the downloads), `crash` (ends what runs the pages).
 
 #[cfg(target_os = "linux")]
 fn main() {
@@ -108,9 +108,14 @@ mod linux {
         let (mut child, ours) = start(theirs, does).expect("the program");
         let hears = BufReader::new(ours.try_clone().expect("the same"));
         let base_of = base.clone();
+        let wish = Arc::new(Mutex::new(String::new()));
+        let wished = Arc::clone(&wish);
         let printer = std::thread::spawn(move || {
             for line in hears.lines().map_while(Result::ok) {
                 let fields: Vec<_> = line.split(' ').map(plain).collect();
+                if fields[0] == "local" {
+                    wished.lock().expect("wished").clone_from(&fields[2]);
+                }
                 println!("{}", fields.join("|").replace(&base_of, "BASE"));
             }
         });
@@ -139,6 +144,12 @@ mod linux {
                         .map(|one| safe(&plain(one).replace("BASE", base)));
                     let line = fields.collect::<Vec<_>>().join(" ");
                     writeln!(&ours, "{line}").expect("told");
+                }
+                "door" => {
+                    let wish = wish.lock().expect("the wish");
+                    let proxy = with.iter().map(|one| format!(" {}", safe(one)));
+                    let proxy: String = proxy.collect();
+                    writeln!(&ours, "door 0 {wish}{proxy}").expect("told");
                 }
                 "wait" => std::thread::sleep(Duration::from_millis(with[0].parse().expect("ms"))),
                 "size" => {

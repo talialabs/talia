@@ -77,6 +77,8 @@ pub struct Scripted(
     pub Rc<RefCell<Vec<(Profile, Clear)>>>,
     /// The folders of the servers that were removed.
     pub Rc<RefCell<Vec<PathBuf>>>,
+    /// Whether it takes doors.
+    pub Rc<Cell<bool>>,
 );
 
 impl Scripted {
@@ -104,6 +106,10 @@ impl Engine for Scripted {
         let tab = Browsed::new(opened);
         self.1.borrow_mut().push(Rc::clone(&tab));
         Ok(Rc::new(tab))
+    }
+
+    fn takes_doors(&self) -> bool {
+        self.4.get()
     }
 
     fn clear(&self, profile: &Profile, what: Clear) {

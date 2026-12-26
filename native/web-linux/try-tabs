@@ -69,6 +69,7 @@ heard 'at\|4\|2\|BASE/two\|Two\|0\|.\|0'
 heard 'ended Ok\(Some\(0\)\)'
 
 cat >"$work/steps" <<'END'
+> here 0 1
 size 1 300 200 1
 > open 1 BASE/cookie
 > seen 1 1
@@ -78,4 +79,30 @@ run "$work/profile" "$work/steps"
 heard 'at\|1\|1\|BASE/cookie\|had kept=yes\|0\|0\|0'
 run "" "$work/steps"
 heard 'at\|1\|1\|BASE/cookie\|had none\|0\|0\|0'
+
+# The way to localhost of a server on another computer.
+other=$(python3 -c 'import socket; s = socket.socket(type=socket.SOCK_DGRAM); s.connect(("192.0.2.1", 9)); print(s.getsockname()[0])')
+python3 "$here/tabs-door.py" "$other" >"$work/asked" 2>&1 & doors=$!
+trap 'kill $server $doors 2>/dev/null; rm -rf "$work"' EXIT
+for _ in $(seq 50); do ! grep -q ^ports "$work/asked" || break; sleep 0.1; done
+read -r _ _ own _ away _ door _ <"$work/asked"
+sed "s#OTHER#http://$other:$away#g; s/OWN/$own/g; s/DOOR/$door/g" "$here/tabs-door-steps" >"$work/steps"
+run "" "$work/steps"
+sed -i "s#http://$other:$away#OTHER#g; s/$own/OWN/g" "$work/heard"
+fail() { cat "$work/heard" "$work/errors" "$work/asked"; echo "try-tabs: $1" >&2; exit 1; }
+nothing='fetch nothing, name nothing, number nothing, redirect nothing, script nothing, socket nothing, worker nothing'
+for tab in 1 2; do heard "at\|$tab\|1\|OTHER/steals\|$nothing\|0\|0\|0"; done
+heard 'local\|1\|[0-9]*\|'
+heard 'at\|1\|[0-9]*\|http://localhost:OWN/page\|http://localhost:OWN page=yes hello true\|0\|1\|0'
+heard 'failed\|1\|[0-9]*\|http://127.0.0.1:OWN/wrong-key\|.*'
+heard 'at\|1\|[0-9]*\|http://app.localhost:OWN/named\|server /named\|0\|1\|0'
+heard 'free\|0\|[0-9]*'
+heard 'failed\|1\|[0-9]*\|http://localhost:OWN/none\|.*'
+heard 'at\|1\|[0-9]*\|http://localhost:OWN/here\|own /here\|0\|1\|0'
+# Each time the tab goes there anew, and no more.
+[ "$(grep '^local|1|' "$work/heard" | sort -u | wc -l)" = 3 ] || fail 'not three wishes'
+grep -qx 'door: wrong key' "$work/asked" || fail 'the other key was not tried'
+# This computer was asked nothing before the server was on it.
+[ "$(grep '^own' "$work/asked" | grep -v favicon)" = 'own /here' ] || fail 'this computer was asked'
+! grep -v ' /leads/' "$work/asked" | grep stolen || fail 'another site got something'
 echo PASS

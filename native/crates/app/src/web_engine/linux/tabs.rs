@@ -20,8 +20,8 @@ use talia_native_display::program::{self, Does as Runs};
 use talia_native_display::{Heard, Screen, Size, Tell};
 
 use super::super::tab::{
-    Clear, Does, Downloaded, Failed, Found, News, Opened, Place, Profile, Question, Tab, all_gone,
-    failure, is_gone, mark_gone, remove_profile,
+    Cannot, Clear, Does, Downloaded, Failed, Found, News, Opened, Place, Profile, Question, Tab,
+    Way, all_gone, failure, is_gone, mark_gone, remove_profile,
 };
 use super::super::{Lost, Web, is_web};
 use super::{Focus, cursor, lock, not_started, sized, takes_input, wake, writer};
@@ -71,6 +71,7 @@ impl Browsers {
             all.insert(opened.profile, runs);
             new
         };
+        browser.with_server(opened.with_server);
         Ok(browser.open(&opened.address))
     }
 
@@ -180,6 +181,7 @@ enum Words {
     Downloaded(u32, String, u64),
     Broken(String),
     Found(u32),
+    Local(u64, Option<Cannot>),
 }
 
 impl Words {
@@ -194,6 +196,7 @@ impl Words {
             Self::Files(..) | Self::Filed => 5,
             Self::Broken(_) => 6,
             Self::Found(_) => 7,
+            Self::Local(..) => 8,
             Self::Opens(_) | Self::Downloaded(..) => return None,
         })
     }
@@ -206,6 +209,8 @@ struct Told {
     /// they are of was closed meanwhile.
     unwanted: Vec<String>,
     copied: Option<String>,
+    /// The last wish whose door is not used any more, until some tab has heard it.
+    free: Option<u64>,
     was_seen: bool,
     is_gone: bool,
 }
@@ -304,6 +309,10 @@ impl Browser {
             safe(field, &mut line);
         }
         let _ = self.lines.send(line);
+    }
+
+    fn with_server(&self, is: bool) {
+        self.say("here", 0, [if is { "1" } else { "0" }]);
     }
 
     fn open(self: &Rc<Self>, address: &str) -> Rc<dyn Tab> {
@@ -420,6 +429,10 @@ impl Told {
             }
             return;
         }
+        if word == "free" {
+            self.free = field().parse().ok();
+            return;
+        }
         let Some(said) = self.tabs.get_mut(&tab) else {
             if word == "downloaded"
                 && let Ok(number) = field().parse::<u32>()
@@ -502,6 +515,17 @@ impl Told {
             }
             "broken" => Words::Broken(field()),
             "found" => Words::Found(field().parse().unwrap_or_default()),
+            "local" => {
+                let Ok(wish) = field().parse() else {
+                    return;
+                };
+                let cannot = match field().as_str() {
+                    "" => None,
+                    "proxy" => Some(Cannot::Proxy),
+                    _ => Some(Cannot::Guard),
+                };
+                Words::Local(wish, cannot)
+            }
             _ => return,
         };
         self.say(tab, Line::News(news));
@@ -602,6 +626,7 @@ impl Inner {
                 Words::Broken(name) => News::Broken(name),
                 Words::Found(0) => News::Found(Found::Nowhere),
                 Words::Found(count) => News::Found(Found::In(count)),
+                Words::Local(wish, cannot) => News::Local { wish, cannot },
             },
         }
     }
@@ -743,18 +768,26 @@ impl Tab for Page {
             Does::Find(words) if words.is_empty() => tab.say("unfind", []),
             Does::Find(words) => tab.say("find", [words.as_str()]),
             Does::FindOn(on) => tab.say(if on { "next" } else { "previous" }, []),
+            Does::WithServer(is) => tab.browser.with_server(is),
+            Does::Door(Way { wish, proxy }) => {
+                let wish = wish.to_string();
+                let fields = [Some(wish.as_str()), proxy.as_deref()];
+                tab.browser.say("door", 0, fields.into_iter().flatten());
+            }
         }
     }
 
     fn news(&self) -> Vec<News> {
-        let (at, lines) = {
+        let (at, lines, free) = {
             let mut told = lock(&self.0.browser.told);
             let Some(said) = told.tabs.get_mut(&self.0.number) else {
                 return Vec::new();
             };
-            (said.at.take(), std::mem::take(&mut said.news))
+            let (at, lines) = (said.at.take(), std::mem::take(&mut said.news));
+            (at, lines, told.free.take())
         };
         let news = lines.into_iter().map(|line| self.0.news(line));
+        let news = free.map(News::Free).into_iter().chain(news);
         // Where it is comes last: it is newer than all else that was said.
         news.chain(at.map(News::At)).collect()
     }
@@ -778,6 +811,10 @@ mod tests {
             "ask 1 prompt Your%0Aname%3F lamp",
             "ask 1 shout words ",
             "downloaded 1 4 ..%2Fa.txt 17",
+            "local 1 70",
+            "local 1 80 proxy",
+            "local 1 x",
+            "free 0 60",
             "nonsense",
             "",
         ] {
@@ -792,6 +829,7 @@ mod tests {
             Line::Popup(1_073_741_824),
             Line::News(asks),
             Line::News(file),
+            Line::News(local),
         ] = &said.news[..]
         else {
             panic!("{:?}", said.news)
@@ -803,6 +841,9 @@ mod tests {
         };
         assert_eq!(*asks, Words::Asks(question));
         assert_eq!(*file, Words::Downloaded(4, "../a.txt".to_owned(), 17));
+        // Of the wishes only the last counts.
+        assert_eq!(*local, Words::Local(80, Some(Cannot::Proxy)));
+        assert_eq!(told.free, Some(60));
         assert!(told.tabs.contains_key(&1_073_741_824));
     }
 
