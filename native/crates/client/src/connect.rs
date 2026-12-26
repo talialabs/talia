@@ -43,7 +43,7 @@ pub use requests::{Decision, HostNotice, HostRequest, HostRequests, Noticed};
 pub use roster::{Listed, Reach, Roster};
 pub(crate) use saved::no_token;
 pub use saved::{is_of, over_connect, saved};
-pub use service::{Linked, Status, TUNNELS};
+pub use service::{Linked, Status};
 pub use sign_in::Step;
 pub use switch::{
     Command, Control, Facts, Hold, Known, LinkState, May, Reachability, Row, looks_like_a_tunnel,

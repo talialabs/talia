@@ -5097,7 +5097,9 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   it.
 - `connect/roster.rs` is the list of the account's machines and how each is; `Account::refresh` asks
   for it at a new sign-in, when Environments or the account's page opens, and by their button. It is
-  of one sign-in and empty after it.
+  of one sign-in and empty after it. How many tunnels the account may have comes with it, from
+  `GET /v1/client/t3chat-link`: only for "2 of 5 tunnels in use", which is not there until the service has
+  answered. Nothing here refuses a machine by that number; the service does, and its refusal names its own.
 
 ### What is seen of it
 

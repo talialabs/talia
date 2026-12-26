@@ -478,12 +478,12 @@ async fn the_service_says_why_it_makes_no_link() {
     let stage = Stage::new().await;
     let account = stage.signed_in().await;
     let tag = "RelayEnvironmentLinkLimitExceededError";
-    let limit = json!({"_tag": tag, "maxTunnels": 3, "traceId": "trace-1"});
+    let limit = json!({"_tag": tag, "maxTunnels": 5, "traceId": "trace-1"});
     stage.instead(LINKS, 403, limit);
     let failure = stage.press(&account, true).end().await.1;
     let failure = failure.expect_err("there is no place");
-    assert_eq!(failure.full, Some(3));
-    assert!(failure.words.contains("already has its 3 machines"));
+    assert_eq!(failure.full, Some(5));
+    assert!(failure.words.contains("already has its 5 machines"));
     // Told no, there is nothing to take back.
     assert_eq!(stage.times(LISTED), 0);
 

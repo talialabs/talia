@@ -216,12 +216,12 @@ fn why_it_failed_stands_in_the_row() {
     end(&mut runtime, Told::Done(Err(no_place())), &unlinked());
     assert_eq!(switch(&runtime), OFF);
     assert_eq!(titles(&mut runtime)[0], "Could not update Talia Connect");
-    assert!(shows(&runtime, "its 3 machines, which"));
+    assert!(shows(&runtime, "its 5 machines, which"));
     // It stays for as long as the machine stands so, and goes when somebody linked it elsewhere.
     state_is(&mut runtime, &unlinked());
     assert!(runtime.find("talia-connect-note").is_some());
     state_is(&mut runtime, &ours(&stage));
-    assert!(!shows(&runtime, "its 3 machines, which"));
+    assert!(!shows(&runtime, "its 5 machines, which"));
     assert!(runtime.find(SETTINGS).is_none());
 
     // One goes first on the page of the account.
