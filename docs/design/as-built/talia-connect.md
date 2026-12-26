@@ -176,6 +176,18 @@ only questions signed with the key that the service gave when the link was made,
 for this machine and this user, once. Whether a new device needs the owner's yes
 is `talia-auth`'s matter.
 
+**Webhooks** (`hooks.rs`; upstream's `RelayDeliveryProof.ts` and
+`relayHookBaseUrl`). The service has a lasting address for the webhooks of each
+machine, `<service>/v1/hooks/<16 digits>/<hook>/<token>`, and passes on what comes
+there. `RelayHooks` (in `talia-kernel`) gives `talia-schedules` that address, and
+says of a request whether the service passed it on. Anybody can call the machine's
+own name with the service's headers, so they count only with a note signed with the
+service's key for this machine, this hook, this delivery and its time, at most 25
+hours old. Otherwise the request is one that came here itself.
+
+The digits are read from the machine's name. Upstream reads them from the tunnel's,
+which talia does not keep; the service ends both with the same ones.
+
 ## Other than upstream
 
 - Upstream gives a tunnel that the command line made back at each shutdown,
@@ -217,11 +229,13 @@ is `talia-auth`'s matter.
 `tests/upstream/record.sh` runs upstream's own code: 186 steps of its handling
 of the service's questions, and the requests, proofs and meaning of 18 refusals
 of `CloudLink`, 20 answers about a machine's request, 125 requests of an app with what the service hears of each, and
-what 86 findings of a check mean. The tests hold ours against the answers. The rest runs against a
+what 86 findings of a check mean, and which of 40 requests on a webhook count as the service's. The tests hold ours against the answers. The rest runs against a
 stand-in for the service on 127.0.0.1.
 
 ## Missing
 
+- Asking the service for what it held while this machine was away. It is not told
+  so yet, and tries again by itself, up to ten minutes later.
 - Publishing what the agents do (upstream's notifications and Live Activities).
   The switches for it are kept and told, and the service hears of them.
 - The yes to a machine that asks is given on the page; the native app shows no

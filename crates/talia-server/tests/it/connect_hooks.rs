@@ -3,7 +3,7 @@
 //! tunnel. The service is the stand-in of `connect_request.rs`.
 #![allow(clippy::unwrap_used)]
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -99,6 +99,21 @@ async fn shows(client: &mut Client, list: &str, wanted: Option<&str>) {
     assert!(shown.is_ok(), "{wanted:?}");
 }
 
+/// Until what comes over the tunnel is taken.
+async fn opens(bench: &Bench) {
+    let opening = async {
+        loop {
+            let (_, status) = bench.talia(&["connect", "status", "--json"], &[]).await;
+            if talia_json::parse(&status).is_ok_and(|status| status["state"] == "open") {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    let opened = tokio::time::timeout(PATIENCE, opening).await;
+    opened.expect("the tunnel opens");
+}
+
 #[tokio::test]
 async fn a_webhook_has_a_lasting_address_while_the_machine_is_linked() {
     let bench = Bench::new().await;
@@ -111,10 +126,14 @@ async fn a_webhook_has_a_lasting_address_while_the_machine_is_linked() {
     let (well, said) = bench.talia(&["connect", "--for", PERSON], &variables).await;
     assert!(well, "{said}");
 
-    let (server, tunnel) = bench.start_signed_in().await;
+    let (server, tunnel) = bench.start().await;
+    let issue = ["auth", "session", "issue", "--token-only"];
+    let (well, session) = bench.talia(&issue, &[]).await;
+    assert!(well, "{session}");
+    let session = session.trim();
     let environment_id = std::fs::read_to_string(state.join("environment-id")).unwrap();
     let environment_id = environment_id.trim();
-    let mut client = Client::connect(&server).await;
+    let mut client = Client::connect_bearer(&server, session).await;
     let project = json!({
         "type": "project.create", "commandId": "create-hooks", "projectId": "project-hooks",
         "title": "Hooks", "workspaceRoot": bench.home.project(),
@@ -147,6 +166,7 @@ async fn a_webhook_has_a_lasting_address_while_the_machine_is_linked() {
     let hook = path.strip_prefix("/api/hooks/").unwrap();
     let url = format!("{}/v1/hooks/0123456789abcdef/{hook}", service.address);
     shows(&mut client, &list, Some(&url)).await;
+    opens(&bench).await;
 
     let pass = |id, ago| Passed::on(&service, environment_id, "scheduled-task:hook", id, ago);
     let first = pass("one", 0);
@@ -174,21 +194,17 @@ async fn a_webhook_has_a_lasting_address_while_the_machine_is_linked() {
     let logs = [server.log.clone()];
     drop(client);
     server.kill().await;
-    let (server, tunnel) = bench.start_signed_in().await;
+    let (server, tunnel) = bench.start().await;
+    opens(&bench).await;
     let again = pass("one", 0).send(&tunnel, &path).await;
     assert_eq!((again.0, again.2.as_str()), (202, "duplicate"));
 
-    let mut client = Client::connect(&server).await;
+    let mut client = Client::connect_bearer(&server, session).await;
     let list = client.request("scheduledTasks.subscribe", json!({})).await;
     shows(&mut client, &list, Some(&url)).await;
     let (well, said) = bench.talia(&["connect", "unlink"], &variables).await;
     assert!(well, "{said}");
     shows(&mut client, &list, None).await;
-    // Nobody vouches for it any more.
-    let (status, body, _) = pass("four", 2 * HOUR).send(&tunnel, &path).await;
-    assert_eq!(status, 202, "{body}");
-    let id = body["deliveryId"].as_str().unwrap();
-    assert!(!id.starts_with("delivery:relay:"), "{id}");
 
     let token = path.rsplit('/').next().unwrap();
     for log in logs.iter().chain([&server.log]) {

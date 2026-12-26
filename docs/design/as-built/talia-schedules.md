@@ -23,7 +23,20 @@ For a review before a merge, everything that gives access:
 - `webhook/route.rs`: what a sender is told. `talia-workflows/src/hooks.rs`: the route, without sign-in.
   `TaskHooks::refused` answers a wrong address or token before the body is read.
 - `webhook/template.rs` (what of a request reaches the agent, and which headers are redacted) and `webhook/log.rs`.
+- What a request says of the account service of Talia Connect counts only as `RelayHooks::delivery` found it signed
+  (`HookRequest::relayed`, set by the route): its id, and when the service had it.
 - `service.rs` `webhook_of` and `rows.rs` `webhook_credentials`: how the token and secret are kept.
+
+While the machine is linked, a task's `url` is its lasting one at the account service (`RelayHooks::address`). It is put
+in when a task is shown (`put_urls`) and never kept, so it goes with the link. Whoever follows the list is told when the
+link changes; upstream tells it at the next change of a task.
+
+A delivery that the service passed on is remembered for 48 hours in `scheduled_task_webhook_relay_deliveries`, since the
+service sends it again when it hears no answer. Upstream claims it at the start and gives the claim back when nothing
+came of it. Here it is written in the transaction that decides what becomes of the delivery: a stop in between leaves
+nothing that says it was had, and a repeat beside one that is put off is not taken for done. What is remembered in the end
+is the same (`webhook.json` has the table after each step). An accepted delivery that is not gathered runs from memory: if
+talia stops before it began, it is lost, as upstream.
 
 Limits upstream does not state: a prompt is rendered only until it is past refusing (a deeply nested value is
 thousands of times its request written out), a replay or coalescing key only to 16 MiB (past that the request
@@ -39,7 +52,8 @@ request sent twice at once and a held delivery across a restart.
 - `runs.json`: 10 scenarios of the same service with the launch and the send replaced: what it asks of them and the rows after every step.
 - `recovery.json`: 128 interrupted rows and what upstream's startup leaves of them.
 
-- `webhook.json`: templates, redaction, filters, signatures, and four scenarios of the same service's deliveries.
+- `webhook.json`: templates, redaction, filters, signatures, and six scenarios of the same service's deliveries, two of
+  them with an account service.
   Parity `33-webhooks` sends requests to both servers.
 
 Only in Rust: gate scripts with a real shell, the time limit, one run at a time, the port. `talia-server/tests/it/first_turn/scheduled.rs` runs a task through the server with the scripted `claude`, and once after a restart.
@@ -47,8 +61,7 @@ Only in Rust: gate scripts with a real shell, the time limit, one run at a time,
 ## Missing
 
 - The agent tools are `talia-mcp`'s (`tools/schedules.rs`), over the port; who may see and change a task is checked there.
-- Webhooks: talia has no relay, so a task's `url` is null (the app builds it from the address it is on), relay
-  headers are never trusted and the maximum age of a request never expires one. No managed policy `webhookTasks`.
+- Webhooks: no managed policy `webhookTasks`. A delivery does not join the trace of the account service.
 - `moveThreadTasks`: nothing in talia moves a thread to another project yet. A run does follow a thread that has moved.
 - `blockedByPolicy` on a listed task.
 - Restart continuations and the restore of a removed worktree are not built in talia, so a gate script of a thread whose worktree was removed runs in the project folder, as upstream's does before the run.
