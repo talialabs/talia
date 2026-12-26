@@ -12,6 +12,7 @@ use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::usage_chart::{chart, color, written};
+use crate::usage_segment_view::BODY;
 use crate::{agent_sign, settings_page, sidebar, tabs_view, usage_limits_view, usage_model_view};
 
 const FIGURE: TextStyle = TextStyle::new(36.0, 600.0);
@@ -105,11 +106,13 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> [El; 2] {
     [pane, over]
 }
 
-/// The page has the keyboard when it comes, and none of its controls gets it unasked.
+/// The page has the keyboard when it comes, and none of its controls gets it unasked. A login's
+/// pop-up that comes with the page has it instead.
 fn came(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.usage.stood = true;
-        tx.focus(PANE, false);
+        let pop_up = main.usage_segment().is_some_and(|(_, pressed)| pressed);
+        tx.focus(if pop_up { BODY } else { PANE }, false);
     }
 }
 
