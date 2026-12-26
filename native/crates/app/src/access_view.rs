@@ -9,10 +9,11 @@ use qrcodegen::{QrCode, QrCodeEcc};
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, SegmentedControl, TextInput};
 use talia_native_client::access::{self, Device, DeviceKind, Link, Preset, SCOPES, Secret};
+use talia_native_client::connect_devices::{Request, Trusted};
 use talia_native_client::time::Millis;
 use talia_native_parts::checkbox::Checkbox;
 
-use crate::app::access::{Confirm, Dialog, paired};
+use crate::app::access::{After, Confirm, Dialog, paired, trusted_since};
 use crate::app::{App, Main, Screen};
 use crate::broadcast_view::{self, Mask};
 use crate::icons;
@@ -105,6 +106,13 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
             .child(links(look, main).key("links"))
             .child(section(look, "authorized", "Authorized clients", others))
             .child(clients(look, main, read == Some(true), now).key("clients"));
+        if read == Some(true)
+            && let Some(devices) = connect_devices(look, main, now)
+        {
+            page = page
+                .child(section(look, "connect", "Talia Connect devices", None))
+                .child(devices.key("connect-devices"));
+        }
     } else if let Some(words) = main.session_unverified() {
         page = page.child(alert(look, words).key("access-problem"));
     }
@@ -643,6 +651,147 @@ fn device_row(look: &Look, main: &Main, device: &Device, now: Millis) -> El {
         .children(revoke)
 }
 
+/// The devices of Talia Connect: those that wait, then those that are trusted. None while there are
+/// none, and for a server that does not know of them.
+fn connect_devices(look: &Look, main: &Main, now: Millis) -> Option<El> {
+    let trusted = main.trusted_devices()?;
+    let waiting = main.waiting_devices();
+    if trusted.is_empty() && waiting.is_empty() {
+        return None;
+    }
+    let waiting = waiting.into_iter().map(|one| waiting_row(look, main, one));
+    let trusted = trusted.iter().map(|one| trusted_row(look, main, one, now));
+    Some(card(look, waiting.chain(trusted).collect()))
+}
+
+/// Whether nothing of a device can be pressed now: this session may not, the connection is away, or
+/// the list is from before it was.
+fn connect_off(main: &Main) -> bool {
+    let away = main.connection_banner().is_some() || !main.access_fresh();
+    away || main.may(access::WRITE) != Some(true)
+}
+
+fn waiting_row(look: &Look, main: &Main, request: &Request) -> El {
+    let (id, code) = (&request.id, &request.code);
+    let busy = main.connect_busy(id);
+    let off = busy || connect_off(main);
+    let about = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(4.0)
+        .child(
+            row()
+                .gap(6.0)
+                .items_center()
+                .child(dot(look.waiting))
+                .child(
+                    text("Waiting for approval \u{b7}")
+                        .font(TITLE)
+                        .color(look.text),
+                )
+                .child(
+                    text(code.clone())
+                        .key(format!("waiting-code-{id}"))
+                        .font(TITLE.mono())
+                        .color(look.text),
+                ),
+        )
+        // What the device says of itself, which can be anything: the code is what counts.
+        .child(
+            text(request.client.line())
+                .key(format!("waiting-line-{id}"))
+                .data(Mask::Private)
+                .font(TINY)
+                .color(look.muted)
+                .wrap_anywhere(),
+        )
+        .child(
+            text("Approve only if the device in front of you shows this code.")
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        );
+    let answer = |key: &str, label: &str, variant, yes: bool| {
+        let (id, code) = (id.clone(), code.clone());
+        Button::new(label)
+            .variant(variant)
+            .disabled(off)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut()
+                    && main.approves(tx)
+                {
+                    main.answer_waiting_device(&id, &code, yes);
+                }
+            })
+            .build(&look.kit)
+            // With the code: a button that has the keyboard is not that of another code.
+            .key(format!("{key}-{}-{}", request.id, request.code))
+    };
+    let approve = if busy { "Saving\u{2026}" } else { "Approve" };
+    row()
+        .key(format!("waiting-{id}"))
+        .role("group")
+        .label(format!("Waiting for approval, code {code}"))
+        .px(16.0)
+        .py(12.0)
+        .gap(8.0)
+        .items_center()
+        .child(about)
+        .child(answer("deny", "Deny", ButtonVariant::Danger, false))
+        .child(answer("approve", approve, ButtonVariant::Contrast, true))
+}
+
+fn trusted_row(look: &Look, main: &Main, device: &Trusted, now: Millis) -> El {
+    let key = &device.key;
+    let busy = main.connect_busy(key);
+    let line = device.client.line();
+    // What cannot be seen cannot be revoked.
+    let hidden = main.device().on(broadcast_view::ON);
+    let about = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(4.0)
+        .child(
+            text(line.clone())
+                .data(Mask::Private)
+                .font(TITLE)
+                .color(look.text)
+                .wrap_anywhere(),
+        )
+        .child(
+            text(trusted_since(device, now))
+                .key(format!("trusted-since-{key}"))
+                .font(TINY)
+                .color(look.muted)
+                .wrap(),
+        );
+    let revoke = (!hidden).then(|| {
+        let key = key.clone();
+        button(
+            look,
+            &format!("revoke-trusted-{key}"),
+            if busy { "Revoking\u{2026}" } else { "Revoke" },
+            ButtonVariant::Danger,
+            busy || connect_off(main),
+            move |main| main.ask_revoke_trusted(&key, now),
+        )
+    });
+    row()
+        .key(format!("trusted-{key}"))
+        .role("group")
+        .label(if hidden {
+            "Talia Connect device".to_owned()
+        } else {
+            line
+        })
+        .px(16.0)
+        .py(12.0)
+        .gap(12.0)
+        .items_center()
+        .child(about)
+        .children(revoke)
+}
+
 // The dialogs, over the settings.
 
 pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Option<El> {
@@ -657,19 +806,28 @@ pub(crate) fn dialogs(look: &Look, main: &Main, window: (f32, f32)) -> Option<El
 }
 
 fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> El {
+    let after = main.after_revoking();
     let (title, facts, said) = match question {
+        // A device of Talia Connect needs no pairing link.
         Confirm::Device { name, facts, .. } => (
             format!("Revoke {name}?"),
             Some(facts.clone()),
-            "This client will need a new pairing link before reconnecting.",
+            (after.is_none())
+                .then_some("This client will need a new pairing link before reconnecting."),
         ),
+        Confirm::Trusted { name, facts, .. } => {
+            (format!("Revoke {name}?"), Some(facts.clone()), None)
+        }
         Confirm::Others => (
             "Revoke all other clients?".to_owned(),
             None,
-            "Other paired clients will need a new pairing link before reconnecting. Open pairing \
-             links stop working too.",
+            Some(
+                "Other paired clients will need a new pairing link before reconnecting. Open \
+                 pairing links stop working too.",
+            ),
         ),
     };
+    let securing = main.securing();
     let content = col()
         .gap(14.0)
         .child(
@@ -683,10 +841,29 @@ fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> 
                         .color(look.muted)
                         .wrap()
                 }))
-                .child(words(look, said)),
+                .children(said.map(|said| words(look, said)))
+                .children(after.map(|after| {
+                    let said = match after {
+                        After::Returns { .. } => {
+                            "Approval for new devices is off, so a revoked device signed in to \
+                             your Talia Connect account can connect again on its own."
+                        }
+                        After::Waits => APPROVED_AGAIN,
+                    };
+                    words(look, said).key("revoke-after")
+                })),
         )
+        .children(match after {
+            Some(After::Returns { require }) => Some(require_approval(look, require, securing)),
+            _ => None,
+        })
+        .children(main.unsecured().map(|why| {
+            let why = format!("Nothing was revoked, as approval was not turned on. {why}");
+            alert(look, &why).key("revoke-unsecured")
+        }))
         .child(
             row()
+                .key("revoke-actions")
                 .gap(8.0)
                 .justify_end()
                 // It has the keyboard, so that Return says no.
@@ -696,7 +873,7 @@ fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> 
                         "revoke-no",
                         "Cancel",
                         ButtonVariant::Neutral,
-                        false,
+                        securing,
                         |main| main.answer_access_question(false),
                     )
                     .autofocus(),
@@ -704,9 +881,13 @@ fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> 
                 .child(button(
                     look,
                     "revoke-yes",
-                    "Revoke",
+                    if securing {
+                        "Revoking\u{2026}"
+                    } else {
+                        "Revoke"
+                    },
                     ButtonVariant::Danger,
-                    main.connection_banner().is_some(),
+                    securing || main.connection_banner().is_some(),
                     |main| main.answer_access_question(true),
                 )),
         );
@@ -716,6 +897,32 @@ fn confirm(look: &Look, main: &Main, question: &Confirm, window: (f32, f32)) -> 
         400.0_f32.min(window.0 - 32.0),
         |main| main.answer_access_question(false),
         content,
+    )
+}
+
+const APPROVED_AGAIN: &str = "The device has to be approved here before it can connect again.";
+
+/// The tick that turns approval on before the device is revoked.
+fn require_approval(look: &Look, on: bool, off: bool) -> El {
+    const TITLE: &str = "Require approval for new devices";
+    let tick = Checkbox::new(on)
+        .label(TITLE)
+        .hide_label()
+        .disabled(off)
+        .on_toggle(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.toggle_require_approval();
+            }
+        })
+        .build(look.paint())
+        .key("revoke-require-approval");
+    row().key("require-approval").gap(10.0).child(tick).child(
+        col()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(2.0)
+            .child(text(TITLE).font(SMALL).color(look.text))
+            .child(words(look, APPROVED_AGAIN)),
     )
 }
 

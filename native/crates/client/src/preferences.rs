@@ -223,6 +223,7 @@ pub const BUILT: &[&str] = &[
     "tailscale-https",
     "mcp-url",
     "preview-tunnel",
+    "connect-device-approval",
     // Environments
     "remote-environments",
     "linked-environments",

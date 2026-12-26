@@ -19,6 +19,7 @@ use talia_native_client::access::{
     self, Access, Ask, Device, Link, NewLink, Preset, Reply, Secret,
 };
 use talia_native_client::commits::refusal_words;
+use talia_native_client::connect_devices::{Request, Trusted};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::network::{self, Endpoint, EndpointKind, Exposure};
 use talia_native_client::time::{self, Millis};
@@ -57,8 +58,25 @@ pub enum Confirm {
         name: String,
         /// What tells it apart from another of the same name.
         facts: String,
+        /// It came in through Talia Connect: the server's trust in it ends too.
+        through_connect: bool,
+    },
+    /// A device of Talia Connect that is trusted, by its key.
+    Trusted {
+        key: String,
+        name: String,
+        facts: String,
     },
     Others,
+}
+
+/// What a device of Talia Connect that is revoked can do after that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum After {
+    /// It comes back by itself, unless approval is turned on with it, which is ticked or not.
+    Returns { require: bool },
+    /// It waits until somebody approves it.
+    Waits,
 }
 
 /// What an answer is for.
@@ -89,6 +107,8 @@ pub struct State {
     /// Why they are not known.
     unverified: Option<String>,
     access: Option<Access>,
+    /// The list was heard over the connection there is now.
+    fresh: bool,
     /// Why the list cannot be had.
     lost: Option<String>,
     /// Why the last change was not made.
@@ -108,6 +128,12 @@ pub struct State {
     dialog: Option<Dialog>,
     wizard: Option<Wizard>,
     confirm: Option<Confirm>,
+    /// In the question: a new device is not to wait for approval.
+    leave_approval: bool,
+    /// Approval is being turned on, before the question is acted on.
+    securing: bool,
+    /// Why it was not turned on.
+    unsecured: Option<String>,
     revoking: HashSet<String>,
     revoking_others: bool,
     permissions_open: bool,
@@ -171,6 +197,7 @@ impl Main {
             // What this session may do can be another after a new connection.
             News::Again => {
                 main.access.lost = None;
+                main.access.fresh = false;
                 main.ask_session();
             }
             News::Values(events) => {
@@ -231,10 +258,22 @@ impl Main {
             let until = self.access.until.entry(link.id.clone());
             until.or_insert(now + lifetime);
         }
+        for one in &list.requests {
+            let until = self.access.until.entry(one.id.clone());
+            until.or_insert(now + super::connect_devices::lifetime(one));
+        }
         self.access.lost = None;
-        if let Some(Confirm::Device { session_id, .. }) = &self.access.confirm
-            && !list.devices.iter().any(|one| one.session_id == *session_id)
-        {
+        self.access.fresh |= event["type"] == "snapshot";
+        let trusted = list.trusted.as_deref().unwrap_or_default();
+        let gone = match &self.access.confirm {
+            Some(Confirm::Device { session_id, .. }) => {
+                !{ list.devices.iter() }.any(|one| one.session_id == *session_id)
+            }
+            Some(Confirm::Trusted { key, .. }) => !trusted.iter().any(|one| one.key == *key),
+            Some(Confirm::Others) | None => false,
+        };
+        // What was confirmed already is done, whatever the list says.
+        if gone && !self.access.securing {
             self.access.confirm = None;
         }
     }
@@ -248,6 +287,9 @@ impl Main {
     }
 
     pub(super) fn access_answered(&mut self, number: u64, answer: Result<Reply, Refusal>) {
+        if self.connect_devices_answered(number, &answer) {
+            return;
+        }
         let Some(pending) = self.access.pending.remove(&number) else {
             return self.peer_code_answered(number, answer);
         };
@@ -432,6 +474,110 @@ impl Main {
         }
         links.retain(|one| self.holds(&one.id));
         Some(links)
+    }
+
+    /// The connection is away: what the list says may no longer hold.
+    pub(super) fn access_is_stale(&mut self) {
+        self.access.fresh = false;
+    }
+
+    /// Whether the list was heard over the connection there is now. While it was not, nothing in
+    /// it is approved or revoked by a press.
+    #[must_use]
+    pub fn access_fresh(&self) -> bool {
+        self.access.fresh
+    }
+
+    /// The devices of Talia Connect that wait to be let in: not over, and not answered here.
+    #[must_use]
+    pub fn waiting_devices(&self) -> Vec<&Request> {
+        let listed = self.access.access.as_ref().map(|one| one.requests.iter());
+        { listed.into_iter().flatten() }
+            .filter(|one| self.holds(&one.id) && !self.connect_answered(&one.id))
+            .collect()
+    }
+
+    /// Those that are trusted; none for a server that does not know of them.
+    #[must_use]
+    pub fn trusted_devices(&self) -> Option<&[Trusted]> {
+        self.access.access.as_ref()?.trusted.as_deref()
+    }
+
+    /// When the first of those that wait is over.
+    pub(super) fn waiting_devices_over_at(&self) -> Option<Millis> {
+        let waits = self.waiting_devices().into_iter();
+        waits
+            .filter_map(|one| self.access.until.get(&one.id).copied())
+            .min()
+    }
+
+    /// What stands on the page while there is something to approve on it, for as far as it moves
+    /// the rows with "Approve".
+    pub(super) fn access_rows_that_stand(&self) -> Vec<String> {
+        let waits = self.waiting_devices();
+        if self.access.following.is_none() || waits.is_empty() {
+            return Vec::new();
+        }
+        let waits = waits.into_iter().enumerate();
+        let mut rows: Vec<String> = waits
+            .map(|(at, one)| format!("waits {at} {} {}", one.id, one.code))
+            .collect();
+        let links = self.open_links().into_iter().flatten();
+        rows.extend(links.map(|one| format!("link {}", one.id)));
+        let devices = self.devices().into_iter().flatten();
+        rows.extend(devices.map(|one| format!("client {}", one.session_id)));
+        let says = [self.access_problem(), self.access_lost()];
+        rows.extend(says.into_iter().flatten().map(str::to_owned));
+        rows
+    }
+
+    /// What the device of the open question can do once it is revoked. None when none of Talia
+    /// Connect is revoked, or the server does not know the setting.
+    #[must_use]
+    pub fn after_revoking(&self) -> Option<After> {
+        let through_connect = match self.access.confirm.as_ref()? {
+            Confirm::Device {
+                through_connect, ..
+            } => *through_connect,
+            Confirm::Trusted { .. } => true,
+            Confirm::Others => {
+                let mut others = { self.devices().into_iter().flatten() }
+                    .filter(|one| !one.current && one.through_connect);
+                let trusted = self.trusted_devices().unwrap_or_default();
+                // This app's own key stays trusted.
+                let own = { self.devices().into_iter().flatten() }
+                    .any(|one| one.current && one.through_connect);
+                others.next().is_some() || trusted.len() > usize::from(own)
+            }
+        };
+        if !through_connect {
+            return None;
+        }
+        Some(match self.approval_required()? {
+            true => After::Waits,
+            false => After::Returns {
+                require: !self.access.leave_approval,
+            },
+        })
+    }
+
+    /// The tick "Require approval for new devices" of the question.
+    pub fn toggle_require_approval(&mut self) {
+        if !self.access.securing {
+            self.access.leave_approval = !self.access.leave_approval;
+        }
+    }
+
+    /// Whether approval is being turned on, before anything is revoked.
+    #[must_use]
+    pub fn securing(&self) -> bool {
+        self.access.securing
+    }
+
+    /// Why it was not turned on, so that nothing was revoked.
+    #[must_use]
+    pub fn unsecured(&self) -> Option<&str> {
+        self.access.unsecured.as_deref()
     }
 
     /// The time a link has left, in words.
@@ -695,24 +841,92 @@ impl Main {
         let Some(device) = device else { return };
         let facts = [device.last_seen(now), paired(device, now)];
         let facts = device.details.iter().cloned().chain(facts);
-        self.access.confirm = Some(Confirm::Device {
+        let confirm = Confirm::Device {
             session_id: session_id.to_owned(),
             name: device.name.clone(),
             facts: facts.collect::<Vec<_>>().join(" \u{b7} "),
-        });
+            through_connect: device.through_connect,
+        };
+        self.ask_before(confirm);
     }
 
     pub fn ask_revoke_others(&mut self) {
-        self.access.confirm = Some(Confirm::Others);
+        self.ask_before(Confirm::Others);
+    }
+
+    /// Asks before a device of Talia Connect is no longer trusted.
+    pub fn ask_revoke_trusted(&mut self, key: &str, now: Millis) {
+        let mut trusted = self.trusted_devices().unwrap_or_default().iter();
+        let Some(device) = trusted.find(|one| one.key == key) else {
+            return;
+        };
+        let confirm = Confirm::Trusted {
+            key: device.key.clone(),
+            name: device.client.name().to_owned(),
+            facts: trusted_facts(device, now),
+        };
+        self.ask_before(confirm);
+    }
+
+    fn ask_before(&mut self, confirm: Confirm) {
+        // One that is being acted on is not replaced.
+        if self.access.securing {
+            return;
+        }
+        self.access.leave_approval = false;
+        self.access.unsecured = None;
+        self.access.confirm = Some(confirm);
+    }
+
+    /// Lets a device in that waits, or turns it away: the one the pressed row was drawn for, while
+    /// the list still has it with the code that stood there.
+    pub(crate) fn answer_waiting_device(&mut self, id: &str, code: &str, yes: bool) {
+        let mut waits = self.waiting_devices().into_iter();
+        let there = self.access.fresh && waits.any(|one| one.id == id && one.code == code);
+        self.answer_request(id, there, yes);
     }
 
     pub fn answer_access_question(&mut self, yes: bool) {
-        let Some(confirm) = self.access.confirm.take() else {
-            return;
-        };
-        if !yes {
+        if self.access.securing {
             return;
         }
+        if yes && self.after_revoking() == Some(After::Returns { require: true }) {
+            return self.secure_and_revoke();
+        }
+        if let Some(confirm) = self.access.confirm.take()
+            && yes
+        {
+            self.revoke_confirmed(confirm);
+        }
+    }
+
+    /// Turns approval on, and only then revokes: otherwise the device would be back at once.
+    fn secure_and_revoke(&mut self) {
+        let Some(confirm) = self.access.confirm.clone() else {
+            return;
+        };
+        self.access.securing = true;
+        self.access.unsecured = None;
+        self.save_approval(true, move |main, failed| {
+            // The page may have been closed since, and the question with it.
+            let asked = std::mem::take(&mut main.access.securing);
+            match failed {
+                None => {
+                    if asked {
+                        main.access.confirm = None;
+                    }
+                    main.revoke_confirmed(confirm);
+                }
+                Some(why) if asked => main.access.unsecured = Some(why),
+                Some(why) => {
+                    let notice = Notice::error("Nothing was revoked").text(why);
+                    main.notify(notice);
+                }
+            }
+        });
+    }
+
+    fn revoke_confirmed(&mut self, confirm: Confirm) {
         self.access.problem = None;
         match confirm {
             Confirm::Device { session_id, .. } => {
@@ -723,6 +937,7 @@ impl Main {
                     self.ask_access(ask, Pending::RevokeDevice(session_id));
                 }
             }
+            Confirm::Trusted { key, .. } => self.revoke_trusted(key),
             Confirm::Others => {
                 if !self.access.revoking_others {
                     self.access.revoking_others = true;
@@ -744,6 +959,7 @@ impl Main {
         let mut changed = false;
         if refused {
             changed = access.dialog.take().is_some() | access.confirm.take().is_some();
+            access.securing = false;
             changed |= access.wizard.take().is_some();
             access.codes.clear();
             access.shared.clear();
@@ -799,8 +1015,26 @@ pub(crate) fn paired(device: &Device, now: Millis) -> String {
     format!("Paired {}", time::clock(device.issued, now))
 }
 
+/// The code of a device of Talia Connect, and since when it is trusted.
+pub(crate) fn trusted_since(device: &Trusted, now: Millis) -> String {
+    let since = format!("Trusted since {}", time::clock(device.approved, now));
+    if device.code.is_empty() {
+        since
+    } else {
+        format!("{} \u{b7} {since}", device.code)
+    }
+}
+
+fn trusted_facts(device: &Trusted, now: Millis) -> String {
+    format!(
+        "{} \u{b7} {}",
+        device.client.line(),
+        trusted_since(device, now)
+    )
+}
+
 /// The words of a failure: those of an answer that did not come, else the web app's.
-fn said(refusal: Refusal, fallback: &str) -> String {
+pub(super) fn said(refusal: Refusal, fallback: &str) -> String {
     let words = refusal_words(&refusal);
     if words.is_empty() {
         fallback.to_owned()

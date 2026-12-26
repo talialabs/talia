@@ -1,6 +1,7 @@
-//! The machine's rows of Sharing & access, of the web app's "This machine" section: its icon and
-//! the preview tunnel. The rows of the hosted account service (approval of devices, webhooks while
-//! offline, agent activity) have nothing behind them here and are not drawn.
+//! The machine's rows of Sharing & access, of the web app's "This machine" section: its icon, the
+//! preview tunnel, and whether new devices of Talia Connect wait for approval. The other rows of the
+//! hosted account service (webhooks while offline, agent activity) have nothing behind them here and
+//! are not drawn.
 
 use rune::{El, col, el, row, text};
 use rune_kit::SelectOption;
@@ -106,6 +107,50 @@ fn tunnel_row(look: &Look, main: &Main) -> El {
         .key("preview-tunnel-row")
 }
 
+/// "Require approval for new devices". None for a server that does not know the setting.
+fn approval_row(look: &Look, main: &Main) -> Option<El> {
+    const TITLE: &str = "Require approval for new devices";
+    let said = main.approval_required()?;
+    let saving = main.approval_saving();
+    let away = main.tunnel_stale();
+    // On only where the server has said so: the next press then turns it on again.
+    let on = saving.unwrap_or(said && !main.approval_unsure());
+    let words = match (saving, main.approval_unsure()) {
+        (Some(true), _) => "Turning on. Until the server answers, new devices may still get in.",
+        (Some(false), _) => "Turning off.",
+        (None, _) if away => {
+            "No connection to the server: what it has now is not known, new devices may get in."
+        }
+        (None, true) => "The last change was not confirmed: new devices may get in.",
+        (None, false) => {
+            "Devices that sign in to your Talia Connect account wait until someone already \
+             connected here approves them."
+        }
+    };
+    let may = main.may(talia_native_client::access::WRITE);
+    let mut control = switch(look, on)
+        .key("connect-device-approval")
+        .label("Require approval for new Talia Connect devices");
+    if may == Some(true) && saving.is_none() && !away {
+        control = control
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.set_approval(!on);
+                }
+            })
+            .press_on_return();
+    } else {
+        control = control.disabled(true);
+    }
+    let why = match may {
+        Some(false) => Some("Your session does not have permission to manage access."),
+        _ => main.session_unverified(),
+    };
+    let note = why.map(|why| text(why).font(TINY).color(look.muted).wrap());
+    let row = setting_noted(look, TITLE, words, note, None, vec![control]);
+    Some(row.key("connect-device-approval-row"))
+}
+
 /// The heading of the shown machine's part of the page, with "Rename…" at its end.
 pub(crate) fn machine_heading(look: &Look, main: &Main) -> El {
     let rename = Button::new("Rename…")
@@ -131,6 +176,10 @@ pub(crate) fn section(look: &Look, main: &Main, layer: &mut Vec<El>) -> Option<E
         if main.tunnel_offered() {
             rows.push(around(look, main, "preview-tunnel", tunnel_row(look, main)));
         }
+        // What is of Talia Connect stands together, at the end.
+        rows.extend(
+            approval_row(look, main).map(|row| around(look, main, "connect-device-approval", row)),
+        );
         // The page's heading already names the machine.
         card(look, rows).key("this-machine")
     })

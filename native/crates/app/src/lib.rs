@@ -81,6 +81,7 @@ pub mod comment_help_scenes;
 mod comment_help_view;
 pub mod compaction;
 pub mod composer;
+pub mod connect_devices_scenes;
 mod context_handoff_view;
 mod corner_view;
 mod delete_dialog;

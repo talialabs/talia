@@ -679,6 +679,7 @@ impl Main {
         self.heard_themes(event);
         if event["type"] == "snapshot" {
             self.access_extras_heard();
+            self.approval_heard();
         }
         let before = self.settings.config.value()["environment"]["label"]
             .as_str()
@@ -734,6 +735,7 @@ impl Main {
             if event["type"] == "snapshot" {
                 self.check_move_session();
                 self.check_publish_session();
+                self.check_connect_devices();
                 // A new connection: an open page of links asks again.
                 self.recheck_session();
                 self.links_opened();

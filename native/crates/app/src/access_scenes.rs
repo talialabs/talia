@@ -104,7 +104,7 @@ pub fn snapshot() -> Value {
         "connectDevices": []}})
 }
 
-fn open(app: &mut App, dark: bool, origin: &str) {
+pub(crate) fn open(app: &mut App, dark: bool, origin: &str) {
     settings_scenes::limits(app, dark, 46);
     // A link's time runs by the app's clock, which is today's when a picture is drawn.
     let clock = app.time();

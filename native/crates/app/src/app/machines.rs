@@ -1044,6 +1044,7 @@ impl App {
             }
             // A merge that was confirmed there is not sent late either.
             main.note_time(now);
+            main.note_access_time(now);
             changed |= main.hear_while_away();
             main.resume_unseen();
             main.gone_while_away();

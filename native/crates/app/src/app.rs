@@ -42,6 +42,7 @@ pub mod codex_setup;
 pub mod comment_help;
 pub mod commits;
 pub mod companions;
+mod connect_devices;
 pub mod continuation;
 pub mod conversation;
 pub mod deliveries;
@@ -465,6 +466,8 @@ pub struct App {
     pub presence: presence::Presence,
     /// The window that updates every machine at once.
     pub everything: everything::State,
+    /// The devices that came in through Talia Connect, on every server.
+    connect_devices: connect_devices::Devices,
     /// Math is typeset aside; this window hears when an equation is ready.
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
@@ -739,6 +742,7 @@ pub struct Main {
     pub upkeep: upkeep::State,
     pub resume: resume::State,
     access_extras: access_extras::State,
+    connect_devices: connect_devices::State,
     restoring: restoring::State,
 }
 
@@ -984,6 +988,7 @@ impl App {
             network: None,
             dragging: drag::State::default(),
             second: second_machine::State::default(),
+            connect_devices: connect_devices::Devices::default(),
         };
         let device = app.store.device();
         app.smoothing = smoothing(&device);
@@ -1647,6 +1652,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // Before the settings: what a server did not take is said there.
     changed |= app.tend_action_copies();
     changed |= app.tend_everywhere();
+    changed |= app.tend_connect_devices(tx);
     changed |= app.tend_project_copies();
     changed |= app.tend_server_themes();
     changed |= app.use_saved_key() | app.tend_voice() | app.relay_voice();
@@ -2124,6 +2130,7 @@ impl Main {
             upkeep: upkeep::State::default(),
             resume: resume::State::default(),
             access_extras: access_extras::State::default(),
+            connect_devices: connect_devices::State::default(),
         }
     }
 
@@ -2392,6 +2399,7 @@ impl Main {
         self.field.settle(&self.view.shell);
         if !matches!(self.view.connection, Connection::Connected { .. }) {
             self.access_extras_lost();
+            self.connect_devices_lost();
             self.forget_runs();
         } else if !was {
             self.ask_refused_again();
