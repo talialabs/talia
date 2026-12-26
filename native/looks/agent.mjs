@@ -79,7 +79,9 @@ const act = async (what, action, words) => {
 };
 
 const opened = await call("preview_open", { url: `${site}/agent`, show: process.env.SHOW === "1" });
-holds("a page opens", opened.value?.title === "Harbour desk" && !opened.failed, opened.text);
+holds("a page opens", opened.value?.url === `${site}/agent` && opened.value.loading === false && !opened.failed, opened.text);
+// The answer waits a quarter of a second for the title, and a page's first script can take longer.
+await comes("and has its title", async () => (await call("preview_status")).value?.title, (title) => title === "Harbour desk");
 holds("it is the app's, not a browser of the server's", !opened.text.includes("profileWarning"), opened.text);
 const tab = opened.value?.tabId;
 let shot = await call("preview_snapshot", { includeImage: true });
