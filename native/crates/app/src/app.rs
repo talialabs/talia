@@ -1595,6 +1595,9 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.ssh.shut();
     app.leave_connect();
     app.stop_here();
+    if app.updater.is_replaced() {
+        app.keep_run();
+    }
     // Last: from here on nothing is written.
     app.updater.leaves();
 }

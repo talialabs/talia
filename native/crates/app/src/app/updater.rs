@@ -367,6 +367,11 @@ impl State {
         self.asking = true;
     }
 
+    /// The app ends to be replaced by the version that lies ready.
+    pub(super) fn is_replaced(&self) -> bool {
+        self.watcher.is_some()
+    }
+
     /// The quit did not happen: the watcher ends without having done anything.
     pub(super) fn stays(&mut self) {
         self.watcher = None;
@@ -407,6 +412,7 @@ impl App {
         }
         if let Some(installed) = found.installed {
             self.is_installed(installed, found.proving);
+            self.take_up_run();
         }
     }
 

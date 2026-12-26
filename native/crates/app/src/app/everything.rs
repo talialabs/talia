@@ -5,7 +5,9 @@
 //! Nothing is updated here in a new way: a run presses what the machines' own pages have
 //! ([`super::updates`]) and what installs a version of this app ([`super::updater`]), in upstream's
 //! order: the agents' programs of a machine, then its server, and this app after all others,
-//! because it restarts.
+//! because it restarts. It waits until each server has taken its update on, and not for the end of
+//! that: what is left of a run is written down, and the app that starts goes on with it
+//! (`startDesktopUpdateLaunchNotice`). A machine that failed holds nothing up.
 
 use rune::WakeKey;
 use serde_json::json;
@@ -14,7 +16,8 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::limits::driver_name;
 use talia_native_client::time::Millis;
 use talia_native_client::updater::states::{Action, Failed as AppFailed, Status};
-use talia_native_client::updates::{self as update, Method, Way};
+use talia_native_client::updates::kept::{self, Kept};
+use talia_native_client::updates::{self as update, Handed, Method, Stage, Way};
 
 use super::{App, Main};
 
@@ -24,6 +27,8 @@ const QUIET: Millis = 5_000;
 /// How long the machines may take to look for newer programs. After it the window says no longer
 /// that it looks.
 const LOOKS: Millis = 60_000;
+/// Why nothing is done on such a machine now. It is offered again by itself.
+const AWAY: &str = "not connected. It is offered when it is back.";
 
 /// What of talia a machine gets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,12 +167,57 @@ pub struct Step {
     pub interrupts: bool,
     /// What its restart waits for.
     pub after: Option<String>,
+    /// How far its server is.
+    pub stage: Option<Stage>,
+    /// Its server has taken the update on, so it ends without this app.
+    pub handed: Option<Handed>,
+    /// That was before this app restarted, and nobody follows it yet.
+    pub left: bool,
+}
+
+impl Step {
+    /// As it is written down when this app restarts.
+    fn kept(&self) -> Kept {
+        const EARLY: &str = "This app restarted before the server had taken the update on.";
+        let early = self.needs_the_app().then_some(EARLY);
+        Kept {
+            server: self.server.clone(),
+            label: self.label.clone(),
+            failed: self.failure().or(early).map(str::to_owned),
+            handed: self.handed.clone().filter(|_| self.is_open()),
+        }
+    }
+
+    fn taken_up(kept: Kept) -> Self {
+        let itself = match (kept.failed, &kept.handed) {
+            (Some(why), _) => Part::Failed(why),
+            (None, Some(_)) => Part::Runs,
+            (None, None) => Part::Done,
+        };
+        let goes_on = itself == Part::Runs;
+        Self {
+            server: kept.server,
+            label: kept.label,
+            programs: Part::No,
+            itself,
+            interrupts: false,
+            after: None,
+            stage: goes_on.then_some(Stage::Resuming),
+            handed: kept.handed,
+            left: goes_on,
+        }
+    }
 }
 
 impl Step {
     #[must_use]
     pub fn is_open(&self) -> bool {
         self.programs.is_open() || self.itself.is_open()
+    }
+
+    /// This app has something to do for it yet.
+    fn needs_the_app(&self) -> bool {
+        self.is_open() && self.handed.is_none()
     }
 
     #[must_use]
@@ -189,6 +239,10 @@ impl Run {
     #[must_use]
     pub fn is_open(&self) -> bool {
         self.steps.iter().any(Step::is_open)
+    }
+
+    fn needs_the_app(&self) -> bool {
+        self.steps.iter().any(Step::needs_the_app)
     }
 
     #[must_use]
@@ -266,6 +320,33 @@ fn is_connected(main: &Main) -> bool {
 }
 
 impl App {
+    /// The version this app goes to by a press.
+    fn goes_to(&self) -> Option<&str> {
+        let update = self.updater.update()?;
+        let offered = matches!(update.action(), Action::Download | Action::Install)
+            || update.status == Status::Downloading;
+        update.version().filter(|_| offered)
+    }
+
+    /// Every server of talia goes to the release that this app is, or goes to by the same press.
+    /// Not the app's own: it is replaced with the app. True when that is another one than before.
+    pub(crate) fn aim(&mut self) -> bool {
+        let goal = self.goes_to().or(self.releases.this.as_deref());
+        let goal = goal.map(str::to_owned);
+        let own = { self.here.environment_id() }.filter(|id| self.here.ends_with_the_app(id));
+        let own = own.map(str::to_owned);
+        let goal_of = |server: &str| { goal.as_deref() }.filter(|_| own.as_deref() != Some(server));
+        let shown = self.shown_server().to_owned();
+        let mut changed = false;
+        if let Some(main) = self.main_mut() {
+            changed |= main.aim(goal_of(&shown));
+        }
+        for (server, main) in self.machines.parked_mut() {
+            changed |= main.aim(goal_of(server));
+        }
+        changed
+    }
+
     /// What is behind on every machine.
     #[must_use]
     pub fn everything(&self) -> Plan {
@@ -284,7 +365,7 @@ impl App {
             let id = known.environment_id.as_str();
             if !rows.iter().any(|row| row.server.as_deref() == Some(id)) {
                 rows.push(Row {
-                    skipped: vec!["not connected".to_owned()],
+                    skipped: vec![AWAY.to_owned()],
                     ..Row::of(Some(id), known.label.clone())
                 });
             }
@@ -308,7 +389,7 @@ impl App {
     fn row(&self, server: &str, screen: &Main) -> Row {
         let mut row = Row::of(Some(server), self.machine(server, screen));
         if !is_connected(screen) {
-            row.skipped.push("not connected".to_owned());
+            row.skipped.push(AWAY.to_owned());
             return row;
         }
         // One of this app's own is replaced with the app.
@@ -329,7 +410,8 @@ impl App {
                     None
                 }
                 (None, Way::Run { .. }) => screen.why_not_even_later(),
-                (None, Way::Copy { .. } | Way::Note(_)) => Some("needs a manual update".to_owned()),
+                (None, Way::Copy { .. }) => Some("needs a manual update".to_owned()),
+                (None, Way::Note(why)) => Some(why.clone()),
             };
             row.skipped.extend(why);
         }
@@ -364,8 +446,7 @@ impl App {
             }
             return;
         };
-        let offered = matches!(update.action(), Action::Download | Action::Install)
-            || update.status == Status::Downloading;
+        let offered = self.goes_to().is_some();
         if !offered && update.refused.is_none() {
             return;
         }
@@ -547,6 +628,7 @@ impl App {
             return;
         }
         self.everything.waits = None;
+        self.aim();
         let plan = self.everything();
         let now = self.time();
         let own = { plan.rows.iter() }.find(|row| row.what == Some(What::ThisApp));
@@ -579,6 +661,9 @@ impl App {
                 itself: if itself { Part::Waits } else { Part::No },
                 interrupts: agreed && row.running > 0,
                 after: None,
+                stage: None,
+                handed: None,
+                left: false,
             });
         }
         // One that is not fetched yet is, while the others are updated.
@@ -595,8 +680,8 @@ impl App {
 
     /// Looks how far the run is. Answers when to be woken next, and whether there is something new
     /// to draw.
-    pub(super) fn everything_tick(&mut self, now: Millis) -> (Option<Millis>, bool) {
-        let mut changed = false;
+    pub(crate) fn everything_tick(&mut self, now: Millis) -> (Option<Millis>, bool) {
+        let mut changed = self.aim();
         if let Some(until) = self.everything.looks {
             let mut main = self.main().into_iter();
             let looking = main.any(|main| main.updates.looks) || { self.machines.parked_screens() }
@@ -629,7 +714,19 @@ impl App {
         let before = run.clone();
         for step in run.steps.iter_mut().filter(|step| step.is_open()) {
             match self.server_mut(&step.server) {
-                Some(main) => main.go_on_with(step, now),
+                Some(main) => {
+                    if std::mem::take(&mut step.left)
+                        && let Some(handed) = step.handed.clone()
+                    {
+                        main.follow_handed_over(handed);
+                    }
+                    main.go_on_with(step, now);
+                }
+                // The app has just started, and its screens come one after the other.
+                None if step.left
+                    && { step.handed.as_ref() }.is_some_and(|handed| now < handed.until)
+                    && { self.machines.known.iter() }
+                        .any(|known| known.environment_id == step.server) => {}
                 None => {
                     let gone = || Part::Failed("The machine was removed.".to_owned());
                     for part in [&mut step.programs, &mut step.itself] {
@@ -641,11 +738,11 @@ impl App {
             }
         }
         let mut changed = run != before;
-        let through = !run.is_open();
-        let closes = through && !run.has_failed();
-        if closes && run.app.is_some() {
+        // Those that failed say so, and do not keep this app from its new version.
+        if !run.needs_the_app() && run.app.is_some() {
             changed |= self.restart_after(&mut run);
         }
+        let closes = !run.is_open() && !run.has_failed();
         // What is through and not looked at is told by the machines' own messages.
         if !(closes && run.app.is_none() && !self.everything.open) {
             self.everything.run = Some(run);
@@ -653,7 +750,40 @@ impl App {
         changed
     }
 
-    /// Everything else is done: this app restarts into its new version.
+    /// A restart now would end something that this app does on another machine.
+    pub(super) fn is_updating_others(&self) -> bool {
+        self.everything.run.as_ref().is_some_and(Run::needs_the_app)
+    }
+
+    /// Right before this app ends to be replaced: the next one says what failed and follows what
+    /// goes on.
+    pub(super) fn keep_run(&self) {
+        if let Err(error) = kept::keep(&self.store, &self.kept_run()) {
+            eprintln!("talia: how the updates of other machines went was not kept: {error}");
+        }
+    }
+
+    pub(crate) fn kept_run(&self) -> Vec<Kept> {
+        let steps = self.everything.run.iter().flat_map(|run| &run.steps);
+        steps.map(Step::kept).collect()
+    }
+
+    /// The first thing after a start: once, whatever it says.
+    pub(super) fn take_up_run(&mut self) {
+        let steps = kept::take(&self.store);
+        self.take_up(steps);
+    }
+
+    pub(crate) fn take_up(&mut self, steps: Vec<Kept>) {
+        if !steps.is_empty() {
+            self.everything.run = Some(Run {
+                steps: steps.into_iter().map(Step::taken_up).collect(),
+                ..Run::default()
+            });
+        }
+    }
+
+    /// Every server has its update: this app restarts into its new version.
     fn restart_after(&mut self, run: &mut Run) -> bool {
         let state = &self.updater;
         if state.is_downloading() || state.asking() {
@@ -673,13 +803,6 @@ impl App {
             }
         }
         true
-    }
-
-    /// "Restart to update" of a run that failed on another machine.
-    pub fn restart_after_all(&mut self) {
-        self.dismiss_updates();
-        // It asks when agents work.
-        self.begin_restart();
     }
 }
 
@@ -760,6 +883,10 @@ impl Main {
                 step.itself = failed.map_or(Part::Done, Part::Failed);
             }
             _ => {}
+        }
+        if step.itself == Part::Runs {
+            step.stage = self.updates.run().map(|run| run.stage);
+            step.handed = self.handed_over();
         }
     }
 }

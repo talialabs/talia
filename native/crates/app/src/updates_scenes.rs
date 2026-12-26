@@ -2,12 +2,14 @@
 
 use serde_json::{Value, json};
 use talia_native_client::attached::File;
-use talia_native_client::updates::install;
+use talia_native_client::updater::states::Update;
+use talia_native_client::updates::{self as update, install};
 use talia_native_client::{Action, Event, News, Refusal};
 
 use crate::app::everything::{Part, Run, Step};
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
+use crate::beside_scenes;
 use crate::scenes::{self, Scene};
 use crate::settings_scenes;
 use crate::usage_scenes;
@@ -36,6 +38,33 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         let failed = Part::Failed(why.to_owned());
         app.everything.show(run(&failed, &Part::Done));
     }),
+    ("updates-machines", |app| machines(app, false, OLD)),
+    ("updates-machines-dark", |app| machines(app, true, OLD)),
+    ("updates-machines-running", |app| machines_run(app, OLD)),
+    ("updates-machines-failed", machines_end),
+    ("updates-machines-restarted", |app| {
+        // The same after this app has restarted, while one of them still does.
+        machines_end(app);
+        let kept = app.kept_run();
+        machines(app, false, NEW);
+        if let Some(main) = app.main_mut() {
+            main.set_config(&talia("Lighthouse", &updates_to_newest(NEW)));
+        }
+        app.take_up(kept);
+    }),
+    ("updates-machines-done", |app| {
+        // This app is new already.
+        machines_run(app, NEW);
+        for id in ["lighthouse", "harbour", "attic"] {
+            back(app, id);
+        }
+    }),
+    ("updates-machines-offline", |app| {
+        offered_talia(app, false, (NEW, NEW), &[]);
+        app.updater.show(Update::new(NEW, true, true), None);
+        app.everything.open = true;
+        app.everything.unfolded = true;
+    }),
     ("update-running", |app| {
         running(app, false);
     }),
@@ -46,7 +75,11 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
                 tag: "ServerSelfUpdateError".to_owned(),
                 text: json!({"reason": "The download did not finish."}).to_string(),
             };
-            stream(main, News::Ended(Some(refusal)));
+            stream(
+                main,
+                update::UPDATE_SERVER_PROGRESS,
+                News::Ended(Some(refusal)),
+            );
         }
     }),
     ("update-about", |app| {
@@ -105,7 +138,7 @@ pub fn config(method: &str) -> Value {
 }
 
 /// Answers the question about the session: it may do both.
-fn session(main: &mut Main) {
+pub fn session(main: &mut Main) {
     for number in usage_scenes::sessions_asked(main) {
         let session = json!({"authenticated": true,
             "permissions": ["environment:maintain", "providers:manage"]});
@@ -117,15 +150,163 @@ fn session(main: &mut Main) {
     }
 }
 
-/// What the update says while it runs.
-fn stream(main: &mut Main, news: News) {
+/// What this app and its machines are of, and what a press brings them to.
+const OLD: &str = "0.1.0-rehearsal.34";
+pub const NEW: &str = "0.1.0-rehearsal.40";
+
+/// The configuration of a talia that says this of how it was installed.
+#[must_use]
+pub fn talia(label: &str, installation: &Value) -> Value {
+    let mut config = config("");
+    config["environment"] = json!({"label": label, "serverVersion": update::APP_VERSION,
+        "capabilities": {"serverInstallation": installation}});
+    config["providers"][0]["versionAdvisory"] = Value::Null;
+    config
+}
+
+/// What a talia says that updates itself.
+#[must_use]
+pub fn updates_to_newest(release: &str) -> Value {
+    json!({"kind": "talia", "release": release, "updatesTo": "newest"})
+}
+
+/// "Lighthouse" on the window, which is of release `own`, `others` aside, and "Cellar", which cannot
+/// be reached. The app is of release `this`.
+fn offered_talia(app: &mut App, dark: bool, (this, own): (&str, &str), others: &[(&str, Value)]) {
+    let mut aside = Vec::new();
+    for (name, installation) in others {
+        scenes::tools(app, dark);
+        let mut main = beside_scenes::taken(app);
+        main.environment = (*name).to_owned();
+        main.set_config(&talia(name, installation));
+        aside.push((name.to_lowercase(), main));
+    }
+    scenes::tools(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.environment = "Lighthouse".to_owned();
+        main.set_config(&talia("Lighthouse", &updates_to_newest(own)));
+    }
+    let names = others.iter().map(|(name, _)| *name);
+    app.machines.known = { ["Lighthouse"].into_iter().chain(names).chain(["Cellar"]) }
+        .map(|name| beside_scenes::known(&name.to_lowercase(), name))
+        .collect();
+    app.machines.current = Some("lighthouse".to_owned());
+    for (id, main) in aside {
+        app.machines.hold_screen(&id, main);
+    }
+    app.releases.this = Some(this.to_owned());
+    // Nothing is asked of a network.
+    app.releases.download = None;
+}
+
+/// Four machines are behind, and so is this app where it is of the old release. One of them cannot
+/// update itself.
+fn machines(app: &mut App, dark: bool, this: &str) {
+    let by_hand = json!({"kind": "talia", "release": OLD, "cannotUpdate": "talia was started by \
+        hand there, not as its background service. Stop it, run `talia update` on that machine, \
+        and start it again."});
+    let others = [
+        ("Harbour", updates_to_newest(OLD)),
+        ("Attic", updates_to_newest("0.1.0-rehearsal.30")),
+        ("Workshop", by_hand),
+    ];
+    offered_talia(app, dark, (this, OLD), &others);
+    let mut ready = Update::new(this, true, true);
+    if this != NEW {
+        ready.download_done(NEW);
+    }
+    app.updater.show(ready, None);
+    app.aim();
+    for id in ["lighthouse", "harbour", "attic", "workshop"] {
+        if let Some(main) = app.server_mut(id) {
+            session(main);
+        }
+    }
+    app.everything.open = true;
+    app.everything.unfolded = true;
+}
+
+/// "Update" was pressed: one still downloads, one installs, and one restarts.
+fn machines_run(app: &mut App, this: &str) {
+    machines(app, false, this);
+    app.update_everything();
+    for (id, stages) in [
+        ("lighthouse", &["downloading"][..]),
+        ("harbour", &["downloading", "installing"]),
+        ("attic", &["downloading", "installing"]),
+    ] {
+        let Some(main) = app.server_mut(id) else {
+            continue;
+        };
+        for stage in stages {
+            let stage = json!({"type": "progress", "stage": stage, "updateId": id,
+                "targetVersion": update::APP_VERSION});
+            stream(
+                main,
+                update::UPDATE_SERVER_PROGRESS,
+                News::Values(vec![stage]),
+            );
+        }
+    }
+    accepts(app, "attic");
+}
+
+/// The server has the update and restarts.
+fn accepts(app: &mut App, id: &str) {
+    let complete = json!({"type": "complete", "result": {"targetVersion": update::APP_VERSION,
+        "method": "boot-service", "updateId": id}});
+    if let Some(main) = app.server_mut(id) {
+        stream(
+            main,
+            update::UPDATE_SERVER_PROGRESS,
+            News::Values(vec![complete]),
+        );
+    }
+}
+
+/// The server is back with the new release.
+fn back(app: &mut App, id: &str) {
+    accepts(app, id);
+    let Some(main) = app.server_mut(id) else {
+        return;
+    };
+    let config = talia(&main.environment, &updates_to_newest(NEW));
+    let ready = json!({"type": "ready", "payload": {"at": "later",
+        "environment": config["environment"], "updateOutcome": {"id": id, "status": "committed",
+        "fromVersion": update::APP_VERSION, "targetVersion": update::APP_VERSION}}});
+    stream(main, update::LIFECYCLE, News::Values(vec![ready]));
+    main.set_config(&config);
+}
+
+/// One is done, one is not, and one still restarts. The window was closed for this app's restart,
+/// and the person has opened it again.
+fn machines_end(app: &mut App) {
+    machines_run(app, OLD);
+    back(app, "lighthouse");
+    let why = "talia 0.1.0-rehearsal.40 was not installed: there are 212 MB free, and 640 MB are \
+               needed. Nothing was changed.";
+    if let Some(main) = app.server_mut("harbour") {
+        let refusal = Refusal {
+            tag: "ServerSelfUpdateError".to_owned(),
+            text: json!({"reason": why}).to_string(),
+        };
+        stream(
+            main,
+            update::UPDATE_SERVER_PROGRESS,
+            News::Ended(Some(refusal)),
+        );
+    }
+    app.everything_tick(app.time());
+    app.everything.open = true;
+}
+
+/// What this stream says next.
+fn stream(main: &mut Main, method: &str, news: News) {
     let Server::Scripted(actions) = &main.server else {
         return;
     };
     let asked = actions.iter().rev().find_map(|action| match action {
-        Action::Follow { number, follow } if follow.method == "server.updateServerWithProgress" => {
-            Some(*number)
-        }
+        Action::Follow { number, follow } if follow.method == method => Some(*number),
         _ => None,
     });
     if let Some(number) = asked {
@@ -157,6 +338,9 @@ fn run(programs: &Part, itself: &Part) -> Run {
         itself: itself.clone(),
         interrupts: false,
         after: None,
+        stage: None,
+        handed: None,
+        left: false,
     };
     Run {
         steps: vec![
@@ -173,7 +357,11 @@ fn running(app: &mut App, dark: bool) {
     if let Some(main) = app.main_mut() {
         main.update_server();
         let installing = json!({"type": "progress", "stage": "installing"});
-        stream(main, News::Values(vec![installing]));
+        stream(
+            main,
+            update::UPDATE_SERVER_PROGRESS,
+            News::Values(vec![installing]),
+        );
     }
 }
 

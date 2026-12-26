@@ -183,6 +183,10 @@ impl App {
         if !versions.waits() || !(interrupts || self.is_quiet()) || self.is_dictated_to() {
             return;
         }
+        // "Retry" of a machine that failed.
+        if self.is_updating_others() {
+            return;
+        }
         self.updater.versions.wait_no_more();
         self.updater.asking = self.updater.ready.is_some();
         self.updater.versions.unasked = (!interrupts).then_some(true);

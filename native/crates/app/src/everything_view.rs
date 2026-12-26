@@ -4,6 +4,7 @@
 
 use rune::{Color, El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
+use talia_native_client::updates::Stage;
 
 use crate::app::App;
 use crate::app::everything::{Part, Plan, Row, Run, Sign, Step};
@@ -139,8 +140,12 @@ fn step(look: &Look, at: usize, one: &Step) -> El {
     } else if one.programs == Part::Runs {
         (spins(), "Updating its agents…".to_owned(), look.muted)
     } else if one.itself.eq(&Part::Runs) {
-        let words = "Updating. Its server restarts…".to_owned();
-        (spins(), words, look.muted)
+        let words = match one.stage {
+            Some(Stage::Resuming) => "Its server restarts…",
+            Some(Stage::Installing) => "Installing its server…",
+            Some(Stage::Downloading) | None => "Downloading its server…",
+        };
+        (spins(), words.to_owned(), look.muted)
     } else if one.is_open() {
         let words = { one.after.as_ref() }.map(|what| format!("Waits for {what}…"));
         let words = words.unwrap_or_else(|| "Waiting…".to_owned());
@@ -339,7 +344,7 @@ fn before(app: &App, look: &Look, plan: &Plan) -> (String, Vec<El>, Vec<El>) {
 }
 
 /// What it says while a run goes on, and when some of it failed.
-fn during(look: &Look, run: &Run) -> (String, Vec<El>, Vec<El>) {
+fn during(app: &App, look: &Look, run: &Run) -> (String, Vec<El>, Vec<El>) {
     let failed = !run.is_open() && run.has_failed();
     let title = if failed {
         "Not everything was updated".to_owned()
@@ -355,15 +360,16 @@ fn during(look: &Look, run: &Run) -> (String, Vec<El>, Vec<El>) {
             .role("table")
             .children(steps.map(|(at, one)| step(look, at, one))),
     ];
+    let ends = "this app restarts then.";
+    let waits = &app.updater.versions;
     if let Some(version) = &run.app {
-        body.push(line(
-            if failed {
-                format!("talia {version} is not installed yet.")
-            } else {
-                format!("talia {version} is installed at the end: this app restarts then.")
-            },
-            look.muted,
-        ));
+        let words = format!("talia {version} is installed at the end: {ends}");
+        body.push(line(words, look.muted));
+    } else if waits.waits()
+        && let Some(version) = app.updater.update().and_then(|update| update.version())
+    {
+        let words = format!("talia {version} is installed {}: {ends}", waits.waits_for());
+        body.push(line(words, look.muted));
     }
     let mut buttons = Vec::new();
     if failed {
@@ -374,15 +380,6 @@ fn during(look: &Look, run: &Run) -> (String, Vec<El>, Vec<El>) {
             ButtonVariant::Neutral,
             App::dismiss_updates,
         ));
-        if run.app.is_some() {
-            buttons.push(button(
-                look,
-                "updates-restart",
-                "Restart to update",
-                ButtonVariant::Neutral,
-                App::restart_after_all,
-            ));
-        }
         let again = button(
             look,
             "updates-go",
@@ -411,7 +408,7 @@ pub fn window(app: &App, dark: bool) -> Option<El> {
     }
     let look = &app.look(dark);
     let (title, body, buttons) = match app.everything.run() {
-        Some(run) => during(look, run),
+        Some(run) => during(app, look, run),
         None => before(app, look, &app.everything()),
     };
     let card = col()

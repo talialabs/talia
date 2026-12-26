@@ -650,15 +650,6 @@ fn everything_now_agrees_only_to_what_the_window_said() {
 }
 
 #[test]
-fn a_restart_after_a_run_that_failed_asks_about_agents() {
-    let mut folder = with_agents();
-    folder.runtime.update(|app, _| app.restart_after_all());
-    settle(&mut folder.runtime);
-    assert!(!folder.runtime.state.updater.preparing());
-    assert!(says(&folder.runtime, "will be interrupted"));
-}
-
-#[test]
 fn a_restart_agreed_to_interrupts_agents_but_not_those_of_later() {
     let mut folder = with_agents();
     folder.runtime.update(|app, _| app.restart_when_free(true));

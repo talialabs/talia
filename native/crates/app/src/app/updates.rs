@@ -15,7 +15,7 @@ use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::limits::driver_name;
 use talia_native_client::time::Millis;
 use talia_native_client::updates::{
-    self as update, Accepted, Method, Offer, Pill, Ran, Ready, Stage, Told, Way,
+    self as update, Accepted, Handed, Method, Offer, Pill, Ran, Ready, Stage, Told, Way,
 };
 use talia_native_client::usage;
 use talia_native_client::{Action, Call, Follow, News, Refusal};
@@ -48,6 +48,8 @@ pub struct Run {
     /// The version the server had at the press.
     from: String,
     pub to: String,
+    /// `to` is a release of talia.
+    talia: bool,
     pub stage: Stage,
     /// Why it did not work.
     pub failed: Option<String>,
@@ -76,6 +78,11 @@ impl Run {
     fn unheard(&self) -> Accepted {
         Accepted::unheard(&self.to, self.progress.as_ref().unwrap_or(&Value::Null))
     }
+
+    fn version(&self) -> String {
+        let name = if self.talia { "talia " } else { "t3@" };
+        format!("{name}{}", self.to)
+    }
 }
 
 #[derive(Default)]
@@ -86,6 +93,8 @@ struct Session {
 
 #[derive(Default)]
 pub struct State {
+    /// The release of talia that this app is, or goes to: its servers go there too.
+    goal: Option<String>,
     /// What this session may do, once read.
     session: Option<Session>,
     reading: bool,
@@ -151,7 +160,26 @@ impl Main {
     /// What the server's version calls for.
     #[must_use]
     pub fn server_offer(&self) -> Option<Offer> {
-        update::offer(self.server_config().value(), update::APP_VERSION)
+        let goal = self.updates.goal.as_deref();
+        update::offer(self.server_config().value(), update::APP_VERSION, goal)
+    }
+
+    /// Another release is the one to go to. True when that is new.
+    pub(super) fn aim(&mut self, goal: Option<&str>) -> bool {
+        if self.updates.goal.as_deref() == goal {
+            return false;
+        }
+        self.updates.goal = goal.map(str::to_owned);
+        self.sync_updates();
+        true
+    }
+
+    /// What the server says it is, or an empty text.
+    fn server_says(&self) -> String {
+        let environment = &self.server_config().value()["environment"];
+        let release = &environment["capabilities"]["serverInstallation"]["release"];
+        let version = release.as_str().or(environment["serverVersion"].as_str());
+        version.unwrap_or_default().trim().to_owned()
     }
 
     /// "Box server", as the messages name it.
@@ -279,11 +307,16 @@ impl Main {
             });
         }
         // A failure says nothing of a server that has another version by now.
-        let environment = &self.server_config().value()["environment"];
-        let version = environment["serverVersion"].as_str().map(str::trim);
+        let version = self.server_says();
+        if let Some(run) = &mut self.updates.run
+            && run.from.is_empty()
+        {
+            run.from.clone_from(&version);
+        }
         if let Some(run) = &self.updates.run
             && run.failed.is_some()
-            && version.is_some_and(|version| !version.is_empty() && version != run.from)
+            && !version.is_empty()
+            && version != run.from
         {
             if let Some(notice) = run.notice {
                 self.dismiss_notice(notice);
@@ -378,6 +411,23 @@ impl Main {
         {
             return;
         }
+        let number = self.begin_run(offer.to.clone(), offer.talia, method, progress);
+        let payload = update::server_payload(&offer.to);
+        if progress {
+            let follow = Follow::once(update::UPDATE_SERVER_PROGRESS, payload);
+            self.follow(follow, move |main, news| main.server_progress(number, news));
+        } else {
+            let call = Call::change(update::UPDATE_SERVER, payload)
+                .within(Duration::from_millis(RESUME.unsigned_abs()));
+            self.call(call, move |main, answer| match answer {
+                Ok(result) => main.server_accepted(number, &result),
+                Err(refusal) => main.server_refused(number, &refusal, true),
+            });
+        }
+    }
+
+    /// The number of the update that takes the place of an earlier one.
+    fn begin_run(&mut self, to: String, talia: bool, method: Method, reports: bool) -> u64 {
         self.forget_update();
         self.updates.presses += 1;
         let number = self.updates.presses;
@@ -386,12 +436,13 @@ impl Main {
         self.updates.run = Some(Run {
             number,
             label: self.server_label(),
-            from: offer.from.clone(),
-            to: offer.to.clone(),
+            from: self.server_says(),
+            to,
+            talia,
             stage: Stage::Downloading,
             failed: None,
             method,
-            reports: progress,
+            reports,
             accepted: None,
             accepted_at: None,
             ready: None,
@@ -404,17 +455,38 @@ impl Main {
             commits: 0,
             notice: None,
         });
-        let payload = update::server_payload(&offer.to);
-        if progress {
-            let follow = Follow::once(update::UPDATE_SERVER_PROGRESS, payload);
-            self.follow(follow, move |main, news| main.server_progress(number, news));
-        } else {
-            let call = Call::change(update::UPDATE_SERVER, payload)
-                .within(Duration::from_millis(RESUME.unsigned_abs()));
-            self.call(call, move |main, answer| match answer {
-                Ok(result) => main.server_accepted(number, &result),
-                Err(refusal) => main.server_refused(number, &refusal, true),
-            });
+        number
+    }
+
+    /// The update that the server has taken on, for an app that restarts meanwhile. None also of a
+    /// desktop app, which this app still has to tell to install.
+    pub(super) fn handed_over(&self) -> Option<Handed> {
+        let run = { self.updates.run.as_ref() }.filter(|run| run.failed.is_none())?;
+        let accepted = { run.accepted.as_ref() }.filter(|one| !one.desktop)?;
+        Some(Handed {
+            target: accepted.target.clone(),
+            update_id: accepted.update_id.clone(),
+            to: run.to.clone(),
+            talia: run.talia,
+            until: run.deadline?,
+        })
+    }
+
+    /// An update that the server took on before this app restarted is followed to its end.
+    pub(super) fn follow_handed_over(&mut self, handed: Handed) {
+        let number = self.begin_run(handed.to, handed.talia, Method::BootService, true);
+        let accepted = Accepted {
+            target: handed.target,
+            desktop: false,
+            update_id: handed.update_id,
+            token: None,
+            // Which process took it on is not known any more.
+            unheard: true,
+        };
+        if let Some(run) = self.run_of(number) {
+            run.stage = Stage::Resuming;
+            run.deadline = Some(handed.until);
+            run.accepted = Some(accepted);
         }
     }
 
@@ -512,8 +584,8 @@ impl Main {
             }
             News::Ended(None) => {
                 let why = format!(
-                    "The t3@{} update ended before the server accepted the restart.",
-                    run.to
+                    "The {} update ended before the server accepted the restart.",
+                    run.version()
                 );
                 self.server_failed(number, why);
             }
@@ -554,7 +626,9 @@ impl Main {
         if now > 0 {
             run.deadline.get_or_insert(now + RESUME);
         }
-        run.to.clone_from(&accepted.target);
+        if !run.talia {
+            run.to.clone_from(&accepted.target);
+        }
         run.accepted = Some(accepted.clone());
         if let Some(token) = accepted.token {
             // What the process that prepared it said before is not its answer to the commit.
@@ -619,6 +693,9 @@ impl Main {
             Ok(()) => {
                 let words = if accepted.desktop {
                     format!("Desktop app relaunched on {}.", accepted.target)
+                } else if run.talia {
+                    let runs = ready.release.as_ref().unwrap_or(&run.to);
+                    format!("talia {runs} runs there now.")
                 } else {
                     format!("Reconnected on t3@{}.", accepted.target)
                 };
@@ -797,9 +874,9 @@ impl Main {
                     failed = Some((run.number, reason));
                 } else if now >= deadline {
                     let why = format!(
-                        "Could not confirm that the server resumed on t3@{}. Reconnect to check \
+                        "Could not confirm that the server resumed on {}. Reconnect to check \
                          the update outcome.",
-                        run.to
+                        run.version()
                     );
                     failed = Some((run.number, why));
                 } else {
@@ -901,6 +978,7 @@ mod tests {
             label: "Box server".to_owned(),
             from: "0.1.16".to_owned(),
             to: "0.1.17".to_owned(),
+            talia: false,
             stage: Stage::Downloading,
             failed: None,
             method,

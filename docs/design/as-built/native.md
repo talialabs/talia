@@ -4033,17 +4033,29 @@ Missing or not tried:
   that machine and the person pressed "Update"; whoever has left meanwhile is taken not to have meant the agents that began since.
   Everywhere else a restart waits ("Waits for its agents…"): after "When they are done", after "Retry", and for a machine where
   no agent worked at the press. Where this app's own server does not say who works, the person is asked.
-- What cannot be updated is behind "N skipped", with why: not connected, no permission, a manual update, a server that is
-  updating already. With nothing else to do there is no arrow; the About page has the command to copy.
+- **Every server of talia goes to one release**: the one this app gets by the same press, else its own (`App::aim`, each
+  tick; `updates::offer` with a `goal`). The server's `serverVersion` stays upstream's through many releases, so
+  `capabilities.serverInstallation` is read: `release`, and `updatesTo` or `cannotUpdate` with why. The press names the release and
+  the server fetches it then. What already waits there and is as new or newer is taken instead. A server from before
+  those fields that has nothing waiting is told of in words only: its release is not known, and it refuses a version it does not
+  have. A build from source has no goal, and this app's own server never has one.
+- What cannot be updated is behind "N skipped", with why: not connected (offered when it is back), no permission, a manual update,
+  the server's own reason, a server that is updating already. With nothing else to do there is no arrow; the About page has the command to copy.
 - A run presses what the pages press (`Main::update_all_providers`, `start_server_update`), so there is one
-  way for each update. Closing the window stops nothing. A failure keeps the run with "Retry", "Dismiss" and, for this app,
-  "Restart to update".
+  way for each update. Closing the window stops nothing. A failure keeps the run with "Retry" and "Dismiss".
+- **This app waits for each server to take its update on, not for the end of it**, and a machine that failed holds nothing up, both as
+  upstream. Right before the quit that replaces the app, what failed and which updates go on is written to `update-run.json`
+  (`updates/kept.rs`: names, reasons, ids; no token). The next start reads it once: the arrow and the window go on with that run,
+  and each server is followed by the id of its update for what is left of the 32 minutes. After a "Retry" the restart
+  waits again until the servers have it.
 - The sidebar no longer says "Agent update available" and "Server update available". Its pill of running and finished updates
   and a server update begun on the About page stay.
-- Not as in the web app: a machine that fails does not stop this app's own update from being offered; servers in the app are
-  replaced with it and have no row of their own.
+- Not as in the web app: servers in the app are replaced with it and have no row of their own; this app restarts when the person
+  pauses, not after a countdown of five seconds; after the restart the arrow says how it went, and not a message; a server is
+  fetched after the agents' programs of its machine and not while they are updated; a thread's composer says nothing of its server's
+  update, the sidebar does; a server over SSH that this app started is not replaced, and says why.
 - Known and not repaired (found by reading, Dec 24): when this app's own download fails or is refused during a run, the window
-  still says "Everything is updated"; a machine that goes away while its installer runs leaves the run open until it is back
+  still says "Everything is updated"; a machine that goes away while its agents' installer runs leaves the run open until it is back
   or removed, and this app's own update waits with it; "When they are done" is lost when the page that adds a server is open for five seconds; while
   only this app's restart waits, the window has no "Do not wait"; "Retry" does nothing when the machine that failed is offline
   and nothing else is behind; while this app is still fetched at the end of a run, the arrow already says "Restarting…".
