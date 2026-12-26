@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use talia_prims::DateTimeUtc;
 use url::Url;
 
+use crate::request::Stands;
 use crate::web::{Answer, NoAnswer, Sent, Web};
 
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -45,6 +46,11 @@ pub struct ServiceError {
     pub after: Option<Duration>,
     /// It may have begun with what it was asked.
     pub heard: bool,
+    /// How the machine's request to join an account ended, if the service says
+    /// that it did.
+    pub(crate) ended: Option<Stands>,
+    /// It said no and why, in words that are its own.
+    pub(crate) is_answer: bool,
     /// The time there, if it may be that it did not believe this machine, whose
     /// clock is wrong.
     pub clock: Option<DateTimeUtc>,
@@ -72,6 +78,8 @@ impl ServiceError {
             said: format!("Talia Connect did not answer: {why}."),
             after: None,
             heard: true,
+            ended: None,
+            is_answer: false,
             clock: None,
         }
     }
@@ -168,6 +176,31 @@ struct Registration {
     status: Registered,
 }
 
+/// `RelayHostRequestHostView`: how a request to join an account stands.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct View {
+    pub request_id: String,
+    pub status: Stands,
+    pub expires_at: String,
+    /// The text that a proof for the link has to hold, while there is a yes that
+    /// was not used.
+    pub challenge: Option<String>,
+}
+
+impl View {
+    /// It is shown to people and made part of an address.
+    fn is_one(&self) -> bool {
+        let id = self.request_id.strip_prefix("hr_").unwrap_or_default();
+        let is_plain = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
+        (16..=64).contains(&id.len())
+            && id.bytes().all(is_plain)
+            && self.status != Stands::Failed
+            && DateTimeUtc::parse(&self.expires_at).is_some()
+            && !self.expires_at.contains(char::is_control)
+    }
+}
+
 /// This server as the service knows it.
 pub(crate) struct Machine<'a> {
     pub environment_id: &'a str,
@@ -182,6 +215,10 @@ pub(crate) struct Service<'a> {
     pub address: &'a str,
 }
 
+fn unreadable() -> ServiceError {
+    ServiceError::later("its answer cannot be read")
+}
+
 /// What a machine asks for: all that the service has, as upstream does.
 fn wants() -> Value {
     json!({
@@ -192,11 +229,11 @@ fn wants() -> Value {
 }
 
 impl Service<'_> {
-    async fn ask<T: DeserializeOwned>(
+    async fn ask<'b, T: DeserializeOwned>(
         &self,
         method: Method,
         path: &[&str],
-        bearer: &str,
+        bearer: impl Into<Option<&'b str>>,
         body: Option<Value>,
         patience: Duration,
     ) -> Result<T, ServiceError> {
@@ -211,13 +248,46 @@ impl Service<'_> {
         };
         let asked = self
             .web
-            .ask(method, address.as_str(), Some(bearer), sent, patience);
+            .ask(method, address.as_str(), bearer.into(), sent, patience);
         let answer = asked.await?;
         if !answer.status.is_success() {
             return Err(refusal(&answer, self.web.now()));
         }
-        let unreadable = || ServiceError::later("its answer cannot be read");
         answer.json().ok_or_else(unreadable)
+    }
+
+    async fn view(&self, path: &[&str], proof: &str) -> Result<View, ServiceError> {
+        // Nobody is signed in here: what counts is the proof.
+        let body = Some(json!({"proof": proof}));
+        let asked = self.ask(Method::POST, path, None, body, PATIENCE);
+        let view: View = asked.await?;
+        view.is_one().then_some(view).ok_or_else(unreadable)
+    }
+
+    /// Asks whoever has the address in `proof` to add this machine.
+    pub(crate) async fn create_request(&self, proof: &str) -> Result<View, ServiceError> {
+        self.view(&["v1", "host-requests"], proof).await
+    }
+
+    /// `act`: `poll` or `cancel`.
+    pub(crate) async fn host_request(
+        &self,
+        id: &str,
+        act: &str,
+        proof: &str,
+    ) -> Result<View, ServiceError> {
+        let view = self.view(&["v1", "host-requests", id, act], proof).await?;
+        // Of another one it would say nothing about this.
+        (view.request_id == id)
+            .then_some(view)
+            .ok_or_else(unreadable)
+    }
+
+    /// Uses the yes that the request `id` got: a link with the account it is of.
+    pub(crate) async fn link_request(&self, id: &str, proof: &str) -> Result<Linked, ServiceError> {
+        let path = ["v1", "host-requests", id, "link"];
+        let body = Some(json!({"proof": proof}));
+        self.ask(Method::POST, &path, None, body, MAKES).await
     }
 
     /// The text that a proof for a link has to hold.
@@ -334,12 +404,26 @@ struct Said {
     reason: Option<String>,
     #[serde(default)]
     max_tunnels: Option<f64>,
+    /// Of a request to join an account.
+    #[serde(default)]
+    status: Option<Stands>,
     trace_id: String,
 }
 
 const EXPIRED: &str = "RelayEnvironmentLinkProofExpiredError";
 
+const NO_REQUEST: &str = "RelayHostRequestNotFoundError";
+
 impl Said {
+    fn ended(&self) -> Option<Stands> {
+        match self.tag.as_str() {
+            "RelayHostRequestConflictError" => self.status.filter(|status| !status.is_open()),
+            NO_REQUEST => Some(Stands::Expired),
+            _ if self.reason.as_deref() == Some("key_mismatch") => Some(Stands::Expired),
+            _ => None,
+        }
+    }
+
     /// What happened and what helps, or nothing for one that is not known.
     fn words(&self) -> Option<(String, &'static str)> {
         const CLOCK: &str = "Is this machine's date and time right? If so, update talia.";
@@ -367,8 +451,7 @@ impl Said {
                     Some(most) => format!("this account has its {most} machines already"),
                     None => "this account has as many machines as it may".to_owned(),
                 },
-                "Remove one there, or run `talia connect unlink` on it, then run `talia connect` \
-                 here again.",
+                "Remove one there, or run `talia connect unlink` on it, then link this one again.",
             ),
             "RelayEnvironmentLinkFailedError" => (format!("linking failed ({reason})"), LATER),
             "RelayEnvironmentLinkUnavailableError" => {
@@ -378,6 +461,26 @@ impl Said {
                 let account = "Is it the right account? `talia connect status` names it.";
                 (format!("that is not allowed ({reason})"), account)
             }
+            "RelayHostRequestInvalidError" => match reason {
+                "invalid_address" => (
+                    "that is not an address of a person".to_owned(),
+                    "Enter a valid email address.",
+                ),
+                "key_mismatch" => ("the request is of another key".to_owned(), ""),
+                _ => (
+                    format!("this machine's proof is not accepted ({reason})"),
+                    CLOCK,
+                ),
+            },
+            NO_REQUEST => ("it does not have this request any more".to_owned(), ""),
+            "RelayHostRequestConflictError" => (
+                format!("the request is already {}", self.status?.word()),
+                "",
+            ),
+            "RelayHostRequestRateLimitedError" => (
+                "there were too many requests".to_owned(),
+                "Try again later.",
+            ),
             "RelayInternalError" => (format!("it has a fault ({reason})"), LATER),
             _ => return None,
         })
@@ -402,6 +505,8 @@ fn wrong_clock(status: StatusCode, now: DateTimeUtc, there: DateTimeUtc) -> Opti
         ),
         after: None,
         heard: true,
+        ended: None,
+        is_answer: false,
         clock: Some(there),
     })
 }
@@ -423,10 +528,20 @@ fn refusal(answer: &Answer, now: DateTimeUtc) -> ServiceError {
         _ if status.is_client_error() && !expired && !later.contains(&status) => Kind::Refused,
         _ => Kind::Later,
     };
+    // Upstream goes by the words only where the service is not at fault.
+    let is_answer = !status.is_server_error() && status != StatusCode::REQUEST_TIMEOUT;
+    let named = words.as_ref().filter(|_| is_answer);
+    let ended = named.and_then(|(said, _)| said.ended());
+    let is_answer = named.is_some();
     let said = match words {
         Some((said, (what, hint))) => {
             let trace = shown(&said.trace_id);
-            format!("Talia Connect: {what}. {hint} Trace ID: {trace}.")
+            let hint = if hint.is_empty() {
+                String::new()
+            } else {
+                format!(" {hint}")
+            };
+            format!("Talia Connect: {what}.{hint} Trace ID: {trace}.")
         }
         None => {
             let ray = answer.header(HeaderName::from_static("cf-ray"));
@@ -449,6 +564,8 @@ fn refusal(answer: &Answer, now: DateTimeUtc) -> ServiceError {
         said,
         after,
         heard: true,
+        ended,
+        is_answer,
         clock: None,
     }
 }
@@ -581,8 +698,7 @@ mod tests {
         assert_eq!(
             meant(403, &headers, &full).to_string(),
             "Talia Connect: this account has its 3 machines already. Remove one there, or run \
-             `talia connect unlink` on it, then run `talia connect` here again. Trace ID: \
-             trace-131m."
+             `talia connect unlink` on it, then link this one again. Trace ID: trace-131m."
         );
         assert_eq!(
             meant(502, &headers, &json!("a page")).to_string(),

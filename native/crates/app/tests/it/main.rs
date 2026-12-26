@@ -247,6 +247,7 @@ mod ssh;
 mod starts;
 mod still;
 mod subagent;
+mod sweep;
 mod sync_line;
 mod tab_out;
 mod tab_strip;

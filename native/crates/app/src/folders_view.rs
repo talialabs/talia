@@ -22,7 +22,7 @@ use crate::app::{App, Main};
 use crate::look::{BODY, Look, SMALL_MEDIUM, TINY, TITLE};
 use crate::project_setup_view::icon as project_icon;
 use crate::sidebar::{self, ThreadDrag};
-use crate::{glance_view, icons};
+use crate::{glance_view, icons, short_list};
 
 /// A folder's heading with the room above it.
 pub(crate) const HEADING: f32 = 40.0;
@@ -369,6 +369,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         chosen,
         hint,
         draft,
+        swept,
     } = it;
     let (font, ink) = if chosen {
         (TITLE, look.title)
@@ -385,6 +386,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         glance_view::corner(look, shown, when, now)
     };
     let corner = match hint {
+        _ if swept.is_some() => short_list::verb_badge(look, swept),
         Some(keys) => sidebar::jump_hint(look, corner, keys),
         None if held => corner.opacity(0.0),
         None if carried => corner,
@@ -401,7 +403,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         .h(20.0)
         .justify_end()
         .children((when != sidebar::DELETING && !carried).then_some(actions));
-    let buttons = if hint.is_some() {
+    let buttons = if hint.is_some() || swept.is_some() {
         buttons.opacity(0.0)
     } else if held {
         buttons

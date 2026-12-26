@@ -14,18 +14,21 @@ at one service must not go to another. A link keeps the values that it was made
 with, so a server never needs the variables.
 
 **The commands** (`command.rs`): `talia connect`, `login`, `status [--json]`,
-`unlink`, `logout`. They write what the user wants; the server does it, at once
-if it runs, or else when it starts.
+`unlink`, `logout`, and for a machine that nobody signs in on (below) `--for
+<email>`, `request status` and `request cancel`. They write what the user wants;
+the server does it, at once if it runs, or else when it starts.
 
 | File in the state folder | What | Written by |
 | --- | --- | --- |
 | `connect/wanted.json` | that a link is wanted, since when, with which service; without a service when an app brought the link | command, server |
 | `secrets/connect-sign-in.bin` | the tokens of the sign-in | command, and whoever renews them, under `connect/sign-in.lock` |
 | `secrets/connect-link.bin` | the link, its tunnel, and what the service knows the machine by | server |
+| `secrets/connect-request.bin` | what this machine asked an account for, and how that stands | command, server |
 | `secrets/connect-tunnel-token.bin` | the tunnel's run token | server |
 | `secrets/connect-key.bin` | the key this machine signs with | server |
 | `connect/preferences.json` | whether the agents' work is published and webhooks are held; goes with the link | server |
 | `connect/status.json` | how it is, for `status` | server |
+| `connect/request.lock` | held by `connect --for`: two take turns | command |
 | `connect/ends` | how often a link was ended; locked while the wish and what goes with it change | command, server |
 
 **The sign-in** (`sign_in.rs`) is OAuth with PKCE at Clerk: a browser on this
@@ -103,7 +106,9 @@ the app brings it here. So nobody is signed in on this machine.
   route that brings something) and finds another number, or no wish where there
   was one (an older `talia` only removes it), counts that as an end. What is
   brought after that is wanted again. A wish of `talia connect` overtakes what
-  waits in the same way.
+  waits in the same way. What an older `talia` cannot do: beside a newer server
+  its `unlink` leaves no trace when there is no wish, so a link that only waits
+  is made all the same.
 - The wish is changed under a lock on `connect/ends`, by commands and server, so
   no end falls between a look and what is written then. An end waits for it 5
   seconds and then goes on without; a link looks at the number again when it is
@@ -122,6 +127,43 @@ the app brings it here. So nobody is signed in on this machine.
 - `talia connect unlink` has no sign-in to tell the service with. It ends the
   link here, says that the account still lists the machine, and names the page,
   or `talia connect login` and `unlink` again.
+
+**A machine that asks** (`request.rs`, `command/requests.rs`,
+`keeper/asking.rs`; upstream's `HostEnrollment.ts` and `connectRequest.ts`).
+`talia connect --for <email>` asks the account with that address to add this
+machine. It proves itself with its key only. Somebody signed in to the account
+sees the request, compares the code, and approves it; the server here, which asks
+every 10 seconds for half an hour and then once a minute, makes the link with the
+challenge that comes with the yes. The code is 40 bits of a hash of the
+request's id and this machine's key, computed as upstream does.
+
+- A request becomes a link in one place, `Desk::link`, under the lock on
+  `connect/ends`, and only if it is still the open one by its id. The record has
+  the number of ends that it was made under. So it is over after any `unlink` or
+  `logout`, also when nobody could remove the file, or when it came back. A record
+  that knew a wish is over when there is none any more: an older `talia` does not
+  count its ends in every case. When the number cannot be read, nothing is linked.
+- `--for` reads that number before it asks the service, and looks again before it
+  writes the record. What was ended between is withdrawn at the service and never
+  asked after. Upstream holds its lock across the question instead; here an end
+  need not wait for the service.
+- `cancel` counts when the service has said so. If the service is away it fails,
+  and the request stays, as upstream. `unlink` and `logout` end it here first and
+  then tell the service, for 5 seconds at most.
+- The service uses up an approval before it links. When the link then fails, the
+  request ends as `failed` and a new one is needed, as upstream.
+- An approval that is used up at the moment of an `unlink` leaves the machine in
+  the account's list, without a way in. This machine cannot take itself out: the
+  service has no such request for a machine without a sign-in. The service
+  answers a `cancel` that comes too late as any other, with 200 and `linked`, and
+  then `unlink` says so; after an app's unlink the log does.
+- The server writes its process id into the record when it takes it up. `--for`
+  waits for that up to 5 seconds, since a server of an older version that still
+  runs knows no requests.
+- The link is as one that an app brought (`wanted.json` without a service), with
+  the request's id, so `status` can say where it is from.
+- The address goes to the service and nowhere else: the record, the texts and
+  the log have `t***@example.com`, and `Address` prints nothing in `Debug`.
 
 **Reachability** (`reach.rs`) asks for `/.well-known/t3/environment` the way a
 phone goes, and tells why when that does not end here. When an app asks, some
@@ -163,12 +205,18 @@ is `talia-auth`'s matter.
 - Not in a check: whether a Tailscale exit node is the reason. And it does not
   start the connector again: `talia-tunnel` watches that itself.
 - A preference is not kept when the link was ended meanwhile.
+- `connect --for` starts no service of its own and downloads no `cloudflared`; it
+  says whether talia runs and names `talia up`. `cloudflared` comes when the
+  tunnel opens, as with `talia connect`. While the user has a tunnel of their own
+  it refuses, and an approval that comes then waits until that is gone.
+- That the service is away for a moment is logged and not shown in `request
+  status`, as upstream; talia then also keeps to the time in `retry-after`.
 
 ## How it is proven
 
 `tests/upstream/record.sh` runs upstream's own code: 186 steps of its handling
 of the service's questions, and the requests, proofs and meaning of 18 refusals
-of `CloudLink`, 125 requests of an app with what the service hears of each, and
+of `CloudLink`, 20 answers about a machine's request, 125 requests of an app with what the service hears of each, and
 what 86 findings of a check mean. The tests hold ours against the answers. The rest runs against a
 stand-in for the service on 127.0.0.1.
 
@@ -176,7 +224,8 @@ stand-in for the service on 127.0.0.1.
 
 - Publishing what the agents do (upstream's notifications and Live Activities).
   The switches for it are kept and told, and the service hears of them.
-- Linking a machine by the owner's yes on another device (`connect --for`).
+- The yes to a machine that asks is given on the page; the native app shows no
+  requests yet.
 - The native app links nothing yet; upstream's web app does.
 - The code for another device needs the device grant of Clerk's OAuth client,
   which talia's own has. At a service without it, a machine without a browser is

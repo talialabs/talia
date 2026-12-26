@@ -130,6 +130,7 @@ impl Keeper {
         let wish = Wish {
             since: self.env.now().to_string(),
             place: None,
+            request: None,
         };
         let link = Link {
             service: brought.service,
@@ -149,7 +150,7 @@ impl Keeper {
         let (desk, kept, wished) = (Arc::clone(&self.desk), link.clone(), wish.clone());
         let written = self
             .files
-            .aside(move |files| desk.link(files, turn, &kept, &wished));
+            .aside(move |files| desk.link(files, turn, &kept, &wished, None));
         let Some(unlinks) = written.await? else {
             return Err(NotLinked::Superseded);
         };

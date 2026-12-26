@@ -16,6 +16,7 @@ pub(crate) const MINT_ANSWER: &str = "t3-env-mint+jwt";
 pub(crate) const HEALTH_ANSWER: &str = "t3-env-health+jwt";
 pub(crate) const LINK: &str = "t3-env-link+jwt";
 pub(crate) const RECOVERY: &str = "t3-env-managed-tunnel-recovery+jwt";
+pub(crate) const HOST_REQUEST: &str = "t3-env-host-request+jwt";
 
 /// How far the two clocks may be apart, in seconds.
 const TOLERANCE: f64 = 60.0;

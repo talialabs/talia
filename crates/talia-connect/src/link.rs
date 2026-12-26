@@ -13,7 +13,10 @@ use url::Url;
 use crate::asked::Asked;
 use crate::files::{Link, Tunnel};
 use crate::jwt::{self, PublicKey, SigningKey};
-use crate::service::{Given, Kind, Machine, Origin, Registered, Service, ServiceError};
+use crate::request::{Asker, HostRequest, Stands, said};
+use crate::service::{
+    Given, Kind, Linked, Machine, Origin, Registered, Service, ServiceError, View,
+};
 use crate::web::Web;
 
 /// The way in that the service makes ends at this address.
@@ -153,7 +156,11 @@ pub(crate) fn issuer(text: &str) -> &str {
     talia_prims::js::trim(text).trim_end_matches('/')
 }
 
-fn signed(key: &SigningKey, kind: &str, claims: &impl Serialize) -> Result<String, LinkError> {
+pub(crate) fn signed(
+    key: &SigningKey,
+    kind: &str,
+    claims: &impl Serialize,
+) -> Result<String, LinkError> {
     let signed = key.sign(kind, claims);
     signed.map_err(|error| LinkError::Note(error.to_string()))
 }
@@ -263,14 +270,72 @@ impl Linker {
             address,
         };
         let challenge = service.challenge(bearer).await?;
+        let proof = self.tunnel_here(address, &challenge).await?;
+        let linked = service.link(bearer, &proof).await?;
+        self.made(address, wish, linked)
+    }
+
+    /// As [`Self::link`], with the account that said yes to `request`. The
+    /// service takes `challenge` for one link, and the yes is used by it.
+    pub(crate) async fn link_request(
+        &self,
+        request: &HostRequest,
+        wish: &str,
+        challenge: &str,
+    ) -> Result<(Link, String), LinkError> {
+        let service = Service {
+            web: &self.web,
+            address: &request.service,
+        };
+        let proof = self.tunnel_here(&request.service, challenge).await?;
+        let linked = service.link_request(&request.id, &proof).await?;
+        self.made(&request.service, wish, linked)
+    }
+
+    async fn asker(&self) -> Result<Asker<'_>, LinkError> {
+        Ok(Asker {
+            web: &self.web,
+            key: self.key().await?,
+            environment_id: &self.server.environment_id,
+            env: &self.server.env,
+        })
+    }
+
+    /// How the service says that `request` stands.
+    pub(crate) async fn poll(&self, request: &HostRequest) -> Result<View, LinkError> {
+        self.asker().await?.poll(request).await
+    }
+
+    /// Has the service forget a request that is at an end here. Nothing depends
+    /// on it: this machine does not ask for that link any more.
+    pub(crate) async fn withdraw(&self, request: &HostRequest) {
+        let asked = async { self.asker().await?.cancel(request).await };
+        let answer = asked.await;
+        match (said(&answer), answer) {
+            (Some(Stands::Linked), _) => tracing::warn!(
+                "A request of this machine was approved just before it ended. The account may \
+                 still list this machine; remove it there."
+            ),
+            (None, Err(error)) => {
+                tracing::warn!("The account may still show a request of this machine: {error}");
+            }
+            _ => {}
+        }
+    }
+
+    /// That this server may be linked and given a tunnel that ends here.
+    async fn tunnel_here(&self, address: &str, challenge: &str) -> Result<String, LinkError> {
         let endpoint = Endpoint {
             http_base_url: format!("http://{HERE}:{}", self.port),
             ws_base_url: format!("ws://{HERE}:{}", self.port),
             provider_kind: Provider::CloudflareTunnel,
         };
-        let proof = self.link_proof(address, &challenge, &endpoint).await?;
-        let proof = proof.unwrap_or_default();
-        let linked = service.link(bearer, &proof).await?;
+        let proof = self.link_proof(address, challenge, &endpoint).await?;
+        Ok(proof.unwrap_or_default())
+    }
+
+    /// What the service `linked`, if it can be used, and the token of its tunnel.
+    fn made(&self, address: &str, wish: &str, linked: Linked) -> Result<(Link, String), LinkError> {
         if linked.environment_id != self.server.environment_id {
             return Err(LinkError::Unusable("the link of another machine"));
         }

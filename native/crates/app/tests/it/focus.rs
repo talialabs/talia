@@ -95,8 +95,8 @@ const EXCEPT: &[(&str, usize, &str)] = &[
     ),
     (
         "usage_segment_view.rs",
-        2,
-        "the usage page lies over the window",
+        3,
+        "the usage page lies over the window, and one login's pop-up is open at a time",
     ),
     ("shortcuts_view.rs", 5, "the settings lie over the window"),
     (

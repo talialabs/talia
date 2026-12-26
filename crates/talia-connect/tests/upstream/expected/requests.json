@@ -1,0 +1,941 @@
+{
+ "requests": [
+  {
+   "note": "create",
+   "isLinked": false,
+   "answers": [
+    {
+     "body": {
+      "requestId": "hr_aaaaaaaaaaaaaaaa",
+      "status": "pending",
+      "expiresAt": "2026-01-09T03:04:05.678Z",
+      "challenge": null
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000013"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMTMiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoiY3JlYXRlIiwiYWRkcmVzcyI6InRoZW9AZXhhbXBsZS5jb20iLCJtYW5hZ2VkVHVubmVsc0VuYWJsZWQiOnRydWUsInJlcG9ydGVkIjp7Imhvc3ROYW1lIjoiYm94IiwicGxhdGZvcm0iOiJsaW51eCIsImFyY2giOiJ4NjQiLCJ2ZXJzaW9uIjoiMS4wLjAifX0.5y8Ykf2E640ohRM4DYvC8XVQ3DawBKSUSD8kNPVMkV0Cy1bSpVSU1niFmC6068DmJA1mQ4Gi0IaSxGnUPzDTCQ"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "pending",
+    "expiresAt": "2026-01-09T03:04:05.678Z",
+    "lastError": null
+   }
+  },
+  {
+   "note": "cancel",
+   "isLinked": false,
+   "answers": [
+    {
+     "body": {
+      "requestId": "hr_aaaaaaaaaaaaaaaa",
+      "status": "cancelled",
+      "expiresAt": "2026-01-09T03:04:05.678Z",
+      "challenge": null
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000014"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/cancel",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMTQiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoiY2FuY2VsIiwicmVxdWVzdElkIjoiaHJfYWFhYWFhYWFhYWFhYWFhYSJ9.4r7dTj8X6wsKjMPAoxNxjpDKD3za1Jvu4z6CFfljd_ARIozp2iiq9sfygtKkCYV0Fd0nmWGzATyIX7u0NU07Cg"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "pending",
+    "expiresAt": "2026-01-03T00:00:00.000Z",
+    "lastError": null
+   }
+  },
+  {
+   "note": "pending",
+   "isLinked": false,
+   "answers": [
+    {
+     "body": {
+      "requestId": "hr_aaaaaaaaaaaaaaaa",
+      "status": "pending",
+      "expiresAt": "2026-01-09T03:04:05.678Z",
+      "challenge": null
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000015"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMTUiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.SdXoy87R-hRKOKpgl2CvysDL9hQ1BgkZpb0Rp-dpME-bL533gYvxnsVFOQgYxWjHUmUUvNNEbu6wNQpYub4hDg"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "pending",
+    "expiresAt": "2026-01-09T03:04:05.678Z",
+    "lastError": null
+   }
+  },
+  {
+   "note": "approved",
+   "isLinked": false,
+   "answers": [
+    {
+     "body": {
+      "requestId": "hr_aaaaaaaaaaaaaaaa",
+      "status": "approved",
+      "expiresAt": "2026-01-09T03:04:05.678Z",
+      "challenge": "challenge"
+     }
+    },
+    {
+     "body": {
+      "ok": true,
+      "cloudUserId": "user_recorded",
+      "environmentId": "7a11a000-0000-4000-8000-000000000001",
+      "endpoint": {
+       "httpBaseUrl": "https://prod-0123456789.connect.example",
+       "wsBaseUrl": "wss://prod-0123456789.connect.example",
+       "providerKind": "cloudflare_tunnel"
+      },
+      "endpointRuntime": {
+       "providerKind": "cloudflare_tunnel",
+       "connectorToken": "eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9",
+       "tunnelId": "tunnel-1",
+       "tunnelName": "recorded"
+      },
+      "relayIssuer": "https://connect.example",
+      "environmentCredential": "the-credential",
+      "cloudMintPublicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\n-----END PUBLIC KEY-----\n"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000016",
+    "7a11a000-0000-4000-9000-000000000017"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMTYiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.odJzgf9zocYfkVgEgO8zN_C2qXB_Q_y-abZ7EXsnj6ViG8rEU6OrQW7trvd76XTJ8JjFlHnxca7XUD0FiUs0CQ"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/link",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1saW5rK2p3dCJ9.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMTciLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiY2hhbGxlbmdlIjoiY2hhbGxlbmdlIiwiZGVzY3JpcHRvciI6eyJlbnZpcm9ubWVudElkIjoiN2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibGFiZWwiOiJyZWNvcmRlZCIsInBsYXRmb3JtIjp7Im9zIjoibGludXgiLCJhcmNoIjoieDY0In0sInNlcnZlclZlcnNpb24iOiIwLjAuMCIsImNhcGFiaWxpdGllcyI6eyJyZXBvc2l0b3J5SWRlbnRpdHkiOnRydWV9fSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiZW5kcG9pbnQiOnsiaHR0cEJhc2VVcmwiOiJodHRwOi8vMTI3LjAuMC4xOjM3NzMiLCJ3c0Jhc2VVcmwiOiJ3czovLzEyNy4wLjAuMTozNzczIiwicHJvdmlkZXJLaW5kIjoiY2xvdWRmbGFyZV90dW5uZWwifSwib3JpZ2luIjp7ImxvY2FsSHR0cEhvc3QiOiIxMjcuMC4wLjEiLCJsb2NhbEh0dHBQb3J0IjozNzczfSwic2NvcGVzIjpbImFnZW50X2FjdGl2aXR5X25vdGlmaWNhdGlvbnMiLCJtYW5hZ2VkX3R1bm5lbHMiXX0.3jgWPGs_7f7bHGQIvvLF-taI1bg9zJ5Agdjkg0csHelwPrW9PhNEU9D3I3XBmx9JkTAgFBF2TXPjD4ZeYLMEAg"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "linked",
+    "expiresAt": "2026-01-09T03:04:05.678Z",
+    "lastError": null
+   }
+  },
+  {
+   "note": "approved, and the link is refused",
+   "isLinked": false,
+   "answers": [
+    {
+     "body": {
+      "requestId": "hr_aaaaaaaaaaaaaaaa",
+      "status": "approved",
+      "expiresAt": "2026-01-09T03:04:05.678Z",
+      "challenge": "challenge"
+     }
+    },
+    {
+     "status": 400,
+     "body": {
+      "_tag": "RelayHostRequestInvalidError",
+      "code": "host_request_invalid",
+      "traceId": "trace-1",
+      "reason": "invalid_proof"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000018",
+    "7a11a000-0000-4000-9000-000000000019"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMTgiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.DQj4TJfW4OOR4OMFrL7WGQcvhYnTyW-SsWxr9zNYnVseEbLhcSG1xXYCI8-nuZl23KuyFE7UxkDc5aEkeZeaDg"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/link",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1saW5rK2p3dCJ9.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMTkiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiY2hhbGxlbmdlIjoiY2hhbGxlbmdlIiwiZGVzY3JpcHRvciI6eyJlbnZpcm9ubWVudElkIjoiN2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibGFiZWwiOiJyZWNvcmRlZCIsInBsYXRmb3JtIjp7Im9zIjoibGludXgiLCJhcmNoIjoieDY0In0sInNlcnZlclZlcnNpb24iOiIwLjAuMCIsImNhcGFiaWxpdGllcyI6eyJyZXBvc2l0b3J5SWRlbnRpdHkiOnRydWV9fSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiZW5kcG9pbnQiOnsiaHR0cEJhc2VVcmwiOiJodHRwOi8vMTI3LjAuMC4xOjM3NzMiLCJ3c0Jhc2VVcmwiOiJ3czovLzEyNy4wLjAuMTozNzczIiwicHJvdmlkZXJLaW5kIjoiY2xvdWRmbGFyZV90dW5uZWwifSwib3JpZ2luIjp7ImxvY2FsSHR0cEhvc3QiOiIxMjcuMC4wLjEiLCJsb2NhbEh0dHBQb3J0IjozNzczfSwic2NvcGVzIjpbImFnZW50X2FjdGl2aXR5X25vdGlmaWNhdGlvbnMiLCJtYW5hZ2VkX3R1bm5lbHMiXX0.SLpS7EErKNvhJiU0dcE1BvY2xdkDUnDxwFxzdvRrhTst7xvMH7OhX9NiVZxdDmwKLrbmkI8IqcMjaR6Bu_9bCw"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "approved",
+    "expiresAt": "2026-01-09T03:04:05.678Z",
+    "lastError": "T3 Connect: Host request is invalid: invalid_proof. Retry when the relay is available. If this continues, include the trace ID when reporting it. Trace ID: trace-1."
+   }
+  },
+  {
+   "note": "rejected",
+   "isLinked": false,
+   "answers": [
+    {
+     "body": {
+      "requestId": "hr_aaaaaaaaaaaaaaaa",
+      "status": "rejected",
+      "expiresAt": "2026-01-09T03:04:05.678Z",
+      "challenge": null
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000020"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMjAiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.c9tyjfEgY1EcGcrvzxkSBBtIWYhjiEyhfwq7Y_69g-emdsS8t3V6DkW44yZGG4pz9rg22oKxB_24oUl4qw_kAA"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "rejected",
+    "expiresAt": "2026-01-09T03:04:05.678Z",
+    "lastError": null
+   }
+  },
+  {
+   "note": "cancelled",
+   "isLinked": false,
+   "answers": [
+    {
+     "body": {
+      "requestId": "hr_aaaaaaaaaaaaaaaa",
+      "status": "cancelled",
+      "expiresAt": "2026-01-09T03:04:05.678Z",
+      "challenge": null
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000021"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMjEiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.K-JUkxV4avlI0lFi93duXgD9EezDf7IabGysLTT0Wu243llROZkpdWqtZcGY8eG6-Z67vs2O14SkqyrrLPoKDg"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "cancelled",
+    "expiresAt": "2026-01-09T03:04:05.678Z",
+    "lastError": null
+   }
+  },
+  {
+   "note": "expired",
+   "isLinked": false,
+   "answers": [
+    {
+     "body": {
+      "requestId": "hr_aaaaaaaaaaaaaaaa",
+      "status": "expired",
+      "expiresAt": "2026-01-09T03:04:05.678Z",
+      "challenge": null
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000022"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMjIiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.Ph8uLEj2TVMDMrKDuf2d0WAr4qm5fMsTbdTSMTrKnlZ2GDx2CfWAUzcnE6_fRiJomLArZuf_48DAjcTBFPYLAA"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "expired",
+    "expiresAt": "2026-01-09T03:04:05.678Z",
+    "lastError": null
+   }
+  },
+  {
+   "note": "linked, but not here",
+   "isLinked": false,
+   "answers": [
+    {
+     "body": {
+      "requestId": "hr_aaaaaaaaaaaaaaaa",
+      "status": "linked",
+      "expiresAt": "2026-01-09T03:04:05.678Z",
+      "challenge": null
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000023"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMjMiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.pcD1Jb2aVBSO9VnvtHgFYqPWrJgaksaAqiJ6VfPtDkdJdAXUnuqWgjChlm_oDDgfW_hQOoa0hLEgYnTxpMK_DA"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "failed",
+    "expiresAt": "2026-01-03T00:00:00.000Z",
+    "lastError": "The approval was used, but this machine did not finish linking. Run `t3 connect --for <email>` to ask again."
+   }
+  },
+  {
+   "note": "linked, and here",
+   "isLinked": true,
+   "answers": [
+    {
+     "body": {
+      "requestId": "hr_aaaaaaaaaaaaaaaa",
+      "status": "linked",
+      "expiresAt": "2026-01-09T03:04:05.678Z",
+      "challenge": null
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000024"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMjQiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.LT9-VfjBpocnY-F5la8XCAGl2sxhsZ93kHi55aXJcULB3avIQRy14TiuwJDD95LsNqgp_Rc3kO-gAG7PaIbmAA"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "linked",
+    "expiresAt": "2026-01-03T00:00:00.000Z",
+    "lastError": null
+   }
+  },
+  {
+   "note": "pending, and linked here",
+   "isLinked": true,
+   "answers": [
+    {
+     "body": {
+      "requestId": "hr_aaaaaaaaaaaaaaaa",
+      "status": "pending",
+      "expiresAt": "2026-01-09T03:04:05.678Z",
+      "challenge": null
+     }
+    },
+    {
+     "body": {
+      "requestId": "hr_aaaaaaaaaaaaaaaa",
+      "status": "cancelled",
+      "expiresAt": "2026-01-09T03:04:05.678Z",
+      "challenge": null
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000025",
+    "7a11a000-0000-4000-9000-000000000026"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMjUiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.GOK34yIDmbF4bwXhlgrt9bUb5PZNf1P8vMf7rWuuMkJSfiiGxOL9qfj1GSfgd4BGumYypgmossYEM3a7MJlqCw"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/cancel",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMjYiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoiY2FuY2VsIiwicmVxdWVzdElkIjoiaHJfYWFhYWFhYWFhYWFhYWFhYSJ9.9-EdAHmJPrj_kRqdjMZ5vEbol5CPKRP-AyaK4ijQ7rqe8vUl5owoA4fM36HKyBMSABmsleLXCM3nsv0TisX9Dw"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "cancelled",
+    "expiresAt": "2026-01-03T00:00:00.000Z",
+    "lastError": "This machine is already linked."
+   }
+  },
+  {
+   "note": "refused: already rejected",
+   "isLinked": false,
+   "answers": [
+    {
+     "status": 409,
+     "body": {
+      "_tag": "RelayHostRequestConflictError",
+      "code": "host_request_conflict",
+      "traceId": "trace-1",
+      "status": "rejected"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000027"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMjciLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.D2iEFRFqyRb1LB_6JZPRFRAQuXCf9BzDPh0LFqeFwWUONXoqRxVqGZsXhO2hFkE3iEMLHyRAu1BVX7S2gAcRCQ"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "rejected",
+    "expiresAt": "2026-01-03T00:00:00.000Z",
+    "lastError": "Host request is already rejected. Run `t3 connect --for <email>` to ask again."
+   }
+  },
+  {
+   "note": "refused: already cancelled",
+   "isLinked": false,
+   "answers": [
+    {
+     "status": 409,
+     "body": {
+      "_tag": "RelayHostRequestConflictError",
+      "code": "host_request_conflict",
+      "traceId": "trace-1",
+      "status": "cancelled"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000028"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMjgiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.pxKWN3z02ncDo5kd2Qty956b8dKgONVA9VhjkvPwpHzM3Jm_Xc-tJMCAwR-Uo72KPRAkVXm86yi27W7ifKTNAA"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "cancelled",
+    "expiresAt": "2026-01-03T00:00:00.000Z",
+    "lastError": "Host request is already cancelled. Run `t3 connect --for <email>` to ask again."
+   }
+  },
+  {
+   "note": "refused: still approved",
+   "isLinked": false,
+   "answers": [
+    {
+     "status": 409,
+     "body": {
+      "_tag": "RelayHostRequestConflictError",
+      "code": "host_request_conflict",
+      "traceId": "trace-1",
+      "status": "approved"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000029"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMjkiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.k_gR7a6lOqWKR5Kc6U5oUlFEAQR8iOM52OYiex5IUmmdpP7HmVJfJTmOBFLObI5khlxXlk8AXPTXDf1WGLYDBA"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "pending",
+    "expiresAt": "2026-01-03T00:00:00.000Z",
+    "lastError": "Host request is already approved"
+   }
+  },
+  {
+   "note": "refused: not found",
+   "isLinked": false,
+   "answers": [
+    {
+     "status": 404,
+     "body": {
+      "_tag": "RelayHostRequestNotFoundError",
+      "code": "host_request_not_found",
+      "traceId": "trace-1"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000030"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMzAiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.pNRLgN0tOHmezAxnT9xY03zXv6eRoDW0pG7QrEy7jwiGH1WRbSmSJsQNw9Y6TSozeV77LsPEohpwf26_IJYcAQ"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "expired",
+    "expiresAt": "2026-01-03T00:00:00.000Z",
+    "lastError": "Host request not found. Run `t3 connect --for <email>` to ask again."
+   }
+  },
+  {
+   "note": "refused: another key",
+   "isLinked": false,
+   "answers": [
+    {
+     "status": 400,
+     "body": {
+      "_tag": "RelayHostRequestInvalidError",
+      "code": "host_request_invalid",
+      "traceId": "trace-1",
+      "reason": "key_mismatch"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000031"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMzEiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.Zj5zhUa_Uo6g1IK8zEPIs2FOHRW5VYU_KQQy_n-axuo9U438goaSQcG43H7Or7pwW3J3GkFjo7vOzbNVAxA0CQ"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "expired",
+    "expiresAt": "2026-01-03T00:00:00.000Z",
+    "lastError": "Host request is invalid: key_mismatch. Run `t3 connect --for <email>` to ask again."
+   }
+  },
+  {
+   "note": "refused: a proof",
+   "isLinked": false,
+   "answers": [
+    {
+     "status": 400,
+     "body": {
+      "_tag": "RelayHostRequestInvalidError",
+      "code": "host_request_invalid",
+      "traceId": "trace-1",
+      "reason": "invalid_proof"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000032"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMzIiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.6lGdP53xLumf83JBAznhODEYL7G3YsLzbfDV7li97lA1sKE1j1InUVEJnunSadiCE0HhP2vzPAlRPOIWSj1hDw"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "pending",
+    "expiresAt": "2026-01-03T00:00:00.000Z",
+    "lastError": "Host request is invalid: invalid_proof"
+   }
+  },
+  {
+   "note": "unavailable: 500",
+   "isLinked": false,
+   "answers": [
+    {
+     "status": 500,
+     "body": {
+      "_tag": "RelayInternalError",
+      "code": "internal_error",
+      "traceId": "trace-1",
+      "reason": "internal_error"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000033"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMzMiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.CTMcBrWpVlogWypUDdZrwC0Zpqk4RKNrtEy3bMfLWWzPTwe83dqLfdKTkG3e2kDYzm7N2XQ6J_KTKACREmK5Cw"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "pending",
+    "expiresAt": "2026-01-03T00:00:00.000Z",
+    "lastError": null
+   }
+  },
+  {
+   "note": "unavailable: 408",
+   "isLinked": false,
+   "answers": [
+    {
+     "status": 408,
+     "body": null
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000034"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMzQiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.jgR5gDrU7FkMaUWuZ0ydep-BJ0sVYT5c9KWqzhH-PECh9MOmTfUwEgJAODaZ85JCfaKo0dOqPzcalH6tQG80Aw"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "pending",
+    "expiresAt": "2026-01-03T00:00:00.000Z",
+    "lastError": null
+   }
+  },
+  {
+   "note": "unavailable: 404 of somebody else",
+   "isLinked": false,
+   "answers": [
+    {
+     "status": 404,
+     "body": "a page"
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000035"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/host-requests/hr_aaaaaaaaaaaaaaaa/poll",
+     "authorization": null,
+     "contentType": "application/json",
+     "body": {
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1ob3N0LXJlcXVlc3Qrand0In0.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMzUiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiYWN0aW9uIjoicG9sbCIsInJlcXVlc3RJZCI6ImhyX2FhYWFhYWFhYWFhYWFhYWEifQ.Lk0IewhtdRRSRSG55BIxRP-nQnplaL0143x3wK9H3yWPZDLesOIgYre8gaywdwqobe0DunoI4oHGfm6OTW-gDw"
+     }
+    }
+   ],
+   "after": {
+    "requestId": "hr_aaaaaaaaaaaaaaaa",
+    "relayUrl": "https://connect.example",
+    "hostKeyThumbprint": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+    "maskedAddress": "t***@example.com",
+    "status": "pending",
+    "expiresAt": "2026-01-03T00:00:00.000Z",
+    "lastError": null
+   }
+  }
+ ],
+ "thumbprints": [
+  {
+   "pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA7UkoxijRwsbq6QM4kFmVYSlZJzpcY/k2NsFGFKyHN9E=\n-----END PUBLIC KEY-----\n",
+   "is": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o"
+  },
+  {
+   "pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA7UkoxijRwsbq6QM4kFmVYSlZJzpcY/k2NsFGFKyHN9E=\n-----END PUBLIC KEY-----",
+   "is": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o"
+  },
+  {
+   "pem": "-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEA7UkoxijRwsbq6QM4kFmVYSlZJzpcY/k2NsFGFKyHN9E=\\n-----END PUBLIC KEY-----\\n",
+   "is": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o"
+  },
+  {
+   "pem": "-----BEGIN PUBLIC KEY-----\r\nMCowBQYDK2VwAyEA7UkoxijRwsbq6QM4kFmVYSlZJzpcY/k2NsFGFKyHN9E=\r\n-----END PUBLIC KEY-----\r\n",
+   "is": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o"
+  },
+  {
+   "pem": "MCowBQYDK2VwAyEA7UkoxijRwsbq6QM4kFmVYSlZJzpcY/k2NsFGFKyHN9E=",
+   "is": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o"
+  },
+  {
+   "pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\n-----END PUBLIC KEY-----\n",
+   "is": "_RENMB0vB33hQUuPmfRBsUA_qyB7IFL70sBl5O6OfcI"
+  },
+  {
+   "pem": "",
+   "is": null
+  },
+  {
+   "pem": "-----BEGIN PUBLIC KEY-----\n-----END PUBLIC KEY-----",
+   "is": null
+  },
+  {
+   "pem": "not a key!",
+   "is": null
+  }
+ ],
+ "codes": [
+  {
+   "id": "hr_aaaaaaaaaaaaaaaa",
+   "key": "k1",
+   "is": "CYPP-M4EE"
+  },
+  {
+   "id": "hr_aaaaaaaaaaaaaaaa",
+   "key": "k2",
+   "is": "7ZQ6-M2G4"
+  },
+  {
+   "id": "hr_aaaaaaaaaaaaaaab",
+   "key": "k1",
+   "is": "E4NG-YBCF"
+  },
+  {
+   "id": "hr_Zz-_0123456789012345",
+   "key": "jO8GW3r4NmkVC30ycE09PnXD6a7g1PZ0BUTGjoGzd6o",
+   "is": "BNER-R9TY"
+  },
+  {
+   "id": "",
+   "key": "",
+   "is": "HY0E-GY3H"
+  }
+ ],
+ "addresses": [
+  {
+   "address": "theo@example.com",
+   "masked": "t***@example.com"
+  },
+  {
+   "address": "  theo@example.com\n",
+   "masked": "t***@example.com"
+  },
+  {
+   "address": "t@a.b",
+   "masked": "t***@a.b"
+  },
+  {
+   "address": "t@.a.b",
+   "masked": "t***@.a.b"
+  },
+  {
+   "address": "t@a.b.",
+   "masked": "t***@a.b."
+  },
+  {
+   "address": "t@a..",
+   "masked": "t***@a.."
+  },
+  {
+   "address": "éve@example.org",
+   "masked": "é***@example.org"
+  },
+  {
+   "address": "theo@example",
+   "masked": null
+  },
+  {
+   "address": "theo@.com",
+   "masked": null
+  },
+  {
+   "address": "theo@example.",
+   "masked": null
+  },
+  {
+   "address": "@example.com",
+   "masked": null
+  },
+  {
+   "address": "a@b@c.de",
+   "masked": null
+  },
+  {
+   "address": "a b@c.de",
+   "masked": null
+  },
+  {
+   "address": "a@b c.de",
+   "masked": null
+  },
+  {
+   "address": "",
+   "masked": null
+  },
+  {
+   "address": "theo",
+   "masked": null
+  }
+ ]
+}

@@ -14,7 +14,7 @@ use talia_native_client::time::Millis;
 
 use super::App;
 
-pub(crate) const WAKE: WakeKey = WakeKey::new(273);
+pub(crate) const WAKE: WakeKey = WakeKey::new(274);
 
 /// `INTENT_DELAY_MS`.
 const REST: Millis = 150;

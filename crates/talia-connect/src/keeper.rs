@@ -6,8 +6,10 @@
 //! One task does all of it, one thing at a time, from what lies in the files.
 //! So there is no order of events to get wrong: whatever broke off is found
 //! again at the next look. A link that an app brings waits its turn on the
-//! [`Desk`].
+//! [`Desk`]. What this machine asked an account for itself is asked after beside
+//! it (`asking.rs`).
 
+mod asking;
 mod brought;
 
 use std::sync::Arc;
@@ -24,6 +26,7 @@ use crate::link::{LinkError, Linker};
 use crate::place::Place;
 use crate::service::{Kind, Registered};
 use crate::sign_in::{SignIn, SignInError};
+use asking::Asking;
 
 /// How often the files are looked at.
 const LOOK: Duration = Duration::from_secs(2);
@@ -56,7 +59,8 @@ const UNROUTED: Duration = Duration::from_mins(1);
 const CLOSES: Duration = Duration::from_secs(20);
 
 const REVOKED: &str = "This machine was taken out of the account. Run `talia connect` to link it \
-    again, or `talia connect unlink`.";
+    again, or `talia connect unlink`. Without a sign-in here, `talia connect --for <email>` asks \
+    for it.";
 const OWN_TUNNEL: &str = "The tunnel of `talia tunnel` goes first. Let it go with `talia tunnel \
     remove`, or run `talia connect unlink`.";
 const REPAIRS: &str = "Its tunnel does not lead here any more. talia has asked for another one \
@@ -68,6 +72,8 @@ const STILL_OPEN: &str = "Its cloudflared does not end, so the tunnel may still 
     trying to end it. Should that not help, restart talia.";
 const LOST: &str = "The link that an app made for this machine cannot be read. Switch Talia Connect \
     on again in the app, or run `talia connect`.";
+const LOST_REQUESTED: &str = "The link that this machine had asked for cannot be read. Run `talia \
+    connect --for <email>` to ask again.";
 const SIGNED_OUT: &str = "This machine is not signed in. Run `talia connect`.";
 
 /// When something may be tried again.
@@ -184,7 +190,7 @@ impl Keeper {
 
     /// Until `stop`.
     pub(crate) async fn keep(self, stop: CancellationToken) {
-        let mut course = Course::default();
+        let (mut course, mut asking) = (Course::default(), Asking::default());
         if let Err(error) = self.files.tell(None) {
             tracing::warn!("{error}");
         }
@@ -197,13 +203,14 @@ impl Keeper {
             // What it is doing may be dropped at any point: the next start
             // finds it undone and does it again.
             tokio::select! {
-                () = self.turn(&mut course) => {}
+                () = self.turn(&mut course, &mut asking) => {}
                 () = stop.cancelled() => {}
             }
             tokio::select! {
                 () = self.env.clock.sleep(LOOK) => {}
                 Ok(()) = held.changed() => {}
                 () = self.desk.news() => {}
+                () = asking.answered() => {}
                 () = stop.cancelled() => {}
             }
         }
@@ -241,11 +248,12 @@ impl Keeper {
         }
     }
 
-    async fn turn(&self, course: &mut Course) {
+    async fn turn(&self, course: &mut Course, asking: &mut Asking) {
         while let Some(act) = self.desk.take(&self.files, self.now()) {
             self.take_up(course, act).await;
         }
         self.look(course).await;
+        self.ask_after(course, asking).await;
     }
 
     async fn look(&self, course: &mut Course) {
@@ -256,13 +264,15 @@ impl Keeper {
     }
 
     async fn follow(&self, course: &mut Course) -> Result<(), FileError> {
-        let wish = self.desk.notice(&self.files)?;
+        let wish = self.desk.notice(&self.files);
         // Also when a link is wanted again since: the one that was ended goes, and
-        // its way in is closed, before anything is done for another.
-        if (wish.is_none() || self.desk.is_behind()) && !self.end(course).await? {
+        // its way in is closed, before anything is done for another. Nor does a
+        // wish that cannot be read keep it open.
+        let ended = matches!(wish, Ok(None)) || self.desk.is_behind();
+        if ended && !self.end(course).await? {
             return Ok(());
         }
-        let Some(wish) = wish else {
+        let Some(wish) = wish? else {
             return Ok(());
         };
         let link = match self.files.link() {
@@ -303,7 +313,12 @@ impl Keeper {
                 Some(place) => self.make(course, place, link).await,
                 None => {
                     self.lent.end();
-                    self.tell(course, Word::Failed, None, Some(LOST.to_owned()));
+                    let lost = if wish.request.is_some() {
+                        LOST_REQUESTED
+                    } else {
+                        LOST
+                    };
+                    self.tell(course, Word::Failed, None, Some(lost.to_owned()));
                     Ok(())
                 }
             },
@@ -346,7 +361,7 @@ impl Keeper {
     async fn close(&self) -> Result<bool, FileError> {
         let closed = self.shut(CLOSES).await;
         if self.files.has_remains() {
-            self.files.forget_link()?;
+            self.files.aside(Files::forget_link).await?;
             tracing::info!("The link with Talia Connect is ended");
         }
         Ok(closed)
