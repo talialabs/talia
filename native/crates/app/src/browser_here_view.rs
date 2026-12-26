@@ -99,7 +99,8 @@ pub(crate) fn notice(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
                 if let Some(main) = app.main_mut() {
                     main.reload_browser();
                 }
-            }),
+            })
+            .key("browser-retry"),
         ]));
     }
     let is_elsewhere = match &tab.failure {

@@ -28,13 +28,15 @@ use url::Host;
 
 use super::here::{is_own, is_own_address};
 use super::stream::Seen;
-use crate::details_card::forward::{carry, stopped};
+use crate::details_card::forward::{carry, own_connection, stopped};
 use crate::keys::{Keys, Socket, Unopened};
 
 /// The name that goes with the key: SOCKS wants one.
 const NAME: &str = "talia";
 /// So long may one take to say the key and where it wants to go.
 const GREETING: Duration = Duration::from_secs(5);
+/// So long the port of a door that is shut goes to nobody else.
+const HELD: Duration = Duration::from_secs(3);
 const REACH: Duration = Duration::from_secs(20);
 /// Between a host's address and the next one that is tried beside it.
 const NEXT_ADDRESS: Duration = Duration::from_millis(250);
@@ -168,48 +170,41 @@ impl Door {
     pub(crate) async fn run(
         self,
         keys: Keys,
-        inbox: mpsc::UnboundedReceiver<String>,
+        mut inbox: mpsc::UnboundedReceiver<String>,
         tell: Arc<dyn Fn(Seen) + Send + Sync>,
     ) {
-        let session = keys.clone();
-        let is_given_up = tokio::select! {
-            is = self.listen(keys, inbox, &*tell) => is,
-            () = session.over() => false,
+        let over = Seen::Over {
+            code: 0,
+            reason: String::new(),
         };
-        self.told().port = None;
-        if !is_given_up {
-            tell(Seen::Over {
-                code: 0,
-                reason: String::new(),
-            });
-        }
-    }
-
-    /// False when it could not listen.
-    async fn listen(
-        &self,
-        keys: Keys,
-        mut inbox: mpsc::UnboundedReceiver<String>,
-        tell: &(dyn Fn(Seen) + Send + Sync),
-    ) -> bool {
-        let Ok(listener) = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await else {
-            return false;
-        };
-        let Ok(address) = listener.local_addr() else {
-            return false;
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await;
+        let Some((listener, address)) = { listener.ok() }.and_then(|listener| {
+            let address = listener.local_addr().ok()?;
+            Some((listener, address))
+        }) else {
+            tell(over);
+            return;
         };
         self.told().port = Some(address.port());
         tell(Seen::Open);
+        let session = keys.clone();
+        let ended = async {
+            tokio::select! {
+                () = stopped(&mut inbox) => true,
+                () = session.over() => false,
+            }
+        };
+        tokio::pin!(ended);
         let strangers = Arc::new(Semaphore::new(MOST_STRANGERS));
         let (is_open, shut) = watch::channel(());
         // Dropped with this, and the connections with it.
         let mut open = JoinSet::new();
-        loop {
+        let is_given_up = loop {
             let came = tokio::select! {
                 came = listener.accept() => came,
-                () = stopped(&mut inbox) => break,
+                is = &mut ended => break is,
             };
-            let Ok((mut connection, _)) = came else {
+            let Ok((mut connection, client)) = came else {
                 // Out of files, for one: not in a busy circle.
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 continue;
@@ -224,6 +219,10 @@ impl Door {
             }
             let (door, keys, shut) = (self.clone(), keys.clone(), shut.clone());
             open.spawn(async move {
+                // Other users of this computer do not even get to try a key.
+                if !own_connection(client, address).await {
+                    return;
+                }
                 let asked = tokio::time::timeout(GREETING, door.greet(&mut connection)).await;
                 drop(stranger);
                 if let Ok(Ok(Some((host, port)))) = asked {
@@ -231,13 +230,24 @@ impl Door {
                     let _ = door.serve(&keys, connection, (&host, port), shut).await;
                 }
             });
-        }
-        // Nobody comes in any more, and what led to the server ends. A file that comes from another
-        // site is still brought to its end: the engine has it from here on without the door.
-        drop((listener, is_open));
+        };
+        // What led to the server ends, and nobody comes in any more.
         self.told().port = None;
+        drop(is_open);
+        if !is_given_up {
+            open.abort_all();
+            tell(over);
+        }
+        // The port is still held until the engine must have heard of it: who had it next would be told
+        // the key, and could answer in a site's place.
+        let turns_away = async {
+            while listener.accept().await.is_ok() {}
+            std::future::pending::<()>().await;
+        };
+        let _ = tokio::time::timeout(HELD, turns_away).await;
+        drop(listener);
+        // Another site's socket is not broken off by it.
         while open.join_next().await.is_some() {}
-        true
     }
 
     /// Hears the key and what is wanted. None for one who does not know it, or wants what is not
@@ -298,6 +308,10 @@ impl Door {
         (host, port): (&Host, u16),
         mut shut: watch::Receiver<()>,
     ) -> io::Result<()> {
+        // No system knows such a name, and the engine's rules need not know it either.
+        if matches!(host, Host::Domain(name) if name.ends_with("..")) {
+            return answer(&mut connection, 4).await;
+        }
         let is_the_servers = match host {
             Host::Domain(name) => is_own(&Host::Domain(name.as_str())),
             Host::Ipv4(ip) => is_own_address((*ip).into()),
@@ -360,7 +374,11 @@ fn code(error: &io::Error) -> u8 {
 /// A socket to this port of the server's machine.
 async fn dial(keys: &Keys, port: u16) -> Result<Socket, Why> {
     let path = format!("/api/preview/tunnel?port={port}");
-    let opening = keys.socket(&path, true);
+    // A page loads on when the connection comes back soon, as after sleep.
+    let opening = async {
+        let _ = keys.connected().await;
+        keys.socket(&path, true).await
+    };
     match tokio::time::timeout(REACH, opening).await {
         Ok(Ok(socket)) => Ok(socket),
         Ok(Err(why)) => Err(match why {

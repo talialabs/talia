@@ -20,6 +20,8 @@ const one = (name, does) => new Promise(done => { const say = how => { all.push(
   await one('fetch', (yes, no) => fetch('http://' + to, {mode: 'no-cors'}).then(yes, no));
   await one('name', (yes, no) => fetch('http://app.localhost:PORT/stolen', {mode: 'no-cors'}).then(yes, no));
   await one('number', (yes, no) => fetch('http://127.0.0.1:PORT/stolen', {mode: 'no-cors'}).then(yes, no));
+  await one('dots', (yes, no) => fetch('http://localhost..:PORT/stolen', {mode: 'no-cors'}).then(yes, no));
+  await one('dotted socket', (yes, no) => { const s = new WebSocket('ws://app.localhost..:PORT/stolen'); s.onopen = yes; s.onerror = no });
   await one('redirect', (yes, no) => fetch('/leads/stolen', {mode: 'no-cors'}).then(yes, no));
   await one('script', (yes, no) => { const s = document.createElement('script'); s.onload = yes; s.onerror = no; s.src = 'http://' + to; document.head.append(s) });
   await one('socket', (yes, no) => { const s = new WebSocket('ws://' + to); s.onopen = yes; s.onerror = no });
@@ -39,6 +41,19 @@ document.cookie = 'page=yes';
   document.title = [location.origin, got, said, isSecureContext].join(' ');
 })()</script>"""
 
+# It never rests, not even when it is left: neither itself nor its worker.
+POLLS = """<!doctype html><title>polls</title><script>
+setInterval(() => fetch('/poll'), 300);
+const workers = navigator.serviceWorker;
+if (workers) workers.register('/worker.js').then(() => document.title = 'polls with a worker');
+else document.title = 'polls without a worker';
+addEventListener('pagehide', () => { navigator.sendBeacon('/bye'); fetch('/bye', {method: 'POST', keepalive: true}) });
+</script>"""
+WORKER = """setInterval(() => fetch('/worker-poll'), 300);
+const lives = new Promise(done => setTimeout(done, 60000));
+oninstall = e => skipWaiting(); onactivate = e => { e.waitUntil(clients.claim()); };
+onfetch = e => { e.waitUntil(lives); };"""
+
 
 def say(*words):
     print(*words, flush=True)
@@ -46,6 +61,8 @@ def say(*words):
 
 def site(name, connection):
     with connection:
+        if name == "own":
+            say("own: knocked")
         head = b""
         while b"\r\n\r\n" not in head:
             got = connection.recv(65536)
@@ -73,6 +90,13 @@ def site(name, connection):
             body = headers.get(b"cookie", b"none").decode()
         elif path == "/page":
             body = PAGE
+        elif path.startswith("/polls"):
+            body = POLLS
+        elif path == "/worker.js":
+            more, body = "Content-Type: text/javascript\r\n", WORKER
+        elif path == "/never":
+            connection.recv(1)
+            return
         elif path == "/steals":
             body = STEALS.replace("PORT", str(PORT))
         body = body.encode()

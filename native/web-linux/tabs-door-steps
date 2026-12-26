@@ -30,14 +30,45 @@ wait 500
 wait 1000
 door
 wait 1000
+# Other sites load on without a door.
+> open 2 OTHER/after-refusal
+wait 1000
+> close 2
+# A page that is left for one that never comes still runs, and so does its door.
+> go 1 http://localhost:OWN/polls
+wait 500
+door socks5://talia:0123456789abcdef@127.0.0.1:DOOR
+wait 3000
+> go 1 OTHER/never
+wait 17000
+> stop 1
+wait 300
+> go 1 OTHER/left
+wait 20000
+# One that leads there from another site is told by the address it was not let to.
+> go 1 OTHER/leads/led
+wait 1000
+door
+wait 1000
 # A tab that is closed while it waits is no trouble.
 > open 3 http://localhost:OWN/closed
 wait 500
 > close 3
 closed 3
 wait 300
+# The last tab says goodbye, and nobody here hears it.
+> go 1 http://localhost:OWN/polls?last
+wait 500
+door socks5://talia:0123456789abcdef@127.0.0.1:DOOR
+wait 2000
+> close 1
+closed 1
+wait 5000
+size 4 400 300 1
+> open 4 OTHER/after-all
+wait 1000
 # The app says that the server is on this computer.
 > here 0 1
 wait 300
-> go 1 http://localhost:OWN/here
+> go 4 http://localhost:OWN/here
 wait 1500

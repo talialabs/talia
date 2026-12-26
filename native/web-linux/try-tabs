@@ -90,19 +90,27 @@ sed "s#OTHER#http://$other:$away#g; s/OWN/$own/g; s/DOOR/$door/g" "$here/tabs-do
 run "" "$work/steps"
 sed -i "s#http://$other:$away#OTHER#g; s/$own/OWN/g" "$work/heard"
 fail() { cat "$work/heard" "$work/errors" "$work/asked"; echo "try-tabs: $1" >&2; exit 1; }
-nothing='fetch nothing, name nothing, number nothing, redirect nothing, script nothing, socket nothing, worker nothing'
+nothing='fetch nothing, name nothing, number nothing, dots nothing, dotted socket nothing, redirect nothing, script nothing, socket nothing, worker nothing'
 for tab in 1 2; do heard "at\|$tab\|1\|OTHER/steals\|$nothing\|0\|0\|0"; done
 heard 'local\|1\|[0-9]*\|'
 heard 'at\|1\|[0-9]*\|http://localhost:OWN/page\|http://localhost:OWN page=yes hello true\|0\|1\|0'
 heard 'failed\|1\|[0-9]*\|http://127.0.0.1:OWN/wrong-key\|.*'
 heard 'at\|1\|[0-9]*\|http://app.localhost:OWN/named\|server /named\|0\|1\|0'
 heard 'free\|0\|[0-9]*'
-heard 'failed\|1\|[0-9]*\|http://localhost:OWN/none\|.*'
-heard 'at\|1\|[0-9]*\|http://localhost:OWN/here\|own /here\|0\|1\|0'
+for one in none led; do heard "failed\|1\|[0-9]*\|http://localhost:OWN/$one\|g-io-error-quark\|39\|"; done
+heard 'at\|2\|1\|OTHER/after-refusal\|other /after-refusal\|0\|0\|0'
+heard 'at\|1\|[0-9]*\|http://localhost:OWN/polls\|polls with(out)? a worker\|0\|1\|0'
+heard 'at\|1\|[0-9]*\|OTHER/left\|other /left\|0\|1\|0'
+heard 'at\|4\|1\|OTHER/after-all\|other /after-all\|0\|0\|0'
+heard 'at\|4\|[0-9]*\|http://localhost:OWN/here\|own /here\|0\|1\|0'
+# Where the engine's rules do not hold for a worker there is none.
+! grep -q 'polls with a worker' "$work/heard" || grep -qx 'server /worker-poll' "$work/asked" ||
+  fail 'the worker does not poll'
 # Each time the tab goes there anew, and no more.
-[ "$(grep '^local|1|' "$work/heard" | sort -u | wc -l)" = 3 ] || fail 'not three wishes'
+[ "$(grep '^local|1|' "$work/heard" | sort -u | wc -l)" = 6 ] || fail 'not six wishes'
 grep -qx 'door: wrong key' "$work/asked" || fail 'the other key was not tried'
 # This computer was asked nothing before the server was on it.
-[ "$(grep '^own' "$work/asked" | grep -v favicon)" = 'own /here' ] || fail 'this computer was asked'
+[ "$(grep -n '^own' "$work/asked" | head -1 | cut -d: -f1)" -gt "$(grep -n ' /after-all$' "$work/asked" | tail -1 | cut -d: -f1)" ] ||
+  fail 'this computer was asked'
 ! grep -v ' /leads/' "$work/asked" | grep stolen || fail 'another site got something'
 echo PASS

@@ -143,6 +143,10 @@ async fn only_who_has_the_key_comes_to_the_servers_localhost() {
         assert!(told.is_empty() || told == [5, 0xff], "{told:?}");
     }
 
+    // A name with more dots than a system knows is nobody's, and no rule of the engine's has it.
+    let dots = goes(at, &key, "localhost..", port).await;
+    assert_eq!(dots.expect("an answer").err(), Some(4));
+
     // What does not come through is known by its port.
     let unused = {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
@@ -188,7 +192,11 @@ async fn only_who_has_the_key_comes_to_the_servers_localhost() {
     let mut rest = Vec::new();
     let ends = tokio::time::timeout(PATIENCE, way.read_to_end(&mut rest)).await;
     let _ = ends.expect("it ends");
-    let gone = async { while TcpStream::connect(("127.0.0.1", at)).await.is_ok() {} };
+    let gone = async {
+        while TcpStream::connect(("127.0.0.1", at)).await.is_ok() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    };
     let gone = tokio::time::timeout(PATIENCE, gone).await;
     gone.expect("nobody listens");
     drop(client);

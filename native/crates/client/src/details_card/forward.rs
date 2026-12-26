@@ -360,7 +360,7 @@ pub(crate) async fn carry(connection: TcpStream, socket: Socket) {
 
 /// Whether the other end of a connection is a process of this user. A connection whose owner cannot
 /// be read is refused; other systems than Linux and macOS have no such check.
-async fn own_connection(client: SocketAddr, listener: SocketAddr) -> bool {
+pub(crate) async fn own_connection(client: SocketAddr, listener: SocketAddr) -> bool {
     #[cfg(target_os = "linux")]
     {
         let mut tables = String::new();

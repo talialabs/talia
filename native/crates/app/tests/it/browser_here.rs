@@ -700,7 +700,7 @@ fn the_servers_localhost_opens_here_where_the_engine_takes_a_door() {
     assert!(trial.named("localhost:5173 isn’t responding"));
     assert!(trial.named("can't open the way to the server's localhost"));
     // Tried again, the engine wishes anew, and what was said of the wish before is old.
-    trial.runtime.click("browser-elsewhere:Retry");
+    trial.runtime.click("browser-retry");
     trial.says(0, vec![wishes(9), News::Free(7)]);
     let (asked, left) = trial.doors();
     assert_eq!((asked.len(), left.len()), (2, 0));

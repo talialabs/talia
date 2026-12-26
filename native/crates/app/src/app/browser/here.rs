@@ -914,18 +914,23 @@ impl Main {
         if self.browser.here.doors.is_empty() {
             return;
         }
-        let pages = self.browser.here.pages.keys();
-        let used: Vec<Profile> = pages.map(|key| self.profile_here(key)).collect();
+        // Those of an engine that ended need none.
+        let pages = self.browser.here.pages.iter();
+        let runs = pages.filter(|(_, page)| page.web.is_some());
+        let used: Vec<Profile> = runs.map(|(key, _)| self.profile_here(key)).collect();
         let doors: Vec<_> = { self.browser.here.doors.iter() }
-            .map(|(profile, doorway)| (profile.clone(), doorway.again))
+            .map(|(profile, doorway)| (profile.clone(), doorway.again, doorway.is_given))
             .collect();
-        for (profile, again) in doors {
+        for (profile, again, was_given) in doors {
             if !used.contains(&profile) {
                 self.shuts_door(&profile);
             } else if again {
                 self.opens_door(&profile);
-                // Until it listens nothing is sent to where the last one was.
-                self.gives_door(&profile);
+                // Until it listens nothing is sent to where the last one was. A page that waits for
+                // its first one waits on.
+                if was_given {
+                    self.gives_door(&profile);
+                }
             }
         }
     }
