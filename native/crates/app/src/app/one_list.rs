@@ -215,10 +215,11 @@ impl App {
         };
         let shelves = (main.working_open, main.snoozed_open, main.settled_open);
         let (hidden, search) = (main.sidebar_hidden, main.search.clone());
-        let highlight = main.highlight();
+        let (highlight, gave_way) = (main.highlight(), main.list_gave_way);
         if let Some(there) = self.machines.parked_main(to) {
             (there.working_open, there.snoozed_open, there.settled_open) = shelves;
             there.sidebar_hidden = hidden;
+            there.list_gave_way = gave_way;
             there.search = search;
             there.set_highlight(highlight);
         }

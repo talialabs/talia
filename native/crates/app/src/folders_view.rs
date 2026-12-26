@@ -312,6 +312,8 @@ pub(crate) struct Folded<'a> {
     pub snoozable: bool,
     /// The buttons stay without the pointer.
     pub held: bool,
+    /// It is on the pointer, and has none.
+    pub carried: bool,
     /// With two lines, what stands beside the title and on the line under it.
     pub second: Option<(Vec<El>, Vec<El>)>,
     /// The project's icon, on the row of a thread under a group's heading (`outline`): no folder
@@ -354,6 +356,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         title,
         snoozable,
         held,
+        carried,
         second,
         icon: project,
         layout,
@@ -385,6 +388,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
     let corner = match hint {
         Some(keys) => sidebar::jump_hint(look, corner, keys),
         None if held => corner.opacity(0.0),
+        None if carried => corner,
         None => list::under(corner),
     };
     // One that rests is taken back, one that does not is put away.
@@ -397,7 +401,7 @@ pub(crate) fn thread(look: &Look, it: sidebar::Row, line: Folded) -> El {
         .w_full()
         .h(20.0)
         .justify_end()
-        .children((when != sidebar::DELETING).then_some(actions));
+        .children((when != sidebar::DELETING && !carried).then_some(actions));
     let buttons = if hint.is_some() {
         buttons.opacity(0.0)
     } else if held {

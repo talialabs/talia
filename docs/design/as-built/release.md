@@ -156,4 +156,6 @@ cannot replace itself says that there is a newer one and opens its page. `talia 
   name or a machine's can hit (`ElectronManagedAuthShell-*.js`). `check-private` leaves the words out
   for exactly that file, known by the SHA-256 of what it holds without the build's hashes in its
   imports.
-- The server built on ubuntu-22.04 needs only glibc 2.34, so it also runs on RHEL 9.
+- The server built on ubuntu-22.04 needs only glibc 2.34, so it also runs on RHEL 9. Two functions of 2.35 came in with the
+  drawing of pages (`hypot`, `hypotf`); `scripts/package.sh` links their first version instead
+  (`scripts/release/old-glibc.c`), which every glibc has.

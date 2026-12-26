@@ -141,7 +141,10 @@ fn seen(runtime: &Runtime<App>) -> String {
         if let Server::Scripted(actions) = &main.server {
             writeln!(seen, "asked {}", actions.len()).expect("a string takes it");
         }
-        if let Some(thread) = main.thread_id().filter(|thread| main.unsent_mark(thread)) {
+        if let Some(thread) = main
+            .thread_id()
+            .filter(|thread| main.unsent_mark(thread, true))
+        {
             writeln!(seen, "not sent {:?}", main.own_words(thread)).expect("a string takes it");
         }
     }
@@ -745,7 +748,10 @@ fn a_file_added_to_a_covered_message_joins_what_is_written_there() {
     let written = |runtime: &Runtime<App>| {
         let main = runtime.state.main().expect("the main screen");
         let thread = main.thread_id().expect("a thread");
-        assert!(main.unsent_mark(thread), "the list says that it waits");
+        assert!(
+            main.unsent_mark(thread, true),
+            "the list says that it waits"
+        );
         main.own_words(thread)
     };
     let before = written(&runtime);

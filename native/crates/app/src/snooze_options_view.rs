@@ -1,9 +1,10 @@
 //! "Snooze" on the Threads page: the choices of every snooze menu, one row each, and what the menu
 //! says now.
 
-use rune::{El, Icon, TextEdit, Tx, col, el, icon, row, text};
+use rune::{El, Icon, TextEdit, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Select, SelectOption, TextInput};
 use talia_native_client::snooze_options::{self as options, Choice, Day, MOST, Preview, Unit};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::snooze_options::Row;
 use crate::app::{App, Main, settings};
@@ -117,16 +118,12 @@ pub(crate) fn section(
 }
 
 fn reset(look: &Look) -> El {
-    el().key(format!("reset-{ID}"))
-        .size(20.0, 20.0)
-        .radius(5.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label("Reset snooze options to default")
+    IconButton::new(&icons::RESET, "Reset snooze options to default")
+        .size(Square::Micro)
+        .icon_size(12.0)
+        .build(look.paint())
+        .key(format!("reset-{ID}"))
         .help("Reset snooze options to default")
-        .hover_fill(look.hover)
-        .child(icon(&icons::RESET, 12.0).color(look.muted))
         .on_press(|app: &mut App| {
             let now = app.now;
             if let Some(main) = app.main_mut() {
@@ -142,16 +139,12 @@ fn small(
     sign: &'static Icon,
     press: impl Fn(&mut Main, talia_native_client::time::Millis) + 'static,
 ) -> El {
-    el().key(key)
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(label.clone())
+    IconButton::new(sign, label.clone())
+        .size(Square::Xs)
+        .icon_size(14.0)
+        .build(look.paint())
+        .key(key)
         .help(label)
-        .hover_fill(look.hover)
-        .child(icon(sign, 14.0).color(look.muted))
         .on_press(move |app: &mut App| {
             let now = app.now;
             if let Some(main) = app.main_mut() {

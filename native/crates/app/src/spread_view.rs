@@ -41,7 +41,7 @@ pub(crate) fn chip(app: &App, look: &Look, main: &Main) -> Option<El> {
             .role("button")
             .focusable(true)
             .label(said)
-            .expanded(main.threads.menu == Some(Menu::Machine))
+            .expanded(main.draft_menu() == Some(Menu::Machine))
             .h(22.0)
             .px(5.0)
             .gap(5.0)

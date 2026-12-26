@@ -1195,6 +1195,16 @@ fn an_answer_for_one_new_thread_leaves_the_open_list_of_another() {
     settle(&mut runtime);
     let open = |runtime: &Runtime<App>| element(runtime, "mode:New worktree").is_some();
     assert!(open(&runtime));
+    // And only there: the other has no list, and its button does not say that it has one.
+    let count = |runtime: &Runtime<App>, is: &dyn Fn(&rune::ElementInfo) -> bool| {
+        let shown = runtime.elements();
+        shown.iter().filter(|one| !one.exiting && is(one)).count()
+    };
+    let is = |one: &rune::ElementInfo, key: &str| one.key.as_deref() == Some(key);
+    assert_eq!(count(&runtime, &|one| is(one, "env-mode")), 2);
+    assert_eq!(count(&runtime, &|one| is(one, "draft-menu")), 1);
+    let said = |one: &rune::ElementInfo| is(one, "env-mode") && one.expanded == Some(true);
+    assert_eq!(count(&runtime, &said), 1);
     answer(&mut runtime, left, false);
     assert!(open(&runtime));
 }

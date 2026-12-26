@@ -6,13 +6,12 @@ use rune::PointerPress;
 use serde_json::json;
 use talia_native_client::changes::{Totals, Turn};
 use talia_native_client::preferences;
-use talia_native_client::thread::Item;
-use talia_native_client::thread::RunStatus;
+use talia_native_client::thread::{Item, Kind, RunStatus, Status, ToolKind};
 
 use crate::app::App;
 use crate::app::links::identity;
 use crate::issues_scenes;
-use crate::scenes::{answer, show, thread_of, user};
+use crate::scenes::{answer, item, show, thread_of, tool, user};
 
 pub const PULL: &str = "https://github.com/harbour/lighthouse/pull/44";
 pub const ISSUE: &str = "https://github.com/harbour/lighthouse/issues/41";
@@ -165,6 +164,43 @@ pub(crate) fn paths(app: &mut App, dark: bool) {
     let mut view = main.view.clone();
     view.thread = Some(Arc::new(thread_of(items, &[("r1", RunStatus::Completed)])));
     main.show_at_once(view);
+}
+
+/// A side chat beside its thread, with a folder of its own, whose agent went to another one and
+/// names a file there.
+pub(crate) fn aside(app: &mut App, dark: bool) {
+    beside(app, dark, "By `Makefile:12`.");
+}
+
+/// The same, whose answer shows a picture of its folder.
+pub(crate) fn aside_picture(app: &mut App, dark: bool) {
+    beside(app, dark, "![The dock](charts/dock.png)");
+}
+
+fn beside(app: &mut App, dark: bool, words: &str) {
+    answered(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let went = tool(ToolKind::Command, "Ran command", "cd /work/harbour && make");
+    let items = vec![
+        user("why", "s1", "Where is it built?"),
+        item("went", "s1", Status::Done, Kind::Tool(went)),
+        answer("built", "s1", words),
+    ];
+    let mut side = thread_of(items, &[("s1", RunStatus::Completed)]);
+    side.id = "aside".into();
+    // The server's list has it, with its folder.
+    let mut view = main.view.clone();
+    let mut shell = (*view.shell).clone();
+    if let Some(row) = shell.threads.iter().find(|row| row.id == "t1") {
+        let mut listed = (**row).clone();
+        listed.id = "aside".to_owned();
+        listed.cwd = "/work/annex".to_owned();
+        shell.threads.push(Arc::new(listed));
+    }
+    view.shell = Arc::new(shell);
+    main.show_at_once(view);
+    main.open_side_chat("aside");
+    main.hold_side_view("aside", side);
 }
 
 /// The right-click menu of a link of [`folded`], opened at a point.

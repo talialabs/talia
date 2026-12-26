@@ -5,7 +5,7 @@ use std::cell::Cell;
 use rune::{Env, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::App;
-use talia_native::app::links::Followed;
+use talia_native::app::links::{Followed, Said};
 use talia_native::app::pages::Page;
 use talia_native::app::pull_code::Tab;
 use talia_native::app::right::Surface;
@@ -13,7 +13,7 @@ use talia_native::{SIZE, host_with, issues_scenes, pulls_scenes, scenes};
 use talia_native::{pull_code_scenes, pull_guide_scenes, pull_timeline_scenes};
 use talia_native_client::client::Event;
 use talia_native_client::thread::Kind;
-use talia_native_client::{Action, Store, preferences};
+use talia_native_client::{Action, Refusal, Store, preferences};
 use talia_native_testing::{Home, Server, call};
 
 use crate::pull_review::reach;
@@ -461,7 +461,12 @@ fn a_path_in_code_opens_the_file_and_other_code_is_no_link() {
     for code in ["cargo test", "and/or", "example.com/index.html", "lamp.rs"] {
         assert!(!links.iter().any(|name| name == code), "{code}");
     }
-    click(&mut runtime, "/work/lighthouse/src/lamp.rs:12");
+    click(&mut runtime, "src/lamp.rs:12");
+    answer_last(
+        &mut runtime,
+        "filesystem.getMetadata",
+        json!({"entries": [{"kind": "file"}]}),
+    );
     let surface = main_of(&runtime).surface().cloned();
     assert_eq!(surface, Some(Surface::File("src/lamp.rs".into())));
     click(&mut runtime, "/home/keeper/.config/lamp/settings.toml");
@@ -709,4 +714,257 @@ fn a_linear_link_is_read_when_the_configuration_comes_after_the_answer() {
     // The server's configuration says late that it reads issues.
     issues(&mut runtime, true);
     assert_eq!(trackers(&runtime), 1);
+}
+
+/// A name in code is looked for as one in a link is.
+#[test]
+fn a_files_name_in_code_opens_the_file_where_it_is() {
+    let mut runtime = scene("links-paths");
+    runtime.update(|app, tx| {
+        let main = app.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let mut items = thread.items.to_vec();
+        for item in &mut items {
+            let mut one = (**item).clone();
+            if let Kind::Assistant { text, .. } = &mut one.kind {
+                *text = "It is in `signal.rs:7`.".into();
+            }
+            *item = std::sync::Arc::new(one);
+        }
+        thread.items = items.into();
+        view.thread = Some(std::sync::Arc::new(thread));
+        main.show(view, tx);
+    });
+    settle(&mut runtime);
+    click(&mut runtime, "signal.rs:7");
+    answer_last(
+        &mut runtime,
+        "projects.searchEntries",
+        found(&["src/signal.rs"]),
+    );
+    let main = main_of(&runtime);
+    assert_eq!(main.surface(), Some(&Surface::File("src/signal.rs".into())));
+    assert_eq!(main.opened_line("src/signal.rs"), Some(7));
+}
+
+/// What the server answers a search.
+fn found(paths: &[&str]) -> Value {
+    let entries: Vec<Value> = { paths.iter() }
+        .map(|path| json!({"path": path, "kind": "file"}))
+        .collect();
+    json!({ "entries": entries, "truncated": false })
+}
+
+/// The answer to the last request of this method.
+fn answer_last(runtime: &mut Runtime<App>, method: &str, value: Value) {
+    let (number, _) = asked(runtime, method).pop().expect(method);
+    answer(runtime, number, value);
+}
+
+/// The answer that names `src/signal.rs`, without the panel.
+fn naming() -> Runtime<App> {
+    let mut runtime = scene("file-open");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.close_surface("file:src/signal.rs");
+    assert!(main.surface().is_none());
+    settle(&mut runtime);
+    runtime
+}
+
+fn follow(runtime: &mut Runtime<App>, url: &str) {
+    let said = Said {
+        item: Some("said"),
+        beside: None,
+    };
+    let main = runtime.state.main_mut().expect("the main screen");
+    assert_eq!(main.follow_link_of(said, url, false), Followed::Done);
+    settle(runtime);
+}
+
+#[test]
+fn a_link_with_a_files_name_alone_opens_the_file_where_it_is() {
+    let mut runtime = naming();
+    follow(&mut runtime, "signal.rs:7");
+    let (_, search) = asked(&runtime, "projects.searchEntries")
+        .pop()
+        .expect("a search");
+    assert_eq!(
+        search,
+        json!({"cwd": "/home/keeper/lighthouse", "query": "signal.rs", "limit": 25, "kind": "file"})
+    );
+    assert!(main_of(&runtime).surface().is_none());
+    answer_last(
+        &mut runtime,
+        "projects.searchEntries",
+        found(&["old/signal.rs.md", "src/signal.rs"]),
+    );
+    let main = main_of(&runtime);
+    assert_eq!(main.surface(), Some(&Surface::File("src/signal.rs".into())));
+    assert_eq!(main.opened_line("src/signal.rs"), Some(7));
+}
+
+#[test]
+fn a_link_to_a_file_that_is_there_is_not_searched_for() {
+    let mut runtime = naming();
+    click(&mut runtime, "src/signal.rs:3");
+    let (_, is_there) = asked(&runtime, "filesystem.getMetadata")
+        .pop()
+        .expect("whether it is there");
+    assert_eq!(
+        is_there,
+        json!({"paths": ["/home/keeper/lighthouse/src/signal.rs"]})
+    );
+    answer_last(
+        &mut runtime,
+        "filesystem.getMetadata",
+        json!({"entries": [{"kind": "file"}]}),
+    );
+    assert!(asked(&runtime, "projects.searchEntries").is_empty());
+    let main = main_of(&runtime);
+    assert_eq!(main.surface(), Some(&Surface::File("src/signal.rs".into())));
+    assert_eq!(main.opened_line("src/signal.rs"), Some(3));
+}
+
+#[test]
+fn a_link_of_a_side_chat_is_looked_for_where_its_agent_worked() {
+    let mut runtime = scene("links-aside");
+    click(&mut runtime, "Makefile:12");
+    let nothing = json!({"entries": [null]});
+    let last = |runtime: &Runtime<App>, method: &str| asked(runtime, method).pop().expect(method).1;
+    // The chat's own folder, which is not the thread's.
+    let (own, search) = asked(&runtime, "projects.searchEntries")
+        .pop()
+        .expect("a search");
+    assert_eq!(search["cwd"], "/work/annex");
+    answer(&mut runtime, own, found(&[]));
+    let there = last(&runtime, "filesystem.getMetadata");
+    assert_eq!(there, json!({"paths": ["/work/annex/Makefile"]}));
+    answer_last(&mut runtime, "filesystem.getMetadata", nothing);
+    // The server's other projects, then where its agent went.
+    for (number, search) in asked(&runtime, "projects.searchEntries") {
+        if number != own {
+            assert_ne!(search["cwd"], "/work/annex");
+            answer(&mut runtime, number, found(&[]));
+        }
+    }
+    let there = last(&runtime, "filesystem.getMetadata");
+    assert_eq!(there, json!({"paths": ["/work/harbour/Makefile"]}));
+    answer_last(
+        &mut runtime,
+        "filesystem.getMetadata",
+        json!({"entries": [{"kind": "file"}]}),
+    );
+    let main = main_of(&runtime);
+    let path = "/work/harbour/Makefile";
+    assert_eq!(main.surface(), Some(&Surface::File(path.into())));
+    assert_eq!(main.opened_line(path), Some(12));
+}
+
+#[test]
+fn what_is_opened_while_a_file_is_looked_for_stays() {
+    let mut runtime = naming();
+    follow(&mut runtime, "signal.rs");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_surface(Surface::Diff);
+    settle(&mut runtime);
+    answer_last(
+        &mut runtime,
+        "projects.searchEntries",
+        found(&["src/signal.rs"]),
+    );
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+}
+
+/// The panel reads from the open thread's folder, so a file of the chat's is named in full.
+#[test]
+fn a_file_of_a_side_chats_own_folder_is_opened_from_there() {
+    let mut runtime = scene("links-aside");
+    click(&mut runtime, "Makefile:12");
+    answer_last(
+        &mut runtime,
+        "projects.searchEntries",
+        found(&["build/Makefile"]),
+    );
+    let main = main_of(&runtime);
+    let path = "/work/annex/build/Makefile";
+    assert_eq!(main.surface(), Some(&Surface::File(path.into())));
+    assert_eq!(main.opened_line(path), Some(12));
+}
+
+fn right_press(runtime: &mut Runtime<App>, key: &str) {
+    let (x, y) = runtime.find(key).unwrap_or_else(|| panic!("no {key}"));
+    runtime.secondary_down(x, y);
+    runtime.secondary_up(x, y);
+    settle(runtime);
+}
+
+fn copied(runtime: &mut Runtime<App>) -> Option<String> {
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.take_link_copy()
+}
+
+#[test]
+fn an_entry_taken_before_the_file_is_found_waits_for_it() {
+    let mut runtime = scene("links-aside");
+    right_press(&mut runtime, "Makefile:12");
+    runtime.click_by_role("menuitem", "Copy full path");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).link_menu().is_none());
+    assert_eq!(copied(&mut runtime), None);
+    answer_last(
+        &mut runtime,
+        "projects.searchEntries",
+        found(&["build/Makefile"]),
+    );
+    let path = "/work/annex/build/Makefile:12";
+    assert_eq!(copied(&mut runtime).as_deref(), Some(path));
+    assert_eq!(copied(&mut runtime), None);
+}
+
+#[test]
+fn an_entry_is_of_the_path_as_written_when_the_search_fails() {
+    let mut runtime = menu_of("src/lamp.rs:12");
+    runtime.click_by_role("menuitem", "Copy relative path");
+    settle(&mut runtime);
+    assert_eq!(copied(&mut runtime), None);
+    let (number, _) = asked(&runtime, "filesystem.getMetadata")
+        .pop()
+        .expect("whether it is there");
+    runtime.update(move |app, _| {
+        let refusal = Refusal {
+            tag: "EnvironmentAuthorizationError".to_owned(),
+            text: "The files may not be read.".to_owned(),
+        };
+        app.main_mut()
+            .expect("the main screen")
+            .heard(Event::Answered {
+                number,
+                answer: Err(refusal),
+            });
+    });
+    settle(&mut runtime);
+    assert_eq!(copied(&mut runtime).as_deref(), Some("src/lamp.rs:12"));
+}
+
+/// The row of a side chat's thread can come after its words.
+#[test]
+fn a_side_chats_picture_is_drawn_anew_when_its_folder_is_known() {
+    let mut runtime = scene("links-aside-picture");
+    let folder = |runtime: &mut Runtime<App>, cwd: &str| {
+        let cwd = cwd.to_owned();
+        runtime.update(move |app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let shell = std::sync::Arc::make_mut(&mut main.view.shell);
+            let row = shell.threads.iter_mut().find(|row| row.id == "aside");
+            std::sync::Arc::make_mut(row.expect("the chat's row")).cwd = cwd;
+        });
+        settle(runtime);
+    };
+    assert!(says(&runtime, "Loading image"));
+    folder(&mut runtime, "");
+    assert!(says(&runtime, "Image unavailable · The dock"));
+    folder(&mut runtime, "/work/annex");
+    assert!(says(&runtime, "Loading image"));
+    assert!(!says(&runtime, "Image unavailable · The dock"));
 }

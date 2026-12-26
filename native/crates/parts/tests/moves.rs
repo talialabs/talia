@@ -111,6 +111,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
                     .child(rune::el().key("top").h(0.0))
                     .child(list)
                     .children(foot.into_iter().flatten()),
+                [0.0; 2],
             ),
         );
     page.news.window(window)

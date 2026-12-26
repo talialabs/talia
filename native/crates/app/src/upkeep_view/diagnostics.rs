@@ -1,7 +1,7 @@
 //! What is drawn of the page Diagnostics: processes, traces, the resource monitor and where
 //! telemetry is sent, in the web app's order.
 
-use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
+use rune::{Color, El, Key, KeyEvent, TextEdit, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::time::Millis;
 use talia_native_client::upkeep::diagnostics::{self as figures, Process as Live};
@@ -10,6 +10,7 @@ use talia_native_client::upkeep::telemetry::{
     self, Aggregate, Bucket, Identity, Process, Snapshot, Source,
 };
 use talia_native_client::usage;
+use talia_native_parts::button::{IconButton, Square};
 
 use super::note;
 use crate::app::upkeep::diagnostics::From;
@@ -109,22 +110,14 @@ fn sign(
     disabled: bool,
     on_press: impl Fn(&mut App, &mut Tx) + 'static,
 ) -> El {
-    let square = el()
-        .key(key)
-        .size(20.0, 20.0)
-        .radius(5.0)
-        .center()
-        .role("button")
-        .focusable(!disabled)
+    IconButton::new(of, name.clone())
+        .size(Square::Micro)
+        .icon_size(12.0)
         .disabled(disabled)
-        .label(name.clone())
+        .build(look.paint())
+        .key(key)
         .help(name)
-        .child(icon(of, 12.0).color(if disabled { look.faint } else { look.muted }));
-    if disabled {
-        square
-    } else {
-        square.hover_fill(look.hover).on_press(on_press)
-    }
+        .on_press(on_press)
 }
 
 fn words(look: &Look, words: impl Into<String>) -> El {

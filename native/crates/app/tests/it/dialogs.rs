@@ -74,23 +74,26 @@ fn files(folder: &Path, names: &[&str]) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The dialog for a message's files.
+pub(crate) fn attach(runtime: &mut Runtime<App>) {
+    let pane = main_of(runtime).pane();
+    let menu = format!("attach-{pane:?}-trigger");
+    if runtime.find(&menu).is_some() {
+        runtime.click(&menu);
+        settle(runtime);
+        runtime.click("attach-files");
+    } else {
+        runtime.click("attach");
+    }
+    settle(runtime);
+}
+
 #[test]
 fn a_messages_files_come_from_the_dialog() {
     let folder = tempfile::tempdir().expect("a folder");
     let chosen = files(folder.path(), &["one.txt", "two.txt"]);
     let mut runtime = scene("light");
-    let open = |runtime: &mut Runtime<App>| {
-        let pane = main_of(runtime).pane();
-        let menu = format!("attach-{pane:?}-trigger");
-        if runtime.find(&menu).is_some() {
-            runtime.click(&menu);
-            settle(runtime);
-            runtime.click("attach-files");
-        } else {
-            runtime.click("attach");
-        }
-        settle(runtime);
-    };
+    let open = attach;
     cancelled_and_refused(&mut runtime, &open);
     assert!(main_of(&runtime).files().is_empty());
     open(&mut runtime);

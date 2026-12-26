@@ -781,6 +781,17 @@ impl Main {
         self.layout()?.panel_of(&thread)?.shown()
     }
 
+    /// What is on the screen of the pane's thread besides its conversation.
+    pub(super) fn surfaces_shown(&self) -> Vec<String> {
+        let Some((thread, layout)) = self.panel_thread().zip(self.layout()) else {
+            return Vec::new();
+        };
+        let tabs = layout.visible().filter(
+            |tab| matches!(&tab.content, Content::Surface { thread: of, .. } if *of == thread),
+        );
+        tabs.filter_map(surface_of).map(str::to_owned).collect()
+    }
+
     /// The side panel is on the screen, with something of the pane's thread.
     #[must_use]
     pub fn side_pane_shown(&self) -> bool {

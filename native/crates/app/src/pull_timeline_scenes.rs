@@ -44,6 +44,33 @@ pub fn activity() -> Value {
     activity
 }
 
+/// The same with two comments one after the other, and what the commits changed.
+#[must_use]
+pub fn talked() -> Value {
+    let mut activity = activity();
+    activity["commentCount"] = 4.into();
+    for (index, lines) in [(0, (18, 4)), (1, (6, 2))] {
+        activity["commits"][index]["additions"] = lines.0.into();
+        activity["commits"][index]["deletions"] = lines.1.into();
+    }
+    let said = |id: &str, by: &str, body: &str, at: &str| {
+        json!({"id": id, "kind": "issue-comment", "author": {"login": by}, "body": body,
+            "createdAt": at, "reactions": [{"content": "rocket", "count": 1, "actors": ["bea"],
+                "viewerHasReacted": false}],
+            "url": format!("https://github.com/Harbour/Lighthouse/pull/44#issuecomment-{id}")})
+    };
+    if let Some(comments) = activity["comments"].as_array_mut() {
+        comments.push(said(
+            "11",
+            "cal",
+            "Tried it at the pier.",
+            "2026-12-20T11:30:00.000Z",
+        ));
+        comments.push(said("12", "dan", "Same here.", "2026-12-20T11:40:00.000Z"));
+    }
+    activity
+}
+
 /// The list with the first pull request beside it, on the Timeline tab.
 pub fn open(app: &mut App, dark: bool) {
     pulls_scenes::page(app, dark);
@@ -59,6 +86,11 @@ pub fn open(app: &mut App, dark: bool) {
     let first = entries.find(|one| one.number == 44).cloned();
     let Some(first) = first else { return };
     main.select_pull(&first);
-    scenes::answer_pull(main, &detail(), &activity());
+    let mut detail = detail();
+    detail["capabilities"]["review"]["resolve"] = true.into();
+    detail["viewerPermissions"]["resolve"] = true.into();
+    detail["capabilities"]["reactions"] = true.into();
+    detail["viewerPermissions"]["comment"] = true.into();
+    scenes::answer_pull(main, &detail, &talked());
     main.choose_pull_tab(Tab::Timeline);
 }

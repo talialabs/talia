@@ -10,6 +10,7 @@ use crate::app::{App, Main};
 use crate::broadcast_view;
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
+use crate::select_all::SelectAll as _;
 use crate::tables;
 
 const LINE: f32 = 18.0;
@@ -201,7 +202,7 @@ fn listing(app: &App, dark: bool, lines: Arc<[String]>) -> El {
         .role("list")
         .w_full()
         .pb(12.0)
-        .selection_group(true)
+        .one_selection("attachment-lines")
         .growth(GrowthSpec::default())
         .virtual_rows(
             lines.len(),

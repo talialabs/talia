@@ -5,10 +5,15 @@ use std::collections::{HashMap, HashSet};
 
 use talia_native_client::commits::pulls::Check;
 use talia_native_client::pull_checks;
+use talia_native_client::pull_list::Entry;
 use talia_native_client::pullwork::{self, Subject};
 use talia_native_client::time::millis;
 
 use super::Main;
+
+fn at(updated: &str) -> i64 {
+    millis(updated).unwrap_or_default()
+}
 
 /// One of the rows that say what decides whether it can be merged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -126,16 +131,12 @@ impl Main {
         }
     }
 
-    /// What a read of the list newer than the page's own says of the shown pull request's
-    /// checks: by the host's date, then by which answer came last.
-    #[must_use]
-    pub fn pull_listed_checks(&self) -> Option<String> {
+    /// The shown pull request's row in the list, of the newest read that has it, with when that
+    /// was: by the host's date, then by which answer came last.
+    pub(crate) fn pull_listed(&self) -> Option<(u64, &Entry)> {
         let shown = self.shown_pull()?;
-        let detail = self.pull_page()?.detail.as_ref()?;
-        let read = self.pull_checks.read.get(&shown.key).copied()?;
         let of = |key: &str| shown.payload[key].as_str().unwrap_or_default();
-        let at = |updated: &str| millis(updated).unwrap_or_default();
-        let (stamp, entry) = { self.pulls.listed() }
+        { self.pulls.listed() }
             .filter(|(_, entry)| {
                 entry.project_id == of("projectId")
                     && entry.number == shown.number
@@ -144,7 +145,17 @@ impl Main {
                         .as_str()
                         .is_none_or(|host| entry.host.eq_ignore_ascii_case(host))
             })
-            .max_by_key(|(stamp, entry)| (at(&entry.updated_at), *stamp))?;
+            .max_by_key(|(stamp, entry)| (at(&entry.updated_at), *stamp))
+    }
+
+    /// What a read of the list newer than the page's own says of the shown pull request's
+    /// checks.
+    #[must_use]
+    pub fn pull_listed_checks(&self) -> Option<String> {
+        let key = self.shown_pull()?.key;
+        let detail = self.pull_page()?.detail.as_ref()?;
+        let read = self.pull_checks.read.get(&key).copied()?;
+        let (stamp, entry) = self.pull_listed()?;
         let page = at(detail.updated_at.as_deref()?);
         let listed = at(&entry.updated_at);
         let newer = listed > page || listed == page && stamp > read;

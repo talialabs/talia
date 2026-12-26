@@ -24,12 +24,16 @@ use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened_in_pane;
 use crate::prose::Prose as _;
 use crate::rows::{self, Shown};
+use crate::select_all::SelectAll as _;
 use crate::{
     attachments, choose, composer, icons, media, mentions, pane_view, pasted_view, thread,
 };
 
 mod agent;
 mod ask;
+
+/// The key of a side chat's field, before its thread.
+pub(crate) const SIDE_FIELD: &str = "side-field-";
 
 /// How far the web app keeps the side chat's words and field from the panel's sides.
 const INSET: f32 = 2.0 * COLUMN_PAD;
@@ -401,7 +405,7 @@ fn conversation(
         main,
         revision
             .wrapping_mul(1_000_003)
-            .wrapping_add(main.viewer_version()),
+            .wrapping_add(main.viewer_version(Some(thread))),
     ));
     let rows = col()
         .key("rows")
@@ -410,7 +414,7 @@ fn conversation(
         .w_full()
         .px(INSET)
         .pb(16.0)
-        .selection_group(true)
+        .one_selection("rows")
         .growth(GrowthSpec::default())
         .virtual_rows(
             count,
@@ -533,7 +537,7 @@ fn side_row(app: &App, main: &Main, of_row: &str, index: usize, revision: u64, d
     let drawn = (
         main.code_blocks.version(),
         (
-            main.viewer_version(),
+            main.viewer_version(Some(of_row)),
             media::may_play(line).then(|| main.players_version()),
         ),
         main.html.version,
@@ -593,6 +597,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
             app.main_mut()
                 .is_some_and(|main| main.suggestion_key(Some(&pasted), event, tx))
                 || composer::paste(app, event, &pasted)
+                || crate::writing_view::side_key(app, &pasted, event, tx)
         })
         .on_input_selection(move |app: &mut App, _: &mut Tx| {
             if let Some(main) = app.main_mut() {
@@ -610,6 +615,8 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         .on_input_paste(
             move |app: &mut App, content: &ClipboardContent, _: &mut Tx| {
                 app.release_undo_keys();
+                let formatted = crate::writing_view::words_of(content);
+                let content = formatted.as_ref().unwrap_or(content);
                 let Some(main) = app.main_mut() else {
                     return false;
                 };
@@ -622,6 +629,8 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
                     { main.side_field(&secret) }
                         .and_then(|field| crate::writing_view::with_links(content, field))
                 });
+                // The field would find no words on the clipboard.
+                let linked = linked.or_else(|| Some(formatted.as_ref()?.text().to_owned()));
                 let written = match linked {
                     Some(text) => {
                         main.paste_side_linked(&secret, &text);
@@ -647,7 +656,7 @@ fn field(look: &Look, main: &Main, chat: &Chat, thread: &str) -> El {
         })
         .build(&look.field)
         .prose()
-        .key(format!("side-field-{thread}"));
+        .key(format!("{SIDE_FIELD}{thread}"));
     let button = action(look, main, chat, thread);
     let line = row().key(composer_key(main));
     let line = if chat.field.focused {

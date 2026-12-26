@@ -6,12 +6,12 @@ machines of an account appear. The account service is upstream's own, under our
 name (`connect/service`). This crate is the machine's side. Upstream:
 `apps/server/src/cloud/`, `cli/connect.ts`.
 
-**Which service.** `place.rs` has the four built-in values: the service, the
-page, Clerk's public key and the id of Clerk's OAuth client. While they are
-empty, `talia connect` says that this build has none. `TALIA_CONNECT_URL`,
-`TALIA_CONNECT_PAGE_URL`, `TALIA_CONNECT_CLERK_KEY` and
-`TALIA_CONNECT_CLI_CLIENT_ID` take their place. A link keeps the values that it
-was made with, so a server never needs the variables.
+**Which service.** `place.rs` has the four values of talia's own: the service,
+the page, Clerk's public key and the id of Clerk's OAuth client. For another
+service, `TALIA_CONNECT_URL`, `TALIA_CONNECT_PAGE_URL`, `TALIA_CONNECT_CLERK_KEY`
+and `TALIA_CONNECT_CLI_CLIENT_ID` take their place, all four or none: a sign-in
+at one service must not go to another. A link keeps the values that it was made
+with, so a server never needs the variables.
 
 **The commands** (`command.rs`): `talia connect`, `login`, `status [--json]`,
 `unlink`, `logout`. They write what the user wants; the server does it, at once
@@ -40,6 +40,14 @@ does so only at a start; but a machine that is taken out of the account while
 its connector runs keeps its tunnel, since Cloudflare does not delete one in use,
 and only this question tells it. A link that the service no longer knows closes
 the way in at once; half-hourly it asks again whether that was a mistake.
+
+A tunnel whose settings at Cloudflare lead elsewhere is closed, and then
+registered again (`Linker::mend`): only then does the service compare the
+settings with what they should be and put them right. Its other answer, a tunnel
+on request, hands out the one in its records without a look, so asking for that
+would never end. The service minds only the rule for this machine's name; with
+another rule beside it the tunnel stays closed until somebody removes the rule,
+or the machine is unlinked and linked again.
 
 What it takes care of, each once an error:
 
@@ -96,6 +104,6 @@ stand-in for the service on 127.0.0.1.
 - Publishing what the agents do (upstream's notifications and Live Activities),
   webhooks that are held while the machine is off, and the app's own
   `/api/connect/*` routes: the native app links nothing yet.
-- Clerk turns the code for another device on only when asked. Until then a
-  machine without a browser is signed in with `talia connect --browser` and
-  `ssh -L 34338:127.0.0.1:34338`.
+- The code for another device needs the device grant of Clerk's OAuth client,
+  which talia's own has. At a service without it, a machine without a browser is
+  signed in with `talia connect --browser` and `ssh -L 34338:127.0.0.1:34338`.

@@ -528,6 +528,7 @@ mod tests {
     use std::sync::Arc;
 
     use talia_native_client::review::Record;
+    use talia_native_client::shell::{ThreadRow, ThreadState};
     use talia_native_client::thread::Queued;
 
     use super::*;
@@ -588,6 +589,28 @@ mod tests {
             "{said}"
         );
         assert!(drafts.join("0.json.bad").exists());
+    }
+
+    /// A server out of sight is not looked at for what there is to write.
+    #[test]
+    fn a_draft_thrown_away_or_taken_back_is_written_at_once() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let (mut main, id) = editing();
+        main.end_queued_edit();
+        let row = ThreadRow::sample(&id, "Lamp", "Lighthouse", ThreadState::Idle, 0);
+        Arc::make_mut(&mut main.view.shell).threads.push(row.into());
+        main.keep_unsent_of(&store, "server1", true);
+        main.keep_unsent();
+        let kept = |main: &Main| -> Vec<String> {
+            let kept = main.unsent.kept.iter().flatten();
+            kept.map(|one| one.written.text.clone()).collect()
+        };
+        assert_eq!(kept(&main), ["my own words"]);
+        main.discard_draft(&id);
+        assert_eq!(kept(&main), Vec::<String>::new());
+        assert!(main.undo_last_thread_action());
+        assert_eq!(kept(&main), ["my own words"]);
     }
 
     /// Half a draft of the thread "two", in the folder of `store`.

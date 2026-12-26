@@ -198,7 +198,7 @@ fn a_press_on_the_composers_menu_allows_nothing_underneath() {
     assert!(through.is_empty(), "{through:?}");
 }
 
-/// The pull request's short header is pinned over the page: what has scrolled under it.
+/// The pull request's short header stands over what the page scrolls: what has gone up past it.
 #[test]
 fn a_press_on_the_short_header_of_a_pull_request_deletes_no_branch() {
     use crate::pull_branch::{pass, read, sent, timed};
@@ -219,12 +219,16 @@ fn a_press_on_the_short_header_of_a_pull_request_deletes_no_branch() {
         let one = all.find(|one| one.key.as_deref() == Some(key));
         one.map(|one| one.rect)
     };
+    let page = place(&runtime, "pull-page").expect("the page");
+    let middle = (page[0] + page[2] / 2.0, page[1] + page[3] / 2.0);
+    runtime.wheel(middle.0, middle.1, -900.0);
+    settle(&mut runtime);
     // Scrolled until the button stands where the short header does.
     for _ in 0..6 {
         let at = place(&runtime, "pull-do:delete-branch").expect("the button");
-        let off =
-            16.0 + place(&runtime, "pull-framed").expect("the page")[1] - (at[1] + at[3] / 2.0);
-        runtime.wheel(at[0] + at[2] / 2.0, 300.0, off);
+        let header = place(&runtime, "pull-short").expect("the short header");
+        let off = header[1] + header[3] / 2.0 - (at[1] + at[3] / 2.0);
+        runtime.wheel(middle.0, middle.1, off);
         settle(&mut runtime);
     }
     let button = place(&runtime, "pull-do:delete-branch").expect("the button");

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # GitHub's Mac opens the system's file dialogs from the packaged app, chooses files in them and looks
 # whether they arrived: a message's files, the dialog left without a choice, a picture saved, a theme
-# brought in and written out, a project's icon; and that community themes are found. The server is
+# brought in and written out, a project's icon; that community themes are found; and that formatted
+# words are pasted, by their key and by the menu bar. The server is
 # the one inside the app, with the invented data of native/looks.
 #   native/scripts/mac-dialogs <talia.app> <folder>
 # Into <folder> go a picture of the screen and what the app tells a screen reader at each step.
@@ -95,6 +96,23 @@ arrived() { # arrived <what> <text>...
 }
 
 look start
+
+# Words that lie on the clipboard only as RTF, as some apps put them there: by their key, then by the menu.
+script() { osascript -e "with timeout of 30 seconds" -e "$1" -e "end timeout" 2>> "$out/script.log"; }
+script "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true"
+"$dir/ax" rtf "trial" "formatted" && "$dir/ax" key 9 cmd
+if has "trial formatted words" 10; then note "ok      paste: formatted words arrived"; else error "paste: formatted words did not arrive"; fi
+menus="tell application \"System Events\" to tell (first process whose unix id is $pid)"
+script "$menus to get name of every menu item of menu 1 of every menu bar item of menu bar 1" > "$out/menus.txt"
+for entry in "Paste as Text" "Delete" "Select All"; do
+  grep -qF "$entry" "$out/menus.txt" && note "ok      menu bar: $entry" || error "menu bar: no $entry"
+done
+"$dir/ax" rtf "menu" "plain"
+script "$menus to click menu item \"Paste as Text\" of menu 1 of menu bar item \"Edit\" of menu bar 1" >> "$out/script.log"
+if has "menu plain words" 10; then note "ok      menu bar: Paste as Text pastes"; else error "menu bar: Paste as Text pasted nothing"; fi
+look pasted
+"$dir/ax" key 0 cmd; "$dir/ax" key 51; sleep 1
+
 attach() {
   press "Attach files" && return 0
   press "Attach files or a secret" || return 1
@@ -118,10 +136,18 @@ if opened cancelled; then
   if has "Unable to open the file dialog" 0; then error "cancelled: it is told as a failure"; fi
 fi
 
+# "Save image" stands in the menu of a right press on the opened picture.
+save_picture() { "$dir/ax" second "$pid" 2>> "$out/ax.log" && sleep 1 && press "Save image"; }
+# Goes to a page of the settings: by their list, which each page leads back to.
+page() {
+  for _ in 1 2 3; do has "Back to " 1 && press "Back to *" && sleep 1; done
+  press "$1*" && sleep 2
+}
+
 attach || error "picture: the button was not found"
 if opened picture; then
   go_to "$dir/chosen/trial-picture.png"; "$dir/ax" key 36; arrived picture "Preview trial-picture.png"
-  press "Preview trial-picture.png" && sleep 2 && press "Save image" || error "save: the button was not found"
+  press "Preview trial-picture.png" && sleep 2 && save_picture || error "save: the button was not found"
   if opened save; then
     go_to "$dir/saved"; "$dir/ax" key 36; sleep 3; look save-saved
     if cmp -s "$dir/chosen/trial-picture.png" "$dir/saved/trial-picture.png"; then note "ok      save: the same picture was written"
@@ -130,7 +156,7 @@ if opened picture; then
   # Once more over a file of that name: the system asks, and the answer holds.
   # The notice about the first one lies over the button until it goes.
   echo "an old file" > "$dir/saved/trial-picture.png"; sleep 12; look replace-before
-  press "Save image" || error "replace: the button was not found"
+  save_picture || error "replace: the button was not found"
   if opened replace; then
     go_to "$dir/saved"; "$dir/ax" key 36; sleep 2; look replace-asked
     press "Replace" || error "replace: the system did not ask"
@@ -143,8 +169,8 @@ if opened picture; then
 fi
 
 "$dir/ax" key 43 cmd; sleep 3
-press "Appearance" || error "theme: the page was not found"
-sleep 2; look appearance
+page Appearance || error "theme: the page was not found"
+look appearance
 press "Add theme" || error "theme: the button was not found"
 sleep 2; press "Choose files" || error "theme: the dialog's button was not found"
 if opened theme; then
@@ -161,7 +187,7 @@ if opened theme; then
   else error "export: the button was not found"; fi
 fi
 
-press "Projects" && sleep 2 && press "Open Lighthouse settings*" && sleep 2 && look project &&
+page Projects && press "Open Lighthouse settings*" && sleep 2 && look project &&
   press "Choose a project icon file" && sleep 2 && press "Open in Finder" || error "icon: a button was not found"
 if opened icon; then
   go_to "$dir/chosen/trial-picture.png"; "$dir/ax" key 36
@@ -170,7 +196,7 @@ if opened icon; then
   if has "Choose project icon" 0; then error "icon: the choice was not taken"; else note "ok      icon: the choice was taken"; fi
 fi
 
-press "Appearance"; sleep 2
+page Appearance
 press "Add theme" && sleep 2 && press "Search community themes" || error "search: the button was not found"
 sleep 1; press "Nord"
 if has "Install " 30; then note "ok      search: themes were found"; else error "search: nothing was found"; fi

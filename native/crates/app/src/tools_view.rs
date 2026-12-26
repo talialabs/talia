@@ -8,6 +8,7 @@ use rune_kit::{
     Button, ButtonVariant, SegmentedControl, Select, SelectOption, TextArea, TextInput,
 };
 use talia_native_client::tools::{self, Found, Held, Kind, Listed, Note, Problem, SignIn, Tone};
+use talia_native_parts::button::{IconButton, Square};
 use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::tools::{Editor, Field, Mode, Signer, Step};
@@ -213,16 +214,12 @@ fn noted(look: &Look, note: Note) -> El {
 
 /// A button that is only an icon.
 fn sign(look: &Look, drawn: &'static Icon, key: &str, name: String) -> El {
-    el().key(key)
-        .size(26.0, 26.0)
-        .radius(7.0)
-        .center()
-        .role("button")
-        .focusable(true)
-        .label(name.clone())
+    IconButton::new(drawn, name.clone())
+        .size(Square::Xs)
+        .icon_size(13.0)
+        .build(look.paint())
+        .key(key)
         .help(name)
-        .hover_fill(look.hover)
-        .child(icon(drawn, 13.0).color(look.muted))
 }
 
 fn naming(look: &Look, drawn: &'static Icon, name: &str, about: &str, dimmed: bool) -> El {

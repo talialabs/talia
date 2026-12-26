@@ -4,6 +4,7 @@ use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, SelectOption, TextInput};
 use talia_native_client::everywhere::BACKGROUND;
 use talia_native_client::upkeep::background::{self, Interval, Pause, Profile};
+use talia_native_parts::button::{IconButton, Square, Variant};
 
 use super::{Field, back_to, edited, for_all, locked, policy, section};
 use crate::app::settings::Choice;
@@ -157,28 +158,18 @@ pub(super) fn stepper(
             (&icons::MINUS, "Decrease", less)
         };
         let disabled = off || (!up && at_fewest);
-        let square = rune::el()
-            .key(format!("{verb}-{}", interval as usize))
-            .size(24.0, 24.0)
-            .radius(6.0)
-            .center()
-            .role("button")
-            .focusable(!disabled)
+        IconButton::new(sign, name)
+            .size(Square::Xs)
+            .icon_size(12.0)
+            .variant(Variant::Outline)
             .disabled(disabled)
-            .label(name)
-            .border(1.0, look.line)
-            .child(rune::icon(sign, 12.0).color(if disabled { look.faint } else { look.text }));
-        if disabled {
-            square
-        } else {
-            square
-                .hover_fill(look.hover)
-                .on_press(move |app: &mut App| {
-                    if let Some(main) = app.main_mut() {
-                        main.step_background_interval(interval, up);
-                    }
-                })
-        }
+            .build(look.paint())
+            .key(format!("{verb}-{}", interval as usize))
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.step_background_interval(interval, up);
+                }
+            })
     };
     let input = TextInput::new(main.upkeep_field(field))
         .label(typed.to_owned())

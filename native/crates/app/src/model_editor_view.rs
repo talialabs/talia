@@ -1,9 +1,10 @@
 //! The editor of an added model's name and options, under its line of the list. Words and order
 //! are those of the web app's `CustomModelEditor`.
 
-use rune::{El, Key, KeyEvent, Tx, col, el, row, text};
+use rune::{El, Key, KeyEvent, Tx, col, row, text};
 use rune_kit::{ButtonVariant, Select, SelectOption, TextInput};
 use talia_native_client::model_editor::{self as rules, Preset};
+use talia_native_parts::button::{Button, IconButton, Size, Square, Variant};
 
 use crate::app::model_editor::{CUSTOM, ChoiceRow, Editing, Open, OptionRow, Part};
 use crate::app::providers::{Scope, Text};
@@ -69,33 +70,23 @@ fn select(
 }
 
 fn cross(look: &Look, key: String, name: String, run: impl Fn(&mut Main) + 'static) -> El {
-    el().key(key)
-        .size(24.0, 24.0)
-        .radius(6.0)
-        .center()
-        .role("button")
-        .label(name)
-        .focusable(true)
-        .hover_fill(look.hover)
-        .child(rune::icon(&crate::icons::CLOSE, 12.0).color(look.muted))
+    IconButton::new(&crate::icons::CLOSE, name)
+        .size(Square::Xs)
+        .icon_size(12.0)
+        .build(look.paint())
+        .key(key)
         .on_press(move |app: &mut App| press(app, &run))
 }
 
 /// A press which adds something: a plus and what it adds.
 fn add(look: &Look, key: String, words: &str, run: impl Fn(&mut Main) + 'static) -> El {
-    row()
+    Button::new(words)
+        .variant(Variant::GhostMuted)
+        .size(Size::Xs)
+        .icon(&crate::icons::PLUS)
+        .icon_size(12.0)
+        .build(look.paint())
         .key(key)
-        .h(24.0)
-        .px(6.0)
-        .gap(4.0)
-        .radius(6.0)
-        .items_center()
-        .role("button")
-        .label(words.to_owned())
-        .focusable(true)
-        .hover_fill(look.hover)
-        .child(rune::icon(&crate::icons::PLUS, 12.0).color(look.muted))
-        .child(text(words.to_owned()).font(TINY).color(look.muted))
         .on_press(move |app: &mut App| press(app, &run))
 }
 

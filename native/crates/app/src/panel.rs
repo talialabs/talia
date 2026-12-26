@@ -468,7 +468,7 @@ fn picks(
         .focusable(true)
         .press_on_return()
         .label(said)
-        .expanded(main.threads.menu == Some(menu) && main.draft_menu_on_card())
+        .expanded(main.draft_menu() == Some(menu) && main.draft_menu_on_card())
         .radius(8.0)
         .hover_fill(look.hover)
         .on_press(move |app: &mut App, tx: &mut Tx| {

@@ -5,6 +5,7 @@ use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, col, el, icon, ro
 use rune_kit::{ButtonVariant, Menu, MenuItem, Select, SelectOption, TextInput};
 use talia_native_client::providers;
 use talia_native_client::text_generators::{self as rules, Generator, PRESETS, TASKS};
+use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::providers::SourceAt;
 use crate::app::text_generators::{List, Wizard};
@@ -163,16 +164,11 @@ fn line(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Generator) -> El {
 fn menu(look: &Look, main: &Main, layer: &mut Vec<El>, one: &Generator, name: &str) -> El {
     let id = one.id.clone();
     let label = format!("More actions for {name}");
-    let trigger = el()
-        .key(format!("generator-more-{id}"))
-        .role("button")
-        .focusable(true)
-        .label(label.clone())
-        .size(28.0, 28.0)
-        .radius(8.0)
-        .center()
-        .hover_fill(look.hover)
-        .child(icon(&icons::DOTS, 16.0).color(look.muted));
+    let trigger = IconButton::new(&icons::DOTS, label.clone())
+        .size(Square::Sm)
+        .icon_size(16.0)
+        .build(look.paint())
+        .key(format!("generator-more-{id}"));
     let (edit, models, remove, toggled) = (id.clone(), id.clone(), id.clone(), id.clone());
     Menu::new(format!("generator-menu-{id}"))
         .label(label)

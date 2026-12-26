@@ -213,6 +213,65 @@ fn a_picture_of_the_message_is_drawn_on_and_takes_its_place() {
     assert_ne!(after.bytes, before.bytes);
 }
 
+/// The same picture, not only an equal one, stands in two messages, as a copied chip has it.
+#[test]
+fn done_changes_only_the_message_the_picture_was_opened_in() {
+    let report = talia_native_client::report_box::WRITING;
+    for (first, second) in [("t1", "t3"), ("t3", "t1"), ("t1", report), (report, "t1")] {
+        let mut runtime = scene("answer-pictures");
+        let png = rune::image::encode_png_rgba8(200, 100, &vec![128; 80_000]).expect("a PNG");
+        let picture = Picture::new("own.png", png).expect("a picture");
+        let plain = Arc::clone(&picture.bytes);
+        main_mut(&mut runtime, |main| {
+            for message in [first, second] {
+                main.attach_to(message, picture.clone());
+                // What is attached has bytes of its own: here both are the same.
+                let own = Arc::clone(&main.pictures_for(message)[0].bytes);
+                assert!(main.replace_picture(message, &own, picture.clone()));
+            }
+            main.open_draft_picture(second, 0);
+            serve(main);
+            let theme = [0x25, 0x63, 0xeb];
+            main.start_drawing();
+            main.draw_pointer(rune::Phase::Down, [10.0, 10.0], 1.0, theme);
+            main.draw_pointer(rune::Phase::Move, [30.0, 20.0], 1.0, theme);
+            main.draw_pointer(rune::Phase::Up, [40.0, 40.0], 1.0, theme);
+            main.finish_drawing();
+        });
+        let main = main_of(&runtime);
+        assert!(main.drawing().is_none(), "{second}");
+        let [of_first] = main.pictures_for(first) else {
+            panic!("one picture in {first}");
+        };
+        let [of_second] = main.pictures_for(second) else {
+            panic!("one picture in {second}");
+        };
+        assert!(Arc::ptr_eq(&of_first.bytes, &plain), "{first} was changed");
+        assert_ne!(of_second.bytes, plain, "{second} has no drawing");
+    }
+}
+
+/// Neither is another message changed when the picture is gone from the one it was opened in.
+#[test]
+fn a_drawing_whose_picture_is_gone_changes_no_other_message() {
+    let mut runtime = scene("drawing");
+    let picture = main_of(&runtime).pictures()[0].clone();
+    main_mut(&mut runtime, |main| {
+        main.attach_to("t3", picture.clone());
+        let own = Arc::clone(&main.pictures_for("t3")[0].bytes);
+        assert!(main.replace_picture("t3", &own, picture.clone()));
+        main.detach("t1", 0);
+        main.finish_drawing();
+    });
+    let main = main_of(&runtime);
+    assert!(Arc::ptr_eq(
+        &main.pictures_for("t3")[0].bytes,
+        &picture.bytes
+    ));
+    assert!(main.pictures_for("t1").is_empty());
+    assert_eq!(main.drawing().expect("the drawing").marks.len(), 3);
+}
+
 #[test]
 fn escape_leaves_the_drawing_first_and_the_viewer_after_it() {
     let mut runtime = scene("drawing");
@@ -596,4 +655,33 @@ fn a_press_on_the_picture_doubles_it_and_one_beside_it_closes_the_viewer() {
     assert_eq!(rect(&runtime, "picture"), [x, y, w, h]);
     press(&mut runtime, 4.0, y + h / 2.0);
     assert!(main_of(&runtime).viewer().is_none(), "beside the picture");
+}
+
+#[test]
+fn a_picture_of_a_thread_without_a_folder_does_not_load_for_good() {
+    let mut runtime = scene("gone-pictures");
+    let say = |main: &mut Main, folder: &str| {
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        for row in &mut shell.threads {
+            Arc::make_mut(row).cwd = folder.to_owned();
+        }
+        let mut thread = (**view.thread.as_ref().expect("a thread")).clone();
+        let mut items = thread.items.to_vec();
+        let said = items.iter_mut().find(|item| item.id == "said");
+        if let Kind::Assistant { text, streaming } =
+            &mut Arc::make_mut(said.expect("the answer")).kind
+        {
+            *text = "![The north lamp](charts/north.png)".to_owned();
+            *streaming = true;
+        }
+        thread.items = items.into();
+        view.thread = Some(Arc::new(thread));
+        main.show_at_once(view);
+    };
+    main_mut(&mut runtime, |main| say(main, "/work/lighthouse"));
+    assert!(says(&runtime, "Loading image"));
+    main_mut(&mut runtime, |main| say(main, ""));
+    assert!(!says(&runtime, "Loading image"));
+    assert!(says(&runtime, "Image unavailable · The north lamp"));
 }

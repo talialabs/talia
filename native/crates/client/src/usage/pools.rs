@@ -1,7 +1,7 @@
-//! The Limits tab of the usage page (`UsageLimitsPooled.tsx`): the subscription limits of every
-//! login, pooled by provider, from the server's configuration (`collectLimitAccounts`,
-//! `collectLimitPools`, `collectLimitNotices`). Recorded from upstream's own code by
-//! `tests/upstream/pools.mjs`.
+//! What the limits are drawn from, on the usage page and wherever else they stand
+//! (`UsageLimitsPooled.tsx`): those of every login, pooled by provider, from the server's
+//! configuration (`collectLimitAccounts`, `collectLimitPools`, `collectLimitNotices`). Recorded
+//! from upstream's own code by `tests/upstream/pools.mjs`.
 //!
 //! Several environments are pooled as one: a login signed in on two of them is one account.
 

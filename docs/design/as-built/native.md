@@ -173,7 +173,17 @@ What `native/` does with a thread. The layout of the workspace is in
   keyboard sends (`app/tests/it/keys.rs`).
 - On a Mac, Rune and winit give the app menu, Edit and Window. `app/src/menu.rs`
   adds Settings, New Thread and View. Its entries let the window take their key
-  first, so a key is handled once. Nobody has seen the menu bar on a Mac.
+  first, so a key is handled once. "Paste as Text" and "Delete" send a key, as Rune has no
+  command for them. A field without a ⇧⌘V of its own gets ⌘V. "Delete" is for fields only, and with
+  nothing chosen it takes the letter before the caret. File > "Close Window" is the red button
+  (`close_requested`), without a key: ⌘W closes a tab. Missing: Speech, AutoFill and Services, which Rune does not
+  give to a view of its own.
+- "Select All" of a right press is `select_all.rs`: in a field on a Mac by `Prose`, in the texts of a
+  conversation or a file by `one_selection`, which also makes them one selection.
+- A Mac app may copy words as RTF only. Rune then gives HTML and no text; `writing_view::words_of`
+  takes the words out of it for the message field, a side chat, an answer and the report box.
+- In a window under 512 points the list of threads gives way (`Main::list_gives_way`) and comes back
+  with the width. The user can show it there; it then stands beside the thread, not over it.
 - A key press goes through the server's bindings (`config.keybindings`, so a key changed in the web app works at once) to a command
   (`client/src/shortcuts.rs`, the web app's matching, recorded from its code by `client/tests/upstream/keys.mjs`) and the command to
   its function (`DONE` in `app/src/app/shortcuts.rs`; the head of that file says how to add one). `WAITING` there names the commands
@@ -197,7 +207,7 @@ act there. A test counts the stops: a new button in a card belongs after the car
   a rebound `thread.stop`, project scripts, a new thread, "Go to file" and going back do act behind a plain dialog.
   Under an open menu or list the ten commands of `WAITS_FOR_LISTS` do nothing, as there. The rows of a conversation are
   drawn after `view`, so a list that hangs in one says itself that it is there (`App::lists_in_rows`). ⌘W is always taken
-  (`keys::keeps_window`): Rune closes the window for one that nobody took, and with it the app ends.
+  (`keys::keeps_window`): Rune closes the window for one that nobody took.
 
 Row 57 (every default key): the commands whose function the app has are in `DONE`; those that only do what a command
 says are in `app/src/app/shortcuts/commands.rs`. A project's `script.<id>.run` runs its action. `WAITING` names the rest:
@@ -302,11 +312,23 @@ the message's `context` a record for every attachment, named in the words or not
 
 Inline code of an answer that names a file is a link to it (`client/src/code_path.rs`, the web
 app's rules, its answers recorded by `tests/upstream/code_path.mjs`). Unlike the web app: it is
-the code in the colour of a link, not a chip with an icon and the file's name alone; a press does
-not search the folder for a bare name that is not there; a folder stays plain code, since the file
-pane opens none. Rune keeps no parsed document for words with such a link, so it is only asked for
+the code in the colour of a link, not a chip with an icon and the file's name alone; a folder stays
+plain code, since the file pane opens none. Rune keeps no parsed document for words with such a link, so it is only asked for
 where there is one. What surprised: a bare `notes.md` is no link in the web app either, only
 `notes.md:12` or a name with its folder.
+
+## A file that is not where its link says
+
+An answer often names a file by its name alone, or from a folder inside the project. A press looks
+for it before it opens anything, in the web app's order: the thread's folder, the server's other
+projects, where the agent's commands went, its subagents' worktrees (`client/src/file_by_name.rs`,
+answers recorded by `tests/upstream/file_by_name.mjs`; `app/src/app/link_seek.rs` asks). What the
+user opens meanwhile stays. The link's menu searches when it opens, and an entry taken before the
+answer is here waits for it (`links::State::taken`); only "Open diff" does not. A failed search leaves
+the path as it is written. A path in inline code is looked for too; one that leaves the folder with
+`..` never is. A chip in a message of the user opens as written, a file link in one is looked for. A
+link in a side chat or subagent begins at that chat's own folder (`Main::link_folder`); the panel reads
+from the open thread's, so a file of another folder is opened by its full path.
 
 ## A sent message's words
 
@@ -1372,8 +1394,8 @@ From a pull request into a thread (`pull-ask`): `client/src/pull_ask.rs`,
 
 - "Ask a question" and "Explain this PR" write into the thread beside the page,
   else into a new thread of the project; nothing is sent.
-- "Check out" opens a new thread's checkout dialog with the address in it, which
-  asks for the folder or a worktree. The web app has the two in a menu.
+- "Check out" is a button of the page's header with a list: in a separate worktree
+  or in this repository, and on which machine.
 - "Add to chat" under a remark of the conversation, a review of the Timeline and
   a conversation of the Code tab, while a thread is beside: the pull request's
   chip once, then the remark's. A forge's words are used ("MR").
@@ -2226,8 +2248,8 @@ refuses such a change and the refusal is shown.
   A stashed file taken up again is sent anew only if the server no longer has
   it (`assets.createUrl`). While a queued message is edited the microphone
   writes words; a recording under way ends first. It also ends into its draft
-  when a link replaces the draft (and goes with it) or the app quits (closing
-  the last window quits: read in Rune, not tried on a Mac), and it keeps the
+  when a link replaces the draft (and goes with it), the window is closed or the
+  app quits, and it keeps the
   automatic choice of a machine where it is. Other than the web: a thread left
   while recording keeps the recording, and it stops at the 50 MB a file may
   have. No real microphone was used.
@@ -2724,6 +2746,20 @@ app does not update itself).
   it, so that only one is kept twice in memory.
 - A headless runtime keeps no `quitted()` after `tx.quit()`; a test reads
   `take_shell_request`.
+
+- **A Mac's app outlives its window** (`app/closing.rs`, `DesktopLifecycle.ts`). Rune's `keep_running` only
+  puts the window away: the panes, the words in every field and an open dialog are there when it comes back.
+  So closing asks nothing and sends nothing that was typed. Rune answers the Dock icon;
+  `App::come_forward` is for everything else (a notice, a link, the menu, a second start, `talia app`, a
+  question before the app quits). `Tx::focus_window` and `rune_notify::bring_to_front` do not do for a
+  closed window: the first ignores it, the second shows it without anything drawn in it.
+  While it is closed the threads count as not looked at, so the system's notices come; microphones, reading
+  aloud, players and recordings of the browser end; the diagnostics and the load of the machine are not
+  asked for; an HTML page's worker goes after two minutes. The menu's View entries do nothing, ⌘Q quits
+  without the hold, as upstream. An update that waits for the agents goes on waiting until the window is
+  back (`restart_that_waited`): the restart would open a window that the person has closed.
+  In full screen the window leaves that first, because macOS keeps the empty black screen otherwise.
+  `scripts/mac-close` tries it on GitHub's Mac. On Linux the app ends with its window as before.
 
 ## At rest
 
@@ -3608,6 +3644,8 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
   it has none (refurnish then says "image"). It is saved and added to the chat under the file's name.
 - A picture with a web address is got when its answer is laid out, without credentials (`http::foreign`). Nothing
   else asks a foreign server.
+- What is drawn on a picture goes to the message it was opened in (`Open::message`): a chip that was copied puts the very
+  same picture into two.
 - A Mermaid diagram and a file's picture open in the same viewer (`Origin::Diagram`, `open_file_picture`). A diagram
   is copied as the picture that is on the screen and saved as its SVG.
 - "Open in …" over an open file follows the thread's folder (`app/open_in.rs`): a file of another
@@ -3905,13 +3943,20 @@ Missing or not tried:
   whole, a cleanup policy goes over the stored rules). A project's setting goes to the servers that
   have the project (`App::machines_with_that_of`), also from the project's own page. A new way to
   save a shared setting has to call `share`, with the project it is for.
-- **The name and the pin of a project** (`app/project_copies.rs`; `useProjectGroupUpdate.ts`) go to every machine that
-  has it, from its page, the palette, the folders and the filter alike, and to none while one of them is away or keeps no
-  pins: that one is named. One that refuses is named and the others keep the change (upstream stops at
-  the first). The page says before where a change goes, and afterwards where the name or the pin is not the same. Unlike
-  upstream a name goes only to the same folder of the repository, one on each machine: another folder is a project with a
-  name of its own. Icon and archive are still changed on one machine, which the page names (upstream: on all). A machine
-  that was never reached has no list here, so nothing can be said of it.
+- **The name, the icon, the pin and the archiving of a project** (`app/project_copies.rs`; `useProjectGroupUpdate.ts`)
+  go to every machine that has it, from its page, the palette, the folders and the filter alike, and to none while one of
+  them is away or (pin, archive) cannot keep it: that one is named. One that refuses is named and the others keep the
+  change (upstream stops at the first). The page says before where a change goes, and afterwards where it is not the
+  same. Unlike upstream a name and an icon go only to the same folder of the repository, one on each machine: another
+  folder is a project with a name of its own. Pin and archive go to all that the lists show as one project; the archive
+  row names the other folders, and only the copies it named when it was pressed are archived or taken back. A machine that was never reached has no list here, so nothing can be said of it.
+- An archive is a mark (`archivedAt`) and deletes nothing. A project counts as archived when every copy is; where they
+  differ the row has both buttons. Adding the folder of an archived project again brings it back on that machine alone,
+  as upstream.
+- A picture as the icon is a path in the project's folder. A machine without that file shows its automatic icon
+  (`ProjectFaviconResolver`). A picture from outside the folder (only from this machine's own file dialog) is a path of
+  one disk, so it is set on that machine alone and the dialog says so (upstream has no such choice with several
+  machines). One picked there that is inside the folder is saved by its place in it.
 - **The settings of a project** go to the same folder of the repository on each machine, not to the first of the group
   as upstream's: another folder is another project. The project's page names the machines that are not connected and so
   left out.
@@ -4573,7 +4618,7 @@ Math: `$…$`, `$$…$$`, `\(…\)`, `\[…\]` and ```` ```math ```` are typeset
 math" is on (off by default, kept on the device; Appearance). `Look::typeset` must wrap every `Markdown`:
 Rune typesets on its own since its `math` feature is on. The rows' memo keys on `rune_kit::math::version`.
 What counts as math is Rune's parser, held against the web app's in `tests/it/math.rs`; it differs on a `$`
-right after a letter or digit, `$$…$$` inside a line, and `\(…\)` starting a paragraph. With the setting off
+right after a letter or digit, `$$…$$` and `\[…\]` inside a line, and `\(…\)` starting a paragraph. With the setting off
 an equation alone on its lines shows as a code block (the web app leaves the words). Rune runs RaTeX (wasm in
 `wasmi`), not KaTeX. Cost: release binary +2.4 MB (91.9 to 94.4), eight crates more, build time about the same.
 

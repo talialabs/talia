@@ -457,6 +457,9 @@ fn a_pull_request_is_reviewed_on_a_real_server() {
     let sent = real.sent("POST /repos/Acme/App/issues/7/labels");
     assert_eq!(sent, json!({"labels": ["bug"]}));
 
+    // The title is in the whole header, which is there at the top of the page.
+    real.runtime.wheel(1100.0, 450.0, 4_000.0);
+    settle(&mut real.runtime);
     real.press("pull-title-edit");
     real.write("pull-title-field", " again");
     real.press("pull-title-save");
@@ -506,6 +509,9 @@ fn a_branch_is_updated_and_set_to_merge_by_itself_on_a_real_server() {
         runtime.find("pull-behind").is_none()
     });
 
+    if real.runtime.find("pull-auto").is_none() {
+        real.press("pull-more-actions");
+    }
     real.twice("pull-auto");
     let sent = real.sent("EnablePullRequestAutoMerge");
     assert_eq!(
@@ -513,6 +519,7 @@ fn a_branch_is_updated_and_set_to_merge_by_itself_on_a_real_server() {
         json!({"mergeMethod": "SQUASH", "pullRequestId": "PR_7",
             "expectedHeadOid": "1".repeat(40)})
     );
+    real.press("pull-more-actions");
     real.sees("pull-auto-off");
     real.end();
 }

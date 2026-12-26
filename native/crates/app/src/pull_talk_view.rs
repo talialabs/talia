@@ -112,7 +112,7 @@ pub(crate) fn rewriting(look: &Look, main: &Main, one: &Remark, field: &rune::Te
 }
 
 /// The words written over a comment that has since been deleted, to be copied or discarded.
-fn gone(look: &Look, main: &Main) -> Option<El> {
+pub(crate) fn gone(look: &Look, main: &Main) -> Option<El> {
     let (id, field) = main.pull_rewrite_gone()?;
     let (page, id) = (main.pull_key()?, id.to_owned());
     let pane = main.pane();

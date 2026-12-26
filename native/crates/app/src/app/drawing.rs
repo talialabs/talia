@@ -279,6 +279,9 @@ impl Main {
         let Origin::Draft(old) = &open.entry().origin else {
             return;
         };
+        let Some(message) = open.message.clone() else {
+            return;
+        };
         let old = Arc::clone(old);
         let name = open.entry().name.clone();
         let made = (open.tile().file.as_deref())
@@ -293,8 +296,14 @@ impl Main {
         };
         let origin = Origin::Draft(Arc::clone(&picture.bytes));
         let name = picture.name.clone();
-        self.replace_picture(&old, picture);
-        self.viewed_replaced(origin, name);
+        if self.replace_picture(&message, &old, picture) {
+            self.viewed_replaced(origin, name);
+        } else {
+            // It was sent or taken out meanwhile. The drawing stays until it is cancelled.
+            self.notify(Notice::error(
+                "The drawing could not be saved. Its picture is no longer in the message.",
+            ));
+        }
     }
 }
 

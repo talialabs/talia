@@ -13,17 +13,20 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
+use rune::{Color, Tx};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::across::Placed;
 use talia_native_client::shell::order::{Held, Spot, Step, Told, drop_at};
 use talia_native_client::shell::{self, Section, ThreadRow};
 use talia_native_client::thread_groups::drag::Marker;
 use talia_native_client::thread_groups::{self, Part, drag as groups};
+use talia_native_parts::list::LetGo;
 
 use super::one_list::Listed;
 use super::tidy::working_shelf;
-use super::{App, Main, PaneId, Screen, short_list};
+use super::{App, Main, PaneId, Screen, list_motion, short_list};
 use crate::sidebar::{PITCH, ThreadDrag};
+use crate::thread_groups_view;
 
 /// The row of the list the pointer is over, and how far below its top.
 #[derive(Clone, Copy)]
@@ -66,6 +69,8 @@ pub(crate) struct State {
     moving: Option<Moving>,
     /// Something of the list is on the pointer, whether or not the list takes it.
     carried: bool,
+    /// The same, where it is the list's to put somewhere, and where it is.
+    lifted: Option<Lifted>,
     held: Option<(u64, Ahead)>,
     /// What the servers are being told. It goes on also once the list needs holding no longer.
     telling: Option<Telling>,
@@ -88,6 +93,7 @@ impl Default for State {
         Self {
             moving: None,
             carried: false,
+            lifted: None,
             held: None,
             telling: None,
             drops: 0,
@@ -120,6 +126,18 @@ impl State {
             None => {}
         }
     }
+}
+
+/// What was taken out of the list, and where it is.
+struct Lifted {
+    what: ThreadDrag,
+    /// How far from its corner it is held.
+    grab: [f32; 2],
+    /// Where its corner is within its row of the list.
+    inner: [f32; 2],
+    /// Where its corner is in the window, while it is over the list.
+    seen: Option<[f32; 2]>,
+    ground: Color,
 }
 
 struct Telling {
@@ -280,7 +298,7 @@ impl App {
 
     /// A row is being dragged. One that can be arranged is fainter in the list meanwhile; any
     /// row can be let go over a message field.
-    pub(crate) fn lift_row(&mut self, row: &ThreadDrag) {
+    pub(crate) fn lift_row(&mut self, row: &ThreadDrag, dark: bool, tx: &mut Tx) {
         self.carry(true);
         // In the list by folders a row goes to a message field or onto another folder, and
         // nothing is put in order by hand (`isContextDrag`).
@@ -289,6 +307,9 @@ impl App {
         }
         if self.main().is_some_and(short_list::on) {
             self.lift_in_short(row);
+            if self.drags_in_short() {
+                self.note_lifted(row, dark, tx);
+            }
             return;
         }
         let may = match &row.heading {
@@ -302,7 +323,90 @@ impl App {
                 heading: row.heading.clone(),
                 line: None,
             });
+            self.note_lifted(row, dark, tx);
         }
+    }
+
+    /// Where in its row of the list lies what is on the pointer now: a card has some room above it.
+    fn note_lifted(&mut self, row: &ThreadDrag, dark: bool, tx: &mut Tx) {
+        let Some(drag) = tx.active_app_drag() else {
+            return;
+        };
+        self.dragging.lifted = Some(Lifted {
+            what: row.clone(),
+            grab: drag.grab_offset(),
+            inner: [0.0; 2],
+            seen: None,
+            ground: self.look(dark).raised,
+        });
+        let source = drag.source_path().to_owned();
+        tx.read_elements(move |app: &mut App, shown, _| {
+            let what = app.dragging.lifted.as_ref().map(|it| &it.what);
+            let first = what.and_then(|what| app.keys_of(what).into_iter().next());
+            let row = first.and_then(|key| app.rows.seen_at(&key));
+            let source = shown.iter().find(|one| one.path == source);
+            if let (Some(row), Some(source), Some(lifted)) = (row, source, &mut app.dragging.lifted)
+            {
+                lifted.inner = [source.rect[0] - row[0], source.rect[1] - row[1]];
+            }
+        });
+    }
+
+    /// What is on the pointer is somewhere over the list, or has left it. Letting go is no leaving:
+    /// the drag is over then, and it was let go where it was last.
+    pub(crate) fn carry_over(&mut self, over: bool, tx: &Tx) {
+        let (Some(lifted), Some(drag)) = (&mut self.dragging.lifted, tx.active_app_drag()) else {
+            return;
+        };
+        let at = drag.pointer().filter(|_| over);
+        lifted.seen = at.map(|at| [at[0] - lifted.grab[0], at[1] - lifted.grab[1]]);
+    }
+
+    /// How far below its upper edge the row is held that is on the pointer. It is asked for also
+    /// when that has just been let go.
+    pub(super) fn grabbed(&self) -> f32 {
+        self.dragging.lifted.as_ref().map_or(0.0, |it| it.grab[1])
+    }
+
+    /// The rows of the list that belong to what is dragged, itself first, by their keys there now.
+    fn keys_of(&self, what: &ThreadDrag) -> Vec<String> {
+        let Some(main) = self.main() else {
+            return Vec::new();
+        };
+        if short_list::on(main) {
+            return self.keys_in_short(main, what);
+        }
+        let all = self.arranged(main);
+        let Some((part, group)) = &what.heading else {
+            let row =
+                { all.iter() }.find(|it| *it.server == *what.server && it.row.id == what.thread);
+            return row.map(|it| it.key.clone()).into_iter().collect();
+        };
+        let under = all.iter().filter(|it| {
+            it.group.as_deref() == Some(group.as_str())
+                && it.row.section == Section::Active
+                && it.pinned == (*part == Part::Pinned)
+        });
+        std::iter::once(thread_groups_view::key(*part, group))
+            .chain(under.map(|it| it.key.clone()))
+            .collect()
+    }
+
+    /// What was let go over the list glides from there to where it stands now, as in the web app:
+    /// to its new place, or back.
+    fn glide_home(&mut self) {
+        let Some(lifted) = self.dragging.lifted.take() else {
+            return;
+        };
+        let Some(seen) = lifted.seen.filter(|_| list_motion::may_glide(self)) else {
+            return;
+        };
+        self.rows.let_go(LetGo {
+            rows: self.keys_of(&lifted.what),
+            at: seen,
+            inner: lifted.inner,
+            ground: lifted.ground,
+        });
     }
 
     /// The lifted row is over another one, or over none: the line shows where it would go.
@@ -342,11 +446,6 @@ impl App {
         });
         let after = { settled.as_ref().zip(self.main()) }
             .map(|(thread, main)| self.listed_after(main, thread));
-        // The row is on the pointer until now: it does not fade into its place, nor do others make
-        // room for it. The short list has made it already.
-        if let Some(main) = self.main() {
-            main.list_lands();
-        }
         self.dragging.drops += 1;
         self.dragging.held = Some((self.dragging.drops, held));
         self.tell(self.dragging.drops, steps.into());
@@ -373,6 +472,7 @@ impl App {
         self.carry(false);
         self.dragging.moving = None;
         self.end_short_drag();
+        self.glide_home();
         self.each_on_window(|app| {
             if let Some(main) = app.main_mut() {
                 main.give_up_drag();

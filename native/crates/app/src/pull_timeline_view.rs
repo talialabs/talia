@@ -1,13 +1,15 @@
-//! The Timeline tab of a pull request's page.
+//! The Timeline tab of a pull request's page: its life, with what was said in between.
 
-use rune::{El, Icon, ScrollPos, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::commits::pulls::Detail;
 use talia_native_client::issues::Actor;
 use talia_native_client::pull_review::{host_label, term};
+use talia_native_client::pull_talk::Item;
+use talia_native_client::pull_talk_order;
 use talia_native_client::pull_timeline::{self as timeline, Entry, Kind, Outcome, Thread};
 use talia_native_client::time::{Millis, age, millis};
 
-use crate::app::pull_code::Code;
+use crate::app::pull_code::{Code, Tab};
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
@@ -26,7 +28,9 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
     let look = app.look(dark);
     let body = col().key("pull-timeline-rows").w_full().px(16.0).py(10.0);
     let body = match main.pull_timeline_rows() {
-        Some(rows) => body.children(drawn(look, main, detail, &rows, app.now)),
+        Some(rows) => body
+            .children(drawn(look, main, detail, &rows, app.now))
+            .children(crate::pull_talk_view::gone(look, main)),
         None => body.child(unread(look, main)),
     };
     let failed = main.pull_page().and_then(|page| {
@@ -49,13 +53,57 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
                 .px(12.0)
                 .items_center()
                 .gap(8.0)
+                .children(
+                    main.pull_timeline_counts()
+                        .map(|counts| counted(look, counts)),
+                )
                 .child(el().key("pull-timeline-room").grow(1.0))
-                .child(link(look, "pull-timeline-order", words, |main| {
-                    main.toggle_pull_timeline_order();
-                })),
+                .child(linked(look, "pull-timeline-order", words).on_press(
+                    |app: &mut App, tx: &mut Tx| {
+                        let Some(main) = app.main_mut() else { return };
+                        main.toggle_pull_timeline_order();
+                        // Turned round, it is read from its start.
+                        tx.scroll_to_y(crate::pull_head_view::scrolled(main, SCROLL), 0.0);
+                    },
+                )),
         )
         .children(failed.map(|error| failure(look, error)))
         .child(kept(main, body))
+}
+
+fn many(count: u64, one: &str) -> String {
+    let many = if count == 1 { "" } else { "s" };
+    format!("{count} {one}{many}")
+}
+
+/// How many comments and commits there are.
+fn counted(look: &Look, (comments, commits): (u64, u64)) -> El {
+    let count = |key: &'static str, sign, count: u64, one: &str| {
+        row()
+            .key(key)
+            .role("img")
+            .label(many(count, one))
+            .gap(4.0)
+            .items_center()
+            .child(icon(sign, 12.0).color(look.muted))
+            .child(text(count.to_string()).font(TINY).color(look.muted))
+    };
+    row()
+        .key("pull-timeline-counts")
+        .gap(10.0)
+        .items_center()
+        .child(count(
+            "pull-timeline-comments",
+            &icons::MESSAGE_SQUARE,
+            comments,
+            "comment",
+        ))
+        .child(count(
+            "pull-timeline-commits",
+            &icons::COMMIT,
+            commits,
+            "commit",
+        ))
 }
 
 /// The key of what is scrolled.
@@ -64,26 +112,25 @@ const SCROLL: &str = "pull-timeline-scroll";
 /// The rows in what scrolls them, which is where it was left when the tab comes back.
 fn kept(main: &Main, body: El) -> El {
     let pane = main.pane();
-    col()
+    let key = crate::pull_head_view::scrolled(main, SCROLL);
+    let scroller = col()
         .key(SCROLL)
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
+        // What is read or written stays put when something newer arrives above it.
+        .scroll_anchor()
         .on_mount(move |app: &mut App, tx: &mut Tx| {
             pane_view::act_in(app, pane, |app| {
-                if let Some(down) = app.main().and_then(Main::pull_timeline_scrolled) {
-                    tx.scroll_to_y(SCROLL, down);
+                if let Some(down) = app.main_mut().and_then(Main::return_to_pull_timeline) {
+                    tx.scroll_to_y(key.clone(), down);
                 }
             });
         })
-        .on_scroll_offset_state(move |app: &mut App, at: ScrollPos, _: &mut Tx| {
-            pane_view::act_in(app, pane, |app| {
-                act(app, |main| main.note_pull_timeline_scroll(at.offset[1]));
-            });
-        })
-        .child(body)
+        .child(body);
+    crate::pull_head_view::folds(main, Tab::Timeline, SCROLL, scroller)
 }
 
 fn failure(look: &Look, error: &str) -> El {
@@ -119,6 +166,10 @@ fn unread(look: &Look, main: &Main) -> El {
 }
 
 fn link(look: &Look, key: &str, words: &str, run: impl Fn(&mut Main) + 'static) -> El {
+    linked(look, key, words).on_press(move |app: &mut App| act(app, &run))
+}
+
+fn linked(look: &Look, key: &str, words: &str) -> El {
     row()
         .key(key.to_owned())
         .role("button")
@@ -129,7 +180,6 @@ fn link(look: &Look, key: &str, words: &str, run: impl Fn(&mut Main) + 'static) 
         .radius(6.0)
         .items_center()
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| act(app, &run))
         .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.link))
 }
 
@@ -394,6 +444,7 @@ fn one(
             headline,
             author,
             checks,
+            lines,
         } => commit(
             look,
             detail,
@@ -403,7 +454,46 @@ fn one(
             headline,
             author.as_deref(),
             checks.as_ref(),
+            *lines,
         ),
+        Kind::Comments { items, authors } => {
+            // One more row does not fold what is being written in.
+            let writing = main.pull_rewriting().is_some_and(|(id, _)| {
+                let mut held = items.iter().filter_map(|item| item_at(main, *item));
+                held.any(|item| pull_talk_order::id(item) == id)
+            });
+            let open = main.pull_timeline_open(&key, by_default || writing);
+            let row = frame.child(comments(look, &key, items.len(), authors, at, open));
+            let said = items.iter().filter(|_| open);
+            let said = said.filter_map(|item| said_at(look, main, detail, *item));
+            under(row, said.collect())
+        }
+        Kind::Talk { item } => {
+            let Some(Item::Thread(thread)) = item_at(main, *item) else {
+                return frame;
+            };
+            let by = { thread.comments.first() }.map_or("ghost", |one| one.author.as_str());
+            let (sign, did) = if thread.path.is_some() {
+                (&icons::CODE, "commented on the code")
+            } else {
+                (&icons::MESSAGE_SQUARE, "started a conversation")
+            };
+            let mut words = vec![who(look, by), quiet(look, "did", did)];
+            let replies = thread.count.saturating_sub(1);
+            if replies > 0 {
+                let count = if replies == 1 {
+                    "1 reply".to_owned()
+                } else {
+                    format!("{replies} replies")
+                };
+                words.push(text(count).key("replies").font(TINY).color(look.muted));
+            }
+            let row = frame.child(line(look, sign, look.muted, words, at));
+            under(
+                row,
+                said_at(look, main, detail, *item).into_iter().collect(),
+            )
+        }
         Kind::Review {
             author,
             body: said,
@@ -461,6 +551,67 @@ fn one(
     }
 }
 
+fn item_at(main: &Main, index: usize) -> Option<&Item> {
+    main.pull_page()?.talk.as_ref()?.items.get(index)
+}
+
+/// A comment or a conversation as the Summary tab has it, with its reactions, "Resolve" and the
+/// field for an answer.
+fn said_at(look: &Look, main: &Main, detail: &Detail, index: usize) -> Option<El> {
+    let item = item_at(main, index)?;
+    let shown = crate::pull_talk_view::item(look, main, detail, item, index);
+    let id = match pull_talk_order::id(item) {
+        "" => index.to_string(),
+        id => id.to_owned(),
+    };
+    Some(
+        // By what it is of: a new comment gives the others another place, and a field in one stays.
+        col()
+            .key(format!("pull-timeline-item:{id}"))
+            .py(4.0)
+            .child(shown),
+    )
+}
+
+/// The line of comments that followed each other, which opens them.
+fn comments(look: &Look, key: &str, count: usize, authors: &[String], at: &When, open: bool) -> El {
+    let count = many(count as u64, "comment");
+    let by = match authors {
+        [_] => None,
+        all => Some(format!("{} authors", all.len())),
+    };
+    let mut words = vec![
+        who(look, authors.first().map_or("ghost", String::as_str)),
+        strong(look, "count", &count),
+    ];
+    words.extend(by.as_ref().map(|by| quiet(look, "authors", by)));
+    let label = [Some(count), by].into_iter().flatten();
+    let label = label.collect::<Vec<_>>().join(", ");
+    let row_key = key.to_owned();
+    line(look, &icons::MESSAGE_SQUARE, look.muted, words, at)
+        .child(
+            icon(
+                if open {
+                    &icons::CHEVRON_DOWN
+                } else {
+                    &icons::CHEVRON
+                },
+                12.0,
+            )
+            .color(look.muted),
+        )
+        .key(format!("pull-timeline-comments:{key}"))
+        .role("button")
+        .focusable(true)
+        .expanded(open)
+        .label(label)
+        .radius(6.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            act(app, |main| main.set_pull_timeline_open(&row_key, !open));
+        })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn commit(
     look: &Look,
@@ -471,6 +622,7 @@ fn commit(
     headline: &str,
     author: Option<&str>,
     checks: Option<&timeline::Checks>,
+    lines: Option<(u64, u64)>,
 ) -> El {
     let headline = if headline.is_empty() {
         "Untitled commit"
@@ -501,6 +653,8 @@ fn commit(
             .color(color)
             .label(format!("{count} {how}"))
     }));
+    let sized = lines.and_then(|(more, less)| crate::pulls_view::sized(look, more, less));
+    words.extend(sized.map(|sized| sized.key("lines")));
     let line = line(look, &icons::COMMIT, look.muted, words, at);
     if !detail.capabilities.diff {
         return frame.child(line);

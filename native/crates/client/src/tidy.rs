@@ -19,6 +19,9 @@ const THREAD_WIDTH: f32 = 640.0;
 /// A drag that goes this far in from the window's edge hides the list.
 pub const HIDES_UNDER: f32 = LEAST_WIDTH / 4.0;
 
+/// In a narrower window the list gives way to the thread.
+pub const GIVES_WAY_UNDER: f32 = 512.0;
+
 /// The settled threads the shelf shows before "Show more", and how many more that brings.
 pub const SETTLED_FIRST: usize = 10;
 pub const SETTLED_MORE: usize = 25;

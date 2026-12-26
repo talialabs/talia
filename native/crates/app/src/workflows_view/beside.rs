@@ -100,7 +100,9 @@ fn item(app: &App, main: &Main, dark: bool, look: &Look, reference: &Reference) 
         return held.child(issues_view::issue(app, main, dark, &id, true));
     }
     if reference.pull().is_some() {
+        let tab = crate::app::pull_code::Tab::Summary;
         return held
+            .children(crate::pull_head_view::head(app, look, main, tab))
             .children(crate::git_actions::pull::pushed(look, main))
             .child(crate::git_actions::pull::view(app, look, main));
     }

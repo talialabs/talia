@@ -3,7 +3,8 @@
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
-use talia_native::app::App;
+use talia_native::app::right::Surface;
+use talia_native::app::{App, Main};
 use talia_native_client::{Action, Event};
 
 use crate::starts::{ALL_RIGHTS, permits};
@@ -725,6 +726,27 @@ fn the_keys_for_the_workspace_need_a_new_thread() {
     let mut runtime = scene("new-thread");
     shortcut(&mut runtime, 'x');
     assert!(runtime.find("mode:New worktree").is_some());
+}
+
+/// The keys of its files are for it as well: its list opens at its own button, and the files keep
+/// the keys.
+#[test]
+fn the_list_of_a_new_thread_opens_from_its_files_too() {
+    let mut runtime = scene("new-thread");
+    let files = |main: &Main| matches!(main.surface(), Some(Surface::Files));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_files();
+        let mut panes = main.panes().into_iter();
+        let pane = panes.find(|pane| main.with_pane(*pane, files) == Some(true));
+        main.focus_pane(pane.expect("the files beside it"));
+    });
+    settle(&mut runtime);
+    let front = |runtime: &Runtime<App>| main_of(runtime).keyboard_surface().cloned();
+    assert_eq!(front(&runtime), Some(Surface::Files));
+    shortcut(&mut runtime, 'x');
+    assert!(runtime.find("mode:New worktree").is_some());
+    assert_eq!(front(&runtime), Some(Surface::Files));
 }
 
 #[test]

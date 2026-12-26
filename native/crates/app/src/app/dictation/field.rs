@@ -190,7 +190,14 @@ impl Main {
                     };
                     open(thread.resolved) && under_its_line
                 }),
-                Tab::Guide | Tab::Timeline | Tab::Artifacts => false,
+                // Also one that is on no file.
+                Tab::Timeline => { self.pull_page().and_then(|page| page.talk.as_ref()) }
+                    .is_some_and(|talk| {
+                        talk.items.iter().any(|item| {
+                            matches!(item, Item::Thread(one) if one.id == id && open(one.resolved))
+                        })
+                    }),
+                Tab::Guide | Tab::Artifacts => false,
             }
     }
 

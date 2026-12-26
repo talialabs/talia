@@ -823,6 +823,17 @@ fn what_is_chosen_on_this_device_holds_on_every_server() {
     );
     assert_eq!(view_names(&runtime), ["Mine", "Theirs"]);
 
+    // Put aside while the window hid the list, and shown again by itself in a wide one.
+    runtime.set_viewport(talia_native::LEAST_SIZE, 1.0);
+    settle(&mut runtime);
+    switch(&mut runtime, &b);
+    assert!(main_of(&runtime).sidebar_hidden);
+    runtime.set_viewport(SIZE, 1.0);
+    settle(&mut runtime);
+    crate::machines::forget(&mut runtime, &b);
+    assert_eq!(shown(&runtime), a);
+    assert!(!main_of(&runtime).sidebar_hidden);
+
     // And there after a restart.
     drop(runtime);
     let host = host_with(store.clone(), now);

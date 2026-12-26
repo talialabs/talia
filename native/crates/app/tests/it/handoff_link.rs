@@ -189,6 +189,16 @@ fn the_question_offers_the_projects_there_when_the_servers_find_none() {
     settle(&mut runtime);
     assert!(runtime.find(&line).is_some(), "the projects there");
     assert!(on_screen(&runtime, &words), "each with its folder");
+    // Nothing is chosen: the first Down comes to the first of the two, not past it.
+    runtime.key(KeyEvent::from(Key::Down));
+    settle(&mut runtime);
+    let all = runtime.elements();
+    let options = all.iter().filter(|one| {
+        let key = one.key.as_deref().unwrap_or_default();
+        key.starts_with("handoff-project-option-")
+    });
+    let marked: Vec<bool> = options.map(|one| one.focused).collect();
+    assert_eq!(marked, [true, false]);
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(runtime.find(&line).is_none());

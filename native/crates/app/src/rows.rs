@@ -29,6 +29,7 @@ use crate::app::code_blocks;
 use crate::app::conversation::{ErrorPlace, Loaded};
 use crate::app::handoff_request;
 use crate::app::link;
+use crate::app::links::Said;
 use crate::app::notices::Notice;
 use crate::app::secrets;
 use crate::app::viewer;
@@ -726,7 +727,7 @@ pub fn said(
     let (main, beside) = (shown.links, shown.beside);
     let words = &*main.relabelled(words);
     // Codex's citations and follow-ups are written out first.
-    let mut written = talia_native_client::directives::shown(words);
+    let mut written = talia_native_client::directives::drawn(words);
     // Footnotes are written as numbers, and their notes after the words.
     let mut notes = None;
     if let Some(footnoted) = talia_native_client::footnotes::footnoted(&written) {
@@ -749,6 +750,12 @@ pub fn said(
         .said_in(id)
         .filter(|_| beside.is_none() && looked.is_none());
     let heard = Cell::new(0);
+    let stands = Said {
+        item: Some(id),
+        beside,
+    };
+    let folder = main.picture_folder(beside);
+    let folder = folder.as_deref();
     // A piece of the words: a whole part, or what stands between two quotes in it.
     let draw = |key: String,
                 words: &str,
@@ -760,7 +767,7 @@ pub fn said(
         // Those that stand in a line of the words, as in a table's cell.
         let lined = {
             let room = main.seen().room(beside, id);
-            media::lined::lined(look, words, main.seen(), beside, room)
+            media::lined::lined(look, words, main.seen(), beside, folder, room)
         };
         let marked = lined.as_ref().map_or(words, |lined| &lined.words);
         let labelled = part.table.is_some();
@@ -790,15 +797,15 @@ pub fn said(
             None => written,
         };
         let text = if signs.is_empty() {
-            links_view::wire(look, main, words, written)
+            links_view::wire(look, main, stands, words, written)
         } else {
             let chips = events_view::chips_of(id, &signs);
             let open = events_view::opened;
-            links_view::wire_with(look, main, words, written, chips, signs, open)
+            links_view::wire_with(look, main, stands, words, written, chips, signs, open)
         };
-        let text = media::inline(look, text, id, words, main.seen(), beside);
+        let text = media::inline(look, text, id, words, main.seen(), beside, folder);
         let text = match lined {
-            Some(lined) => lined.written(look, text, main.seen(), id, beside),
+            Some(lined) => lined.written(look, text, main.seen(), id, beside, folder),
             None => text,
         };
         code_blocks_view::answer_frames(text, look, &key, words, streaming && last, code)
@@ -1275,7 +1282,11 @@ fn thought(id: &str, words: &str, streaming: bool, shown: &Shown) -> El {
     let (look, main) = (shown.look, shown.links);
     let key = format!("text:{id}");
     let written = markdown(look, key.clone(), words, streaming, false);
-    let written = links_view::wire(look, main, words, written);
+    let stands = Said {
+        item: Some(id),
+        beside: shown.beside,
+    };
+    let written = links_view::wire(look, main, stands, words, written);
     code_blocks_view::answer_frames(written, look, &key, words, streaming, &main.code_blocks)
         .build(&look.kit)
         .selection_group(false)

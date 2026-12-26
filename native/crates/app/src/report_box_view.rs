@@ -178,6 +178,11 @@ fn new(look: &Look, main: &Main) -> El {
             let Some(main) = app.main_mut() else {
                 return false;
             };
+            if let Some(formatted) = writing_view::words_of(content) {
+                main.report_words_mut().insert(formatted.text());
+                main.report_typed();
+                return true;
+            }
             main.attach_to_report(|main| {
                 writing_view::files_of(main, content, WRITING)
                     || writing_view::picture_of(main, content, WRITING)
