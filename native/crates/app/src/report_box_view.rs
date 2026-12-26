@@ -236,19 +236,16 @@ fn new(look: &Look, app: &App, main: &Main) -> El {
         });
     let note = main.report_note(app.time());
     let off = !main.report_can_be_sent() || matches!(note, Some(Note::Full(..)));
+    let beside = match note {
+        Some(Note::Alone(_)) => "Pictures and files are not published.",
+        _ => "Pictures and files help the agent. They are not published.",
+    };
     let foot = row()
         .key("report-foot")
         .gap(8.0)
         .items_center()
         .child(choose)
-        .child(
-            quiet(
-                look,
-                "Pictures and files help the agent. They are not published.",
-            )
-            .grow(1.0)
-            .min_w(0.0),
-        )
+        .child(quiet(look, beside).grow(1.0).min_w(0.0))
         .child(primary(
             look,
             "report-send",

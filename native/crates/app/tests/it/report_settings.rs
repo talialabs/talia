@@ -111,7 +111,12 @@ fn the_page_says_who_writes_and_who_cannot() {
 #[test]
 fn the_chosen_one_writes_from_the_words_alone_and_a_person_files_it() {
     let mut runtime = with_codex(10);
-    assert!(said(&runtime).contains("Codex writes it from your words only."));
+    let shown = said(&runtime);
+    assert!(shown.contains("Codex writes it from your words only."));
+    assert!(
+        !shown.contains("help the agent"),
+        "it sees no picture: {shown}"
+    );
     press(&mut runtime, "report-send");
     answer(&mut runtime, LOOK, Ok(new_look()));
     let written = asked(&runtime, WRITE);
@@ -233,10 +238,8 @@ fn at_its_limit_another_one_writes_only_after_a_press() {
     assert!(said(&runtime).contains("Codex is at its usage limit."));
 }
 
-/// Every Claude is at its limit while one of them writes: the words go to another program, after a
-/// press that says so.
-#[test]
-fn a_report_that_stopped_is_written_by_another_program() {
+/// A report that stopped, with every Claude at its limit and room for Codex.
+fn stopped() -> Runtime<App> {
     let mut runtime = scene("report-no-room");
     let mut config = accounts(100);
     let codex = writers()["providers"][1].clone();
@@ -245,6 +248,64 @@ fn a_report_that_stopped_is_written_by_another_program() {
     let main = runtime.state.main_mut().expect("the main screen");
     main.set_config(&config);
     settle(&mut runtime);
+    runtime
+}
+
+#[test]
+fn a_report_that_was_thrown_away_stays_away() {
+    // While the server is asked how: the words go nowhere.
+    let mut runtime = stopped();
+    press(&mut runtime, "report-again");
+    press(&mut runtime, "report-discard");
+    answer(&mut runtime, LOOK, Ok(new_look()));
+    assert!(asked(&runtime, WRITE).is_empty());
+
+    // While Codex writes: its text is not shown.
+    let mut runtime = stopped();
+    press(&mut runtime, "report-again");
+    answer(&mut runtime, LOOK, Ok(new_look()));
+    press(&mut runtime, "report-discard");
+    answer(&mut runtime, WRITE, Ok(text()));
+    assert_eq!(waiting(&runtime), Vec::<String>::new());
+}
+
+/// Nobody threw away what was typed in the field of its thread.
+#[test]
+fn words_in_the_thread_of_a_report_outlast_it() {
+    let mut runtime = stopped();
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.keep_draft(READY, "My own words".into());
+    press(&mut runtime, "report-again");
+    answer(&mut runtime, LOOK, Ok(new_look()));
+    answer(&mut runtime, WRITE, Ok(text()));
+    assert!(said(&runtime).contains("The button stays grey"));
+    assert_eq!(main_of(&runtime).kept_draft(READY), Some("My own words"));
+}
+
+#[test]
+fn a_report_without_words_says_why_it_is_not_written() {
+    let mut runtime = stopped();
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut unread = later(&[], &[]);
+    unread.items = Default::default();
+    unread.loaded = false;
+    unread.problem = Some("It could not be loaded.".into());
+    main.show_report_thread_of(READY, unread);
+    settle(&mut runtime);
+    press(&mut runtime, "report-again");
+    assert!(asked(&runtime, LOOK).is_empty());
+    let shown = said(&runtime);
+    assert!(
+        shown.contains("The words of this report could not be read."),
+        "{shown}"
+    );
+}
+
+/// Every Claude is at its limit while one of them writes: the words go to another program, after a
+/// press that says so.
+#[test]
+fn a_report_that_stopped_is_written_by_another_program() {
+    let mut runtime = stopped();
     let shown = said(&runtime);
     assert!(
         shown.contains("“Try again” has Codex write it, from your words only."),
@@ -290,13 +351,8 @@ fn a_report_of_another_server_is_found_there_too() {
 /// again, and only then.
 #[test]
 fn a_replaced_connection_ends_the_wait_for_another_program() {
-    let mut runtime = scene("report-no-room");
-    let mut config = accounts(100);
-    let codex = writers()["providers"][1].clone();
-    let providers = config["providers"].as_array_mut().expect("the accounts");
-    providers.push(codex);
+    let mut runtime = stopped();
     let main = runtime.state.main_mut().expect("the main screen");
-    main.set_config(&config);
     // Words in the message field of the thread itself end no wait.
     main.keep_draft(READY, "My own words".into());
     settle(&mut runtime);

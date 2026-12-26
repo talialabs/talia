@@ -44,10 +44,10 @@ struct Asked {
 }
 
 async fn ask(offers: Option<&Value>, models: &str) -> Asked {
-    ask_one(offers, models, "0.180.0", "mine").await
+    ask_one(offers, models, "0.180.0").await
 }
 
-async fn ask_one(offers: Option<&Value>, models: &str, version: &str, model: &str) -> Asked {
+async fn ask_one(offers: Option<&Value>, models: &str, version: &str) -> Asked {
     let home = tempfile::tempdir().unwrap();
     let dir = home.path();
     let program = dir.join("codex");
@@ -69,7 +69,7 @@ async fn ask_one(offers: Option<&Value>, models: &str, version: &str, model: &st
             "binaryPath": program, "customModels": ["mine"],
             "launchArgs": "--strict-config --enable shell_tool -c features.shell_tool=true",
         } }),
-        selection: from(json!({ "instanceId": "codex", "model": model })),
+        selection: from(json!({ "instanceId": "codex", "model": "mine" })),
         cwd: dir.display().to_string(),
         prompt: WORDS.to_owned(),
         attachments: Vec::new(),
@@ -143,12 +143,11 @@ async fn a_codex_with_any_tool_is_not_asked() {
     assert_eq!(asked.words, None);
 }
 
-/// What an unknown one offers with a sign-in cannot be seen, and another model
-/// than the chosen one is not taken.
+/// What an unknown one offers with a sign-in cannot be seen.
 #[tokio::test]
-async fn another_version_or_model_is_not_asked() {
+async fn another_version_is_not_asked() {
     let offers = only_the_harmless_one();
-    let asked = ask_one(Some(&offers), MODELS, "0.181.0", "mine").await;
+    let asked = ask_one(Some(&offers), MODELS, "0.181.0").await;
     let why = asked.answer.unwrap_err();
     assert!(why.contains("This one is 0.181.0."), "{why}");
     assert_eq!((asked.words, &*asked.looked), (None, ""));

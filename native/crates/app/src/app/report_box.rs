@@ -843,6 +843,9 @@ impl Main {
                 }
             };
             main.report_box.refused.retain(|one| *one != writer);
+            if !main.is_wanted(&from) {
+                return;
+            }
             let thread = format!("{ALONE}{}", main.uuid());
             let kept = format!("{}\n{}", public.title, public.body);
             main.keep_report_words(&rules::changed_key(&thread), kept);
@@ -855,13 +858,28 @@ impl Main {
                 From::Box(message) => main.report_left(message),
                 From::Stopped(old, _) => {
                     let shown = main.report_box.shown.as_deref() == Some(old);
+                    // Words in the field of the thread itself: no press threw them away.
+                    let typed = main.drafts.get(old).cloned();
                     main.put_report_away(old);
+                    if let Some(typed) = typed {
+                        main.drafts.insert(old.clone(), typed);
+                    }
                     if shown {
                         main.report_box.shown = Some(thread.clone());
                     }
                 }
             }
         });
+    }
+
+    /// Whether a text is still waited for: a report can be thrown away, or go on by itself.
+    fn is_wanted(&mut self, from: &From) -> bool {
+        match from {
+            From::Box(_) => true,
+            From::Stopped(thread, turn) => self
+                .report_mut(thread)
+                .is_some_and(|one| one.asked_again && one.turn() == *turn),
+        }
     }
 
     fn not_written(&mut self, from: &From, why: String) {
@@ -884,6 +902,8 @@ impl Main {
         };
         let asked = one.prompt();
         let Some(words) = asked.and_then(rules::words).map(str::to_owned) else {
+            let why = "Not written. The words of this report could not be read.";
+            one.not_asked = Some((one.turn(), why.to_owned()));
             return;
         };
         let around = Around {
@@ -900,6 +920,8 @@ impl Main {
         one.not_asked = None;
         let from = From::Stopped(thread.to_owned(), turn);
         self.call(rules::look(), move |main, answer| match answer {
+            // The words go nowhere for a report that is gone.
+            Ok(_) if !main.is_wanted(&from) => {}
             Ok(look) if rules::writes_alone(&look) => {
                 let prompt = rules::prompt_alone(&words, &around, &look, unseen);
                 main.write_alone(from, &model, prompt);
@@ -1316,6 +1338,12 @@ impl Main {
     /// For tests: words that were left in the message field of this thread itself.
     pub fn keep_draft(&mut self, thread: &str, words: String) {
         self.keep_report_words(thread, words);
+    }
+
+    /// For tests: what [`Self::keep_draft`] left there.
+    #[must_use]
+    pub fn kept_draft(&self, thread: &str) -> Option<&str> {
+        self.drafts.get(thread).map(String::as_str)
     }
 
     /// For scenes: why the last report did not start.
