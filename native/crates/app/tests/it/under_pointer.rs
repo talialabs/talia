@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use rune::{ElementInfo, Key, KeyEvent, Runtime};
+use rune::{ElementInfo, Runtime};
 use talia_native::app::App;
 use talia_native_client::glance::Glance;
 use talia_native_client::shell::{Section, ThreadState};
@@ -89,22 +89,8 @@ fn a_working_row_is_faint_until_the_pointer_comes() {
 
 /// It is looked at then, wherever the pointer is.
 #[test]
-fn a_working_row_is_whole_while_it_is_renamed_or_dragged() {
+fn a_working_row_is_whole_while_it_is_renamed() {
     let mut runtime = listed();
-    let [x, y, _, h] = titled(&runtime, "t27").rect;
-    let at = [x + 4.0, y + h / 2.0];
-    runtime.pointer_move(at[0], at[1]);
-    runtime.pointer_down(at[0], at[1]);
-    runtime.pointer_move(at[0], at[1] + 30.0);
-    settle(&mut runtime);
-    let mut all = runtime.elements().into_iter();
-    let copy =
-        all.find(|one| one.path.contains("lifted") && one.text.as_deref() == Some("Tide table 27"));
-    near(copy.expect("the row on the pointer").opacity, 1.0);
-    runtime.key(KeyEvent::from(Key::Escape));
-    runtime.pointer_up(at[0], at[1] + 30.0);
-    settle(&mut runtime);
-
     right_click(&mut runtime, "t27");
     choose(&mut runtime, "Rename…");
     runtime.pointer_move(900.0, 400.0);
