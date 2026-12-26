@@ -83,6 +83,16 @@ pub struct Question {
     pub words: String,
 }
 
+/// How an update of the server that this app started is, by the words of its machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Updating {
+    Runs,
+    Done,
+    Failed(String),
+    /// Nothing is at it any more, and nothing was said of its end.
+    Lost,
+}
+
 /// Where a connection that is being made stands.
 pub enum Step {
     Waiting,
@@ -401,6 +411,7 @@ impl Opening {
                 folder,
                 master: Mutex::new(child),
                 patience: options.patience,
+                owns: AtomicBool::new(false),
             }),
             ready,
             said,
@@ -513,6 +524,8 @@ pub struct Link {
     folder: Folder,
     master: Mutex<Child>,
     patience: Duration,
+    /// The server that was found there last is one that this app started.
+    owns: AtomicBool,
 }
 
 impl Drop for Link {
@@ -561,6 +574,21 @@ fn waited(mut child: Child, patience: Duration) -> Result<std::process::Output, 
     })
 }
 
+/// The id of an update and the release it goes to, as words of a command: no others get there. The
+/// release is from the list of releases, so not of this app.
+fn update_words(id: &str, goal: &str) -> Result<String, SshError> {
+    let is_word = |text: &str| {
+        let good = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'-';
+        text.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && text.len() <= 64
+            && text.bytes().all(good)
+    };
+    if !is_word(id) || !is_word(goal) {
+        return Err(SshError::Refused("That is no release of talia.".to_owned()));
+    }
+    Ok(format!("{id} {goal}"))
+}
+
 /// An `ssh` over a connection that is there. It reads no settings and cannot make one of its own.
 fn over(ssh: &Path, socket: &Path) -> Command {
     let mut command = Command::new(ssh);
@@ -585,12 +613,19 @@ impl Link {
         matches!(master.try_wait(), Ok(None))
     }
 
+    /// Whether the server that [`Link::server`] found last is one that this app started.
+    #[must_use]
+    pub fn owns(&self) -> bool {
+        self.owns.load(Ordering::Relaxed)
+    }
+
     /// Runs the script there. `launcher` and `mode` are words of this app's: nothing from the
     /// other side is ever part of a command.
     fn run(&self, launcher: &str, mode: &str) -> Result<String, SshError> {
         if launcher.is_empty() || !launcher.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err(SshError::Failed("This app has no name yet.".to_owned()));
         }
+        // `mode` has the parts of an update, which are checked before ([`update_words`]).
         // Through the shell the person signs in with, where `talia` may be on the path only.
         let args = format!("{launcher} {mode}");
         let command = format!(
@@ -631,6 +666,11 @@ impl Link {
     /// When talia is not installed there or its server does not start.
     pub fn server(&self, launcher: &str, fresh: bool) -> Result<u16, SshError> {
         let printed = self.run(launcher, if fresh { "fresh" } else { "keep" })?;
+        let says = |word: &str| printed.lines().any(|line| line == word);
+        if says("talia-updating") {
+            return Err(SshError::Updating(self.target.destination()));
+        }
+        self.owns.store(says("talia-own"), Ordering::Relaxed);
         let port = printed
             .lines()
             .find_map(|line| line.strip_prefix("talia-port "))
@@ -662,6 +702,53 @@ impl Link {
         code.map(str::to_owned).ok_or_else(|| {
             SshError::Failed(format!(
                 "talia on {} gave no pairing code.",
+                self.target.destination()
+            ))
+        })
+    }
+
+    /// Has the machine bring the server that this app started there to the release `goal`, or to
+    /// a newer one, by its own `talia update`. It goes on there without this connection, and
+    /// [`Link::look`] says how it is. Asked again with the same `id`, it begins nothing new.
+    ///
+    /// # Errors
+    /// [`SshError::Refused`] when it is not done there. After any other it is not known whether
+    /// the machine has heard it.
+    pub fn update(&self, launcher: &str, id: &str, goal: &str) -> Result<(), SshError> {
+        let printed = self.run(launcher, &format!("update {}", update_words(id, goal)?))?;
+        let why = { printed.lines() }.find_map(|line| line.strip_prefix("talia-cannot "));
+        if let Some(why) = why {
+            return Err(SshError::Refused(shown(why)));
+        }
+        if printed.lines().any(|line| line == "talia-updating") {
+            return Ok(());
+        }
+        Err(SshError::Failed(format!(
+            "{} gave no answer to the update.",
+            self.target.destination()
+        )))
+    }
+
+    /// How the update is that was asked for with this `id`.
+    ///
+    /// # Errors
+    /// When the other side cannot be asked.
+    pub fn look(&self, launcher: &str, id: &str, goal: &str) -> Result<Updating, SshError> {
+        let printed = self.run(launcher, &format!("look {}", update_words(id, goal)?))?;
+        let failed = || {
+            let said = { printed.lines() }.filter_map(|line| line.strip_prefix("talia-log "));
+            Updating::Failed(shown(&crate::first_run::shown_lines(said).join("\n")))
+        };
+        let how = printed.lines().find_map(|line| match line {
+            "talia-updating" => Some(Updating::Runs),
+            "talia-update done" => Some(Updating::Done),
+            "talia-update lost" => Some(Updating::Lost),
+            "talia-update failed" => Some(failed()),
+            _ => None,
+        });
+        how.ok_or_else(|| {
+            SshError::Failed(format!(
+                "{} does not say how the update is.",
                 self.target.destination()
             ))
         })

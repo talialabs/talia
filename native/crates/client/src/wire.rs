@@ -57,6 +57,9 @@ pub struct Capabilities {
     /// The output of a running command can be followed.
     #[serde(default)]
     pub command_output_streaming: Option<bool>,
+    /// How the server was installed, which release it is, and what keeps it from updating itself.
+    #[serde(default)]
+    pub server_installation: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]

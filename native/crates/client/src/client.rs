@@ -554,6 +554,7 @@ impl Client {
             posting: Arc::default(),
             hurried: false,
             unapproved: 0,
+            installation: None,
         };
         // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
         // drops the client may be the thread that draws.
@@ -717,6 +718,8 @@ struct Worker {
     hurried: bool,
     /// How often in a row its owner had not approved this device yet.
     unapproved: u32,
+    /// What the server of this connection says of how it was installed.
+    installation: Option<Value>,
 }
 
 /// The app is gone.
@@ -1144,6 +1147,7 @@ impl Worker {
         let conversation = Conversation::new(capabilities.ws_ack_window);
         let mut link = Link::new(socket, conversation, pages);
         link.follows_output = capabilities.command_output_streaming == Some(true);
+        self.installation = capabilities.server_installation;
         let ended = self.converse(&mut link, &mut incoming).await;
         self.gate.close();
         drop(fresh);

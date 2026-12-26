@@ -137,9 +137,8 @@ pub(crate) async fn finish(id: &str, around: &Around) -> Result<String, Refused>
     let Err(why) = done else {
         return done;
     };
-    let is_changed = record
-        .begun
-        .is_some_and(|begun| around.installed_folder() != Some(begun.before));
+    let before = record.begun.map(|begun| begun.before);
+    let is_changed = before.is_some() && around.installed_folder() != before;
     match record.status {
         Status::GoingBack => again(&service, journal, why, is_last).await,
         // Nobody knows yet whether the new version runs. If it does, it says so
@@ -148,8 +147,12 @@ pub(crate) async fn finish(id: &str, around: &Around) -> Result<String, Refused>
             if !is_last {
                 return Err(why);
             }
-            if !service.manager.state().await?.is_up() {
+            let state = service.manager.state().await?;
+            if !state.is_up() {
                 service.manager.restart().await?;
+            } else if around.by_hand.is_some() && Service::running_folder(&state) == before {
+                // It was installed before the press, and nothing has begun.
+                journal.note(Status::Failed, Some(why.0.clone()));
             }
             Ok(format!("{why}\n"))
         }

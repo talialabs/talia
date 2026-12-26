@@ -4122,7 +4122,9 @@ Missing or not tried:
   no agent worked at the press. Where this app's own server does not say who works, the person is asked.
 - **Every server of talia goes to one release**: the one this app gets by the same press, else its own (`App::aim_servers`, each
   tick; `updates::offer` with a `goal`). The server's `serverVersion` stays upstream's through many releases, so
-  `capabilities.serverInstallation` is read: `release`, and `updatesTo` or `cannotUpdate` with why. The press names the release and
+  `capabilities.serverInstallation` is read: `release`, and `updatesTo` or `cannotUpdate` with why. Servers from
+  before `with_installation` (talia-service.md) say it only at `/.well-known/t3/environment`, which every connection reads first: it is put into their
+  configuration and `ready` where they leave it out (`updates::complete`). The press names the release and
   the server fetches it then. What already waits there and is as new or newer is taken instead. A server from before
   those fields that has nothing waiting is told of in words only: its release is not known, and it refuses a version it does not
   have. A build from source has no goal, and this app's own server never has one.
@@ -4154,7 +4156,10 @@ Missing or not tried:
 - Not as in the web app: servers in the app are replaced with it and have no row of their own; this app restarts when the person
   pauses, not after a countdown of five seconds, and not by itself after a failure; the message after the restart stands beside the run in the arrow; a server is
   fetched after the agents' programs of its machine and not while they are updated; a thread's composer says nothing of its server's
-  update, the sidebar does; a server over SSH that this app started is not replaced, and says why.
+  update, the sidebar does.
+- **A server that this app started over SSH** (`Method::Ssh`, `app/ssh/replace.rs`) and that is too old to be asked: its machine is told over
+  the connection ([native-ssh.md](native-ssh.md)). This app waits with its own restart until the machine has taken the update on; `Handed::ssh`
+  has the next start ask that machine again. Its other servers over SSH are asked as every server is.
 - Known and not repaired: a machine that goes away while its agents' installer runs leaves the run open until its answer is given up (30
   minutes), and this app's own update waits with it; "When they are done" is lost when the page that adds a server is open for five
   seconds, and by a quit; a server that was only downloading when this app was quit, and failed then, is said to have failed after 32 minutes at the latest.

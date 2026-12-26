@@ -15,7 +15,7 @@ use std::io::{self, Write as _};
 use serde::{Deserialize, Serialize};
 
 pub use hosts::{Found, From, discover, parse_known_hosts};
-pub use link::{Door, Kind, Link, Opening, Options, Question, Step};
+pub use link::{Door, Kind, Link, Opening, Options, Question, Step, Updating};
 
 use crate::store::Store;
 
@@ -43,6 +43,12 @@ pub enum SshError {
     Cancelled,
     #[error("{0}")]
     Failed(String),
+    /// Another version is being put in the server's place, which starts it itself.
+    #[error("talia on {0} is being updated. Try connecting again in a moment.")]
+    Updating(String),
+    /// The other machine was asked and says why it does not do it.
+    #[error("{0}")]
+    Refused(String),
     #[error(
         "talia is not installed on {0}. Install it there first: this app cannot download it, as \
          talia has no published release yet."
