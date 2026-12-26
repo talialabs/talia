@@ -340,6 +340,7 @@ fn follow_up(placed: Placed, command_id: CommandId) -> MessageDispatch {
         guest_message_id: None,
         idle_compaction: None,
         retry_of_run_id: None,
+        done_task_ids: None,
         fresh_context: None,
         output_schema: None,
         title_seed: None,

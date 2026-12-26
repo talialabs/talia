@@ -24,6 +24,8 @@ mod access_extras_view;
 mod access_scenes;
 mod access_view;
 mod acp_registry_view;
+pub mod action_scenes;
+mod action_view;
 pub mod actions;
 pub mod actions_scenes;
 pub mod add_project;

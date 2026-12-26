@@ -19,6 +19,10 @@ Upstream's two folds of the event log, and the positions of turn items.
 
 A commit is: `place`, append to the log, `apply`.
 
+A wait that needs the user keeps the time it was first marked at, as upstream, but
+only while it asks for the same (`userAction`): another thing to do is another wait,
+which is told anew.
+
 ## Proof
 
 `tests/fixtures/*.json` are what upstream's `EventSink` and `applyToProjection`

@@ -9,17 +9,18 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{ClientSession, Feature, Need, Registry, ServerOptions, Want};
 use talia_contracts::ServerSettings;
-use talia_kernel::testing::{FakeReads, FakeSink};
+use talia_kernel::testing::{FakeReads, FakeSession, FakeSink};
 use talia_kernel::{
     CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, EffectRequest,
-    EffectTable, Env, EventSink, KeyedLocks, PendingEffect, Reads, RejectedCommand, SettingsReader,
-    StopListener, ThreadGuard, WorkspaceHolds,
+    EffectTable, Env, EventSink, KeyedLocks, PendingEffect, Reads, RejectedCommand, ReleaseReason,
+    SessionError, Sessions, SettingsReader, StopListener, ThreadGuard, TurnHold, WorkspaceHolds,
 };
 use talia_model::{
-    ClientCommand, Command, Event, EventBody, EventDraft, EventId, StoredEvent, ThreadId,
-    ThreadRecords, Timestamp,
+    ClientCommand, Command, Event, EventBody, EventDraft, EventId, ProviderSessionId,
+    ProviderThreadId, StoredEvent, ThreadId, ThreadRecords, Timestamp,
 };
 use talia_prims::{ManualClock, SeededRandom, Uuids};
+use talia_provider::{AdapterEvents, OpenSession, SessionRuntime};
 use talia_web::IntakeFeature;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
@@ -59,7 +60,12 @@ fn records(case: &Value) -> ThreadRecords {
     if let Some(guest) = guest {
         thread["guestShare"] = guest;
     }
+    let agent = said.get("agent").cloned();
+    if let Some(agent) = &agent {
+        thread["activeProviderThreadId"] = agent["id"].clone();
+    }
     let mut records = ThreadRecords::of(parsed(thread));
+    records.provider_threads.extend(agent.map(parsed));
     for run in said["runs"].as_array().into_iter().flatten() {
         records.runs.push(parsed(json!({
             "id": run["id"], "threadId": THREAD, "ordinal": 1,
@@ -180,7 +186,7 @@ impl Dispatcher for Engine {
                 Ok(Dispatched {
                     sequence: 1,
                     events: self.events(&wire),
-                    replayed: false,
+                    replayed: self.case["replayed"] == true,
                 })
             }
         }
@@ -313,6 +319,46 @@ impl Feature for Probe {
     }
 }
 
+struct Live(Arc<FakeSession>);
+
+#[async_trait]
+impl Sessions for Live {
+    async fn get(&self, id: &ProviderSessionId) -> Option<Arc<dyn SessionRuntime>> {
+        let session = Arc::clone(&self.0);
+        (session.provider_session().id == *id).then_some(session as Arc<dyn SessionRuntime>)
+    }
+    async fn open(&self, _: OpenSession) -> Result<Arc<dyn SessionRuntime>, SessionError> {
+        panic!("a message opens no session here")
+    }
+    async fn release(
+        &self,
+        _: &ProviderSessionId,
+        _: ReleaseReason,
+        _: Option<String>,
+    ) -> Result<(), SessionError> {
+        panic!("a message releases no session")
+    }
+    async fn detach(
+        &self,
+        _: &ProviderSessionId,
+        _: &ThreadId,
+        _: Option<String>,
+    ) -> Result<(), SessionError> {
+        panic!("a message detaches no session")
+    }
+    async fn hold_for_turn(&self, _: &ProviderSessionId, _: &ProviderThreadId, _: u64) -> TurnHold {
+        panic!("a message holds no session")
+    }
+    async fn turn_events(
+        &self,
+        _: &ProviderSessionId,
+        _: &[ProviderThreadId],
+    ) -> Result<AdapterEvents, SessionError> {
+        panic!("a message reads no events")
+    }
+    async fn shutdown(&self) {}
+}
+
 /// A workspace that is never free, and tells when somebody waits for it.
 #[derive(Default)]
 struct Held {
@@ -332,6 +378,21 @@ impl WorkspaceHolds for Held {
 }
 
 struct Holding(Option<Arc<Held>>);
+
+/// The live agent of the thread.
+struct Agent(Option<Arc<FakeSession>>);
+
+impl Feature for Agent {
+    fn name(&self) -> &'static str {
+        "test agent"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        if let Some(session) = &self.0 {
+            app.provides::<dyn Sessions>(Arc::new(Live(session.clone())));
+        }
+    }
+}
 
 impl Feature for Holding {
     fn name(&self) -> &'static str {
@@ -353,6 +414,15 @@ async fn prepare_holding(
     case: &Value,
     settings: Option<Arc<ServerSettings>>,
     held: Option<Arc<Held>>,
+) -> Prepared {
+    prepare_with(case, settings, held, None).await
+}
+
+async fn prepare_with(
+    case: &Value,
+    settings: Option<Arc<ServerSettings>>,
+    held: Option<Arc<Held>>,
+    session: Option<Arc<FakeSession>>,
 ) -> Prepared {
     let home = tempfile::tempdir().expect("a temporary folder");
     let state_dir = home.path().to_owned();
@@ -390,7 +460,9 @@ async fn prepare_holding(
     };
     let probe = Probe(OnceLock::new(), OnceLock::new());
     let holding = Holding(held);
-    talia_app::assemble(&[&ports, &holding, &IntakeFeature, &probe]).expect("the features fit");
+    let agent = Agent(session);
+    talia_app::assemble(&[&ports, &holding, &agent, &IntakeFeature, &probe])
+        .expect("the features fit");
     Prepared {
         intake: probe.0.into_inner().expect("registered"),
         effects: probe.1.into_inner().expect("registered"),
@@ -656,4 +728,74 @@ async fn cleanup_removes_only_files_nothing_names_and_only_in_the_folder() {
     clean(&prepared, &ids, None).await;
     assert!(!here(name(&kept)));
     assert!(outside.exists());
+}
+
+/// "Done" of the app: a message that names the work whose action the user has done.
+#[tokio::test]
+async fn what_the_user_has_done_no_longer_waits_for_them() {
+    let task = |id: &str, more: Value| {
+        let mut task = json!({"taskId": id, "kind": "command", "awaited": true});
+        let more = more.as_object().expect("fields").clone();
+        task.as_object_mut().expect("a task").extend(more);
+        task
+    };
+    let marked = json!({"needsUserAction": true, "userAction": {"action": "Approve the move"}});
+    let agent = json!({
+        "id": "provider-thread:1", "driver": "claudeAgent", "providerInstanceId": "claudeAgent",
+        "providerSessionId": "session:1", "appThreadId": THREAD, "ownerNodeId": null,
+        "nativeThreadRef": null, "nativeConversationHeadRef": null, "status": "idle",
+        "firstRunOrdinal": 1, "lastRunOrdinal": 1, "handoffIds": [], "forkedFrom": null,
+        "createdAt": AT, "updatedAt": AT,
+        "pendingBackgroundTasks": [
+            task("sign-in", marked.clone()), task("other", marked), task("build", json!({})),
+        ],
+    });
+    let case = |outcome: &str, done: Value, replayed: bool| {
+        json!({
+            "files": {}, "records": {"agent": agent}, "outcome": outcome, "replayed": replayed,
+            "command": {
+                "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
+                "commandId": "command-1", "threadId": THREAD, "messageId": "message-1",
+                "text": "Done: Approve the move", "attachments": [],
+                "dispatchMode": {"type": "start_immediately"}, "doneTaskIds": done,
+            },
+        })
+    };
+    for (outcome, done, replayed, taken) in [
+        // Work that waits for no one, or is not there, is not touched.
+        (
+            "echo",
+            json!(["sign-in", "build", "gone"]),
+            false,
+            vec!["sign-in"],
+        ),
+        ("echo", json!(["build"]), false, vec![]),
+        ("echo", json!([]), false, vec![]),
+        ("echo", json!(["sign-in"]), true, vec![]),
+        ("rejected", json!(["sign-in"]), false, vec![]),
+    ] {
+        let mut recorded: Value = serde_json::from_str(include_str!(
+            "../../../talia-mcp/tests/fixtures/provider-session.json"
+        ))
+        .expect("a session");
+        recorded["id"] = json!("session:1");
+        let (live, _, _) = FakeSession::new(parsed(recorded), parsed(agent.clone()));
+        let live = Arc::new(live.with_tasks(&["sign-in", "other", "build"]));
+        let case = case(outcome, done, replayed);
+        let prepared = prepare_with(&case, None, None, Some(live.clone())).await;
+        let sent = dispatch(&prepared.intake, &case).await;
+        assert_eq!(sent.is_ok(), outcome == "echo");
+        let asked: Vec<_> = { live.awaited().into_iter() }
+            .map(|it| (it.task_ids, it.awaited, it.needs_user_action))
+            .collect();
+        let expected: Vec<_> = { (!taken.is_empty()).then_some(taken).into_iter() }
+            .map(|ids| (ids.into_iter().map(str::to_owned).collect(), true, false))
+            .collect();
+        assert_eq!(asked, expected, "{case}");
+    }
+
+    // Without the agent's process the message still goes.
+    let alone = case("echo", json!(["sign-in"]), false);
+    let prepared = prepare(&alone, None).await;
+    dispatch(&prepared.intake, &alone).await.expect("sent");
 }

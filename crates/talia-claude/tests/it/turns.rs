@@ -15,9 +15,14 @@ use talia_claude::models::Place;
 use talia_claude::online::ManifestSource;
 use talia_claude_cli::fake::{Script, Step};
 use talia_kernel::{ReadError, Reads, RecordFilter};
-use talia_model::{RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId};
+use talia_model::{
+    ProviderThread, RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId,
+};
 use talia_prims::{ManualClock, SystemClock, SystemRandom, Uuids};
-use talia_provider::{AdapterError, AwaitTasks, PreparedCompaction, UnmatchedTasks};
+use talia_provider::{
+    AdapterError, AwaitTasks, PreparedCompaction, ResumeThread, USER_ACTION_INSTRUCTIONS,
+    UnmatchedTasks,
+};
 
 use crate::session::{ENDED, SHOWN, Scripts, Session, Setup, read, soon, summaries, summary};
 
@@ -641,11 +646,16 @@ async fn turn_of(
 }
 
 /// What the CLI got that upstream's pin also sends. The redesign asks what fills
-/// the window before each result; the pin asks only where a recording says so.
+/// the window before each result; the pin asks only where a recording says so. What
+/// talia tells of its own arguments of a tool is taken out.
 fn upstreams(lines: Vec<String>, runs: &[Value]) -> Vec<String> {
     let asks = |line: &Value| line["request"]["subtype"] == "get_context_usage";
     let mut wanted = runs.iter().flat_map(sent_lines).peekable();
-    let mut kept = lines;
+    let own = serde_json::to_string(&format!("\n{USER_ACTION_INSTRUCTIONS}\n")).unwrap();
+    let own = own.trim_matches('"');
+    let mut kept: Vec<String> = { lines.into_iter() }
+        .map(|line| line.replace(own, ""))
+        .collect();
     kept.retain(|line| {
         let ours: Value = serde_json::from_str(line).unwrap_or_default();
         if asks(&ours) && !wanted.peek().is_some_and(|next| asks(next)) {
@@ -1147,6 +1157,61 @@ async fn a_question_between_turns_is_dismissed() {
     assert!(events.all(|event| event["type"] != "runtime_request.updated"));
 }
 
+/// "Done" starts a turn, which may have read the thread before the mark that
+/// needs the user was gone. It does not bring the mark back.
+#[tokio::test]
+async fn an_older_copy_of_the_thread_does_not_mark_again() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let name = "a command that ends after the turn wakes the thread";
+    let case = cases.iter().find(|case| case["name"] == name).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    scripts.push(script(&case["runs"][0], &case["play"][0]));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let mark = |thread: &ProviderThread, needs_user_action: bool| AwaitTasks {
+        provider_thread: thread.clone(),
+        task_ids: vec!["bk1".to_owned()],
+        awaited: true,
+        needs_user_action,
+        user_action: needs_user_action.then(|| json!({"action": "Approve the build"})),
+    };
+    let needs = |event: &Value| {
+        let task = &event["providerThread"]["pendingBackgroundTasks"][0];
+        task.is_object().then(|| task["needsUserAction"] == true)
+    };
+    let runtime = Arc::clone(&session.runtime);
+    let asks = mark(&session.thread, true);
+    runtime.await_background_tasks(asks).await.unwrap().unwrap();
+    let marked = session.until(|event| needs(event) == Some(true)).await;
+    let older: ProviderThread = serde_json::from_value(marked["providerThread"].clone()).unwrap();
+    let done = mark(&session.thread, false);
+    runtime.await_background_tasks(done).await.unwrap().unwrap();
+    session.until(|event| needs(event) == Some(false)).await;
+
+    let resumed = runtime.resume_thread(ResumeThread {
+        provider_thread: older.clone(),
+        thread_id: None,
+        model_selection: None,
+        runtime_policy: None,
+        imported_native_session: false,
+        restart_continuation_run: None,
+    });
+    let resumed = serde_json::to_value(resumed.await.unwrap()).unwrap();
+    assert_eq!(needs(&json!({ "providerThread": resumed })), Some(false));
+
+    // The run has written the older copy by then, so the turn says it anew.
+    session.thread = older;
+    let from = session.events.len();
+    session
+        .start(&json!({"text": "Done: Approve the build"}))
+        .await;
+    session.until(|event| needs(event).is_some()).await;
+    let said: Vec<bool> = session.events[from..].iter().filter_map(needs).collect();
+    assert_eq!(said, [false]);
+}
+
 /// The agent waits for a command it left running. What Claude says when that
 /// ends is dropped when nobody takes it.
 #[tokio::test]
@@ -1169,11 +1234,38 @@ async fn a_wake_that_nobody_takes() {
             task_ids: tasks.iter().map(|&task| task.to_owned()).collect(),
             awaited: true,
             needs_user_action: false,
+            user_action: None,
         };
         runtime.await_background_tasks(input).await.unwrap()
     };
     assert_eq!(waits(&["bk1", "other"]).await, Ok(vec!["bk1".to_owned()]));
     assert_eq!(waits(&["other"]).await, Err(UnmatchedTasks::NeverListed));
+    // What only the user can do goes with the mark that says so.
+    let listed = |event: &Value| event["providerThread"]["pendingBackgroundTasks"][0].clone();
+    let action = json!({"action": "Approve the build", "link": {"url": "https://ci.example/7"}});
+    let asks = AwaitTasks {
+        provider_thread: thread.clone(),
+        task_ids: vec!["bk1".to_owned()],
+        awaited: true,
+        needs_user_action: true,
+        user_action: Some(action.clone()),
+    };
+    let asked = runtime.await_background_tasks(asks).await.unwrap();
+    assert_eq!(asked, Ok(vec!["bk1".to_owned()]));
+    session
+        .until(|event| {
+            listed(event)["needsUserAction"] == true && listed(event)["userAction"] == action
+        })
+        .await;
+    waits(&["bk1"]).await.unwrap();
+    session
+        .until(|event| {
+            let task = listed(event);
+            task["awaited"] == true
+                && task.get("needsUserAction").is_none()
+                && task.get("userAction").is_none()
+        })
+        .await;
     session.scripts.played.gates.open(ACTED);
     let request = session.request().await;
     assert_eq!(request.detail.as_deref(), Some("Build completed"));

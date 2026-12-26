@@ -44,7 +44,9 @@ impl Definition {
         if !unknown.is_empty() {
             return Err(unknown_arguments(&unknown, properties));
         }
-        if let Some(refused) = refusal(&self.name, &arguments) {
+        let mut upstreams = arguments.clone();
+        upstreams.retain(|name, _| !self.added.contains(name));
+        if let Some(refused) = refusal(&self.name, upstreams) {
             return Err(refused);
         }
         // Their elements are a union, which the advertised schema shows as one object.
@@ -119,9 +121,9 @@ impl Definition {
 
 /// Why upstream's own schema refuses the arguments as they were given. A tool
 /// upstream has no schema for is not refused here.
-fn refusal(tool: &str, arguments: &Map<String, Value>) -> Option<String> {
+fn refusal(tool: &str, arguments: Map<String, Value>) -> Option<String> {
     let schema = talia_schema::schema(&format!("mcp:{tool}:parameters"))?;
-    let refused = schema.decode(&Value::Object(arguments.clone())).err();
+    let refused = schema.decode(&Value::Object(arguments)).err();
     refused.map(|error| error.message())
 }
 

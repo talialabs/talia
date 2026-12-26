@@ -5,10 +5,13 @@
 //! The thread's row carries the list while no run is live. While one is, the server leaves it out and
 //! it is made from the thread's items, as the web app does.
 
+pub mod action;
+
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 
+use self::action::{Action, Need};
 use crate::inline_scripts;
 use crate::thread::agent::Report;
 use crate::time::{Millis, millis};
@@ -79,6 +82,10 @@ pub struct Task {
     pub awaited: bool,
     /// Only the user can finish it.
     pub needs_user: bool,
+    /// Since when, as the server wrote it: marked again, it is another time.
+    pub needs_user_at: Option<String>,
+    /// And how, where the agent said it.
+    pub action: Option<Action>,
 }
 
 impl Task {
@@ -98,6 +105,10 @@ impl Task {
             child: text(raw.child_thread_id.as_deref()),
             awaited: raw.awaited,
             needs_user: raw.needs_user_action,
+            needs_user_at: raw.needs_user_action_at.clone(),
+            action: { raw.user_action.as_ref() }
+                .filter(|_| raw.needs_user_action)
+                .and_then(Action::read),
         })
     }
 
@@ -424,7 +435,7 @@ impl Shown {
 /// One line over the message field.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
-    /// "Waiting on you", which stands apart from the thread's own work.
+    /// "Action required", which stands apart from the thread's own work.
     pub for_user: bool,
     pub title: String,
     pub detail: Option<String>,
@@ -433,6 +444,12 @@ pub struct Line {
 }
 
 impl Line {
+    /// Each thing the user has to do, in the order they are listed.
+    #[must_use]
+    pub fn needs(&self) -> Vec<Need> {
+        action::needs(&self.tasks)
+    }
+
     /// Since when the only task runs.
     #[must_use]
     pub fn started(&self) -> Option<Millis> {
@@ -756,7 +773,10 @@ fn line(tasks: Vec<Task>, work: &Work, for_user: bool) -> Option<Line> {
     let waiting = tasks.iter().any(|shown| shown.task.holds());
     let doing = if waiting { "Waiting" } else { "Running" };
     let title = match &*tasks {
-        _ if for_user => "Waiting on you".to_owned(),
+        _ if for_user => match action::needs(&tasks).len() {
+            0 | 1 => "Action required".to_owned(),
+            count => format!("{count} actions required"),
+        },
         [only] if only.label == only.task.kind().noun() => {
             let on = if waiting { " on" } else { "" };
             format!("{doing}{on} {}", only.task.kind().a_noun())
@@ -771,7 +791,14 @@ fn line(tasks: Vec<Task>, work: &Work, for_user: bool) -> Option<Line> {
         }
     };
     let detail = match &*tasks {
-        _ if for_user => Some(named(&tasks)),
+        // Without a word of the agent's they are listed as the rest is.
+        _ if for_user && tasks.iter().all(|shown| shown.task.action.is_none()) => {
+            Some(named(&tasks))
+        }
+        _ if for_user => {
+            let words = action::needs(&tasks).into_iter().map(|need| need.words);
+            Some(words.collect::<Vec<_>>().join(" \u{b7} "))
+        }
         [only] => only.progress.clone(),
         many => { many.iter() }
             .rev()
@@ -990,9 +1017,35 @@ mod tests {
         let user = user.unwrap();
         assert_eq!(
             (user.title.as_str(), user.detail.as_deref()),
-            ("Waiting on you", Some("Sign in"))
+            ("Action required", Some("Sign in"))
         );
         assert_eq!(own.unwrap().title, "Running · Build");
+    }
+
+    #[test]
+    fn the_agents_sentence_stands_for_the_work_that_waits() {
+        let wait = |id: &str, action: &str| {
+            task(json!({"taskId": id, "kind": "command", "awaited": true,
+                "needsUserAction": true, "description": "gh run watch",
+                "userAction": {"action": action}}))
+        };
+        let move_ = || wait("a", "Approve the move");
+        // One request for two commands is one thing to do.
+        let (user, _) = lines(
+            vec![move_(), wait("b", "Approve the move")],
+            &Work::default(),
+        );
+        let user = user.unwrap();
+        assert_eq!(user.title, "Action required");
+        assert_eq!(user.detail.as_deref(), Some("Approve the move"));
+        assert_eq!(user.needs()[0].tasks, ["a", "b"]);
+        let (user, _) = lines(vec![move_(), wait("b", "Sign in")], &Work::default());
+        let user = user.unwrap();
+        assert_eq!(user.title, "2 actions required");
+        assert_eq!(
+            user.detail.as_deref(),
+            Some("Approve the move \u{b7} Sign in")
+        );
     }
 
     fn piece(id: &str, status: &str, run: &str) -> Arc<Piece> {

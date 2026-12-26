@@ -87,6 +87,7 @@ impl Second {
             task_ids: ids.iter().map(|&it| it.to_owned()).collect(),
             awaited,
             needs_user_action: person,
+            user_action: person.then(|| json!({"action": "Approve the sign-in"})),
         };
         self.runtime.await_background_tasks(input).await.unwrap()
     }
@@ -131,11 +132,26 @@ async fn a_shell_is_marked_as_waited_for() {
         .event(|event| tasks(event).filter(|it| it[0]["awaited"] == true))
         .await;
     assert_eq!(marked[0]["needsUserAction"], true);
+    assert_eq!(marked[0]["userAction"]["action"], "Approve the sign-in");
+
+    // "Done" starts a turn, which may have read the thread before the mark
+    // was gone.
+    let mut stale = serde_json::to_value(&second.thread).unwrap();
+    stale["pendingBackgroundTasks"] = marked;
+    second.await_tasks(&["sh_1"], true, false).await.unwrap();
+    let left = second.event(tasks).await;
+    assert_eq!(left[0]["awaited"], true);
+    assert_eq!(left[0].get("needsUserAction"), None);
+    second.thread = serde_json::from_value(stale).unwrap();
+    second.load().await;
+    let loaded = serde_json::to_value(&second.thread).unwrap();
+    assert_eq!(loaded["pendingBackgroundTasks"], left);
 
     second.await_tasks(&ids, false, true).await.unwrap();
     let unmarked = second.event(tasks).await;
     assert_eq!(unmarked[0].get("awaited"), None);
     assert_eq!(unmarked[0].get("needsUserAction"), None);
+    assert_eq!(unmarked[0].get("userAction"), None);
     assert_eq!(
         second.await_tasks(&["sh_other"], true, false).await,
         Err(UnmatchedTasks::Unknown)

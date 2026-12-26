@@ -99,6 +99,7 @@ impl Effects {
             linked_sender: message.linked_sender,
             idle_compaction: None,
             retry_of_run_id: None,
+            done_task_ids: None,
             fresh_context: None,
             output_schema: None,
             command_id: command_id("steer-follow-up", &effect.id)?,

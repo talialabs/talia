@@ -31,6 +31,7 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
 talia-store = { path = "../talia-store" }
 talia-themes = { path = "../talia-themes" }
 talia-rules = { path = "../talia-rules" }

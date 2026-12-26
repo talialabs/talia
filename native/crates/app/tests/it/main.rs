@@ -292,6 +292,7 @@ mod usage;
 mod usage_credit;
 mod usage_last;
 mod usage_rest;
+mod user_action;
 mod viewer;
 mod visits;
 mod voice_destination;
