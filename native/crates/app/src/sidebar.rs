@@ -7,14 +7,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use rune::{
-    El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerEvent, PointerPress, ScrollSpec,
-    TextEdit, Tx, col, el, icon, memo, row, text,
+    Drag, El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, Phase, PointerEvent, PointerPress,
+    ScrollSpec, TextEdit, Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextInput;
 use serde_json::Value;
 use talia_native_client::glance::{self, Link, Mark, Shown};
 use talia_native_client::row_layout::{Item, Layout};
 use talia_native_client::settings::Machine;
+use talia_native_client::shell::short_drag::Verb;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::thread_groups::Part;
 use talia_native_client::thread_groups::drag::Marker;
@@ -624,7 +625,10 @@ fn rows(key: &'static str, placed: &Rows, parts: Vec<Stretch>) -> El {
         let mut at = index;
         for part in &parts {
             if at < part.len() {
-                return sight::row(app, key, index, || drawn.row(index, (part.draw)(app, at)));
+                return sight::row(app, key, index, || {
+                    let line = drawn.row(index, (part.draw)(app, at));
+                    passed(app, &drawn.of(index), line)
+                });
             }
             at -= part.len();
         }
@@ -734,7 +738,9 @@ fn cards(
         } else {
             (lifted, None)
         };
-        let hint = hints.of(server, &thread.id);
+        // While rows are pulled over no keys are shown: they would take the button's place.
+        let hint = hints.of(server, &thread.id).filter(|_| !app.is_sweeping());
+        let swept = app.swept(server, &thread.id);
         let tinted = (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
         let two = folded && (app.main()).is_some_and(app_folders::multiline);
         let version = (
@@ -767,6 +773,7 @@ fn cards(
                 (
                     main.is_picked(&it.server, &thread.id),
                     main.files_over_row() == Some(&thread.id),
+                    swept.map(|verb| verb as u8),
                 ),
                 chosen,
                 dark,
@@ -796,7 +803,7 @@ fn cards(
         };
         let place = |title: Option<El>| {
             let sign = icon::of(look, main, &thread.project_id, 16.0);
-            let marked = |row| tidy_view::marked(look, row, main, server, &thread.id);
+            let marked = |row| tidy_view::marked(look, row, main, (server, &thread.id), swept);
             if folded {
                 let row = Row {
                     thread,
@@ -805,6 +812,7 @@ fn cards(
                     chosen,
                     hint: hint.as_deref(),
                     draft,
+                    swept,
                 };
                 let line = folders_view::Folded {
                     layout: &layout,
@@ -835,6 +843,7 @@ fn cards(
                     chosen,
                     hint: hint.as_deref(),
                     draft,
+                    swept,
                 };
                 let short = folders_view::Folded {
                     layout: &layout,
@@ -874,6 +883,7 @@ fn cards(
                     chosen,
                     hint: hint.as_deref(),
                     draft,
+                    swept,
                 };
                 let slim = slim(look, sign, row, &when, &marks, title, &layout);
                 let slim = marked(slim);
@@ -893,6 +903,7 @@ fn cards(
                     chosen,
                     hint: hint.as_deref(),
                     draft,
+                    swept,
                 };
                 let card = card(
                     look,
@@ -983,6 +994,15 @@ fn heights(
             other => folders_view::height(other, two).unwrap_or(pitch),
         })
         .collect()
+}
+
+/// A line of the list while rows are pulled over ([`crate::app::sweep`]).
+pub(crate) fn passed(app: &App, key: &str, line: El) -> El {
+    if app.passes_over(key) {
+        line.inert()
+    } else {
+        line
+    }
 }
 
 /// A row in its place in the list, which is on the pointer.
@@ -1162,6 +1182,8 @@ pub(crate) struct Row<'a> {
     pub(crate) hint: Option<&'a str>,
     /// Something of it is written and not sent.
     pub(crate) draft: bool,
+    /// The button of a row is pulled over it: what letting go does to it.
+    pub(crate) swept: Option<Verb>,
 }
 
 pub(crate) fn surface(look: &Look, row: El, it: Row) -> El {
@@ -1220,8 +1242,13 @@ pub(crate) struct ThreadDrag {
 /// Whether a press on a row counts. One of the keyboard always does, one of the pointer not on a
 /// row that the list has just moved (the web app's shift guard).
 pub(crate) fn counts(app: &App, server: &Arc<str>, thread: &str, tx: &Tx) -> bool {
+    tx.press_point().is_none() || pointer_counts(app, server, thread)
+}
+
+/// The same for what is known to come from the pointer: Rune does not say where a drag began.
+fn pointer_counts(app: &App, server: &Arc<str>, thread: &str) -> bool {
     let takes = |main: &Main| main.row_takes_press(server, thread, app.time());
-    !app.shift_guard || tx.press_point().is_none() || app.main().is_none_or(takes)
+    !app.shift_guard || app.main().is_none_or(takes)
 }
 
 /// A press on a row is a press beside the card that floats over the window.
@@ -1349,6 +1376,7 @@ pub(crate) fn carried_row(app: &App, server: &Arc<str>, thread: &str, dark: bool
         chosen: **server == *app.shown_server() && main.thread_id() == Some(thread.id.as_str()),
         hint: None,
         draft: false,
+        swept: None,
     };
     let sign = icon::of(look, main, &thread.project_id, 16.0);
     let (when, marks) = (when(thread, app.now), main.row_marks(thread));
@@ -1495,6 +1523,7 @@ fn card(
         chosen,
         hint,
         draft,
+        swept,
     } = it;
     // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
     let receded = !chosen && shown.recedes;
@@ -1515,7 +1544,9 @@ fn card(
         None => text(thread.title.as_str()).font(font).color(ink).truncate(),
     };
     // Over how the thread is doing: it is on its way out, or it waits to be sent.
-    let corner = if thread.pending {
+    let corner = if swept.is_some() {
+        short_list::verb_badge(look, swept)
+    } else if thread.pending {
         waits_to_sync(look)
     } else {
         let corner = glance_view::corner(
@@ -1550,7 +1581,7 @@ fn card(
             .h(20.0)
             .justify_end()
             .child(actions(look, server, thread, snoozable, draft));
-        if hint.is_some() {
+        if hint.is_some() || swept.is_some() {
             buttons.opacity(0.0)
         } else if held {
             buttons
@@ -1669,12 +1700,13 @@ pub(crate) fn actions(
             })
     });
     let settle = (!thread.settled).then(|| {
-        small(look, "row-settle", "Settle thread")
+        let button = small(look, "row-settle", "Settle thread")
             .gap(4.0)
             .px(6.0)
             .child(icon(&icons::CHECK, 12.0).color(look.muted))
             .child(text("Settle").font(TINY).color(look.muted))
-            .on_press(row_entry(server, &thread.id, RowAction::Settle))
+            .on_press(row_entry(server, &thread.id, RowAction::Settle));
+        sweeps(button, server, &thread.id, RowAction::Settle)
     });
     row()
         .gap(2.0)
@@ -1697,7 +1729,7 @@ pub(crate) fn slim_action(look: &Look, server: &Arc<str>, thread: &ThreadRow) ->
         .fill(look.raised)
         .child(icon(sign, 14.0).color(look.muted))
         .on_press(row_entry(server, &thread.id, action));
-    Some(button)
+    Some(sweeps(button, server, &thread.id, action))
 }
 
 pub(crate) fn small(look: &Look, key: &str, words: &str) -> El {
@@ -1727,6 +1759,41 @@ pub(crate) fn row_entry(
             main.row_action(&id, action);
         }
     }
+}
+
+/// Pressed and pulled over other rows, the button does the same to those ([`crate::app::sweep`]).
+/// A press that stays where it is does what it did before.
+pub(crate) fn sweeps(button: El, server: &Arc<str>, thread: &str, action: RowAction) -> El {
+    // What the drag keeps: a press that does not count, one that has not gone far, a pull.
+    const NOTHING: f32 = 0.0;
+    const PRESSED: f32 = 1.0;
+    const PULLED: f32 = 2.0;
+    let (server, id) = (Arc::clone(server), thread.to_owned());
+    button
+        .click_slop(DISTANCE)
+        .on_drag(
+            move |app: &mut App, drag: &mut Drag, tx: &mut Tx| match drag.phase {
+                Phase::Down => {
+                    let takes = pointer_counts(app, &server, &id);
+                    drag.data = if takes { PRESSED } else { NOTHING };
+                }
+                Phase::Move => {
+                    let far = drag.dx.abs() > DISTANCE || drag.dy.abs() > DISTANCE;
+                    let begins = drag.data == PRESSED && far;
+                    if begins {
+                        drag.data = PULLED;
+                        app.begin_sweep(&server, &id, action);
+                    }
+                    let marks = drag.data == PULLED && app.sweep_to(drag.window_point());
+                    if !begins && !marks {
+                        tx.live_only();
+                    }
+                }
+                Phase::Up if drag.cancelled() => app.give_up_sweep(),
+                Phase::Up if drag.data == PULLED => app.end_sweep(drag.window_point()),
+                Phase::Up => {}
+            },
+        )
 }
 
 /// The mark of a pinned thread, which takes it off again (`SidebarThreadRow`).
@@ -1785,6 +1852,7 @@ fn slim(
         chosen,
         hint,
         draft,
+        swept,
     } = it;
     // One that asks for an answer keeps its title bright, also where a subagent asks.
     let asks = matches!(
@@ -1825,17 +1893,25 @@ fn slim(
             match slim_action(look, server, thread).filter(|_| when != DELETING && hint.is_none()) {
                 Some(button) => el()
                     .min_w(20.0)
-                    .child(
+                    .child(if swept.is_some() {
+                        let line = row().h(20.0).items_center().justify_end();
+                        line.child(short_list::verb_badge(look, swept))
+                    } else {
                         list::under(row().h(20.0).items_center().justify_end())
-                            .child(rests(look, thread, when)),
-                    )
-                    .child(
-                        list::over(row().absolute(0.0, 0.0).w_full().justify_end())
-                            .children(
-                                draft.then(|| discard(look, server, &thread.id).fill(look.raised)),
-                            )
-                            .child(button),
-                    ),
+                            .child(rests(look, thread, when))
+                    })
+                    .child({
+                        let over = row().absolute(0.0, 0.0).w_full().justify_end();
+                        let over = if swept.is_some() {
+                            over.opacity(0.0)
+                        } else {
+                            list::over(over)
+                        };
+                        over.children(
+                            draft.then(|| discard(look, server, &thread.id).fill(look.raised)),
+                        )
+                        .child(button)
+                    }),
                 None => {
                     let words = rests(look, thread, when);
                     match hint {

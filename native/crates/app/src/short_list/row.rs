@@ -68,6 +68,8 @@ struct It<'a> {
     held: bool,
     /// The title as a field, while it is renamed.
     field: Option<El>,
+    /// The button of a row is pulled over it: what letting go does to it.
+    swept: Option<Verb>,
     /// It hangs on the pointer, and says what letting go does in the place of its time.
     carried: Option<Carried>,
 }
@@ -105,6 +107,7 @@ pub(crate) fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> 
         deleting: false,
         held: false,
         field: None,
+        swept: None,
         carried: Some(carried),
     };
     let row = if !is_slim(kind) {
@@ -147,6 +150,7 @@ pub(crate) fn verb_badge(look: &Look, verb: Option<Verb>) -> El {
         Verb::Wake => &icons::ALARM_OFF,
     };
     row()
+        .key("verb")
         .gap(VERB_GAP)
         .items_center()
         .child(icon(sign, VERB_ICON).color(look.muted))
@@ -174,12 +178,14 @@ pub(super) fn thread(
         thread,
         kind,
         chosen: !listed.there && shown.thread_id() == Some(thread.id.as_str()),
-        hint: hints.of(&listed.server, &thread.id),
+        // While rows are pulled over no keys are shown: they would take the button's place.
+        hint: { hints.of(&listed.server, &thread.id) }.filter(|_| !app.is_sweeping()),
         draft: main.unsent_mark(&thread.id, !listed.there),
         deleting: main.is_deleting(&thread.id),
         held: { main.row_menu() }
             .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id),
         field: renaming.map(|rename| title_field(look, &listed.server, &rename.text)),
+        swept: app.swept(&listed.server, &thread.id),
         carried: None,
     };
     if is_slim(kind) {
@@ -207,8 +213,17 @@ fn content(mark: El, title: El, second: El) -> El {
         .child(col().grow(1.0).min_w(0.0).child(title).child(second))
 }
 
+/// When the line with the buttons is seen, and not the one without.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Over {
+    /// Under the pointer.
+    Pointer,
+    Always,
+    Never,
+}
+
 /// The title with what stands at its end, and the same under the pointer, one over the other.
-fn title_line(rest: (El, El), hover: Option<(El, El)>, held: bool) -> El {
+fn title_line(rest: (El, El), hover: Option<(El, El)>, over: Over) -> El {
     let line = |(title, end): (El, El)| {
         row()
             .w_full()
@@ -226,12 +241,12 @@ fn title_line(rest: (El, El), hover: Option<(El, El)>, held: bool) -> El {
             .group_motion(Anim::INSTANT, Anim::INSTANT)
     };
     let (rest, hover) = (line(rest).a11y_hidden(), line(hover).absolute(0.0, 0.0));
-    if held {
-        return el().h(TITLE_LINE).child(rest.opacity(0.0)).child(hover);
+    let line = el().h(TITLE_LINE);
+    match over {
+        Over::Always => line.child(rest.opacity(0.0)).child(hover),
+        Over::Never => line.child(rest).child(hover.opacity(0.0)),
+        Over::Pointer => { line.child(at_once(rest, 1.0, 0.0)) }.child(at_once(hover, 0.0, 1.0)),
     }
-    el().h(TITLE_LINE)
-        .child(at_once(rest, 1.0, 0.0))
-        .child(at_once(hover, 0.0, 1.0))
 }
 
 /// The machine's name at the end of the second line, and the badges that take its place.
@@ -348,8 +363,10 @@ impl It<'_> {
             row
         };
         let of = self.app.main().unwrap_or(self.main);
-        let row = tidy_view::marked(self.look, row, of, self.server, &self.thread.id);
-        let row = if self.look.is_dark() && self.picked() && !self.chosen {
+        let own = (self.server, &*self.thread.id);
+        let row = tidy_view::marked(self.look, row, of, own, self.swept);
+        let marked = self.swept.is_some() || self.picked();
+        let row = if self.look.is_dark() && marked && !self.chosen {
             let fill = self.look.card.alpha(SELECTED_PART);
             row.fill(fill).hover_fill(fill)
         } else {
@@ -380,7 +397,7 @@ impl It<'_> {
             _ => None,
         };
         let words = line.words(asked, project);
-        let bright = self.chosen || calls || self.picked();
+        let bright = self.chosen || calls || self.picked() || self.swept.is_some();
         let marks = self.main.row_marks(self.thread);
         let badges = glance_view::marks(look, (self.server, &self.thread.id), &marks, 0);
         let badges: Vec<El> = { [badges.pull, badges.issues].into_iter() }
@@ -445,16 +462,37 @@ impl It<'_> {
                 }))
         };
         let title = if let Some(carried) = self.carried {
-            title_line((title(false), verb_badge(look, carried.verb)), None, false)
+            title_line(
+                (title(false), verb_badge(look, carried.verb)),
+                None,
+                Over::Pointer,
+            )
+        } else if self.swept.is_some() {
+            // The buttons stay where they are, unseen: one of them holds the pointer.
+            let hover = (title(true), self.controls());
+            let rest = (title(false), verb_badge(look, self.swept));
+            title_line(rest, Some(hover), Over::Never)
         } else if let Some(field) = &self.field {
-            title_line((field.clone(), end), None, false)
+            title_line((field.clone(), end), None, Over::Pointer)
         } else if let Some(keys) = self.hint.as_deref() {
-            title_line((title(false), jump_hint(look, end, keys)), None, false)
+            title_line(
+                (title(false), jump_hint(look, end, keys)),
+                None,
+                Over::Pointer,
+            )
         } else if self.deleting {
-            title_line((title(false), end), None, false)
+            title_line((title(false), end), None, Over::Pointer)
         } else {
             let hover = (title(true), self.controls());
-            title_line((title(false), end), Some(hover), self.held)
+            title_line(
+                (title(false), end),
+                Some(hover),
+                if self.held {
+                    Over::Always
+                } else {
+                    Over::Pointer
+                },
+            )
         };
         let body = content(mark::slot(look, sign), title, second);
         self.surface(body, &words)
@@ -512,7 +550,7 @@ impl It<'_> {
                 }))
         });
         let settle = (!self.thread.settled).then(|| {
-            control(look, "row-settle", "Settle thread")
+            let button = control(look, "row-settle", "Settle thread")
                 .mr(-CONTROL_OUT)
                 .child(
                     icon(&icons::CHECK, CONTROL_ICON)
@@ -529,7 +567,8 @@ impl It<'_> {
                     self.server,
                     &self.thread.id,
                     RowAction::Settle,
-                )))
+                )));
+            sidebar::sweeps(button, self.server, &self.thread.id, RowAction::Settle)
         });
         row()
             .h(TITLE_LINE)
@@ -609,24 +648,17 @@ impl It<'_> {
                     .mr(-4.0)
                     .child(icon(sign, size).color(look.section).group_color(look.title))
                     .on_press(sidebar::row_entry(self.server, &self.thread.id, action));
-                el().min_w(32.0)
-                    .child(
-                        row()
-                            .w_full()
-                            .h(24.0)
-                            .items_center()
-                            .justify_end()
-                            .group_opacity(1.0, 0.0)
-                            .child(end),
-                    )
-                    .child(
-                        row()
-                            .absolute(0.0, 0.0)
-                            .w_full()
-                            .justify_end()
-                            .group_opacity(0.0, 1.0)
-                            .child(back),
-                    )
+                let back = sidebar::sweeps(back, self.server, &self.thread.id, action);
+                let rest = row().w_full().h(24.0).items_center().justify_end();
+                let over = row().absolute(0.0, 0.0).w_full().justify_end();
+                let (rest, over) = if self.swept.is_some() {
+                    let badge = verb_badge(look, self.swept);
+                    (rest.child(badge), over.opacity(0.0))
+                } else {
+                    let rest = rest.group_opacity(1.0, 0.0).child(end);
+                    (rest, over.group_opacity(0.0, 1.0))
+                };
+                el().min_w(32.0).child(rest).child(over.child(back))
             }
         };
         let body = row()
@@ -664,6 +696,7 @@ impl It<'_> {
             chosen: self.chosen,
             hint: self.hint.as_deref(),
             draft: self.draft,
+            swept: self.swept,
         };
         let second = sidebar::folder_lines(
             look,
@@ -687,7 +720,7 @@ impl It<'_> {
         };
         let body = folders_view::thread(look, thread, line);
         let of = self.app.main().unwrap_or(self.main);
-        let body = tidy_view::marked(look, body, of, self.server, &self.thread.id);
+        let body = tidy_view::marked(look, body, of, (self.server, &self.thread.id), self.swept);
         let place = col().h(folders_view::OUTLINE).pb(1.0).child(body);
         crate::thread_groups_view::member(look, place, true, None)
     }
@@ -814,14 +847,18 @@ pub(super) fn draft(
         Some(keys) => title_line(
             (title(false), jump_hint(look, word(1.0), &keys)),
             None,
-            false,
+            Over::Pointer,
         ),
         None => {
             let discard = control(look, "draft-discard", "Discard draft").px(DISCARD_IN);
             let discard = discards(look, discard, server, &draft.id);
             let over = row().absolute(0.0, -1.0).w_full().justify_end();
             let place = el().child(word(0.0)).child(over.child(discard));
-            title_line((title(false), word(1.0)), Some((title(true), place)), false)
+            title_line(
+                (title(false), word(1.0)),
+                Some((title(true), place)),
+                Over::Pointer,
+            )
         }
     };
     let second = second_line(

@@ -555,6 +555,14 @@ impl Rows {
             .map_or_else(String::new, |row| row.name.to_string())
     }
 
+    /// What its owner calls the row at this place.
+    #[must_use]
+    pub fn of(&self, at: usize) -> Rc<str> {
+        let order = self.order.borrow();
+        let row = order.rows.get(self.first + at);
+        row.map_or_else(|| "".into(), |row| Rc::clone(&row.of))
+    }
+
     /// Of the row its owner calls so, whether it is in the list now or comes into it next.
     #[must_use]
     pub fn key_of(&self, of: &str) -> String {
@@ -581,6 +589,12 @@ impl Rows {
         viewport.on_scroll_offset(move |at: ScrollPos| {
             rows.order.borrow_mut().scrolled(at.offset[1], at.max[1]);
         })
+    }
+
+    /// Where in the window the viewport is.
+    #[must_use]
+    pub fn window(&self) -> [f32; 4] {
+        self.order.borrow().viewport.get()
     }
 
     /// How far it was scrolled when it was drawn last.

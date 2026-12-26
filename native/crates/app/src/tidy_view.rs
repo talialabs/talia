@@ -8,6 +8,7 @@ use rune::{
     text,
 };
 use rune_kit::{Menu, MenuEntry, MenuItem};
+use talia_native_client::shell::short_drag::Verb;
 use talia_native_client::thread_groups::Group;
 use talia_native_client::tidy::{self, Pick, Several};
 use talia_native_parts::list;
@@ -393,14 +394,23 @@ pub fn pinned(app: &App, members: &[(Arc<str>, String)]) -> bool {
 }
 
 /// What a thread's row has of this area: it looks and says that it is selected, and takes files.
-/// `main` is the screen of the row's server.
+/// `main` is the screen of the row's server. One that a button is pulled over (`swept`) looks as if
+/// it were selected.
 #[must_use]
-pub fn marked(look: &Look, row: El, main: &Main, server: &Arc<str>, thread: &str) -> El {
-    let row = if main.is_picked(server, thread) {
-        row.fill(look.card).hover_fill(look.card).checked(true)
+pub fn marked(
+    look: &Look,
+    row: El,
+    main: &Main,
+    (server, thread): (&Arc<str>, &str),
+    swept: Option<Verb>,
+) -> El {
+    let picked = main.is_picked(server, thread);
+    let row = if picked || swept.is_some() {
+        row.fill(look.card).hover_fill(look.card)
     } else {
         row
     };
+    let row = if picked { row.checked(true) } else { row };
     let (of, id) = (Arc::clone(server), thread.to_owned());
     let (on, over) = (Arc::clone(server), thread.to_owned());
     let row = row

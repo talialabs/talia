@@ -55,7 +55,7 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 | Project icon | 55 % and grey (dark 40 %), whole under the pointer | - |
 | Pin of a pinned row | becomes a crossed one under the pointer | = short list; ~ cards |
 | Load a thread before it is opened | after 150 ms on its row, or as the button goes down; let go 1 s after | = ; two at the most, and not while the list scrolls under the pointer |
-| Press Settle, Un-settle or Wake and pull over other rows | marks them; letting go does it to all, Escape and leaving the list nothing | - |
+| Press Settle, Un-settle or Wake and pull over other rows (from 6 on) | marks those of its section; letting go does it to all, Escape and leaving the list at a side nothing | = (`app/sweep.rs`); in the short list a section is what has a heading there. One "Undo" takes a settled pull back; un-settling and waking have none, as there |
 | A press on a row that has just moved | is not taken for 500 ms | = |
 | Shift and Ctrl selection | | = |
 | Row card | 600 ms, at once within 400 ms of the last | = |
@@ -80,5 +80,5 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
    their edges (done, second pull request).
 3. Dragging: the cards give way to the row on the pointer, with the badge (done, third pull request).
 4. A thread loads before it is opened (done, fourth pull request).
-5. Settle, un-settle and wake by pulling over rows.
+5. Settle, un-settle and wake by pulling over rows (done, fifth pull request).
 6. The light over a title that is written anew; the project icon and other small things under the pointer.
