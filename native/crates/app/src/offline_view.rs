@@ -37,6 +37,9 @@ fn said(look: &Look, main: &Main, in_pill: bool) -> Option<Said> {
     let (more, headline, reason) = if said.blocked && said.trouble.is_none() {
         let all: Vec<String> = [said.headline, said.reason].into_iter().flatten().collect();
         ((!all.is_empty()).then(|| all.join("\n")), None, None)
+    } else if said.awaits {
+        // The code that is compared with the one on the machine.
+        (said.reason, None, None)
     } else {
         (None, said.headline, said.reason)
     };

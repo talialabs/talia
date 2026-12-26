@@ -4,7 +4,9 @@
 use rune::{Color, El, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
 use talia_native_client::connection::{State as Connection, WayOut};
+use talia_native_client::failure::Failure;
 use talia_native_client::machines_map::node_id;
+use talia_native_client::offline::{awaiting, headline};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::connect::is_of_account;
@@ -182,8 +184,30 @@ pub(crate) fn state_words(connection: Option<&Connection>, connecting: bool) -> 
         _ if connecting => "Connecting…",
         Some(Connection::Connected { .. }) => "Connected",
         Some(Connection::Connecting { .. }) => "Connecting…",
+        Some(Connection::Waiting { reason, .. }) if reason.awaits_approval() => {
+            "Waiting for approval"
+        }
         Some(Connection::Waiting { .. } | Connection::Blocked { .. }) | None => "Not connected",
     }
+}
+
+/// What failed on the way to the machine, and what was said of it.
+fn said_why(look: &Look, id: &str, label: &str, why: &Failure) -> El {
+    let (headline, ink) = if why.awaits_approval() {
+        (awaiting(label), look.text)
+    } else {
+        (headline(label, why), look.failed)
+    };
+    col()
+        .key(format!("machine-why:{id}"))
+        .gap(2.0)
+        .child(text(headline).font(TINY).color(ink).wrap())
+        .child(
+            text(why.to_string())
+                .font(TINY)
+                .color(look.muted)
+                .wrap_anywhere(),
+        )
 }
 
 /// `details`: it is alone on the map, with all that there is to it.
@@ -202,17 +226,25 @@ fn entry(
     // It may be connected over the account while the connection by SSH is made.
     let connected = matches!(connection, Some(Connection::Connected { .. }));
     let connecting = !connected && app.ssh.connecting(id);
-    let state = state_words(connection, connecting);
+    // Also while it is asked once more, every few seconds.
+    let awaits = !connecting && screen.is_some_and(Main::awaits_approval);
+    let state = if awaits {
+        "Waiting for approval"
+    } else {
+        state_words(connection, connecting)
+    };
     let why = match connection {
         Some(Connection::Waiting { reason, .. } | Connection::Blocked { reason, .. })
             if !connecting =>
         {
-            Some(reason.clone())
+            Some(reason)
         }
+        _ if awaits => screen.and_then(Main::why_unconnected),
         _ => None,
     };
     // Where nothing but a new pairing helps, or may.
     let pair = !connecting
+        && !awaits
         && !is_of_account(machine)
         && matches!(
             connection,
@@ -244,7 +276,7 @@ fn entry(
     // settings about one machine has the picker of it.
     let there = (!app.has_screen(id)).then(|| id.to_owned());
     let ssh = app.ssh.trouble(id).map(str::to_owned);
-    let shut = app.own_way_words(machine, why.as_deref());
+    let shut = app.own_way_words(machine, why.map(|why| why.words.as_str()));
     let begins = id.to_owned();
     // The app looks after the server of this computer itself, as upstream after its own.
     let has_routes = !app.is_this_computer(id);
@@ -349,7 +381,7 @@ fn entry(
                 .child(actions),
         )
         .children(routes)
-        .children(why.map(|words| text(words).font(TINY).color(look.failed).wrap()))
+        .children(why.map(|why| said_why(look, id, label, why)))
         .children(shut.map(|own| {
             let try_again = || {
                 of_row(

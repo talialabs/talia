@@ -232,7 +232,7 @@ async fn connection(
                 Ok(Err(Unopened::SignIn)) => {
                     return End::Over { code: REFUSED, reason: String::new() };
                 }
-                Ok(Err(Unopened::Failed(why))) if not_served(&why) => {
+                Ok(Err(Unopened::Failed(why))) if not_served(&why.words) => {
                     return End::Over { code: NOT_SERVED, reason: String::new() };
                 }
                 _ => return End::Lost,

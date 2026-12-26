@@ -359,7 +359,7 @@ fn the_machine_is_named_where_a_project_is_on_one_of_two() {
     runtime.update(|app, _| {
         main_of(app, "env-desk").view.connection = Connection::Waiting {
             failures: 2,
-            reason: String::new(),
+            reason: "".into(),
         };
     });
     settle(&mut runtime);
