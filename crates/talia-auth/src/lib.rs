@@ -20,6 +20,7 @@ mod feature;
 mod files;
 mod http;
 mod links;
+mod owners;
 mod request;
 mod rows;
 mod scopes;
@@ -42,6 +43,7 @@ pub use links::{
     Approver, CodeRefused, LinkCode, LinkRefused, LinkSession, LinkSessions, LinkedCaller,
     McpClient,
 };
+pub use owners::{NoOwners, Owner, SessionOwners};
 pub use request::local_origin;
 pub use rows::{Client as ClientMetadata, DeviceType};
 pub use service::StartupPairing;

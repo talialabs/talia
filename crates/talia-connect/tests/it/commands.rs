@@ -231,7 +231,14 @@ async fn a_browser_here_signs_the_machine_in_and_comes_back_to_it() {
         typed.send(String::new()).unwrap();
         soon("a browser", || !person.opened.lock().unwrap().is_empty()).await;
         let address = person.opened.lock().unwrap()[0].clone();
-        assert!(person.said().contains(&address));
+        let said = person.said();
+        let places = [
+            "ON THIS MACHINE",
+            "any other computer type h and Enter",
+            &address,
+        ]
+        .map(|part| said.find(part).unwrap_or_else(|| panic!("{part}: {said}")));
+        assert!(places.is_sorted(), "the address comes last: {said}");
         let address = Url::parse(&address).unwrap();
         assert_eq!(
             address.origin().ascii_serialization(),
@@ -291,6 +298,61 @@ async fn a_browser_here_signs_the_machine_in_and_comes_back_to_it() {
     assert_eq!(mode & 0o777, 0o600);
     // Signing in is not yet letting anybody in.
     assert_eq!(machine.read("connect/wanted.json"), Value::Null);
+}
+
+#[test]
+fn the_browser_of_this_machine_is_only_for_who_sits_at_it() {
+    use Browser::{Elsewhere, Here};
+    let x = ("DISPLAY", ":0");
+    let tmux = ("TERM_PROGRAM", "tmux");
+    for (variables, terminal, on_linux, on_a_mac) in [
+        // A console, and tmux on a server.
+        (vec![], true, Elsewhere, Here),
+        (vec![tmux, ("TMUX", "/tmp/x")], true, Elsewhere, Here),
+        (vec![("TERM_PROGRAM", "vscode")], true, Elsewhere, Here),
+        (vec![x], true, Here, Here),
+        (vec![("WAYLAND_DISPLAY", "wayland-0")], true, Here, Here),
+        (vec![("DISPLAY", "")], true, Elsewhere, Here),
+        (vec![("WSL_DISTRO_NAME", "Ubuntu")], true, Here, Here),
+        (vec![("WSL_INTEROP", "/run/WSL/1")], true, Here, Here),
+        (vec![x], false, Elsewhere, Elsewhere),
+        // With X11 forwarding, too.
+        (vec![x, ("SSH_CONNECTION", "a")], true, Elsewhere, Elsewhere),
+        (
+            vec![x, ("SSH_TTY", "/dev/pts/1")],
+            true,
+            Elsewhere,
+            Elsewhere,
+        ),
+        // The terminal in a client, and tmux in it.
+        (
+            vec![x, ("TERM_PROGRAM", "t3code")],
+            true,
+            Elsewhere,
+            Elsewhere,
+        ),
+        (
+            vec![x, tmux, ("T3CODE_THREAD_ID", "t")],
+            true,
+            Elsewhere,
+            Elsewhere,
+        ),
+        // What a person exports says nothing of that.
+        (vec![x, ("T3CODE_HOME", "/data")], true, Here, Here),
+    ] {
+        for (is_mac, expected) in [(false, on_linux), (true, on_a_mac)] {
+            let variable = |name: &str| {
+                let mut all = variables.iter();
+                all.find(|(it, _)| *it == name)
+                    .map(|(_, value)| (*value).to_owned())
+            };
+            let found = Browser::at_hand(variable, terminal, is_mac);
+            assert_eq!(
+                found, expected,
+                "{variables:?}, {terminal}, a Mac: {is_mac}"
+            );
+        }
+    }
 }
 
 #[tokio::test]
@@ -355,15 +417,17 @@ async fn a_code_signs_in_from_any_device() {
         "{said}"
     );
     assert!(said.contains("Expires in 10 min"), "{said}");
+    assert!(said.ends_with("\n✓ Approved.\n"), "{said}");
 
     for (answer, why) in [
         (failed(400, "access_denied"), "denied"),
         (failed(400, "expired_token"), "in time"),
         (failed(400, "invalid_client"), "invalid_client (HTTP 400)"),
+        (json!({ "body": {} }), "talia cannot read"),
     ] {
-        let machine = Machine::new().await;
+        let (machine, person) = (Machine::new().await, Person::default());
         machine.service.answers([code.clone(), answer]);
-        let login = machine.run(Command::Login(None));
+        let login = machine.run_as(person.clone(), Command::Login(None), nothing_typed());
         let time = async {
             machine.service.hears(1).await;
             a_moment().await;
@@ -372,6 +436,7 @@ async fn a_code_signs_in_from_any_device() {
         let (login, ()) = tokio::join!(login, time);
         let refused = login.unwrap_err();
         assert!(refused.contains(why), "{refused}");
+        assert!(!person.said().contains("Approved"), "{}", person.said());
         assert_eq!(machine.read("secrets/connect-sign-in.bin"), Value::Null);
     }
 }

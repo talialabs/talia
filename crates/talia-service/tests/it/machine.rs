@@ -221,8 +221,13 @@ fn free_port() -> u16 {
 
 /// An account that does what it is asked, and notes it.
 pub struct Account {
-    /// Why it cannot end a link.
-    pub holds: Option<&'static str>,
+    /// Why it cannot end a link, and whether the wish for it is gone all the same.
+    pub holds: Option<(&'static str, bool)>,
+}
+
+/// Where [`Account`] keeps that a machine is to be linked.
+pub fn wish(base_dir: &Path) -> PathBuf {
+    base_dir.join("wished")
 }
 
 impl Account {
@@ -234,7 +239,9 @@ impl Account {
 }
 
 impl Link for Account {
-    fn want<'a>(&'a self, _: &'a Path, headless: bool) -> Doing<'a, Result<(), String>> {
+    fn want<'a>(&'a self, base_dir: &'a Path, headless: bool) -> Doing<'a, Result<(), String>> {
+        std::fs::create_dir_all(base_dir).unwrap();
+        std::fs::write(wish(base_dir), "").unwrap();
         let done = Self::does(format!("want, headless {headless}"), "");
         Box::pin(async { done.await.map(drop) })
     }
@@ -243,9 +250,12 @@ impl Link for Account {
         Self::does("arrive".to_owned(), "It can be reached.\n")
     }
 
-    fn end<'a>(&'a self, _: &'a Path) -> Doing<'a, Result<String, String>> {
+    fn end<'a>(&'a self, base_dir: &'a Path) -> Doing<'a, Result<String, String>> {
+        if self.holds.is_none_or(|(_, gone)| gone) {
+            let _ = std::fs::remove_file(wish(base_dir));
+        }
         let ended = Self::does("end".to_owned(), "It is no longer linked.\n");
-        let holds = self.holds.map(str::to_owned);
+        let holds = self.holds.map(|(why, _)| why.to_owned());
         Box::pin(async { holds.map_or(ended.await, Err) })
     }
 }
@@ -303,6 +313,7 @@ impl Machine {
                 root: dir.path().join("root"),
                 sudo: false,
                 inside: false,
+                by_hand: None,
                 path: Some(bin.into()),
                 shell: Some("/bin/bash".into()),
                 zdotdir: None,

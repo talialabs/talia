@@ -217,7 +217,7 @@ to be moved elsewhere first: this and `scripts/install` refuse until then, and s
 `--allow-downgrade` also takes an older version, and is needed once to come from one that you built. For a
 release that is not public: `GH_TOKEN="$(gh auth token)" talia update`.
 
-**By a press.** A talia that came from a release and runs as a service looks for a newer one of its channel by
+**By a press.** A talia that came from a release looks for a newer one of its channel by
 itself: a minute after it starts, then every hour. It downloads and checks it, and installs nothing. From then
 on the web app shows that the server can be updated, when you load it the next time, and so does talia's own app. The web app
 names the version of T3 Code that talia is a server for (`0.1.17`) on its button; the server's version beside
@@ -233,8 +233,16 @@ When a press fails, nothing has to be repaired: talia runs, and the update can b
 machine loses power in the moment in which it installs, `talia service status` says what runs, and
 `talia service update ~/.local/share/talia-apps/<version>` goes back to the version before.
 
-It offers nothing when you started talia by hand, built it yourself, run a preview, or when your organisation
-manages updates of T3 Code on the machine.
+It offers nothing when you built talia yourself, run a preview, or when your organisation manages updates of
+T3 Code on the machine. A talia that you started by hand is replaced by a press too, with the options it had, but
+only where nothing else would start it again: not in a terminal or tmux, not in a container, not under a unit or a
+supervisor of your own, and not on a Mac. Otherwise it says why, and what to do. It comes back on its port. Nothing
+starts it by itself when the machine loses power meanwhile: start it again as you did before.
+
+**A machine that talia's app reached over SSH** goes with the others: one press of "Update" in the app brings its
+server to the same release. An older one that cannot be asked is updated by its own `talia update`, which the app has
+the machine run. It goes on there when the connection breaks, and the version before runs again when the new one
+does not start.
 
 **As a service**, in a checkout of talia with everything committed; talia goes on running until the
 new version is installed:
@@ -430,7 +438,9 @@ and without the folder there is nothing of this.
   later: then only what is new comes. What was said since in a thread that is here already does not come.
 - **Claude Code and Codex**: in the app, Settings → Projects → "Import projects and their threads". You choose the sessions.
 
-Keys and sign-ins do not come. The agent goes through them with you afterwards, one at a time.
+Keys and sign-ins do not come, unless one is written into a chat, a command, an address or a workflow, or into a variable that
+does not look like a key: those come as they are. The agent goes through the missing ones with you afterwards, one at a time.
+A key that an earlier import brought stays where it is. Mark its variable as sensitive in Settings, and talia keeps it as a secret.
 
 talia's database from before is kept beside it, as `~/.talia/userdata/statev2.sqlite.before-import-…`, and what came is
 written down in `imported-….txt` there.

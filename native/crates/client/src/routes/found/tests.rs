@@ -124,6 +124,7 @@ fn where_a_person_put_them_they_stay() {
             account: CONNECT.to_owned(),
             found: found.iter().map(|&origin| one(origin)).collect(),
             order: names(order),
+            ..FoundWays::default()
         };
         { listed(&names(own), &ways).into_iter() }
             .map(|(address, ..)| address)

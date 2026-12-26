@@ -59,7 +59,7 @@ struct Source {
     drop: Option<u64>,
 }
 
-fn same_projects(now: &Arc<ShellView>, was: &Arc<ShellView>) -> bool {
+pub(super) fn same_projects(now: &Arc<ShellView>, was: &Arc<ShellView>) -> bool {
     let same = |(now, was): (&Arc<Project>, &Arc<Project>)| Arc::ptr_eq(now, was) || now == was;
     Arc::ptr_eq(now, was)
         || now.projects.len() == was.projects.len()

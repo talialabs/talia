@@ -607,3 +607,24 @@ fn the_arrow_tells_an_update_of_talia_from_one_of_the_programs() {
     settle(&mut runtime);
     assert_eq!(sign(&runtime), Some(Sign::Everything));
 }
+
+#[test]
+fn a_server_that_this_app_started_over_ssh_goes_with_the_others() {
+    let mut runtime = scene("updates-ssh");
+    let plan = runtime.state.everything();
+    let machines: Vec<&str> = plan.updating().map(|row| row.label.as_str()).collect();
+    assert_eq!(machines, ["Lighthouse", "Harbour"]);
+    let skipped: Vec<&str> = plan.skipped().map(|(row, _)| row.label.as_str()).collect();
+    assert_eq!(skipped, ["Workshop", "Cellar"]);
+    press(&mut runtime, "updates-go");
+    assert!(says(&runtime, "0 of 2 updated"));
+    // Nothing is asked of its server, which could only say no.
+    assert!(asked_of(&mut runtime, "harbour").is_none());
+
+    let runtime = scene("updates-ssh-failed");
+    assert!(says(&runtime, "1 of 2 updated"));
+    assert!(says(&runtime, "The version before runs again."));
+    assert!(has(&runtime, "updates-go"));
+    let runtime = scene("updates-ssh-done");
+    assert!(says(&runtime, "2 of 2 updated"));
+}

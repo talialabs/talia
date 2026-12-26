@@ -784,11 +784,12 @@ async fn the_addresses_the_machine_told_are_kept_beside_the_saved_servers() {
     let endpoints = json!([{"httpBaseUrl": "http://100.80.1.2:3773", "kind": "tailnet"}]);
     assert!(told.hear(&endpoints, "account", true));
     let mut keeper = Keeper::new(store.clone(), &session);
-    assert_eq!(keeper.read_found().await, (None, false));
+    let (kept, allowed, direct) = keeper.read_found().await;
+    assert_eq!((kept, allowed, direct.ways.len()), (None, false, 0));
     keeper.keep_found(&told);
     written(&mut keeper);
-    let kept = Keeper::new(store.clone(), &session).read_found().await;
-    assert_eq!(kept, (Some(told.clone()), false));
+    let (kept, allowed, _) = Keeper::new(store.clone(), &session).read_found().await;
+    assert_eq!((kept, allowed), (Some(told.clone()), false));
     assert_eq!(file(&store), before);
 
     // The person's yes is read with them, and no more of them than are ever taken.
@@ -802,7 +803,7 @@ async fn the_addresses_the_machine_told_are_kept_beside_the_saved_servers() {
         .collect();
     keeper.keep_found(&told);
     written(&mut keeper);
-    let (kept, allowed) = Keeper::new(store, &session).read_found().await;
+    let (kept, allowed, _) = Keeper::new(store, &session).read_found().await;
     told.found.truncate(MOST_FOUND);
     assert_eq!((kept, allowed), (Some(told), true));
 }

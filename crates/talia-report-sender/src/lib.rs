@@ -44,8 +44,9 @@ impl Feature for ReportSenderFeature {
             }),
             auth: app.needs(),
             store: app.needs(),
+            model: app.wants(),
         };
-        let sends = reports.clone();
+        let (sends, writes) = (reports.clone(), reports.clone());
         let (looks, checks, files) = (reports.clone(), reports.clone(), reports.clone());
         app.http(
             Method::POST,
@@ -69,6 +70,14 @@ impl Feature for ReportSenderFeature {
             post(move |request: Request| {
                 let reports = looks.clone();
                 async move { reports.look(request).await }
+            }),
+        );
+        app.http(
+            Method::POST,
+            "/api/talia/report-box/write",
+            post(move |request: Request| {
+                let reports = writes.clone();
+                async move { reports.write(request).await }
             }),
         );
         app.http(

@@ -2,6 +2,7 @@
 //! the `project-favicon` asset upstream makes of it (`assets/AssetAccess.ts`).
 //! `talia-web` signs and serves it.
 
+mod changed;
 mod kept;
 mod source;
 
@@ -293,14 +294,15 @@ impl FromRow for Project {
 }
 
 /// Looks for the icon of the project in `root`, which the project's row may
-/// name (`named`), and describes its asset. Blocks.
+/// name (`named`), and describes its asset, with the file's real path where it
+/// is of the project. Blocks.
 fn describe(
     internal: &Internal,
     resource: &Value,
     root: &str,
     named: Option<&str>,
     (kept, now): (&Kept, Duration),
-) -> Result<Favicon, Value> {
+) -> Result<(Favicon, Option<String>), Value> {
     let search = Search {
         root,
         process_cwd: &internal.process_cwd,
@@ -339,14 +341,16 @@ fn describe(
             let cause = platform_error(&error, "realPath", root);
             refused("AssetWorkspaceResolutionError", resource, Some(cause))
         })?;
-        return Ok(Favicon {
+        let missing = Favicon {
             source: FaviconSource::Workspace {
                 root: real_root,
                 relative: None,
             },
             name: MISSING.to_owned(),
             source_path: None,
-        });
+            changed_at: None,
+        };
+        return Ok((missing, None));
     };
     if !is_icon_path(&source) {
         return Err(wrong_type());
@@ -386,11 +390,13 @@ fn describe(
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    Ok(Favicon {
+    let favicon = Favicon {
         source: signed,
         name: format!("v{revision}-{}", node_path::basename(&source)),
         source_path: Some(source),
-    })
+        changed_at: None,
+    };
+    Ok((favicon, external.is_none().then_some(real)))
 }
 
 /// The service `talia-web` asks.
@@ -432,14 +438,29 @@ impl ProjectFavicons for Favicons {
         })?;
         let internal = files.internal();
         let resource = resource.clone();
-        let now = files.env.get().clock.monotonic();
-        let files = Arc::clone(files);
-        blocking(move || {
-            let named = project.0.filter(|path| !path.is_empty());
-            let kept = (&files.icons, now);
-            describe(&internal, &resource, &root, named.as_deref(), kept)
-        })
-        .await
+        let clock = Arc::clone(&files.env.get().clock);
+        let now = clock.monotonic();
+        let named = project.0.filter(|path| !path.is_empty());
+        let (mut favicon, file) = {
+            let (files, root, named) = (Arc::clone(files), root.clone(), named.clone());
+            blocking(move || {
+                let kept = (&files.icons, now);
+                describe(&internal, &resource, &root, named.as_deref(), kept)
+            })
+            .await?
+        };
+        if let Some(file) = file {
+            let of = (root.as_str(), named.as_deref());
+            favicon.changed_at = match files.icons.changed(of, &favicon.name) {
+                Some(kept) => kept,
+                None => {
+                    let found = changed::changed_at(&files.git, &file, clock.now_millis()).await;
+                    files.icons.keep_changed(of, &favicon.name, found);
+                    found
+                }
+            };
+        }
+        Ok(favicon)
     }
 
     async fn file(&self, source: &FaviconSource) -> Option<PathBuf> {

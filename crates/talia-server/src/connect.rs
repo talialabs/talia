@@ -117,7 +117,7 @@ async fn with<T>(
         env: crate::system_env(),
         random: Arc::new(SystemRandom),
         variable: &variable,
-        browser: Browser::at_hand(variable, terminal),
+        browser: Browser::at_hand(variable, terminal, cfg!(target_os = "macos")),
         callback_port: talia_connect::CALLBACK_PORT,
         host_name: rustix::system::uname()
             .nodename()

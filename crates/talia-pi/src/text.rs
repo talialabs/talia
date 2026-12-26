@@ -191,4 +191,9 @@ impl TextGenerator for PiFactory {
             .await
             .unwrap_or_else(|| Err("Pi request timed out.".to_owned()))
     }
+
+    /// It never has any here (`disable_tools`, `disable_extensions`).
+    async fn ask_without_tools(&self, question: &TextQuestion) -> Result<Value, String> {
+        self.ask(question).await
+    }
 }

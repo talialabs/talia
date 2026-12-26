@@ -7,7 +7,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::Tx;
-use talia_native_client::routes::Kind;
+use talia_native_client::connect::over_connect;
+use talia_native_client::routes::{Found, Kind, same_address};
 use talia_native_client::ssh::over_ssh;
 use talia_native_client::{Action, Machine};
 
@@ -74,11 +75,27 @@ pub(crate) struct Listed {
     /// The server does not take this device's sign-in there.
     pub(crate) refused: bool,
     pub(crate) unused: Option<Unused>,
-    /// It is one of the person's own, which alone are taken away. Else the server told of this
-    /// address itself.
+    /// It is one of the person's own. Else the server told of this address itself.
     pub(crate) own: bool,
+    /// The server told of it, and this device was paired with it directly.
+    pub(crate) paired: bool,
+    pub(crate) direct: Direct,
+    /// Those that were paired directly go with it.
+    pub(crate) takes_along: bool,
     /// It told of it, and nothing encrypts it.
     pub(crate) unencrypted: Option<NotEncrypted>,
+}
+
+/// Whether this device can be paired directly with an address that the server told.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Direct {
+    /// It is not offered.
+    No,
+    Can,
+    /// Another one is being paired.
+    Waits,
+    /// It is being paired.
+    Now,
 }
 
 /// What is said and asked at an address at home that the server told and that nothing encrypts.
@@ -108,8 +125,22 @@ impl App {
         let id = &machine.environment_id;
         let ways = self.ways_of(machine);
         let used = self.way_in_use(machine);
-        let refused = { self.screen_of(id) }.and_then(|main| main.view.way.as_ref());
-        let refused = refused.map_or(&[][..], |way| &way.refused);
+        let way = { self.screen_of(id) }.and_then(|main| main.view.way.as_ref());
+        let refused = way.map_or(&[][..], |way| &way.refused);
+        let view = self.screen_of(id).map(|main| &main.view);
+        let pairs = used.is_some() && way.is_some_and(|way| way.pairs);
+        let is_paired = |origin: &str| view.is_some_and(|view| view.found.is_paired(origin));
+        let direct = |found: &Found| {
+            let now = view.and_then(|view| view.pairing.as_deref());
+            let waits = found.asks() && !self.allows_unencrypted(machine);
+            let is_done = is_paired(&found.origin) && !refused.contains(&found.origin);
+            match now {
+                Some(now) if now == found.origin => Direct::Now,
+                _ if !pairs || waits || is_done => Direct::No,
+                Some(_) => Direct::Waits,
+                None => Direct::Can,
+            }
+        };
         let mut listed: Vec<Listed> = { ways.iter() }
             .map(|saved| Listed {
                 saved: saved.clone(),
@@ -120,6 +151,10 @@ impl App {
                 refused: refused.contains(saved),
                 unused: self.unused(machine, saved),
                 own: true,
+                paired: false,
+                direct: Direct::No,
+                takes_along: over_connect(saved)
+                    && view.is_some_and(|view| !view.found.paired.is_empty()),
                 unencrypted: None,
             })
             .collect();
@@ -142,9 +177,12 @@ impl App {
                 label: self.way_label(machine, &found.origin),
                 address: Some(found.origin.clone()),
                 in_use: used == Some(&*found.origin),
-                refused: false,
+                refused: refused.contains(&found.origin),
                 unused: None,
                 own: false,
+                paired: is_paired(&found.origin),
+                direct: direct(found),
+                takes_along: false,
                 unencrypted,
             };
             listed.insert(at, one);
@@ -172,6 +210,16 @@ impl App {
     /// ways that are left.
     pub fn remove_way(&mut self, environment_id: &str, saved: &str, tx: &mut Tx) {
         self.machines.routes.removing = None;
+        // One that was paired directly is among the saved ways only where the person paired it by hand.
+        let own = { self.machines.ways.get(environment_id) }
+            .is_some_and(|ways| ways.iter().any(|way| same_address(way, saved)));
+        if !own
+            && let Some(main) = self.screen_of_mut(environment_id)
+            && main.view.found.is_paired(saved)
+        {
+            main.act(Action::Unpair(saved.to_owned()));
+            return;
+        }
         let (id, way) = (environment_id.to_owned(), saved.to_owned());
         let (of, at) = (id.clone(), way.clone());
         self.keep(
@@ -187,6 +235,13 @@ impl App {
                 }
             },
         );
+    }
+
+    /// "Pair directly", for an address that the server told itself.
+    pub fn pair_directly(&mut self, environment_id: &str, address: &str) {
+        if let Some(main) = self.screen_of_mut(environment_id) {
+            main.act(Action::PairDirectly(address.to_owned()));
+        }
     }
 
     /// A way is not saved any more.

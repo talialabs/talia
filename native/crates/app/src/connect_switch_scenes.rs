@@ -249,4 +249,7 @@ fn older(app: &mut App, dark: bool) {
     let mut state = unlinked();
     state["linkableHere"] = json!(false);
     page(app, dark, signed_in(), &state);
+    if let Some(main) = app.main_mut() {
+        main.environment = "Workshop".into();
+    }
 }

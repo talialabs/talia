@@ -8,6 +8,7 @@ use crate::Follow;
 use crate::keys::Gate;
 use crate::settings;
 
+mod direct;
 mod unencrypted;
 
 const DESCRIPTION: &str = "machine/.well-known/t3/environment";

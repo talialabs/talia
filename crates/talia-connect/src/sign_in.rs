@@ -336,9 +336,9 @@ impl SignIn {
             .finish();
         let address = format!("{}/connect#{asked}", place.page);
         (screen.say)(&format!(
-            "Open this address to sign in to Talia Connect:\n  {address}\n\n\
-             Enter opens it in this machine's browser.\n\
-             No browser here? Type h and Enter to sign in on another device.\n"
+            "Sign in to Talia Connect with a browser ON THIS MACHINE.\n\
+             For a phone or any other computer type h and Enter: the address below does not \
+             work there.\n\n  {address}\n\nEnter opens it here.\n"
         ));
 
         let (codes, mut came) = mpsc::unbounded_channel();
@@ -367,8 +367,8 @@ impl SignIn {
                         }
                         Some(_) => if !(screen.browse)(&address) {
                             (screen.say)(
-                                "No browser could be opened here. Open the address above \
-                                 yourself, or type h and Enter.",
+                                "No browser could be opened here. Open the address above in \
+                                 one on this machine, or type h and Enter.",
                             );
                         },
                     },
@@ -433,8 +433,11 @@ impl SignIn {
         ));
         let polled = self.poll(place, &code);
         let answer = timeout(self.env.clock.as_ref(), lasts, polled).await;
-        self.finish(place, &answer.unwrap_or(Err(SignInError::Late))?)
-            .await
+        let answer = answer.unwrap_or(Err(SignInError::Late))?;
+        let granted = self.granted(place, &answer, None)?;
+        // At once: whoever pressed the button looks here for it.
+        say("✓ Approved.");
+        self.keep(granted).await
     }
 
     async fn poll(&self, place: &Place, code: &Code) -> Result<Answer, SignInError> {

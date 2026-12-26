@@ -18,10 +18,10 @@ use std::time::Duration;
 use crate::command::{self, APPS, Lock};
 use crate::fetch::Unfit;
 use crate::journal::{Begun, Journal, Status};
-use crate::manager::{Ran, State, run, run_with};
+use crate::manager::{Manager, Ran, State, run, run_with};
 use crate::{
-    APP, Answer, Around, Install, LAST_MIGRATION, Refused, Service, Started, indented, one_line,
-    release, server, shown,
+    APP, Answer, Around, Install, LAST_MIGRATION, Refused, Service, Started, fetch, indented,
+    one_line, release, server, shown,
 };
 
 const INSTALLER: &str = include_str!("../../../scripts/install");
@@ -188,7 +188,7 @@ fn change_of(bytes: u64) -> Option<Change> {
 }
 
 /// The database could not be read.
-fn unseen(error: &talia_store::Error) -> Refused {
+pub(crate) fn unseen(error: &talia_store::Error) -> Refused {
     Refused(format!(
         "Could not look into the database: {error}. Nothing was changed."
     ))
@@ -640,7 +640,7 @@ impl Service<'_> {
             Refused(format!(
                 "{error}\n{version} is installed, and may be starting. This does not look after it \
                  any more, and nothing goes back by itself: `{}` says how it is.{back}",
-                self.command("service status")
+                self.status_command()
             ))
         })?;
         let why = match started {
@@ -679,10 +679,14 @@ impl Service<'_> {
                  was put back, and it is started again by itself: `{}` says how it is. \"How to go \
                  back\" in docs/running.md is for the case that it does not stay up.",
                 indented(&why),
-                self.command("service status")
+                self.status_command()
             ))
         };
         if was_ready() {
+            // systemd and launchd do that by themselves.
+            if let Manager::ByHand(detached) = &self.manager {
+                detached.restart().await?;
+            }
             return Err(used());
         }
         // A version that tries again and again is better than none.
@@ -701,7 +705,7 @@ impl Service<'_> {
             return Err(Refused(format!(
                 "{failed}\nIt was stopped, and there is no version before it to go back to. When \
                  that is repaired: `{}`.",
-                self.command("service restart")
+                self.start_command()
             )));
         };
         // Before it starts, which then tells its clients.
@@ -806,7 +810,7 @@ impl Service<'_> {
                  back: {error}. {old} cannot read the changed one, so talia is stopped, and \
                  {version} is the installed one. Nothing is lost. When the reason is repaired: \
                  `{}`. Or go back by hand, see \"How to go back\" in docs/running.md.{copy}",
-                self.command("service restart")
+                self.start_command()
             ))
         })?;
         let database = database.unwrap_or_default();
@@ -851,11 +855,14 @@ impl Service<'_> {
             "{failed}\n{old}, which ran before, does not start any more either:{}\n{database}talia \
              is stopped, and {stays}. When the reason is repaired: `{}`.",
             indented(&again),
-            self.command("service restart")
+            self.start_command()
         )))
     }
 
     pub(crate) fn back_to(&self, folder: &Path) -> String {
+        if let Manager::ByHand(_) = &self.manager {
+            return fetch::back_to(self.around, folder);
+        }
         let folder = shown(&self.around.home, folder);
         self.command(&format!("service update {folder}"))
     }

@@ -71,12 +71,33 @@ pub enum Browser {
 }
 
 impl Browser {
-    /// The one that is likely at hand (`headlessSessionConfig`): over SSH, or
-    /// without a terminal, there is nobody at a browser of this machine.
+    /// The one that is likely at hand: over SSH, or without a terminal, there is
+    /// nobody at a browser of this machine. Upstream's `headlessSessionConfig`
+    /// looks no further. But the terminal of a server in a client says nothing of
+    /// SSH, nor does tmux or a console, and an address that comes back to this
+    /// machine is a dead end on any other. A code works everywhere.
     #[must_use]
-    pub fn at_hand(variable: impl Fn(&str) -> Option<String>, terminal: bool) -> Self {
-        let remote = ["SSH_CONNECTION", "SSH_TTY"];
-        if terminal && !remote.into_iter().any(|name| variable(name).is_some()) {
+    pub fn at_hand(
+        variable: impl Fn(&str) -> Option<String>,
+        terminal: bool,
+        is_mac: bool,
+    ) -> Self {
+        let is_set = |name: &&str| variable(name).is_some_and(|value| !value.is_empty());
+        let over_ssh = ["SSH_CONNECTION", "SSH_TTY"].iter().any(is_set);
+        // What talia and upstream give each terminal. tmux changes the first.
+        let of_a_server = variable("TERM_PROGRAM").is_some_and(|name| name == "t3code")
+            || is_set(&"T3CODE_THREAD_ID");
+        // WSL has no screen of its own, and Windows' browser reaches it.
+        let has_screen = is_mac
+            || [
+                "DISPLAY",
+                "WAYLAND_DISPLAY",
+                "WSL_DISTRO_NAME",
+                "WSL_INTEROP",
+            ]
+            .iter()
+            .any(is_set);
+        if terminal && has_screen && !over_ssh && !of_a_server {
             Self::Here
         } else {
             Self::Elsewhere

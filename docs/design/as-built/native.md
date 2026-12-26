@@ -4122,7 +4122,9 @@ Missing or not tried:
   no agent worked at the press. Where this app's own server does not say who works, the person is asked.
 - **Every server of talia goes to one release**: the one this app gets by the same press, else its own (`App::aim_servers`, each
   tick; `updates::offer` with a `goal`). The server's `serverVersion` stays upstream's through many releases, so
-  `capabilities.serverInstallation` is read: `release`, and `updatesTo` or `cannotUpdate` with why. The press names the release and
+  `capabilities.serverInstallation` is read: `release`, and `updatesTo` or `cannotUpdate` with why. Servers from
+  before `with_installation` (talia-service.md) say it only at `/.well-known/t3/environment`, which every connection reads first: it is put into their
+  configuration and `ready` where they leave it out (`updates::complete`). The press names the release and
   the server fetches it then. What already waits there and is as new or newer is taken instead. A server from before
   those fields that has nothing waiting is told of in words only: its release is not known, and it refuses a version it does not
   have. A build from source has no goal, and this app's own server never has one.
@@ -4154,7 +4156,10 @@ Missing or not tried:
 - Not as in the web app: servers in the app are replaced with it and have no row of their own; this app restarts when the person
   pauses, not after a countdown of five seconds, and not by itself after a failure; the message after the restart stands beside the run in the arrow; a server is
   fetched after the agents' programs of its machine and not while they are updated; a thread's composer says nothing of its server's
-  update, the sidebar does; a server over SSH that this app started is not replaced, and says why.
+  update, the sidebar does.
+- **A server that this app started over SSH** (`Method::Ssh`, `app/ssh/replace.rs`) and that is too old to be asked: its machine is told over
+  the connection ([native-ssh.md](native-ssh.md)). This app waits with its own restart until the machine has taken the update on; `Handed::ssh`
+  has the next start ask that machine again. Its other servers over SSH are asked as every server is.
 - Known and not repaired: a machine that goes away while its agents' installer runs leaves the run open until its answer is given up (30
   minutes), and this app's own update waits with it; "When they are done" is lost when the page that adds a server is open for five
   seconds, and by a quit; a server that was only downloading when this app was quit, and failed then, is said to have failed after 32 minutes at the latest.
@@ -4189,8 +4194,16 @@ Missing or not tried:
 - An archive is a mark (`archivedAt`) and deletes nothing. A project counts as archived when every copy is; where they
   differ the row has both buttons. Adding the folder of an archived project again brings it back on that machine alone,
   as upstream.
-- A picture as the icon is a path in the project's folder. A machine without that file shows its automatic icon
-  (`ProjectFaviconResolver`). A picture from outside the folder (only from this machine's own file dialog) is a path of
+- **One icon for all copies** (`app/project_icons.rs`; the web app draws each with its own server's). Of the copies at the
+  same folder of the repository, all are drawn with the icon of the newest file (`sourceChangedAt`, see
+  [`talia-files.md`](talia-files.md)); a copy without a time is the oldest, and with no time at all each keeps its own.
+  An icon that was chosen for a copy goes before those that were only found; with two different chosen ones each keeps
+  its own, and the copies without one have the newest that was found. An archived copy lends its icon to none while
+  another is there. This is only drawn (`Main::shown_icon`, which every place that draws an icon asks): nothing is
+  changed on a server, and "Use this icon everywhere" gives the shown one. The time is kept on this device with the
+  icon, so nothing changes while machines connect; therefore a large SVG is kept too, as a thumbnail.
+- A picture as the icon is a path in the project's folder. A machine without that file has its automatic icon there
+  (`ProjectFaviconResolver`) and is drawn with the file of another copy. A picture from outside the folder (only from this machine's own file dialog) is a path of
   one disk, so it is set on that machine alone and the dialog says so (upstream has no such choice with several
   machines). One picked there that is inside the folder is saved by its place in it.
 - **The settings of a project** go to the same folder of the repository on each machine, not to the first of the group
@@ -4608,7 +4621,7 @@ not taken into account.
 ## Small pictures and signs (row 42, `favicons`)
 
 - A project's icon file (row 73's `project_setup/pictures.rs`) is kept on this device
-  (`client/src/favicons.rs`, `project-icons.json`: files up to 24 KiB, larger rasters as a
+  (`client/src/favicons.rs`, `project-icons.json`: files up to 24 KiB, larger ones as a
   thumbnail, at most 128 and 1 MiB), so it is there at the next start. It is asked for again after
   30 minutes, on a new connection and when a clone moves on; the answer's file name carries the
   version, so an unchanged file is not got again.
@@ -5226,6 +5239,14 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   from then on it goes on and is kept (`registerSshConnection` in upstream's `onboarding.ts`, which goes on from
   the start). A question that nobody sees the page of any more is so not asked. Until that one has ended, the
   same machine is not added over SSH again: that would use a second code.
+- **"Your machines over SSH"** in Environments (`app/ssh_many.rs`, talia's own) connects several hosts, one after
+  the other, as "Connect over SSH…" does each. The list has the names of `~/.ssh/config` that are not here yet, not
+  those of `known_hosts`; none is ticked beforehand, none is tried again by itself. The next begins once the one before
+  is saved, so a machine that comes again under another name is refused before a second code is used; when one cannot
+  be saved, the rest does not begin, since only one such can be held for "Save again". "was in T3 Code" marks what the plain
+  `saved-environments.json` of its desktop app names (`client/src/ssh/many.rs`). That file is from before June 2026:
+  newer versions keep their machines encrypted, together with the tokens, and that is not opened. A machine that was
+  added there since is in the list only when the settings of `ssh` name it, and without the mark.
 - SSH may ask for a password, so where another way comes before it the connection over SSH is made only
   once it is needed (`App::ssh_when_needed`): the machine has been away for 3 s, or 10 s where a way comes after
   SSH or Talia Connect is among the ways, which are waited for (at the start the sign-in is read first), and the
@@ -5345,6 +5366,37 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   - Where the order was changed by an app from before, and the token of a way behind Talia Connect is not read yet
     (a question of the Keychain is open), the client does not know that way, takes Talia Connect for the last, and has
     the found ones before it for that long. After a move with this version the order of all says where the known ones go.
+  - **"Pair directly"** (`pairDirectlyConnection`; `Machine::pairs`, `client/direct.rs`, `store/direct.rs`): the machine
+    gives a code over the connection that is up, good for this device's key alone, and at the address a session for it.
+    That session is renewed there by the machine itself, with the key, so the address goes on working while the account
+    service does not answer. talia's server needed nothing for it. It is offered as upstream does: while the way in use
+    is opened by the account, on a machine that says `accessTokenRenewal` and `sessionKeyPairing`.
+    - The address must say that it is the machine before a code is asked for (upstream asks first). The code goes to
+      that address alone, and is taken back when it did not come to a session. A plain address at home needs the
+      person's yes for the pairing and for every use after it, as any other.
+    - The token is in `direct.json`, which only its owner can read, also on a Mac: it opens nothing without the key,
+      which is in the Keychain there. `sessions.json` is not touched, and an app from before does not see any of it.
+      What is not ours to read there counts as nothing, also the file of a later version after going back: the next
+      write replaces it, and the person pairs once more. It is not set aside, as that would be a token that outlives
+      the sign-out. When the system does not give the content, nothing is written in its place; with the last way over
+      the account the file goes all the same.
+    - They came over the account and go with it: when the person signs out, signs in anew, or takes the machine's
+      Talia Connect way away by hand (there upstream keeps them; here the question says so). A machine that was taken
+      out of the account keeps the way over it, which does not work, as long as an address is paired directly. Neither
+      signing out nor taking one away tells the machine: it lists the device under "Sharing & access" until its owner
+      removes it there, as in upstream. A pairing that is taken away while it is under way is ended at the machine too:
+      its code, or the session that came of it, over the connection that is up. After a sign-out nothing is sent any
+      more, so a session that was made in that moment stays in the list, and its token is kept nowhere. The same can
+      happen when the Talia Connect way itself is taken away during a pairing, as its end needs that connection.
+    - Only the way in use has its session renewed, so a pairing that is not used for 30 days ends at the machine and is
+      then refused. And a session that was paired directly can be given `relay:configure` with the switch of Talia
+      Connect, which one that the account opened cannot.
+    - A session that the machine does not take any more is tried to be renewed once. If that is refused as well, the
+      way is shown as "Sign-in refused" with "Pair directly" beside it, or, where the way in use cannot pair, with words
+      on what helps, and the others are used. Nothing is forgotten
+      because of an answer: over plain HTTP whoever is in between can give it.
+    - The connection goes over to the new session as to a better way, without a break (`Route::takes_over`). Another
+      running copy of the app hears of a pairing at its next start.
 - `checkHttpOrigin` is no
   check of a pairing link: upstream asks by it whether the HTTP address still answers after an upload or a picture failed.
 
@@ -6463,8 +6515,8 @@ points on, else the list. The choice of the list is not kept over a start.
   only while the server's last look was at exactly this text (`looked_at`); it looks when the typing rests for 0.6 s.
 - **The agent is a thread** (`report-box:<id>`) that this app started as it starts any other: in the project of a talia
   checkout if the server has one, else in the folder for threads without a project. The sidebar does not list it; the box has
-  "Open thread", and tells nothing over the window (`Facts::listed`). It is a Claude, or there is no report (see
-  `talia-reports.md`). Other clients of the server list it as "Report to talia". It is archived when the report is done with.
+  "Open thread", and tells nothing over the window (`Facts::listed`). It is a Claude; every
+  other program writes without a thread (below). Other clients of the server list it as "Report to talia". It is archived when the report is done with.
 - **What was written** is kept as the words of a message field are, under the key `report-box`; the text that the agent
   wrote and the person changed is kept by the thread's id. A start that fails puts words and pictures back.
 - The button shows the reports of one server: where a report waits or is on its way, else the one with the keyboard. Words on a
@@ -6474,8 +6526,15 @@ points on, else the list. The choice of the list is not kept over a start.
   `talia-launch-slots`); load balancing ("Auto balance") chooses machines, not accounts, and has no part in it. "Try again" sends
   the whole failed message once more (`retry::payload`), with another account if its own is at the limit. Where none has room
   the box says when the first one resets.
-- **Settings, Reports** says what the button is for, and hides it (`reportButton`, kept on this device). The box is then opened
-  there or from the command palette, and what waits is still in it.
+- **Settings, Reports** (`fault_reports_view.rs`, kept on this device) says what the button is for. `reportButton` hides the button; the box
+  is then opened there or from the command palette, and what waits is still in it. `reportWriter` has the choice by server:
+  nothing is "Any with usage left" (a healthy Claude with room, then another program with room: `report_box::writer`), and a
+  chosen one is never replaced by itself. At its limit the box says so and offers another one for this report, by a press.
+- **Everything but Claude writes from the words alone** (`report_box::way`, `write_alone`): one request to the server, no thread,
+  no pictures, files or source, and no question back. The text comes back as one that the person changed
+  (`report-text:report-box:alone-<id>`), so it is there after a restart. Closed before the answer, the app has the words in the
+  box again and says that they may have been sent, as for a thread. Which providers may, and why the others may not, is in
+  `talia-report-sender.md`.
 - **A server that takes no reports from this sign-in** (`ReportsForbiddenError`: a session that is not the desktop app's, as
   `talia auth session issue` makes one) is answered with what to do (`fault_reports::refused`), here and in Settings,
   Reports, and everything typed stays. The app renews no sign-in for it: pairing itself always gives a good one.

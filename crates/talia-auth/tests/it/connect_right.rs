@@ -13,6 +13,7 @@ use talia_auth::{
 use talia_contracts::{AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access};
 use talia_kernel::Env;
 
+use crate::devices::revoke;
 use crate::proofs::Phone;
 use crate::support::{Answer, Server, SignedIn, post};
 
@@ -491,4 +492,59 @@ async fn a_session_from_before_is_given_it_too() {
     assert!(!has(&server, &mine).await, "nothing is given by itself");
     assert_eq!(ask(&server, &mine).await.status, 200);
     assert!(has(&server, &mine).await);
+}
+
+/// What a client left here for notices goes by the session's end or its key's
+/// (`owners.rs`), and the right by the session's row: a press changes neither who
+/// it is nor that both end, however it ends.
+#[tokio::test]
+async fn the_right_and_what_was_left_here_end_together() {
+    for ends in ["revoked", "revoked with all others", "expired"] {
+        for with_a_key in [false, true] {
+            let what = format!("{ends}, key: {with_a_key}");
+            let server = Server::unscripted().await;
+            let owner = server.sign_in().await;
+            let code = code(&server, &owner, json!({})).await;
+            let phone = Phone::new();
+            let proof = with_a_key.then(|| phone.proof(&server, "pairs", ("POST", TOKEN), None));
+            let token = paired(&server, &code, &APP, proof).await;
+            // A proof is good once.
+            let headers = |line, id: &str| {
+                if !with_a_key {
+                    return bearer(&token).to_vec();
+                }
+                let proof = phone.proof(&server, id, line, Some(&token));
+                vec![("authorization", format!("DPoP {token}")), ("dpop", proof)]
+            };
+            let id = id_of(&server, &headers(("GET", "/api/auth/session"), "looks")).await;
+            let left_by = server.owners.owner(&id).await.unwrap().unwrap();
+            assert_eq!(
+                ask(&server, &headers(("POST", ASK), "presses"))
+                    .await
+                    .status,
+                200
+            );
+            assert_eq!(how_many(&server).await, 2, "{what}");
+            let after = server.owners.owner(&id).await.unwrap();
+            assert_eq!(after.as_ref(), Some(&left_by), "{what}");
+            let gone = server.owners.gone(vec![left_by.clone()]).await.unwrap();
+            assert!(gone.is_empty(), "{what}");
+
+            match ends {
+                "revoked" => revoke(&server, &owner, &id).await,
+                "expired" => server.clock.advance(Duration::from_hours(24 * 60)).await,
+                _ => {
+                    let seen = [("cookie", owner.cookie.as_str())];
+                    let path = "/api/auth/clients/revoke-others";
+                    let answer = server.send(post(path, &json!({}), &seen)).await;
+                    assert_eq!(answer.status, 200, "{what}: {}", answer.body);
+                }
+            }
+            let answer = ask(&server, &headers(("POST", ASK), "again")).await;
+            assert_eq!(answer.status, 401, "{what}: {}", answer.body);
+            assert_eq!(server.owners.owner(&id).await.unwrap(), None, "{what}");
+            let gone = server.owners.gone(vec![left_by.clone()]).await.unwrap();
+            assert_eq!(gone, [left_by], "{what}");
+        }
+    }
 }

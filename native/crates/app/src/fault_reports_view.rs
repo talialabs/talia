@@ -3,17 +3,24 @@
 //! several, or to send later ones by themselves.
 
 use rune::{El, col, el, icon, row, text};
+use rune_kit::SelectOption;
 use talia_native_client::fault_reports::{Public, Report, Reports, State};
 use talia_native_client::issues::ago;
+use talia_native_client::{report_box, settings};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::about_view::link_button;
 use crate::app::report_box::Sign;
+use crate::app::settings::Choice;
+use crate::app::text_generators::Task;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::keys::meant_for;
 use crate::look::{Look, SMALL, TINY, TITLE};
-use crate::settings_page::{card, heading, setting, switch};
+use crate::preferences_view::listed as listed_names;
+use crate::settings_page::{
+    Pick, card, heading, model_id, model_sign, pick, picked, setting, switch,
+};
 use crate::sign_in_view::{alert, button, words};
 use crate::tools_view::saying;
 
@@ -21,23 +28,23 @@ use crate::tools_view::saying;
 const ABOUT: [&str; 4] = [
     "Press this button in the window's lower right corner when something in talia is wrong or \
      missing, and say it in your own words.",
-    "An agent makes an issue of it, with a Claude account of this server. You read the exact text \
+    "An agent makes an issue of it, with an account of this server. You read the exact text \
      and can change it. Nothing is published until you press “File issue”.",
     "The issue is public on GitHub, under the account this server is signed in to there. Leave out \
      names and anything private.",
     "An agent looks at the issues there and often repairs the fault by itself.",
 ];
 
-pub(crate) fn page(look: &Look, app: &App, main: &Main, now: i64) -> El {
+pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     col()
         .key("settings-reports-page")
         .gap(24.0)
-        .child(own(look, app, main))
-        .child(kept(look, main, now))
+        .child(own(look, app, main, layer))
+        .child(kept(look, main, app.now))
 }
 
 /// The person's own reports: what the button is, whether it is there, and those that wait.
-fn own(look: &Look, app: &App, main: &Main) -> El {
+fn own(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     // As it is drawn in the corner (`report_box_view`).
     let sign = el()
         .key("report-button-picture")
@@ -69,12 +76,12 @@ fn own(look: &Look, app: &App, main: &Main) -> El {
             }
         });
     // The box is of the server where one waits, and shows that one first.
-    let (state, words) = match app.report_sign() {
+    let (state, label) = match app.report_sign() {
         Sign::Quiet => ("Also without the button.", "Write a report"),
         Sign::Working => ("One is being written.", "Open"),
         Sign::NeedsYou => ("One needs you.", "Open"),
     };
-    let write = Button::new(words)
+    let write = Button::new(label)
         .variant(Variant::Secondary)
         .size(Size::Xs)
         .build(look.paint())
@@ -92,6 +99,14 @@ fn own(look: &Look, app: &App, main: &Main) -> El {
         ),
         setting(
             look,
+            "Written by",
+            "Claude can also read your pictures, files and talia's source. The others write from \
+             your words only.",
+            None,
+            vec![writer(look, main, layer)],
+        ),
+        setting(
+            look,
             "Report a problem with talia",
             state,
             None,
@@ -103,6 +118,87 @@ fn own(look: &Look, app: &App, main: &Main) -> El {
         .gap(10.0)
         .child(heading(look, "The report button"))
         .child(card(look, rows))
+        .children(not_offered(main).map(|names| {
+            words(
+                look,
+                format!(
+                    "Not offered: {names}. A report is written after reading what strangers wrote, \
+                     and talia cannot keep {} from using tools then.",
+                    if names.contains(" and ") {
+                        "them"
+                    } else {
+                        "it"
+                    }
+                ),
+            )
+            .key("report-not-offered")
+        }))
+}
+
+/// The providers that are on and cannot write one.
+fn not_offered(main: &Main) -> Option<String> {
+    let config = main.server_config();
+    let names: Vec<String> = { settings::providers(config).into_iter() }
+        .filter(|one| one.enabled && report_box::keeps_tools(config.value(), &one.instance))
+        .map(|one| one.name)
+        .collect();
+    (!names.is_empty()).then(|| listed_names(&names))
+}
+
+/// The select with every model that can write one, and "any" before them.
+fn writer(look: &Look, main: &Main, layer: &mut Vec<El>) -> El {
+    const ANY: &str = "any";
+    let chosen = main.report_choice();
+    let task = Task {
+        instance: chosen
+            .as_ref()
+            .map(|one| one.instance_id.clone())
+            .unwrap_or_default(),
+        model: chosen
+            .as_ref()
+            .map(|one| one.model.clone())
+            .unwrap_or_default(),
+        follows: false,
+        testable: false,
+    };
+    let config = main.server_config().value();
+    let offers = main.task_offers(&task).into_iter();
+    let offers = offers.filter(|one| report_box::way(config, &one.instance).is_some());
+    let offers = offers.map(|one| {
+        SelectOption::new(model_id(&one.instance, &one.slug), one.name).group(one.group)
+    });
+    let any = SelectOption::new(ANY, "Any with usage left");
+    // A model that is not offered any more is still said by its name.
+    let label = chosen.as_ref().map(|one| {
+        let config = main.server_config();
+        let catalog = config.catalog();
+        let known = catalog.model(one).map(|model| model.short.clone());
+        known.unwrap_or_else(|| one.model.clone())
+    });
+    let sign = chosen
+        .as_ref()
+        .map(|one| model_sign(look, main, &one.instance_id));
+    let current = chosen.as_ref();
+    let current = current.map_or_else(
+        || ANY.to_owned(),
+        |one| model_id(&one.instance_id, &one.model),
+    );
+    let kept = chosen.clone();
+    pick(
+        look,
+        main,
+        layer,
+        Pick {
+            choice: Choice::ReportWriter,
+            key: "report-writer-model",
+            name: "Written by",
+            options: std::iter::once(any).chain(offers).collect(),
+            current: Some(current),
+            words: label,
+            sign,
+        },
+        move |main, id| main.choose_report_writer(picked(id, kept.as_ref()).as_ref()),
+    )
 }
 
 /// The faults that agents noted, kept by the server.

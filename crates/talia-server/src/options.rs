@@ -179,8 +179,9 @@ Usage: talia [start|serve] [options] [cwd]
                      account with this address. Somebody signed in to that
                      account compares the code and approves it on another
                      device. request status says how that stands
-    --headless       sign in with a code on any device. By itself over SSH and
-                     without a terminal
+    --headless       sign in with a code on any device. By itself over SSH,
+                     without a terminal, without a screen, and in a terminal
+                     of talia or T3 Code
     --browser        sign in with a browser that comes back to 127.0.0.1:34338
                      here, over SSH with `ssh -L 34338:127.0.0.1:34338`
     --json           the answer for scripts, of status and of what is about a
@@ -642,6 +643,10 @@ fn service(
         "update" => return update(&arguments, around),
         // Not in the help: a server asks systemd or launchd to run it.
         "finish-update" => return finish(&arguments),
+        // The same for a server without them (`by_hand.rs` in talia-service).
+        "finish-by-hand" => return finish_by_hand(&arguments, around),
+        "take-over" => return take_over(&arguments),
+        "finish-left" => return finish_left(&arguments, around),
         "protect" => return protect(&arguments),
         "" | "-h" | "--help" => return Ok(Command::Help(help::SERVICE)),
         "start" => {
@@ -694,15 +699,77 @@ fn protect(arguments: &[OsString]) -> Result<Command, UsageError> {
     Ok(Command::Service(talia_service::Command::Protect(protect)))
 }
 
+fn is_id(id: &&str) -> bool {
+    (1..=64).contains(&id.len())
+        && !id.starts_with('-')
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+}
+
+/// The arguments after `service finish-by-hand`: the id and the data folder.
+fn finish_by_hand(
+    arguments: &[OsString],
+    around: &Surroundings<'_>,
+) -> Result<Command, UsageError> {
+    match arguments {
+        [id, folder]
+            if let (Some(id), Some(folder)) = (id.to_str().filter(is_id), folder.to_str()) =>
+        {
+            Ok(Command::Service(talia_service::Command::FinishByHand {
+                id: id.to_owned(),
+                base_dir: around.path(folder)?,
+            }))
+        }
+        _ => Err(UsageError(
+            "service finish-by-hand is for the server alone".to_owned(),
+        )),
+    }
+}
+
+/// The argument after `service finish-left`: the data folder.
+fn finish_left(arguments: &[OsString], around: &Surroundings<'_>) -> Result<Command, UsageError> {
+    match arguments {
+        [folder] if let Some(folder) = folder.to_str().filter(|it| !it.starts_with('-')) => {
+            let base_dir = around.path(folder)?;
+            let left = talia_service::Command::FinishLeft { base_dir };
+            Ok(Command::Service(left))
+        }
+        _ => Err(UsageError(
+            "service finish-left is for talia's app alone".to_owned(),
+        )),
+    }
+}
+
+/// The arguments after `service take-over`: the app, the release, the id and the
+/// name of the version's folder that was installed.
+fn take_over(arguments: &[OsString]) -> Result<Command, UsageError> {
+    let words: Vec<&str> = arguments.iter().filter_map(|word| word.to_str()).collect();
+    match words.as_slice() {
+        [launcher, goal, id, installed]
+            if arguments.len() == 4
+                && (1..=64).contains(&launcher.len())
+                && launcher.bytes().all(|byte| byte.is_ascii_hexdigit())
+                && is_id(id)
+                && !installed.starts_with('.')
+                && !installed.contains('/') =>
+        {
+            let ask = talia_service::TakeOver {
+                launcher: (*launcher).to_owned(),
+                goal: (*goal).to_owned(),
+                id: (*id).to_owned(),
+                installed: (*installed).to_owned(),
+            };
+            Ok(Command::Service(talia_service::Command::TakeOver(ask)))
+        }
+        _ => Err(UsageError(
+            "service take-over is for talia's app alone".to_owned(),
+        )),
+    }
+}
+
 /// The arguments after `service finish-update`: the id that a server gave.
 fn finish(arguments: &[OsString]) -> Result<Command, UsageError> {
-    let is_id = |id: &&str| {
-        (1..=64).contains(&id.len())
-            && !id.starts_with('-')
-            && id
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-    };
     match arguments {
         [id] if let Some(id) = id.to_str().filter(is_id) => Ok(Command::Service(
             talia_service::Command::Finish(id.to_owned()),
@@ -2176,6 +2243,42 @@ mod tests {
         assert_eq!(read("service finish-update 0a-1"), finish("0a-1"));
         for wrong in ["", " a b", " ../a", " --id"] {
             assert!(read(&format!("service finish-update{wrong}")).is_err());
+        }
+        assert_eq!(
+            read("service finish-by-hand 0a-1 /home/u/.talia"),
+            Ok(talia_service::Command::FinishByHand {
+                id: "0a-1".to_owned(),
+                base_dir: "/home/u/.talia".into(),
+            })
+        );
+        let ask = talia_service::TakeOver {
+            launcher: "0af".to_owned(),
+            goal: "0.2.0".to_owned(),
+            id: "0a-1".to_owned(),
+            installed: "0afe123".to_owned(),
+        };
+        assert_eq!(
+            read("service take-over 0af 0.2.0 0a-1 0afe123"),
+            Ok(talia_service::Command::TakeOver(ask))
+        );
+        assert_eq!(
+            read("service finish-left /home/u/.talia"),
+            Ok(talia_service::Command::FinishLeft {
+                base_dir: "/home/u/.talia".into(),
+            })
+        );
+        for wrong in [
+            "finish-by-hand 0a-1",
+            "finish-by-hand --id /x",
+            "finish-left",
+            "finish-left --base-dir",
+            "take-over 0af 0.2.0 0a-1",
+            "take-over ../a 0.2.0 0a-1 0afe123",
+            "take-over 0af 0.2.0 --id 0afe123",
+            "take-over 0af 0.2.0 0a-1 ..",
+            "take-over 0af 0.2.0 0a-1 ../x",
+        ] {
+            assert!(read(&format!("service {wrong}")).is_err(), "{wrong}");
         }
         assert_eq!(read("install"), Ok(talia_service::Command::AddCommand));
         let remove = |yes| Ok(talia_service::Command::RemoveAll { yes });
