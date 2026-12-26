@@ -655,6 +655,8 @@ impl Main {
             ask: std::mem::take(&mut self.beside.ask),
             ..Beside::default()
         };
+        // It is not polled from here on.
+        self.tick_viewer();
         self.drop_tracker_form();
         self.drop_cloud_editor();
         said
@@ -693,6 +695,7 @@ impl Main {
     fn leave_front(&mut self) {
         self.leave_draft_row();
         self.beside.behind = true;
+        self.tick_viewer();
         self.commit_typed();
         // What waits to be confirmed is asked over the window, and this one has it no longer.
         self.drop_upkeep_questions();

@@ -890,6 +890,44 @@ fn hears_presses(pane: El, id: app::PaneId) -> El {
     .on_any_press(move |app: &mut App, _, _, tx: &mut Tx| app.pressed_in(id, tx))
 }
 
+/// The dialogs of a thread or a page. While the settings or the usage stand in the place of the
+/// panes these are not drawn, whichever way was taken there: a dialog lies over everything. What
+/// was typed in one waits and comes back with the panes.
+fn over_the_panes(
+    app: &App,
+    look: &look::Look,
+    main: &Main,
+    dark: bool,
+    cx: &mut Cx<App>,
+) -> Vec<El> {
+    use app::issues::IssueViews;
+    use app::pulls::PullViews;
+
+    let window = cx.window_size();
+    let mut over = plan::overlays(app, main, dark);
+    over.extend(quotes_view::toolbar(look, main, cx));
+    over.extend(quotes_view::popover(look, main));
+    over.extend(player_view::full(main));
+    over.extend(diff_comments::peek(look, main));
+    over.extend(annotation_card::peek(look, main));
+    over.extend(html_view::dialog(app, main, dark, window));
+    over.extend(mcp_frame_view::full(app, main, dark, window));
+    over.extend(rewind_view::overlay(look, main));
+    over.extend(saved_views_view::dialog::<IssueViews>(look, main));
+    over.extend(saved_views_view::dialog::<PullViews>(look, main));
+    over.extend(issue_links_view::picker(app, main, dark));
+    over.extend(workflows_view::dialogs(look, main, window));
+    over.extend(thread_pulls_view::dialog(app, main, dark));
+    over.extend(pull_edit_view::overlay(look, main).into_iter().flatten());
+    over.extend(pull_checks_view::overlay(look, main).into_iter().flatten());
+    over.extend(pull_head_view::review(look, main));
+    over.extend(comment_help_view::overlay(look, main));
+    over.extend(publish_view::dialog(app, main, dark));
+    over.extend(pasted_view::dialog(app, main, dark));
+    over.extend(background_view::dialog(app, main, dark, window));
+    over
+}
+
 /// Behind an open dialog the window's outermost element hears no press; this one does, so that a
 /// press that closes a dialog counts as the first of a double press too ([`steady`]).
 fn hears_every_press() -> El {
@@ -1119,6 +1157,9 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
     let settings = settings_page::view(app, main, dark, cx.window_size());
     let usage = pages_view::in_their_place(app, main, dark, cx.window_size());
     let covered = settings.is_some() || usage.is_some();
+    // It goes by itself with what it was opened over, which may be the settings.
+    let mut viewer = viewer_view::view(look, main, cx.window_size());
+    let over_all = main.viewer_covers_all();
     let under = |drawn: El| if covered { drawn.inert() } else { drawn };
     let threads = sidebar::view(app, main, app.chrome_dark(dark), width);
     let threads =
@@ -1173,37 +1214,20 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         // What the parts float over the window, such as the lists of the message field: over the
         // panes and the card, under every dialog.
         .child(talia_native_parts::popover::layer())
-        .children(plan::overlays(app, main, dark))
-        .children(quotes_view::toolbar(look, main, cx))
-        .children(quotes_view::popover(look, main))
-        .children(viewer_view::view(look, main, cx.window_size()))
-        .children(player_view::full(main))
-        .children(diff_comments::peek(look, main))
-        .children(annotation_card::peek(look, main))
-        .children(html_view::dialog(app, main, dark, cx.window_size()))
-        .children(mcp_frame_view::full(app, main, dark, cx.window_size()))
-        .children(add_project::overlay(app, look, main))
-        .children(rewind_view::overlay(look, main))
-        .children(saved_views_view::dialog::<app::issues::IssueViews>(
-            look, main,
-        ))
-        .children(saved_views_view::dialog::<app::pulls::PullViews>(
-            look, main,
-        ))
-        .children(issue_links_view::picker(app, main, dark))
-        .children(workflows_view::dialogs(look, main, cx.window_size()))
-        .children(thread_pulls_view::dialog(app, main, dark))
-        .children(pull_edit_view::overlay(look, main).into_iter().flatten())
-        .children(pull_checks_view::overlay(look, main).into_iter().flatten())
-        .children(pull_head_view::review(look, main))
-        .children(comment_help_view::overlay(look, main))
-        .children(publish_view::dialog(app, main, dark))
-        .children(pasted_view::dialog(app, main, dark))
-        .children(background_view::dialog(app, main, dark, cx.window_size()))
+        .children(
+            (!covered)
+                .then(|| over_the_panes(app, look, main, dark, cx))
+                .into_iter()
+                .flatten(),
+        )
+        .children(viewer.take_if(|_| !over_all))
         .children(settings.is_none().then(settings_page::away))
         .children(settings.into_iter().flatten())
         .children(usage.is_none().then(usage_view::away))
         .children(usage.into_iter().flatten())
+        .children(viewer)
+        // It is no thread's: it stays where the settings come, over them.
+        .children(add_project::overlay(app, look, main))
         // Its key works on the usage page too.
         .children(shortcut_sheet_view::dialog(look, main, cx.window_size()))
         // Wider than the list it belongs to, which stays in use beside these two.

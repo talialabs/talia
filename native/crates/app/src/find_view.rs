@@ -320,7 +320,7 @@ impl Offer {
         match self {
             Self::Add => {
                 close(app);
-                // Its dialog lies under them.
+                // The project's thread comes in their place.
                 app.leave_settings_for();
                 app.add_project();
             }

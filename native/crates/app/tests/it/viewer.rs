@@ -3,12 +3,16 @@
 use std::sync::Arc;
 
 use rune::{Key, KeyEvent, Runtime};
+use talia_native::app::pages::Page;
 use talia_native::app::viewer::Origin;
 use talia_native::app::{App, Main};
+use talia_native::menu;
+use talia_native::scenes::NOW;
 use talia_native::viewer_scenes::{serve, serve_at};
+use talia_native_client::report_box::WRITING;
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind, Status, ToolKind};
-use talia_native_client::{Action, Event, Refusal};
+use talia_native_client::{Action, Event, Refusal, shortcuts};
 
 use crate::window::{actions, main_of};
 use crate::{scene, settle};
@@ -284,6 +288,112 @@ fn escape_leaves_the_drawing_first_and_the_viewer_after_it() {
     settle(&mut runtime);
     assert!(main_of(&runtime).viewer().is_none());
     assert_eq!(main_of(&runtime).pictures()[0].bytes, before.bytes);
+}
+
+/// "Settings…" in the menu bar, which has the key ⌘, too: the window itself knows no such key.
+fn settings_by_menu(runtime: &mut Runtime<App>) {
+    let items = menu::items(true, false, shortcuts::defaults());
+    let item = items.iter().find(|item| item.title() == "Settings…");
+    let item = item.expect("the entry");
+    runtime.update(|app, tx| assert!(item.invoke(app, tx)));
+    settle(runtime);
+    assert!(main_of(runtime).settings_page().is_some());
+}
+
+#[test]
+fn the_viewer_goes_when_something_else_comes_in_its_place() {
+    type Way = (&'static str, fn(&mut Runtime<App>));
+    let ways: [Way; 4] = [
+        ("the menu bar and its key", settings_by_menu),
+        ("the usage", |runtime| {
+            main_mut(runtime, |main| main.open_usage(NOW));
+        }),
+        ("a page", |runtime| {
+            main_mut(runtime, |main| main.open_page(Page::Issues));
+        }),
+        ("a notice of another thread", |runtime| {
+            let open = main_of(runtime).thread_id().map(str::to_owned);
+            let threads = main_of(runtime).view.shell.threads.iter();
+            let other = { threads.map(|one| one.id.clone()) }.find(|id| Some(id) != open.as_ref());
+            let other = other.expect("another thread");
+            main_mut(runtime, |main| main.open_thread(&other));
+        }),
+    ];
+    for (way, go) in ways {
+        let mut runtime = scene("viewer");
+        assert!(runtime.find("preview").is_some());
+        go(&mut runtime);
+        assert!(runtime.find("preview").is_none(), "{way}");
+        assert!(main_of(&runtime).viewer().is_none(), "{way}");
+    }
+}
+
+pub(crate) const DIAGRAM: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#0a0"/></svg>"##;
+
+/// The report box is open with a picture, over the thread or over what covers it.
+fn enlarge_of_report(runtime: &mut Runtime<App>) {
+    main_mut(runtime, |main| {
+        main.open_draft_picture(WRITING, 0);
+        serve(main);
+    });
+}
+
+#[test]
+fn a_picture_of_a_report_opens_over_the_settings_too() {
+    let mut runtime = scene("report-writing");
+    settings_by_menu(&mut runtime);
+    enlarge_of_report(&mut runtime);
+    assert!(runtime.find("preview").is_some());
+    main_mut(&mut runtime, Main::close_settings);
+    assert!(runtime.find("preview").is_none());
+}
+
+#[test]
+fn the_viewer_goes_when_another_pane_gets_the_keyboard() {
+    let mut runtime = scene("beside-streaming");
+    let front = main_of(&runtime).keyboard_pane();
+    main_mut(&mut runtime, |main| {
+        main.open_diagram("graph TD", DIAGRAM, (10, 10));
+    });
+    assert!(runtime.find("preview").is_some());
+    let other = { main_of(&runtime).panes().into_iter() }.find(|id| *id != front);
+    let other = other.expect("another pane");
+    let thread = main_of(&runtime).with_pane(other, |main| main.thread_id().map(str::to_owned));
+    let thread = thread.flatten().expect("its thread");
+    main_mut(&mut runtime, |main| main.open_thread(&thread));
+    assert_eq!(main_of(&runtime).keyboard_pane(), other);
+    assert!(runtime.find("preview").is_none());
+    assert!(main_of(&runtime).viewer().is_none());
+}
+
+#[test]
+fn no_dialog_of_a_thread_or_a_page_lies_over_the_settings() {
+    let dialogs = [
+        ("publish", "publish-dialog"),
+        ("issue-picker", "issue-link-picker"),
+        ("link-pull", "link-pull-dialog"),
+    ];
+    for (name, dialog) in dialogs {
+        let mut runtime = scene(name);
+        assert!(runtime.find(dialog).is_some(), "{name}");
+        settings_by_menu(&mut runtime);
+        assert!(runtime.find(dialog).is_none(), "{name}");
+        main_mut(&mut runtime, Main::close_settings);
+        assert!(runtime.find(dialog).is_some(), "{name}");
+        main_mut(&mut runtime, |main| main.open_usage(NOW));
+        assert!(runtime.find(dialog).is_none(), "{name}");
+    }
+}
+
+/// Closing it would lose the drawing without a question.
+#[test]
+fn a_drawing_that_is_not_saved_stays_when_the_settings_open() {
+    let mut runtime = scene("drawing");
+    settings_by_menu(&mut runtime);
+    assert!(runtime.find("preview").is_some());
+    main_mut(&mut runtime, Main::close_settings);
+    let drawing = main_of(&runtime).drawing().expect("the drawing");
+    assert_eq!(drawing.marks.len(), 3);
 }
 
 /// The path or thread of everything whose address was asked for.
