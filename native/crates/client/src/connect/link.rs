@@ -516,6 +516,8 @@ fn config_request(service: &str, link: &Link) -> Value {
 pub enum Ask {
     /// How the link is.
     State,
+    /// The same, after the machine has looked anew whether it is reached from outside.
+    Look,
     /// To link it, or to end the link.
     Switch { account: Account, on: bool },
     /// Whether the service keeps webhook requests while the machine is away.
@@ -526,6 +528,7 @@ impl std::fmt::Debug for Ask {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::State => out.write_str("State"),
+            Self::Look => out.write_str("Look"),
             Self::Switch { on, .. } => write!(out, "Switch({on})"),
             Self::Hold { on } => write!(out, "Hold({on})"),
         }
@@ -546,6 +549,14 @@ pub(crate) fn begin(keys: Keys, ask: Ask, hear: impl Fn(Heard) + Send + Sync + '
     let (account, on) = match ask {
         Ask::State => {
             tokio::spawn(async move { hear(Heard::State(state(&keys).await)) });
+            return;
+        }
+        Ask::Look => {
+            tokio::spawn(async move {
+                // What it finds is in the state too, and one that cannot look says how it is.
+                let _ = machine(&keys, "/api/connect/reachability", None).await;
+                hear(Heard::State(state(&keys).await));
+            });
             return;
         }
         Ask::Hold { on } => {

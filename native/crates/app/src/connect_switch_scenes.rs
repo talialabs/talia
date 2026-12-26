@@ -117,7 +117,7 @@ pub fn asked(main: &Main) -> Vec<(u64, Option<bool>)> {
             *number,
             match ask {
                 Ask::Switch { on, .. } => Some(*on),
-                Ask::State | Ask::Hold { .. } => None,
+                Ask::State | Ask::Look | Ask::Hold { .. } => None,
             },
         )),
         _ => None,
@@ -202,13 +202,19 @@ fn on(app: &mut App, dark: bool) {
     page(app, dark, signed_in(), &linked());
 }
 
-fn away(app: &mut App, dark: bool) {
-    let mut state = linked();
+/// The same as [`linked_open`], but nobody gets there.
+#[must_use]
+pub fn linked_unreached() -> Value {
+    let mut state = linked_open();
     state["reachability"] = json!({"status": "unreachable",
         "checkedAt": "2026-12-21T11:59:40.000Z", "cause": "port_blocked",
         "reason": "The tunnel cannot connect: port 7844 is blocked.", "hint": null,
         "fix": "Allow outgoing connections to port 7844 on this machine's network."});
-    page(app, dark, signed_in(), &state);
+    state
+}
+
+fn away(app: &mut App, dark: bool) {
+    page(app, dark, signed_in(), &linked_unreached());
 }
 
 fn works(app: &mut App, dark: bool) {

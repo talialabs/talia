@@ -1,5 +1,5 @@
 //! Where the account's tunnel leads to this machine, for a pairing link
-//! (`talia pair --connect`). Only while the machine is linked and its tunnel is
+//! (`talia pair --connect`) and for an agent (`talia mcp url`). Only while the machine is linked and its tunnel is
 //! open: a link with another address would lead nowhere. Not upstream's.
 
 use std::path::Path;

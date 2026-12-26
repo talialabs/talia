@@ -788,6 +788,89 @@ fn an_address_no_cloud_reaches_offers_the_apps_that_run_beside_it() {
     assert!(said(&runtime).contains("need a public address"));
 }
 
+/// What an app in a cloud needs stands in the dialog, with the switch, until the tunnel is there.
+#[test]
+fn an_app_in_a_cloud_is_offered_once_talia_connect_leads_to_the_machine() {
+    let far = format!("https://{ANYWHERE}/mcp");
+    let mut runtime = scene_timed("access-cloud-off", goes_on);
+    assert!(runtime.find("app-openclaw").is_some());
+    assert!(runtime.find("app-claude").is_none());
+    assert!(said(&runtime).contains("Each app still needs your approval."));
+    assert!(
+        runtime
+            .find("not-public/talia-connect-row/talia-connect")
+            .is_some()
+    );
+    // The switch does more than looking again.
+    assert!(runtime.find("check-again").is_none());
+
+    // It is open, and nobody has got there yet.
+    let mut open = connect_switch_scenes::linked_open();
+    open["reachability"] = serde_json::Value::Null;
+    for state in [open, connect_switch_scenes::linked_unreached()] {
+        link_stands(&mut runtime, &state);
+        assert!(runtime.find("app-claude").is_none());
+        assert!(runtime.find("check-again").is_some());
+    }
+    link_stands(&mut runtime, &connect_switch_scenes::linked_open());
+    assert!(runtime.find("not-public").is_none());
+    press(&mut runtime, "app-claude");
+    press(&mut runtime, "mcp-next");
+    press(&mut runtime, "mcp-next");
+    assert!(runtime.find("hand-over").is_some());
+    let url = |runtime: &Runtime<App>| main_of(runtime).mcp_url().expect("an address").0;
+    assert_eq!(url(&runtime), far);
+
+    // The tunnel closes: Claude is not opened with an address that it cannot reach.
+    link_stands(&mut runtime, &connect_switch_scenes::unlinked());
+    assert_eq!(url(&runtime), "http://127.0.0.1:4773/mcp");
+    assert!(runtime.find("hand-over").is_none() && runtime.find("get-code").is_none());
+    assert!(runtime.find("not-public").is_some());
+    link_stands(&mut runtime, &connect_switch_scenes::linked_open());
+    assert!(runtime.find("hand-over").is_some());
+}
+
+#[test]
+fn check_again_has_the_machine_look_at_its_tunnel() {
+    let looks = |runtime: &Runtime<App>| {
+        let asked = actions(runtime).iter().filter_map(|action| match action {
+            Action::Connect { ask, .. } => Some(format!("{ask:?}")),
+            _ => None,
+        });
+        asked.filter(|ask| ask == "Look").count()
+    };
+    let mut runtime = scene("access-cloud-unreached");
+    // The first look at the page asks how it stands.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        connect_switch_scenes::says(main, &connect_switch_scenes::linked_unreached());
+    });
+    settle(&mut runtime);
+    assert!(said(&runtime).contains("port 7844 is blocked"));
+    press(&mut runtime, "check-again");
+    assert_eq!(looks(&runtime), 1);
+    assert!(said(&runtime).contains("Checking\u{2026}"));
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        connect_switch_scenes::says(main, &connect_switch_scenes::linked_open());
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("app-claude").is_some());
+}
+
+#[test]
+fn the_page_gives_an_agent_the_address_that_works_from_anywhere() {
+    let mut runtime = scene_timed("access-cloud-url", goes_on);
+    let far = format!("https://{ANYWHERE}/mcp");
+    let give = format!("Tunnel connected. Give this URL to a hosted agent, such as ChatGPT: {far}");
+    assert!(said(&runtime).contains(&give));
+    link_stands(&mut runtime, &connect_switch_scenes::linked_unreached());
+    assert!(said(&runtime).contains("Talia Connect is unreachable right now"));
+    link_stands(&mut runtime, &connect_switch_scenes::unlinked());
+    assert!(said(&runtime).contains("running on this machine: http://127.0.0.1:4773/mcp"));
+    assert!(!said(&runtime).contains(&far));
+}
+
 #[test]
 fn a_session_gives_an_agent_no_more_than_it_has() {
     let mut runtime = scene("access-mcp");

@@ -127,6 +127,13 @@ impl LinkState {
         (is_name && !over_connect(&address)).then_some(address)
     }
 
+    /// Whether the machine was reached from outside when it last looked. None when it has not looked.
+    #[must_use]
+    pub fn is_reached(&self) -> Option<bool> {
+        let looked = self.reachability.as_ref()?;
+        Some(matches!(looked, Reachability::Reachable { .. }))
+    }
+
     /// `cloudChangeReplacesLink` for turning it on. Also of one whose link is gone and whose tunnel
     /// is not yet.
     pub(super) fn needs_link(&self) -> bool {

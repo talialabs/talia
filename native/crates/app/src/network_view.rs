@@ -8,7 +8,7 @@
 
 use rune::{El, col, row, text};
 use talia_native_client::access::Secret;
-use talia_native_client::network::{self, Endpoint, EndpointKind};
+use talia_native_client::network::{Endpoint, EndpointKind};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::access_view::copy;
@@ -47,8 +47,7 @@ pub(crate) fn card_of(look: &Look, main: &Main) -> Option<El> {
                 .map(|one| around(look, main, "tailscale-https", one.key("tailscale"))),
         );
     }
-    if let Some(url) = main.mcp_url() {
-        let said = network::mcp_said(&url);
+    if let Some((url, said)) = main.mcp_url() {
         let button = copy(look, main, "copy-mcp", "Copy", "mcp", Secret::new(url));
         let row = setting(look, "MCP URL", &said, None, vec![button])
             .key("mcp-url")

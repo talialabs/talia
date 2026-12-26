@@ -624,6 +624,28 @@ async fn how_a_machine_stands_is_read_or_not_known() {
 }
 
 #[tokio::test]
+async fn a_machine_looks_again_before_it_says_how_it_stands() {
+    const LOOK: &str = "machine/api/connect/reachability";
+    let stage = Stage::new().await;
+    stage.linked_to("user_1");
+    let look = async || {
+        let (tell, mut told) = mpsc::unbounded_channel();
+        link::begin(stage.paired(), link::Ask::Look, move |heard| {
+            let _ = tell.send(heard);
+        });
+        let heard = tokio::time::timeout(PATIENCE, told.recv()).await;
+        heard.expect("in time").expect("an answer")
+    };
+    // The first cannot look, and says how it is all the same.
+    for (status, times) in [(500, 1), (200, 2)] {
+        stage.instead(LOOK, status, json!({"status": "reachable"}));
+        let heard = look().await;
+        assert!(matches!(heard, link::Heard::State(Known::Read(state)) if state.linked));
+        assert_eq!((stage.times(LOOK), stage.times(STATE)), (times, times));
+    }
+}
+
+#[tokio::test]
 async fn webhooks_are_held_for_a_machine_and_the_rest_stays() {
     const PREFERENCES: &str = "machine/api/connect/preferences";
     let stage = Stage::new().await;

@@ -415,7 +415,7 @@
   ],
   "code": 0,
   "stdout": "http://<address>/mcp\n",
-  "stderr": "Only agents on this machine can reach this URL.\n"
+  "stderr": "Only agents on this machine can reach this URL. Turn on Talia Connect for hosted agents.\n"
  },
  {
   "args": [
@@ -425,6 +425,6 @@
   ],
   "code": 0,
   "stdout": "{\"url\":\"http://<address>/mcp\",\"connect\":false}\n",
-  "stderr": "Only agents on this machine can reach this URL.\n"
+  "stderr": "Only agents on this machine can reach this URL. Turn on Talia Connect for hosted agents.\n"
  }
 ]
