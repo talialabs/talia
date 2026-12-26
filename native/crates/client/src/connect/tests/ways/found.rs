@@ -284,10 +284,9 @@ async fn the_person_puts_one_behind_the_account_and_before_it() {
     assert_eq!(view.found.among(&[ACCOUNT.to_owned()])[0].0, 1);
     both.over(ACCOUNT).await;
     let sent = both.signed_at(&near);
-    both.connects_again(ACCOUNT).await;
-    assert_eq!(both.signed_at(&near), sent);
 
-    // Also at the next start, until it is put back.
+    // Also at the next start and at every connection after it, until it is put back. Not looked at
+    // before: a way that breaks soon after it was gone over to is tried last for a while.
     both.on_disk().await;
     both.start_again(None, true).await;
     both.over(ACCOUNT).await;

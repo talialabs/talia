@@ -264,7 +264,9 @@ fn an_address_the_machine_tells_can_be_moved() {
     assert_eq!(listed(&runtime), [&*found, &*connect]);
     runtime.click(&format!("route-down:{found}"));
     until(&mut runtime, "the way over the account", is_over_account);
-    assert_eq!(listed(&runtime), [&*connect, &*found]);
+    until(&mut runtime, "the order", |runtime| {
+        listed(runtime) == [&*connect, &*found]
+    });
     // It is nothing that is saved.
     assert_eq!(ways(&stage), [&*connect]);
 
@@ -280,8 +282,9 @@ fn an_address_the_machine_tells_can_be_moved() {
     runtime.state.drag_way(MACHINE, &connect, 1);
     runtime.state.let_way_go(true);
     until(&mut runtime, "the address it told", at(&found));
-    runtime.frame(FRAME);
-    assert_eq!(listed(&runtime), [&*found, &*connect]);
+    until(&mut runtime, "the order", |runtime| {
+        listed(runtime) == [&*found, &*connect]
+    });
 }
 
 /// What the account says of the machine is not where it is reached.
