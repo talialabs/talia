@@ -73,6 +73,8 @@ pub struct StandIn {
     pub link: Mutex<Value>,
     /// Bodies of the requests about a link, in turn.
     pub said: Mutex<Vec<(String, Value)>>,
+    /// The machines that ask to join the account, as the account service has them.
+    pub waiting: Mutex<Vec<Value>>,
     /// A real server instead of the machine here, and the code that opens it.
     pub real: Mutex<Option<Real>>,
     /// What is good now.
@@ -395,6 +397,57 @@ impl StandIn {
         body
     }
 
+    /// A machine called `name` asks to join.
+    pub fn asks(&self, name: &str) -> Value {
+        let der = Sha256::digest(name);
+        let at = "2026-12-26T09:00:00.000Z";
+        let request = json!({
+            "requestId": format!("hr_{name}_1234567890abcdef"), "status": "pending",
+            "environmentId": format!("environment-{name}"),
+            "environmentPublicKey": base64::engine::general_purpose::STANDARD.encode(der),
+            "hostKeyThumbprint": URL_SAFE_NO_PAD.encode(Sha256::digest(der)),
+            "managedTunnelsEnabled": true, "observed": null, "decidedAt": null,
+            "reported": {"hostName": name, "platform": "linux", "arch": "x64", "version": "1.2.3"},
+            "createdAt": at, "lastSeenAt": at, "expiresAt": "2099-01-01T00:00:00.000Z",
+        });
+        let mut waiting = self.waiting.lock().expect("who waits");
+        waiting.push(request.clone());
+        request
+    }
+
+    /// `POST /v1/client/host-requests/:requestId/approve` and `/reject`: for the key alone that the
+    /// request came with, and once.
+    fn decide(&self, asked: &Asked) -> Said {
+        let body = self.note(asked);
+        let mut parts = asked.path.rsplit('/');
+        let (verb, id) = (parts.next(), parts.next().unwrap_or_default());
+        let no = |status: u16, tag: &str, reason: Value| {
+            (
+                status,
+                json!({"_tag": tag, "reason": reason, "traceId": "t"}),
+            )
+        };
+        let mut waiting = self.waiting.lock().expect("who waits");
+        let at = waiting.iter().position(|one| one["requestId"] == id);
+        let Some(at) = at else {
+            return no(404, "RelayHostRequestNotFoundError", Value::Null);
+        };
+        if verb == Some("reject") {
+            let mut one = waiting.remove(at);
+            one["status"] = json!("rejected");
+            return (200, one);
+        }
+        let one = &mut waiting[at];
+        if one["hostKeyThumbprint"] != body["hostKeyThumbprint"] {
+            return no(400, "RelayHostRequestInvalidError", json!("key_mismatch"));
+        }
+        if one["status"] != "pending" {
+            return no(409, "RelayHostRequestConflictError", Value::Null);
+        }
+        one["status"] = json!("approved");
+        (200, one.clone())
+    }
+
     /// `POST /v1/client/environment-links` and what comes before it.
     fn links(&self, asked: &Asked) -> Said {
         let body = self.note(asked);
@@ -466,6 +519,12 @@ impl StandIn {
                 link["cloudUserId"] = body["cloudUserId"].clone();
                 link["relayUrl"] = body["relayUrl"].clone();
                 (200, json!({"ok": true}))
+            }
+            ("POST", "/api/connect/preferences") => {
+                for name in ["publishAgentActivity", "holdWebhooksWhileOffline"] {
+                    link[name] = body[name].clone();
+                }
+                (200, link.clone())
             }
             ("POST", "/api/connect/unlink") => {
                 *link = unlinked();
@@ -570,6 +629,17 @@ impl StandIn {
                     all.remove(0);
                 }
                 (200, json!({ "environments": all }))
+            }
+            ("GET", "/v1/client/host-requests") if account() => {
+                let waiting = self.waiting.lock().expect("who waits").clone();
+                (200, json!({ "requests": waiting }))
+            }
+            ("POST", path) if path.starts_with("/v1/client/host-requests/") => {
+                if account() {
+                    self.decide(asked)
+                } else {
+                    auth("invalid_bearer")
+                }
             }
             ("DELETE", path) if account() && path.ends_with(&id) => {
                 self.unlinked.store(true, Ordering::SeqCst);
@@ -736,7 +806,7 @@ pub fn unlinked() -> Value {
     json!({
         "linked": false, "cloudUserId": null, "relayUrl": null, "relayIssuer": null,
         "managedTunnelActive": false, "publishAgentActivity": false, "linkRevoked": false,
-        "linkableHere": true,
+        "linkableHere": true, "holdWebhooksWhileOffline": false,
     })
 }
 

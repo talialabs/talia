@@ -22,6 +22,7 @@ const { connectDeviceVerificationCode } = await file("packages/contracts/src/aut
 const words = await file("packages/client-runtime/src/relay/errorPresentation.ts");
 const errors = await file("packages/client-runtime/src/connection/errors.ts");
 const relay = await file("packages/contracts/src/relay.ts");
+const requests = await file("packages/contracts/src/relayHostRequests.ts");
 const { verifyDpopProof } = await file("packages/shared/src/dpop.ts");
 
 // A key of this script's own, from a fixed secret: it opens nothing.
@@ -119,6 +120,13 @@ const REFUSALS = [
     500,
     { _tag: "RelayInternalError", code: "internal_error", reason, traceId },
   ]),
+  ...requests.RelayHostRequestInvalidReason.literals.map((reason) => [
+    400,
+    { _tag: "RelayHostRequestInvalidError", reason, traceId },
+  ]),
+  [404, { _tag: "RelayHostRequestNotFoundError", traceId }],
+  [409, { _tag: "RelayHostRequestConflictError", status: "rejected", traceId }],
+  [429, { _tag: "RelayHostRequestRateLimitedError", traceId }],
 ];
 const refusals = REFUSALS.map(([status, body]) => {
   const said = errors.mapManagedRelayError({ _tag: "ManagedRelayRequestFailedError", relayError: body });

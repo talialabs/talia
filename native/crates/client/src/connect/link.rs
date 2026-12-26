@@ -26,7 +26,7 @@ use tokio::time::Instant;
 use super::account::{Account, Inner, SignIn, lock};
 use super::refusal::Refusal;
 use super::service::path_part;
-use super::switch::{Known, NO_CONFIGURE};
+use super::switch::{Known, LinkState, NO_CONFIGURE};
 use super::web::{By, Sent, ask};
 use crate::http::HttpError;
 use crate::keys::Keys;
@@ -203,6 +203,8 @@ pub(super) const ELSEWHERE: &str = "This machine is linked with another service,
     Connect. End that link where it was made, then turn this on here.";
 const NOT_ITSELF: &str = "The machine did not confirm that it is the one to be linked, so nothing \
     was linked.";
+const NO_TUNNEL: &str = "Talia Connect is not on for this machine any more.";
+const NO_HOLD: &str = "The server on this machine does not hold webhooks. Update it.";
 const NO_UNLINK: &str = "Could not unlink the environment from cloud";
 const NOT_CLOSED: &str = "The machine did not confirm that its tunnel is closed.";
 /// Where a person takes a machine out of the account ([`Failure::listed`]).
@@ -318,6 +320,35 @@ pub(crate) async fn state(keys: &Keys) -> Known {
             Err(_) => unreadable(&Not::Heard("The answer cannot be read.".to_owned())),
         },
         Err(not) => unreadable(&not),
+    }
+}
+
+/// `CloudPreferencesInput`: both go together, so the one that is not changed is said as it is.
+fn preferences_request(publishes: bool, holds: bool) -> Value {
+    json!({"publishAgentActivity": publishes, "holdWebhooksWhileOffline": holds})
+}
+
+/// Turns on or off that the service keeps webhook requests while the machine is away. Gives how the
+/// machine stands since.
+async fn hold(keys: &Keys, on: bool) -> Result<LinkState, Failure> {
+    // Asked now: whether it publishes may have changed since the page was drawn.
+    let publishes = match state(keys).await {
+        Known::Read(state) if state.is_on() => state.publish_agent_activity,
+        Known::Read(_) => return Err(Failure::new(NO_TUNNEL)),
+        Known::Failed(why) => return Err(Failure::new(why)),
+        Known::Old | Known::Unread => return Err(Failure::new(NO_HOLD)),
+    };
+    let what = "Could not update environment cloud preferences";
+    let wanted = preferences_request(publishes, on);
+    let answer = machine(keys, "/api/connect/preferences", Some(&wanted)).await;
+    let answer = answer.map_err(|not| not.failure(what))?;
+    let state: LinkState = serde_json::from_slice(&answer)
+        .map_err(|_| Not::Heard("The answer cannot be read.".to_owned()).failure(what))?;
+    // One that does not know the setting says yes all the same.
+    if state.hold_webhooks_while_offline == Some(on) {
+        Ok(state)
+    } else {
+        Err(Failure::new(NO_HOLD))
     }
 }
 
@@ -474,6 +505,8 @@ pub enum Ask {
     State,
     /// To link it, or to end the link.
     Switch { account: Account, on: bool },
+    /// Whether the service keeps webhook requests while the machine is away.
+    Hold { on: bool },
 }
 
 impl std::fmt::Debug for Ask {
@@ -481,6 +514,7 @@ impl std::fmt::Debug for Ask {
         match self {
             Self::State => out.write_str("State"),
             Self::Switch { on, .. } => write!(out, "Switch({on})"),
+            Self::Hold { on } => write!(out, "Hold({on})"),
         }
     }
 }
@@ -490,6 +524,8 @@ impl std::fmt::Debug for Ask {
 pub enum Heard {
     State(Known),
     Told(Told),
+    /// How the machine stands after an [`Ask::Hold`].
+    Held(Result<LinkState, Failure>),
 }
 
 /// Asks, and gives `hear` all that comes of it. For a thread of the client's.
@@ -497,6 +533,10 @@ pub(crate) fn begin(keys: Keys, ask: Ask, hear: impl Fn(Heard) + Send + Sync + '
     let (account, on) = match ask {
         Ask::State => {
             tokio::spawn(async move { hear(Heard::State(state(&keys).await)) });
+            return;
+        }
+        Ask::Hold { on } => {
+            tokio::spawn(async move { hear(Heard::Held(hold(&keys, on).await)) });
             return;
         }
         Ask::Switch { account, on } => (account, on),
@@ -846,13 +886,14 @@ pub(super) mod bodies {
     //! For the comparison with upstream's own.
     use super::*;
 
-    pub(in crate::connect) fn all(service: &str, origin: &str, link: &Value) -> [Value; 4] {
+    pub(in crate::connect) fn all(service: &str, origin: &str, link: &Value) -> [Value; 5] {
         let read: Link = serde_json::from_value(link.clone()).expect("a link");
         [
             wants(),
             proof_request("challenge-1", service, origin),
             link_request("proof-1"),
             config_request(service, &read),
+            preferences_request(false, true),
         ]
     }
 }

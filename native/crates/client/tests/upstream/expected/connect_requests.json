@@ -1,0 +1,1201 @@
+{
+ "keys": [
+  {
+   "pem": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+   "thumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM"
+  },
+  {
+   "pem": "-----BEGIN PUBLIC KEY-----\nwGSJTSdMNCNdWf28o5KscNuq92+IFmkVK+mw1DkdPKmHTxbNQBVOUvD/jywL\n-----END PUBLIC KEY-----\n",
+   "thumbprint": "ns6g19h0cdOg3ednbwkdKj5gexXUkq3Zrg54LpfZh2w"
+  },
+  {
+   "pem": "-----BEGIN PUBLIC KEY-----\\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\\n-----END PUBLIC KEY-----\\n",
+   "thumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM"
+  },
+  {
+   "pem": "-----BEGIN PUBLIC KEY-----\r\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\r\n-----END PUBLIC KEY-----\r\n",
+   "thumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM"
+  },
+  {
+   "pem": "+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=",
+   "thumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM"
+  },
+  {
+   "pem": "",
+   "thumbprint": null
+  },
+  {
+   "pem": "-----BEGIN PUBLIC KEY-----\n-----END PUBLIC KEY-----",
+   "thumbprint": null
+  },
+  {
+   "pem": "no key",
+   "thumbprint": null
+  },
+  {
+   "pem": "YWJj",
+   "thumbprint": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0"
+  },
+  {
+   "pem": "YWJ",
+   "thumbprint": null
+  }
+ ],
+ "codes": [
+  {
+   "id": "hr_e721e9f57f5a4857aa22220e",
+   "key": "RC5A2cHdTofi4ii7W4P5PAIlyeFjJ0d1hWacpq_OYMM",
+   "code": "CA8K-VRH3"
+  },
+  {
+   "id": "hr_ad1b9de910513527b407147d",
+   "key": "AXl47_yKtw4aBpCsn1Dw0OSU5caS2HOvFSfPxOQHR_U",
+   "code": "2C68-T7HJ"
+  },
+  {
+   "id": "hr_ff14e14c208d414590558c2e",
+   "key": "qzoRzopn7sycGsUTmufrPLsP9da9hW4IHKiCBzYskzE",
+   "code": "1SEF-N5S3"
+  },
+  {
+   "id": "hr_6602268483bd7c7f95dcd1d1",
+   "key": "prVddBOEIl5Sg2ZM7aLD9KvS-mYtcjF6QcOjQVJFiRc",
+   "code": "DZ4R-HEFJ"
+  },
+  {
+   "id": "hr_6e9f43813f86baf1879f96ba",
+   "key": "iBhQ5eM5QCDe12I1iUIo8-OMwXIjeQqZK2Md_UXkiqA",
+   "code": "HCKX-Z0AV"
+  },
+  {
+   "id": "hr_dd56ba6cbd56451c7a7346de",
+   "key": "XnGn0BsQ97BGUSYb_8i68hPwsaF-5EvclUu_0bqNk54",
+   "code": "VY3P-BKGX"
+  },
+  {
+   "id": "hr_5b958a204ef3002c71e1e2c7",
+   "key": "pgn15AsT5w3z_u_BKz8933dz0ppuy-bIE6DItAEd1Ec",
+   "code": "ZTBZ-WHX7"
+  },
+  {
+   "id": "hr_1b95ed56bb99a35252c731bb",
+   "key": "X2RBWWNXOO8OXVofbvyJ39X404uMNuA7Ig2l87QsRzY",
+   "code": "HM82-983C"
+  },
+  {
+   "id": "hr_b61bae2c1c5d192e6b0d6bb4",
+   "key": "cLELbnvnw5tbtBttTk4b7LdbjK7lNps3OWyK0IUa9ss",
+   "code": "FWRZ-3TYM"
+  },
+  {
+   "id": "hr_01de42bc98706a85710c5316",
+   "key": "4OjWx5Es-sgsC2T_r4_tSPBzgaM6c9FSiTYDRQ3x9-w",
+   "code": "4G8M-7N23"
+  },
+  {
+   "id": "hr_ab9b802a5d69f8495b323f56",
+   "key": "nDb9vI593l0V51Q7GLjUN_fjOzjLv4qkrjj__Ls39WA",
+   "code": "YQTY-7SBS"
+  },
+  {
+   "id": "hr_a7342aa2a39ef8ff7acb0ca1",
+   "key": "5dM4fKhiASvP1At0svPyagDAPl3d4StS31J1NNYdbiM",
+   "code": "3Y7D-02XZ"
+  },
+  {
+   "id": "hr_2bac0944fd75814ac95de0d4",
+   "key": "ZS1_v6cNm2VlVtAMb3pzMXwDyf088Co6IjwOsLHWYq0",
+   "code": "6Q1J-ZKZS"
+  },
+  {
+   "id": "hr_829099d79bf57d54ad72bf0c",
+   "key": "f-GjZksbNNVEmiABVZAb73RH1UnUHVAhHgRnCbrSyCo",
+   "code": "N6B6-6XD0"
+  },
+  {
+   "id": "hr_eb24809d6e256ac90f4f4102",
+   "key": "7x7Y5D1XdIePTLjmFAL6XPUmTiVhOMMnoIR6HGNgcAY",
+   "code": "S7WN-HS4J"
+  },
+  {
+   "id": "hr_dba226337409b3b3dbf58596",
+   "key": "BJjzi3hslGJqLWvd090-4-4htOBhi-Ys0h_PNg-popQ",
+   "code": "M1ZV-QFYM"
+  },
+  {
+   "id": "hr_4c1551bfe95d922e9a49ac1b",
+   "key": "4MpD_RTy_licD4hOg77NE58ymKXnmNiBZ18FhxMV0aw",
+   "code": "THF9-QBY4"
+  },
+  {
+   "id": "hr_bcc9cc815b477d8644527af1",
+   "key": "lrllS0BDPWBJXg5n9vO9Yxmrin7eOikwJznR-o74T7U",
+   "code": "EPKN-YTW3"
+  },
+  {
+   "id": "hr_98646213e646399ea4e15d55",
+   "key": "Cz20BuyniAskR8P844LMLBjDFOWSEd-M9BJ1a8peAvY",
+   "code": "4FZX-TDQA"
+  },
+  {
+   "id": "hr_ef19b5dd6534e51a81ae83f0",
+   "key": "0Could_vig_HiwbaFrFYUm26rob-RiFKiL4bSW7_iRA",
+   "code": "TH1P-9EBA"
+  },
+  {
+   "id": "hr_07fc9dbd39cc3b09602e29eb",
+   "key": "pq452bSpIYibdthyjV7qE2Ri5Va3wzhTArzvD9JFO-A",
+   "code": "C327-GJV1"
+  },
+  {
+   "id": "hr_3b98e02b4f948efee1424ab3",
+   "key": "S5w7BmPU-pCnBVBApS57ze9XTGS3eC4xg66BY1bhk2A",
+   "code": "SYGT-AN8S"
+  },
+  {
+   "id": "hr_7071bcb163989467ef9356e0",
+   "key": "NaBuNYJrBC1D84vR2eWaUzH9-BvQi854oky5o806ZmE",
+   "code": "4R7G-84JJ"
+  },
+  {
+   "id": "hr_8b2eefd818181516972895dc",
+   "key": "yNJXmIGhIwGElB7441Z26SA_aD2YDLA8eqVTkbD-yq4",
+   "code": "JZ0S-MHC0"
+  }
+ ],
+ "requests": [
+  {
+   "request": {
+    "requestId": "hr_studio_1234567890abcdef",
+    "status": "pending",
+    "environmentId": "environment-studio",
+    "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nBv3dW48f5yMy+H8TxyyXZchhZGIdmDBPSoFHTMsSFqhMElzISF1fE9lurnw=\n-----END PUBLIC KEY-----\n",
+    "hostKeyThumbprint": "xMbtUhnqvzgKFsQKaM4oyqcvZfOUcJ1zSFYMTJlWCL8",
+    "managedTunnelsEnabled": true,
+    "reported": {
+     "hostName": "studio",
+     "platform": "linux",
+     "arch": "x64",
+     "version": "1.2.3"
+    },
+    "observed": {
+     "city": "Berlin",
+     "country": "DE",
+     "asOrganization": "Example Net"
+    },
+    "createdAt": "2026-12-26T09:00:00.000Z",
+    "lastSeenAt": "2026-12-26T10:00:00.000Z",
+    "expiresAt": "2026-12-27T10:00:00.000Z",
+    "decidedAt": null
+   },
+   "code": "XPYK-GSH3",
+   "seen": "Berlin, DE · Example Net"
+  },
+  {
+   "request": {
+    "requestId": "hr_studio_1234567890abcdef",
+    "status": "pending",
+    "environmentId": "environment-studio",
+    "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nBv3dW48f5yMy+H8TxyyXZchhZGIdmDBPSoFHTMsSFqhMElzISF1fE9lurnw=\n-----END PUBLIC KEY-----\n",
+    "hostKeyThumbprint": "xMbtUhnqvzgKFsQKaM4oyqcvZfOUcJ1zSFYMTJlWCL8",
+    "managedTunnelsEnabled": true,
+    "reported": {
+     "hostName": "studio",
+     "platform": "linux",
+     "arch": "x64",
+     "version": "1.2.3"
+    },
+    "observed": {
+     "city": null,
+     "country": "DE",
+     "asOrganization": null
+    },
+    "createdAt": "2026-12-26T09:00:00.000Z",
+    "lastSeenAt": "2026-12-26T10:00:00.000Z",
+    "expiresAt": "2026-12-27T10:00:00.000Z",
+    "decidedAt": null
+   },
+   "code": "XPYK-GSH3",
+   "seen": "DE"
+  },
+  {
+   "request": {
+    "requestId": "hr_studio_1234567890abcdef",
+    "status": "pending",
+    "environmentId": "environment-studio",
+    "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nBv3dW48f5yMy+H8TxyyXZchhZGIdmDBPSoFHTMsSFqhMElzISF1fE9lurnw=\n-----END PUBLIC KEY-----\n",
+    "hostKeyThumbprint": "xMbtUhnqvzgKFsQKaM4oyqcvZfOUcJ1zSFYMTJlWCL8",
+    "managedTunnelsEnabled": true,
+    "reported": {
+     "hostName": "studio",
+     "platform": "linux",
+     "arch": "x64",
+     "version": "1.2.3"
+    },
+    "observed": {
+     "city": null,
+     "country": null,
+     "asOrganization": "Example Net"
+    },
+    "createdAt": "2026-12-26T09:00:00.000Z",
+    "lastSeenAt": "2026-12-26T10:00:00.000Z",
+    "expiresAt": "2026-12-27T10:00:00.000Z",
+    "decidedAt": null
+   },
+   "code": "XPYK-GSH3",
+   "seen": "Example Net"
+  },
+  {
+   "request": {
+    "requestId": "hr_studio_1234567890abcdef",
+    "status": "pending",
+    "environmentId": "environment-studio",
+    "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nBv3dW48f5yMy+H8TxyyXZchhZGIdmDBPSoFHTMsSFqhMElzISF1fE9lurnw=\n-----END PUBLIC KEY-----\n",
+    "hostKeyThumbprint": "xMbtUhnqvzgKFsQKaM4oyqcvZfOUcJ1zSFYMTJlWCL8",
+    "managedTunnelsEnabled": true,
+    "reported": {
+     "hostName": "studio",
+     "platform": "linux",
+     "arch": "x64",
+     "version": "1.2.3"
+    },
+    "observed": {
+     "city": null,
+     "country": null,
+     "asOrganization": null
+    },
+    "createdAt": "2026-12-26T09:00:00.000Z",
+    "lastSeenAt": "2026-12-26T10:00:00.000Z",
+    "expiresAt": "2026-12-27T10:00:00.000Z",
+    "decidedAt": null
+   },
+   "code": "XPYK-GSH3",
+   "seen": null
+  },
+  {
+   "request": {
+    "requestId": "hr_studio_1234567890abcdef",
+    "status": "pending",
+    "environmentId": "environment-studio",
+    "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nBv3dW48f5yMy+H8TxyyXZchhZGIdmDBPSoFHTMsSFqhMElzISF1fE9lurnw=\n-----END PUBLIC KEY-----\n",
+    "hostKeyThumbprint": "xMbtUhnqvzgKFsQKaM4oyqcvZfOUcJ1zSFYMTJlWCL8",
+    "managedTunnelsEnabled": true,
+    "reported": {
+     "hostName": "studio",
+     "platform": "linux",
+     "arch": "x64",
+     "version": "1.2.3"
+    },
+    "observed": null,
+    "createdAt": "2026-12-26T09:00:00.000Z",
+    "lastSeenAt": "2026-12-26T10:00:00.000Z",
+    "expiresAt": "2026-12-27T10:00:00.000Z",
+    "decidedAt": null
+   },
+   "code": "XPYK-GSH3",
+   "seen": null
+  },
+  {
+   "request": {
+    "requestId": "hr_studio_1234567890abcdef",
+    "status": "approved",
+    "environmentId": "environment-studio",
+    "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nBv3dW48f5yMy+H8TxyyXZchhZGIdmDBPSoFHTMsSFqhMElzISF1fE9lurnw=\n-----END PUBLIC KEY-----\n",
+    "hostKeyThumbprint": "xMbtUhnqvzgKFsQKaM4oyqcvZfOUcJ1zSFYMTJlWCL8",
+    "managedTunnelsEnabled": true,
+    "reported": {
+     "hostName": "studio",
+     "platform": "linux",
+     "arch": "x64",
+     "version": "1.2.3"
+    },
+    "observed": null,
+    "createdAt": "2026-12-26T09:00:00.000Z",
+    "lastSeenAt": "2026-12-26T10:00:00.000Z",
+    "expiresAt": "2026-12-27T10:00:00.000Z",
+    "decidedAt": "2026-12-26T10:00:00.000Z"
+   },
+   "code": "XPYK-GSH3",
+   "seen": null
+  },
+  {
+   "request": {
+    "requestId": "hr_studio_1234567890abcdef",
+    "status": "pending",
+    "environmentId": "environment-studio",
+    "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nBv3dW48f5yMy+H8TxyyXZchhZGIdmDBPSoFHTMsSFqhMElzISF1fE9lurnw=\n-----END PUBLIC KEY-----\n",
+    "hostKeyThumbprint": "duZdv1VhwBrB8MEF2443VWoTjMNMIeU9_8KSyl_EseM",
+    "managedTunnelsEnabled": true,
+    "reported": {
+     "hostName": "studio",
+     "platform": "linux",
+     "arch": "x64",
+     "version": "1.2.3"
+    },
+    "observed": null,
+    "createdAt": "2026-12-26T09:00:00.000Z",
+    "lastSeenAt": "2026-12-26T10:00:00.000Z",
+    "expiresAt": "2026-12-27T10:00:00.000Z",
+    "decidedAt": null
+   },
+   "code": null,
+   "seen": null
+  },
+  {
+   "request": {
+    "requestId": "hr_studio_1234567890abcdef",
+    "status": "pending",
+    "environmentId": "environment-studio",
+    "environmentPublicKey": "no key",
+    "hostKeyThumbprint": "xMbtUhnqvzgKFsQKaM4oyqcvZfOUcJ1zSFYMTJlWCL8",
+    "managedTunnelsEnabled": true,
+    "reported": {
+     "hostName": "studio",
+     "platform": "linux",
+     "arch": "x64",
+     "version": "1.2.3"
+    },
+    "observed": null,
+    "createdAt": "2026-12-26T09:00:00.000Z",
+    "lastSeenAt": "2026-12-26T10:00:00.000Z",
+    "expiresAt": "2026-12-27T10:00:00.000Z",
+    "decidedAt": null
+   },
+   "code": null,
+   "seen": null
+  }
+ ],
+ "notices": [
+  {
+   "state": {
+    "mutedUntil": 0,
+    "review": null,
+    "approval": null
+   },
+   "requests": [],
+   "now": 1798279200000,
+   "kind": null,
+   "of": null,
+   "code": null,
+   "pause": 60000
+  },
+  {
+   "state": {
+    "mutedUntil": 0,
+    "review": null,
+    "approval": null
+   },
+   "requests": [
+    {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    {
+     "requestId": "hr_two_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-two",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nwGSJTSdMNCNdWf28o5KscNuq92+IFmkVK+mw1DkdPKmHTxbNQBVOUvD/jyw=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "ZoucNtiqxjmd66mHl57sCZzCE7Nwi6r-aFK7B3gl4mw",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "two",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:30:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    }
+   ],
+   "now": 1798279200000,
+   "kind": "toast",
+   "of": "hr_one_1234567890abcdef",
+   "code": null,
+   "pause": 60000
+  },
+  {
+   "state": {
+    "mutedUntil": 0,
+    "review": null,
+    "approval": null
+   },
+   "requests": [
+    {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "approved",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    {
+     "requestId": "hr_two_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-two",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nwGSJTSdMNCNdWf28o5KscNuq92+IFmkVK+mw1DkdPKmHTxbNQBVOUvD/jyw=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "ZoucNtiqxjmd66mHl57sCZzCE7Nwi6r-aFK7B3gl4mw",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "two",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:30:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    }
+   ],
+   "now": 1798279200000,
+   "kind": "toast",
+   "of": "hr_two_1234567890abcdef",
+   "code": null,
+   "pause": 60000
+  },
+  {
+   "state": {
+    "mutedUntil": 0,
+    "review": null,
+    "approval": null
+   },
+   "requests": [
+    {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-26T10:00:00.000Z",
+     "decidedAt": null
+    },
+    {
+     "requestId": "hr_two_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-two",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nwGSJTSdMNCNdWf28o5KscNuq92+IFmkVK+mw1DkdPKmHTxbNQBVOUvD/jyw=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "ZoucNtiqxjmd66mHl57sCZzCE7Nwi6r-aFK7B3gl4mw",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "two",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:30:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    }
+   ],
+   "now": 1798279200000,
+   "kind": "toast",
+   "of": "hr_two_1234567890abcdef",
+   "code": null,
+   "pause": 60000
+  },
+  {
+   "state": {
+    "mutedUntil": 0,
+    "review": {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    "approval": null
+   },
+   "requests": [
+    {
+     "requestId": "hr_two_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-two",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nwGSJTSdMNCNdWf28o5KscNuq92+IFmkVK+mw1DkdPKmHTxbNQBVOUvD/jyw=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "ZoucNtiqxjmd66mHl57sCZzCE7Nwi6r-aFK7B3gl4mw",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "two",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:30:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    }
+   ],
+   "now": 1798279200000,
+   "kind": "review",
+   "of": "hr_one_1234567890abcdef",
+   "code": "QC57-EQPP",
+   "pause": 10000
+  },
+  {
+   "state": {
+    "mutedUntil": 0,
+    "review": {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    "approval": null
+   },
+   "requests": [
+    {
+     "requestId": "hr_two_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-two",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nwGSJTSdMNCNdWf28o5KscNuq92+IFmkVK+mw1DkdPKmHTxbNQBVOUvD/jyw=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "ZoucNtiqxjmd66mHl57sCZzCE7Nwi6r-aFK7B3gl4mw",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "two",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:30:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    }
+   ],
+   "now": 1798279200000,
+   "kind": "toast",
+   "of": "hr_two_1234567890abcdef",
+   "code": null,
+   "pause": 60000
+  },
+  {
+   "state": {
+    "mutedUntil": 0,
+    "review": {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    "approval": null
+   },
+   "requests": [
+    {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nAsI8vKdC2gYbyfIljLTC+gLDRVA8vGUMcxQmqdB6SmF7zCIS2aIGmJIxx0k=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    }
+   ],
+   "now": 1798279200000,
+   "kind": "toast",
+   "of": "hr_one_1234567890abcdef",
+   "code": null,
+   "pause": 60000
+  },
+  {
+   "state": {
+    "mutedUntil": 0,
+    "review": {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nAsI8vKdC2gYbyfIljLTC+gLDRVA8vGUMcxQmqdB6SmF7zCIS2aIGmJIxx0k=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    "approval": null
+   },
+   "requests": [
+    {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nAsI8vKdC2gYbyfIljLTC+gLDRVA8vGUMcxQmqdB6SmF7zCIS2aIGmJIxx0k=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    }
+   ],
+   "now": 1798279200000,
+   "kind": "review",
+   "of": "hr_one_1234567890abcdef",
+   "code": null,
+   "pause": 10000
+  },
+  {
+   "state": {
+    "mutedUntil": 0,
+    "review": {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    "approval": null
+   },
+   "requests": [
+    {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "approved",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    }
+   ],
+   "now": 1798279200000,
+   "kind": null,
+   "of": null,
+   "code": null,
+   "pause": 60000
+  },
+  {
+   "state": {
+    "mutedUntil": 1798279200001,
+    "review": null,
+    "approval": null
+   },
+   "requests": [
+    {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    {
+     "requestId": "hr_two_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-two",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nwGSJTSdMNCNdWf28o5KscNuq92+IFmkVK+mw1DkdPKmHTxbNQBVOUvD/jyw=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "ZoucNtiqxjmd66mHl57sCZzCE7Nwi6r-aFK7B3gl4mw",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "two",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:30:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    }
+   ],
+   "now": 1798279200000,
+   "kind": null,
+   "of": null,
+   "code": null,
+   "pause": 60000
+  },
+  {
+   "state": {
+    "mutedUntil": 1798279200001,
+    "review": {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    "approval": null
+   },
+   "requests": [
+    {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    {
+     "requestId": "hr_two_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-two",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nwGSJTSdMNCNdWf28o5KscNuq92+IFmkVK+mw1DkdPKmHTxbNQBVOUvD/jyw=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "ZoucNtiqxjmd66mHl57sCZzCE7Nwi6r-aFK7B3gl4mw",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "two",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:30:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    }
+   ],
+   "now": 1798279200000,
+   "kind": "review",
+   "of": "hr_one_1234567890abcdef",
+   "code": "QC57-EQPP",
+   "pause": 10000
+  },
+  {
+   "state": {
+    "mutedUntil": 1798279200000,
+    "review": null,
+    "approval": null
+   },
+   "requests": [
+    {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    {
+     "requestId": "hr_two_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-two",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nwGSJTSdMNCNdWf28o5KscNuq92+IFmkVK+mw1DkdPKmHTxbNQBVOUvD/jyw=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "ZoucNtiqxjmd66mHl57sCZzCE7Nwi6r-aFK7B3gl4mw",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "two",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:30:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    }
+   ],
+   "now": 1798279200000,
+   "kind": null,
+   "of": null,
+   "code": null,
+   "pause": 60000
+  },
+  {
+   "state": {
+    "mutedUntil": 1798276500000,
+    "review": null,
+    "approval": null
+   },
+   "requests": [
+    {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    {
+     "requestId": "hr_two_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-two",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nwGSJTSdMNCNdWf28o5KscNuq92+IFmkVK+mw1DkdPKmHTxbNQBVOUvD/jyw=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "ZoucNtiqxjmd66mHl57sCZzCE7Nwi6r-aFK7B3gl4mw",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "two",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:30:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    }
+   ],
+   "now": 1798279200000,
+   "kind": "toast",
+   "of": "hr_two_1234567890abcdef",
+   "code": null,
+   "pause": 60000
+  },
+  {
+   "state": {
+    "mutedUntil": 0,
+    "review": null,
+    "approval": {
+     "requestId": "hr_one_1234567890abcdef",
+     "at": 1798279200000
+    }
+   },
+   "requests": [
+    {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    {
+     "requestId": "hr_two_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-two",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\nwGSJTSdMNCNdWf28o5KscNuq92+IFmkVK+mw1DkdPKmHTxbNQBVOUvD/jyw=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "ZoucNtiqxjmd66mHl57sCZzCE7Nwi6r-aFK7B3gl4mw",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "two",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:30:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    }
+   ],
+   "now": 1798279200000,
+   "kind": "toast",
+   "of": "hr_two_1234567890abcdef",
+   "code": null,
+   "pause": 10000
+  },
+  {
+   "state": {
+    "mutedUntil": 0,
+    "review": null,
+    "approval": {
+     "requestId": "hr_one_1234567890abcdef",
+     "at": 1798279080000
+    }
+   },
+   "requests": [],
+   "now": 1798279200000,
+   "kind": null,
+   "of": null,
+   "code": null,
+   "pause": 10000
+  },
+  {
+   "state": {
+    "mutedUntil": 0,
+    "review": null,
+    "approval": {
+     "requestId": "hr_one_1234567890abcdef",
+     "at": 1798279020000
+    }
+   },
+   "requests": [],
+   "now": 1798279200000,
+   "kind": null,
+   "of": null,
+   "code": null,
+   "pause": 60000
+  },
+  {
+   "state": {
+    "mutedUntil": 0,
+    "review": {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    },
+    "approval": {
+     "requestId": "hr_one_1234567890abcdef",
+     "at": 1798279200000
+    }
+   },
+   "requests": [
+    {
+     "requestId": "hr_one_1234567890abcdef",
+     "status": "pending",
+     "environmentId": "environment-one",
+     "environmentPublicKey": "-----BEGIN PUBLIC KEY-----\n+pyQ34n0uSR84f1FdOtfWJQJvpjP1ILUpDWBz5TK792hb77bKRtzA9Xgvko=\n-----END PUBLIC KEY-----\n",
+     "hostKeyThumbprint": "0xahInJ0ofMO0-4NEX0uFfaOWzEIsmdxOI7ZBUTubWM",
+     "managedTunnelsEnabled": true,
+     "reported": {
+      "hostName": "one",
+      "platform": "linux",
+      "arch": "x64",
+      "version": "1.2.3"
+     },
+     "observed": null,
+     "createdAt": "2026-12-26T09:00:00.000Z",
+     "lastSeenAt": "2026-12-26T10:00:00.000Z",
+     "expiresAt": "2026-12-27T10:00:00.000Z",
+     "decidedAt": null
+    }
+   ],
+   "now": 1798279200000,
+   "kind": null,
+   "of": null,
+   "code": null,
+   "pause": 10000
+  }
+ ],
+ "mutes": 86400000,
+ "sentences": [
+  "Could not add machine",
+  "Could not reject machine",
+  "Try again in a moment.",
+  "Add machine to T3 Connect?",
+  "Reported name",
+  "Add it only if the machine shows this code.",
+  "This request's key does not match. Reject it.",
+  "Reported name",
+  "Not now",
+  "Reject",
+  "Add machine",
+  "Machines waiting to join",
+  "Retry",
+  "Reject",
+  "Add machine",
+  "This request's key does not match. Reject it.",
+  "Add it only if the machine shows this code.",
+  "Waiting for the machine to connect"
+ ]
+}

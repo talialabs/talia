@@ -8,6 +8,7 @@
 //! - [`machine`] is a session with one machine that this account opens, for [`crate::keys`].
 //! - [`roster`] is the list of the account's machines for a view, and [`saved`] how one of them is
 //!   kept among the saved servers.
+//! - [`requests`] are machines that ask to be let into the account from their own side.
 //! - [`link`] puts a machine into the account and takes it out; [`switch`] is the row that does so.
 //! - The files are the store's ([`crate::store`]), as every other secret of this app.
 
@@ -17,6 +18,7 @@ mod machine;
 mod place;
 mod proof;
 mod refusal;
+pub mod requests;
 mod roster;
 mod saved;
 mod service;
@@ -37,12 +39,13 @@ pub use machine::Machine;
 pub(crate) use machine::Pass;
 pub use place::Place;
 pub use refusal::{Kind, Refusal};
+pub use requests::{Decision, HostNotice, HostRequest, HostRequests, Noticed};
 pub use roster::{Listed, Reach, Roster};
 pub(crate) use saved::no_token;
 pub use saved::{is_of, over_connect, saved};
 pub use service::{Linked, Status, TUNNELS};
 pub use sign_in::Step;
-pub use switch::{Control, Facts, Known, LinkState, May, Reachability, Row};
+pub use switch::{Control, Facts, Hold, Known, LinkState, May, Reachability, Row};
 
 type Clock = dyn Fn() -> Millis + Send + Sync;
 type Dice = dyn Fn(&mut [u8]) + Send + Sync;

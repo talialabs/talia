@@ -36,17 +36,7 @@ pub struct Client {
 
 impl Client {
     fn read(value: &Value) -> Self {
-        let words = |key: &str| {
-            let said = value[key].as_str()?;
-            let shown = visible(said);
-            let cut: String = shown.chars().take(LONGEST).collect();
-            let cut = if cut.len() < shown.len() {
-                format!("{cut}\u{2026}")
-            } else {
-                cut
-            };
-            (!cut.is_empty()).then_some(cut)
-        };
+        let words = |key: &str| claimed(value[key].as_str()?);
         Self {
             label: words("label"),
             os: words("os"),
@@ -104,6 +94,19 @@ fn visible(said: &str) -> String {
     let said = HIDDEN.replace_all(&said, "");
     let said = PILED.replace_all(&said, "$1$2");
     said.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// What somebody says of themselves, so that it cannot hide or turn what stands beside it. None
+/// when nothing of it can be seen.
+pub(crate) fn claimed(said: &str) -> Option<String> {
+    let shown = visible(said);
+    let cut: String = shown.chars().take(LONGEST).collect();
+    let cut = if cut.len() < shown.len() {
+        format!("{cut}\u{2026}")
+    } else {
+        cut
+    };
+    (!cut.is_empty()).then_some(cut)
 }
 
 /// A device that waits to be let in.
