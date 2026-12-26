@@ -76,7 +76,8 @@ struct New {
 impl Main {
     /// The words of the thread's own message, wherever they are: its field may hold the words
     /// of a queued message.
-    pub(crate) fn own_words(&self, thread: &str) -> String {
+    #[must_use]
+    pub fn own_words(&self, thread: &str) -> String {
         let shown = self.pane_of(thread).and_then(|pane| {
             self.with_pane(pane, |main| {
                 let own = main.own_words_while_editing().map(str::to_owned);
@@ -114,15 +115,14 @@ impl Main {
     }
 
     /// Whether the thread's row says that something of it is not sent. The open one's does not:
-    /// its field is there to see (`useThreadHasUnsentDraft`). With `here` this is the server with
-    /// the keyboard: elsewhere no thread is the open one, also not the one that was left open there.
+    /// its field is there to see (`useThreadHasUnsentDraft`), unless a window of the thread, such
+    /// as a file, covers the conversation. With `here` this is the server with the keyboard:
+    /// elsewhere no thread is the open one, also not the one that was left open there.
     #[must_use]
     pub fn unsent_mark(&self, thread: &str, here: bool) -> bool {
-        if here && self.thread_id() == Some(thread) {
-            return false;
-        }
         if self.pane_of(thread).is_some() {
-            return self.holds_words(thread);
+            let open = here && self.thread_id() == Some(thread);
+            return !open && self.holds_words(thread);
         }
         let words = self.drafts.get(thread).map_or("", String::as_str);
         has_content(words, self.attachments(thread))

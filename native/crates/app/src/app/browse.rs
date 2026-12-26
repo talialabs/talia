@@ -176,6 +176,20 @@ impl Tree {
         self.asking.contains(folder) && !self.folders.contains_key(folder)
     }
 
+    /// Whether a folder and those above it are open already, listed or not, and nothing is looked
+    /// for that could hide it. `""` is the project's folder.
+    #[must_use]
+    pub fn has_open(&self, folder: &str) -> bool {
+        let mut at = folder;
+        while !at.is_empty() {
+            if !self.open.contains(at) {
+                return false;
+            }
+            at = calls::parent(at);
+        }
+        !self.filtering()
+    }
+
     /// Why something could not be listed or searched.
     #[must_use]
     pub fn error(&self) -> Option<&str> {
