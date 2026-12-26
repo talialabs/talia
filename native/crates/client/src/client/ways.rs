@@ -15,6 +15,7 @@ use futures_util::future::join_all;
 use tokio::task::JoinHandle;
 
 use super::*;
+use crate::connect::Yes;
 use crate::keys::Landed;
 use crate::routes::{Plan, Tried};
 
@@ -46,6 +47,9 @@ pub struct InUse {
 /// What came of opening a connection over each of these ways. None: nobody answered there.
 type Looked = Vec<(String, Option<Result<Landed, Unopened>>)>;
 
+/// Whether the server is there at each of the addresses that wait for the person's yes.
+type There = Vec<(String, bool)>;
+
 /// What is known of the ways, by the address they are saved under.
 #[derive(Default)]
 pub(super) struct Ways {
@@ -65,10 +69,16 @@ pub(super) struct Ways {
     hint: Option<String>,
     /// The one that is kept for the next start.
     remembered: Option<String>,
+    /// What the machine told of its addresses.
+    pub(super) told: Arc<FoundWays>,
+    /// See [`Unencrypted`].
+    pub(super) unencrypted: Unencrypted,
+    /// The same as the addresses have it.
+    pub(super) yes: Yes,
 }
 
 /// Given up when dropped.
-struct Looking(JoinHandle<Looked>);
+struct Looking(JoinHandle<(Looked, There)>);
 
 impl Drop for Looking {
     fn drop(&mut self) {
@@ -106,12 +116,23 @@ impl Ways {
         self.ready = None;
     }
 
+    /// Nothing is held against a way that is not there any more, should it come back.
+    pub(super) fn forget_gone(&mut self, gate: &Gate) {
+        let told = &self.told.found;
+        let there = |saved: &str| {
+            place_of(gate, saved).is_some() || told.iter().any(|one| one.origin == saved)
+        };
+        self.cooled.retain(|saved, _| there(saved));
+        self.silent.retain(|saved, _| there(saved));
+        self.refused.retain(|saved| there(saved));
+    }
+
     pub(super) fn when(&self) -> Option<Instant> {
         self.look_at
     }
 
     /// Waits until the better ways were tried. Never, while none are.
-    pub(super) async fn looked(&mut self) -> Looked {
+    pub(super) async fn looked(&mut self) -> (Looked, There) {
         let Some(looking) = &mut self.looking else {
             return std::future::pending().await;
         };
@@ -132,6 +153,11 @@ impl Worker {
         self.ways
             .hint
             .take_if(|hint| place_of(gate, hint).is_some());
+    }
+
+    pub(super) fn forget_way(&mut self) {
+        self.ways.hint = None;
+        self.remember(None);
     }
 
     fn remember(&mut self, way: Option<String>) {
@@ -156,7 +182,7 @@ impl Worker {
     /// The ways are these now. Whether that changes what an attempt does.
     pub(super) fn change_ways(&mut self, routes: Vec<Route>) -> bool {
         let before = self.gate.routes().to_vec();
-        if !self.gate.change(routes) {
+        if !self.gate.change(self.with_found(routes)) {
             return false;
         }
         if let Some(kept) = &mut self.kept {
@@ -188,13 +214,23 @@ impl Worker {
         old.sort_unstable();
         new.sort_unstable();
         if moved && old == new {
-            self.ways.hint = None;
-            self.remember(None);
+            self.forget_way();
         }
         if self.publisher.borrow().way.is_some() {
             self.publish_way();
         }
         true
+    }
+
+    /// After [`Worker::change_ways`] on an open connection. One over a way that went ends at once.
+    pub(super) fn go_by_new_ways(&mut self, changed: bool) -> Result<(), Ended> {
+        if changed {
+            if self.gate.at().is_none() {
+                return Err(Ended::Stale);
+            }
+            self.look_at_new_ways();
+        }
+        Ok(())
     }
 
     /// The connection is open over this way.
@@ -224,8 +260,14 @@ impl Worker {
         }
     }
 
+    /// How many ways are better than the one in use. All, where that is one that the machine does
+    /// not tell any more.
+    fn places_before(&self) -> usize {
+        self.gate.at().unwrap_or(self.gate.routes().len())
+    }
+
     fn look_later(&mut self) {
-        let better = self.gate.at().is_some_and(|at| at > 0);
+        let better = self.places_before() > 0 || !self.waiting().is_empty();
         self.ways.look_at = better.then(|| Instant::now() + LOOK_AFTER);
     }
 
@@ -245,6 +287,7 @@ impl Worker {
 
     /// Looks whether a better way works, now that something says that it may.
     pub(super) fn look_anew(&mut self) {
+        self.doubt_name();
         self.ways.forget_silence();
         self.look(false);
     }
@@ -258,11 +301,12 @@ impl Worker {
 
     /// Tries the ways before the one in use, beside the connection. Those that cannot be checked
     /// before they are tried are left out but for `all`.
-    fn look(&mut self, all: bool) {
+    pub(super) fn look(&mut self, all: bool) {
         self.look_later();
-        let Some(at) = self.gate.at().filter(|_| self.ways.looking.is_none()) else {
+        if self.ways.looking.is_some() {
             return;
-        };
+        }
+        let at = self.places_before();
         let now = Instant::now();
         let ways = &self.ways;
         let tries: Vec<_> = { self.gate.routes()[..at].iter().enumerate() }
@@ -276,9 +320,45 @@ impl Worker {
                 async move { (saved, trying.await) }
             })
             .collect();
-        if !tries.is_empty() {
-            self.ways.looking = Some(Looking(tokio::spawn(join_all(tries))));
+        let ask = |route: Route| {
+            let (saved, there) = (route.saved().to_owned(), self.gate.is_there(&route));
+            async move { (saved, there.await) }
+        };
+        let asked: Vec<_> = { self.waiting().into_iter() }
+            .filter(|route| {
+                let silent = ways.silent.get(route.saved());
+                silent.is_none_or(|(until, _)| *until <= now)
+            })
+            .map(ask)
+            .collect();
+        if !tries.is_empty() || !asked.is_empty() {
+            let both = async move { tokio::join!(join_all(tries), join_all(asked)) };
+            self.ways.looking = Some(Looking(tokio::spawn(both)));
         }
+    }
+
+    /// What came of asking the addresses that wait for the person's yes who is there.
+    pub(super) fn take_there(&mut self, there: There) {
+        let waiting = self.waiting();
+        for (saved, there) in there {
+            if !there {
+                self.note_silent(saved);
+            } else if self.ways.unencrypted.answers.is_none()
+                && waiting.iter().any(|route| route.saved() == saved)
+            {
+                self.ways.unencrypted.answers = Some(saved.into());
+                self.publish_told();
+            }
+        }
+    }
+
+    /// It is not looked at for a while, and longer each time.
+    fn note_silent(&mut self, saved: String) {
+        let before = self.ways.silent.get(&saved);
+        let failures = before.map_or(0, |(_, failures)| *failures) + 1;
+        let wait = LOOK_AFTER * 2_u32.saturating_pow(failures);
+        let until = Instant::now() + wait.min(LONGEST_SILENCE);
+        self.ways.silent.insert(saved, (until, failures));
     }
 
     /// What came of [`Worker::look`].
@@ -293,15 +373,7 @@ impl Worker {
                 }
                 continue;
             }
-            let failures = self
-                .ways
-                .silent
-                .get(&saved)
-                .map_or(0, |(_, failures)| *failures)
-                + 1;
-            let wait = LOOK_AFTER * 2_u32.saturating_pow(failures);
-            let until = now + wait.min(LONGEST_SILENCE);
-            self.ways.silent.insert(saved.clone(), (until, failures));
+            self.note_silent(saved.clone());
             if let Some(Err(Unopened::SignIn)) = came
                 && !self.ways.refused.contains(&saved)
             {
@@ -315,7 +387,10 @@ impl Worker {
     /// ways again.
     pub(super) fn switch_or_look(&mut self, link: &Link) -> Result<(), Ended> {
         let now = Instant::now();
-        let Some((landed, since)) = self.ways.ready.take() else {
+        let ready = self.ways.ready.take();
+        // A way that was found may be gone since.
+        let ready = ready.filter(|(landed, _)| self.gate.has(&landed.route));
+        let Some((landed, since)) = ready else {
             self.look(false);
             return Ok(());
         };

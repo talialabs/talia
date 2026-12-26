@@ -32,6 +32,7 @@ mod of_account;
 /// What a person removed. A child for the same reason.
 mod removed;
 /// Several ways to one server. A child for the same reason.
+mod unencrypted;
 mod ways;
 
 pub use of_account::{Adopted, Left};
@@ -984,6 +985,8 @@ impl Store {
     pub fn remove(&self, environment_id: &str) -> io::Result<()> {
         let _lock = self.lock()?;
         let mut all = self.read()?;
+        // First, so that no yes outlives the server.
+        self.forget_unencrypted(environment_id)?;
         // Of every entry of this server, also of one that cannot be read as a session.
         let mut theirs = Vec::new();
         for file in self.files() {
