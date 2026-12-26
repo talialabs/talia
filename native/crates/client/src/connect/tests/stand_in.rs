@@ -54,7 +54,7 @@ pub struct StandIn {
     pub deaf: AtomicBool,
     /// What the sign-in service says to a renewal instead of granting it.
     pub renewal: Mutex<Option<(u16, Value)>>,
-    /// The machine was taken out of the account.
+    /// The machine is not in the account, or was taken out of it.
     pub unlinked: AtomicBool,
     /// The machine asks its owner first.
     pub unapproved: AtomicBool,
@@ -71,8 +71,6 @@ pub struct StandIn {
     pub held: Mutex<BTreeMap<String, Arc<Semaphore>>>,
     /// The machine's own word on its link.
     pub link: Mutex<Value>,
-    /// Whether the account lists the machine.
-    pub is_listed: AtomicBool,
     /// Bodies of the requests about a link, in turn.
     pub said: Mutex<Vec<(String, Value)>>,
     /// A real server instead of the machine here, and the code that opens it.
@@ -418,7 +416,7 @@ impl StandIn {
             let reason = "challenge_invalid";
             return (400, json!({"_tag": tag, "reason": reason, "traceId": "t"}));
         }
-        self.is_listed.store(true, Ordering::SeqCst);
+        self.unlinked.store(false, Ordering::SeqCst);
         let (credential, connector) = (self.make("credential"), self.make("connector"));
         let kind = "cloudflare_tunnel";
         let at = "https://machine.example.org/";
@@ -575,7 +573,6 @@ impl StandIn {
             }
             ("DELETE", path) if account() && path.ends_with(&id) => {
                 self.unlinked.store(true, Ordering::SeqCst);
-                self.is_listed.store(false, Ordering::SeqCst);
                 (200, json!({"ok": true}))
             }
             ("POST", path) if path.starts_with("/v1/client/environment-link") => {

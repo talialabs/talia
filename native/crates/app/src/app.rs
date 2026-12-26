@@ -474,8 +474,6 @@ pub struct App {
     pub everything: everything::State,
     /// The devices that came in through Talia Connect, on every server.
     connect_devices: connect_devices::Devices,
-    /// In a picture, which has no account.
-    pictured_sign_in: Option<talia_native_client::connect::SignIn>,
     /// Math is typeset aside; this window hears when an equation is ready.
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
@@ -1010,7 +1008,6 @@ impl App {
             sweep: None,
             second: second_machine::State::default(),
             connect_devices: connect_devices::Devices::default(),
-            pictured_sign_in: None,
         };
         let device = app.store.device();
         app.smoothing = smoothing(&device);

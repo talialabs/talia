@@ -1,6 +1,9 @@
 //! The switch "Talia Connect" of a machine. The machine's answers are made up; the sign-in is that
 //! of a stand-in on this computer.
 
+use std::cell::Cell;
+use std::sync::atomic::Ordering;
+
 use rune::Runtime;
 use serde_json::Value;
 
@@ -18,6 +21,7 @@ use crate::window::main_of;
 use crate::{FRAME, dimmed_once, goes_on, later, scene_timed, settle};
 
 const SWITCH: &str = "talia-connect";
+const SETTINGS: &str = "talia-connect-settings";
 const APPROVAL: &str = "connect-device-approval";
 
 /// One of the person's own, linked with the service of this app.
@@ -43,6 +47,8 @@ fn page(stage: &Stage, state: &Value) -> Runtime<App> {
 
 /// The same with nobody signed in.
 fn without(stage: &Stage, state: &Value) -> Runtime<App> {
+    // The account's list is empty: what is in it would become a server of this app.
+    stage.there.unlinked.store(true, Ordering::SeqCst);
     let mut runtime = scene_timed("connect-switch-signed-out", goes_on);
     stage.give_account(&mut runtime);
     until(&mut runtime, "the files", |runtime| {
@@ -182,6 +188,15 @@ fn why_it_failed_stands_in_the_row() {
     assert!(runtime.find("talia-connect-note").is_some());
     state_is(&mut runtime, &ours(&stage));
     assert!(!shows(&runtime, "its 3 machines, which"));
+    assert!(runtime.find(SETTINGS).is_none());
+
+    // One goes first on the page of the account.
+    state_is(&mut runtime, &unlinked());
+    press(&mut runtime, SWITCH);
+    end(&mut runtime, Told::Done(Err(no_place())), &unlinked());
+    press(&mut runtime, SETTINGS);
+    let main = main_of(&runtime);
+    assert_eq!(main.settings_page(), Some(Page::Connect));
 }
 
 #[test]
@@ -189,6 +204,11 @@ fn that_the_account_may_list_it_still_stays_in_the_row() {
     let stage = Stage::new();
     let mut runtime = page(&stage, &unlinked());
     state_is(&mut runtime, &ours(&stage));
+    // The service does not say either which machines it lists.
+    let list = "/v1/environments";
+    let silent = (500, serde_json::json!({}));
+    let instead = || stage.there.instead.lock().expect("the answers");
+    instead().insert(list.to_owned(), silent);
     press(&mut runtime, SWITCH);
     let words = "Talia Connect may still list this machine.";
     let failure = Failure {
@@ -198,7 +218,11 @@ fn that_the_account_may_list_it_still_stays_in_the_row() {
         ..no_place()
     };
     // The machine is not heard of for a while, and then it is off. The account is as it was.
-    end(&mut runtime, Told::Done(Err(failure)), &ours(&stage));
+    end(
+        &mut runtime,
+        Told::Done(Err(failure.clone())),
+        &ours(&stage),
+    );
     state_is(&mut runtime, &unlinked());
     state_is(&mut runtime, &unlinked());
     assert_eq!(switch(&runtime), OFF);
@@ -206,6 +230,25 @@ fn that_the_account_may_list_it_still_stays_in_the_row() {
     press(&mut runtime, SWITCH);
     end(&mut runtime, Told::Done(Ok(None)), &ours(&stage));
     assert!(!shows(&runtime, words));
+
+    // It goes too when the account's list has come and the machine is not in it.
+    let asked = stage.there.count(list);
+    press(&mut runtime, SWITCH);
+    end(&mut runtime, Told::Done(Err(failure)), &unlinked());
+    until(&mut runtime, "a question for the list", |_| {
+        stage.there.count(list) > asked
+    });
+    assert!(shows(&runtime, words));
+    assert!(runtime.find(SETTINGS).is_some());
+    instead().clear();
+    let looks = Cell::new(0);
+    until(&mut runtime, "the list", |runtime| {
+        // Not each time: while it is asked for, nothing is known.
+        if looks.replace(looks.get() + 1) % 50 == 0 {
+            runtime.state.refresh_connect();
+        }
+        !shows(runtime, words)
+    });
 }
 
 #[test]

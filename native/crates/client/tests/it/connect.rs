@@ -179,6 +179,6 @@ async fn a_server_answers_the_switch_of_the_app() {
     );
     let links = "/v1/client/environment-links";
     assert_eq!(there.count(links), 1);
-    assert!(!there.is_listed.load(std::sync::atomic::Ordering::SeqCst));
+    assert!(there.unlinked.load(std::sync::atomic::Ordering::SeqCst));
     assert_eq!(press(3, false).await, Ok(None));
 }

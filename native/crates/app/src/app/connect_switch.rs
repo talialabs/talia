@@ -8,7 +8,7 @@
 use rune::{Tx, WakeKey};
 use talia_native_client::Action;
 use talia_native_client::connect::{
-    Account, Ask, Facts, Failure, Heard, Known, LinkStep, May, Row, SignIn, Told,
+    Account, Ask, Facts, Failure, Heard, Known, LinkStep, May, Roster, Row, SignIn, Told,
 };
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
@@ -46,6 +46,8 @@ pub struct State {
     sign_in: Option<SignIn>,
     /// The address of the account service. None in a picture.
     service: Option<String>,
+    /// A press has ended, and the account's list is of before it.
+    unlisted: bool,
 }
 
 struct Switching {
@@ -211,6 +213,7 @@ impl Main {
         // Whatever it ended with, the machine says how it stands. Until then the row keeps saying
         // what was done last: a change that failed may have been made in part.
         self.connect_switch.due = None;
+        self.connect_switch.unlisted = true;
         let notice = match done {
             Ok(note) => {
                 let (title, words) = if on {
@@ -233,6 +236,28 @@ impl Main {
             }
         };
         self.notify(notice);
+    }
+
+    /// Whether the account's list has to be asked for, because a press has ended.
+    fn asks_connect_list(&mut self, roster: &Roster) -> bool {
+        // What is on its way may have been asked before the press.
+        !roster.asking && std::mem::take(&mut self.connect_switch.unlisted)
+    }
+
+    /// What the account's list says of the last press. True when that is something new.
+    fn hear_connect_list(&mut self, server: &str, roster: &Roster) -> bool {
+        let state = &mut self.connect_switch;
+        let mut machines = roster.machines.iter();
+        let is_new = !roster.asking && !state.unlisted;
+        let known = is_new && roster.sign_in.is_some() && roster.problem.is_none();
+        if !known || machines.any(|one| one.linked.environment_id == server) {
+            return false;
+        }
+        let Some(failure) = state.failure.take_if(|failure| failure.listed) else {
+            return false;
+        };
+        state.failure = failure.unlisted();
+        true
     }
 
     /// What there is to do now, with when to look again.
@@ -276,9 +301,9 @@ impl App {
         let now = self.time();
         let account = self.connect_account().cloned();
         let service = account.as_ref().map(Account::service);
+        let roster = account.as_ref().map(Account::roster);
         let sign_in = self.connect_sign_in().cloned();
-        let sign_in = sign_in.or_else(|| self.pictured_sign_in.clone());
-        let (mut changed, mut due) = (false, None);
+        let (mut changed, mut due, mut asks) = (false, None, false);
         for server in self.all_servers() {
             let Some(main) = self.server_mut(&server) else {
                 continue;
@@ -297,8 +322,16 @@ impl App {
             {
                 one.ended = true;
             }
+            if let Some(roster) = &roster {
+                // Before it is asked again: this list is of before the press.
+                changed |= main.hear_connect_list(&server, roster);
+                asks |= main.asks_connect_list(roster);
+            }
             let next = main.tend_connect_link(now);
             due = due.into_iter().chain(next).min();
+        }
+        if asks {
+            self.refresh_connect();
         }
         if let Some(due) = due {
             tx.wake_at_unix_key(WAKE, due);
@@ -343,11 +376,6 @@ impl App {
             main.connect_switch.waits = false;
         }
         self.cancel_connect_sign_in();
-    }
-
-    /// Draws the row as for somebody who is signed in or not, without an account: for a picture.
-    pub fn picture_sign_in(&mut self, sign_in: SignIn) {
-        self.pictured_sign_in = Some(sign_in);
     }
 }
 

@@ -112,12 +112,12 @@ impl Stage {
     }
 
     fn listed(&self) -> bool {
-        self.there.is_listed.load(Ordering::SeqCst)
+        !self.there.unlinked.load(Ordering::SeqCst)
     }
 
     /// The machine is in the account of `user`, with its tunnel open.
     fn linked_to(&self, user: &str) {
-        self.there.is_listed.store(true, Ordering::SeqCst);
+        self.there.unlinked.store(false, Ordering::SeqCst);
         self.set("linked", json!(true));
         self.set("managedTunnelActive", json!(true));
         self.set("cloudUserId", json!(user));
@@ -211,8 +211,8 @@ async fn nobody_is_linked_without_a_sign_in() {
     let (_, end) = stage.press(&account, false).end().await;
     let note = end.expect("closed").expect("a word");
     assert!(note.contains("goes on listing"), "{note}");
-    // Where to take it out is named: the app has no list of its own.
-    assert!(note.contains(&stage.there.service), "{note}");
+    // Where to take it out is named.
+    assert!(note.contains("Talia Connect settings"), "{note}");
     assert_eq!(stage.state()["linked"], false);
     assert!(stage.listed());
 }
@@ -222,6 +222,7 @@ async fn signing_out_in_between_stops_it_and_takes_the_link_back() {
     // Before the machine has signed, and after the service has made the link.
     for (at, made) in [(PROOF, 0), (LINKS, 1)] {
         let stage = Stage::new().await;
+        stage.there.unlinked.store(true, Ordering::SeqCst);
         let account = stage.signed_in().await;
         let gate = stage.hold(at);
         let press = stage.press(&account, true);
@@ -261,6 +262,9 @@ async fn what_the_machine_does_not_take_is_taken_back() {
     let failure = failure.expect_err("it does not run");
     assert!(failure.words.contains("may still list"), "{failure:?}");
     assert!(stage.listed());
+    // Once it is out of the account, why it does not run is left.
+    let left = failure.unlisted().expect("a reason");
+    assert_eq!((left.words, left.listed), (words, false));
 }
 
 #[tokio::test]
@@ -316,6 +320,8 @@ async fn a_machine_that_closes_the_way_it_was_reached_by_is_unlinked() {
         assert!(failure.words.contains("did not confirm"), "{failure:?}");
         assert!(failure.words.contains("may still list"), "{failure:?}");
         assert!(failure.listed);
+        // Whether the tunnel is open is the machine's to say.
+        assert_eq!(failure.unlisted(), None);
     }
 }
 
@@ -530,7 +536,8 @@ async fn the_service_that_does_not_hear_of_the_end_goes_on_listing_it() {
     assert!(failure.short.starts_with("Disconnected here, but"));
     assert_eq!(stage.state(), unlinked());
 
-    assert!(failure.words.contains(&stage.there.service), "{failure:?}");
+    assert!(failure.words.contains("Talia Connect settings"));
+    assert_eq!(failure.unlisted(), None);
 }
 
 #[tokio::test]

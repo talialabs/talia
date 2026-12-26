@@ -10,7 +10,7 @@ use talia_native_client::connect::Control;
 use talia_native_client::preferences::TALIA_CONNECT;
 use talia_native_client::settings::Machine;
 
-use crate::app::settings::Choice;
+use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::preferences_view::around;
@@ -149,11 +149,20 @@ fn connect_row(look: &Look, main: &Main) -> Option<El> {
     let note = { shown.note.as_deref() }.or_else(|| main.session_unverified());
     let color = if shown.bad { look.failed } else { look.muted };
     let note = note.map(|note| {
-        text(note.to_owned())
+        let words = text(note.to_owned())
             .key("talia-connect-note")
             .font(TINY)
             .color(color)
-            .wrap_anywhere()
+            .wrap_anywhere();
+        if !shown.in_account {
+            return words;
+        }
+        let there = button("talia-connect-settings", "Talia Connect settings", |app| {
+            if let Some(main) = app.main_mut() {
+                main.open_settings(Page::Connect);
+            }
+        });
+        col().gap(6.0).items_start().child(words).child(there)
     });
     let row = setting_noted(look, "Talia Connect", &shown.words, note, None, control);
     Some(row.key("talia-connect-row"))

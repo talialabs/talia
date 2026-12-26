@@ -100,6 +100,8 @@ pub struct Failure {
     pub trace: Option<String>,
     /// The account may go on listing the machine, which is so whatever the machine says since.
     pub listed: bool,
+    /// What is left to say when the account turns out not to list it.
+    pub otherwise: Option<String>,
 }
 
 /// `words` with an end, for another sentence to follow.
@@ -120,7 +122,33 @@ impl Failure {
             full: None,
             trace: None,
             listed: false,
+            otherwise: None,
         }
+    }
+
+    /// The service may not have forgotten the machine.
+    fn may_be_listed(self) -> Self {
+        let words = format!("Talia Connect may still list this machine. {IN_SETTINGS}");
+        Self {
+            listed: true,
+            otherwise: Some(self.words.clone()),
+            ..self.and(&words)
+        }
+    }
+
+    /// The same once the account does not list the machine. None when that was all there was.
+    #[must_use]
+    pub fn unlisted(self) -> Option<Self> {
+        if !self.listed {
+            return Some(self);
+        }
+        let words = self.otherwise?;
+        Some(Self {
+            words,
+            listed: false,
+            otherwise: None,
+            ..self
+        })
     }
 
     /// More that the person has to know.
@@ -177,6 +205,8 @@ const NOT_ITSELF: &str = "The machine did not confirm that it is the one to be l
     was linked.";
 const NO_UNLINK: &str = "Could not unlink the environment from cloud";
 const NOT_CLOSED: &str = "The machine did not confirm that its tunnel is closed.";
+/// Where a person takes a machine out of the account ([`Failure::listed`]).
+const IN_SETTINGS: &str = "Take it out in Talia Connect settings.";
 const NOBODY_LED: &str = "Talia Connect no longer leads anybody to it.";
 
 /// Why a machine has done nothing, or is not known to have.
@@ -625,21 +655,7 @@ impl Inner {
         if self.take_out(&token, &named).await.is_ok() {
             Err(failure)
         } else {
-            Err(self.may_list(failure))
-        }
-    }
-
-    /// Where a person takes a machine out of the account: the page, as `talia connect unlink` says.
-    fn on_page(&self) -> String {
-        format!("on your account's page ({})", self.asker.place.page)
-    }
-
-    fn may_list(&self, failure: Failure) -> Failure {
-        let page = self.on_page();
-        let words = format!("Talia Connect may still list this machine. Take it out {page}.");
-        Failure {
-            listed: true,
-            ..failure.and(&words)
+            Err(failure.may_be_listed())
         }
     }
 
@@ -767,59 +783,61 @@ impl Inner {
             let closed = is_closed(keys).await;
             if closed != Some(true) {
                 let is_open = closed == Some(false) || matches!(not, Not::Said(..));
-                return self.in_doubt(&not, is_open, ours, told);
+                return in_doubt(&not, is_open, ours, told);
             }
         }
         match told {
             Some(Ok(_)) => Ok(None),
-            Some(Err(refusal)) => {
-                let page = self.on_page();
-                Err(Failure {
-                    short: format!(
-                        "Disconnected here, but Talia Connect still lists it. Take it out {page}."
-                    ),
-                    words: format!(
-                        "Disconnected locally, but Talia Connect did not confirm it removed this \
-                         environment: {} Take it out {page}.",
-                        ended(&Failure::from(refusal.clone()).words)
-                    ),
-                    full: None,
-                    trace: refusal.trace().map(str::to_owned),
-                    listed: true,
-                })
-            }
-            None if turn.is_none() => Ok(Some(format!(
-                "The account goes on listing this machine. Take it out {} to free its place.",
-                self.on_page()
-            ))),
+            Some(Err(refusal)) => Err(Failure {
+                short: format!(
+                    "Disconnected here, but Talia Connect still lists it. {IN_SETTINGS}"
+                ),
+                words: format!(
+                    "Disconnected locally, but Talia Connect did not confirm it removed this \
+                     environment: {} {IN_SETTINGS}",
+                    ended(&Failure::from(refusal.clone()).words)
+                ),
+                full: None,
+                trace: refusal.trace().map(str::to_owned),
+                listed: true,
+                otherwise: None,
+            }),
+            None if turn.is_none() => Ok(Some(
+                "The account goes on listing this machine. Sign in and take it out in Talia \
+                 Connect settings to free its place."
+                    .to_owned(),
+            )),
             None => Ok(None),
         }
     }
+}
 
-    /// The end of an unlink of which the machine has not said that its tunnel is closed. `is_open`:
-    /// it has said that it is not. `ours`: it has said before that it is this account's; if not, it
-    /// may be in another one, which goes on leading people to it. `told` is what the service said,
-    /// where it was told.
-    fn in_doubt(
-        &self,
-        not: &Not,
-        is_open: bool,
-        ours: bool,
-        told: Option<Result<bool, Refusal>>,
-    ) -> Result<Option<String>, Failure> {
-        let failure = not.failure(NO_UNLINK);
-        match told {
-            Some(Ok(_)) if is_open && ours => Err(failure.and(NOBODY_LED)),
-            Some(Ok(_)) if is_open => Err(failure),
-            // As it is when the machine was reached through the tunnel that it has closed.
-            Some(Ok(_)) if ours => Ok(Some(format!("{NOT_CLOSED} {NOBODY_LED}"))),
-            // It was in this account, and is not any more.
-            Some(Ok(true)) => Ok(Some(NOT_CLOSED.to_owned())),
-            Some(Ok(false)) => Err(failure.and(NOT_CLOSED)),
-            Some(Err(refusal)) => Err(self.may_list(Failure::from(refusal).and(NOT_CLOSED))),
-            None if is_open => Err(failure),
-            None => Err(failure.and(NOT_CLOSED)),
-        }
+/// The end of an unlink of which the machine has not said that its tunnel is closed. `is_open`:
+/// it has said that it is not. `ours`: it has said before that it is this account's; if not, it
+/// may be in another one, which goes on leading people to it. `told` is what the service said,
+/// where it was told.
+fn in_doubt(
+    not: &Not,
+    is_open: bool,
+    ours: bool,
+    told: Option<Result<bool, Refusal>>,
+) -> Result<Option<String>, Failure> {
+    let failure = not.failure(NO_UNLINK);
+    match told {
+        Some(Ok(_)) if is_open && ours => Err(failure.and(NOBODY_LED)),
+        Some(Ok(_)) if is_open => Err(failure),
+        // As it is when the machine was reached through the tunnel that it has closed.
+        Some(Ok(_)) if ours => Ok(Some(format!("{NOT_CLOSED} {NOBODY_LED}"))),
+        // It was in this account, and is not any more.
+        Some(Ok(true)) => Ok(Some(NOT_CLOSED.to_owned())),
+        Some(Ok(false)) => Err(failure.and(NOT_CLOSED)),
+        // How the machine stands is said by itself, and is all that is left when it is not listed.
+        Some(Err(refusal)) => Err(Failure {
+            otherwise: None,
+            ..Failure::from(refusal).and(NOT_CLOSED).may_be_listed()
+        }),
+        None if is_open => Err(failure),
+        None => Err(failure.and(NOT_CLOSED)),
     }
 }
 

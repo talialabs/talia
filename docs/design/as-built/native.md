@@ -4966,13 +4966,16 @@ check on every connection that it is that one.
 - A machine that did not answer may still hold the link for 20 seconds (`WAITS` in the server's
   `client.rs`), so "not linked" counts only after 25 (`HOLDS`).
 - What failed leaves the row when the machine stands otherwise. That the account may still list it
-  (`Failure::listed`) stays until the next press, or until the machine is linked again.
+  (`Failure::listed`) stays until the next press, until the machine is linked again, or until the
+  account's list has come and it is not in it (`Failure::unlisted`); then only why it was not linked is
+  left. After every press that list is asked for anew (`State::unlisted`), so that the page of the
+  account is right too.
 - A machine that is linked with another service (`relayUrl`; a server of T3 Code with T3's own) has no
   switch, and the row says so: either way of it would end that link.
 - "Publish agent activity" ends with the link. Upstream makes a link without a tunnel instead when that
   is on. Only T3's phone app shows it, and it does not know talia's service.
-- Where the account has to be tidied up by hand, the words name the page, as `talia connect unlink`
-  does (`Inner::on_page`).
+- Where the account has to be tidied up by hand, as when it is full, the row has a button to the
+  account's page in the settings, which has the machines and "Deregister" (`Row::in_account`).
 - The row never says "off" of a tunnel that may be open: not read yet, not readable, no connection and
   an older server are no switch that is off, and a change under way shows as on. After a press the row
   keeps the last step until the machine has said how it stands. Unlike upstream, somebody who is not

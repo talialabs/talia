@@ -197,6 +197,8 @@ pub struct Row {
     pub note: Option<String>,
     /// The line below says something bad.
     pub bad: bool,
+    /// It is put right on the page of the account.
+    pub in_account: bool,
     pub control: Control,
 }
 
@@ -236,6 +238,7 @@ impl Row {
             words: words.to_owned(),
             note: None,
             bad: false,
+            in_account: false,
             control,
         }
     }
@@ -271,7 +274,10 @@ impl Row {
             Known::Read(state) => Self::read(facts, state),
         };
         match facts.failure {
-            Some(failure) => row.noted(&failure.words, true),
+            Some(failure) => Self {
+                in_account: failure.full.is_some() || failure.listed,
+                ..row.noted(&failure.words, true)
+            },
             None => row,
         }
     }
@@ -389,6 +395,7 @@ pub(super) mod tests {
 
     fn signed_in() -> SignIn {
         SignIn::In {
+            id: "sign-in-1".to_owned(),
             user: Some("user_1".to_owned()),
             identity: None,
         }

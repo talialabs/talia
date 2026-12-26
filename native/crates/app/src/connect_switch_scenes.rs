@@ -30,6 +30,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
 #[must_use]
 pub fn signed_in() -> SignIn {
     SignIn::In {
+        id: "sign-in-1".to_owned(),
         user: Some("user_1".to_owned()),
         identity: Some("someone@example.org".to_owned()),
     }
@@ -104,12 +105,13 @@ pub fn no_place() -> Failure {
         full: Some(3),
         trace: None,
         listed: false,
+        otherwise: None,
     }
 }
 
 fn page(app: &mut App, dark: bool, sign_in: SignIn, state: &Value) {
     access_scenes::open(app, dark, "https://box.example.ts.net");
-    app.picture_sign_in(sign_in);
+    app.connect.shows(sign_in);
     let now = app.time();
     if let Some(main) = app.main_mut() {
         main.set_config(&settings_scenes::config(46));
