@@ -160,7 +160,7 @@ fn picker(
     picks: bool,
     style: TextStyle,
 ) -> El {
-    let open = main.threads.menu == Some(Menu::Project);
+    let open = main.draft_menu() == Some(Menu::Project);
     let name = text(words.clone())
         .font(style)
         .color(look.title)
@@ -432,7 +432,7 @@ fn project_row(app: &App, look: &Look, main: &Main, line: Line, on: bool) -> El 
 
 /// The open list, over everything the pane has.
 pub(crate) fn list(app: &App, look: &Look, main: &Main, draft: &Draft) -> Option<[El; 2]> {
-    if main.threads.menu != Some(Menu::Project) {
+    if main.draft_menu() != Some(Menu::Project) {
         return None;
     }
     let field = TextInput::new(&main.starts.search)

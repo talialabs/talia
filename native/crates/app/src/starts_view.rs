@@ -776,7 +776,7 @@ fn branches(app: &App, look: &Look, main: &Main, draft: &Draft, frame: El) -> El
 
 /// The open list of the strip. That of the projects is the heading's.
 pub(crate) fn menu(app: &App, look: &Look, main: &Main, draft: &Draft) -> Option<[El; 2]> {
-    let menu = main.threads.menu.filter(|menu| *menu != Menu::Project)?;
+    let menu = main.draft_menu().filter(|menu| *menu != Menu::Project)?;
     let name = match menu {
         Menu::Mode => "Work in",
         Menu::Base => branch_name(draft),

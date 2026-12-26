@@ -16,6 +16,7 @@ use crate::group_box::{self, Lines, Places};
 use crate::look::{COLUMN_PAD, Look, SMALL, TINY, WORK};
 use crate::media;
 use crate::rows::{self, Shown};
+use crate::select_all::SelectAll as _;
 use crate::{
     browser_float_view, composer, find_view, icons, machines_map_view, missing_folder_view,
     navigate_view, pane_view, pill_view, setup_card, subagent, tabs_view,
@@ -228,7 +229,7 @@ fn conversation(app: &App, main: &Main, dark: bool, room: f32) -> El {
         .px(main.lane_pad())
         .pb(16.0)
         // One selection across messages, as on a page.
-        .selection_group(true)
+        .one_selection("rows")
         .on_selection_change(crate::quotes_view::selected)
         .growth(GrowthSpec::default())
         .virtual_rows(
@@ -551,7 +552,7 @@ pub(crate) fn row_at(
     let drawn = (
         main.pictures_arrived(),
         main.code_blocks.version(),
-        main.viewer_version(),
+        main.viewer_version(None),
         main.links.stamp(entry.row.key()),
         main.details.get(entry.row.key()).copied(),
         main.tall.get(entry.row.key()).copied(),

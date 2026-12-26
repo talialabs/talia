@@ -1,9 +1,11 @@
 // Writes expected/directives.json: what the web app shows in place of Codex's inline directives in
-// made-up answers. Needs `. scripts/upstream-env.sh`, then `node directives.mjs`.
+// made-up answers, and expected/citation_names.json: what it names cited files. Needs `. scripts/upstream-env.sh`, then `node directives.mjs`.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { load, close } from "./words.mjs";
 
 const { renderCodexInlineDirectivesAsMarkdown: shown } = await load("/src/markdown/markdownText.ts");
+const { resolveCodexFileCitationLink } = await load(
+  `/@fs${process.env.TALIA_UPSTREAM}/packages/shared/src/codexFileCitations.ts`);
 
 const cite = (attributes) => `:codex-file-citation{${attributes}}`;
 const cases = [
@@ -53,4 +55,7 @@ const cases = [
 mkdirSync(new URL("expected", import.meta.url), { recursive: true });
 writeFileSync(new URL("expected/directives.json", import.meta.url),
   `${JSON.stringify(cases.map((words) => ({ words, shown: shown(words) })), null, 1)}\n`);
+const paths = ["app/[id].ts", "app/[...slug].tsx", "app/[[id]].ts", "a[1].ts", "src/a_b*.ts", "x^$1.md"];
+const names = paths.map((path) => ({ words: `See ${cite(`path="${path}"`)}.`, name: resolveCodexFileCitationLink({ path }).label }));
+writeFileSync(new URL("expected/citation_names.json", import.meta.url), `${JSON.stringify(names, null, 1)}\n`);
 await close();

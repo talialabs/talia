@@ -149,3 +149,29 @@ fn a_comment_being_rewritten_stays_when_more_is_said() {
     assert!(words.text.contains("Once more"), "{}", &*words.text);
     assert!(runtime.find("pull-comment-edit").is_some());
 }
+
+#[test]
+fn turned_round_the_timeline_is_read_from_its_start() {
+    let mut runtime = scene("pull-timeline");
+    runtime.set_viewport((1360.0, 480.0), 1.0);
+    settle(&mut runtime);
+    // How far the rows stand below the top of what scrolls them.
+    let down = |runtime: &Runtime<App>| {
+        let shown = runtime.elements();
+        let top = |key: &str| {
+            let mut shown = shown.iter();
+            let found = shown.find(|one| one.key.as_deref() == Some(key));
+            found.expect("the timeline").rect[1]
+        };
+        top("pull-timeline-rows") - top("pull-timeline-scroll")
+    };
+    let start = down(&runtime);
+    for _ in 0..2 {
+        runtime.wheel(1100.0, 400.0, -400.0);
+        settle(&mut runtime);
+        assert!(start - down(&runtime) > 1.0, "it does not scroll");
+        press(&mut runtime, "pull-timeline-order");
+        settle(&mut runtime);
+        assert!((down(&runtime) - start).abs() < 1.0);
+    }
+}

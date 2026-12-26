@@ -58,9 +58,14 @@ pub fn tab(app: &App, main: &Main, dark: bool, detail: &Detail) -> El {
                         .map(|counts| counted(look, counts)),
                 )
                 .child(el().key("pull-timeline-room").grow(1.0))
-                .child(link(look, "pull-timeline-order", words, |main| {
-                    main.toggle_pull_timeline_order();
-                })),
+                .child(linked(look, "pull-timeline-order", words).on_press(
+                    |app: &mut App, tx: &mut Tx| {
+                        let Some(main) = app.main_mut() else { return };
+                        main.toggle_pull_timeline_order();
+                        // Turned round, it is read from its start.
+                        tx.scroll_to_y(crate::pull_head_view::scrolled(main, SCROLL), 0.0);
+                    },
+                )),
         )
         .children(failed.map(|error| failure(look, error)))
         .child(kept(main, body))
@@ -161,6 +166,10 @@ fn unread(look: &Look, main: &Main) -> El {
 }
 
 fn link(look: &Look, key: &str, words: &str, run: impl Fn(&mut Main) + 'static) -> El {
+    linked(look, key, words).on_press(move |app: &mut App| act(app, &run))
+}
+
+fn linked(look: &Look, key: &str, words: &str) -> El {
     row()
         .key(key.to_owned())
         .role("button")
@@ -171,7 +180,6 @@ fn link(look: &Look, key: &str, words: &str, run: impl Fn(&mut Main) + 'static) 
         .radius(6.0)
         .items_center()
         .hover_fill(look.hover)
-        .on_press(move |app: &mut App| act(app, &run))
         .child(text(words.to_owned()).font(TINY_MEDIUM).color(look.link))
 }
 

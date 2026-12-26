@@ -15,7 +15,7 @@ use talia_native_client::links::{self as read, Preview};
 use talia_native_client::wire;
 
 use crate::agent_sign;
-use crate::app::links::{Followed, Named, Read, WAKE};
+use crate::app::links::{Followed, Named, Read, Said, WAKE};
 use crate::app::notices::Notice;
 use crate::app::{App, Main};
 use crate::composer;
@@ -27,12 +27,34 @@ use crate::project_setup_view::icon;
 /// The key of the card.
 const CARD: &str = "link-card";
 
+/// [`Said`], kept by what is pressed later.
+struct Stands {
+    item: Option<Rc<str>>,
+    beside: Option<Rc<str>>,
+}
+
+impl Stands {
+    fn of(said: Said) -> Self {
+        Self {
+            item: said.item.map(Into::into),
+            beside: said.beside.map(Into::into),
+        }
+    }
+
+    fn said(&self) -> Said<'_> {
+        Said {
+            item: self.item.as_deref(),
+            beside: self.beside.as_deref(),
+        }
+    }
+}
+
 /// The link's handlers and the chips of thread links, on a message's words.
-pub fn wire(look: &Look, main: &Main, item: &str, words: &str, markdown: Markdown) -> Markdown {
+pub fn wire(look: &Look, main: &Main, said: Said, words: &str, markdown: Markdown) -> Markdown {
     wire_with(
         look,
         main,
-        item,
+        said,
         words,
         markdown,
         Rc::default(),
@@ -49,7 +71,7 @@ pub fn wire(look: &Look, main: &Main, item: &str, words: &str, markdown: Markdow
 pub(crate) fn wire_with(
     look: &Look,
     main: &Main,
-    item: &str,
+    said: Said,
     words: &str,
     markdown: Markdown,
     chips: Rc<BTreeMap<String, String>>,
@@ -58,7 +80,7 @@ pub(crate) fn wire_with(
 ) -> Markdown {
     let mut own = DefaultHasher::new();
     let signed = signs.keys().collect::<Vec<_>>();
-    (&chips, signed, look.kit.dark, item).hash(&mut own);
+    (&chips, signed, look.kit.dark, said.item, said.beside).hash(&mut own);
     let own = own.finish();
     let origin = Some(main.origin.clone()).filter(|origin| !origin.is_empty());
     let origins: Vec<String> = origin.into_iter().collect();
@@ -74,12 +96,12 @@ pub(crate) fn wire_with(
         .map(|link| link.thread.clone())
         .collect();
     let (pressed, hovered, menued) = (chips.clone(), chips.clone(), chips.clone());
-    let (item, menu_of): (Rc<str>, Rc<str>) = (item.into(), item.into());
+    let (pressed_in, menu_of) = (Stands::of(said), Stands::of(said));
     let markdown = markdown
         .on_link_tx(
             move |app: &mut App, url: &str, tx: &mut Tx| match pressed.get(url) {
                 Some(target) => open(app, target, tx),
-                None => press_of(app, Some(&item), url, tx),
+                None => press_of(app, pressed_in.said(), url, tx),
             },
         )
         .on_link_key(own)
@@ -91,11 +113,11 @@ pub(crate) fn wire_with(
         .on_link_hover_key(own)
         .on_link_secondary(move |app: &mut App, url: &str, at, _: &mut Tx| {
             if !menued.contains_key(url) {
-                secondary_of(app, Some(&menu_of), url, at);
+                secondary_of(app, menu_of.said(), url, at);
             }
         })
         .on_link_secondary_key(own);
-    let markdown = code_paths(look, main, words, markdown);
+    let markdown = code_paths(look, main, said.beside, words, markdown);
     if chips.is_empty()
         && signs.is_empty()
         && !words.contains("t3-thread:")
@@ -145,8 +167,14 @@ pub(crate) fn wire_with(
 }
 
 /// Inline code that names a file is a link to it, as in the web app.
-fn code_paths(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Markdown {
-    let Some(cwd) = main.folder() else {
+fn code_paths(
+    look: &Look,
+    main: &Main,
+    beside: Option<&str>,
+    words: &str,
+    markdown: Markdown,
+) -> Markdown {
+    let Some(cwd) = main.link_folder(beside) else {
         return markdown;
     };
     let config = main.server_config().value();
@@ -164,11 +192,11 @@ fn code_paths(look: &Look, main: &Main, words: &str, markdown: Markdown) -> Mark
 
 /// With ⌘ or another of the keys, a web page goes to the browser.
 pub(crate) fn press(app: &mut App, url: &str, tx: &mut Tx) {
-    press_of(app, None, url, tx);
+    press_of(app, Said::default(), url, tx);
 }
 
-/// [`press`] on a link of the message `item`.
-fn press_of(app: &mut App, item: Option<&str>, url: &str, tx: &mut Tx) {
+/// [`press`] on a link in a message.
+fn press_of(app: &mut App, said: Said, url: &str, tx: &mut Tx) {
     // A run of another server is shown there.
     if let Some((server, run)) = read::workflow_run(url)
         && app.shown_server() != server
@@ -181,7 +209,7 @@ fn press_of(app: &mut App, item: Option<&str>, url: &str, tx: &mut Tx) {
     let held = tx.mods();
     let browser = held.cmd || held.ctrl || held.shift || held.alt;
     let Some(main) = app.main_mut() else { return };
-    let followed = composer::follow(main, tx, |main| main.follow_link_of(item, url, browser));
+    let followed = composer::follow(main, tx, |main| main.follow_link_of(said, url, browser));
     let opened = match followed {
         Followed::Done => true,
         Followed::Browser(url) => tx.open_url(&url).is_ok(),
@@ -209,12 +237,12 @@ pub(crate) fn open_web(app: &mut App, url: &str, tx: &mut Tx) -> bool {
 
 /// The menu of a link, on a right press.
 pub(crate) fn secondary(app: &mut App, url: &str, at: PointerPress, _: &mut Tx) {
-    secondary_of(app, None, url, at);
+    secondary_of(app, Said::default(), url, at);
 }
 
-fn secondary_of(app: &mut App, item: Option<&str>, url: &str, at: PointerPress) {
+fn secondary_of(app: &mut App, said: Said, url: &str, at: PointerPress) {
     if let Some(main) = app.main_mut() {
-        main.open_link_menu_of(item, url, at);
+        main.open_link_menu_of(said, url, at);
     }
 }
 

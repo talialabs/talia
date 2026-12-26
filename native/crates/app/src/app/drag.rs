@@ -294,7 +294,9 @@ impl App {
         self.dragging.carried = carried;
     }
 
-    pub(crate) fn is_dragging_row(&self) -> bool {
+    /// Something of the list is on the pointer.
+    #[must_use]
+    pub fn is_dragging_row(&self) -> bool {
         self.dragging.carried
     }
 

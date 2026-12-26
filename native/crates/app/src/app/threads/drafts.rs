@@ -114,10 +114,11 @@ impl Main {
     }
 
     /// Whether the thread's row says that something of it is not sent. The open one's does not:
-    /// its field is there to see (`useThreadHasUnsentDraft`).
+    /// its field is there to see (`useThreadHasUnsentDraft`). With `here` this is the server with
+    /// the keyboard: elsewhere no thread is the open one, also not the one that was left open there.
     #[must_use]
-    pub fn unsent_mark(&self, thread: &str) -> bool {
-        if self.thread_id() == Some(thread) {
+    pub fn unsent_mark(&self, thread: &str, here: bool) -> bool {
+        if here && self.thread_id() == Some(thread) {
             return false;
         }
         if self.pane_of(thread).is_some() {
@@ -271,6 +272,8 @@ impl Main {
             new: new.flatten(),
         };
         self.offer_draft_back(thread, kept);
+        // Nothing else looks whether a server that is out of sight has something to write.
+        self.keep_unsent();
     }
 
     fn cannot_take_back(&self, one: &Discarded) -> Option<&'static str> {
@@ -351,6 +354,7 @@ impl Main {
         } else if let Some(pane) = self.pane_of(&id) {
             self.in_pane(pane, Self::mark_line_comments);
         }
+        self.keep_unsent();
         Ok(())
     }
 

@@ -12,6 +12,7 @@ use crate::app::{App, Main, PaneId};
 use crate::broadcast_view;
 use crate::group_box::{self, Lines, Places};
 use crate::look::{COLUMN_PAD, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::select_all::SelectAll as _;
 use crate::{icons, pane_view, thread};
 
 mod rows;
@@ -339,7 +340,7 @@ fn conversation(dark: bool, read: &Read, pane: PaneId, revision: u64) -> El {
         .w_full()
         .px(INSET)
         .pb(16.0)
-        .selection_group(true)
+        .one_selection("rows")
         .growth(GrowthSpec::default())
         .virtual_rows(
             count,

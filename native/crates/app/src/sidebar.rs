@@ -712,7 +712,7 @@ fn cards(
         // While the times are open from the row's clock, its buttons stay.
         let held = { main.row_menu() }
             .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
-        let draft = main.unsent_mark(&thread.id);
+        let draft = main.unsent_mark(&thread.id, !it.there);
         let settled = thread.section == Section::Settled;
         // The place in the list of one that is on the pointer.
         let lifted = app.dragged(it);

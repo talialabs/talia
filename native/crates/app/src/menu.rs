@@ -3,14 +3,16 @@
 //! its key. Here is what this app adds. Every entry does what its key does: the key itself goes to
 //! the window first, and the entry runs when the window has not taken it.
 
-use rune::{MenuItem, Tx};
+use rune::{CloseResponse, Key, KeyEvent, MenuItem, Mods, Tx};
 use talia_native_client::shortcuts::Rule;
 use talia_native_client::shortcuts::page::menu_keys;
 
 use crate::app::settings::Page;
-use crate::app::{App, Main};
+use crate::app::{App, Main, close_requested};
+use crate::composer::FIELD;
+use crate::forks_view::SIDE_FIELD;
 use crate::front::Front;
-use crate::{surfaces, terminal_view};
+use crate::{dialogs, surfaces, terminal_view};
 
 /// The entries, for [`rune::App::menu_item`], with the keys that `rules` give their commands.
 /// Without a server there is nothing for them to do, and they are off. `released`: this build has a
@@ -18,7 +20,15 @@ use crate::{surfaces, terminal_view};
 #[must_use]
 pub fn items(paired: bool, released: bool, rules: &[Rule]) -> Vec<MenuItem<App>> {
     // No key does this, so it is not one of `item`'s.
-    let updates = released.then(|| MenuItem::new("Check for Updates…", check_updates));
+    let look = |menu: Option<&str>| {
+        let item = MenuItem::new("Check for Updates…", check_updates);
+        match menu {
+            Some(menu) => item.id("help-updates").menu(menu),
+            None => item,
+        }
+    };
+    // In the app's own menu, and under Help, where the web app's desktop has it.
+    let updates = released.then(|| [look(None), look(Some("Help"))]);
     let mac = cfg!(target_os = "macos");
     // An entry keeps the key it had while that still does the same.
     let keys = |command, usual| menu_keys(rules, command, usual, mac);
@@ -47,8 +57,12 @@ pub fn items(paired: bool, released: bool, rules: &[Rule]) -> Vec<MenuItem<App>>
         own("Zoom In", "mod+=", zoom_in),
         own("Zoom Out", "mod+-", zoom_out),
         own("Toggle Full Screen", "ctrl+mod+f", full_screen),
+        item("Paste as Text", Some("mod+shift+v".into()), paste_as_text).menu("Edit"),
+        MenuItem::new("Delete", delete).menu("Edit"),
+        // Without a key, as upstream has it: ⌘W closes a tab.
+        MenuItem::new("Close Window", close_window).menu("File"),
     ];
-    { updates.into_iter().chain(items) }
+    { updates.into_iter().flatten().chain(items) }
         .map(|item| item.enabled(paired))
         .chain(window)
         .collect()
@@ -60,6 +74,36 @@ fn check_updates(app: &mut App, tx: &mut Tx) {
     if let Some(main) = app.main_mut() {
         main.open_settings(Page::About);
         app.check_releases();
+    }
+}
+
+/// What its key does in a message field, in a terminal and beside them. Any other field takes plain
+/// words only and knows no such key, so it gets the one of "Paste".
+fn paste_as_text(app: &mut App, tx: &mut Tx) {
+    if app.is_window_closed() {
+        return;
+    }
+    // The editor inside has the keyboard, not the element with the field's key.
+    let side = tx
+        .focused_path()
+        .is_some_and(|path| path.contains(SIDE_FIELD));
+    let own = side || tx.focus_within(FIELD);
+    let mods = Mods {
+        cmd: true,
+        shift: own || !tx.text_focused(),
+        ..Mods::default()
+    };
+    tx.send_key(KeyEvent {
+        key: Key::Command('v'),
+        mods,
+    });
+}
+
+/// Takes out what is chosen in the field that has the keyboard, as its Backspace does. Outside of
+/// a field that key may mean something else.
+fn delete(app: &mut App, tx: &mut Tx) {
+    if !app.is_window_closed() && tx.text_focused() {
+        tx.send_key(KeyEvent::from(Key::Backspace));
     }
 }
 
@@ -84,6 +128,16 @@ fn zoom_out(app: &mut App, _: &mut Tx) {
 fn full_screen(app: &mut App, tx: &mut Tx) {
     if !app.is_window_closed() {
         tx.toggle_full_screen();
+    }
+}
+
+/// What a press on the red button does: nothing while a dialog for files hangs on the window.
+fn close_window(app: &mut App, tx: &mut Tx) {
+    if app.is_window_closed() || dialogs::any_open() {
+        return;
+    }
+    if close_requested(app, tx) == CloseResponse::Close {
+        tx.close_window();
     }
 }
 

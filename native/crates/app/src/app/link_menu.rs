@@ -2,6 +2,8 @@
 //! entries in its order (`externalLinkContextMenu`, `MarkdownFileLink`). Drawn by
 //! [`crate::link_menu_view`].
 
+use std::path::PathBuf;
+
 use rune::{PointerPress, Tx};
 use serde_json::{Value, json};
 use talia_native_client::file_link::{self, Target};
@@ -11,6 +13,8 @@ use talia_native_client::{Call, attached, changes};
 
 use super::Main;
 use super::changes::Scope;
+use super::link_seek::same_folder;
+use super::links::Said;
 use super::notices::Notice;
 use super::pane::PaneId;
 use super::right::Surface;
@@ -32,10 +36,21 @@ pub struct Open {
     /// None on a page, whose links are of no thread.
     thread: Option<String>,
     pub linked: Linked,
+    /// The folder the link is read from, and the side chat or subagent it stands in.
+    cwd: String,
+    beside: Option<String>,
     /// Where the file turned out to be, and which search tells it.
-    pub(super) found: Option<String>,
-    pub(super) seek: u64,
+    found: Option<String>,
+    searching: bool,
+    seek: u64,
     pub at: PointerPress,
+}
+
+/// An entry that was taken before the search had said where the file is.
+pub(super) struct Taken {
+    entry: Entry,
+    open: Open,
+    downloads: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,13 +81,13 @@ fn page(path: &str) -> bool {
 impl Main {
     /// A right press on a link. True when it has a menu.
     pub fn open_link_menu(&mut self, address: &str, at: PointerPress) -> bool {
-        self.open_link_menu_of(None, address, at)
+        self.open_link_menu_of(Said::default(), address, at)
     }
 
-    /// [`Main::open_link_menu`] for a link of the answer `item`.
+    /// [`Main::open_link_menu`] for a link in a message.
     pub(crate) fn open_link_menu_of(
         &mut self,
-        item: Option<&str>,
+        said: Said<'_>,
         address: &str,
         at: PointerPress,
     ) -> bool {
@@ -84,15 +99,16 @@ impl Main {
         if self.thread_link(address).is_some() {
             return false;
         }
+        let cwd = self.link_folder(said.beside).unwrap_or_default();
         let linked = if address.starts_with("http://") || address.starts_with("https://") {
             Linked::Web(address.to_owned())
         } else {
-            if thread.is_none() {
+            if thread.is_none() || cwd.is_empty() {
                 return false;
             }
-            let folder = self.project_folder();
-            let target = folder.and_then(|cwd| file_link::target(address, &cwd));
-            let Some(target) = target else { return false };
+            let Some(target) = file_link::target(address, &cwd) else {
+                return false;
+            };
             Linked::File(target)
         };
         self.close_link_card();
@@ -102,12 +118,15 @@ impl Main {
             pane: self.pane(),
             thread,
             linked,
+            cwd: cwd.clone(),
+            beside: said.beside.map(str::to_owned),
             found: None,
+            searching: is_file,
             seek: self.links.seeks,
             at,
         });
         if is_file {
-            self.seek_for_menu(item, address);
+            self.seek_for_menu(said, address, &cwd);
         }
         true
     }
@@ -126,14 +145,11 @@ impl Main {
         pull_of(&self.linked_pulls(), address)
     }
 
-    /// Where the file is on the thread's host.
-    fn full(&self, target: &Target) -> Option<String> {
-        Some(file_tools::absolute(&self.project_folder()?, &target.path))
-    }
-
-    /// The turn whose changes "Open diff" shows, and the file's path there.
-    fn changed_in(&self, target: &Target) -> Option<(u32, String)> {
-        if target.path.starts_with('/') {
+    /// The turn whose changes "Open diff" shows, and the file's path there. They are the open
+    /// thread's, so a link of a side chat or of another folder has none.
+    fn changed_in(&self, open: &Open, target: &Target) -> Option<(u32, String)> {
+        let own = open.beside.is_none() && same_folder(&open.cwd, &self.folder()?);
+        if !own || target.path.starts_with('/') {
             return None;
         }
         let turns = &self.thread()?.turns;
@@ -168,7 +184,7 @@ impl Main {
                 let inside = !target.path.starts_with('/');
                 let editors = self.editors();
                 let files = editors.iter().any(|(id, _)| *id == FILE_MANAGER);
-                if self.changed_in(target).is_some() {
+                if self.changed_in(open, target).is_some() {
                     add(Entry::OpenDiff, "Open diff");
                 }
                 if file_tools::form(&target.path) == Form::Picture {
@@ -210,12 +226,7 @@ impl Main {
     }
 
     /// Takes an entry of the menu, which goes. `downloads` is the folder a download is saved in.
-    pub fn take_link_entry(
-        &mut self,
-        entry: Entry,
-        downloads: Option<std::path::PathBuf>,
-        tx: &mut Tx,
-    ) {
+    pub fn take_link_entry(&mut self, entry: Entry, downloads: Option<PathBuf>, tx: &mut Tx) {
         let Some(open) = self.links.menu.take() else {
             return;
         };
@@ -223,10 +234,54 @@ impl Main {
         if self.thread_id() != open.thread.as_deref() {
             return;
         }
-        match open.linked {
-            Linked::Web(address) => self.take_web(entry, &address, tx),
-            Linked::File(target) => self.take_file(entry, &target, open.found, downloads, tx),
+        let written = match &open.linked {
+            Linked::Web(address) => return self.take_web(entry, address, tx),
+            Linked::File(target) => target,
+        };
+        if entry == Entry::OpenDiff {
+            // The turn's changes name the file as the link does.
+            if let Some((ordinal, path)) = self.changed_in(&open, written) {
+                self.choose_scope(Scope::Turn(Some(ordinal)));
+                self.open_surface(Surface::Diff);
+                self.show_in_diff(path, tx);
+            }
+            return;
         }
+        // Any other is of the file that is found. The web app opens a page in the browser as it is
+        // written; here that waits too, which differs only where nothing is at that path.
+        let taken = Taken {
+            entry,
+            open,
+            downloads,
+        };
+        if taken.open.searching {
+            self.links.taken.push(taken);
+            return;
+        }
+        self.take_file(taken);
+        if let Some(copied) = self.take_link_copy() {
+            tx.copy(copied);
+        }
+    }
+
+    /// The search of a menu has ended: the file is at `found`, or where the link says.
+    pub(super) fn menu_file_found(&mut self, seek: u64, found: Option<String>) {
+        if let Some(open) = self.links.menu.as_mut().filter(|open| open.seek == seek) {
+            open.found = found;
+            open.searching = false;
+            return;
+        }
+        let taken = &mut self.links.taken;
+        if let Some(at) = taken.iter().position(|taken| taken.open.seek == seek) {
+            let mut taken = taken.remove(at);
+            taken.open.found = found;
+            self.take_file(taken);
+        }
+    }
+
+    /// What an entry copied, for the clipboard.
+    pub fn take_link_copy(&mut self) -> Option<String> {
+        self.links.copied.take()
     }
 
     fn take_web(&mut self, entry: Entry, address: &str, tx: &mut Tx) {
@@ -248,75 +303,69 @@ impl Main {
         }
     }
 
-    fn take_file(
-        &mut self,
-        entry: Entry,
-        written: &Target,
-        found: Option<String>,
-        downloads: Option<std::path::PathBuf>,
-        tx: &mut Tx,
-    ) {
-        let target = &Target {
-            path: found.unwrap_or_else(|| written.path.clone()),
-            line: written.line,
-        };
-        let Some(full) = self.full(target) else {
+    fn take_file(&mut self, taken: Taken) {
+        let Taken {
+            entry,
+            open,
+            downloads,
+        } = taken;
+        let Linked::File(written) = open.linked else {
             return;
         };
+        let target = Target {
+            path: open.found.unwrap_or_else(|| written.path.clone()),
+            line: written.line,
+        };
+        let full = file_tools::absolute(&open.cwd, &target.path);
         let place = |path: &str| match target.line {
             Some(line) => format!("{path}:{line}"),
             None => path.to_owned(),
         };
+        // What it shows is of the thread, which may have been left during the search.
+        let here = self.thread_id() == open.thread.as_deref();
         match entry {
-            Entry::OpenDiff => {
-                if let Some((ordinal, path)) = self.changed_in(written) {
-                    self.choose_scope(Scope::Turn(Some(ordinal)));
-                    self.open_surface(Surface::Diff);
-                    self.show_in_diff(path, tx);
-                }
-            }
-            Entry::PreviewMedia => {
-                if let Some(cwd) = self.project_folder() {
-                    self.open_file(cwd, target.clone());
-                }
-            }
+            Entry::PreviewMedia if here => self.open_from(&open.cwd, target),
             Entry::Editor => {
                 if let Some((editor, name)) = self.preferred_editor() {
                     let failed = format!("Could not open in {name}");
                     self.open_full(place(&full), editor, false, failed);
                 }
             }
-            Entry::OpenPage => self.open_file_as_page(&full, !target.path.starts_with('/')),
+            Entry::OpenPage if here => {
+                let inside = !target.path.starts_with('/');
+                self.open_file_as_page(open.beside.as_deref(), &full, inside);
+            }
             Entry::Reveal => {
                 let failed = "Unable to reveal file".to_owned();
                 self.open_full(full, FILE_MANAGER, true, failed);
             }
             Entry::Download => {
                 if let Some(folder) = downloads {
-                    self.download_file(folder, &full);
+                    self.download_from(&open.cwd, folder, &full);
                 }
             }
             Entry::CopyRelative => {
                 let outside = file_tools::absolute("", &target.path) == target.path;
-                let path = if outside { written } else { target };
-                tx.copy(place(&path.path));
+                let path = if outside { &written } else { &target };
+                self.links.copied = Some(place(&path.path));
             }
-            Entry::CopyFull => tx.copy(place(&full)),
+            Entry::CopyFull => self.links.copied = Some(place(&full)),
             _ => {}
         }
     }
 
-    /// A page of the thread's host, in a tab of its browser.
-    fn open_file_as_page(&mut self, full: &str, inside: bool) {
+    /// A page of the thread's host, or of the side chat's `beside` it, in a tab of its browser.
+    fn open_file_as_page(&mut self, beside: Option<&str>, full: &str, inside: bool) {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
+        let of = beside.unwrap_or(&thread);
         let tag = if inside {
             "workspace-file"
         } else {
             "media-file"
         };
-        let resource = json!({"_tag": tag, "threadId": thread, "path": full});
+        let resource = json!({"_tag": tag, "threadId": of, "path": full});
         let call = Call::read("assets.createUrl", json!({ "resource": resource }));
         self.call(call, move |main, answer| {
             let failed = |why: String| Notice::error("Unable to open file").text(why);

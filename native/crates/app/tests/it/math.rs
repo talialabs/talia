@@ -63,6 +63,7 @@ const DIFFERS: &[&str] = &[
     "5$x$",
     // `$$…$$` inside a line is typeset in the line, not on one of its own.
     "text $$x^2$$ text",
+    "see \\[x\\] now",
     // `\\(…\\)` at the very start of a paragraph stays words.
     "\\(a+b\\)",
 ];
@@ -92,4 +93,25 @@ fn what_counts_as_math_is_what_the_web_app_counts() {
         }
     }
     assert!(differ.is_empty(), "{}", differ.join("\n"));
+}
+
+/// The name of a file that Codex cites is no formula, whatever brackets it has.
+#[test]
+fn a_cited_file_has_the_name_the_web_app_gives_it() {
+    let cases: Value = serde_json::from_str(include_str!(
+        "../../../client/tests/upstream/expected/citation_names.json"
+    ))
+    .unwrap();
+    for case in cases.as_array().unwrap() {
+        let words = talia_native_client::directives::drawn(case["words"].as_str().unwrap());
+        let blocks = parse_with(&words, Dialect::default().math_allow_suffix(true));
+        let mut formulas = Vec::new();
+        walk(&blocks, false, &mut formulas);
+        assert!(formulas.is_empty(), "{words}: {formulas:?}");
+        let [Block::Para(line)] = &blocks[..] else {
+            panic!("{words}: not one paragraph");
+        };
+        let name = case["name"].as_str().unwrap();
+        assert_eq!(line.text, format!("See {name}."), "{words}");
+    }
 }

@@ -547,6 +547,8 @@ pub struct Main {
     /// What the sidebar looks for.
     pub search: TextEdit,
     pub sidebar_hidden: bool,
+    /// In a window too narrow for the list: whether that hid it.
+    pub(crate) list_gave_way: Option<bool>,
     /// Its server is not the one shown: only its rows are on the screen.
     pub(crate) aside: bool,
     /// Whether other servers are on the window beside it.
@@ -1164,6 +1166,10 @@ impl App {
             Ok(main) => Screen::Main(main),
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
         };
+        // The window need not be laid out anew for it.
+        if let (Screen::Main(main), Some(width)) = (&mut self.screen, self.window.width) {
+            main.list_gives_way(width);
+        }
         if let Screen::Main(main) = &mut self.screen
             && let Some(words) = self.machines.damaged.take()
         {
@@ -1961,6 +1967,7 @@ impl Main {
             },
             search: TextEdit::new(""),
             sidebar_hidden: false,
+            list_gave_way: None,
             aside: false,
             beside: beside::Beside::default(),
             left_by_link: false,
@@ -2191,6 +2198,9 @@ impl Main {
             crate::composer::focus(self, tx);
         }
         if let Some(copied) = self.take_browser_copy() {
+            tx.copy(copied);
+        }
+        if let Some(copied) = self.take_link_copy() {
             tx.copy(copied);
         }
         self.apply_pages(tx);

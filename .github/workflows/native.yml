@@ -205,7 +205,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: The system's dialogs, formatted words and the menu bar
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        run: native/scripts/mac-dialogs out/talia.app pictures/dialogs
       - name: The app with a server
+        if: ${{ !cancelled() }}
         # A step that hangs must not take the pictures with it.
         timeout-minutes: 20
         run: native/scripts/mac-run out/talia.app target/debug/talia pictures
