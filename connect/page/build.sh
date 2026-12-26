@@ -106,7 +106,9 @@ rm -r "$work/apps/web/public/.well-known"
       die "$folder does not type check with the patches"
   done
   # Their tests of what we changed, with ours in them.
-  for test in $(sed -n 's,^+++ b/\(.*\.test\.tsx\{0,1\}\)$,\1,p' "$page"/patches/*.patch); do
+  tests="$(sed -nE 's|^\+\+\+ b/(.*\.test\.tsx?)$|\1|p' "$page"/patches/*.patch)"
+  for test in $tests; do
+    echo "build.sh: $test"
     (cd "$(cut -d/ -f1,2 <<<"$test")" && pnpm exec vp test run "$(cut -d/ -f3- <<<"$test")") || die "$test fails"
   done
   node "$page/translations.mjs" "$work" "$TALIA_CONNECT_PAGE_URL"

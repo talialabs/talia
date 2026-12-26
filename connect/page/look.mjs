@@ -1,10 +1,11 @@
 // Opens the built page in a headless browser, from a server on 127.0.0.1, at a phone's size and a
 // laptop's, and takes pictures. Nothing outside this machine is reached: the made-up Clerk and
-// service addresses are cut off, so what needs a sign-in is not seen.
+// service addresses are cut off, so what needs a sign-in is not seen. Only /connect is also opened with
+// a stand-in for Clerk's script that says somebody is signed in, to see where it sends whom.
 //
 //   . scripts/upstream-env.sh && node connect/page/look.mjs [built page] [folder for pictures]
 //
-// Fails on an error in the page that is not about Clerk or the service.
+// Fails on an error in the page that is not about Clerk or the service, and on a wrong way from /connect.
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -100,10 +101,63 @@ for (const [size, device] of SIZES) {
     await context.close();
   }
 }
+
+// As much of Clerk's script as the page asks of it before it sends a signed-in person on.
+const SIGNED_IN = `(() => {
+  const user = { id: "user_1", organizationMemberships: [] };
+  const session = { id: "sess_1", status: "active", user, getToken: async () => null,
+    lastActiveToken: { jwt: { claims: { sub: "user_1", sid: "sess_1" } } } };
+  const resources = { client: { sessions: [session] }, session, user, organization: null };
+  const nothing = () => () => {};
+  window.__internal_ClerkUICtor = class {};
+  window.Clerk = new Proxy({
+    ...resources, __internal_lastEmittedResources: resources, loaded: false, status: "loading", version: "0.0.0", then: undefined,
+    async load() { this.loaded = true; this.status = "ready"; },
+    addListener(listener) { listener(resources); return () => {}; },
+    on(name, listener, options) { if (name === "status" && options?.notify) listener("ready"); },
+  }, { get: (clerk, name) => (name in clerk ? clerk[name] : typeof name === "string" && /^(mount|unmount|open|close|off|__internal)/.test(name) ? nothing : undefined) });
+})();`;
+const sentTo = async (rest) => {
+  const context = await browser.newContext();
+  let target;
+  await context.route(
+    (url) => url.hostname !== "127.0.0.1",
+    (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.startsWith("/npm/@clerk/")) {
+        return route.fulfill({ contentType: "text/javascript", body: SIGNED_IN });
+      }
+      if (url.pathname !== "/oauth/authorize") return route.abort();
+      target = url.searchParams;
+      return route.fulfill({ contentType: "text/plain", body: "Clerk" });
+    },
+  );
+  const page = await context.newPage();
+  await page.goto(`${base}/connect#state=abc&challenge=def&${rest}`);
+  for (let waited = 0; !target && waited < 6_000; waited += 250) await page.waitForTimeout(250);
+  await context.close();
+  return target;
+};
+const command = await sentTo("port=4000");
+const app = await sentTo("port=34339&client=app");
+for (const [who, target, port] of [["the command", command, 4000], ["the app", app, 34339]]) {
+  console.log(`--- signed in, ${who} is sent on with ${target}`);
+  const right =
+    target?.get("client_id") &&
+    target.get("redirect_uri") === `http://127.0.0.1:${port}/callback` &&
+    target.get("state") === "abc" &&
+    target.get("code_challenge") === "def";
+  if (!right) problems.push(`/connect does not send ${who} on as it should`);
+}
+if (command?.get("client_id") === app?.get("client_id")) problems.push("/connect: one client id for both");
+for (const rest of ["port=34341&client=app", "port=34338&client=another", "port=34338&client="]) {
+  if (await sentTo(rest)) problems.push(`/connect sends somebody on with ${rest}`);
+}
 await browser.close();
 server.close();
 if (problems.length > 0) {
-  console.error(`look.mjs: ${problems.length} errors that are not about Clerk or the service`);
+  for (const problem of problems) console.error(problem);
+  console.error(`look.mjs: ${problems.length} problems that are not about Clerk or the service`);
   process.exit(1);
 }
 console.log(`look.mjs: pictures in ${pictures}`);
