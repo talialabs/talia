@@ -34,7 +34,7 @@ echo 'INF Updated to new configuration config="{}" version=1' >&2
 while :; do sleep 1 & wait $!; done
 "#;
 
-fn token() -> String {
+pub fn token() -> String {
     let json = r#"{"a":"account","t":"7a11a000-0000-4000-8000-000000000001","s":"c2VjcmV0"}"#;
     base64::engine::general_purpose::STANDARD.encode(json)
 }
@@ -156,14 +156,19 @@ impl Bench {
 
     /// `talia tunnel …`: whether it went well, and all that it said.
     async fn tunnel(&self, arguments: &[&str]) -> (bool, String) {
+        self.talia(&[&["tunnel"], arguments].concat(), &[]).await
+    }
+
+    /// Any command of `talia` about this server.
+    pub async fn talia(&self, arguments: &[&str], variables: &[(&str, &str)]) -> (bool, String) {
         let mut command = Command::new(env!("CARGO_BIN_EXE_talia"));
         command
             .env_clear()
             .env("PATH", std::env::var("PATH").unwrap())
             .env("HOME", self.home.path().join("home"))
             .env(talia_agent_scope::SWITCH, "")
+            .envs(variables.iter().copied())
             .current_dir(self.home.path())
-            .arg("tunnel")
             .args(arguments)
             .arg("--base-dir")
             .arg(self.home.base_dir())

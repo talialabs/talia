@@ -321,6 +321,11 @@ fn run_connect(command: talia_connect::command::Command, state_dir: PathBuf) -> 
         variable: &variable,
         browser: talia_connect::command::Browser::at_hand(variable, terminal),
         callback_port: talia_connect::CALLBACK_PORT,
+        host_name: rustix::system::uname()
+            .nodename()
+            .to_string_lossy()
+            .into_owned(),
+        version: talia_web::SERVER_VERSION,
         screen: talia_connect::Screen {
             say: &|what| eprintln!("{what}"),
             browse: &talia_server::browse,

@@ -1,6 +1,7 @@
 // Runs upstream's own code for linking, registering and recovering against
 // scripted answers of an account service, and writes what it sent and what it
-// made of the answers to expected/link.json. The tests in tests/it have
+// made of the answers to expected/link.json, and to expected/requests.json for a
+// machine that asks to join an account. The tests in tests/it have
 // talia-connect do the same and compare. Started by record.sh.
 
 import * as NodeCryptoBuiltin from "node:crypto";
@@ -45,6 +46,8 @@ const CloudLink = await cloud("CloudLink");
 const CloudConfig = await cloud("config");
 const ConnectReachability = await cloud("ConnectReachability");
 const EnvironmentKeys = await cloud("environmentKeys");
+const HostEnrollment = await cloud("HostEnrollment");
+const HostRequest = await importFile("packages/shared/src/hostRequest.ts");
 const ManagedEndpointRuntime = await cloud("ManagedEndpointRuntime");
 const RelayResponse = await cloud("relayResponse");
 
@@ -179,6 +182,11 @@ const layerAll = CloudLink.layerWithAwarenessCatchUp().pipe(
     Layer.succeed(ServerEnvironment.ServerEnvironment, {
       getEnvironmentId: Effect.succeed(ENVIRONMENT_ID),
       getDescriptor: Effect.succeed(DESCRIPTOR),
+    }),
+  ),
+  Layer.provideMerge(
+    Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
+      getEnvironmentId: Effect.succeed(ENVIRONMENT_ID),
     }),
   ),
   Layer.provideMerge(ServerConfig.layerTest(process.env.HOME, process.env.HOME)),
@@ -328,6 +336,137 @@ for (const [status, headers, body] of refusals) {
     retryAfterMillis: failure.retryAfterMillis ?? null,
   });
 }
+
+// A machine that asks to join an account.
+const REQUEST_ID = "hr_aaaaaaaaaaaaaaaa";
+const UNTIL = "2026-01-09T03:04:05.678Z";
+const view = (status, challenge = null) => ({
+  body: { requestId: REQUEST_ID, status, expiresAt: UNTIL, challenge },
+});
+const refusal = (status, tag, code, more = {}) => ({ status, body: error(tag, code, more) });
+const record = {
+  requestId: REQUEST_ID,
+  relayUrl: SERVICE,
+  hostKeyThumbprint: HostRequest.hostKeyThumbprint(publicPem(keys.server)),
+  maskedAddress: "t***@example.com",
+  status: "pending",
+  expiresAt: "2026-01-03T00:00:00.000Z",
+  lastError: null,
+};
+const saved = () => program.runPromise(HostEnrollment.readLocalHostRequest);
+const asked = async (note, before, isLinked, answers, act) => {
+  state.uuids = [];
+  state.sent = [];
+  state.answers = answers.map((answer) => ({ status: 200, headers: {}, ...answer }));
+  values.delete(CloudConfig.CLOUD_LINK_REVOKED);
+  values.delete(CloudConfig.CLOUD_LINKED_USER_ID);
+  values.delete(CloudConfig.CLOUD_HOST_REQUEST_SECRET);
+  if (isLinked) values.set(CloudConfig.CLOUD_LINKED_USER_ID, encode("user_other"));
+  if (before) values.set(CloudConfig.CLOUD_HOST_REQUEST_SECRET, encode(JSON.stringify(before)));
+  await program.runPromise(act.pipe(Effect.ignore));
+  if (state.answers.length > 0) throw new Error(`${note}: not all was asked for`);
+  const after = await saved();
+  return { note, isLinked, answers, uuids: state.uuids, sent: state.sent, after };
+};
+const conflict = (status) =>
+  refusal(409, "RelayHostRequestConflictError", "host_request_conflict", { status });
+const invalid = (reason) =>
+  refusal(400, "RelayHostRequestInvalidError", "host_request_invalid", { reason });
+const cancelled = view("cancelled");
+const approval = [view("approved", "challenge"), { body: linked }];
+const requests = [
+  await asked(
+    "create",
+    null,
+    false,
+    [view("pending")],
+    HostEnrollment.createHostRequest({
+      relayUrl: SERVICE,
+      address: "theo@example.com",
+      reported: { hostName: "box", platform: "linux", arch: "x64", version: "1.0.0" },
+    }),
+  ),
+  await asked("cancel", record, false, [cancelled], HostEnrollment.cancelHostRequest(record)),
+];
+for (const [note, isLinked, answers] of [
+  ["pending", false, [view("pending")]],
+  ["approved", false, approval],
+  ["approved, and the link is refused", false, [approval[0], invalid("invalid_proof")]],
+  ["rejected", false, [view("rejected")]],
+  ["cancelled", false, [cancelled]],
+  ["expired", false, [view("expired")]],
+  ["linked, but not here", false, [view("linked")]],
+  ["linked, and here", true, [view("linked")]],
+  ["pending, and linked here", true, [view("pending"), cancelled]],
+  ["refused: already rejected", false, [conflict("rejected")]],
+  ["refused: already cancelled", false, [conflict("cancelled")]],
+  ["refused: still approved", false, [conflict("approved")]],
+  ["refused: not found", false, [refusal(404, "RelayHostRequestNotFoundError", "host_request_not_found")]],
+  ["refused: another key", false, [invalid("key_mismatch")]],
+  ["refused: a proof", false, [invalid("invalid_proof")]],
+  ["unavailable: 500", false, [refusal(500, "RelayInternalError", "internal_error", { reason: "internal_error" })]],
+  ["unavailable: 408", false, [{ status: 408, body: null }]],
+  ["unavailable: 404 of somebody else", false, [{ status: 404, body: "a page" }]],
+]) {
+  const act = Effect.flatMap(CloudLink.CloudLink, (cloudLink) =>
+    HostEnrollment.stepHostEnrollment((request, challenge) =>
+      cloudLink.linkFromHostRequest(HERE, { ...request, challenge }),
+    ),
+  );
+  requests.push(await asked(note, record, isLinked, answers, act));
+}
+
+const addressPattern = NodeFS.readFileSync(
+  NodePath.join(upstream, "apps/server/src/cli/connectRequest.ts"),
+  "utf8",
+).match(/^const ADDRESS_PATTERN = \/(.*)\/u;$/mu)[1];
+const isAddress = (text) => new RegExp(addressPattern, "u").test(text);
+const body = publicPem(keys.server).split("\n")[1];
+const requestMath = {
+  thumbprints: [
+    publicPem(keys.server),
+    publicPem(keys.server).trim(),
+    publicPem(keys.server).replaceAll("\n", "\\n"),
+    publicPem(keys.server).replaceAll("\n", "\r\n"),
+    body,
+    publicPem(keys.service),
+    "",
+    "-----BEGIN PUBLIC KEY-----\n-----END PUBLIC KEY-----",
+    "not a key!",
+  ].map((pem) => ({ pem, is: HostRequest.hostKeyThumbprint(pem) })),
+  codes: [
+    ["hr_aaaaaaaaaaaaaaaa", "k1"],
+    ["hr_aaaaaaaaaaaaaaaa", "k2"],
+    ["hr_aaaaaaaaaaaaaaab", "k1"],
+    ["hr_Zz-_0123456789012345", record.hostKeyThumbprint],
+    ["", ""],
+  ].map(([id, key]) => ({
+    id,
+    key,
+    is: HostRequest.hostRequestCode({ requestId: id, hostKeyThumbprint: key }),
+  })),
+  addresses: [
+    "theo@example.com",
+    "  theo@example.com\n",
+    "t@a.b",
+    "t@.a.b",
+    "t@a.b.",
+    "t@a..",
+    "\u00e9ve@example.org",
+    "theo@example",
+    "theo@.com",
+    "theo@example.",
+    "@example.com",
+    "a@b@c.de",
+    "a b@c.de",
+    "a@b\u00a0c.de",
+    "",
+    "theo",
+  ].map((address) => ({
+    address,
+    masked: isAddress(address.trim()) ? HostRequest.maskHostRequestAddress(address.trim()) : null,
+  })),
+};
 await program.dispose();
 
 const expected = NodePath.join(here, "expected");
@@ -349,5 +488,10 @@ NodeFS.writeFileSync(
     1,
   )}\n`,
 );
+NodeFS.writeFileSync(
+  NodePath.join(expected, "requests.json"),
+  `${JSON.stringify({ requests, ...requestMath }, null, 1)}\n`,
+);
+console.log(`${requests.length} answers about a request`);
 console.log(`${steps.length} steps of a link, ${meanings.length} refusals`);
 process.exit(0);

@@ -72,6 +72,10 @@ pub fn opened(note: &str) -> [String; 2] {
 /// That `got` is what upstream sent, whose service was at another address.
 fn compare(server: &Linked, recorded: &Value, got: &[Got], note: &str) {
     let sent = step(recorded, note)["sent"].as_array().unwrap();
+    compare_sent(server, recorded, got, sent, note);
+}
+
+pub fn compare_sent(server: &Linked, recorded: &Value, got: &[Got], sent: &[Value], note: &str) {
     assert_eq!(got.len(), sent.len(), "{note}");
     for (got, sent) in got.iter().zip(sent) {
         assert_eq!(got.method, text(&sent["method"]), "{note}");
@@ -394,8 +398,8 @@ async fn without_the_wish_the_link_goes_after_the_tunnel() {
     })
     .await;
     assert_eq!(server.loan(), None);
-    assert!(!server.path("secrets/connect-tunnel-token.bin").exists());
     soon("nothing is told", || server.status() == Value::Null).await;
+    assert!(!server.path("secrets/connect-tunnel-token.bin").exists());
     // The sign-in is the command's to end.
     assert!(server.path("secrets/connect-sign-in.bin").exists());
     assert_eq!(server.service.count(), 0);

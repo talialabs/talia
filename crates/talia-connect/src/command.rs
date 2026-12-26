@@ -1,6 +1,9 @@
 //! `talia connect`: signs this machine in, has it linked, says how that is, and
 //! lets it go. Upstream: `cli/connect.ts`. The link itself is made by the server,
-//! now if it runs, or else when it starts.
+//! now if it runs, or else when it starts. Without a sign-in here this machine
+//! can ask an account to add it (`requests.rs`).
+
+mod requests;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,14 +13,16 @@ use hyper::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use talia_kernel::Env;
-use talia_prims::Random;
+use talia_prims::{DateTimeUtc, Random};
 use talia_store::{StateDir, is_owner_lock_held};
 
 use crate::files::{FileError, Files, Link, SignedIn, Told, Wish, Word};
 use crate::place::{NoPlace, Place};
+use crate::request::Address;
 use crate::service::Service;
 use crate::sign_in::{Screen, SignIn, SignInError};
 use crate::web::{NoAnswer, Sent, Web};
+use requests::Shown;
 
 /// How long linking is waited for; the first time includes a download.
 const OPENS: Duration = Duration::from_mins(3);
@@ -30,10 +35,21 @@ const CLOSES: Duration = Duration::from_secs(30);
 const LOOK: Duration = Duration::from_millis(250);
 const PATIENCE: Duration = Duration::from_secs(10);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     /// Signs in and links. Without a browser named, [`Around::browser`].
     Link(Option<Browser>),
+    /// Asks the account with this address to add this machine.
+    Ask {
+        address: Address,
+        json: bool,
+    },
+    RequestStatus {
+        json: bool,
+    },
+    RequestCancel {
+        json: bool,
+    },
     /// Signs in only.
     Login(Option<Browser>),
     Status {
@@ -103,6 +119,9 @@ pub struct Around<'a> {
     pub browser: Browser,
     /// Where the browser comes back to: [`crate::CALLBACK_PORT`], but for tests.
     pub callback_port: u16,
+    /// What this machine says of itself to the account that it asks.
+    pub host_name: String,
+    pub version: &'a str,
     pub screen: Screen<'a>,
 }
 
@@ -119,8 +138,11 @@ struct Running {
 impl Running {
     /// How the link is, if this server said it and not one that was killed.
     fn told(&self, files: &Files) -> Option<Told> {
-        let told = files.told()?;
-        self.pid.is_none_or(|pid| pid == told.pid).then_some(told)
+        files.told().filter(|told| self.said(told))
+    }
+
+    fn said(&self, told: &Told) -> bool {
+        self.pid.is_none_or(|pid| pid == told.pid)
     }
 }
 
@@ -197,6 +219,9 @@ pub async fn run(command: Command, around: &mut Around<'_>) -> Result<String, Re
             Ok(said)
         }
         Command::Link(browser) => link(around, browser.unwrap_or(around.browser)).await,
+        Command::Ask { address, json } => requests::ask(around, &address, json).await,
+        Command::RequestStatus { json } => requests::status(around, json),
+        Command::RequestCancel { json } => requests::cancel(around, json).await,
         Command::Status { json } => status(around, json),
         Command::Unlink => leave(around, false).await,
         Command::Logout => leave(around, true).await,
@@ -269,6 +294,7 @@ async fn link(around: &mut Around<'_>, browser: Browser) -> Result<String, Refus
     let wish = Wish {
         since: around.env.now().to_string(),
         place: Some(place.clone()),
+        request: None,
     };
     let files = around.files();
     {
@@ -370,6 +396,8 @@ struct Status<'a> {
     desired: bool,
     /// An app did, so this machine need not be signed in.
     by_app: bool,
+    /// This machine had asked for it, and need not be signed in either.
+    by_request: bool,
     signed_in: bool,
     identity: Option<&'a str>,
     linked: bool,
@@ -383,6 +411,8 @@ struct Status<'a> {
     state: Option<Word>,
     why: Option<&'a str>,
     since: Option<&'a str>,
+    /// What it asks an account for and has no answer to yet.
+    request: Option<Shown<'a>>,
 }
 
 fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
@@ -391,7 +421,12 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
     let running = around.running()?;
     let told = running.as_ref().and_then(|running| running.told(&files));
     let host = link.as_ref().and_then(|link| link.host.as_deref());
-    let by_app = wish.as_ref().is_some_and(|wish| wish.place.is_none());
+    let brought = wish.as_ref().filter(|wish| wish.place.is_none());
+    let by_request = brought.is_some_and(|wish| wish.request.is_some());
+    let by_app = brought.is_some() && !by_request;
+    let now = DateTimeUtc::now(around.env.clock.as_ref());
+    let request = files.open_request()?;
+    let request = request.filter(|request| !request.is_over(now));
     let identity = signed_in.as_ref().and_then(|it| it.identity.as_deref());
     let why = told.as_ref().and_then(|told| told.why.as_deref());
     let other_account = link
@@ -402,10 +437,11 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
         let place = place_of(around, wish.as_ref(), link.as_ref(), signed_in.as_ref());
         let place = place.filter(|_| wish.is_some());
         let service = place.as_ref().map(|place| place.service.as_str());
-        let its = link.as_ref().filter(|_| by_app);
+        let its = link.as_ref().filter(|_| brought.is_some());
         let status = Status {
             desired: wish.is_some(),
             by_app,
+            by_request,
             signed_in: signed_in.is_some(),
             identity,
             linked: link.is_some(),
@@ -418,12 +454,16 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
             state: told.as_ref().map(|told| told.state),
             why,
             since: told.as_ref().map(|told| told.since.as_str()),
+            request: request.as_ref().map(Shown::of),
         };
         return Ok(talia_json::to_string(&status)? + "\n");
     }
     let account = match (&signed_in, identity) {
         (None, _) if by_app => {
             "not signed in here, which a machine that an app linked need not be".to_owned()
+        }
+        (None, _) if by_request => {
+            "not signed in here, which a machine that asked to be linked need not be".to_owned()
         }
         (None, _) => "not signed in".to_owned(),
         (Some(_), None) => "signed in".to_owned(),
@@ -451,9 +491,18 @@ fn status(around: &Around<'_>, json: bool) -> Result<String, Refused> {
     } else {
         String::new()
     };
+    let asks = request.map_or_else(String::new, |request| {
+        format!(
+            "\n  Request: this machine asks to join the account for {}, until {}. Code: {}\n  \
+             `talia connect request status` says how that stands",
+            request.masked_address,
+            request.expires_at,
+            request.code()
+        )
+    });
     Ok(format!(
         "Talia Connect\n  Account: {account}\n  Address: {address}\n  This machine: \
-         {state}.{why}{whose}\n"
+         {state}.{why}{whose}{asks}\n"
     ))
 }
 
@@ -499,8 +548,7 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
     // Whatever is found here is from before this end, and nothing from before it
     // is linked any more: also not what an app has brought and waits.
     let one = files.lock_to_end(around.env.clock.as_ref()).await;
-    let running = around.running()?;
-    let told = running.as_ref().and_then(|running| running.told(&files));
+    let told = files.told();
     // What cannot be read is let go all the same.
     let wish = files.wish();
     let link = files.link();
@@ -510,21 +558,31 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
         link.as_ref().ok().and_then(Option::as_ref),
         files.sign_in().ok().flatten().as_ref(),
     );
-    // The server says how it is until all of a link has ended.
-    let linked = !matches!((&wish, &link), (Ok(None), Ok(None))) || told.is_some();
     let signed_in = !matches!(files.sign_in(), Ok(None));
+    let request = files.open_request().ok().flatten();
     files.forget_wish()?;
+    let forgotten = files.forget_request();
     let counted = files.count_end();
-    // That a wish is gone is seen without it.
-    if matches!(wish, Ok(None)) {
+    // That a wish is gone is seen without it, and that a request is.
+    if matches!(wish, Ok(None)) || forgotten.is_err() {
         counted?;
     }
     files.forget_preferences()?;
     drop(one);
+    // Asked only now: a server that has started before the wish was gone may have
+    // lent the tunnel already, and one that starts later finds no wish.
+    let running = around.running()?;
+    // The server says how it is until all of a link has ended.
+    let told = told.filter(|told| running.as_ref().is_some_and(|it| it.said(told)));
+    let linked = !matches!((&wish, &link), (Ok(None), Ok(None))) || told.is_some();
+    let mut said = match &request {
+        Some(request) => requests::withdraw(around, request).await,
+        None => String::new(),
+    };
     if !linked && !signed_in {
-        return Ok(NOT_LINKED.to_owned());
+        said += if said.is_empty() { NOT_LINKED } else { "" };
+        return Ok(said);
     }
-    let mut said = String::new();
     let mut open = false;
     match running {
         Some(running) if !running.test_session => {

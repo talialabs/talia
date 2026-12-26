@@ -517,7 +517,13 @@ impl Clients {
         let clock = self.asked.env.clock.as_ref();
         let lock = self.asked.files.lock_to_end(clock).await;
         let end = self.on_files(NOT_REMOVED, move |files, desk| desk.unlink(files, lock));
-        let followed = self.desk.follows(end.await?);
+        let (end, request) = end.await?;
+        if let Some(request) = request {
+            // Nobody waits for it: the request is at an end without it.
+            let linker = Arc::clone(&self.linker);
+            tokio::spawn(async move { linker.withdraw(&request).await });
+        }
+        let followed = self.desk.follows(end);
         let ended = timeout(clock, ENDS, followed).await;
         ended.ok_or_else(|| failed(NOT_REMOVED, &"The tunnel is still open."))?;
         let status = json!({"status": "disabled"});

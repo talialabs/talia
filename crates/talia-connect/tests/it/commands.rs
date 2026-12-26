@@ -34,6 +34,8 @@ pub struct Person {
     said: Arc<Mutex<String>>,
     opened: Arc<Mutex<Vec<String>>>,
     has_no_browser: bool,
+    /// What happens elsewhere while the command reads its variables.
+    meanwhile: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl Person {
@@ -79,9 +81,16 @@ pub async fn told(
             clock,
         },
         random: Arc::new(SystemRandom),
-        variable: &|name| variables.get(name).cloned(),
+        variable: &|name| {
+            if let Some(meanwhile) = &person.meanwhile {
+                meanwhile();
+            }
+            variables.get(name).cloned()
+        },
         browser: Browser::Elsewhere,
         callback_port: 0,
+        host_name: " box ".to_owned(),
+        version: "1.0.0",
         screen: Screen {
             say: &|what| *say.said.lock().unwrap() += &format!("{what}\n"),
             browse: &|address| {
@@ -715,6 +724,8 @@ async fn another_service_that_is_set_by_half_is_refused() {
         },
         browser: Browser::Elsewhere,
         callback_port: 0,
+        host_name: " box ".to_owned(),
+        version: "1.0.0",
         screen: Screen {
             say: &|_| {},
             browse: &|_| false,
@@ -893,6 +904,64 @@ async fn a_machine_that_is_linked_again_meanwhile_is_not_called_closed() {
     assert!(!said.contains("no longer be reached"), "{said}");
     // The account has the link of the app now.
     assert_eq!(machine.service.count(), 0);
+}
+
+/// It starts after `unlink` has begun and before the wish is gone.
+#[tokio::test]
+async fn a_server_that_starts_meanwhile_is_waited_for() {
+    let machine = Machine::new().await;
+    machine.linked(false);
+    // So that the command looks for the page, and with that at its variables.
+    std::fs::remove_file(machine.path("secrets/connect-sign-in.bin")).unwrap();
+    std::fs::write(machine.path("connect/wanted.json"), r#"{"since":"then"}"#).unwrap();
+    let runs: Arc<Mutex<Option<OwnerLock>>> = Arc::default();
+    let (starts, state) = (Arc::clone(&runs), machine.path(""));
+    let person = Person {
+        meanwhile: Some(Arc::new(move || {
+            let mut starts = starts.lock().unwrap();
+            starts.get_or_insert_with(|| OwnerLock::acquire(&StateDir::new(&state)).unwrap());
+        })),
+        ..Person::default()
+    };
+    let link = machine.path("secrets/connect-link.bin");
+    let unlink = machine.run_as(person, Command::Unlink, nothing_typed());
+    let time = async {
+        soon("the wish is gone", || {
+            !machine.path("connect/wanted.json").exists()
+        })
+        .await;
+        for _ in 0..3 {
+            a_moment().await;
+            machine.clock.advance(Duration::from_secs(1)).await;
+        }
+        assert!(link.exists(), "only the server lets it go");
+        std::fs::remove_file(&link).unwrap();
+        loop {
+            a_moment().await;
+            machine.clock.advance(Duration::from_secs(1)).await;
+        }
+    };
+    let said = tokio::select! {
+        said = unlink => said.unwrap(),
+        () = time => unreachable!(),
+    };
+    assert!(runs.lock().unwrap().is_some());
+    assert!(said.contains("can no longer be reached"), "{said}");
+    assert!(!link.exists());
+}
+
+/// Whatever is wrong there, the link is not wanted any more.
+#[tokio::test]
+async fn a_link_is_ended_also_when_nobody_can_say_whether_a_server_runs() {
+    let machine = Machine::new().await;
+    machine.linked(false);
+    drop(OwnerLock::acquire(&StateDir::new(machine.path(""))).unwrap());
+    let lock = StateDir::new(machine.path("")).owner_lock();
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::create_dir(&lock).unwrap();
+    let refused = machine.run(Command::Unlink).await.unwrap_err();
+    assert!(refused.contains("whether talia runs"), "{refused}");
+    assert!(!machine.path("connect/wanted.json").exists());
 }
 
 /// The sign-in is renewed first, which takes a while.
