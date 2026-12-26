@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
+use axum::body::Body;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -16,13 +17,13 @@ use talia_app::{App, Phase, assemble};
 use talia_connect::{ConnectFeature, Files, Place};
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, DateTimeUtc, ManualClock, SeededRandom};
-use talia_tunnel::{Held, Lent, Loan, State};
+use talia_tunnel::{Held, Lent, Loan, Program, State};
 use tempfile::TempDir;
 use tokio::net::TcpListener;
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, watch};
 use tokio_util::sync::CancellationToken;
 
-use crate::support::{START, Script, Surroundings, options};
+use crate::support::{Answer, START, Script, Surroundings, options, router, send};
 
 /// How often the server looks at its files.
 pub const LOOK: Duration = Duration::from_secs(2);
@@ -200,7 +201,14 @@ pub struct Linked {
     pub lent: Arc<Lent>,
     pub files: Files,
     pub dir: TempDir,
+    /// What runs as soon as a tunnel is lent.
+    pub program: Arc<Mutex<Option<Program>>>,
+    /// Whether it does not end when it should.
+    pub lingers: watch::Sender<bool>,
     app: Option<App>,
+    router: Router,
+    /// Holds a lent tunnel open, in place of talia-tunnel.
+    holds: Option<tokio::task::JoinHandle<()>>,
 }
 
 pub fn descriptor(id: &str) -> Value {
@@ -224,7 +232,11 @@ impl Linked {
             lent: Arc::default(),
             files: Files::of(&state),
             dir,
+            program: Arc::default(),
+            lingers: watch::channel(false).0,
             app: None,
+            router: Router::new(),
+            holds: None,
         }
     }
 
@@ -276,33 +288,51 @@ impl Linked {
         // It picks the pauses, too: half of the longest one before the first
         // request about a link that is there.
         let random = Arc::new(SeededRandom::from_number(1));
-        let connect = ConnectFeature::new(random);
+        let connect = ConnectFeature::new(random).on_this_machine(self.script.clone());
         let app = assemble(&[&connect, &surroundings]).unwrap();
         for phase in [Phase::Configure, Phase::Background] {
             for (_, _, hook) in app.start.iter().filter(|it| it.0 == phase) {
                 hook(CancellationToken::new()).await.unwrap();
             }
         }
+        self.router = router(&app);
         self.app = Some(app);
-        // Holds a lent tunnel open, in place of talia-tunnel.
-        let lent = Arc::clone(&self.lent);
+        let (lent, program) = (Arc::clone(&self.lent), Arc::clone(&self.program));
         let mut wanted = lent.wanted();
         wanted.mark_changed();
-        tokio::spawn(async move {
+        let mut lingers = self.lingers.subscribe();
+        self.holds = Some(tokio::spawn(async move {
             while wanted.changed().await.is_ok() {
+                let id = wanted
+                    .borrow_and_update()
+                    .as_ref()
+                    .map(|loan| loan.id.clone());
+                let was = lent.held().borrow().as_ref().map(|held| held.id.clone());
+                if was.is_some() && was != id {
+                    lingers.wait_for(|lingers| !lingers).await.unwrap();
+                }
                 let loan = wanted.borrow_and_update().clone();
                 lent.tell(loan.map(|loan| Held {
                     id: loan.id,
                     state: State::Starting,
+                    program: program.lock().unwrap().clone(),
                 }));
             }
-        });
+        }));
+    }
+
+    /// As an app does that is signed in to this server.
+    pub fn send(&self, request: axum::http::Request<Body>) -> impl Future<Output = Answer> + use<> {
+        send(self.router.clone(), request)
     }
 
     pub async fn stop(&mut self) {
         let app = self.app.take().expect("it runs");
         for (_, hook) in &app.stop {
             hook().await.unwrap();
+        }
+        if let Some(holds) = self.holds.take() {
+            holds.abort();
         }
     }
 
@@ -314,6 +344,12 @@ impl Linked {
     /// Has the lent tunnel be in `state`.
     pub async fn tunnel_is(&self, state: State) {
         let held = self.lent.held();
+        // The link is written first, and its tunnel lent after that.
+        soon("the tunnel of the link is lent", || {
+            let tunnel = self.files.link().unwrap().and_then(|link| link.tunnel);
+            self.loan().map(|loan| loan.id) == tunnel.map(|tunnel| tunnel.since)
+        })
+        .await;
         let loan = self.loan().expect("a tunnel is lent");
         soon("the tunnel is taken up", || {
             held.borrow()
@@ -321,7 +357,12 @@ impl Linked {
                 .is_some_and(|held| held.id == loan.id)
         })
         .await;
-        self.lent.tell(Some(Held { id: loan.id, state }));
+        let program = self.program.lock().unwrap().clone();
+        self.lent.tell(Some(Held {
+            id: loan.id,
+            state,
+            program,
+        }));
     }
 
     pub fn status(&self) -> Value {

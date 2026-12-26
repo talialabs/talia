@@ -38,6 +38,8 @@ pub enum Kind {
 #[error("{said}")]
 pub struct ServiceError {
     pub kind: Kind,
+    /// A no to this machine, and not to how it asked.
+    pub forbidden: bool,
     said: String,
     /// How long it asked to be left alone.
     pub after: Option<Duration>,
@@ -66,6 +68,7 @@ impl ServiceError {
     fn later(why: &str) -> Self {
         Self {
             kind: Kind::Later,
+            forbidden: false,
             said: format!("Talia Connect did not answer: {why}."),
             after: None,
             heard: true,
@@ -83,7 +86,7 @@ impl From<NoAnswer> for ServiceError {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Origin {
     pub local_http_host: &'static str,
@@ -93,6 +96,13 @@ pub(crate) struct Origin {
 #[derive(Deserialize)]
 struct Done {
     ok: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Held {
+    #[serde(rename = "holdWebhooksWhileOffline")]
+    _hold: bool,
 }
 
 #[derive(Deserialize)]
@@ -277,6 +287,41 @@ impl Service<'_> {
         self.ask(Method::POST, &path, machine.credential, Some(body), MAKES)
             .await
     }
+
+    /// Whether the service keeps webhooks for this machine while it is off.
+    pub(crate) async fn hold_webhooks(
+        &self,
+        machine: &Machine<'_>,
+        hold: bool,
+    ) -> Result<(), ServiceError> {
+        let path = [
+            "v1",
+            "environments",
+            machine.environment_id,
+            "link-preferences",
+        ];
+        let body = Some(json!({"holdWebhooksWhileOffline": hold}));
+        let asked = self.ask(Method::POST, &path, machine.credential, body, PATIENCE);
+        let Held { .. } = asked.await?;
+        Ok(())
+    }
+
+    /// Whether phones of the account show what agents do here as it happens;
+    /// false if the service does not have the link.
+    pub(crate) async fn live_activities(
+        &self,
+        machine: &Machine<'_>,
+        enabled: bool,
+    ) -> Result<bool, ServiceError> {
+        let id = machine.environment_id;
+        let path = ["v1", "environments", id, "live-activity-preference"];
+        let body = Some(json!({
+            "cloudUserId": machine.user, "liveActivitiesEnabled": enabled,
+        }));
+        let asked = self.ask(Method::POST, &path, machine.credential, body, PATIENCE);
+        let Done { ok } = asked.await?;
+        Ok(ok)
+    }
 }
 
 /// `RelayProtectedError`, as much of it as tells what happened.
@@ -350,6 +395,7 @@ fn wrong_clock(status: StatusCode, now: DateTimeUtc, there: DateTimeUtc) -> Opti
     let how = if ahead > 0 { "ahead" } else { "behind" };
     Some(ServiceError {
         kind: Kind::Later,
+        forbidden: false,
         said: format!(
             "This machine's clock is {long} min {how}. No new device can come in until its date \
              and time are right."
@@ -399,6 +445,7 @@ fn refusal(answer: &Answer, now: DateTimeUtc) -> ServiceError {
         .filter(|after| !after.is_zero());
     ServiceError {
         kind,
+        forbidden: status == StatusCode::FORBIDDEN,
         said,
         after,
         heard: true,

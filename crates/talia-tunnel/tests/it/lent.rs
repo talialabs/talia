@@ -121,6 +121,10 @@ async fn a_lent_tunnel_is_held_open_and_makes_way_for_the_users_own() {
     until("the lent tunnel", || server.held() == open("one")).await;
     assert_eq!(server.public.serving().as_deref(), Some(LENT));
     assert!(runs_with(&bench, "/secrets/one"));
+    let program = server.lent.held().borrow().clone().unwrap().program;
+    let program = program.unwrap();
+    assert!(program.connected && program.connections > 0, "{program:?}");
+    assert_eq!(program.protocol, Some("quic"));
     // `talia tunnel status` is about the user's own.
     assert_eq!(bench.read("status.json"), "");
 
@@ -169,4 +173,29 @@ async fn a_lent_tunnel_is_held_open_and_makes_way_for_the_users_own() {
     }
     assert_eq!(bench.read("ends").lines().count(), 5);
     assert_eq!(server.held(), None);
+}
+
+/// Whoever lent it tells people that it is closed.
+#[tokio::test]
+async fn a_lent_tunnel_is_held_until_its_program_is_gone() {
+    let bench = Bench::new().await;
+    bench.metrics.leads(&format!(
+        r#"{{"hostname":"{LENT}","service":"http://127.0.0.1:{PORT}"}},"#
+    ));
+    std::fs::write(bench.path("lingers"), "").unwrap();
+    let server = server(&bench).await;
+    server.lent.lend(loan(&bench, "one"));
+    let open = Some(("one".to_owned(), State::Connected));
+    until("the lent tunnel", || server.held() == open).await;
+    server.lent.end();
+    until("it was asked to end", || {
+        bench.read("ends").lines().count() == 1
+    })
+    .await;
+    assert_eq!(server.held(), open);
+    bench.clock.advance(Duration::from_secs(5)).await;
+    until("its end", || server.held().is_none()).await;
+    for (_, hook) in &server.app.stop {
+        hook().await.unwrap();
+    }
 }

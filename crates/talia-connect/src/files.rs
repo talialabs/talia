@@ -5,18 +5,20 @@
 //! half a link; here the link is one file, so it is there or it is not.
 //!
 //! `talia connect` writes the wish and the sign-in. The server makes the link of
-//! it and says how that goes. While it runs, nobody else changes the link.
+//! it and says how that goes. While it runs, nobody else changes the link. A
+//! link that an app brings gets a wish too, so that one file says whether this
+//! machine is to be linked, whoever linked it.
 
 use std::fs::File;
 use std::io::{self, ErrorKind, Write as _};
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::{DirBuilderExt as _, FileExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
-use talia_prims::{DateTimeUtc, Random};
+use talia_prims::{Clock, DateTimeUtc, Random};
 use tempfile::NamedTempFile;
 
 use crate::jwt::SigningKey;
@@ -28,6 +30,12 @@ const KEY: &str = "connect-key.bin";
 const SIGN_IN: &str = "connect-sign-in.bin";
 /// The run token of the tunnel, alone in its file: `cloudflared` reads it.
 const TUNNEL: &str = "connect-tunnel-token.bin";
+/// How often a link was ended here. Who changes the wish or what goes with it
+/// locks this file.
+const ENDS: &str = "ends";
+/// How long an end waits for whoever has that lock, and how often it looks.
+const LOCKED: Duration = Duration::from_secs(5);
+const LOCK_LOOK: Duration = Duration::from_millis(50);
 /// What is not secret.
 const FOLDER: &str = "connect";
 /// A marker only matters while its note passes the time check, some minutes.
@@ -66,9 +74,13 @@ pub struct Link {
     pub credential: String,
     /// The key the service signs with, as PEM.
     pub service_key: String,
-    /// The name of this server on the internet.
-    pub host: String,
-    pub tunnel: Tunnel,
+    /// The name of this server on the internet. An app does not say it, so
+    /// after a link from there the service is asked first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    /// None when the link is only there to tell the account what agents do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tunnel: Option<Tunnel>,
     /// Of the [`Wish`] it was made for.
     pub wish: String,
     /// The service no longer knows it: the machine was taken out of the
@@ -90,6 +102,7 @@ impl Link {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Tunnel {
+    /// Empty until the service has named it.
     pub id: String,
     /// The port of this server that it leads to.
     pub port: u16,
@@ -97,13 +110,27 @@ pub struct Tunnel {
     pub since: String,
 }
 
-/// That this server is to be linked: what `talia connect` says to it.
+/// That this server is to be linked: what `talia connect` says to it, or what
+/// remains of it when an app brought the link.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Wish {
     /// When it was said. Saying it again is another wish.
     pub since: String,
-    pub place: Place,
+    /// None when an app brought the link. Then this machine need not be signed
+    /// in, and makes no other link by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
+}
+
+/// What a person chose about the link. Goes with it when it is ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Preferences {
+    /// The account is told what the agents do.
+    pub publish_agent_activity: bool,
+    /// The service keeps webhooks for this machine while it is off.
+    pub hold_webhooks_while_offline: bool,
 }
 
 /// The sign-in of this machine. No `Debug`: it holds secrets.
@@ -130,6 +157,8 @@ pub enum Word {
     /// There is a link, and its tunnel is being opened.
     Opening,
     Open,
+    /// There is a link without a tunnel.
+    Linked,
     /// It did not work, and the server tries again.
     Retrying,
     /// It did not work, and only a person can change that.
@@ -170,6 +199,14 @@ impl Note {
     }
 }
 
+/// Whether the account can reach this machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Standing {
+    /// It is to be reached, and nobody took it out of the account.
+    pub enabled: bool,
+    pub revoked: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct Files {
     state_dir: PathBuf,
@@ -199,6 +236,22 @@ impl Files {
         read(&self.secret(LINK))
     }
 
+    /// How the link is, for `talia status` (`connectEnabled` in `cli/up.ts`). A
+    /// file that cannot be read says nothing: `talia connect status` names it.
+    #[must_use]
+    pub fn standing(&self) -> Standing {
+        let link = self.link().ok().flatten();
+        let revoked = link.as_ref().is_some_and(|link| link.revoked);
+        let has_tunnel = link.is_some_and(|link| link.tunnel.is_some());
+        let wish = self.wish().ok().flatten();
+        // A link that `talia connect` makes always has a tunnel.
+        let wanted = wish.is_some_and(|wish| wish.place.is_some() || has_tunnel);
+        Standing {
+            enabled: wanted && !revoked,
+            revoked,
+        }
+    }
+
     /// Takes the place of the link there was.
     ///
     /// # Errors
@@ -209,14 +262,38 @@ impl Files {
 
     /// The token first: a link without it is given a new one.
     pub(crate) fn set_link_and_token(&self, link: &Link, token: &str) -> Result<(), FileError> {
-        write(&self.tunnel_token(), format!("{token}\n").as_bytes())?;
+        write(&self.tunnel_token(), format!("{token}\n").as_bytes(), true)?;
         self.set_link(link)
     }
 
     /// The link first, so that nothing starts with a token that is going.
     pub(crate) fn forget_link(&self) -> Result<(), FileError> {
+        self.make_room()?;
+        self.forget_preferences()
+    }
+
+    /// Whether anything is left of a link, readable or not.
+    pub(crate) fn has_remains(&self) -> bool {
+        let is_there = |path: PathBuf| path.try_exists().unwrap_or(true);
+        is_there(self.secret(LINK)) || is_there(self.tunnel_token())
+    }
+
+    /// For a link that takes the place of this one: what a person chose stays.
+    pub(crate) fn make_room(&self) -> Result<(), FileError> {
         forget(&self.secret(LINK))?;
         forget(&self.tunnel_token())
+    }
+
+    pub(crate) fn preferences(&self) -> Result<Preferences, FileError> {
+        Ok(read(&self.open("preferences.json"))?.unwrap_or_default())
+    }
+
+    pub(crate) fn set_preferences(&self, preferences: Preferences) -> Result<(), FileError> {
+        write_json(&self.open("preferences.json"), &preferences)
+    }
+
+    pub(crate) fn forget_preferences(&self) -> Result<(), FileError> {
+        forget(&self.open("preferences.json"))
     }
 
     /// What is in the link makes no sense.
@@ -253,9 +330,73 @@ impl Files {
         read(&self.open("status.json")).ok().flatten()
     }
 
+    /// Not waited for until the disk has it: it is about a server that runs.
     pub(crate) fn tell(&self, told: Option<&Told>) -> Result<(), FileError> {
         let path = self.open("status.json");
-        told.map_or_else(|| forget(&path), |told| write_json(&path, told))
+        let Some(told) = told else {
+            return forget(&path);
+        };
+        write(&path, text_of(&path, told)?.as_bytes(), false)
+    }
+
+    /// Does `work` off the async threads: what is written is waited for until the
+    /// disk has it.
+    pub(crate) async fn aside<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Self) -> Result<T, FileError> + Send + 'static,
+    ) -> Result<T, FileError> {
+        let files = self.clone();
+        let done = tokio::task::spawn_blocking(move || work(&files)).await;
+        done.unwrap_or_else(|error| {
+            Err(FileError {
+                path: self.state_dir.clone(),
+                why: error.to_string(),
+                damaged: false,
+            })
+        })
+    }
+
+    /// While it is kept, neither the server nor a command changes the wish or
+    /// what goes with it. Waits for one that does.
+    pub(crate) fn lock_wish(&self) -> Result<File, FileError> {
+        self.lock(ENDS)
+    }
+
+    /// As [`Self::lock_wish`], but one that hangs with it does not keep a person
+    /// from ending the link: after some seconds that goes on without.
+    pub(crate) async fn lock_to_end(&self, clock: &dyn Clock) -> Option<File> {
+        let until = clock.monotonic() + LOCKED;
+        loop {
+            let file = lock_file(&self.open(ENDS)).ok()?;
+            if file.try_lock().is_ok() {
+                return Some(file);
+            }
+            if clock.monotonic() >= until {
+                return None;
+            }
+            clock.sleep(LOCK_LOOK).await;
+        }
+    }
+
+    /// How often a link was ended. Only that it changed says something.
+    pub(crate) fn ends(&self) -> Result<u64, FileError> {
+        let path = self.open(ENDS);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => Ok(text.trim().parse().unwrap_or_default()),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(0),
+            Err(error) => Err(failed(&path)(error)),
+        }
+    }
+
+    /// Whoever ends a link says so here, also when there is none: one that an app
+    /// brought may be waiting. In place and always as long, so that it works on
+    /// a full disk.
+    pub(crate) fn count_end(&self) -> Result<u64, FileError> {
+        let ends = self.ends()?.wrapping_add(1);
+        let path = self.open(ENDS);
+        let written = lock_file(&path)
+            .and_then(|file| file.write_all_at(format!("{ends:020}\n").as_bytes(), 0));
+        written.map(|()| ends).map_err(failed(&path))
     }
 
     pub(crate) fn sign_in(&self) -> Result<Option<SignedIn>, FileError> {
@@ -275,19 +416,16 @@ impl Files {
     /// For as long as it is kept, no other process changes the sign-in. Waits
     /// for one that does.
     pub(crate) fn lock_sign_in(&self) -> Result<File, FileError> {
-        let path = self.open("sign-in.lock");
-        let locked = || -> io::Result<File> {
-            folder_of(&path)?;
-            let file = std::fs::OpenOptions::new()
-                .create(true)
-                .write(true)
-                .truncate(false)
-                .mode(0o600)
-                .open(&path)?;
+        self.lock("sign-in.lock")
+    }
+
+    fn lock(&self, name: &str) -> Result<File, FileError> {
+        let path = self.open(name);
+        let locked = lock_file(&path).and_then(|file| {
             file.lock()?;
             Ok(file)
-        };
-        locked().map_err(failed(&path))
+        });
+        locked.map_err(failed(&path))
     }
 
     /// The key this server signs with, made when it is first asked for.
@@ -385,26 +523,41 @@ fn folder_of(path: &Path) -> io::Result<&Path> {
 
 /// A file with `bytes` that has no name of its own yet and is for the owner
 /// only from the first byte on.
-fn unnamed(path: &Path, bytes: &[u8]) -> io::Result<NamedTempFile> {
+fn unnamed(path: &Path, bytes: &[u8], lasting: bool) -> io::Result<NamedTempFile> {
     let mut file = NamedTempFile::new_in(folder_of(path)?)?;
     file.write_all(bytes)?;
-    file.as_file().sync_all()?;
+    if lasting {
+        file.as_file().sync_all()?;
+    }
     Ok(file)
 }
 
-/// Whole or not at all.
-fn write(path: &Path, bytes: &[u8]) -> Result<(), FileError> {
-    let written = unnamed(path, bytes).and_then(|file| Ok(file.persist(path)?));
+/// Whole or not at all. `lasting`: also when the machine loses its power.
+fn write(path: &Path, bytes: &[u8], lasting: bool) -> Result<(), FileError> {
+    let written = unnamed(path, bytes, lasting).and_then(|file| Ok(file.persist(path)?));
     written.map(drop).map_err(failed(path))
 }
 
-fn write_json(path: &Path, value: &impl Serialize) -> Result<(), FileError> {
-    let text = talia_json::to_string(value).map_err(|error| FileError {
+fn text_of(path: &Path, value: &impl Serialize) -> Result<String, FileError> {
+    talia_json::to_string(value).map_err(|error| FileError {
         path: path.to_owned(),
         why: error.to_string(),
         damaged: false,
-    })?;
-    write(path, text.as_bytes())
+    })
+}
+
+fn write_json(path: &Path, value: &impl Serialize) -> Result<(), FileError> {
+    write(path, text_of(path, value)?.as_bytes(), true)
+}
+
+fn lock_file(path: &Path) -> io::Result<File> {
+    folder_of(path)?;
+    std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path)
 }
 
 fn forget(path: &Path) -> Result<(), FileError> {
@@ -416,7 +569,7 @@ fn write_once(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if path.try_exists()? {
         return Ok(());
     }
-    match unnamed(path, bytes)?.persist_noclobber(path) {
+    match unnamed(path, bytes, true)?.persist_noclobber(path) {
         Err(error) if error.error.kind() != ErrorKind::AlreadyExists => Err(error.error),
         _ => Ok(()),
     }

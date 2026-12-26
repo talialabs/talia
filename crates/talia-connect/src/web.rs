@@ -1,12 +1,14 @@
 //! Requests to the account service and to the sign-in: one address at a time, no
 //! redirects, and answers of a limited size in a limited time.
 
+use std::io::ErrorKind;
 use std::sync::Arc;
 use std::time::Duration;
 
 use http_body_util::{BodyExt as _, Full, Limited};
 use hyper::body::Bytes;
 use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue, USER_AGENT};
+use hyper::http::request;
 use hyper::{HeaderMap, Method, Request, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -25,6 +27,8 @@ pub enum NoAnswer {
     Unreachable(String),
     #[error("it did not answer in time")]
     Late,
+    #[error("this machine has no network")]
+    NoNetwork,
 }
 
 pub(crate) enum Sent<'a> {
@@ -60,9 +64,25 @@ impl Answer {
         self.headers.get(name)?.to_str().ok()
     }
 
+    pub(crate) fn text(&self) -> std::borrow::Cow<'_, str> {
+        String::from_utf8_lossy(&self.body)
+    }
+
     pub(crate) fn json<T: DeserializeOwned>(&self) -> Option<T> {
         serde_json::from_slice(&self.body).ok()
     }
+}
+
+fn unreachable(error: &talia_net::RequestError) -> NoAnswer {
+    let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(error);
+    while let Some(one) = cause {
+        let io = one.downcast_ref::<std::io::Error>();
+        if io.is_some_and(|io| io.kind() == ErrorKind::NetworkUnreachable) {
+            return NoAnswer::NoNetwork;
+        }
+        cause = one.source();
+    }
+    NoAnswer::Unreachable(error.to_string())
 }
 
 #[derive(Clone)]
@@ -92,6 +112,32 @@ impl Web {
         sent: Sent<'_>,
         patience: Duration,
     ) -> Result<Answer, NoAnswer> {
+        let request = Request::builder()
+            .method(method)
+            .header(ACCEPT, "application/json");
+        self.send(request, address, bearer, sent, patience).await
+    }
+
+    /// Asks for an answer of another kind than JSON.
+    pub(crate) async fn get_as(
+        &self,
+        kind: &'static str,
+        address: &str,
+        patience: Duration,
+    ) -> Result<Answer, NoAnswer> {
+        let request = Request::get("").header(ACCEPT, kind);
+        self.send(request, address, None, Sent::Nothing, patience)
+            .await
+    }
+
+    async fn send(
+        &self,
+        request: request::Builder,
+        address: &str,
+        bearer: Option<&str>,
+        sent: Sent<'_>,
+        patience: Duration,
+    ) -> Result<Answer, NoAnswer> {
         let (kind, body) = match sent {
             Sent::Nothing => (None, Bytes::new()),
             Sent::Json(body) => (Some("application/json"), body.into()),
@@ -101,11 +147,7 @@ impl Web {
                 (Some("application/x-www-form-urlencoded"), form.into())
             }
         };
-        let mut request = Request::builder()
-            .method(method)
-            .uri(address)
-            .header(ACCEPT, "application/json")
-            .header(USER_AGENT, "talia");
+        let mut request = request.uri(address).header(USER_AGENT, "talia");
         if let Some(kind) = kind {
             request = request.header(CONTENT_TYPE, kind);
         }
@@ -120,7 +162,7 @@ impl Web {
         let request = request.map_err(|_| NoAnswer::Request)?;
         let exchange = async {
             let answer = self.client.request(request).await;
-            let answer = answer.map_err(|error| NoAnswer::Unreachable(error.to_string()))?;
+            let answer = answer.map_err(|error| unreachable(&error))?;
             let (parts, body) = answer.into_parts();
             let body = Limited::new(body, LARGEST_ANSWER).collect().await;
             let body = body.map_err(|error| NoAnswer::Unreachable(error.to_string()))?;

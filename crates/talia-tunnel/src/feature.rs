@@ -12,7 +12,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::calls;
-use crate::connector::{Connector, State};
+use crate::connector::{Connector, GIVES_UP, Program, State};
 use crate::files::{Chosen, Files, Told, Word};
 use crate::lent::{Held, Lent, Loan};
 use crate::relay_client::{RelayClient, Variables};
@@ -142,7 +142,7 @@ impl Keeper {
         Some((Whose::Lent(loan.id), loan.setting))
     }
 
-    fn tell(&self, whose: &Whose, host: &str, state: &State) {
+    fn tell(&self, whose: &Whose, host: &str, state: &State, program: Option<Program>) {
         self.public.set(Now {
             host: Some(host.to_owned()),
             connected: *state == State::Connected,
@@ -151,7 +151,7 @@ impl Keeper {
             Whose::Own(chosen) => chosen.clone(),
             Whose::Lent(id) => {
                 let (id, state) = (id.clone(), state.clone());
-                self.lent.tell(Some(Held { id, state }));
+                self.lent.tell(Some(Held { id, state, program }));
                 return;
             }
         };
@@ -200,6 +200,20 @@ impl Keeper {
         }
     }
 
+    /// Returns when the tunnel to hold open is not `whose` any more.
+    async fn wants_another(&self, whose: &Whose, lent: &mut watch::Receiver<Option<Loan>>) {
+        loop {
+            tokio::select! {
+                () = self.env.clock.sleep(LOOK) => {}
+                Ok(()) = lent.changed() => {}
+            }
+            let own = self.files.setting().ok().flatten();
+            if self.wanted(own).is_none_or(|(now, _)| now != *whose) {
+                return;
+            }
+        }
+    }
+
     /// Returns when `stop` says so or another tunnel, or none, is wanted; the
     /// program is gone then.
     async fn hold(
@@ -222,6 +236,7 @@ impl Keeper {
             connector = connector.lent();
         }
         let mut state: watch::Receiver<State> = connector.state();
+        let mut program = connector.running();
         let mut lent = self.wanted.clone();
         let end = stop.child_token();
         let run = async {
@@ -233,32 +248,41 @@ impl Keeper {
             }
         };
         let watch = async {
-            self.tell(whose, &host, &state.borrow_and_update().clone());
+            let is_lent = matches!(whose, Whose::Lent(_));
             loop {
+                let now = state.borrow_and_update().clone();
+                let running = program.borrow_and_update().clone();
+                self.tell(whose, &host, &now, running);
                 tokio::select! {
-                    changed = state.changed() => {
-                        if changed.is_err() {
-                            return;
-                        }
-                        let now = state.borrow_and_update().clone();
-                        self.tell(whose, &host, &now);
-                        continue;
+                    changed = state.changed() => match changed {
+                        Ok(()) => continue,
+                        Err(_) => return,
+                    },
+                    // What is said of the user's own is only its state.
+                    Ok(()) = program.changed(), if is_lent => continue,
+                    () = self.wants_another(whose, &mut lent) => {
+                        tracing::info!("The tunnel is ended: it is no longer set up");
+                        end.cancel();
+                        return;
                     }
-                    () = self.env.clock.sleep(LOOK) => {}
-                    Ok(()) = lent.changed() => {}
-                }
-                let own = self.files.setting().ok().flatten();
-                if self.wanted(own).is_none_or(|(now, _)| now != *whose) {
-                    tracing::info!("The tunnel is ended: it is no longer set up");
-                    end.cancel();
-                    return;
                 }
             }
         };
-        tokio::pin!(run, watch);
+        let ends = async {
+            tokio::pin!(run, watch);
+            tokio::select! {
+                () = &mut run => {}
+                () = &mut watch => run.await,
+            }
+        };
+        // What does not end stays written down for the next start.
+        let gives_up = async {
+            stop.cancelled().await;
+            self.env.clock.sleep(GIVES_UP).await;
+        };
         tokio::select! {
-            () = &mut run => {}
-            () = &mut watch => run.await,
+            () = ends => {}
+            () = gives_up => {}
         }
     }
 }

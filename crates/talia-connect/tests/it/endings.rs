@@ -141,7 +141,7 @@ async fn a_machine_that_is_let_go_while_it_is_linked_is_taken_out_again() {
     passes(&server, 3 * LOOK).await;
     assert_eq!(server.service.hears(1).await[0].method, "DELETE");
     passes(&server, 3 * LOOK).await;
-    assert_eq!(server.files.link().unwrap().map(|link| link.host), None);
+    assert_eq!(server.files.link().unwrap().map(|link| link.user), None);
     assert_eq!(server.loan(), None);
     assert_eq!(server.service.count(), 0);
     server.stop().await;
@@ -336,7 +336,7 @@ async fn a_link_that_waits_for_another_is_still_asked_about() {
     server.service.answers([broken, given("tunnel-2")]);
     server.clock.advance(75 * MINUTE).await;
     let link = || server.files.link().unwrap().unwrap();
-    soon("another tunnel", || link().tunnel.id == "tunnel-2").await;
+    soon("another tunnel", || link().tunnel.unwrap().id == "tunnel-2").await;
     let got = server.service.got();
     assert_eq!(paths(&got)[..2], ["recovery", "tunnel"]);
     assert_eq!(link().wish, "then");
@@ -350,7 +350,7 @@ async fn a_link_that_waits_for_another_is_still_asked_about() {
     server.service.always([("recovery", gone)]);
     server.clock.advance(75 * MINUTE).await;
     soon("the tunnel is ended", || server.loan().is_none()).await;
-    assert!(link().revoked);
+    soon("that is written down", || link().revoked).await;
     passes(&server, 2 * LOOK).await;
     assert_eq!(server.loan(), None);
     assert!(says("3 machines already") && !says("Until"));

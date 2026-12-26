@@ -1,5 +1,6 @@
 //! `talia up` and `talia status`: whether other devices can reach this
-//! machine's talia. Upstream: `cli/up.ts`, without T3 Connect.
+//! machine's talia. Upstream: `cli/up.ts`. `up` does not link the machine:
+//! `talia connect` or an app does.
 //!
 //! The choice is `--lan` of the service. `up` changes nothing else that the
 //! service was installed with.
@@ -29,9 +30,19 @@ pub struct Up {
 #[serde(rename_all = "camelCase")]
 struct Setup {
     service: ServiceSetup,
-    /// T3 Connect, as a build of upstream without it says.
-    connect: Option<()>,
+    /// None in a talia without Talia Connect.
+    connect: Option<Connect>,
     lan: LanSetup,
+}
+
+/// Whether an account reaches this machine through Talia Connect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Connect {
+    /// It is linked, or is to be, and with a tunnel.
+    pub enabled: bool,
+    /// The machine was taken out of the account.
+    pub revoked: bool,
 }
 
 #[derive(Serialize)]
@@ -60,7 +71,7 @@ struct Found<'a> {
     running: Option<(server::Running, bool)>,
 }
 
-fn setup(found: &Found<'_>, base_dir: &Path) -> Setup {
+fn setup(found: &Found<'_>, base_dir: &Path, around: &Around) -> Setup {
     let installed = found.installed;
     let elsewhere = installed.filter(|installed| installed.base_dir != base_dir);
     let here = installed.filter(|_| elsewhere.is_none());
@@ -77,7 +88,7 @@ fn setup(found: &Found<'_>, base_dir: &Path) -> Setup {
             installed_version: found.version.clone().filter(|_| installed.is_some()),
             other_base_dir: elsewhere.map(|other| other.base_dir.display().to_string()),
         },
-        connect: None,
+        connect: (around.connect)(base_dir),
         lan: LanSetup {
             enabled: lan,
             inherited_default: false,
@@ -111,7 +122,20 @@ fn said(setup: &Setup, found: &Found<'_>, around: &Around) -> String {
         None if setup.lan.enabled => "on · pairing code only".to_owned(),
         None => "off".to_owned(),
     };
-    let mut said = format!("This machine\n  Service        {is}\n  Local network  {lan}\n");
+    let connect = setup.connect.map(|connect| {
+        if connect.enabled {
+            "on · your account".to_owned()
+        } else if connect.revoked {
+            let folder = found.installed.map(|here| around.folder_words(here));
+            let command = format!("connect{}", folder.unwrap_or_default());
+            format!("off · link revoked. Run `{}`.", around.command(&command))
+        } else {
+            "off".to_owned()
+        }
+    });
+    let connect = connect.map_or_else(String::new, |is| format!("  Talia Connect  {is}\n"));
+    let mut said =
+        format!("This machine\n  Service        {is}\n{connect}  Local network  {lan}\n");
     if setup.lan.enabled {
         said.push_str(
             "\nAnyone on your LAN or tailnet can reach the port. A pairing code is the only lock.\n",
@@ -154,7 +178,7 @@ pub(crate) fn status_without(
         version: None,
         running: server::running(base_dir)?.map(|running| (running, false)),
     };
-    let setup = setup(&found, base_dir);
+    let setup = setup(&found, base_dir, around);
     if json {
         (around.progress)(&why.why.to_string());
         return Ok(written(&setup));
@@ -237,7 +261,7 @@ impl Service<'_> {
             version: self.installed_version(),
             running,
         };
-        let setup = setup(&found, base_dir);
+        let setup = setup(&found, base_dir, self.around);
         if json {
             return Ok(written(&setup));
         }

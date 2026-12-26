@@ -8,7 +8,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
-use talia_connect::Link;
+use talia_connect::{Link, Tunnel};
 use talia_tunnel::{Failure, State};
 
 use crate::service::{Got, LOOK, Linked, a_moment, descriptor, soon};
@@ -137,8 +137,9 @@ async fn a_server_is_linked_as_upstream_links_it() {
         assert_eq!(link.user, text(&answer["cloudUserId"]));
         assert_eq!(link.credential, text(&answer["environmentCredential"]));
         assert_eq!(link.service_key, text(&answer["cloudMintPublicKey"]));
-        assert_eq!((link.host.as_str(), link.tunnel.port), (HOST, PORT));
-        assert_eq!(link.tunnel.id, "tunnel-1");
+        let tunnel = link.tunnel.unwrap();
+        assert_eq!((link.host.as_deref(), tunnel.port), (Some(HOST), PORT));
+        assert_eq!(tunnel.id, "tunnel-1");
         let loan = server.loan().unwrap();
         assert_eq!(loan.setting.host.as_str(), HOST);
         // `cloudflared` would not get it from a file others can read.
@@ -255,6 +256,11 @@ pub fn given(tunnel: &str) -> Value {
     answer
 }
 
+fn tunnel_of(server: &Linked) -> Tunnel {
+    let link = server.files.link().unwrap().unwrap();
+    link.tunnel.unwrap()
+}
+
 pub fn paths(got: &[Got]) -> Vec<&str> {
     got.iter()
         .map(|got| got.path.rsplit('/').next().unwrap())
@@ -272,7 +278,7 @@ async fn a_tunnel_that_leads_elsewhere_is_put_right_by_the_service() {
     let recorded = recorded();
     let mut server = linked(&recorded).await;
     server.has_ids();
-    let before = server.files.link().unwrap().unwrap().tunnel;
+    let before = tunnel_of(&server);
     let token = || std::fs::read(server.files.tunnel_token()).unwrap();
     let its_token = token();
     server.clock.advance(LOOK).await;
@@ -285,7 +291,7 @@ async fn a_tunnel_that_leads_elsewhere_is_put_right_by_the_service() {
     assert_eq!(paths(&got), ["recovery"]);
     assert_eq!(got[0].body["tunnelId"], before.id);
     assert_eq!(got[0].body["origin"]["localHttpPort"], PORT);
-    let tunnel = || server.files.link().unwrap().unwrap().tunnel;
+    let tunnel = || tunnel_of(&server);
     soon("it is held anew", || tunnel().since != before.since).await;
     assert_eq!(tunnel().id, before.id);
     assert_eq!(token(), its_token);
@@ -310,7 +316,7 @@ async fn a_tunnel_that_cannot_be_put_right_is_replaced_with_growing_pauses() {
         paths(&server.service.hears(2).await),
         ["recovery", "tunnel"]
     );
-    let tunnel = |server: &Linked| server.files.link().unwrap().unwrap().tunnel.id;
+    let tunnel = |server: &Linked| tunnel_of(server).id;
     soon("the second", || tunnel(&server) == "tunnel-2").await;
 
     // It is not better: the next one comes after two minutes, not at once.
@@ -355,7 +361,7 @@ async fn a_tunnel_to_another_port_is_not_opened() {
     server.stop().await;
     server.lent.end();
     let mut other = server.files.link().unwrap().unwrap();
-    other.tunnel.port = PORT + 1;
+    other.tunnel.as_mut().unwrap().port = PORT + 1;
     server.files.set_link(&other).unwrap();
 
     // The service does not answer yet: nothing may be open meanwhile.
@@ -373,7 +379,7 @@ async fn a_tunnel_to_another_port_is_not_opened() {
     let got = server.service.hears(1).await;
     assert_eq!(got[0].body["origin"]["localHttpPort"], PORT);
     soon("it is lent", || server.loan().is_some()).await;
-    assert_eq!(server.files.link().unwrap().unwrap().tunnel.port, PORT);
+    assert_eq!(tunnel_of(&server).port, PORT);
     server.stop().await;
 }
 

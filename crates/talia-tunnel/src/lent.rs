@@ -5,7 +5,7 @@
 
 use tokio::sync::watch;
 
-use crate::connector::State;
+use crate::connector::{Program, State};
 use crate::setting::Setting;
 
 /// A tunnel to hold open.
@@ -22,6 +22,8 @@ pub struct Held {
     /// Of the [`Loan`].
     pub id: String,
     pub state: State,
+    /// What holds it open, while it runs.
+    pub program: Option<Program>,
 }
 
 /// Where a tunnel is lent to the server. `TunnelFeature` provides it.

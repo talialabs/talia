@@ -30,7 +30,7 @@ const ID: &str = "7a11a000-0000-4000-8000-000000000001";
 
 /// What a person at the terminal sees and does.
 #[derive(Clone, Default)]
-struct Person {
+pub struct Person {
     said: Arc<Mutex<String>>,
     opened: Arc<Mutex<Vec<String>>>,
     has_no_browser: bool,
@@ -61,7 +61,7 @@ fn variables(service: &Service) -> BTreeMap<&'static str, String> {
 }
 
 /// Runs `command`, where `typed` is what the person types.
-async fn told(
+pub async fn told(
     service: &Service,
     clock: &ManualClock,
     state_dir: PathBuf,
@@ -95,7 +95,7 @@ async fn told(
     done.map_err(|error| error.to_string())
 }
 
-fn nothing_typed() -> mpsc::UnboundedReceiver<String> {
+pub fn nothing_typed() -> mpsc::UnboundedReceiver<String> {
     mpsc::unbounded_channel().1
 }
 
@@ -789,7 +789,10 @@ async fn with_a_server_the_command_waits_for_the_tunnel_and_for_its_end() {
         "{said}"
     );
 
-    server.service.answers([json!({ "body": { "ok": true } })]);
+    // Whatever the server asks meanwhile, this is the answer to the command.
+    server
+        .service
+        .always([(ID, json!({ "body": { "ok": true } }))]);
     let unlink = told(
         &server.service,
         &server.clock,
@@ -813,4 +816,131 @@ async fn with_a_server_the_command_waits_for_the_tunnel_and_for_its_end() {
     assert!(server.files.link().unwrap().is_none());
     assert_eq!(server.loan(), None);
     server.stop().await;
+}
+
+/// Nobody has signed in on it: the app has, on its own device.
+#[tokio::test]
+async fn a_machine_that_an_app_linked_says_so_and_is_let_go() {
+    let machine = Machine::new().await;
+    let app_links = || {
+        machine.linked(false);
+        std::fs::remove_file(machine.path("secrets/connect-sign-in.bin")).unwrap();
+        let wish = json!({ "since": "then" });
+        std::fs::write(machine.path("connect/wanted.json"), wish.to_string()).unwrap();
+    };
+    app_links();
+    let files = talia_connect::Files::of(&machine.path(""));
+    assert!(files.standing().enabled);
+    let said = machine.says().await;
+    assert!(said.contains("which a machine that an app linked need not be"));
+    assert!(said.contains("https://a.connect.example"), "{said}");
+    let status = machine.run(Command::Status { json: true }).await.unwrap();
+    let status: Value = serde_json::from_str(&status).unwrap();
+    for (name, value) in [
+        ("desired", json!(true)),
+        ("byApp", json!(true)),
+        ("signedIn", json!(false)),
+        ("linked", json!(true)),
+        ("service", json!(machine.service.address)),
+        ("page", json!("https://page.example")),
+    ] {
+        assert_eq!(status[name], value, "{name}");
+    }
+
+    let told = |said: &str| {
+        assert!(said.contains("can no longer be reached"), "{said}");
+        assert!(said.contains("still lists this machine"), "{said}");
+        assert!(said.contains("page, https://page.example"), "{said}");
+    };
+    let said = machine.run(Command::Unlink).await.unwrap();
+    told(&said);
+    assert!(said.contains("`talia connect login` and then"), "{said}");
+    assert!(!machine.path("secrets/connect-link.bin").exists());
+    assert!(!files.standing().enabled);
+    // And that is what helps.
+    machine.signed_in(Duration::from_secs(3600));
+    machine.service.answers([json!({ "body": { "ok": true } })]);
+    let said = machine.run(Command::Unlink).await.unwrap();
+    assert!(said.contains("taken out of the account"), "{said}");
+
+    app_links();
+    let said = machine.run(Command::Logout).await.unwrap();
+    told(&said);
+    assert!(!machine.path("connect/wanted.json").exists());
+    assert_eq!(machine.service.got().len(), 1);
+}
+
+/// An app was quicker than `unlink` could say that the machine is closed.
+#[tokio::test]
+async fn a_machine_that_is_linked_again_meanwhile_is_not_called_closed() {
+    let machine = Machine::new().await;
+    machine.linked(false);
+    let _runs = OwnerLock::acquire(&StateDir::new(machine.path(""))).unwrap();
+    let wish = machine.path("connect/wanted.json");
+    let meanwhile = async {
+        soon("the wish is gone", || !wish.exists()).await;
+        std::fs::write(&wish, json!({ "since": "later" }).to_string()).unwrap();
+        loop {
+            a_moment().await;
+            machine.clock.advance(Duration::from_secs(1)).await;
+        }
+    };
+    let said = tokio::select! {
+        said = machine.run(Command::Unlink) => said.unwrap_err(),
+        () = meanwhile => unreachable!(),
+    };
+    assert!(said.contains("was linked again"), "{said}");
+    assert!(!said.contains("no longer be reached"), "{said}");
+    // The account has the link of the app now.
+    assert_eq!(machine.service.count(), 0);
+}
+
+/// The sign-in is renewed first, which takes a while.
+#[tokio::test]
+async fn a_machine_that_is_linked_again_at_the_last_moment_stays_in_the_account() {
+    let machine = Machine::new().await;
+    machine.linked(false);
+    machine.signed_in(Duration::ZERO);
+    let mut renewed = granted(None);
+    renewed["held"] = true.into();
+    machine.service.answers([renewed]);
+    let wish = machine.path("connect/wanted.json");
+    let meanwhile = async {
+        machine.service.hears(1).await;
+        std::fs::write(&wish, json!({ "since": "later" }).to_string()).unwrap();
+        machine.service.let_go();
+        std::future::pending::<()>().await;
+    };
+    let said = tokio::select! {
+        said = machine.run(Command::Unlink) => said.unwrap_err(),
+        () = meanwhile => unreachable!(),
+    };
+    assert!(said.contains("was linked again"), "{said}");
+    assert_eq!(machine.service.count(), 0);
+}
+
+/// Whoever has the lock hangs.
+#[tokio::test]
+async fn an_end_does_not_wait_for_a_lock_for_ever() {
+    let machine = Machine::new().await;
+    machine.linked(false);
+    let lock = std::fs::File::create(machine.path("connect/ends")).unwrap();
+    lock.lock().unwrap();
+    let time = async {
+        for _ in 0..3 {
+            a_moment().await;
+            assert!(machine.path("connect/wanted.json").exists());
+            machine.clock.advance(Duration::from_secs(1)).await;
+        }
+        loop {
+            a_moment().await;
+            machine.clock.advance(Duration::from_secs(1)).await;
+        }
+    };
+    machine.service.answers([json!({ "body": { "ok": true } })]);
+    let said = tokio::select! {
+        said = machine.run(Command::Unlink) => said.unwrap(),
+        () = time => unreachable!(),
+    };
+    assert!(said.contains("can no longer be reached"), "{said}");
 }

@@ -1,0 +1,5756 @@
+{
+ "service": "https://connect.example",
+ "port": 3773,
+ "pid": 4242,
+ "environmentId": "7a11a000-0000-4000-8000-000000000001",
+ "descriptor": {
+  "environmentId": "7a11a000-0000-4000-8000-000000000001",
+  "label": "recorded",
+  "platform": {
+   "os": "linux",
+   "arch": "x64"
+  },
+  "serverVersion": "0.0.0",
+  "capabilities": {
+   "repositoryIdentity": true
+  }
+ },
+ "steps": [
+  {
+   "note": "nobody: /api/connect/link-proof",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": null,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":\"challenge\",\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"cloudflare_tunnel\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":9}}"
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000003"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"missing_credential\",\"traceId\":\"unavailable\"}"
+   }
+  },
+  {
+   "note": "no scope: /api/connect/link-proof",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "orchestration:read"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":\"challenge\",\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"cloudflare_tunnel\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":9}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"relay:write\",\"requiredPermission\":\"relay:configure\",\"traceId\":\"…\"}"
+   }
+  },
+  {
+   "note": "nobody: /api/connect/relay-config",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": null,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"missing_credential\",\"traceId\":\"unavailable\"}"
+   }
+  },
+  {
+   "note": "no scope: /api/connect/relay-config",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "orchestration:read"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"relay:write\",\"requiredPermission\":\"relay:configure\",\"traceId\":\"…\"}"
+   }
+  },
+  {
+   "note": "nobody: /api/connect/link-state",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": null,
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"missing_credential\",\"traceId\":\"unavailable\"}"
+   }
+  },
+  {
+   "note": "no scope: /api/connect/link-state",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "orchestration:read"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"relay:read\",\"requiredPermission\":\"relay:read\",\"traceId\":\"…\"}"
+   }
+  },
+  {
+   "note": "nobody: /api/connect/reachability",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/reachability",
+    "scopes": null,
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"missing_credential\",\"traceId\":\"unavailable\"}"
+   }
+  },
+  {
+   "note": "no scope: /api/connect/reachability",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/reachability",
+    "scopes": [
+     "orchestration:read"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"relay:read\",\"requiredPermission\":\"relay:read\",\"traceId\":\"…\"}"
+   }
+  },
+  {
+   "note": "nobody: /api/connect/unlink",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/unlink",
+    "scopes": null,
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"missing_credential\",\"traceId\":\"unavailable\"}"
+   }
+  },
+  {
+   "note": "no scope: /api/connect/unlink",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/unlink",
+    "scopes": [
+     "orchestration:read"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"relay:write\",\"requiredPermission\":\"relay:write\",\"traceId\":\"…\"}"
+   }
+  },
+  {
+   "note": "nobody: /api/connect/preferences",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/preferences",
+    "scopes": null,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"publishAgentActivity\":true}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"missing_credential\",\"traceId\":\"unavailable\"}"
+   }
+  },
+  {
+   "note": "no scope: /api/connect/preferences",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/preferences",
+    "scopes": [
+     "orchestration:read"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"publishAgentActivity\":true}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"relay:write\",\"requiredPermission\":\"relay:write\",\"traceId\":\"…\"}"
+   }
+  },
+  {
+   "note": "nobody: /api/connect/live-activity-preference",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/live-activity-preference",
+    "scopes": null,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"liveActivitiesEnabled\":true}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"missing_credential\",\"traceId\":\"unavailable\"}"
+   }
+  },
+  {
+   "note": "no scope: /api/connect/live-activity-preference",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/live-activity-preference",
+    "scopes": [
+     "orchestration:read"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"liveActivitiesEnabled\":true}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"relay:write\",\"requiredPermission\":\"relay:write\",\"traceId\":\"…\"}"
+   }
+  },
+  {
+   "note": "nobody, nonsense",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": null,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 401,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"missing_credential\",\"traceId\":\"unavailable\"}"
+   }
+  },
+  {
+   "note": "no scope, nonsense",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "orchestration:read"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{"
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000004"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "all but its own scope: /api/connect/link-proof",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":\"challenge\",\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"cloudflare_tunnel\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":9}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"relay:write\",\"requiredPermission\":\"relay:configure\",\"traceId\":\"…\"}"
+   }
+  },
+  {
+   "note": "all but its own scope: /api/connect/relay-config",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000005"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"relay:write\",\"requiredPermission\":\"relay:configure\",\"traceId\":\"…\"}"
+   }
+  },
+  {
+   "note": "all but its own scope: /api/connect/link-state",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"relay:read\",\"requiredPermission\":\"relay:read\",\"traceId\":\"…\"}"
+   }
+  },
+  {
+   "note": "all but its own scope: /api/connect/reachability",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/reachability",
+    "scopes": [
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000006"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"relay:read\",\"requiredPermission\":\"relay:read\",\"traceId\":\"…\"}"
+   }
+  },
+  {
+   "note": "all but its own scope: /api/connect/unlink",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/unlink",
+    "scopes": [
+     "relay:read",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"relay:write\",\"requiredPermission\":\"relay:write\",\"traceId\":\"…\"}"
+   }
+  },
+  {
+   "note": "all but its own scope: /api/connect/preferences",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/preferences",
+    "scopes": [
+     "relay:read",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"publishAgentActivity\":true}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"relay:write\",\"requiredPermission\":\"relay:write\",\"traceId\":\"…\"}"
+   }
+  },
+  {
+   "note": "all but its own scope: /api/connect/live-activity-preference",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/live-activity-preference",
+    "scopes": [
+     "relay:read",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"liveActivitiesEnabled\":true}"
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000007"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"relay:write\",\"requiredPermission\":\"relay:write\",\"traceId\":\"…\"}"
+   }
+  },
+  {
+   "note": "state: never linked",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000008"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "state: never linked, for one who may only read",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":false}"
+   }
+  },
+  {
+   "note": "state: never linked, for one who may not write",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":false}"
+   }
+  },
+  {
+   "note": "state: never linked, for one who may not configure",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":false}"
+   }
+  },
+  {
+   "note": "proof: nothing",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": ""
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "proof: a list",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "[]"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "proof: null",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "null"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "proof: no issuer",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":\"challenge\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"cloudflare_tunnel\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":9}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "proof: a number for a text",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":1,\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"cloudflare_tunnel\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":9}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "proof: an address of spaces",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":\"challenge\",\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"  \",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"cloudflare_tunnel\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":9}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "proof: another kind",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":\"challenge\",\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"other\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":9}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "proof: port 0",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":\"challenge\",\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"cloudflare_tunnel\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":0}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "proof: port 65536",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":\"challenge\",\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"cloudflare_tunnel\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":65536}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "proof: half a port",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":\"challenge\",\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"cloudflare_tunnel\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":1.5}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "proof: a port as text",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":\"challenge\",\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"cloudflare_tunnel\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":\"9\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "proof: no host",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":\"challenge\",\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"cloudflare_tunnel\"},\"origin\":{\"localHttpHost\":\"\",\"localHttpPort\":9}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "proof: text",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "text/plain"
+    },
+    "body": "{\"challenge\":\"challenge\",\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"cloudflare_tunnel\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":9}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 415,
+    "headers": {
+     "content-type": "text/plain"
+    },
+    "body": "Unsupported content-type: text/plain"
+   }
+  },
+  {
+   "note": "config: nothing said of a tunnel",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\"}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "config: no account",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "config: an empty run token",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\" \",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "config: an empty id",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "config: another kind",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"other\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "preferences: nothing",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/preferences",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "preferences: a text",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/preferences",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"publishAgentActivity\":\"true\"}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "preferences: null",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/preferences",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"publishAgentActivity\":null}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "live activities: nothing",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/live-activity-preference",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {},
+    "body": ""
+   }
+  },
+  {
+   "note": "proof: a tunnel",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":\"challenge\",\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"cloudflare_tunnel\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":9}}"
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000009"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "\"eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1saW5rK2p3dCJ9.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMDkiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiY2hhbGxlbmdlIjoiY2hhbGxlbmdlIiwiZGVzY3JpcHRvciI6eyJlbnZpcm9ubWVudElkIjoiN2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibGFiZWwiOiJyZWNvcmRlZCIsInBsYXRmb3JtIjp7Im9zIjoibGludXgiLCJhcmNoIjoieDY0In0sInNlcnZlclZlcnNpb24iOiIwLjAuMCIsImNhcGFiaWxpdGllcyI6eyJyZXBvc2l0b3J5SWRlbnRpdHkiOnRydWV9fSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiZW5kcG9pbnQiOnsiaHR0cEJhc2VVcmwiOiJodHRwOi8vMTI3LjAuMC4xOjkiLCJ3c0Jhc2VVcmwiOiJ3czovLzEyNy4wLjAuMTo5IiwicHJvdmlkZXJLaW5kIjoiY2xvdWRmbGFyZV90dW5uZWwifSwib3JpZ2luIjp7ImxvY2FsSHR0cEhvc3QiOiIxMjcuMC4wLjEiLCJsb2NhbEh0dHBQb3J0IjozNzczfSwic2NvcGVzIjpbImFnZW50X2FjdGl2aXR5X25vdGlmaWNhdGlvbnMiLCJtYW5hZ2VkX3R1bm5lbHMiXX0.uQ4ETR_iVzz0LrN34qEGCVUamCpO0zuQarOLyNZgtn2C5XSanGhfwiQSCjOCGgR4fAoCLe_v3oN72nM8LSnFDw\""
+   }
+  },
+  {
+   "note": "proof: none",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":\"challenge\",\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"manual\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":9}}"
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000010"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "\"eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1saW5rK2p3dCJ9.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMTAiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiY2hhbGxlbmdlIjoiY2hhbGxlbmdlIiwiZGVzY3JpcHRvciI6eyJlbnZpcm9ubWVudElkIjoiN2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwibGFiZWwiOiJyZWNvcmRlZCIsInBsYXRmb3JtIjp7Im9zIjoibGludXgiLCJhcmNoIjoieDY0In0sInNlcnZlclZlcnNpb24iOiIwLjAuMCIsImNhcGFiaWxpdGllcyI6eyJyZXBvc2l0b3J5SWRlbnRpdHkiOnRydWV9fSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImVudmlyb25tZW50UHVibGljS2V5IjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUE3VWtveGlqUndzYnE2UU00a0ZtVllTbFpKenBjWS9rMk5zRkdGS3lITjlFPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tIiwiZW5kcG9pbnQiOnsiaHR0cEJhc2VVcmwiOiJodHRwOi8vMTI3LjAuMC4xOjkiLCJ3c0Jhc2VVcmwiOiJ3czovLzEyNy4wLjAuMTo5IiwicHJvdmlkZXJLaW5kIjoibWFudWFsIn0sIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M30sInNjb3BlcyI6WyJhZ2VudF9hY3Rpdml0eV9ub3RpZmljYXRpb25zIl19.qLCdJhZCVBJlwfAgK6Itpq_oF3_qBAS3G40mvk2zdTmC7jE3NPHxrU_ga9QetOvuc5dN39olQtSOqY570Bs0Cw\""
+   }
+  },
+  {
+   "note": "proof: a tunnel of T3",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"challenge\":\"challenge\",\"relayIssuer\":\"https://connect.example\",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9\",\"wsBaseUrl\":\"ws://127.0.0.1:9\",\"providerKind\":\"t3_relay\"},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":9}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Invalid managed endpoint origin.\"}"
+   }
+  },
+  {
+   "note": "proof: spaces, slashes and more",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/link-proof",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"more\":1,\"challenge\":\" challenge \",\"relayIssuer\":\" https://connect.example// \",\"endpoint\":{\"httpBaseUrl\":\"http://127.0.0.1:9 \",\"wsBaseUrl\":\" ws://127.0.0.1:9 \",\"providerKind\":\"cloudflare_tunnel\",\"more\":1},\"origin\":{\"localHttpHost\":\"elsewhere.example\",\"localHttpPort\":9}}"
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000011"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json",
+     "cache-control": "no-store",
+     "pragma": "no-cache"
+    },
+    "body": "\"eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1saW5rK2p3dCJ9.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMTEiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzM0NSwiY2hhbGxlbmdlIjoiIGNoYWxsZW5nZSAiLCJkZXNjcmlwdG9yIjp7ImVudmlyb25tZW50SWQiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJsYWJlbCI6InJlY29yZGVkIiwicGxhdGZvcm0iOnsib3MiOiJsaW51eCIsImFyY2giOiJ4NjQifSwic2VydmVyVmVyc2lvbiI6IjAuMC4wIiwiY2FwYWJpbGl0aWVzIjp7InJlcG9zaXRvcnlJZGVudGl0eSI6dHJ1ZX19LCJlbnZpcm9ubWVudElkIjoiN2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiZW52aXJvbm1lbnRQdWJsaWNLZXkiOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQTdVa294aWpSd3NicTZRTTRrRm1WWVNsWkp6cGNZL2syTnNGR0ZLeUhOOUU9XG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS0iLCJlbmRwb2ludCI6eyJodHRwQmFzZVVybCI6Imh0dHA6Ly8xMjcuMC4wLjE6OSIsIndzQmFzZVVybCI6IndzOi8vMTI3LjAuMC4xOjkiLCJwcm92aWRlcktpbmQiOiJjbG91ZGZsYXJlX3R1bm5lbCJ9LCJvcmlnaW4iOnsibG9jYWxIdHRwSG9zdCI6IjEyNy4wLjAuMSIsImxvY2FsSHR0cFBvcnQiOjM3NzN9LCJzY29wZXMiOlsiYWdlbnRfYWN0aXZpdHlfbm90aWZpY2F0aW9ucyIsIm1hbmFnZWRfdHVubmVscyJdfQ.aBt7SbFYobfHE1DK7roDBkpVbEyaC36D30xCRcFH_3PWlmWEt0tL0-nbC4WFjoR3p-SGst99eyyOoO0XfW7sBQ\""
+   }
+  },
+  {
+   "note": "address: plain HTTP",
+   "strict": true,
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"http://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Relay URL must be a secure absolute HTTPS URL.\"}"
+   }
+  },
+  {
+   "note": "address: plain HTTP on this machine",
+   "strict": true,
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"http://127.0.0.1:8787\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Relay URL must be a secure absolute HTTPS URL.\"}"
+   }
+  },
+  {
+   "note": "address: plain HTTP on localhost",
+   "strict": true,
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"http://localhost:8787\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Relay URL must be a secure absolute HTTPS URL.\"}"
+   }
+  },
+  {
+   "note": "address: a path",
+   "strict": true,
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example/v1\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Relay URL must be a secure absolute HTTPS URL.\"}"
+   }
+  },
+  {
+   "note": "address: a user",
+   "strict": true,
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://me@connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Relay URL must be a secure absolute HTTPS URL.\"}"
+   }
+  },
+  {
+   "note": "address: a query",
+   "strict": true,
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example/?x\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Relay URL must be a secure absolute HTTPS URL.\"}"
+   }
+  },
+  {
+   "note": "address: a fragment",
+   "strict": true,
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example/#x\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Relay URL must be a secure absolute HTTPS URL.\"}"
+   }
+  },
+  {
+   "note": "address: none",
+   "strict": true,
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Relay URL must be a secure absolute HTTPS URL.\"}"
+   }
+  },
+  {
+   "note": "address: a file",
+   "strict": true,
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"file:///etc\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Relay URL must be a secure absolute HTTPS URL.\"}"
+   }
+  },
+  {
+   "note": "address: an issuer over plain HTTP",
+   "strict": true,
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"http://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Relay issuer must be a secure absolute HTTPS URL.\"}"
+   }
+  },
+  {
+   "note": "address: an empty issuer",
+   "strict": true,
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Relay issuer must be a secure absolute HTTPS URL.\"}"
+   }
+  },
+  {
+   "note": "config: all is wrong",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\" \",\"environmentCredential\":\" \",\"cloudMintPublicKey\":\"\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Relay environment credential is required.\"}"
+   }
+  },
+  {
+   "note": "config: the account and the key are wrong",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\" \",\"environmentCredential\":\"x\",\"cloudMintPublicKey\":\"\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Cloud user id is required.\"}"
+   }
+  },
+  {
+   "note": "config: a key that is none",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"x\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Cloud mint public key must be a valid Ed25519 public key.\"}"
+   }
+  },
+  {
+   "note": "config: a tunnel of the kind manual",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"manual\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 503,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentCloudEndpointUnavailableError\",\"message\":\"Managed endpoint runtime could not be started.\",\"endpointRuntimeStatus\":{\"status\":\"unsupported\",\"providerKind\":\"manual\"}}"
+   }
+  },
+  {
+   "note": "config: a tunnel of the kind t3_relay",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"t3_relay\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 503,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentCloudEndpointUnavailableError\",\"message\":\"Managed endpoint runtime could not be started.\",\"endpointRuntimeStatus\":{\"status\":\"unsupported\",\"providerKind\":\"t3_relay\"}}"
+   }
+  },
+  {
+   "note": "state: after all of that",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "config: an issuer that is null",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":null,\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [
+    {
+     "body": {
+      "status": "ready"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000012",
+    "7a11a000-0000-4000-9000-000000000013",
+    "7a11a000-0000-4000-9000-000000000014",
+    "7a11a000-0000-4000-9000-000000000015",
+    "7a11a000-0000-4000-9000-000000000016",
+    "7a11a000-0000-4000-9000-000000000017",
+    "7a11a000-0000-4000-9000-000000000018",
+    "7a11a000-0000-4000-9000-000000000019"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwMTgiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.jZYCPUE_nUti1IIBfHr31cUo6R2nSwR9OzOsgtYUvZzx7gzKux0tsNjB1CVAqocMSg-7QgSBP-z1EYxbDsRvCA"
+     }
+    }
+   ],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"running\",\"providerKind\":\"cloudflare_tunnel\",\"pid\":4242,\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   }
+  },
+  {
+   "note": "state: an issuer that is null",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "config: an id that is null",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":null,\"tunnelName\":null}}"
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000020",
+    "7a11a000-0000-4000-9000-000000000021",
+    "7a11a000-0000-4000-9000-000000000022",
+    "7a11a000-0000-4000-9000-000000000023",
+    "7a11a000-0000-4000-9000-000000000024",
+    "7a11a000-0000-4000-9000-000000000025"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 503,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentCloudEndpointUnavailableError\",\"message\":\"Managed endpoint origin could not be confirmed.\",\"endpointRuntimeStatus\":{\"status\":\"disabled\"}}"
+   }
+  },
+  {
+   "note": "state: a tunnel without an id",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "unlink: a tunnel without an id",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/unlink",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"disabled\"}}"
+   }
+  },
+  {
+   "note": "preferences: not linked",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/preferences",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"publishAgentActivity\":true}"
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000026"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false}"
+   }
+  },
+  {
+   "note": "preferences: to hold is null",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/preferences",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":null}"
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000027"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false}"
+   }
+  },
+  {
+   "note": "preferences: not linked, to hold",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/preferences",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":true}"
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000028",
+    "7a11a000-0000-4000-9000-000000000029"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"Link this environment to T3 Connect first.\"}"
+   }
+  },
+  {
+   "note": "state: not linked, and what was wanted",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "live activities: not linked",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/live-activity-preference",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"liveActivitiesEnabled\":true}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":false}"
+   }
+  },
+  {
+   "note": "unlink: not linked",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/unlink",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"disabled\"}}"
+   }
+  },
+  {
+   "note": "state: nothing is left",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "config: no tunnel",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":null}"
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000030",
+    "7a11a000-0000-4000-9000-000000000031",
+    "7a11a000-0000-4000-9000-000000000032",
+    "7a11a000-0000-4000-9000-000000000033",
+    "7a11a000-0000-4000-9000-000000000034"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"disabled\"}}"
+   }
+  },
+  {
+   "note": "state: no tunnel",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "preferences: publish",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/preferences",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"publishAgentActivity\":true}"
+   },
+   "service": [],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000035"
+   ],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":false,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false}"
+   }
+  },
+  {
+   "note": "preferences: hold",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/preferences",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true}"
+   },
+   "service": [
+    {
+     "body": {
+      "holdWebhooksWhileOffline": true
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000036",
+    "7a11a000-0000-4000-9000-000000000037"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/link-preferences",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "holdWebhooksWhileOffline": true
+     }
+    }
+   ],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":false,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false}"
+   }
+  },
+  {
+   "note": "preferences: the service is away",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/preferences",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false}"
+   },
+   "service": [
+    {
+     "status": 503,
+     "body": "a page"
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000038",
+    "7a11a000-0000-4000-9000-000000000039"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/link-preferences",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "holdWebhooksWhileOffline": false
+     }
+    }
+   ],
+   "answer": {
+    "status": 500,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpInternalServerError\",\"message\":\"Could not update T3 Connect webhook settings.\"}"
+   }
+  },
+  {
+   "note": "state: as before that",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":false,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "live activities: on",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/live-activity-preference",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"liveActivitiesEnabled\":true}"
+   },
+   "service": [
+    {
+     "body": {
+      "ok": true
+     }
+    }
+   ],
+   "uuids": [],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/live-activity-preference",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "liveActivitiesEnabled": true
+     }
+    }
+   ],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true}"
+   }
+  },
+  {
+   "note": "live activities: off",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/live-activity-preference",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"liveActivitiesEnabled\":false}"
+   },
+   "service": [
+    {
+     "body": {
+      "ok": false
+     }
+    }
+   ],
+   "uuids": [],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/live-activity-preference",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "liveActivitiesEnabled": false
+     }
+    }
+   ],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":false}"
+   }
+  },
+  {
+   "note": "live activities: the service is away",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/live-activity-preference",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"liveActivitiesEnabled\":true}"
+   },
+   "service": [
+    {
+     "status": 503,
+     "body": "a page"
+    }
+   ],
+   "uuids": [],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/live-activity-preference",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "liveActivitiesEnabled": true
+     }
+    }
+   ],
+   "answer": {
+    "status": 500,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpInternalServerError\",\"message\":\"Could not update T3 Connect Live Activity preferences.\"}"
+   }
+  },
+  {
+   "note": "config: a tunnel",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [
+    {
+     "body": {
+      "status": "ready"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000040",
+    "7a11a000-0000-4000-9000-000000000041",
+    "7a11a000-0000-4000-9000-000000000042",
+    "7a11a000-0000-4000-9000-000000000043",
+    "7a11a000-0000-4000-9000-000000000044",
+    "7a11a000-0000-4000-9000-000000000045",
+    "7a11a000-0000-4000-9000-000000000046",
+    "7a11a000-0000-4000-9000-000000000047"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwNDYiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.8_pRLv_O4e33ElGwI9aWGRh9gKq9RKt7D99aLjjKzLX5JpqxVGBRjP3xicyImMMnyib7oM1w0axaNYh1oGa-Cg"
+     }
+    }
+   ],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"running\",\"providerKind\":\"cloudflare_tunnel\",\"pid\":4242,\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   }
+  },
+  {
+   "note": "state: a tunnel",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "the tunnel",
+   "act": "tunnel",
+   "connector": {
+    "pid": 4242,
+    "readyConnections": 4,
+    "hostname": "prod-0123456789.connect.example",
+    "origin": "http://127.0.0.1:3773",
+    "protocol": "quic"
+   },
+   "latest": {
+    "status": "reachable",
+    "checkedAt": "2026-01-02T03:04:05.678Z",
+    "readyConnections": 4,
+    "protocol": "quic"
+   }
+  },
+  {
+   "note": "state: a tunnel that is open",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"reachability\":{\"status\":\"reachable\",\"checkedAt\":\"2026-01-02T03:04:05.678Z\",\"readyConnections\":4,\"protocol\":\"quic\"},\"tunnelHostname\":\"prod-0123456789.connect.example\",\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "reachability: open",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/reachability",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"status\":\"reachable\",\"checkedAt\":\"2026-01-02T03:04:05.678Z\",\"readyConnections\":4,\"protocol\":\"quic\"}"
+   }
+  },
+  {
+   "note": "config: another account",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_other\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [
+    {
+     "body": {
+      "status": "ready"
+     }
+    }
+   ],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 409,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpConflictError\",\"message\":\"This environment is already linked to a different cloud account. Unlink it before switching accounts.\"}"
+   }
+  },
+  {
+   "note": "state: a tunnel that is open still",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"reachability\":{\"status\":\"reachable\",\"checkedAt\":\"2026-01-02T03:04:05.678Z\",\"readyConnections\":4,\"protocol\":\"quic\"},\"tunnelHostname\":\"prod-0123456789.connect.example\",\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "the tunnel",
+   "act": "tunnel",
+   "connector": null,
+   "latest": null
+  },
+  {
+   "note": "config: the same account, whose key has its lines as text",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\\\n-----END PUBLIC KEY-----\\\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [
+    {
+     "body": {
+      "status": "ready"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000048",
+    "7a11a000-0000-4000-9000-000000000049",
+    "7a11a000-0000-4000-9000-000000000050",
+    "7a11a000-0000-4000-9000-000000000051",
+    "7a11a000-0000-4000-9000-000000000052",
+    "7a11a000-0000-4000-9000-000000000053",
+    "7a11a000-0000-4000-9000-000000000054",
+    "7a11a000-0000-4000-9000-000000000055"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwNTQiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.gSz6pfLBCgOsHfq_qEgfh-CYwDDHfcrN0CD1-sWdzzavfmBbK7-6xI8lQff7l5N-gPl7YhO3SPRFfI8Hfm0DDw"
+     }
+    }
+   ],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"running\",\"providerKind\":\"cloudflare_tunnel\",\"pid\":4242,\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   }
+  },
+  {
+   "note": "revoked",
+   "act": "revoke"
+  },
+  {
+   "note": "state: revoked",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":true,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "live activities: revoked",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/live-activity-preference",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"liveActivitiesEnabled\":true}"
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":false}"
+   }
+  },
+  {
+   "note": "config: another account, in place of the revoked link",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_other\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [
+    {
+     "body": {
+      "status": "ready"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000056",
+    "7a11a000-0000-4000-9000-000000000057",
+    "7a11a000-0000-4000-9000-000000000058",
+    "7a11a000-0000-4000-9000-000000000059",
+    "7a11a000-0000-4000-9000-000000000060",
+    "7a11a000-0000-4000-9000-000000000061",
+    "7a11a000-0000-4000-9000-000000000062",
+    "7a11a000-0000-4000-9000-000000000063"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_other",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwNjIiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9vdGhlciIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.KX54xsNovWRVdD9MUaTWZaKJ4Kk_cfnlSHdHyPxygE4aMGH2MJSWgVNV3O_lrpxnCI4Vgwim5J8rFfUBZuFXBw"
+     }
+    }
+   ],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"running\",\"providerKind\":\"cloudflare_tunnel\",\"pid\":4242,\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   }
+  },
+  {
+   "note": "state: the other account",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_other\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":true,\"holdWebhooksWhileOffline\":true,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "unlink",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/unlink",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"disabled\"}}"
+   }
+  },
+  {
+   "note": "state: unlinked",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":false,\"cloudUserId\":null,\"relayUrl\":null,\"relayIssuer\":null,\"managedTunnelActive\":false,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "service: does not know it",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [
+    {
+     "status": 401,
+     "body": {
+      "_tag": "RelayAuthInvalidError",
+      "code": "auth_invalid",
+      "traceId": "trace-1",
+      "reason": "not_authorized"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000064",
+    "7a11a000-0000-4000-9000-000000000065",
+    "7a11a000-0000-4000-9000-000000000066",
+    "7a11a000-0000-4000-9000-000000000067",
+    "7a11a000-0000-4000-9000-000000000068",
+    "7a11a000-0000-4000-9000-000000000069",
+    "7a11a000-0000-4000-9000-000000000070",
+    "7a11a000-0000-4000-9000-000000000071"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwNzAiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.vY6OU6ma7dOK8Gw-jD1HUGEj4Q4OMGnAWR2eemTx21KEsXTIRJPJrGdncFLCoKCQkxPbDUsbAFVDWPocqZ5bCw"
+     }
+    }
+   ],
+   "answer": {
+    "status": 503,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentCloudEndpointUnavailableError\",\"message\":\"Managed endpoint origin could not be confirmed.\",\"endpointRuntimeStatus\":{\"status\":\"disabled\"}}"
+   }
+  },
+  {
+   "note": "state: the service does not know it",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":true,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "unlink: the service does not know it",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/unlink",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"disabled\"}}"
+   }
+  },
+  {
+   "note": "service: wants another tunnel",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [
+    {
+     "body": {
+      "status": "recovery_required"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000072",
+    "7a11a000-0000-4000-9000-000000000073",
+    "7a11a000-0000-4000-9000-000000000074",
+    "7a11a000-0000-4000-9000-000000000075",
+    "7a11a000-0000-4000-9000-000000000076",
+    "7a11a000-0000-4000-9000-000000000077",
+    "7a11a000-0000-4000-9000-000000000078"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwNzgiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.-SfQBjWNS8xmnei7JHP6msg4BPp-hO_BwrP1Anjb0PAyA-5iTbpLksFWCpZ5-Bl3juMdd5fJtp6VB3yaIJnXBA"
+     }
+    }
+   ],
+   "answer": {
+    "status": 503,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentCloudEndpointUnavailableError\",\"message\":\"Managed endpoint origin could not be confirmed.\",\"endpointRuntimeStatus\":{\"status\":\"disabled\"}}"
+   }
+  },
+  {
+   "note": "state: the service wants another tunnel",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "unlink: the service wants another tunnel",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/unlink",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"disabled\"}}"
+   }
+  },
+  {
+   "note": "service: forbids it",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [
+    {
+     "status": 403,
+     "body": "a page"
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000079",
+    "7a11a000-0000-4000-9000-000000000080",
+    "7a11a000-0000-4000-9000-000000000081",
+    "7a11a000-0000-4000-9000-000000000082",
+    "7a11a000-0000-4000-9000-000000000083",
+    "7a11a000-0000-4000-9000-000000000084",
+    "7a11a000-0000-4000-9000-000000000085"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwODUiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.3fHMPFpjOW6U2AL-P-atQ4crXVLu6IAXUuzoaX9ajMUCJqxeqR7ew4YkjzUnyYaCFlIxrC9t8R4tbqAuqW1wBA"
+     }
+    }
+   ],
+   "answer": {
+    "status": 403,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpForbiddenError\",\"message\":\"T3 Connect relay returned HTTP 403 without a recognized error response. Check relay access and any proxy or firewall restrictions, then restart T3 Code.\"}"
+   }
+  },
+  {
+   "note": "state: the service forbids it",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "unlink: the service forbids it",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/unlink",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"disabled\"}}"
+   }
+  },
+  {
+   "note": "service: does not take it",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [
+    {
+     "status": 400,
+     "body": "a page"
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000086",
+    "7a11a000-0000-4000-9000-000000000087",
+    "7a11a000-0000-4000-9000-000000000088",
+    "7a11a000-0000-4000-9000-000000000089",
+    "7a11a000-0000-4000-9000-000000000090",
+    "7a11a000-0000-4000-9000-000000000091",
+    "7a11a000-0000-4000-9000-000000000092"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwOTIiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.RkblykN60R7MkfsL7JIbhQPdv06FOWzXbcGx8vidRqKc7TbiuUNLcW-mCJAv9QLajxzowRzDEwBjKAn-weRlDg"
+     }
+    }
+   ],
+   "answer": {
+    "status": 400,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpBadRequestError\",\"message\":\"T3 Connect relay returned HTTP 400 without a recognized error response. Check relay access and any proxy or firewall restrictions, then restart T3 Code.\"}"
+   }
+  },
+  {
+   "note": "state: the service does not take it",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "unlink: the service does not take it",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/unlink",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"disabled\"}}"
+   }
+  },
+  {
+   "note": "service: is away",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [
+    {
+     "status": 503,
+     "body": "a page"
+    },
+    {
+     "status": 503,
+     "body": "a page"
+    },
+    {
+     "status": 503,
+     "body": "a page"
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000093",
+    "7a11a000-0000-4000-9000-000000000094",
+    "7a11a000-0000-4000-9000-000000000095",
+    "7a11a000-0000-4000-9000-000000000096",
+    "7a11a000-0000-4000-9000-000000000097",
+    "7a11a000-0000-4000-9000-000000000098",
+    "7a11a000-0000-4000-9000-000000000099",
+    "7a11a000-0000-4000-9000-000000000100",
+    "7a11a000-0000-4000-9000-000000000101"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAwOTkiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.s_ue8TR3qgzY-wVEI1kHHGAcrEvZGRdzKPIW7f97O7BzY3VnsABiZ7X7Ti44x6uIQK0nxz5tqP5iAxPCOFRiCA"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAxMDAiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.Fk-OI_d1DAnBk2nL1a_SdFfm3sF4t32wgJtDbwTta03VTFOqjN8lAacVi4V2uJFujeEIvxnfmAWGzgV0mv2wCQ"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAxMDEiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.21LlsOJVIXDozTQ0StZSw3PoAmiHAo2f6MjbAIuXAxJKOwjGfFToFH1Textq73dx7XdReQmi5P3KuIabdx1iAg"
+     }
+    }
+   ],
+   "answer": {
+    "status": 500,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"_tag\":\"EnvironmentHttpInternalServerError\",\"message\":\"T3 Connect relay returned HTTP 503 without a recognized error response. Check relay access and any proxy or firewall restrictions, then restart T3 Code.\"}"
+   }
+  },
+  {
+   "note": "state: the service is away",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "unlink: the service is away",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/unlink",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"disabled\"}}"
+   }
+  },
+  {
+   "note": "service: is away twice",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/relay-config",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"cloudUserId\":\"user_recorded\",\"environmentCredential\":\"the-credential\",\"cloudMintPublicKey\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAiojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w=\\n-----END PUBLIC KEY-----\\n\",\"endpointRuntime\":{\"providerKind\":\"cloudflare_tunnel\",\"connectorToken\":\"eyJhIjoiYWNjb3VudCIsInQiOiJ0dW5uZWwtMSIsInMiOiJjMlZqY21WMCJ9\",\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   },
+   "service": [
+    {
+     "status": 503,
+     "body": "a page"
+    },
+    {
+     "status": 503,
+     "body": "a page"
+    },
+    {
+     "body": {
+      "status": "ready"
+     }
+    }
+   ],
+   "uuids": [
+    "7a11a000-0000-4000-9000-000000000102",
+    "7a11a000-0000-4000-9000-000000000103",
+    "7a11a000-0000-4000-9000-000000000104",
+    "7a11a000-0000-4000-9000-000000000105",
+    "7a11a000-0000-4000-9000-000000000106",
+    "7a11a000-0000-4000-9000-000000000107",
+    "7a11a000-0000-4000-9000-000000000108",
+    "7a11a000-0000-4000-9000-000000000109",
+    "7a11a000-0000-4000-9000-000000000110",
+    "7a11a000-0000-4000-9000-000000000111"
+   ],
+   "sent": [
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAxMDgiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.jRup8koU5EfEeFTLJ3OJawnkeiYQx_llyj14ppgOcFcEpmigYDAGbx50WgwDXSr8cTsT9KuZ51xP1K42egNeDw"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAxMDkiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.K_FyZLL14FOFeCu1gkqnEgzeJfeNiHTs6hAvio2nO-pTxTcKl0Q9AEvUpkSoHvRKUL_vJC8v26YEkOQrntaTDA"
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/v1/environments/7a11a000-0000-4000-8000-000000000001/tunnel/recovery",
+     "authorization": "Bearer the-credential",
+     "contentType": "application/json",
+     "body": {
+      "cloudUserId": "user_recorded",
+      "tunnelId": "tunnel-1",
+      "origin": {
+       "localHttpHost": "127.0.0.1",
+       "localHttpPort": 3773
+      },
+      "proof": "eyJhbGciOiJFZERTQSIsInR5cCI6InQzLWVudi1tYW5hZ2VkLXR1bm5lbC1yZWNvdmVyeStqd3QifQ.eyJpc3MiOiJ0My1lbnY6N2ExMWEwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiYXVkIjoiaHR0cHM6Ly9jb25uZWN0LmV4YW1wbGUiLCJzdWIiOiI3YTExYTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJqdGkiOiI3YTExYTAwMC0wMDAwLTQwMDAtOTAwMC0wMDAwMDAwMDAxMTAiLCJpYXQiOjE3NjczMjMwNDUsImV4cCI6MTc2NzMyMzEwNSwiZW52aXJvbm1lbnRJZCI6IjdhMTFhMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImNsb3VkVXNlcklkIjoidXNlcl9yZWNvcmRlZCIsImFjdGlvbiI6InJlZ2lzdGVyIiwidHVubmVsSWQiOiJ0dW5uZWwtMSIsIm9yaWdpbiI6eyJsb2NhbEh0dHBIb3N0IjoiMTI3LjAuMC4xIiwibG9jYWxIdHRwUG9ydCI6Mzc3M319.nuBnDZbs9NkyvGS6gx6Qq5u59bEJpD5FT2lmhF14RLVhelE5w5QWAZGthIUePklFYZu9519B_neUVTYIMdOCAA"
+     }
+    }
+   ],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"running\",\"providerKind\":\"cloudflare_tunnel\",\"pid\":4242,\"tunnelId\":\"tunnel-1\",\"tunnelName\":\"recorded\"}}"
+   }
+  },
+  {
+   "note": "state: the service is away twice",
+   "request": {
+    "method": "GET",
+    "path": "/api/connect/link-state",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"linked\":true,\"cloudUserId\":\"user_recorded\",\"relayUrl\":\"https://connect.example\",\"relayIssuer\":\"https://connect.example\",\"managedTunnelActive\":true,\"publishAgentActivity\":false,\"holdWebhooksWhileOffline\":false,\"linkRevoked\":false,\"linkableHere\":true}"
+   }
+  },
+  {
+   "note": "unlink: the service is away twice",
+   "request": {
+    "method": "POST",
+    "path": "/api/connect/unlink",
+    "scopes": [
+     "relay:read",
+     "relay:write",
+     "relay:configure"
+    ],
+    "headers": {},
+    "body": null
+   },
+   "service": [],
+   "uuids": [],
+   "sent": [],
+   "answer": {
+    "status": 200,
+    "headers": {
+     "content-type": "application/json"
+    },
+    "body": "{\"ok\":true,\"endpointRuntimeStatus\":{\"status\":\"disabled\"}}"
+   }
+  }
+ ],
+ "reachability": {
+  "at": "2026-01-02T03:04:05.678Z",
+  "found": [
+   {
+    "facts": {
+     "managedTunnelConfigured": false,
+     "connector": null,
+     "endpoint": null,
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "not_linked",
+     "reason": "The server has not set up a T3 Connect tunnel.",
+     "hint": null,
+     "fix": "Run `t3 connect`, then restart T3 Code so it applies the link."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": null,
+     "endpoint": null,
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_running",
+     "reason": "The tunnel client (cloudflared) is not running.",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays down, check the server log for relay client errors."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": null,
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": null,
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": null,
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": null,
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": null,
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "edge_unreachable",
+     "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
+     "hint": "A VPN, proxy, or firewall may block it.",
+     "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": null,
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 200
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "reachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "readyConnections": 4,
+     "protocol": "quic"
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 200
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "reachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "readyConnections": 4,
+     "protocol": "quic"
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 200
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "reachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "readyConnections": 4,
+     "protocol": "quic"
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 200
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "reachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "readyConnections": 0,
+     "protocol": "quic"
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 200
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "reachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "readyConnections": 0,
+     "protocol": "quic"
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 200
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "reachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "readyConnections": 0,
+     "protocol": "quic"
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 404
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "unexpected_response",
+     "reason": "The T3 Connect address answered with HTTP 404.",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 404
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "unexpected_response",
+     "reason": "The T3 Connect address answered with HTTP 404.",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 404
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "unexpected_response",
+     "reason": "The T3 Connect address answered with HTTP 404.",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 404
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 404
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "edge_unreachable",
+     "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
+     "hint": "A VPN, proxy, or firewall may block it.",
+     "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 404
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 502
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "origin_unreachable",
+     "reason": "The tunnel is up, but it cannot reach the T3 server on this machine.",
+     "hint": null,
+     "fix": "Restart T3 Code so the tunnel uses the port the server listens on."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 502
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "origin_unreachable",
+     "reason": "The tunnel is up, but it cannot reach the T3 server on this machine.",
+     "hint": null,
+     "fix": "Restart T3 Code so the tunnel uses the port the server listens on."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 502
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "origin_unreachable",
+     "reason": "The tunnel is up, but it cannot reach the T3 server on this machine.",
+     "hint": null,
+     "fix": "Restart T3 Code so the tunnel uses the port the server listens on."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 502
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "origin_unreachable",
+     "reason": "The tunnel is up, but it cannot reach the T3 server on this machine.",
+     "hint": null,
+     "fix": "Restart T3 Code so the tunnel uses the port the server listens on."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 502
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "origin_unreachable",
+     "reason": "The tunnel is up, but it cannot reach the T3 server on this machine.",
+     "hint": null,
+     "fix": "Restart T3 Code so the tunnel uses the port the server listens on."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 502
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "origin_unreachable",
+     "reason": "The tunnel is up, but it cannot reach the T3 server on this machine.",
+     "hint": null,
+     "fix": "Restart T3 Code so the tunnel uses the port the server listens on."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "no_connector",
+     "reason": "Cloudflare has no live connection from this machine for the tunnel.",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "no_connector",
+     "reason": "Cloudflare has no live connection from this machine for the tunnel.",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "no_connector",
+     "reason": "Cloudflare has no live connection from this machine for the tunnel.",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "edge_unreachable",
+     "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
+     "hint": "A VPN, proxy, or firewall may block it.",
+     "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1033"
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "no_connector",
+     "reason": "Cloudflare has no live connection from this machine for the tunnel.",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1033"
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "no_connector",
+     "reason": "Cloudflare has no live connection from this machine for the tunnel.",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1033"
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "no_connector",
+     "reason": "Cloudflare has no live connection from this machine for the tunnel.",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1033"
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1033"
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "edge_unreachable",
+     "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
+     "hint": "A VPN, proxy, or firewall may block it.",
+     "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1033"
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1016"
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "dns_failed",
+     "reason": "The T3 Connect address no longer points to this machine's tunnel (Cloudflare error 1016). T3 Connect may have removed this environment.",
+     "hint": null,
+     "fix": "Link this environment again. Turn T3 Connect off and on in Settings > Sharing & access, or run `t3 connect link` and then restart T3 Code."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1016"
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "dns_failed",
+     "reason": "The T3 Connect address no longer points to this machine's tunnel (Cloudflare error 1016). T3 Connect may have removed this environment.",
+     "hint": null,
+     "fix": "Link this environment again. Turn T3 Connect off and on in Settings > Sharing & access, or run `t3 connect link` and then restart T3 Code."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1016"
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "dns_failed",
+     "reason": "The T3 Connect address no longer points to this machine's tunnel (Cloudflare error 1016). T3 Connect may have removed this environment.",
+     "hint": null,
+     "fix": "Link this environment again. Turn T3 Connect off and on in Settings > Sharing & access, or run `t3 connect link` and then restart T3 Code."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1016"
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1016"
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "edge_unreachable",
+     "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
+     "hint": "A VPN, proxy, or firewall may block it.",
+     "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1016"
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1000"
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "unexpected_response",
+     "reason": "The T3 Connect address answered with HTTP 530 (Cloudflare error 1000).",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1000"
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "unexpected_response",
+     "reason": "The T3 Connect address answered with HTTP 530 (Cloudflare error 1000).",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1000"
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "unexpected_response",
+     "reason": "The T3 Connect address answered with HTTP 530 (Cloudflare error 1000).",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1000"
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1000"
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "edge_unreachable",
+     "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
+     "hint": "A VPN, proxy, or firewall may block it.",
+     "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "status",
+      "status": 530,
+      "cloudflareError": "1000"
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed"
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "dns_failed",
+     "reason": "The T3 Connect address does not resolve from this machine.",
+     "hint": null,
+     "fix": "Check the DNS settings on this machine or its VPN."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed"
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "dns_failed",
+     "reason": "The T3 Connect address does not resolve from this machine.",
+     "hint": null,
+     "fix": "Check the DNS settings on this machine or its VPN."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed"
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "dns_failed",
+     "reason": "The T3 Connect address does not resolve from this machine.",
+     "hint": null,
+     "fix": "Check the DNS settings on this machine or its VPN."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed"
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed"
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed"
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed",
+      "existsPublicly": true
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "dns_failed",
+     "reason": "The T3 Connect address resolves in public DNS, but this network's DNS still has an old cached answer that it does not exist.",
+     "hint": null,
+     "fix": "Wait. The cached answer usually clears within about 30 minutes."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed",
+      "existsPublicly": true
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "dns_failed",
+     "reason": "The T3 Connect address resolves in public DNS, but this network's DNS still has an old cached answer that it does not exist.",
+     "hint": null,
+     "fix": "Wait. The cached answer usually clears within about 30 minutes."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed",
+      "existsPublicly": true
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "dns_failed",
+     "reason": "The T3 Connect address resolves in public DNS, but this network's DNS still has an old cached answer that it does not exist.",
+     "hint": null,
+     "fix": "Wait. The cached answer usually clears within about 30 minutes."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed",
+      "existsPublicly": true
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed",
+      "existsPublicly": true
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed",
+      "existsPublicly": true
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed",
+      "existsPublicly": false
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "dns_failed",
+     "reason": "The T3 Connect address is missing from public DNS. The relay did not publish it.",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed",
+      "existsPublicly": false
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "dns_failed",
+     "reason": "The T3 Connect address is missing from public DNS. The relay did not publish it.",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed",
+      "existsPublicly": false
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "dns_failed",
+     "reason": "The T3 Connect address is missing from public DNS. The relay did not publish it.",
+     "hint": null,
+     "fix": "Restart T3 Code. If it stays, run `t3 connect` again."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed",
+      "existsPublicly": false
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed",
+      "existsPublicly": false
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "dns_failed",
+      "existsPublicly": false
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "timeout"
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "timeout",
+     "reason": "The T3 Connect address did not answer from this machine.",
+     "hint": null,
+     "fix": "Check the network, VPN, or proxy on this machine."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "timeout"
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "timeout",
+     "reason": "The T3 Connect address did not answer from this machine.",
+     "hint": null,
+     "fix": "Check the network, VPN, or proxy on this machine."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "timeout"
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "timeout",
+     "reason": "The T3 Connect address did not answer from this machine.",
+     "hint": null,
+     "fix": "Check the network, VPN, or proxy on this machine."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "timeout"
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "timeout"
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "edge_unreachable",
+     "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
+     "hint": "A VPN, proxy, or firewall may block it.",
+     "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "timeout"
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "network_error"
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "timeout",
+     "reason": "The T3 Connect address did not answer from this machine.",
+     "hint": null,
+     "fix": "Check the network, VPN, or proxy on this machine."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "network_error"
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "timeout",
+     "reason": "The T3 Connect address did not answer from this machine.",
+     "hint": null,
+     "fix": "Check the network, VPN, or proxy on this machine."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "network_error"
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "timeout",
+     "reason": "The T3 Connect address did not answer from this machine.",
+     "hint": null,
+     "fix": "Check the network, VPN, or proxy on this machine."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "network_error"
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "network_error"
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "edge_unreachable",
+     "reason": "Cloudflare's tunnel port (7844) times out from this machine.",
+     "hint": "A VPN, proxy, or firewall may block it.",
+     "fix": "Allow outbound TCP and UDP port 7844, or turn off the VPN or firewall that blocks it."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "network_error"
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "connector_not_ready",
+     "reason": "cloudflared has not connected to Cloudflare yet.",
+     "hint": null,
+     "fix": "Wait a minute. If it stays, check the network and the server log."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "network_unreachable"
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "timeout",
+     "reason": "The network is unreachable from this machine.",
+     "hint": null,
+     "fix": "Wait for this machine to reconnect to the network."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "network_unreachable"
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "timeout",
+     "reason": "The network is unreachable from this machine.",
+     "hint": null,
+     "fix": "Wait for this machine to reconnect to the network."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 4,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "network_unreachable"
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "timeout",
+     "reason": "The network is unreachable from this machine.",
+     "hint": null,
+     "fix": "Wait for this machine to reconnect to the network."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "network_unreachable"
+     },
+     "edgeReachable": null,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "timeout",
+     "reason": "The network is unreachable from this machine.",
+     "hint": null,
+     "fix": "Wait for this machine to reconnect to the network."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "network_unreachable"
+     },
+     "edgeReachable": false,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "timeout",
+     "reason": "The network is unreachable from this machine.",
+     "hint": null,
+     "fix": "Wait for this machine to reconnect to the network."
+    }
+   },
+   {
+    "facts": {
+     "managedTunnelConfigured": true,
+     "connector": {
+      "pid": 4242,
+      "readyConnections": 0,
+      "hostname": "prod-0123456789.connect.example",
+      "origin": "http://127.0.0.1:3773",
+      "protocol": "quic"
+     },
+     "endpoint": {
+      "kind": "network_unreachable"
+     },
+     "edgeReachable": true,
+     "exitNode": null
+    },
+    "result": {
+     "status": "unreachable",
+     "checkedAt": "2026-01-02T03:04:05.678Z",
+     "cause": "timeout",
+     "reason": "The network is unreachable from this machine.",
+     "hint": null,
+     "fix": "Wait for this machine to reconnect to the network."
+    }
+   }
+  ]
+ }
+}
