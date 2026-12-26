@@ -259,7 +259,11 @@ draft is kept as the words (`Main::draft_words`).
   (`b<n>`, `i<n>`, `r<n>`, `c<n>`). A Rune that keys Markdown otherwise makes
   the first of them win again.
 - A press on a sent message's card goes to the quoted message, in this thread or
-  another.
+  another. The light on its row, and on that of a search result, goes by itself by
+  the times of `AssistantCitationSource.tsx` (`app/src/app/find/light.rs`). The row
+  stays `Main::found_row` after it: the parts opened for it must not close. Missing:
+  the web app lights the quoted words alone, which may run over several blocks, and
+  opens its find in the thread for a search result.
 - A `t3-context://` link in the words is a chip too, whatever its kind.
   `quotes::context_links` reads them; what a kind's record is belongs to whoever
   writes it.

@@ -14,7 +14,7 @@ use talia_native_testing::{Home, PROJECT, Server};
 
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
-use crate::{FRAME, enter, scene, settle};
+use crate::{FRAME, enter, goes_on, later, scene, scene_timed, settle};
 
 fn typed(runtime: &mut Runtime<App>, words: &str) {
     for letter in words.chars() {
@@ -25,7 +25,7 @@ fn typed(runtime: &mut Runtime<App>, words: &str) {
 
 /// The search field with `words` in it.
 pub(crate) fn searching(words: &str) -> Runtime<App> {
-    let mut runtime = scene("tools");
+    let mut runtime = scene_timed("tools", goes_on);
     runtime.click("search");
     settle(&mut runtime);
     typed(&mut runtime, words);
@@ -222,6 +222,20 @@ fn a_result_opens_the_fold_that_holds_its_message_and_marks_it() {
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).found_row(), Some("first-words"));
     assert!(runtime.find("found-message").is_some());
+
+    // The light goes by itself, and the fold that was opened for the message stays open.
+    later(1.5);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).found_light(), 255);
+    later(1.5);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).found_light(), 0);
+    assert!(
+        main_of(&runtime)
+            .rows
+            .iter()
+            .any(|entry| entry.row.key() == "first-words")
+    );
 }
 
 /// Whether a thread's card or row stands in the list.

@@ -566,13 +566,16 @@ pub fn no_threads(app: &App, look: &Look, main: &Main) -> El {
         .children((!none && filtered && scoped.is_empty()).then(|| tidy_view::show_all(look)))
 }
 
-/// The row of the thread that a search result led to.
-pub fn mark(look: &Look, row: El) -> El {
+/// The row of the thread that a search result or a quote led to, with so much light on it, of 255.
+/// Its box stays when the light has gone, so that nothing in the row is made anew.
+pub fn mark(look: &Look, row: El, light: u8) -> El {
+    let strongest = look.hover;
+    let fill = strongest.alpha(strongest.a * f32::from(light) / 255.0);
     // The outer box takes the row's own key from the list that holds it.
     let tinted = col()
         .key("found-message")
         .radius(10.0)
-        .fill(look.hover)
+        .fill(fill)
         .child(row);
     col().child(tinted)
 }

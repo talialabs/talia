@@ -16,9 +16,14 @@ use talia_native_client::wire::Project;
 use talia_native_client::{Refusal, Store};
 
 use super::*;
+use light::Light;
+
+mod light;
 
 /// The wake of the search's wait.
 pub(crate) const WAKE: WakeKey = WakeKey::new(30);
+/// The next look of the light on what was found.
+pub(super) const LIT: WakeKey = WakeKey::new(293);
 
 /// The search for words in messages that the field asks for.
 #[derive(Default)]
@@ -107,8 +112,8 @@ pub struct State {
     pub(super) list: Searcher,
     /// The message of a thread that a result led to and that is not on the screen yet.
     pub(super) target: Option<Target>,
-    /// Thread and item that a result led to.
-    marked: Option<(String, String)>,
+    /// What a result or a quote led to.
+    marked: Option<Marked>,
     /// The row to bring into sight.
     pub(super) jump: Option<String>,
     /// Where the filter is kept, and for which server; none in scenes.
@@ -121,6 +126,13 @@ pub struct State {
     pub menu_lit: Option<String>,
     /// The thread last looked at for whether the filter hides it.
     revealed: Option<String>,
+}
+
+struct Marked {
+    thread: String,
+    /// The item. It stays marked when the light is out: what was opened for it stays open.
+    row: String,
+    light: Option<Light>,
 }
 
 pub(super) struct Target {
@@ -382,7 +394,11 @@ impl Main {
         let thread = target.thread.clone();
         self.find.target = None;
         self.open_to(at);
-        self.find.marked = Some((thread, id.clone()));
+        self.find.marked = Some(Marked {
+            thread,
+            row: id.clone(),
+            light: Some(Light::default()),
+        });
         self.find.jump = Some(id);
         self.led_elsewhere();
     }
@@ -442,8 +458,37 @@ impl Main {
     /// The row that a result led to, in the open thread.
     #[must_use]
     pub fn found_row(&self) -> Option<&str> {
-        let (thread, row) = self.find.marked.as_ref()?;
-        (self.thread_id() == Some(thread)).then_some(row)
+        let marked = self.find.marked.as_ref()?;
+        (self.thread_id() == Some(&marked.thread)).then_some(&marked.row)
+    }
+
+    /// How strong the light on that row is, of 255: none once it has gone.
+    #[must_use]
+    pub fn found_light(&self) -> u8 {
+        let marked = self.find.marked.as_ref();
+        let light = marked.and_then(|marked| marked.light);
+        light.map_or(0, |light| light.strength)
+    }
+
+    /// Brings the light on. Whether it is to be drawn again, and when to come again. It does not
+    /// wait for a thread that was left.
+    pub(super) fn found_light_tick(&mut self, now: Millis) -> (bool, Option<Millis>) {
+        let still = self.moves_nothing();
+        let left = { self.find.marked.as_ref() }
+            .is_some_and(|marked| self.pane_of(&marked.thread).is_none());
+        let Some(marked) = &mut self.find.marked else {
+            return (false, None);
+        };
+        let Some(light) = &mut marked.light else {
+            return (false, None);
+        };
+        let before = light.strength;
+        let next = light.moves(now, still).filter(|_| !left);
+        let changed = light.strength != before || next.is_none();
+        if next.is_none() {
+            marked.light = None;
+        }
+        (changed, next)
     }
 
     /// The row to scroll to, once.
