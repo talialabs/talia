@@ -85,6 +85,23 @@ impl Machines {
         assert!(ended.success());
     }
 
+    /// Whether the last signed-in connection is still there.
+    fn is_signed_in(&self) -> bool {
+        let master = std::fs::read_to_string(self.folder.path().join("master")).expect("a master");
+        let ps = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &master])
+            .output()
+            .expect("ps");
+        let state = String::from_utf8_lossy(&ps.stdout).trim().to_owned();
+        !state.is_empty() && !state.starts_with('Z')
+    }
+
+    /// How often a connection was begun.
+    fn sign_ins(&self) -> usize {
+        let calls = std::fs::read_to_string(self.folder.path().join("calls")).expect("calls");
+        calls.lines().filter(|call| call.contains("\"-M\"")).count()
+    }
+
     pub(crate) fn there(&self) -> std::path::PathBuf {
         self.folder.path().join("there")
     }
@@ -289,6 +306,41 @@ fn a_broken_connection_is_signed_in_again() {
     until(&mut runtime, "the connection", connected);
     assert!(runtime.state.ssh.linked(&id));
     // The server there went on by itself.
+    assert_eq!(machines.serving(), Some(pid));
+}
+
+/// Upstream stops the server there. Here only the connection ends: its agents may be at work.
+#[test]
+fn switched_off_only_the_connection_ends_and_on_it_is_signed_in_again() {
+    let machines = Machines::new();
+    let store = Store::new(machines.folder.path().join("store"));
+    let mut runtime = machines.open(&store);
+    let id = added(&mut runtime);
+    let pid = machines.serving().expect("a server there");
+    let off = |runtime: &Runtime<App>| {
+        let app = &runtime.state;
+        app.is_switched_off(&id) && !app.ssh.linked(&id) && app.main().is_none()
+    };
+    runtime.update(|app, tx| app.press_switch(&id, tx));
+    until(&mut runtime, "it is off", off);
+    until(&mut runtime, "the end of the connection", |_| {
+        !machines.is_signed_in()
+    });
+    assert_eq!(machines.serving(), Some(pid));
+    assert!(Saved::read(&store).machines.contains_key(&id));
+
+    // Started again nothing signs in, and nothing is asked.
+    drop(runtime);
+    let before = machines.sign_ins();
+    let mut runtime = machines.open(&store);
+    crate::connect::some_frames(&mut runtime);
+    assert!(off(&runtime) && !asked(&runtime));
+    assert_eq!(machines.sign_ins(), before);
+
+    runtime.click(&format!("switch-on:{id}"));
+    until(&mut runtime, "the question", asked);
+    answer(&mut runtime);
+    until(&mut runtime, "the connection", connected);
     assert_eq!(machines.serving(), Some(pid));
 }
 

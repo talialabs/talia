@@ -3,6 +3,7 @@
 //! without it.
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -238,14 +239,25 @@ pub trait SettingsWriter: Send + Sync {
     /// `before` has what came earlier, as [`SettingsTaken`] named it: where it
     /// is not here, somebody removed it, and it does not come again. That folder
     /// is a copy, which this may bring up to date.
+    ///
+    /// `keys` only where a person said that its API keys come along.
     async fn take_in(
         &self,
         state: &std::path::Path,
         projects: &std::collections::BTreeMap<String, String>,
         before: &std::collections::BTreeSet<String>,
+        keys: Option<KeysToTake<'_>>,
     ) -> Result<SettingsTaken, Cause> {
-        let _ = (state, projects, before);
+        let _ = (state, projects, before, keys);
         Err(crate::cause("these settings take none of another server"))
+    }
+
+    /// The places of the API keys that another server has saved and that
+    /// `take_in` can bring. `settings` are those of its own file, `copy` what
+    /// comes of them, without a secret.
+    fn api_keys(&self, settings: &Value, copy: &Value) -> Vec<String> {
+        let _ = (settings, copy);
+        Vec::new()
     }
 
     /// Before the rows of `projects`, new ones of another server, are here: where
@@ -278,6 +290,44 @@ pub struct SettingsTaken {
     pub keybindings_failed: Option<String>,
     /// Both of the settings and the keybindings: those that were the same here.
     pub on_both: Vec<String>,
+    /// `None` where nobody asked for them, or none could be looked for.
+    pub keys: Option<KeysTaken>,
+    /// The settings as they are here now.
+    pub here: StoredSettings,
+}
+
+/// Settings as their file has them. A secret is marked as saved and not in
+/// here, but for a variable that nobody marked as one: so this is not printed.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct StoredSettings(pub Value);
+
+impl fmt::Debug for StoredSettings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("StoredSettings(..)")
+    }
+}
+
+/// The API keys of another server that a person let come.
+#[derive(Clone, Copy, Debug)]
+pub struct KeysToTake<'a> {
+    /// That server's own state folder, which is only read.
+    pub state: &'a std::path::Path,
+    /// Their places in its settings. No other key is read.
+    pub places: &'a [String],
+}
+
+/// What became of the API keys of another server, each by the path of its place
+/// in the settings. No key is in here.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeysTaken {
+    pub taken: Vec<String>,
+    /// There is one here, which stays.
+    pub here: Vec<String>,
+    /// The entry it is of is not here or another one here.
+    pub apart: Vec<String>,
+    /// It could not be read there or saved here.
+    pub failed: Vec<String>,
 }
 
 impl SettingsTaken {
@@ -3765,6 +3815,9 @@ pub struct AppImportLook {
     pub question: String,
     /// Why it cannot be done now.
     pub refused: Option<String>,
+    /// The places of the API keys that come along, where the person has set in
+    /// the app that they do, for this thread. `question` names them.
+    pub keys: Option<Vec<String>>,
 }
 
 /// What came of it.
@@ -3782,9 +3835,17 @@ pub struct AppImported {
 pub trait AppImport: Send + Sync {
     /// The home of the other app, where one is at its usual place.
     fn usual(&self) -> Option<PathBuf>;
-    async fn look(&self, home: &Path) -> Result<AppImportLook, Cause>;
-    /// Goes on when the caller leaves.
-    async fn bring(&self, home: &Path) -> Result<AppImported, Cause>;
+    /// `thread` is the one whose agent asks.
+    async fn look(&self, home: &Path, thread: &str) -> Result<AppImportLook, Cause>;
+    /// Goes on when the caller leaves. `keys` are those of the look that the
+    /// person agreed to. Refused where they have not set themselves for `thread`
+    /// that keys come.
+    async fn bring(
+        &self,
+        home: &Path,
+        thread: &str,
+        keys: Option<&[String]>,
+    ) -> Result<AppImported, Cause>;
 }
 
 /// The repositories being cloned (`ProjectCloneTracker.get`).

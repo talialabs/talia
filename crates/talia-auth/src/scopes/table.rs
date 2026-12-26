@@ -298,6 +298,8 @@ const ADDED: &[(&str, Scope)] = &[
     ),
     ("agentSessions.list", Scope::OrchestrationRead),
     ("agentSessions.importChosen", Scope::OrchestrationOperate),
+    // It writes keys into the settings.
+    ("appImport.allowKeys", Scope::SettingsWrite),
 ];
 
 pub(super) fn scope_of(method: &str) -> Option<Scope> {

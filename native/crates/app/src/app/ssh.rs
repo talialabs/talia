@@ -767,6 +767,9 @@ impl App {
 
     /// The person presses "Connect": its questions are ones that were asked for.
     pub fn ssh_connect_asked(&mut self, environment_id: &str) {
+        if self.is_switched_off(environment_id) {
+            return self.say_it_is_off(environment_id);
+        }
         self.ssh.wanted.insert(environment_id.to_owned());
         self.ssh_connect(environment_id);
     }
@@ -775,6 +778,9 @@ impl App {
     pub fn ssh_connect(&mut self, environment_id: &str) {
         self.ssh.behind.remove(environment_id);
         self.ssh.trouble.remove(environment_id);
+        if self.is_switched_off(environment_id) {
+            return;
+        }
         if !self.ssh.connecting(environment_id) && !self.ssh.linked(environment_id) {
             self.ssh.due.push_front(environment_id.to_owned());
         }
@@ -842,6 +848,11 @@ impl App {
 
     /// The connection of a saved or added machine is there: its door leads to it.
     pub(super) fn ssh_hold(&mut self, environment_id: &str, target: Target, up: Up) {
+        // Switched off while the connection was made, which ends here.
+        if self.is_switched_off(environment_id) {
+            self.ssh.targets.insert(environment_id.to_owned(), target);
+            return;
+        }
         if let Err(error) = self.ssh.door(environment_id) {
             self.ssh_failed(&Purpose::Again(environment_id.to_owned()), &error);
             return;
@@ -876,6 +887,7 @@ impl App {
             all.machines.insert(id.to_owned(), saved);
         });
         if let Err(error) = written {
+            self.is_not_on_again(id);
             self.say(format!("Could not save SSH settings: {error}"));
             return false;
         }
@@ -889,6 +901,7 @@ impl App {
             "{} is ready over an SSH-managed tunnel.",
             target.destination()
         );
+        self.is_on_again(&session.environment_id);
         if !self.ssh_keeps(&session.environment_id, target, up) {
             return;
         }
@@ -906,8 +919,14 @@ impl App {
         if self.machines.was_removed_since(&id, number) || self.says_it_is_saved(&session) {
             return false;
         }
+        let stays_off = self.is_off_since(&id, number);
+        if !stays_off {
+            self.is_on_again(&id);
+        }
         let keeps = self.ssh_keeps(&id, target, up);
-        if keeps {
+        if keeps && stays_off {
+            self.save(session);
+        } else if keeps {
             self.keep_left_session(session);
         }
         keeps
@@ -928,17 +947,8 @@ impl App {
     /// Ends what there is to a machine here and forgets how to reach it. What is left: how it
     /// was reached and the connection, when it was one over SSH.
     fn ssh_end(&mut self, environment_id: &str) -> Option<(Target, Saved, Option<Arc<Link>>)> {
-        let held = self.ssh.held.remove(environment_id);
-        self.ssh.due.retain(|id| id != environment_id);
-        self.ssh.wanted.remove(environment_id);
-        self.ssh.trouble.remove(environment_id);
+        let held = self.ssh_let_go(environment_id);
         self.ssh.targets.remove(environment_id);
-        self.ssh.behind.remove(environment_id);
-        self.ssh.attempts.retain(
-            |attempt| !matches!(&attempt.purpose, Purpose::Again(id) if id == environment_id),
-        );
-        let now = self.time();
-        self.ssh.show_next(now);
         let saved = Saved::read(&self.store);
         let target = saved.machines.get(environment_id)?.clone();
         let written = Saved::change(&self.store, |all| {
@@ -948,6 +958,27 @@ impl App {
             self.say(format!("Could not save SSH settings: {error}"));
         }
         Some((target, saved, held.and_then(|held| held.link)))
+    }
+
+    /// Ends the connection to a machine that is switched off, and what was to make it anew. How it
+    /// is reached stays, and so does the server there with its agents, unlike upstream, which stops
+    /// it: they may be at work, and other devices may be connected to it.
+    pub(super) fn ssh_rest(&mut self, environment_id: &str) {
+        self.ssh_let_go(environment_id);
+    }
+
+    fn ssh_let_go(&mut self, environment_id: &str) -> Option<Held> {
+        let held = self.ssh.held.remove(environment_id);
+        self.ssh.due.retain(|id| id != environment_id);
+        self.ssh.wanted.remove(environment_id);
+        self.ssh.trouble.remove(environment_id);
+        self.ssh.behind.remove(environment_id);
+        self.ssh.attempts.retain(
+            |attempt| !matches!(&attempt.purpose, Purpose::Again(id) if id == environment_id),
+        );
+        let now = self.time();
+        self.ssh.show_next(now);
+        held
     }
 
     /// A machine that is now reached by its own address: only the connection ends. Its server
@@ -1182,7 +1213,8 @@ impl App {
                             None => self.ssh_added(attempt.target, *up, session),
                         },
                         (Purpose::Route(_), Some(session)) => {
-                            self.take_way(session, Some((attempt.target, up)), attempt.left);
+                            let of = (attempt.left, attempt.number);
+                            self.take_way(session, Some((attempt.target, up)), of);
                         }
                         (Purpose::Many(row, _), Some(session)) => {
                             let label = session.label.clone();

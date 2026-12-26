@@ -1,11 +1,14 @@
 //! The feature as the server assembles it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use futures_util::StreamExt as _;
 use serde_json::{Value, json};
 use talia_app::{
@@ -13,7 +16,9 @@ use talia_app::{
     ServerOptions, assemble,
 };
 use talia_contracts::ProjectId;
-use talia_kernel::{ProjectSettings, ProjectSettingsChange, SettingsReader, SettingsWriter};
+use talia_kernel::{
+    KeysToTake, ProjectSettings, ProjectSettingsChange, SettingsReader, SettingsWriter,
+};
 use talia_settings::{SecretFiles, Settings, SettingsClient, SettingsService};
 use talia_store::{Options, StateDir, Store};
 use tokio_util::sync::CancellationToken;
@@ -319,6 +324,42 @@ async fn a_decoded_update_saves_the_secret_a_variable_names() {
     assert_eq!(held["secret"], reference);
 }
 
+/// A form saves a variable when its name is left and again with its secret, and
+/// both can arrive at once. On one worker the task spawned last starts first,
+/// so changes that queue only in their own task are written the wrong way round.
+#[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+async fn changes_that_arrive_together_are_written_in_their_order() {
+    let state = tempfile::tempdir().unwrap();
+    let service = Arc::new(SettingsService::new(state.path()));
+    let asked = service.clone();
+    // Spawned, as the body of a test does not run on the worker.
+    let both = tokio::spawn(async move {
+        let save = |value: &str| {
+            let variable = json!({ "name": "K", "value": value, "sensitive": true });
+            let payload = json!({
+                "patch": {},
+                "providerInstanceMutation": {
+                    "operation": "upsert",
+                    "instanceId": "claudeAgent",
+                    "instance": { "driver": "claudeAgent", "environment": [variable] },
+                },
+            });
+            let service = asked.clone();
+            async move {
+                service
+                    .update(&payload, SettingsClient::default())
+                    .await
+                    .unwrap();
+            }
+        };
+        tokio::join!(biased; save(""), save("not-a-real-key"));
+    });
+    both.await.unwrap();
+    let settings = serde_json::to_value(&*service.settings()).unwrap();
+    let held = &settings["providerInstances"]["claudeAgent"]["environment"][0];
+    assert_eq!(held["value"], "not-a-real-key", "{held}");
+}
+
 #[tokio::test]
 async fn a_sign_in_is_saved_as_a_secret_and_replaced_only_while_unchanged() {
     let state = tempfile::tempdir().unwrap();
@@ -392,7 +433,7 @@ async fn takes_in_what_the_other_app_has_besides() {
     let ids = [("there".to_owned(), "here".to_owned())].into();
 
     let take_in = async |before: &BTreeSet<String>| {
-        let taken = writer.get().take_in(theirs.path(), &ids, before);
+        let taken = writer.get().take_in(theirs.path(), &ids, before, None);
         taken.await.unwrap()
     };
     let taken = take_in(&BTreeSet::new()).await;
@@ -529,7 +570,10 @@ async fn old_settings_in_the_rows_of_projects_that_come_are_not_read() {
     assert_eq!(wrote.await.unwrap(), 1);
 
     let (ids, nothing) = ([("p".to_owned(), "p".to_owned())].into(), BTreeSet::new());
-    let taken = writer.get().take_in(theirs.path(), &ids, &nothing).await;
+    let taken = writer
+        .get()
+        .take_in(theirs.path(), &ids, &nothing, None)
+        .await;
     let taken = taken.unwrap();
     assert_eq!(taken.taken, ["projectSettingsOverrides.p.branchNamePrefix"]);
     assert_eq!(taken.kept, [""; 0]);
@@ -544,7 +588,10 @@ async fn old_settings_in_the_rows_of_projects_that_come_are_not_read() {
     let wrote = old.write(|tx| Ok::<_, talia_store::Error>(tx.execute(row, [])?));
     assert_eq!(wrote.await.unwrap(), 1);
     old.close().await;
-    let taken = writer.get().take_in(theirs.path(), &ids, &nothing).await;
+    let taken = writer
+        .get()
+        .take_in(theirs.path(), &ids, &nothing, None)
+        .await;
     assert_eq!(
         taken.unwrap().taken,
         [
@@ -552,5 +599,184 @@ async fn old_settings_in_the_rows_of_projects_that_come_are_not_read() {
             "projectSettingsOverrides.p.defaultThreadEnvMode"
         ]
     );
+    store.close().await;
+}
+
+/// An import with "Also copy API keys": plain keys go from secret file to secret
+/// file, to the entries that came or are the same here.
+#[tokio::test]
+async fn api_keys_come_where_a_person_let_them() {
+    let (mine, copy) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let theirs = tempfile::tempdir().unwrap();
+    let account = |url: &str| {
+        json!({"driver": "claudeAgent", "config": {}, "environment": [
+            {"name": "ANTHROPIC_API_KEY", "value": "", "sensitive": true},
+            {"name": "ANTHROPIC_AUTH_TOKEN", "value": "", "sensitive": true},
+            {"name": "ANTHROPIC_BASE_URL", "value": url, "sensitive": false},
+        ]})
+    };
+    let google = json!({"driver": "antigravity", "config": {"apiKey": ""}});
+    let settings = |instances: Value| json!({ "providerInstances": instances }).to_string();
+    let of_mine = settings(json!({"moved": account("https://mine.example"), "google": google}));
+    fs::write(mine.path().join("settings.json"), of_mine).unwrap();
+    // As an import makes its copy: with the entries, without a key.
+    let of_copy = settings(json!({
+        "work": account("https://theirs.example"),
+        "moved": account("https://theirs.example"),
+        "google": google,
+    }));
+    fs::write(copy.path().join("settings.json"), of_copy).unwrap();
+
+    let of_variable = |instance: &str, name: &str| {
+        let encode = |text: &str| URL_SAFE_NO_PAD.encode(text);
+        format!("provider-env-{}-{}", encode(instance), encode(name))
+    };
+    let encode = |text: &str| URL_SAFE_NO_PAD.encode(text);
+    let of_google = { ["google", "antigravity", "apiKey"].map(encode) }.join("-");
+    let of_google = format!("provider-config-{of_google}");
+    let there = SecretFiles::new(theirs.path());
+    let of_work = of_variable("work", "ANTHROPIC_API_KEY");
+    let of_moved = of_variable("moved", "ANTHROPIC_API_KEY");
+    let token = of_variable("work", "ANTHROPIC_AUTH_TOKEN");
+    for (name, key) in [
+        (&*of_work, "made-up-work"),
+        (&*of_moved, "made-up-moved"),
+        (&*token, "made-up-token"),
+        (&*of_google, "made-up-google"),
+        ("voice-cloud-openai", "made-up-openai"),
+        ("voice-cloud-xai", "made-up-xai"),
+        ("server-signing-key", "made-up-signing"),
+    ] {
+        there.set(name, key.as_bytes()).unwrap();
+    }
+    let of_theirs = || -> Vec<(OsString, Vec<u8>, SystemTime)> {
+        let files = fs::read_dir(theirs.path().join("secrets")).unwrap();
+        let mut files: Vec<_> = files
+            .map(|file| {
+                let file = file.unwrap();
+                let changed = file.metadata().unwrap().modified().unwrap();
+                (file.file_name(), fs::read(file.path()).unwrap(), changed)
+            })
+            .collect();
+        files.sort();
+        files
+    };
+    let before = of_theirs();
+
+    let store = Store::open(Options::new(StateDir::new(copy.path()))).await;
+    store.unwrap().close().await;
+    let store = Store::open(Options::new(StateDir::new(mine.path()))).await;
+    let store = Arc::new(store.unwrap());
+    let started = Started::with_store(mine.path(), Some(Arc::clone(&store))).await;
+    let own = json!({"patch": {"cloudSpeechCredentials": {"openai": "typed-here"}}});
+    let own = started.call("server.updateSettings", own).await;
+    own.unwrap();
+    let writer = started.server.writer.lock().unwrap().clone().unwrap();
+    // As the look before an import names them.
+    let places = [
+        "providerInstances.work.environment.ANTHROPIC_API_KEY",
+        "providerInstances.moved.environment.ANTHROPIC_API_KEY",
+        "providerInstances.google.config.apiKey",
+        "cloudSpeechCredentials.openai",
+        "cloudSpeechCredentials.xai",
+    ]
+    .map(str::to_owned);
+    let wanted = KeysToTake {
+        state: theirs.path(),
+        places: &places,
+    };
+    let take_in = async |keys: Option<KeysToTake<'_>>| {
+        let (ids, nothing) = (BTreeMap::new(), BTreeSet::new());
+        let taken = writer.get().take_in(copy.path(), &ids, &nothing, keys);
+        taken.await.unwrap()
+    };
+    let here = SecretFiles::new(mine.path());
+    let key = |name: &str| {
+        let key = here.get(name).unwrap();
+        key.map(|key| String::from_utf8(key).unwrap())
+    };
+
+    // Nobody asked for them.
+    let taken = take_in(None).await;
+    assert_eq!(taken.taken, ["providerInstances.work"]);
+    assert_eq!(taken.keys, None);
+    assert_eq!((key(&of_work), key("voice-cloud-xai")), (None, None));
+
+    // No other key is read than those that the person was told of.
+    let one = KeysToTake {
+        places: &places[4..],
+        ..wanted
+    };
+    let keys = take_in(Some(one)).await.keys.unwrap();
+    assert_eq!(keys.taken, ["cloudSpeechCredentials.xai"]);
+    assert_eq!(key(&of_work), None);
+
+    let taken = take_in(Some(wanted)).await;
+    let keys = taken.keys.clone().unwrap();
+    assert_eq!(
+        keys.taken,
+        [
+            "providerInstances.google.config.apiKey",
+            "providerInstances.work.environment.ANTHROPIC_API_KEY",
+        ]
+    );
+    let of_speech = [
+        "cloudSpeechCredentials.openai",
+        "cloudSpeechCredentials.xai",
+    ];
+    assert_eq!(keys.here, of_speech);
+    // The account is the same one with its key, and says which it has.
+    assert!(taken.on_both.contains(&"providerInstances.work".to_owned()));
+    let variables = &taken.here.0["providerInstances"]["work"]["environment"];
+    let marks = [0, 1].map(|nth| variables[nth]["valueRedacted"] == true);
+    assert_eq!(marks, [true, false]);
+    let of_another = "providerInstances.moved.environment.ANTHROPIC_API_KEY";
+    assert_eq!(keys.apart, [of_another]);
+    assert_eq!(keys.failed, [""; 0]);
+    assert_eq!(key(&of_work).as_deref(), Some("made-up-work"));
+    assert_eq!(key(&of_google).as_deref(), Some("made-up-google"));
+    assert_eq!(key("voice-cloud-xai").as_deref(), Some("made-up-xai"));
+    assert_eq!(key("voice-cloud-openai").as_deref(), Some("typed-here"));
+    // It would go to another address; it is no plain key; it is no setting.
+    for name in [&*of_moved, &*token, "server-signing-key"] {
+        assert_eq!(key(name), None, "{name}");
+    }
+    assert_eq!(of_theirs(), before);
+    // The agents get it as one that was typed in, and nobody is shown one.
+    let reader = started.server.reader.lock().unwrap().clone().unwrap();
+    let held = serde_json::to_string(&*reader.get().current()).unwrap();
+    assert!(held.contains("made-up-work"), "{held}");
+    let shown = started.call("server.getSettings", json!({})).await.unwrap();
+    let written = fs::read_to_string(mine.path().join("settings.json")).unwrap();
+    for told in [format!("{taken:?}"), shown.to_string(), written] {
+        assert!(
+            !told.contains("made-up") && !told.contains("typed-here"),
+            "{told}"
+        );
+    }
+
+    // One that is here stays, also when there is another by now.
+    there.set(&of_work, b"made-up-later").unwrap();
+    let keys = take_in(Some(wanted)).await.keys.unwrap();
+    assert_eq!(keys.taken, [""; 0]);
+    assert_eq!(keys.here.len(), 4);
+    assert_eq!(key(&of_work).as_deref(), Some("made-up-work"));
+
+    // Behind a link is something else than what that server wrote.
+    let secrets = theirs.path().join("secrets");
+    let elsewhere = theirs.path().join("elsewhere");
+    fs::write(&elsewhere, "made-up-elsewhere").unwrap();
+    let of_xai = secrets.join("voice-cloud-xai.bin");
+    fs::remove_file(&of_xai).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &of_xai).unwrap();
+    let keys = take_in(Some(wanted)).await.keys.unwrap();
+    assert_eq!(keys.failed, ["cloudSpeechCredentials.xai"]);
+
+    // Nobody can say which keys there are then.
+    let broken = json!({"defaultRuntimeMode": "careless"}).to_string();
+    fs::write(copy.path().join("settings.json"), broken).unwrap();
+    let taken = take_in(Some(wanted)).await;
+    assert!(taken.settings_failed.is_some());
+    assert_eq!(taken.keys, None);
     store.close().await;
 }

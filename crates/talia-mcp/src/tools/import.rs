@@ -94,7 +94,9 @@ impl Tool for Import {
                 ToolError::orchestrator("invalid_request", words)
             })?,
         };
-        let look = import.look(&home).await.map_err(|error| failed(&error))?;
+        let thread = grant.thread_id.as_str();
+        let look = import.look(&home, thread).await;
+        let look = look.map_err(|error| failed(&error))?;
         if call.arguments.get("action").and_then(Value::as_str) != Some("import") {
             let answer = json!({
                 "status": "looked",
@@ -114,10 +116,12 @@ impl Tool for Import {
                  Claude Code or Codex can import, in a new thread.",
             )
         })?;
+        // The question names only some of the keys.
+        let keys = look.keys.as_deref().unwrap_or_default().join("\n");
         let question = Question {
             key: QUESTION,
-            // The answer is to these words about this home.
-            state: format!("{}\n{}", look.home.display(), look.question),
+            // The answer is to these words about this home and these keys.
+            state: format!("{}\n{}\n{keys}", look.home.display(), look.question),
             message: look.question,
             push_hooks: None,
         };
@@ -136,7 +140,7 @@ impl Tool for Import {
             }
         }
         let done = import
-            .bring(&look.home)
+            .bring(&look.home, thread, look.keys.as_deref())
             .await
             .map_err(|error| failed(&error))?;
         let answer = json!({

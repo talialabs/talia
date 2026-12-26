@@ -33,6 +33,7 @@ const QUIET: Millis = 5_000;
 const LOOKS: Millis = 60_000;
 /// Why nothing is done on such a machine now. It is offered again by itself.
 const AWAY: &str = "Not connected. It is offered when it is back.";
+const OFF: &str = "Turned off. It is offered when it is on again.";
 /// How long the machines may take to be there after a start, before it is said how the run went that
 /// the start before it began.
 const SOON: Millis = 10_000;
@@ -491,8 +492,9 @@ impl App {
         for known in &self.machines.known {
             let id = known.environment_id.as_str();
             if !rows.iter().any(|row| row.server.as_deref() == Some(id)) {
+                let why = if self.is_switched_off(id) { OFF } else { AWAY };
                 rows.push(Row {
-                    skipped: vec![AWAY.to_owned()],
+                    skipped: vec![why.to_owned()],
                     ..Row::of(Some(id), known.label.clone())
                 });
             }

@@ -463,7 +463,7 @@ struct Plan<'a> {
 impl<'a> Plan<'a> {
     fn new(graph: &'a Graph, stacks: &'a [Stack], metrics: Metrics, room: Room) -> Self {
         let folded: HashSet<&str> = (stacks.iter())
-            .filter(|one| one.kind == StackKind::Offline)
+            .filter(|one| one.is_fold())
             .flat_map(|one| one.members.iter().map(String::as_str))
             .collect();
         let hosts: Vec<&Node> = (graph.nodes.iter())
@@ -606,7 +606,7 @@ impl<'a> Plan<'a> {
 
     /// The columns of an open stack's tray and how wide it is.
     fn tray(&self, stack: &Stack) -> (usize, f64) {
-        if stack.kind == StackKind::Offline {
+        if stack.is_fold() {
             return (1, self.metrics.card);
         }
         let closed = self.metrics.target + STACK_LIFT;
@@ -807,7 +807,7 @@ impl<'a> Plan<'a> {
             }
         }
         for stack in self.stacks {
-            if stack.kind == StackKind::Offline {
+            if stack.is_fold() {
                 beside(&mut rows, Member::Fold(stack));
             }
         }

@@ -141,6 +141,7 @@ fn sessions(app: &mut App) {
     config["providers"][0]["models"] =
         json!([{"slug": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5"}]);
     config["environment"]["capabilities"]["appImport"] = json!(true);
+    config["environment"]["capabilities"]["appImportKeys"] = json!(true);
     if let Some(main) = app.main_mut() {
         main.set_config(&config);
     }

@@ -228,6 +228,7 @@ pub mod ssh_many;
 pub mod starts;
 pub mod strip;
 pub(crate) mod sweep;
+pub mod switched_off;
 pub(crate) mod sync_line;
 pub mod tabs;
 pub mod terminal;
@@ -610,7 +611,7 @@ pub struct Main {
     /// Where the reader left each thread.
     pub(crate) readings: reading_place::Readings,
     /// The environment of this screen's server, which its places carry.
-    machine: String,
+    pub(crate) machine: String,
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
     /// What to say again at a thread whose words are in its field although the server may have
@@ -1248,6 +1249,9 @@ impl App {
     /// A screen for this session, connecting. One without its token connects over the account, where
     /// it can.
     fn connected(&mut self, session: Session, restore: bool) -> std::io::Result<Box<Main>> {
+        if self.is_switched_off(&session.environment_id) {
+            return Err(std::io::Error::other(switched_off::OFF));
+        }
         let waker = self.waker.clone();
         let environment = session.label.clone();
         // One saved over SSH is reached through its door here, and is no server of this computer.
@@ -1283,8 +1287,10 @@ impl App {
         main.machine.clone_from(&environment_id);
         main.load_scope(self.store.clone(), environment_id.clone());
         main.load_tidy(self.store.clone(), Arc::clone(&self.tidy));
+        // Nor has one that is switched off a tab.
         let known: Vec<String> = { self.machines.known.iter() }
             .map(|one| one.environment_id.clone())
+            .filter(|id| !self.is_switched_off(id))
             .collect();
         // The file may have been written anew since it was found damaged.
         let damaged = self.machines.damaged.is_some() || self.store.machines_damaged();
@@ -1498,7 +1504,9 @@ impl App {
             pairing.asked = None;
             match answered.answer {
                 Err(reason) => pairing.phase = Phase::Refused(reason),
-                Ok(session) if answered.adds_route => self.take_way(session, None, false),
+                Ok(session) if answered.adds_route => {
+                    self.take_way(session, None, (false, answered.number));
+                }
                 // Whoever answers can claim to be a saved server: it gets no place unasked.
                 Ok(session) => match server_ways::gives_way(&self.store, pairing, &session) {
                     Some(was) => {
@@ -1702,6 +1710,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.take_pairing();
     changed |= app.tend_linked(tx);
     changed |= app.connect_tick(tx);
+    changed |= app.follow_switches(tx);
     let (again, told) = app.releases_tick(app.time());
     changed |= told;
     changed |= app.updater_tick(tx);
@@ -1853,6 +1862,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     crate::pane_view::note_split(app, tx);
     changed |= app.share_choices();
     changed |= app.drop_unseen_removal();
+    changed |= app.drop_unseen_switch();
     changed |= app.next_change().is_some_and(|due| due <= now);
     news::tick(app, tx);
     // After whatever changed: it looks for itself whether there is something to write.

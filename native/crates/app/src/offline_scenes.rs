@@ -100,6 +100,18 @@ fn expired() -> Connection {
     }
 }
 
+fn revoked() -> Connection {
+    Connection::Blocked {
+        reason: over_connect(
+            "The environment session was revoked.",
+            Stop::at(Hop::Machine)
+                .class(Class::Authentication)
+                .cause(Cause::SessionRevoked),
+        ),
+        way_out: WayOut::None,
+    }
+}
+
 fn no_service() -> Connection {
     Connection::Waiting {
         failures: 2,
@@ -139,7 +151,19 @@ fn row_details(app: &mut App, connection: Connection) {
     with_details(app, Some("env-tower"));
 }
 
+/// It has been so for longer than a moment.
+fn long(app: &mut App, dark: bool, connection: Connection) {
+    away(app, dark, connection);
+    let now = app.now;
+    if let Some(main) = app.main_mut() {
+        main.away_since(now - 25_000);
+    }
+}
+
 pub(crate) const ALL: &[(&str, Scene)] = &[
+    ("offline-long", |app| long(app, false, waiting())),
+    ("offline-long-dark", |app| long(app, true, waiting())),
+    ("offline-long-refused", |app| long(app, false, refused())),
     ("offline-banner", |app| away(app, false, waiting())),
     ("offline-banner-dark", |app| away(app, true, waiting())),
     ("offline-refused", |app| away(app, false, refused())),
@@ -183,12 +207,19 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         away(app, false, expired());
         with_details(app, None);
     }),
+    ("offline-details-revoked", |app| {
+        away(app, false, revoked());
+        with_details(app, None);
+    }),
     ("offline-details-unapproved", |app| {
         away(app, false, unapproved("Workshop"));
         with_details(app, None);
     }),
     ("offline-row-details", |app| {
         row_details(app, tunnel_down());
+    }),
+    ("offline-row-details-revoked", |app| {
+        row_details(app, revoked());
     }),
     ("offline-row-details-banner", |app| {
         row_details(app, waiting());

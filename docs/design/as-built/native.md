@@ -4787,6 +4787,12 @@ picked, groups, the words), `app/src/first_run_view.rs` draws.
   own folder on the branch that is there, whatever new threads usually get: a new worktree would wait for a branch, and
   "Auto balance" for a machine. The thread takes the default model if that is one of
   Claude or Codex, else the first of these that is ready, as only their adapters can ask the person. None: the button says so.
+  "Also copy API keys" (`appImportKeys`) is a box at each of the three buttons, off until the person ticks it. With the tick the server
+  is told which thread may bring them, before its first message goes (`appImport.allowKeys`), and nothing is sent without its answer.
+  A thread that could not start is taken again by the next press: the app keeps what the server heard of it and says so when the box is another by
+  then (`allow: false`).
+  The tick goes away once the message is held, so one that could not be sent keeps it. It
+  is written down nowhere: an app that is closed between the page and the import forgets it, and the keys are entered by hand then.
 - While the welcome is in front, keys and menu entries for what is behind it do nothing (zoom, full
   screen and quit work).
 - Left out: the web app's phone section (T3 Connect) and telemetry notice (talia sends nothing).
@@ -5451,6 +5457,28 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
       running copy of the app hears of a pairing at its next start.
 - `checkHttpOrigin` is no
   check of a pairing link: upstream asks by it whether the HTTP address still answers after an upload or a picture failed.
+
+### A machine that is switched off (`store/switched_off.rs`, `app/switched_off.rs`)
+
+- `switched-off.json` beside the saved servers has their ids. It is read and written under the lock of the store, one id
+  at a time, so two running apps do not undo each other. The other one hears of it when it next reads its machines, and
+  then lets go too. An app that does not know the file connects; one that cannot read it counts all as on.
+- **One gate:** every connection goes through `App::connected`, which refuses one that is off. SSH asks too, before it
+  signs in and when a sign-in that was under way is done. So a new way to a machine needs nothing for this, as long as
+  it connects there.
+- **Off lets go of the screen** as a sign-out does: drafts and changes that wait stay on the disk and go out when it is
+  on again, its tabs close, and what is only on the screen is asked about first (`lost_with_screen`). Nothing is put
+  aside in memory, so a restart in between makes no difference.
+- **What switches it on:** its switch, and a person who pairs it, adds it by hand or adds a route to it. Not the list of
+  the account, not a thread that leads there, and not the answer to a request from before the press (`off_since`): its
+  pairing is saved, and waits. A save writes "on" only for one that a person has just added (`on_again`), so a renewed
+  session undoes neither a press that the store has not heard of yet (`going_off`) nor the press in another running app.
+- Signing out forgets a machine that is known over the account alone, and its flag: signed in again it is on. One with its
+  own pairing stays off. Both as upstream.
+- **Over SSH only the connection ends**, unlike upstream, whose "Disconnect" stops the server there: its agents may be at
+  work, and other devices connected to it. "Remove" stops it, as before.
+- This computer's own server has no switch, as upstream's has none, and an entry for it in the file does nothing.
+- With none on there is no window to have the settings in, so the pairing screen offers to switch each on.
 
 ### Linking a machine (`connect/link.rs`)
 
