@@ -15,6 +15,7 @@ use talia_native::app::{App, closing};
 use talia_native::scenes;
 use talia_native_client::dictation::{Failure, Heard};
 use talia_native_client::shell::ThreadState;
+use talia_native_client::updater::states::Status;
 use talia_native_client::updater::{LINUX, STAND_IN};
 use talia_native_client::updates::{LIFECYCLE, UPDATE_SERVER_PROGRESS};
 use talia_native_client::{Event, News, Refusal};
@@ -484,9 +485,11 @@ fn a_version_that_comes_before_the_last_update_is_done_is_taken_a_little_later()
     let busy = talia_native_client::updater::place::Folder::take_idle(&folder.copy.app);
     let busy = busy.expect("the folder of the updater");
     folder.put("0.2.0", "Lists", FITS);
-    for _ in 0..20 {
-        folder.pass(20_000);
-    }
+    // It finds the version, for a moment says that it fetches it, and forgets it: the folder is held.
+    folder.until("try that is given up", |runtime| {
+        let update = runtime.state.updater.update();
+        update.is_some_and(|update| update.status == Status::UpToDate)
+    });
     assert_eq!(toasted(&folder.runtime), None);
     assert!(folder.runtime.find("release").is_none());
     drop(busy);
