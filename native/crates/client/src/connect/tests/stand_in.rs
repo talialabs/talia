@@ -32,6 +32,8 @@ pub const MACHINE: &str = "environment-1";
 /// Opens the machine for an app that was paired with it.
 pub const PAIRED: &str = "made-up-paired";
 const HOUR: i64 = 60 * 60;
+/// What a session may do that pairing by the address gave.
+pub const SCOPE: &str = "orchestration:read access:write relay:configure";
 /// What the app and the command are called at the sign-in service.
 const APP: &str = "client-app";
 pub const COMMAND: &str = "client-command";
@@ -94,6 +96,19 @@ pub struct StandIn {
     pub signed: Mutex<Vec<(String, String)>>,
     /// What it was sent for a session, and at which address.
     pub redeemed: Mutex<Vec<(String, String)>>,
+    /// Codes to pair with the machine by its address, and whether it renews a session of each that
+    /// is bound to a key. A code that a starting server prints is one that it does not renew.
+    pub printed: Mutex<BTreeMap<String, bool>>,
+    /// The codes that came without a proof of a key.
+    pub bare: Mutex<Vec<String>>,
+    /// What was asked for with each code that is good for whoever has it.
+    pub wanted: Mutex<Vec<Value>>,
+    /// The machine gives nothing for a code that comes without a proof.
+    pub gives_nothing_plain: AtomicBool,
+    /// What the machine says to a renewal instead of granting it.
+    pub on_renewal: Mutex<Option<(u16, Value)>>,
+    /// What the machine says of a session that it does not take: "session_expired", say.
+    pub over: Mutex<Option<&'static str>>,
     /// The machine knows nothing of pairing an address directly.
     pub is_older: AtomicBool,
     /// What is good now.
@@ -449,7 +464,7 @@ impl StandIn {
                         .body(Full::default())
                         .expect("an answer")
                 }
-                Err(why) => reply(refused(&why)),
+                Err(why) => reply(self.turns_down(&why)),
             });
         }
         let said = instead.unwrap_or_else(|| {
@@ -796,6 +811,14 @@ impl StandIn {
         real.map_or_else(|| MACHINE.to_owned(), |real| real.environment_id)
     }
 
+    fn turns_down(&self, why: &str) -> Said {
+        let (status, mut body) = refused(why);
+        if let Some(over) = *self.over.lock().expect("why") {
+            body["credentialFailureReason"] = over.into();
+        }
+        (status, body)
+    }
+
     /// Whether the session is good, and the proof of the key it is bound to.
     fn session(&self, origin: &str, asked: &Asked) -> Result<String, String> {
         let host = asked.header("host").to_owned();
@@ -849,7 +872,7 @@ impl StandIn {
         };
         let proven = self.proven(origin, asked, None).ok();
         let Some(key) = key.filter(|key| proven.as_ref() == Some(key)) else {
-            return Some(refused("another key, or it was taken away"));
+            return Some(self.turns_down("another key, or it was taken away"));
         };
         if code.is_some() && self.unapproved.load(Ordering::SeqCst) {
             return Some((500, json!({})));
@@ -863,6 +886,58 @@ impl StandIn {
         good.direct.insert(token.clone(), key);
         let body = json!({
             "access_token": token, "token_type": "DPoP", "expires_in": HOUR, "scope": "x",
+        });
+        Some((200, body))
+    }
+
+    /// A session for a code that was printed, or for one that is bound to nothing. None when it is
+    /// neither.
+    fn by_address(&self, origin: &str, asked: &Asked, subject: &str) -> Option<Said> {
+        let made = {
+            let good = self.good.lock().expect("good");
+            let mut codes = good.codes.iter();
+            let its = codes.find(|(_, (code, key))| code == subject && key.is_empty());
+            its.map(|(id, _)| id.clone())
+        };
+        let printed = { self.printed.lock().expect("the codes") }
+            .get(subject)
+            .copied();
+        let renews = printed.or_else(|| made.is_some().then_some(true))?;
+        let is_bare = asked.header("dpop").is_empty();
+        if is_bare {
+            { self.bare.lock().expect("bare") }.push(subject.to_owned());
+            if self.gives_nothing_plain.load(Ordering::SeqCst) {
+                return Some((500, json!({})));
+            }
+        }
+        let key = match is_bare {
+            true => None,
+            false => match self.proven(origin, asked, None) {
+                Ok(key) => Some(key),
+                Err(_) => return Some(unproven()),
+            },
+        };
+        { self.printed.lock().expect("the codes") }.remove(subject);
+        let token = self.make(if key.is_some() { "direct" } else { "plain" });
+        let mut good = self.good.lock().expect("good");
+        if let Some(id) = made {
+            good.codes.remove(&id);
+        }
+        let kind = match key {
+            Some(key) => {
+                good.sessions.insert(token.clone(), key.clone());
+                if renews {
+                    good.direct.insert(token.clone(), key);
+                }
+                "DPoP"
+            }
+            None => {
+                *self.paired.lock().expect("the token") = Some(token.clone());
+                "Bearer"
+            }
+        };
+        let body = json!({
+            "access_token": token, "token_type": kind, "expires_in": HOUR, "scope": SCOPE,
         });
         Some((200, body))
     }
@@ -887,6 +962,14 @@ impl StandIn {
             { self.redeemed.lock().expect("redeemed") }
                 .push((asked.header("host").to_owned(), subject.to_owned()));
             let kind = form.get("subject_token_type").map_or("", String::as_str);
+            if let Some(said) = self.by_address(origin, asked, subject) {
+                return said;
+            }
+            let renews = kind == "urn:ietf:params:oauth:token-type:access_token";
+            let on_renewal = self.on_renewal.lock().expect("the answer").clone();
+            if let Some(said) = on_renewal.filter(|_| renews) {
+                return said;
+            }
             if let Some(said) = self.direct(origin, asked, subject, kind) {
                 return said;
             }
@@ -925,7 +1008,7 @@ impl StandIn {
             );
         }
         match self.session(origin, asked) {
-            Err(why) => refused(&why),
+            Err(why) => self.turns_down(&why),
             Ok(key) if asked.path == "/api/auth/websocket-ticket/media" => {
                 let ticket = self.make("ticket");
                 { self.good.lock().expect("good") }
@@ -935,7 +1018,11 @@ impl StandIn {
             }
             Ok(key) if asked.path == "/api/auth/pairing-token" => {
                 let body: Value = serde_json::from_slice(&asked.body).expect("a body");
-                assert_eq!(body, json!({"bindToSessionKey": true}));
+                let is_bound = body == json!({"bindToSessionKey": true});
+                let key = if is_bound { key } else { String::new() };
+                if !is_bound {
+                    self.wanted.lock().expect("wanted").push(body);
+                }
                 let (id, code) = (self.make("link"), self.make("code"));
                 { self.good.lock().expect("good") }
                     .codes
@@ -989,6 +1076,13 @@ pub fn unlinked() -> Value {
         "managedTunnelActive": false, "publishAgentActivity": false, "linkRevoked": false,
         "linkableHere": true, "holdWebhooksWhileOffline": false,
     })
+}
+
+/// The proof is not taken, whatever it was sent with.
+pub fn unproven() -> Said {
+    let (status, mut body) = refused("no proof");
+    body["dpopFailureReason"] = "time_window".into();
+    (status, body)
 }
 
 fn refused(why: &str) -> Said {

@@ -1117,9 +1117,7 @@ impl Worker {
                 return Ok(connection::Event::FailedAfterWake { reason });
             }
             Err(Unopened::Failed(reason)) => return Ok(failed(reason)),
-            Err(Unopened::SignIn) => {
-                return Ok(refused(Failure::sign_in(), WayOut::Pair));
-            }
+            Err(Unopened::SignIn(reason)) => return Ok(refused(reason, WayOut::Pair)),
             Err(Unopened::Blocked(reason, way_out)) => return Ok(refused(reason, way_out)),
             Err(Unopened::Unapproved(reason)) => {
                 self.unapproved = self.unapproved.saturating_add(1);

@@ -593,7 +593,7 @@ impl App {
 
     /// `unasked` leaves a pairing code to the notice's button and says nothing when it worked.
     fn dial_linked(&mut self, machine: &str, thread: &str, unasked: bool) {
-        let waker = self.waker.clone();
+        let (waker, device) = (self.waker.clone(), self.device_key());
         let Some(main) = self.main_mut() else {
             return;
         };
@@ -621,7 +621,7 @@ impl App {
             }
             let machine = read.machine.clone();
             read.dialing.request(offer, move |offer| {
-                linked::dial_blocking(offer.as_ref(), &machine)
+                linked::dial_blocking(offer.as_ref(), &machine, device.as_ref())
             });
         });
     }

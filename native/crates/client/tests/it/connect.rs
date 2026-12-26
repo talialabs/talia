@@ -19,6 +19,8 @@ use crate::{ONE_AT_A_TIME, event, until};
 #[path = "../../src/connect/tests/stand_in.rs"]
 mod stand_in;
 
+mod by_address;
+
 use stand_in::{Real, StandIn};
 
 /// The browser of a person who says yes.

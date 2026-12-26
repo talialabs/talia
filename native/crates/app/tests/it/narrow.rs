@@ -245,6 +245,116 @@ fn a_notice_over_a_narrow_field_is_read_whole() {
     assert!(whole[3] > 20.0, "one line: {whole:?}");
 }
 
+/// The keys of the buttons in the pill's line. None in the pill is cut off, and in its line none is
+/// drawn over another part of it.
+fn buttons_of_the_pill(runtime: &Runtime<App>, scene: &str) -> Vec<String> {
+    let all = runtime.elements();
+    let all: Vec<_> = all.into_iter().filter(|one| !one.exiting).collect();
+    let key = main_of(runtime).pill_key();
+    let pill = all.iter().find(|one| one.key.as_ref() == Some(&key));
+    let pill = pill.unwrap_or_else(|| panic!("no pill in {scene}"));
+    let inside = within(&all, &pill.path);
+    for one in inside.iter().filter(|one| one.role == "button") {
+        let across = [one.rect[0], pill.rect[1], one.rect[2], pill.rect[3]];
+        let (rect, room) = (one.rect, pill.rect);
+        assert!(
+            holds(room, across),
+            "{scene}: {} {rect:?} leaves {room:?}",
+            one.path
+        );
+    }
+    let line = inside.iter().filter(|one| one.path.contains("/pill-foot/"));
+    let line: Vec<_> = line.collect();
+    let buttons = line.iter().filter(|one| one.role == "button");
+    let buttons: Vec<_> = buttons.collect();
+    for button in &buttons {
+        assert!(
+            holds(pill.rect, button.rect),
+            "{scene}: {} {:?} leaves {:?}",
+            button.path,
+            button.rect,
+            pill.rect
+        );
+        let others = line.iter().filter(|one| {
+            let its_own = one.path.starts_with(&format!("{}/", button.path));
+            let is_drawn = matches!(one.role, "button" | "text" | "icon") && one.rect[2] > 0.0;
+            is_drawn && !its_own && one.path != button.path
+        });
+        for other in others {
+            // The words or the sign of another button.
+            assert!(
+                !over(button.rect, other.rect),
+                "{scene}: {} {:?} is over {} {:?}",
+                button.path,
+                button.rect,
+                other.path,
+                other.rect
+            );
+        }
+    }
+    buttons.iter().filter_map(|one| one.key.clone()).collect()
+}
+
+/// Every button of a notice can be pressed, in the narrowest window and in one where its words have
+/// room beside the title but its buttons have not, whether the pill is closed or open.
+#[test]
+fn a_notice_over_the_narrowest_field_keeps_its_buttons() {
+    let names = [
+        "offline-banner",
+        "offline-refused",
+        "offline-unapproved",
+        "offline-expired",
+        "banners",
+        "limited",
+        "limits-panel",
+        "signed-out",
+        "clone",
+        "clone-failed",
+        "handoff-adopt",
+        // One that has moved is followed to the other machine, where there is no field.
+        "handoff-waits",
+        "handoff-failed",
+    ];
+    let widths = [talia_native::LEAST_SIZE.0, 580.0];
+    let all = { names.iter() }.flat_map(|name| widths.map(|wide| (*name, (wide, 700.0))));
+    for (name, size) in all {
+        let mut runtime = crate::scene_in(name, size, || scenes::NOW);
+        crate::stands(&mut runtime);
+        let keys = buttons_of_the_pill(&runtime, name);
+        assert!(!keys.is_empty(), "no button in {name}");
+        if !keys.iter().any(|key| key == "pill-line") {
+            continue;
+        }
+        let is_open = |runtime: &Runtime<App>| runtime.find("pill-more").is_some();
+        let before = is_open(&runtime);
+        runtime.click("pill-line");
+        crate::stands(&mut runtime);
+        assert_ne!(is_open(&runtime), before, "{name}");
+        buttons_of_the_pill(&runtime, name);
+    }
+}
+
+/// What a notice says beside its title is read in the narrowest window too: the code that is
+/// compared with the one on the machine.
+#[test]
+fn a_notice_over_the_narrowest_field_keeps_its_words() {
+    let size = (talia_native::LEAST_SIZE.0, 700.0);
+    for (name, begins) in [
+        ("offline-refused", "talia on Workshop"),
+        ("offline-unapproved", "The code is K7QX-29MD."),
+    ] {
+        let runtime = crate::scene_in(name, size, || scenes::NOW);
+        let all = runtime.elements();
+        let words = all.iter().find(|one| {
+            one.path.contains("/pill-foot/") && { one.text.as_deref() }
+                .is_some_and(|text| text.starts_with(begins))
+        });
+        let words = words.expect("what it says").rect;
+        // Room for two dozen letters.
+        assert!(words[2] >= 150.0, "{name}: {words:?}");
+    }
+}
+
 /// In a narrow pane the buttons go under the message field instead of leaving it no width: what is
 /// typed there is seen.
 #[test]
