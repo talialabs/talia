@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What a version that is out already gets for Linux: the servers, for version.yml, and an hour later the app, for linux.yml.
+# What a version that is out already gets for Linux: the servers, for version.yml, and later the app, for linux.yml.
 #
 #   native/scripts/cut/linux which                       the newest version, if it has no Linux app yet: version= and commit= into $GITHUB_OUTPUT
 #   native/scripts/cut/linux servers <run> <folder>       puts the servers into the release that a run of version.yml made, of their version

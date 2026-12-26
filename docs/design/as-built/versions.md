@@ -29,10 +29,14 @@ the highest there was, given out or built. (`plan-test`.)
 
 - **The server inside** is the last one's while `server-key` gives the same hash for both commits: all of `crates/`, the installer that
   it carries (`scripts/install`), the lock file, the toolchain and cargo's settings, without the Rust files in `crates/<name>/tests` (they count when a source names one; `server-key-test`).
-  Else it is built in the same job, which then takes 25 to 40 minutes longer.
-- **`warm`** carries cargo's build folder from version to version, as an artifact: the repository's 10 GB of caches are full. Cargo goes by the
-  time of a file, so files that are the same as then get an old time. The app alone: 948 s from nothing, with the folder 95 s for a small fix
-  and 390 s for one of 213 files. Fetching and unpacking its 1.8 GB took between 46 and 179 s.
+  Else the job `server` builds it on a Mac of its own, beside `app`, which builds the app and then waits for it (`cut/await`). The trial of
+  the update takes the same server, so nobody builds a second one.
+- **Build folders** (`cut/warm`) go from version to version as artifacts, one for the app (`warm`) and one for each server (`warm-server`,
+  `warm-linux-x64`, `warm-linux-arm64`): the repository's 10 GB of caches are full. A server says in its file `warm` which run left the folder it
+  was built in; the versions between two builds leave none. Cargo goes by the time of a file, so files that are the same as then get an old
+  time. Only what the last build used is packed: cargo deletes nothing, and the app's folder grew from 5.1 to 7.6 GB within a day. (`warm-test`.)
+- **`cut/fetch`** takes an artifact in eight pieces at once and compares it with GitHub's sum: 7.6 GB in 65 s. In one piece it took between
+  55 s and five minutes.
 - VERSION beside the app and Info.plist, which is under the signature, say the whole commit of the app and of its server (`talia`, `server`;
   `TaliaCommit`, `TaliaServerCommit`). NEW is one line for the person.
 - The commit a run started by hand says it is of (`head_sha`) is the head of the branch, not one that it was told to check out. So a version is
@@ -46,7 +50,7 @@ the history, up to the commit before they were taken away.
 A machine with Linux is updated to the version that the app has, so each version has `talia-linux-x64.tar.gz` and `talia-linux-arm64.tar.gz`
 too: `servers.yml` (also a part of `release.yml`) builds them beside the Mac app, from the same commit and with the same number, which `ask`
 gives out once for all. They cost no waiting: the program is that of the version before while its sources are the same (`kept-program`: the
-key of the server inside the Mac app, and what links it), and else it takes about as long as that one.
+key of the server inside the Mac app, and what links it), and else it is built in the folder of the last one that was.
 
 - **`sign` does not wait for them.** A version for the Mac comes out also when one fails, hangs or waits for a machine to build on; one that
   fails makes the run red. T3 Code publishes nothing when one file is missing; here the app may not wait for a server. Machines stay at the
@@ -59,11 +63,12 @@ key of the server inside the Mac app, and what links it), and else it takes abou
 
 ## The Linux app of a version
 
-`linux.yml` adds `talia-desktop-linux-x64.tar.gz` to the newest version, an hour after the Mac's files: `version.yml` starts it when a version
-is out and has its servers, and does not wait. It builds the same commit with the same version (`linux-app.yml`, also a part of `release.yml`), opens it under
+`linux.yml` adds `talia-desktop-linux-x64.tar.gz` to the newest version, some time after the Mac's files: `version.yml` starts it when a version
+is out and has its servers, and does not wait. It builds the same commit with the same version (`linux-app.yml`, also a part of `release.yml`) in the
+build folder of the one before, puts the server beside it that the version has already as a download (without one it builds it), opens it under
 Xvfb, and `native/scripts/cut/linux` puts it into the release: the files that are there and their lines in SHA256SUMS stay as they are. It is not
 signed, and has no part in `signing`. When the next version is out before a build began, that one gets it and the older one stays without.
-So the newest release has no Linux file for an hour: a page looks for the newest one that has it. Red: nothing for Linux this time, the
+So the newest release has no Linux app for that time: a page looks for the newest one that has it. Red: nothing for Linux this time, the
 next version tries again; by hand `gh workflow run linux.yml --ref main`. `linux-test` tries it with a stand-in for GitHub.
 Only one job at a time writes the list of sums (`files-of-a-version`).
 
