@@ -1531,6 +1531,11 @@ impl Main {
     }
 
     /// Whether the server is on this computer, which is known only some time after the start.
+    /// This server is the one on this computer, as [`App::is_this_computer`] said last.
+    pub(in crate::app) fn is_server_here(&self) -> bool {
+        self.browser.here.with_server
+    }
+
     pub(in crate::app) fn note_server_here(&mut self, is: bool) {
         if std::mem::replace(&mut self.browser.here.with_server, is) == is {
             return;

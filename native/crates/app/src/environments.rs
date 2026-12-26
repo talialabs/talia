@@ -67,6 +67,46 @@ pub(crate) fn address_of(app: &App, machine: &Machine) -> String {
     over.unwrap_or_else(|| crate::ssh_view::address(&machine.origin).to_owned())
 }
 
+/// Asked before a server is switched off with something on its screen that is kept nowhere else.
+pub(crate) fn confirm_off(app: &App, look: &Look, machine: &Machine) -> Option<El> {
+    let asked = { app.machines.switching_off.as_ref() }
+        .filter(|asked| asked.environment_id == machine.environment_id)?;
+    let (title, loses) = (
+        format!("Switch off {}?", machine.label),
+        format!("Not saved or sent, and lost: {}", asked.loses),
+    );
+    let question = col()
+        .key("switch-off-question")
+        .role("alertdialog")
+        .label("Switch off environment")
+        .on_escape(|app: &mut App, tx: &mut Tx| app.answer_switch_off(false, tx))
+        .mt(2.0)
+        .padding(10.0)
+        .gap(6.0)
+        .radius(8.0)
+        .fill(look.raised)
+        .child(text(title).font(SMALL_MEDIUM).color(look.text).wrap())
+        .child(text(loses).font(TINY).color(look.failed).wrap())
+        .child(
+            row()
+                .gap(6.0)
+                .child(opened(
+                    sidebar::button(look, "switch-off-cancel", "Cancel", |app, tx| {
+                        app.answer_switch_off(false, tx);
+                    }),
+                    "switch-off-cancel",
+                ))
+                .child(sidebar::button(
+                    look,
+                    "switch-off-confirm",
+                    "Switch off",
+                    keys::meant(|app, tx| app.answer_switch_off(true, tx)),
+                )),
+        );
+    let stops = vec!["switch-off-cancel", "switch-off-confirm"];
+    Some(keys::holds_tab(question, "switch-off-question", stops))
+}
+
 /// Asked before a server and its token are forgotten, in the web app's words.
 pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
     let id = machine.environment_id.clone();
@@ -103,11 +143,19 @@ pub(crate) fn confirm(app: &App, look: &Look, machine: &Machine) -> El {
                 .wrap(),
         )
         .child(
-            text(if is_of_account(machine) {
-                "This forgets its pairing, credentials, and cached threads here."
-            } else {
-                "This forgets its pairing and credentials here."
-            })
+            text(format!(
+                "{}{}",
+                if is_of_account(machine) {
+                    "This forgets its pairing, credentials, and cached threads here."
+                } else {
+                    "This forgets its pairing and credentials here."
+                },
+                if app.has_switch(&id) && !app.is_switched_off(&id) {
+                    " Switch it off instead to keep it saved."
+                } else {
+                    ""
+                }
+            ))
             .font(TINY)
             .color(look.muted)
             .wrap(),

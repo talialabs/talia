@@ -1125,6 +1125,7 @@ impl App {
     /// a pairing screen they are at stays.
     fn signed_in_here(&mut self, session: Session) {
         let id = session.environment_id.clone();
+        self.is_on_again(&id);
         // A server elsewhere with the same id: a data folder was copied. Asked, as by hand.
         if let Some(was) = self.store.elsewhere(&session)
             && !first_run::loopback(&was)

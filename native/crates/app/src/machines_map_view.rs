@@ -13,8 +13,8 @@ use rune_kit::TextInput;
 use talia_native_client::handoff::{Health, Link};
 use talia_native_client::linking;
 use talia_native_client::machines_map::{
-    Action, Around, Arrow, CLIENT, Column, Edge, Focus, Graph, Kind, Known, Layout, Node, Phase,
-    Place, Rect, RouteState, Stack, StackKind, StackShape, around, moves::search, stacks,
+    Action, Around, Arrow, CLIENT, Column, Edge, Focus, Fold, Graph, Kind, Known, Layout, Node,
+    Phase, Place, Rect, RouteState, Stack, StackKind, StackShape, around, moves::search, stacks,
 };
 use talia_native_client::time::millis;
 use talia_native_client::usage::date_time_local;
@@ -128,7 +128,7 @@ fn way_line(look: &Look, state: RouteState) -> (Color, f32, &'static [f32]) {
         RouteState::InUse => (look.done, 1.75, &[]),
         RouteState::Standby => (look.muted.alpha(0.6), 1.0, &[]),
         RouteState::Trying => (look.waiting, 1.0, &[1.0, 4.0]),
-        RouteState::Down => (look.muted.alpha(0.6), 1.0, &[4.0, 4.0]),
+        RouteState::Down | RouteState::Idle => (look.muted.alpha(0.6), 1.0, &[4.0, 4.0]),
     }
 }
 
@@ -137,7 +137,7 @@ fn way_words(state: RouteState) -> &'static str {
         RouteState::InUse => "In use",
         RouteState::Standby => "Standby",
         RouteState::Trying => "Connecting",
-        RouteState::Down => "Not connected",
+        RouteState::Down | RouteState::Idle => "Not connected",
     }
 }
 
@@ -145,7 +145,7 @@ fn dot(look: &Look, phase: Phase) -> Color {
     match phase {
         Phase::Connected => look.done,
         Phase::Connecting | Phase::Reconnecting => look.waiting,
-        Phase::Offline => look.muted.alpha(0.5),
+        Phase::Offline | Phase::Off => look.muted.alpha(0.5),
     }
 }
 
@@ -352,7 +352,7 @@ impl Drawn<'_> {
                 let lit = self.stack_lit(stack) && mine;
                 let (mut ink, width, dash) = match &line.access {
                     // One line for the ways to all of them, none in use.
-                    None => way_line(look, RouteState::Down),
+                    None => way_line(look, RouteState::Idle),
                     Some(access) => {
                         let level = level(access);
                         let strong = self.lit.is_some() && lit;
@@ -444,7 +444,9 @@ impl Drawn<'_> {
                 _ if !lit => (look.muted.alpha(0.45), look.line),
                 RouteState::InUse => (look.text, look.done.alpha(0.7)),
                 RouteState::Trying => (look.muted, look.waiting.alpha(0.6)),
-                RouteState::Standby | RouteState::Down => (look.muted, look.line),
+                RouteState::Standby | RouteState::Down | RouteState::Idle => {
+                    (look.muted, look.line)
+                }
             };
             Some(
                 at(pill, row())
@@ -934,10 +936,16 @@ impl Drawn<'_> {
         let look = self.look;
         let all = stack.members.len();
         let range = range(stack);
-        let offline = stack.kind == StackKind::Offline;
+        let fold = match stack.kind {
+            StackKind::Folded(why) => Some(fold_words(why)),
+            StackKind::Targets(_) => None,
+        };
         let focus = Focus::Stack(stack.id.clone());
         let said = match &stack.kind {
-            StackKind::Offline => format!("Offline: {all} environments with no links, {range}"),
+            StackKind::Folded(why) => {
+                let why = fold_words(*why);
+                format!("{why}: {all} environments with no links, {range}")
+            }
             StackKind::Targets(sources) => {
                 let from: Vec<&str> = sources.iter().map(|one| self.label(&one.id)).collect();
                 format!(
@@ -949,17 +957,14 @@ impl Drawn<'_> {
         };
         let face = shape.face;
         let band = if stack.partial() { PARTIAL } else { 0.0 };
-        let (title, under) = if offline {
+        let (title, under) = if let Some(why) = fold {
             let pill = row()
                 .px(6.0)
                 .radius(8.0)
                 .fill(look.hover)
                 .child(text(all.to_string()).font(FINE).color(look.muted));
             (
-                row()
-                    .gap(6.0)
-                    .child(name(look, "Offline", NAME))
-                    .child(pill),
+                row().gap(6.0).child(name(look, why, NAME)).child(pill),
                 row().child(text(range).font(FINE).color(look.muted).truncate()),
             )
         } else {
@@ -1176,12 +1181,20 @@ fn link_words(edge: &Edge) -> String {
     )
 }
 
+fn fold_words(why: Fold) -> &'static str {
+    match why {
+        Fold::Offline => "Offline",
+        Fold::Off => "Switched off",
+    }
+}
+
 fn phase_words(phase: Phase) -> &'static str {
     match phase {
         Phase::Connected => "Connected",
         Phase::Connecting => "Connecting…",
         Phase::Reconnecting => "Reconnecting…",
         Phase::Offline => "Offline",
+        Phase::Off => "Off",
     }
 }
 
@@ -1986,7 +1999,7 @@ fn stack_details(drawn: &Drawn, stack: &Stack) -> El {
     let look = drawn.look;
     let all = stack.members.len();
     let detail = match &stack.kind {
-        StackKind::Offline => {
+        StackKind::Folded(_) => {
             format!("{} · No links", count(all, "environment", "environments"))
         }
         StackKind::Targets(sources) => {

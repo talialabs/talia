@@ -1,0 +1,201 @@
+//! A saved machine that the person switched off (`Store::switched_off`): it stays saved, with its
+//! pairing, its drafts and the copy of its threads, and nothing here connects to it. It has no
+//! screen, so nothing of it is in the list or in a notice.
+//!
+//! [`App::is_switched_off`] is what is asked. [`App::connected`], through which every connection
+//! goes, and SSH ask it themselves, whoever wants to connect.
+
+use rune::Tx;
+use talia_native_client::machines_map::{Focus, node_id};
+
+use super::machines::Goes;
+use super::settings::Page;
+use super::{App, Main, Phase, Screen, Server};
+
+/// The answer of [`App::connected`] for one that is off.
+pub(super) const OFF: &str = "It is switched off.";
+
+/// What would be lost with the screen of a machine, while that waits to be confirmed.
+pub struct Asked {
+    pub environment_id: String,
+    pub loses: String,
+}
+
+impl App {
+    /// Whether a person switched this machine off. This computer's own server has no such switch,
+    /// as upstream's has none: "Local environment" is what turns that off.
+    #[must_use]
+    pub fn is_switched_off(&self, environment_id: &str) -> bool {
+        self.machines.off.contains(environment_id) && !self.is_this_computer(environment_id)
+    }
+
+    /// Whether a saved machine has the switch.
+    pub(crate) fn has_switch(&self, environment_id: &str) -> bool {
+        !self.is_this_computer(environment_id)
+    }
+
+    /// The saved machines that are switched off, by id and name.
+    pub(crate) fn switched_off(&self) -> Vec<(String, String)> {
+        { self.machines.known.iter() }
+            .filter(|one| self.is_switched_off(&one.environment_id))
+            .map(|one| (one.environment_id.clone(), one.label.clone()))
+            .collect()
+    }
+
+    /// Whether it was switched off after the request with this number was sent: what comes of that
+    /// is kept, and does not switch it on.
+    pub(super) fn is_off_since(&self, environment_id: &str, number: u64) -> bool {
+        let sent = self.machines.off_since.get(environment_id);
+        self.is_switched_off(environment_id) && sent.is_some_and(|&sent| number <= sent)
+    }
+
+    /// The switch in the row of a machine.
+    pub fn press_switch(&mut self, environment_id: &str, tx: &mut Tx) {
+        if self.is_switched_off(environment_id) {
+            self.switch_on(environment_id, tx);
+        } else {
+            self.ask_to_switch_off(environment_id, tx);
+        }
+    }
+
+    /// Switches a machine off, at once unless something on its screen would be lost: then that is
+    /// asked, in its row.
+    pub fn ask_to_switch_off(&mut self, environment_id: &str, tx: &mut Tx) {
+        let Some(loses) = self.lost_with_screen(environment_id) else {
+            return self.switch_off(environment_id, tx);
+        };
+        self.ask_to_remove(None);
+        self.show_in_details(Some(Focus::Node(node_id(environment_id))));
+        self.machines.switching_off = Some(Asked {
+            environment_id: environment_id.to_owned(),
+            loses,
+        });
+        if let Some(main) = self.main_mut()
+            && main.settings_page() != Some(Page::Environments)
+        {
+            main.open_settings(Page::Environments);
+        }
+    }
+
+    /// The answer. As with a removal, what would be lost is looked up again, and where that is no
+    /// longer what the question said, the question says it and waits.
+    pub fn answer_switch_off(&mut self, off: bool, tx: &mut Tx) {
+        let Some(asked) = self.machines.switching_off.take().filter(|_| off) else {
+            return;
+        };
+        let loses = self.lost_with_screen(&asked.environment_id);
+        match loses.filter(|loses| *loses != asked.loses) {
+            Some(loses) => self.machines.switching_off = Some(Asked { loses, ..asked }),
+            None => self.switch_off(&asked.environment_id, tx),
+        }
+    }
+
+    /// The question goes with the page it is on. True when one was taken away.
+    pub(super) fn drop_unseen_switch(&mut self) -> bool {
+        let unseen = self.machines.switching_off.is_some() && { self.main() }
+            .and_then(Main::settings_page)
+            != Some(Page::Environments);
+        if unseen {
+            self.machines.switching_off = None;
+        }
+        unseen
+    }
+
+    /// Written down first, so that it is off after whatever comes.
+    fn switch_off(&mut self, environment_id: &str, tx: &mut Tx) {
+        if !self.has_switch(environment_id) {
+            return;
+        }
+        self.machines.switching_off = None;
+        let sent = self.machines.next_number();
+        (self.machines.off_since).insert(environment_id.to_owned(), sent);
+        let id = environment_id.to_owned();
+        let of = id.clone();
+        self.keep(
+            Some(tx),
+            move |store| store.switch_off(&of, true),
+            move |app, done, tx| {
+                app.read_machines();
+                if let Err(error) = done {
+                    app.say(format!("Could not disconnect server: {error}"));
+                } else if app.is_switched_off(&id) {
+                    app.forget(&id, Goes::Off, tx);
+                }
+            },
+        );
+    }
+
+    /// Switches a machine on again and connects to it. On the pairing screen it is what is shown
+    /// then; elsewhere what is shown stays.
+    pub fn switch_on(&mut self, environment_id: &str, tx: &mut Tx) {
+        let id = environment_id.to_owned();
+        let of = id.clone();
+        self.keep(
+            Some(tx),
+            move |store| store.switch_off(&of, false),
+            move |app, done, tx| {
+                app.read_machines();
+                if let Err(error) = done {
+                    app.say(format!("Could not switch it on: {error}"));
+                    return;
+                }
+                let here = matches!(&app.screen, Screen::Pairing(pairing)
+                    if !matches!(pairing.phase, Phase::Asking | Phase::Replace { .. }));
+                match tx.filter(|_| here) {
+                    Some(tx) => app.switch_machine(&id, tx),
+                    None => app.connect_next(vec![id], None),
+                }
+            },
+        );
+    }
+
+    /// What the copy of its threads waits to write is written before its client ends.
+    pub(super) fn keep_copy_of(&mut self, environment_id: &str) {
+        if let Some(main) = self.screen_of_mut(environment_id) {
+            main.keep_page_heights();
+            if let Server::Live(client) = &mut main.server {
+                drop(client.keep_now());
+            }
+        }
+    }
+
+    /// The machine that was switched off may have been the one that the store has as the one shown
+    /// last: when it is on again, that is still the one that is shown now.
+    pub(super) fn remember_shown(&mut self) {
+        if let Some(shown) = self.machines.current.clone() {
+            self.keep(
+                None,
+                move |store| store.choose(&shown),
+                |app, _, _| app.read_machines(),
+            );
+        }
+    }
+
+    /// What a person pairs or adds is on: they want to use it. The store hears of it as the pairing
+    /// is saved.
+    pub(super) fn is_on_again(&mut self, environment_id: &str) {
+        self.machines.off.remove(environment_id);
+        self.machines.off_since.remove(environment_id);
+    }
+
+    /// Lets go of the machines that another running app switched off, once this one has read that.
+    pub(super) fn follow_switches(&mut self, tx: &mut Tx) -> bool {
+        let screens = { self.machines.off.iter() }.filter(|id| self.has_screen(id));
+        let off: Vec<String> = screens
+            .filter(|id| self.is_switched_off(id))
+            .cloned()
+            .collect();
+        for id in &off {
+            self.forget(id, Goes::Off, Some(&mut *tx));
+        }
+        !off.is_empty()
+    }
+
+    /// Something leads to a machine that is switched off. It is not switched on by that.
+    pub(super) fn say_it_is_off(&mut self, environment_id: &str) {
+        let label = { self.name_of(environment_id) }.unwrap_or_else(|| "This server".to_owned());
+        self.say(format!(
+            "“{label}” is switched off. Switch it on again in Environments."
+        ));
+    }
+}
