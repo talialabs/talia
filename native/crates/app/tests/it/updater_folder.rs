@@ -486,9 +486,13 @@ fn a_version_that_comes_before_the_last_update_is_done_is_taken_a_little_later()
     let busy = busy.expect("the folder of the updater");
     folder.put("0.2.0", "Lists", FITS);
     // It finds the version, for a moment says that it fetches it, and forgets it: the folder is held.
+    // `release` is what was last fetched, and stays: without it nothing was tried yet.
+    assert!(folder.runtime.state.updater.release().is_none());
     folder.until("try that is given up", |runtime| {
-        let update = runtime.state.updater.update();
-        update.is_some_and(|update| update.status == Status::UpToDate)
+        let updater = &runtime.state.updater;
+        let tried = { updater.release() }.is_some_and(|release| release.version == "0.2.0");
+        let update = updater.update();
+        tried && update.is_some_and(|update| update.status == Status::UpToDate)
     });
     assert_eq!(toasted(&folder.runtime), None);
     assert!(folder.runtime.find("release").is_none());
