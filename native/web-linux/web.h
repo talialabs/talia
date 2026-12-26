@@ -28,6 +28,8 @@ typedef struct Drive Drive;
 Drive *drive_new(guint number, WebKitWebView *view, WebKitUserContentManager *content,
                  const char *page, const char *console);
 void drive_free(Drive *drive);
+/* Whether the page's menu is one that the person did not ask for. */
+gboolean drive_hides_menu(const Drive *drive);
 /* Whether it was for it. `with` has `count` fields. */
 gboolean drive_told(Drive *drive, const char *what, guint count, char **with);
 

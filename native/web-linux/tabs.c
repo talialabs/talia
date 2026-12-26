@@ -8,8 +8,8 @@
  * one from FIRST_OF_PAGES on, and is the app's from "take" on. Its window has its number in the
  * title, for the display (crates/display).
  *
- * In:  open <n> <address>, take <n>, seen <n> <0|1>, close <n>, go <n> <address>, back <n>,
- *      forward <n>, stop <n>, reload <n>, hard <n>, zoom <n> <factor>, answer <n> <0|1> <text>,
+ * In:  open <n> <address> [1, for one that the server drives], take <n>, seen <n> <0|1>, close <n>,
+ *      go <n> <address>, back <n>, forward <n>, stop <n>, reload <n>, hard <n>, zoom <n> <factor>, answer <n> <0|1> <text>,
  *      sign <n> [<name> <password>], give <n> [<file>...], find <n> <words>, next <n>,
  *      previous <n>, unfind <n>, drop 0 <download>, scheme 0 <light|dark>, clear 0 <cookies|cache|all>,
  *      here 0 <0|1>, door 0 <wish> [<proxy>], drives 0 <script of a world of its own> <script>,
@@ -893,6 +893,7 @@ static void opens_link(GSimpleAction *action, GVariant *none, gpointer data) {
 static gboolean shows_menu(WebKitWebView *of, WebKitContextMenu *menu, GdkEvent *event,
                            WebKitHitTestResult *on, gpointer data) {
   gboolean has_none = only_known(menu, TRUE);
+  if (drive_hides_menu(((Tab *)data)->drive)) return TRUE;
   const char *link = webkit_hit_test_result_context_is_link(on)
                          ? webkit_hit_test_result_get_link_uri(on)
                          : NULL;

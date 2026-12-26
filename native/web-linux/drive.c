@@ -28,6 +28,8 @@ struct Drive {
   WebKitUserContentManager *content;
   GHashTable *questions;
   guint asked;
+  /* The last press was the agent's, and this one is being made. */
+  gboolean has_pressed, presses;
 };
 
 typedef struct {
@@ -52,6 +54,15 @@ static gboolean said(WebKitUserContentManager *of, JSCValue *words, WebKitScript
   return TRUE;
 }
 
+static gboolean pressed(GtkWidget *view, GdkEvent *event, gpointer data) {
+  Drive *drive = data;
+  drive->has_pressed = drive->presses;
+  return FALSE;
+}
+
+/* A menu that an agent's press opens would lie over the page until the person closes it. */
+gboolean drive_hides_menu(const Drive *drive) { return drive && drive->has_pressed; }
+
 Drive *drive_new(guint number, WebKitWebView *view, WebKitUserContentManager *content,
                  const char *page, const char *console) {
   Drive *drive = g_new0(Drive, 1);
@@ -60,6 +71,7 @@ Drive *drive_new(guint number, WebKitWebView *view, WebKitUserContentManager *co
   drive->content = g_object_ref(content);
   drive->questions = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL,
                                            (GDestroyNotify)webkit_script_message_reply_unref);
+  g_signal_connect(view, "button-press-event", G_CALLBACK(pressed), drive);
   webkit_user_content_manager_register_script_message_handler_with_reply(content, PORT, WORLD);
   g_signal_connect(content, "script-message-with-reply-received::" PORT, G_CALLBACK(said), drive);
   WebKitUserScript *script = webkit_user_script_new_for_world(
@@ -77,6 +89,7 @@ Drive *drive_new(guint number, WebKitWebView *view, WebKitUserContentManager *co
 void drive_free(Drive *drive) {
   if (!drive) return;
   g_signal_handlers_disconnect_by_data(drive->content, drive);
+  g_signal_handlers_disconnect_by_data(drive->view, drive);
   webkit_user_content_manager_unregister_script_message_handler_in_world(drive->content, PORT, WORLD);
   webkit_user_content_manager_remove_all_scripts(drive->content);
   g_hash_table_destroy(drive->questions);
@@ -211,7 +224,9 @@ static void point(Drive *drive, char **with) {
   event->button.button = button;
   event->button.state = is_down ? state : state | (GDK_BUTTON1_MASK << (button - 1));
   gdk_event_set_device(event, device);
+  drive->presses = TRUE;
   gtk_widget_event(GTK_WIDGET(drive->view), event);
+  drive->presses = FALSE;
   gdk_event_free(event);
 }
 
