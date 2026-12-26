@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use talia_native_client::connect::{Ask, Failure, Heard, Known, LinkStep, SignIn, Told};
 use talia_native_client::{Action, Event};
 
+pub use crate::access_scenes::may_everything;
 use crate::app::{App, Main, Server};
 use crate::connect_devices_scenes::{requires, snapshot};
 use crate::scenes::Scene;

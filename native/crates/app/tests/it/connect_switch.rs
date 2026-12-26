@@ -3,9 +3,12 @@
 
 use rune::Runtime;
 use serde_json::Value;
+
 use talia_native::app::App;
 use talia_native::app::settings::Page;
-use talia_native::connect_switch_scenes::{asked, linked, no_place, says, told, unlinked};
+use talia_native::connect_switch_scenes::{
+    asked, linked, may_everything, no_place, says, told, unlinked,
+};
 use talia_native_client::connect::{Control, LinkStep, Told};
 use talia_native_client::connection::State;
 
@@ -132,6 +135,11 @@ fn the_switch_links_the_machine_and_says_what_happens() {
     assert_eq!(titles(&mut runtime)[0], "Talia Connect linked");
     let main = runtime.state.main_mut().expect("the main screen");
     main.open_settings(Page::Access);
+    settle(&mut runtime);
+    // On, and what this session may do is asked again.
+    assert_eq!(switch(&runtime), HELD);
+    let main = runtime.state.main_mut().expect("the main screen");
+    may_everything(main, "remote-reachable");
     settle(&mut runtime);
     assert_eq!(switch(&runtime), ON);
     assert!(shows(&runtime, "Tunnel connected · 4 connections · QUIC"));
