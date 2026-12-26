@@ -8,8 +8,8 @@
 use rune::{Tx, WakeKey};
 use talia_native_client::Action;
 use talia_native_client::connect::{
-    Account, Ask, Control, Facts, Failure, Heard, Hold, Known, LinkState, LinkStep, May, Roster,
-    Row, SignIn, Told, looks_like_a_tunnel, over_connect,
+    Account, Ask, Control, Facts, Failure, Heard, Hold, Known, LinkState, LinkStep, May, Place,
+    Roster, Row, SignIn, Told, looks_like_a_tunnel, over_connect,
 };
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
@@ -66,6 +66,25 @@ pub struct State {
     unlisted: bool,
     /// It is the server of the computer that the app runs on.
     this_computer: bool,
+}
+
+/// How a phone that is signed in to the page of Talia Connect gets to a machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PhoneWay {
+    Asking,
+    Reached,
+    /// The tunnel is open, and nobody has looked yet whether it leads here.
+    On,
+    /// It is open, and does not lead here.
+    Shut {
+        why: Option<String>,
+    },
+    /// The machine is in no account.
+    Off,
+    /// It is in another account than that of whoever is signed in here.
+    Anothers,
+    /// The machine is away, too old or does not say it to this session.
+    Unknown,
 }
 
 struct Switching {
@@ -287,7 +306,7 @@ impl Main {
 
     /// Has the state of the link and what this session may do asked for, also when the page is
     /// closed.
-    pub(super) fn want_connect_state(&mut self, wanted: bool, now: Millis) {
+    pub(crate) fn want_connect_state(&mut self, wanted: bool, now: Millis) {
         let new = !std::mem::replace(&mut self.connect_switch.wanted, wanted) && wanted;
         if !wanted || !self.connect_there() {
             return;
@@ -341,6 +360,38 @@ impl Main {
         match &self.connect_switch.known {
             Known::Read(link) => link.is_reached(),
             _ => None,
+        }
+    }
+
+    /// Whether a phone gets to this machine by the page of the account, for whoever is signed in here
+    /// (`PhoneConnectLink` of the web app's welcome).
+    #[must_use]
+    pub fn phone_way(&self) -> PhoneWay {
+        let state = &self.connect_switch;
+        if !self.connect_there() || self.may(READ) == Some(false) {
+            return PhoneWay::Unknown;
+        }
+        if !state.fresh || state.stale || state.switching.is_some() {
+            return PhoneWay::Asking;
+        }
+        let link = match &state.known {
+            Known::Read(link) => link,
+            Known::Unread => return PhoneWay::Asking,
+            Known::Old | Known::Failed(_) => return PhoneWay::Unknown,
+        };
+        let service = state.service.as_deref();
+        if !link.linked || !link.is_on() || service.is_some_and(|one| link.is_elsewhere(one)) {
+            return PhoneWay::Off;
+        }
+        if self.connect_is_anothers() {
+            return PhoneWay::Anothers;
+        }
+        match link.is_reached() {
+            Some(true) => PhoneWay::Reached,
+            Some(false) => PhoneWay::Shut {
+                why: self.connect_row().and_then(|row| row.note),
+            },
+            None => PhoneWay::On,
         }
     }
 
@@ -505,7 +556,7 @@ impl Main {
         let there = self.connect_there();
         let state = &mut self.connect_switch;
         state.sign_in.as_ref()?;
-        if !shown {
+        if !shown && !state.wanted {
             state.fresh = false;
         }
         if opened {
@@ -549,6 +600,21 @@ impl Main {
 }
 
 impl App {
+    /// The machine that the page about phones speaks of, and whether that is this computer: else it
+    /// is the shown one, where the app has none here.
+    pub(crate) fn computer_for_phone(&self) -> (&str, bool) {
+        match self.this_computer() {
+            Some(here) => (here, true),
+            None => (self.shown_server(), false),
+        }
+    }
+
+    /// Where the person's machines are in any browser.
+    pub(crate) fn connect_page_address(&self) -> &str {
+        self.connect_account()
+            .map_or(Place::usual_page(), Account::page_address)
+    }
+
     /// After the servers were heard, and before the row is drawn.
     pub(super) fn tend_connect_switch(&mut self, tx: &mut Tx) -> bool {
         let now = self.time();

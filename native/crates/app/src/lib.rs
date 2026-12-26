@@ -233,6 +233,8 @@ mod pasted_view;
 pub mod pdf;
 pub mod pdf_scenes;
 mod pdf_view;
+mod phone_scenes;
+mod phone_view;
 mod pill_scenes;
 mod pill_view;
 mod pin_view;

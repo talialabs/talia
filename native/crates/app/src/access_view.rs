@@ -534,9 +534,13 @@ pub(crate) fn copy(
         .key(key.to_owned())
 }
 
-/// The modules of a QR code as rectangles, black on white in both looks: that is what cameras read.
 fn qr(url: &Secret) -> El {
-    let Ok(code) = QrCode::encode_text(url.reveal(), QrCodeEcc::Medium) else {
+    qr_code(url.reveal(), "Pairing link. Scan to open on another device").data(Mask::Private)
+}
+
+/// The modules of a QR code as rectangles, black on white in both looks: that is what cameras read.
+pub(crate) fn qr_code(words: &str, label: &str) -> El {
+    let Ok(code) = QrCode::encode_text(words, QrCodeEcc::Medium) else {
         return col();
     };
     let across = code.size() + 2 * MARGIN;
@@ -564,9 +568,8 @@ fn qr(url: &Secret) -> El {
     }
     let whole = at(across - MARGIN);
     el().key("qr")
-        .data(Mask::Private)
         .role("img")
-        .label("Pairing link. Scan to open on another device")
+        .label(label.to_owned())
         .size(whole, whole)
         .fill(Color::WHITE)
         .children(dark)

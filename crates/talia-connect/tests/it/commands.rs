@@ -123,6 +123,7 @@ pub async fn told(
             },
             lines: &mut typed,
         },
+        draws: Some(|_| Some("a code".to_owned())),
     };
     let done = run(command, &mut around).await;
     done.map_err(|error| error.to_string())
@@ -928,6 +929,7 @@ async fn another_service_that_is_set_by_half_is_refused() {
             browse: &|_| false,
             lines: &mut nothing_typed(),
         },
+        draws: None,
     };
     let refused = run(Command::Link(None), &mut around).await.unwrap_err();
     assert!(
@@ -996,6 +998,8 @@ async fn with_a_server_the_command_waits_for_the_tunnel_and_for_its_end() {
         said.contains("Open https://page.example on any device"),
         "{said}"
     );
+    // Not before it leads somewhere.
+    assert!(!said.contains("a code"), "{said}");
 
     // Whatever the server asks meanwhile, this is the answer to the command.
     server

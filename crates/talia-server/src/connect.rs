@@ -129,6 +129,7 @@ async fn with<T>(
             browse: &crate::browse,
             lines: &mut lines,
         },
+        draws: None,
     };
     what(&mut around).await
 }
@@ -141,7 +142,10 @@ pub fn run(command: Command, state_dir: PathBuf) -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    let term = std::env::var("TERM").ok();
+    let seen = std::io::stdout().is_terminal() && term.is_none_or(|term| term != "dumb");
     let done = with(&state_dir, async |around| {
+        around.draws = seen.then_some(talia_cli::qr::terminal);
         command::run(command, around).await
     });
     hints::told(runtime.block_on(done), &hints::base_dir(&state_dir))
