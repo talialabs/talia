@@ -7,7 +7,9 @@ use axum::body::Body;
 use axum::http::Request;
 use serde_json::{Value, json};
 use talia_app::ServerOptions;
-use talia_auth::{CommandSessions, ConnectDevice, standard_client_scopes};
+use talia_auth::{
+    CommandSessions, ConnectDevice, administrative_client_scopes, standard_client_scopes,
+};
 use talia_contracts::{AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access};
 use talia_kernel::Env;
 
@@ -18,16 +20,20 @@ const ASK: &str = "/api/talia/connect-right";
 const TOKEN: &str = "/oauth/token";
 const RIGHT: &str = "relay:configure";
 const CONFIGURE: Scope = Scope::RelayConfigure;
+const CODES: &str = "/api/auth/pairing-token";
+/// The one of these that is no field of the form but a header.
+const AGENT: &str = "user-agent";
 /// What the app says of itself.
-const APP: [(&str, &str); 2] = [
+const APP: [(&str, &str); 3] = [
     ("client_label", "talia desktop"),
     ("client_device_type", "desktop"),
+    (AGENT, "talia-desktop (Linux)"),
 ];
 
 /// A code of the kind that "Create pairing link" makes: with the standard scopes.
 async fn code(server: &Server, owner: &SignedIn, body: Value) -> String {
     let shown = [("cookie", owner.cookie.as_str())];
-    let answer = { server.send(post("/api/auth/pairing-token", &body, &shown)) }.await;
+    let answer = { server.send(post(CODES, &body, &shown)) }.await;
     let answer = read(&answer);
     answer["credential"].as_str().unwrap().to_owned()
 }
@@ -45,11 +51,15 @@ async fn traded(server: &Server, form: &[(&str, &str)], proof: Option<String>) -
         "urn:ietf:params:oauth:grant-type:token-exchange",
     );
     body.append_pair("requested_token_type", ACCESS);
-    for (name, value) in form {
-        body.append_pair(name, value);
-    }
     let mut request =
         Request::post(TOKEN).header("content-type", "application/x-www-form-urlencoded");
+    for (name, value) in form {
+        if *name == AGENT {
+            request = request.header(AGENT, *value);
+        } else {
+            body.append_pair(name, value);
+        }
+    }
     if let Some(proof) = proof {
         request = request.header("dpop", proof);
     }
@@ -94,6 +104,18 @@ fn shown<'a>(headers: &'a [(&'static str, String)]) -> Vec<(&'static str, &'a st
 
 async fn ask(server: &Server, headers: &[(&'static str, String)]) -> Answer {
     server.send(post(ASK, &json!({}), &shown(headers))).await
+}
+
+/// Asks for a code that hands these scopes to another client.
+async fn hand_on(server: &Server, headers: &[(&'static str, String)], scopes: &[Scope]) -> Answer {
+    let body = json!({ "scopes": scopes });
+    server.send(post(CODES, &body, &shown(headers))).await
+}
+
+fn is_not_handed_on(answer: &Answer) {
+    assert_eq!(answer.status, 403, "{}", answer.body);
+    let answer: Value = serde_json::from_str(&answer.body).unwrap();
+    assert_eq!(answer["requiredPermission"], RIGHT);
 }
 
 /// Whether the session has the right, as the server itself says.
@@ -218,6 +240,68 @@ async fn a_key_is_proven_as_always_and_a_renewal_keeps_the_right() {
     let token = traded(&server, &form, Some(proof)).await;
     let line = ("GET", "/api/auth/session");
     assert!(has(&server, &proven(&server, &phone, line, &token)).await);
+    // It is still known that it came from the press.
+    let mine = proven(&server, &phone, ("POST", CODES), &token);
+    is_not_handed_on(&hand_on(&server, &mine, &[CONFIGURE]).await);
+}
+
+/// The name of a link takes the place of what the client calls itself.
+#[tokio::test]
+async fn the_app_is_known_whatever_its_link_was_called() {
+    let server = Server::unscripted().await;
+    let owner = server.sign_in().await;
+    let mut codes = vec![code(&server, &owner, json!({ "label": "somebody's" })).await];
+    let commands = commands(&server).await;
+    // The first is what the command says without `--label`, the second what the app gives over SSH.
+    for name in ["talia pair", "talia over SSH"] {
+        let link = commands.create_pairing_link(standard_client_scopes(), Some(name.into()), None);
+        codes.push(link.await.unwrap().credential);
+    }
+    for (index, code) in (2..).zip(&codes) {
+        let mine = bearer(&paired(&server, code, &APP, None).await);
+        assert!(!has(&server, &mine).await);
+        let answer = ask(&server, &mine).await;
+        assert_eq!(answer.body, r#"{"connectRight":"has"}"#);
+        assert!(has(&server, &mine).await);
+        assert_eq!(how_many(&server).await, index);
+    }
+}
+
+#[tokio::test]
+async fn what_the_press_gave_is_not_handed_on_and_what_a_link_gave_is() {
+    let server = Server::unscripted().await;
+    let owner = server.sign_in().await;
+    let plain = code(&server, &owner, json!({})).await;
+    let pressed = bearer(&paired(&server, &plain, &APP, None).await);
+    assert_eq!(ask(&server, &pressed).await.status, 200);
+    let every = administrative_client_scopes();
+    let standard = standard_client_scopes();
+    for scopes in [&every[..], &[CONFIGURE]] {
+        is_not_handed_on(&hand_on(&server, &pressed, scopes).await);
+    }
+    // All else is as before.
+    let next = hand_on(&server, &pressed, &standard).await;
+    let next = read(&next)["credential"].as_str().unwrap().to_owned();
+    let next = bearer(&paired(&server, &next, &APP, None).await);
+    assert!(!has(&server, &next).await);
+
+    // Of whom made the link or the sign-in with it. A press changes nothing for them.
+    let link = code(&server, &owner, json!({ "scopes": every })).await;
+    let linked = bearer(&paired(&server, &link, &APP, None).await);
+    assert_eq!(ask(&server, &linked).await.status, 200);
+    let commands = commands(&server).await;
+    let issued = commands.issue_session(every.clone(), None, None, None);
+    let issued = bearer(&issued.await.unwrap().token);
+
+    // A restart forgets nothing of it.
+    let server = server.restart().await;
+    is_not_handed_on(&hand_on(&server, &pressed, &every).await);
+    for given in [linked, issued] {
+        let code = hand_on(&server, &given, &every).await;
+        let code = read(&code)["credential"].as_str().unwrap().to_owned();
+        let next = bearer(&paired(&server, &code, &APP, None).await);
+        assert!(has(&server, &next).await);
+    }
 }
 
 #[tokio::test]
@@ -226,11 +310,14 @@ async fn no_other_kind_of_session_is_given_it() {
     let (owner, phone) = (server.sign_in().await, Phone::new());
     let mut refused = Vec::new();
 
-    // A browser, also by a link that somebody named after the app.
-    for body in [json!({}), json!({ "label": "talia desktop" })] {
+    // A browser, also by a link that somebody named after the app, and one that says it is the app.
+    for (body, headers) in [
+        (json!({}), &[][..]),
+        (json!({ "label": "talia desktop" }), &[APP[2]][..]),
+    ] {
         let code = code(&server, &owner, body).await;
         let path = "/api/auth/browser-session";
-        let answer = { server.send(post(path, &json!({ "credential": code }), &[])) }.await;
+        let answer = { server.send(post(path, &json!({ "credential": code }), headers)) }.await;
         let cookie = answer.headers["set-cookie"].to_str().unwrap();
         let cookie = cookie.split(';').next().unwrap().to_owned();
         refused.push(("a browser", vec![("cookie", cookie)]));
@@ -239,17 +326,45 @@ async fn no_other_kind_of_session_is_given_it() {
     // Others that were paired with a link.
     for (name, about) in [
         ("nobody knows what", &[][..]),
-        ("a phone", &[APP[0], ("client_device_type", "mobile")]),
-        ("a program", &[APP[0], ("client_device_type", "bot")]),
-        ("another app", &[("client_label", "an app"), APP[1]]),
+        (
+            "a phone",
+            &[APP[0], ("client_device_type", "mobile"), APP[2]],
+        ),
+        (
+            "a program",
+            &[APP[0], ("client_device_type", "bot"), APP[2]],
+        ),
+        ("another app", &[APP[0], APP[1]]),
+        (
+            "another app that names this one",
+            &[APP[0], APP[1], (AGENT, "Other/1.0 talia-desktop (Linux)")],
+        ),
     ] {
         let code = code(&server, &owner, json!({})).await;
         let token = paired(&server, &code, about, None).await;
         refused.push((name, bearer(&token).to_vec()));
     }
-    let named = code(&server, &owner, json!({ "label": "somebody's" })).await;
-    let token = paired(&server, &named, &APP, None).await;
-    refused.push(("a link with a name", bearer(&token).to_vec()));
+
+    // A linked server had the code made. That is said also when that server's words are not there.
+    let links = &server.links;
+    let asks = Request::new(Body::empty()).into_parts().0;
+    let made = links.issue(
+        &asks,
+        "T3 Code · a machine",
+        Access::FullAccess,
+        links.revocations(),
+    );
+    let token = made.await.unwrap().token;
+    let asks = Request::builder().header("authorization", format!("Bearer {token}"));
+    let asks = asks.body(Body::empty()).unwrap().into_parts().0;
+    let caller = links.authenticate(&asks).await.unwrap();
+    let standard = standard_client_scopes();
+    for label in ["talia desktop · via a machine", "talia desktop"] {
+        let code = links.client_code(&caller, &standard, label);
+        let code = code.await.unwrap().unwrap().credential;
+        let token = paired(&server, &code, &APP, None).await;
+        refused.push(("by a linked server", bearer(&token).to_vec()));
+    }
 
     // Over the account.
     let key = phone.thumbprint();
@@ -266,7 +381,6 @@ async fn no_other_kind_of_session_is_given_it() {
 
     // The commands of the program, one of them with the app's name.
     let commands = commands(&server).await;
-    let standard = standard_client_scopes();
     let command = commands.client("talia desktop", &standard).await.unwrap();
     refused.push(("a command", bearer(&command.token).to_vec()));
     let label = Some("talia desktop".to_owned());
@@ -281,7 +395,6 @@ async fn no_other_kind_of_session_is_given_it() {
     }
 
     // These are no sign-ins for this route at all.
-    let links = &server.links;
     let agent = links
         .issue_agent(
             &Request::new(Body::empty()).into_parts().0,
@@ -330,15 +443,17 @@ async fn whoever_may_do_less_than_the_standard_is_never_given_it() {
     assert_eq!(how_many(&server).await, 1);
 }
 
-/// A session that is over gets nothing, and neither does one of another subject with the app's
-/// name.
+/// A session that is over gets nothing, and neither does one that is not the app's by any part of
+/// the rule.
 #[tokio::test]
 async fn the_row_decides() {
     let changes = [
         ("subject = 'cli-issued-session'", 403),
         ("subject = 'cloud-connect'", 403),
         ("client_device_type = 'tablet'", 403),
-        ("client_label = NULL", 403),
+        ("client_user_agent = NULL", 403),
+        ("client_label = 'talia desktop · via a machine'", 403),
+        ("client_label = NULL", 200),
         ("revoked_at = '2026-01-01T00:00:00.000Z'", 401),
         ("expires_at = '2026-01-01T00:00:00.000Z'", 401),
     ];
@@ -351,7 +466,8 @@ async fn the_row_decides() {
         changed(&server, &id, change.to_owned()).await;
         let answer = ask(&server, &mine).await;
         assert_eq!(answer.status, status, "{change}: {}", answer.body);
-        assert_eq!(how_many(&server).await, 1, "{change}");
+        let with_the_owner = if status == 200 { 2 } else { 1 };
+        assert_eq!(how_many(&server).await, with_the_owner, "{change}");
     }
 }
 

@@ -6,7 +6,8 @@
 //! **What this gives access to.** Whoever has that scope decides which account service may make
 //! credentials for this server. Only a session that can already open a terminal and manage access is
 //! given it, so that it can do nothing new: it could run `talia connect` there. That it is the app is
-//! what the client said of itself when it was paired; nothing here can know it.
+//! what the client said of itself when it was paired; nothing here can know it. What it was given it
+//! may not hand on (`Verified::may_give`).
 
 use std::sync::Arc;
 
@@ -21,8 +22,9 @@ use crate::rows::{self, DeviceType, Session};
 use crate::scopes;
 use crate::service::Service;
 
-/// What the app calls itself when it is paired (`native/crates/client/src/http.rs`).
-const APP: &str = "talia desktop";
+/// How the app's user agent starts, in every version that can pair (`native/crates/client/src/rpc.rs`).
+/// Not its label: the name of a pairing link takes that one's place, and `talia pair` always gives one.
+const APP: &str = "talia-desktop (";
 
 /// How a session stands to the scope that switching Talia Connect on needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -49,6 +51,7 @@ fn right_of(session: &Session) -> ConnectRight {
     if has(&Scope::RelayConfigure) {
         return ConnectRight::Has;
     }
+    let agent = session.client.user_agent.as_deref();
     // `terminal:operate`, `access:write` and `relay:write` are among them.
     let is_app = scopes::standard().iter().all(has)
         && session.subject == PAIRING_SUBJECT
@@ -57,7 +60,8 @@ fn right_of(session: &Session) -> ConnectRight {
             Method::BearerAccessToken | Method::DpopAccessToken
         )
         && session.client.device_type == DeviceType::Desktop
-        && session.client.label.as_deref() == Some(APP);
+        && agent.is_some_and(|agent| agent.starts_with(APP))
+        && !session.client.is_via_link();
     if is_app {
         ConnectRight::Press
     } else {
@@ -107,5 +111,49 @@ impl ConnectRights for Service {
         read.map(|session| right_of(&session))
             .inspect_err(|error| tracing::error!(%error, "could not read what a session may do"))
             .ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::AuthError;
+    use crate::rows::Client;
+
+    /// The request is let in first and its session changed after that: what is revoked in between
+    /// is given nothing.
+    #[tokio::test]
+    async fn a_revocation_between_the_check_and_the_grant_wins() {
+        let (_dir, store, core) = crate::core::tests::opened().await;
+        let app = Client {
+            user_agent: Some(format!("{APP}Linux)")),
+            device_type: DeviceType::Desktop,
+            ..Client::default()
+        };
+        let inside = Arc::clone(&core);
+        let made = store.write(move |tx| {
+            inside.issue_bearer(tx, PAIRING_SUBJECT, scopes::standard(), app, None, None)
+        });
+        let (id, issued) = made.await.unwrap();
+
+        let (inside, session) = (Arc::clone(&core), id.clone());
+        let checked = store.write(move |tx| {
+            let claims = inside.signer.session(&issued.token)?;
+            let checked = inside.verify(tx, &claims)?;
+            assert_eq!(checked.id, session);
+            Ok::<_, AuthError>(right_of(&live(tx, &session, inside.now())?))
+        });
+        assert_eq!(checked.await.unwrap(), ConnectRight::Press);
+
+        let (inside, session) = (Arc::clone(&core), id.clone());
+        let ended = store.write(move |tx| inside.end_session(tx, &session));
+        ended.await.unwrap();
+
+        let session = id.clone();
+        let given = store.write(move |tx| core.give_connect_right(tx, &session));
+        let refused = given.await.unwrap_err();
+        assert!(refused.is_credential(), "{refused:?}");
+        let row = store.write(move |tx| rows::session(tx, &id)).await.unwrap();
+        assert_eq!(row.unwrap().scopes, scopes::standard());
     }
 }

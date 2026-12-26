@@ -158,11 +158,17 @@ impl Service {
     }
 
     fn require(&self, session: &Verified, scope: Scope) -> Result<(), Response> {
-        if session.scopes.contains(&scope) {
-            Ok(())
-        } else {
-            Err(answer::scope_required(self.random.as_ref(), scope))
-        }
+        self.unless_lacking(session.scopes.contains(&scope), scope)
+    }
+
+    /// `require` for a scope that another client is to get.
+    fn require_to_give(&self, session: &Verified, scope: Scope) -> Result<(), Response> {
+        self.unless_lacking(session.may_give(scope), scope)
+    }
+
+    fn unless_lacking(&self, may: bool, scope: Scope) -> Result<(), Response> {
+        may.then_some(())
+            .ok_or_else(|| answer::scope_required(self.random.as_ref(), scope))
     }
 }
 
@@ -583,7 +589,7 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
     service.require(&session, Scope::AccessWrite)?;
     if let Some(access) = request.access {
         for scope in links::scopes_of(access) {
-            service.require(&session, scope)?;
+            service.require_to_give(&session, scope)?;
         }
         // Without a purpose it approves one agent's sign-in.
         let purpose = request.purpose.is_some().then_some("peer-link");
@@ -609,7 +615,7 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
         return Err(answer::invalid_request(random, "invalid_scope"));
     }
     for scope in &scopes {
-        service.require(&session, *scope)?;
+        service.require_to_give(&session, *scope)?;
     }
     let key = service.binding(&session, request.bind_to_session_key.as_ref())?;
     let label = request.label.map(String::from);
