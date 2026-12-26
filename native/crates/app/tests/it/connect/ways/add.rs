@@ -427,6 +427,24 @@ fn a_machine_that_is_not_saved_any_more_is_said_before_the_code_is_used() {
     assert_eq!(saved(&stage), []);
 }
 
+/// The same for "Add Talia Connect", which would add it as a machine of its own.
+#[test]
+fn a_machine_that_is_not_saved_any_more_gets_no_way_over_the_account() {
+    let (stage, door) = stage();
+    door.opens();
+    let mut runtime = signed_in(&stage);
+    until_looked(&mut runtime, "its own way", is_over(&door));
+    heard_again(&stage, &mut runtime);
+    opens(&mut runtime);
+    stage.store().remove(MACHINE).expect("the file");
+    // As a person's press on "Remove" notes it. Else the account brings the machine back.
+    let noted = stage.store().note_removed(MACHINE, None);
+    noted.expect("the file");
+    runtime.click("add-route-of-account");
+    let words = "This machine is not saved any more. Add it as its own environment instead.";
+    assert_eq!(refusal(&runtime).as_deref(), Some(words));
+}
+
 /// The page stays with the reason, as upstream's dialog does, and the next press works.
 #[test]
 fn a_way_over_the_account_that_cannot_be_saved_is_said_on_the_page() {

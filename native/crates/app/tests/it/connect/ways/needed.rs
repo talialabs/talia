@@ -79,6 +79,13 @@ fn goes_away(runtime: &mut Runtime<App>, door: &Door) {
     assert!(!is_begun(runtime), "it may come right back");
 }
 
+/// The connection ends from outside, as when the network goes.
+fn ends(ssh: &Ssh) {
+    let master = std::fs::read_to_string(ssh.folder.path().join("master")).expect("a master");
+    let ended = std::process::Command::new("kill").arg(master).status();
+    assert!(ended.expect("kill").success());
+}
+
 #[test]
 fn ssh_behind_another_way_is_not_begun_before_it_is_needed() {
     let (_stage, door, _ssh, origin, mut runtime) = with_ssh();
@@ -102,9 +109,7 @@ fn ssh_that_ends_waits_for_the_way_before_it() {
     passes(3_000);
     until_looked(&mut runtime, "SSH", is_at(&origin));
 
-    let master = std::fs::read_to_string(ssh.folder.path().join("master")).expect("a master");
-    let ended = std::process::Command::new("kill").arg(master).status();
-    assert!(ended.expect("kill").success());
+    ends(&ssh);
     until(&mut runtime, "the end of it", |runtime| {
         !runtime.state.ssh.linked(MACHINE)
     });
@@ -155,21 +160,100 @@ fn ssh_that_is_put_first_is_begun_also_after_it_failed() {
     assert_eq!(ways(&stage), [&*origin, &*door.origin]);
 }
 
-/// Another copy of the app took the way over SSH away, by which this one's screen was not entered.
+fn was_run(ssh: &Ssh) -> bool {
+    ssh.folder.path().join("calls").exists()
+}
+
+/// Another copy of the app took the way over SSH away, or the whole machine, and this one has not
+/// read the list since.
 #[test]
 fn ssh_that_another_copy_took_away_is_not_begun() {
+    for machine in [false, true] {
+        let (stage, door, ssh, origin, mut runtime) = with_ssh();
+        if machine {
+            stage.store().remove(MACHINE).expect("the file");
+        } else {
+            is_gone(&stage, &origin);
+        }
+        goes_away(&mut runtime, &door);
+        assert_eq!(runtime.state.machines.known.len(), 1);
+        passes(3_000);
+        some_frames(&mut runtime);
+        some_frames(&mut runtime);
+        assert!(!is_begun(&runtime) && runtime.state.ssh.trouble(MACHINE).is_none());
+        assert!(!was_run(&ssh), "ssh was run");
+        assert!(Saved::read(&stage.store()).machines.is_empty());
+    }
+}
+
+/// The same where SSH comes first and has ended.
+#[test]
+fn ssh_that_ended_is_not_begun_again_when_another_copy_took_it_away() {
     let (stage, door, ssh, origin, mut runtime) = with_ssh();
+    runtime.update(|app, _| app.move_way(MACHINE, &origin, false));
+    until_looked(&mut runtime, "SSH", is_at(&origin));
     is_gone(&stage, &origin);
-    runtime.state.add_machine();
-    some_frames(&mut runtime);
-    runtime.update(|app, tx| app.leave_pairing(tx));
+    let calls = ssh.folder.path().join("calls");
+    std::fs::remove_file(&calls).expect("it was run");
+    ends(&ssh);
+    until(&mut runtime, "the end of it", |runtime| {
+        !runtime.state.ssh.linked(MACHINE)
+    });
     until_looked(&mut runtime, "its own way", is_over(&door));
+    assert!(!is_begun(&runtime));
+    // To look whether it is still there is not to begin it.
+    let calls = std::fs::read_to_string(calls).unwrap_or_default();
+    assert!(!calls.contains("\"-M\""), "it was run: {calls}");
+}
+
+/// What cannot be read says nothing about what was taken away.
+#[test]
+fn ssh_is_begun_when_the_list_cannot_be_read() {
+    let (stage, door, _ssh, origin, mut runtime) = with_ssh();
     goes_away(&mut runtime, &door);
-    passes(60_000);
+    let file = stage.folder.path().join("app/sessions.json");
+    let kept = std::fs::read(&file).expect("the list");
+    std::fs::write(&file, "{").expect("written");
+    passes(3_000);
+    until_looked(&mut runtime, "SSH", is_at(&origin));
+    assert!(Saved::read(&stage.store()).machines.contains_key(MACHINE));
+    std::fs::write(&file, kept).expect("written");
+}
+
+/// The address went just before the computer slept. The time that it slept is no wait.
+#[test]
+fn the_wait_for_another_way_begins_anew_after_a_sleep() {
+    let (_stage, door, ssh, origin, mut runtime) = with_ssh();
+    goes_away(&mut runtime, &door);
+    passes(3_600_000);
     some_frames(&mut runtime);
-    assert!(!is_begun(&runtime) && runtime.state.ssh.trouble(MACHINE).is_none());
-    assert!(!ssh.folder.path().join("calls").exists(), "ssh was run");
-    assert!(Saved::read(&stage.store()).machines.is_empty());
+    passes(2_999);
+    some_frames(&mut runtime);
+    assert!(!is_begun(&runtime) && !was_run(&ssh), "it slept");
+    passes(1);
+    until_looked(&mut runtime, "SSH", is_at(&origin));
+}
+
+/// Started away from home: until the sign-in is read and Talia Connect carries the machine, it
+/// takes longer than an address does.
+#[test]
+fn talia_connect_before_ssh_gets_the_longer_wait() {
+    let (stage, door) = stage();
+    drop(with_both(&stage));
+    let ssh = Ssh::to(&stage.there.machine);
+    let origin = also_over_ssh(&stage);
+    let connect = ways(&stage).pop().expect("the account");
+    let order = [door.origin.clone(), connect, origin];
+    assert!(stage.store().order_ways(MACHINE, &order).expect("the file"));
+    assert_eq!(ways(&stage), order);
+    let mut runtime = starts(&stage, &ssh);
+    some_frames(&mut runtime);
+    passes(9_999);
+    some_frames(&mut runtime);
+    assert!(!is_begun(&runtime) && !was_run(&ssh), "it had no time");
+    stage.give_account(&mut runtime);
+    until(&mut runtime, "the way over the account", is_over_account);
+    assert!(!was_run(&ssh));
 }
 
 /// Away from home a machine of the account is reached without a password.
@@ -188,11 +272,13 @@ fn ssh_is_not_begun_while_the_account_carries_the_machine() {
     passes(60_000);
     some_frames(&mut runtime);
     assert!(is_over_account(&runtime) && !is_begun(&runtime));
-    assert!(!ssh.folder.path().join("calls").exists(), "ssh was run");
+    assert!(!was_run(&ssh), "ssh was run");
 }
 
-/// Whoever pairs with the machine waits until the test lets it.
+/// Whoever pairs with the machine from now on waits until the test lets it. What was asked before is
+/// forgotten: a connection over the account gets its token at the same place.
 fn holds_pairing(stage: &Stage) -> Arc<Semaphore> {
+    stage.there.heard.lock().expect("heard").clear();
     let held = Arc::new(Semaphore::new(0));
     { stage.there.held.lock().expect("what waits") }.insert(PAIRING.to_owned(), Arc::clone(&held));
     held
@@ -230,6 +316,43 @@ fn a_way_over_ssh_whose_code_is_used_is_kept_after_the_page_was_left() {
     assert!(Saved::read(&stage.store()).machines.contains_key(MACHINE));
     assert!(is_over(&door)(&runtime));
     assert_eq!(draft(&runtime), "half a message");
+}
+
+/// Each try uses a code up, and leaves a client of this app on the machine.
+#[test]
+fn a_machine_that_is_still_being_added_over_ssh_is_not_added_twice() {
+    let (stage, door) = stage();
+    let mut runtime = at_its_door(&stage, &door);
+    let ssh = Ssh::to(&stage.there.machine);
+    at_ssh(&mut runtime, &ssh);
+    gives(&stage, NEW);
+    let held = holds_pairing(&stage);
+    opens(&mut runtime);
+    chooses_ssh(&mut runtime);
+    until_paired(&mut runtime, &stage);
+    runtime.update(|app, tx| app.leave_pairing(tx));
+    some_frames(&mut runtime);
+    let words = "This machine is still being added over SSH. Try again in a moment.";
+    for route in [true, false] {
+        if route {
+            opens(&mut runtime);
+        } else {
+            runtime.state.add_machine();
+            runtime.frame(FRAME);
+        }
+        chooses_ssh(&mut runtime);
+        some_frames(&mut runtime);
+        let form = runtime.state.ssh.form.as_ref().expect("the form");
+        assert_eq!(form.problem.as_deref(), Some(words));
+        assert!(!runtime.state.ssh.adding());
+        runtime.update(|app, tx| app.leave_pairing(tx));
+        some_frames(&mut runtime);
+    }
+    held.add_permits(1);
+    until(&mut runtime, "both ways", |_| {
+        ways(&stage) == [&*door.origin, &*over_ssh()]
+    });
+    assert_eq!(stage.there.count(PAIRING), 1, "a second code was used");
 }
 
 /// Nothing is left on the other machine by then.

@@ -43,10 +43,15 @@ const READING: Millis = 500;
 /// How long a machine is away over the ways before the one over SSH until that is made. Making it
 /// may ask the person, so a connection that comes right back is waited for.
 const PATIENCE: Millis = 3_000;
-/// The same where a way comes after SSH, which has to be tried first: it may need no password.
+/// The same where a way comes after SSH, which has to be tried first, or where Talia Connect may
+/// carry it, for which the sign-in is read at the start: neither needs a password.
 const PATIENCE_FOR_MORE: Millis = 10_000;
+/// Looked at so much later than it was to be, the computer has slept: that is not time in which the
+/// other ways were tried.
+const SLEPT: Millis = 5_000;
 /// Looks again at who is away.
 const WAITS: WakeKey = WakeKey::new(161);
+const STILL_ADDED: &str = "This machine is still being added over SSH. Try again in a moment.";
 
 /// "Add environment" over SSH.
 pub struct Form {
@@ -177,6 +182,8 @@ pub struct State {
     behind: HashMap<String, Behind>,
     /// A way over SSH that was added is on its way to the file.
     pub(super) keeps: bool,
+    /// The machines whose way over SSH is on its way to the file after its page was left.
+    pub(super) keeps_aside: HashSet<String>,
     /// The machines to connect again, in turn.
     due: VecDeque<String>,
     /// Why a machine is not connected. It is not tried again by itself.
@@ -241,6 +248,16 @@ impl State {
     pub fn adding(&self) -> bool {
         let of_form = |attempt: &Attempt| attempt.purpose.is_of_form() && !attempt.left;
         self.keeps || self.attempts.iter().any(of_form)
+    }
+
+    /// Whether this is still being added from a page that was left. Its code is used, and another
+    /// attempt would use a second one.
+    fn adds_aside(&self, route: Option<&str>, target: &Target) -> bool {
+        let same = |attempt: &Attempt| {
+            let of_route = matches!(&attempt.purpose, Purpose::Route(id) if Some(&**id) == route);
+            attempt.left && (of_route || attempt.target == *target)
+        };
+        self.attempts.iter().any(same) || route.is_some_and(|id| self.keeps_aside.contains(id))
     }
 
     /// How a machine reached over SSH is named where another has its address.
@@ -550,17 +567,25 @@ impl App {
         }
         let route = self.adds_route_to().map(str::to_owned);
         let no = route.as_ref().and_then(|id| self.takes_no_way_over_ssh(id));
-        let Some(form) = &mut self.ssh.form else {
+        let Some(form) = &self.ssh.form else {
             return;
         };
-        form.problem = no.map(str::to_owned);
-        if form.problem.is_some() {
-            return;
-        }
-        let purpose = route.map_or(Purpose::Add, Purpose::Route);
-        match Target::typed(&form.host.text, &form.user.text, &form.port.text) {
-            Ok(target) => self.ssh_start(purpose, target),
-            Err(error) => form.problem = Some(error.to_string()),
+        let typed = Target::typed(&form.host.text, &form.user.text, &form.port.text);
+        let problem = match (no, typed) {
+            (Some(no), _) => no.to_owned(),
+            (None, Err(error)) => error.to_string(),
+            (None, Ok(target)) if self.ssh.adds_aside(route.as_deref(), &target) => {
+                STILL_ADDED.to_owned()
+            }
+            (None, Ok(target)) => {
+                if let Some(form) = &mut self.ssh.form {
+                    form.problem = None;
+                }
+                return self.ssh_start(route.map_or(Purpose::Add, Purpose::Route), target);
+            }
+        };
+        if let Some(form) = &mut self.ssh.form {
+            form.problem = Some(problem);
         }
     }
 
@@ -830,6 +855,7 @@ impl App {
     fn ssh_end(&mut self, environment_id: &str) -> Option<(Target, Saved, Option<Arc<Link>>)> {
         let held = self.ssh.held.remove(environment_id);
         self.ssh.due.retain(|id| id != environment_id);
+        self.ssh.wanted.remove(environment_id);
         self.ssh.trouble.remove(environment_id);
         self.ssh.targets.remove(environment_id);
         self.ssh.behind.remove(environment_id);
@@ -899,12 +925,26 @@ impl App {
                 // The list may be older than what is held.
                 self.read_machines();
                 if self.lost_ssh(&id) {
-                    self.ssh_unlink(&id);
-                    if let Some(main) = self.screen_of_mut(&id) {
-                        main.open_in.ssh = None;
-                    }
+                    self.ssh_goes(&id);
                 }
             }
+        }
+    }
+
+    /// Whether another running app took the way over SSH, or the whole machine, away: looked up in
+    /// the file, as this app hears of it only when it reads that. SSH may ask for a password, so it
+    /// is not begun by a list that is older. Not when the file does not say it for sure, or while a
+    /// pairing of this app is on its way there.
+    fn ssh_was_taken_away(&mut self, environment_id: &str) -> bool {
+        !self.machines.is_being_saved(environment_id)
+            && self.read_all_machines()
+            && self.place_of_ssh(environment_id).is_none()
+    }
+
+    fn ssh_goes(&mut self, environment_id: &str) {
+        self.ssh_unlink(environment_id);
+        if let Some(main) = self.screen_of_mut(environment_id) {
+            main.open_in.ssh = None;
         }
     }
 
@@ -940,27 +980,28 @@ impl App {
             let Some(place) = self.place_of_ssh(&id) else {
                 continue;
             };
-            let patience = match self.has_way_after_ssh(&id) {
+            let patience = match self.has_slower_way_than_ssh(&id) {
                 true => PATIENCE_FOR_MORE,
                 false => PATIENCE,
             };
+            let waits = |since: Millis| (since..since + patience + SLEPT).contains(&now);
             let needed = match how {
                 _ if place == 0 => true,
                 _ if self.is_carried_without_ssh(&id) => {
                     self.ssh.behind.insert(id, Behind::Good);
                     continue;
                 }
-                Behind::Good => {
+                Behind::Tried => false,
+                Behind::Away(since) if waits(since) && now < since + patience => {
+                    next = next.into_iter().chain([since + patience]).min();
+                    false
+                }
+                Behind::Away(since) if waits(since) => true,
+                Behind::Good | Behind::Away(_) => {
                     self.ssh.behind.insert(id.clone(), Behind::Away(now));
                     next = next.into_iter().chain([now + patience]).min();
                     false
                 }
-                Behind::Away(since) if now < since + patience => {
-                    next = next.into_iter().chain([since + patience]).min();
-                    false
-                }
-                Behind::Away(_) => true,
-                Behind::Tried => false,
             };
             if needed {
                 self.ssh_connect(&id);
@@ -1106,6 +1147,10 @@ impl App {
         while let Some(id) = self.ssh.due.pop_front() {
             changed = true;
             if self.ssh.connecting(&id) {
+                continue;
+            }
+            if self.ssh_was_taken_away(&id) {
+                self.ssh_goes(&id);
                 continue;
             }
             match self.ssh.targets.get(&id).cloned() {

@@ -20,6 +20,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::unsent::Shelf;
 use talia_native_client::{Locked, Machine, Session, Store};
 
+use super::server_ways::Ways;
 use super::{App, Main, Pairing, Phase, Screen, Server};
 
 /// An answer that comes sooner is the second press of a double click, which has not read the
@@ -34,7 +35,7 @@ pub struct State {
     /// Every paired server, without its token. Read from the store when it changes.
     pub known: Vec<Machine>,
     /// The ways to each of them, read with them.
-    pub(super) ways: super::server_ways::Ways,
+    pub(super) ways: Ways,
     /// Of the settings page "Environments".
     pub map: super::machines_map::State,
     /// The environment whose removal waits to be confirmed.
@@ -302,7 +303,22 @@ impl State {
 
 impl App {
     pub(super) fn read_machines(&mut self) {
-        let (mut known, ways) = self.store.machines_by_way();
+        let read = self.store.machines_by_way();
+        self.has_read_machines(read);
+    }
+
+    /// Reads them again where what is not there any more has to be known for sure. False, and
+    /// nothing is changed, when that cannot be said.
+    pub(super) fn read_all_machines(&mut self) -> bool {
+        let read = self.store.all_machines_by_way();
+        let whole = read.is_some();
+        if let Some(read) = read {
+            self.has_read_machines(read);
+        }
+        whole
+    }
+
+    fn has_read_machines(&mut self, (mut known, ways): (Vec<Machine>, Ways)) {
         // It is listed also while the store does not have it.
         if let Some(Unkept { session, .. }) = &self.machines.unkept
             && !{ known.iter() }.any(|one| one.environment_id == session.environment_id)

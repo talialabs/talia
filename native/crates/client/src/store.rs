@@ -653,7 +653,18 @@ impl Store {
     /// in the order they are tried. [`Machine::origin`] is one of them.
     #[must_use]
     pub fn machines_by_way(&self) -> (Vec<Machine>, HashMap<String, Vec<String>>) {
-        let all = self.read().unwrap_or_default();
+        Self::by_way(self.read().unwrap_or_default())
+    }
+
+    /// [`Store::machines_by_way`]. None when the file cannot be read or not all of it can be
+    /// understood: a machine or a way that is not in it may be there all the same.
+    #[must_use]
+    pub fn all_machines_by_way(&self) -> Option<(Vec<Machine>, HashMap<String, Vec<String>>)> {
+        let kept = self.kept().ok().filter(|kept| kept.lossy.is_none())?;
+        Some(Self::by_way(kept.all))
+    }
+
+    fn by_way(all: Sessions) -> (Vec<Machine>, HashMap<String, Vec<String>>) {
         let current = { all.current() }.map(|session| session.environment_id.clone());
         { all.sessions.into_iter() }
             .map(|entry| {

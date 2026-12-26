@@ -368,10 +368,25 @@ impl App {
         self.place_of_ssh(environment_id).is_some_and(|at| at > 0)
     }
 
-    pub(super) fn has_way_after_ssh(&self, environment_id: &str) -> bool {
+    /// Whether a server may be reached without SSH by a way that needs more time than an address
+    /// that comes before SSH: another one after it, which has to be tried first, or the one over the
+    /// account wherever that stands, as the sign-in may still have to be read.
+    pub(super) fn has_slower_way_than_ssh(&self, environment_id: &str) -> bool {
         let ways = self.machines.ways.get(environment_id);
-        ways.zip(self.place_of_ssh(environment_id))
-            .is_some_and(|(ways, at)| at + 1 < ways.len())
+        let Some((ways, ssh)) = ways.zip(self.place_of_ssh(environment_id)) else {
+            return false;
+        };
+        { ways.iter().enumerate() }.any(|(at, way)| match over_connect(way) {
+            true => self.may_use_account_way(environment_id, way),
+            false => at > ssh,
+        })
+    }
+
+    /// Whether this way over the account can be begun, or may be once the sign-in is read.
+    fn may_use_account_way(&self, environment_id: &str, way: &str) -> bool {
+        let account = self.connect_account();
+        account.is_none_or(|account| !self.is_over(account, way))
+            && self.server_of_this_computer().as_deref() != Some(environment_id)
     }
 
     /// Whether a server is connected over another way than SSH, also one that comes after it: what
@@ -408,11 +423,7 @@ impl App {
         let Some(machine) = known.find(|one| one.environment_id == *id) else {
             return false;
         };
-        let good = |way: &str| {
-            let account = self.connect_account();
-            account.is_none_or(|account| !self.is_over(account, way))
-                && self.server_of_this_computer().as_ref() != Some(id)
-        };
+        let good = |way: &str| self.may_use_account_way(id, way);
         // A Keychain that said no is not asked for that of another.
         let asks = unopened.why.refusal().is_none();
         self.second_way(machine).is_some_and(good)

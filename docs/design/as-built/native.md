@@ -5050,17 +5050,20 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   The page does one thing at a time, as the dialog: while one way is being added the others cannot be begun.
 - An attempt over SSH whose page is left is given up until its code is asked for (`OneCode` in `app/ssh.rs`);
   from then on it goes on and is kept (`registerSshConnection` in upstream's `onboarding.ts`, which goes on from
-  the start). A question that nobody sees the page of any more is so not asked.
+  the start). A question that nobody sees the page of any more is so not asked. Until that one has ended, the
+  same machine is not added over SSH again: that would use a second code.
 - SSH may ask for a password, so where another way comes before it the connection over SSH is made only
   once it is needed (`App::ssh_when_needed`): the machine has been away for 3 s, or 10 s where a way comes after
-  SSH, which is waited for; or SSH was put first, also after a failed try, as `reorderRoutes` in upstream's
+  SSH or Talia Connect is among the ways, which are waited for (at the start the sign-in is read first), and the
+  time that the computer slept does not count; or SSH was put first, also after a failed try, as `reorderRoutes` in upstream's
   `registry.ts` makes a new connection. One that failed is else tried once more after the machine was reached in
   between. One that ends waits in the same way. "Connect" on the row makes it at once.
 - While any other way carries the machine, also Talia Connect behind SSH, SSH is not begun. Upstream's
   `checkBetterRoutes` (`supervisor.ts`) goes over only to a route that says "ready", and `checkRoute` in
   `driver.ts` says "unchecked" of SSH. Only when it connects does upstream begin SSH before Connect; here Connect
-  gets its 10 s first. When another copy of the app took the way over SSH away, all that is held for it goes
-  (`App::ssh_drop_removed`), so nothing asks for its password.
+  gets its 10 s first. Another copy of the app may have taken the way over SSH or the machine away, and this one
+  hears of that only when it reads the file: so it does that before each `ssh` for a saved machine
+  (`App::ssh_was_taken_away`), and nothing asks for a password that nobody needs.
 - Whoever answers can claim to be a saved machine, so "Add environment" asks also where nothing goes for it: a
   machine known over Talia Connect alone gets the address or SSH beside that, and the question says so. The
   made-up addresses (`.invalid`) are never shown (`ssh_view::name_of_way`).

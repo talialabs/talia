@@ -112,8 +112,17 @@ impl App {
         if self.asks_to_pair() || self.ssh.adding() {
             return;
         }
+        // Another running app may have removed it: it would come back with that way alone.
+        self.read_machines();
+        let gone = self.name_of(&id).is_none();
         if let Screen::Pairing(pairing) = &mut self.screen {
-            pairing.phase = Phase::Asking;
+            pairing.phase = match gone {
+                true => Phase::Refused(GONE.to_owned()),
+                false => Phase::Asking,
+            };
+        }
+        if gone {
+            return;
         }
         if !self.begin_of_account(&id) {
             self.account_way_ended(&id, Err(NOT_NOW.to_owned()), Some(tx));
@@ -143,6 +152,9 @@ impl App {
     /// more (`left`): the code is used up, so the way is kept all the same, as the web app does.
     pub(super) fn take_way(&mut self, session: Session, tunnel: Option<Tunnel>, left: bool) {
         self.ssh.keeps |= tunnel.is_some() && !left;
+        if left && tunnel.is_some() {
+            self.ssh.keeps_aside.insert(session.environment_id.clone());
+        }
         let made = self.machines.times_paired(&session.environment_id);
         let saved = session.clone();
         self.keep(
@@ -152,6 +164,9 @@ impl App {
                 let id = &session.environment_id;
                 let over_ssh = tunnel.is_some();
                 app.ssh.keeps &= !over_ssh || left;
+                if left && over_ssh {
+                    app.ssh.keeps_aside.remove(id);
+                }
                 let on_page = !left && app.waits_for_way(id, over_ssh);
                 app.read_machines();
                 let words = match added {

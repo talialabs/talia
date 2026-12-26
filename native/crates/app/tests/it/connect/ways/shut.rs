@@ -222,6 +222,8 @@ fn another_copy_that_signs_out_leaves_it_with_its_pairing() {
     until(&mut runtime, "its own way alone", |_| {
         ways(&stage) == [&*door.origin]
     });
+    // The other looks for the sign-in once each time that it asks.
+    until_forgotten(&stage, &mut runtime);
     asks_again(&mut other);
     until(&mut other, "the end there", |runtime| {
         runtime.state.connect_who().is_none()
