@@ -5272,11 +5272,19 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
       once the machine answered there at home.
     - A plain address of Tailscale (`100.64.0.0/10` that the machine tells as Tailscale's, its own IPv6 numbers,
       `*.ts.net`) is called only at a number of Tailscale's, and used only when the connection leaves by Tailscale's
-      own interface, which is looked at before anything is sent (`is_from_tailscale`). A number of these ranges at this
+      own interface, which is looked at before anything is sent (`tailscales_interface`). A number of these ranges at this
       computer's end is no proof: any network can give one out, and WARP and providers do. The interface that has it
       must lead to one other end alone, and be named `tailscale…` or have a number of `fd7a:115c:a1e0::/48` beside (on
       a Mac it is some `utun`), and no other interface may have the same number. In doubt such an address is not used,
       and there is no question: also where a router alone has Tailscale, or it runs without an interface.
+    - Linux may send by another interface than the one whose number the connection has. Seen over IPv6: from the
+      beginning, where the ordinary interface has only a link-local number and Tailscale's route is missing, and in the
+      middle, when Tailscale goes off and an ordinary route leads to that number. So there the connection is held to the
+      interface that was found (`hold_to`, `SO_BINDTODEVICE`), before anything is sent; if that fails, it is not used.
+      A normal user may do that since Linux 5.7; on an older one a plain address of Tailscale is never used by itself.
+      A Mac is not held: by Apple's published source it takes a number only from the interface it sends by
+      (`ip6_select_src_strong_end`), and sends nothing more once the connection's number is gone (`tcp_output.c`). That
+      was read and not tried on a Mac.
     - The yes is of the machine's id and this device, in `unencrypted.json`, for all such addresses that it tells later.
       "Stop using it" takes it back: everything that goes there ends at once, also forwarded ports and pages, which
       hold on to the address they began at, and nothing that waits is sent there any more (`Yes` in
@@ -5292,7 +5300,8 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   - A session that was opened at such an address may live up to 60 minutes after the machine was unlinked from the
     account: the machine ends it by its time.
   - At most 16 different addresses of a machine are taken (`MOST`).
-  - Not built: their place cannot be changed. They stand before Talia Connect also where that was put first.
+  - Where the person put Talia Connect before another way, they stand behind it: whoever wants the account first gets
+    it first. Upstream puts them before it all the same. Not built: their place cannot be changed.
 - `checkHttpOrigin` is no
   check of a pairing link: upstream asks by it whether the HTTP address still answers after an upload or a picture failed.
 

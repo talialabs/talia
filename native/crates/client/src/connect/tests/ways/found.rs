@@ -112,6 +112,13 @@ impl Both {
         self.client.act(Action::Follow { number, follow });
     }
 
+    /// How often something that opens the machine was sent to it at this address.
+    fn signed_at(&self, origin: &str) -> usize {
+        let host = origin.strip_prefix("http://").expect("plain");
+        let signed = self.stage.there.signed.lock().expect("signed").clone();
+        signed.iter().filter(|(at, _)| at == host).count()
+    }
+
     /// What opens the machine at one address was sent to no other. How many addresses there were.
     fn each_has_its_own(&self) -> usize {
         let signed = self.stage.there.signed.lock().expect("signed").clone();
@@ -211,17 +218,39 @@ async fn they_go_with_the_way_over_the_account() {
     both.has_ways(own.paired(PAIRED), None);
     let away = |view: &View| matches!(view.connection, State::Waiting { .. });
     both.until("the wait for its own way", away).await;
-    let at_near = |both: &Both| {
-        let signed = both.stage.there.signed.lock().expect("signed").clone();
-        let near = near.strip_prefix("http://").expect("plain");
-        signed.iter().filter(|(host, _)| host == near).count()
-    };
-    let before = at_near(&both);
+    let before = both.signed_at(&near);
     own.open.send_replace(true);
     both.client.act(Action::RetryNow);
     both.over(&own.origin).await;
-    assert_eq!(at_near(&both), before);
+    assert_eq!(both.signed_at(&near), before);
     assert_eq!(both.each_has_its_own(), 3);
+}
+
+/// The person put Talia Connect before the other ways.
+#[tokio::test]
+async fn they_are_behind_the_account_where_it_was_put_first() {
+    let stage = Stage::new().await;
+    let own = Door::to(&stage.there.machine, false).await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let near = told_as(&door.origin);
+    tells(&stage.there, &[&near]);
+    let mut both = Both::over_these(Some(&own), door, stage, false).await;
+    let machine = both.stage.machine(&both.account).await;
+    let account = Route::over_connect(ACCOUNT, machine);
+    let ways = |first: &Route, then: &Route| Action::Ways(vec![first.clone(), then.clone()]);
+    both.client.act(ways(&account, &own.paired(PAIRED)));
+    both.over(ACCOUNT).await;
+    both.hears(1);
+    both.until("it is told", |view| !found(view).is_empty())
+        .await;
+    both.client.act(Action::RetryNow);
+    both.over(ACCOUNT).await;
+    assert_eq!(both.signed_at(&near), 0);
+
+    // It is last again.
+    both.client.act(ways(&own.paired(PAIRED), &account));
+    both.over(&near).await;
+    assert!(both.signed_at(&near) > 0);
 }
 
 /// The app tells of the ways one after the other, and nothing is told by the machine in this run.
