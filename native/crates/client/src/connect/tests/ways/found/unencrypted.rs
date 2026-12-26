@@ -241,7 +241,7 @@ async fn heard(stage: &Stage, what: &str, times: usize) {
 
 /// The machine at an address at home that the person said yes to, with the way over the account
 /// behind it.
-async fn at_home(stage: &Stage, door: &Door) -> (Gate, Yes, String) {
+async fn at_home(stage: &Stage, door: &Door) -> (Gate, Yes, String, Machine) {
     let account = stage.signed_in().await;
     let machine = stage.machine(&account).await;
     let near = told_as(&door.origin);
@@ -253,11 +253,11 @@ async fn at_home(stage: &Stage, door: &Door) -> (Gate, Yes, String) {
     let first = Route::found(&found, &machine, &yes);
     let mut gate = Gate::by(
         first.clone(),
-        vec![Route::over_connect(ACCOUNT, machine)],
+        vec![Route::over_connect(ACCOUNT, machine.clone())],
         stage.trust.clone(),
     );
     gate.open(first);
-    (gate, yes, near)
+    (gate, yes, near, machine)
 }
 
 /// What a forwarded port carries holds on to the address it began at. The port itself stays, for the
@@ -266,7 +266,7 @@ async fn at_home(stage: &Stage, door: &Door) -> (Gate, Yes, String) {
 async fn taken_back_what_is_forwarded_there_ends_and_nothing_more_is_sent() {
     let stage = Stage::new().await;
     let door = Door::to(&stage.there.machine, true).await;
-    let (mut gate, yes, near) = at_home(&stage, &door).await;
+    let (mut gate, yes, near, machine) = at_home(&stage, &door).await;
     let (tell, mut told) = tokio::sync::mpsc::unbounded_channel();
     let tell = Arc::new(move |seen| drop(tell.send(seen)));
     let (_inbox, inbox) = tokio::sync::mpsc::unbounded_channel();
@@ -299,7 +299,8 @@ async fn taken_back_what_is_forwarded_there_ends_and_nothing_more_is_sent() {
     assert!(matches!(refused, Err(Unanswered::NotSent(_))));
     assert_eq!((signed(), stage.times(SESSION)), (before, sessions));
 
-    // Over the account it goes on.
+    // Over the account it goes on. A connection has had a session, and with it the machine's address.
+    machine.pass().await.expect("a session");
     gate.open(gate.routes()[1].clone());
     let _open = call().await.expect("the same listener");
     heard(&stage, TUNNEL, 2).await;
@@ -311,7 +312,7 @@ async fn taken_back_what_is_forwarded_there_ends_and_nothing_more_is_sent() {
 async fn taken_back_a_request_that_waits_for_a_session_sends_no_code() {
     let stage = Stage::new().await;
     let door = Door::to(&stage.there.machine, true).await;
-    let (gate, yes, _) = at_home(&stage, &door).await;
+    let (gate, yes, ..) = at_home(&stage, &door).await;
     let held = Arc::new(tokio::sync::Semaphore::new(0));
     { stage.there.held.lock().expect("what waits") }.insert(asked_for(), Arc::clone(&held));
     let pinned = gate.keys().pinned();
