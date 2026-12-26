@@ -187,6 +187,11 @@ nothing gives it by itself.
   and then ask, or run `talia pair --administrative` in a terminal. Take it as a
   rule about which sign-in gets the right, not as a wall between two clients that
   both have terminal and access.
+- A link with the machine's Talia Connect address may not carry `relay:configure`
+  (`talia pair --connect`, and the app), as it lets in whoever has it, from anywhere;
+  an app that was paired with such a link can still be given it by a press. That is
+  no wider than what the link gave: its session has the terminal, where
+  `talia connect` does the same.
 - `ConnectRights` tells `talia-connect` how a session stands: `has`, `press` (it is
   given when asked for), `never`.
 

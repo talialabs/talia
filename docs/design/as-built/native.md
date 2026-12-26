@@ -5372,7 +5372,9 @@ link state says beforehand whether it would.
   not there. While it stands on the page or in the setup, the machine is asked every 5 s and not every 30, so
   that the switch comes by itself once it was run.
 - The words say where to run it: "this computer" is the server that the setup names so (`App::this_computer`),
-  any other goes by the name it has in the app.
+  any other goes by the name it has in the app. Where the app has a way there over SSH it is one line for this
+  computer, `ssh -t <host> '<command>'`, with the user and the port that stood in the form when the person added it
+  and nothing that `ssh` looked up (`Target::runs`).
 
 ### The setup after a sign-in (`app/connect_setup.rs`, `connect_setup_view.rs`)
 

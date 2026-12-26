@@ -496,6 +496,15 @@ fn where_it_cannot_be_switched_the_row_has_the_command_to_copy() {
     assert_eq!(asks(&mut runtime), before + 1);
 }
 
+/// Whoever is asked to run something on another machine runs it here.
+#[test]
+fn over_ssh_the_row_has_one_line_for_this_computer() {
+    let runtime = scene_timed("connect-switch-ssh", goes_on);
+    assert!(shows(&runtime, "run this in a terminal on this computer:"));
+    let line = format!("ssh -t workshop '{LINE}'");
+    assert_eq!(text_of(&runtime, COMMAND), Some(line));
+}
+
 /// The command signs in by itself: nobody is asked here to do it first, for nothing.
 #[test]
 fn the_command_is_there_without_a_sign_in() {
