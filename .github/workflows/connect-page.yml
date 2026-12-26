@@ -31,6 +31,8 @@ env:
   TALIA_CONNECT_CLERK_JWT_TEMPLATE: talia-connect
   TALIA_CONNECT_CLERK_CLI_OAUTH_CLIENT_ID: aSdimmnruTIIkiJ6
   TALIA_CONNECT_CLERK_APP_OAUTH_CLIENT_ID: 3Gnsnwm9Y8H1yJoW
+  # The talia that is started here asks the machine's own systemd for no scope.
+  TALIA_AGENT_SCOPES: ""
 
 jobs:
   page:

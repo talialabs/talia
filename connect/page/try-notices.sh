@@ -17,14 +17,16 @@ trap '[ -z "$server" ] || { kill "$server" && wait "$server"; } 2>/dev/null || t
 project="$home/work/made-up-project"
 mkdir -p "$home/base" "$project"
 # Nothing of the shell this was started in: no other home, no settings, no agent on the path.
-clean() { env -i HOME="$home" PATH=/usr/bin:/bin "$@"; }
+# And no scope of the machine's own systemd for what it starts.
+bare=(env -i HOME="$home" PATH=/usr/bin:/bin TALIA_AGENT_SCOPES=)
+clean() { "${bare[@]}" "$@"; }
 talia() { clean "$program" "$@"; }
 clean git -C "$project" init -q
 clean git -C "$project" -c user.name=robin -c user.email=robin@example.org commit -q --allow-empty -m "Begin"
 
-port="$(node -p 'const s = require("net").createServer().listen(0, "127.0.0.1"); const { port } = s.address(); s.close(); port')"
+port="$(node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })')"
 address="http://127.0.0.1:$port"
-env -i HOME="$home" PATH=/usr/bin:/bin "$program" serve --port "$port" --no-browser --base-dir "$home/base" "$project" >"$home/serve.txt" 2>&1 &
+"${bare[@]}" "$program" serve --port "$port" --no-browser --base-dir "$home/base" "$project" >"$home/serve.txt" 2>&1 &
 server=$!
 curl -sf --retry 60 --retry-delay 1 --retry-all-errors -o "$home/environment.json" "$address/.well-known/t3/environment" ||
   { echo "try-notices.sh: talia does not answer" >&2; exit 1; }
