@@ -355,6 +355,11 @@ impl Reach {
         self.memory.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether a tunnel is held open, or was and its program has not ended yet.
+    pub(crate) fn is_held(&self) -> bool {
+        self.lent.held().borrow().is_some()
+    }
+
     /// The program that holds the tunnel of `link` open.
     pub(crate) fn program(&self, link: Option<&Link>) -> Option<Program> {
         let tunnel = link?.tunnel.as_ref()?;

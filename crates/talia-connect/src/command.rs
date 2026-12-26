@@ -27,8 +27,6 @@ const AGAIN: Duration = Duration::from_secs(3);
 /// How long the server may take to end the tunnel. Longer than it gives its
 /// program.
 const CLOSES: Duration = Duration::from_secs(30);
-/// How long the server may be writing.
-const LOCKED: Duration = Duration::from_secs(5);
 const LOOK: Duration = Duration::from_millis(250);
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -166,13 +164,6 @@ impl Around<'_> {
         }
     }
 
-    /// The server has it only while it writes. One that hangs does not keep a
-    /// person from ending the link.
-    async fn lock_wish(&self) -> Option<std::fs::File> {
-        let files = self.files();
-        self.wait(LOCKED, || files.try_lock_wish()).await
-    }
-
     async fn environment_id(&self) -> Result<String, Refused> {
         let (folder, uuids) = (self.state_dir.clone(), Arc::clone(&self.env.uuids));
         let id = tokio::task::spawn_blocking(move || {
@@ -281,7 +272,7 @@ async fn link(around: &mut Around<'_>, browser: Browser) -> Result<String, Refus
     };
     let files = around.files();
     {
-        let _one = around.lock_wish().await;
+        let _one = files.lock_to_end(around.env.clock.as_ref()).await;
         files.set_wish(&wish)?;
     }
     let signed = format!("✓ Signed in{}", by(&signed_in));
@@ -502,6 +493,14 @@ enum End {
 /// Ends the link here, then in the account, and with `sign_out` the sign-in.
 async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
     let files = around.files();
+    if !around.state_dir.is_dir() {
+        return Ok(NOT_LINKED.to_owned());
+    }
+    // Whatever is found here is from before this end, and nothing from before it
+    // is linked any more: also not what an app has brought and waits.
+    let one = files.lock_to_end(around.env.clock.as_ref()).await;
+    let running = around.running()?;
+    let told = running.as_ref().and_then(|running| running.told(&files));
     // What cannot be read is let go all the same.
     let wish = files.wish();
     let link = files.link();
@@ -511,19 +510,23 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
         link.as_ref().ok().and_then(Option::as_ref),
         files.sign_in().ok().flatten().as_ref(),
     );
-    let linked = !matches!((&wish, &link), (Ok(None), Ok(None)));
+    // The server says how it is until all of a link has ended.
+    let linked = !matches!((&wish, &link), (Ok(None), Ok(None))) || told.is_some();
     let signed_in = !matches!(files.sign_in(), Ok(None));
+    files.forget_wish()?;
+    let counted = files.count_end();
+    // That a wish is gone is seen without it.
+    if matches!(wish, Ok(None)) {
+        counted?;
+    }
+    files.forget_preferences()?;
+    drop(one);
     if !linked && !signed_in {
         return Ok(NOT_LINKED.to_owned());
     }
-    {
-        let _one = around.lock_wish().await;
-        files.forget_wish()?;
-        files.forget_preferences()?;
-    }
     let mut said = String::new();
     let mut open = false;
-    match around.running()? {
+    match running {
         Some(running) if !running.test_session => {
             let ended = around.wait(CLOSES, || {
                 if !matches!(files.wish(), Ok(None)) {
@@ -535,13 +538,7 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
             match ended.await {
                 Some(End::Closed) => {}
                 // What the account has now is that link, and stays.
-                Some(End::LinkedAgain) => {
-                    if sign_out {
-                        files.forget_sign_in()?;
-                        said += "✓ Signed out on this machine.\n";
-                    }
-                    return Err(Refused::Failed(said + LINKED_AGAIN));
-                }
+                Some(End::LinkedAgain) => return linked_again(&files, sign_out),
                 None => open = true,
             }
         }
@@ -556,6 +553,11 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
     let taken_out = match &place {
         Some(place) => take_out(around, place).await,
         None => Err(NOT_SIGNED_IN.to_owned()),
+    };
+    let taken_out = match taken_out {
+        Ok(None) => return linked_again(&files, sign_out),
+        Ok(Some(taken)) => Ok(taken),
+        Err(why) => Err(why),
     };
     let has_sign_in = matches!(files.sign_in(), Ok(Some(_)));
     // The link that ends may be with another service, whose page is not known.
@@ -607,8 +609,19 @@ async fn leave(around: &Around<'_>, sign_out: bool) -> Result<String, Refused> {
     Ok(said)
 }
 
-/// Takes this machine out of the account; false if it was not in it.
-async fn take_out(around: &Around<'_>, place: &Place) -> Result<bool, String> {
+/// The end was heard, and is not the last word.
+fn linked_again(files: &Files, sign_out: bool) -> Result<String, Refused> {
+    let mut said = String::new();
+    if sign_out {
+        files.forget_sign_in()?;
+        said += "✓ Signed out on this machine.\n";
+    }
+    Err(Refused::Failed(said + LINKED_AGAIN))
+}
+
+/// Takes this machine out of the account; false if it was not in it. None if it
+/// was linked again since: at the service that is the same link.
+async fn take_out(around: &Around<'_>, place: &Place) -> Result<Option<bool>, String> {
     let sign_in = around.sign_in().map_err(|error| error.to_string())?;
     let signed_in = sign_in.current(place).await;
     let signed_in = signed_in.map_err(|error| error.to_string())?;
@@ -619,6 +632,9 @@ async fn take_out(around: &Around<'_>, place: &Place) -> Result<bool, String> {
         web: &sign_in.web,
         address: &place.service,
     };
+    if !matches!(around.files().wish(), Ok(None)) {
+        return Ok(None);
+    }
     let taken = service.unlink(&signed_in.access_token, &id).await;
-    taken.map_err(|error| error.to_string())
+    taken.map(Some).map_err(|error| error.to_string())
 }

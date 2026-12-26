@@ -26,7 +26,7 @@ if it runs, or else when it starts.
 | `secrets/connect-key.bin` | the key this machine signs with | server |
 | `connect/preferences.json` | whether the agents' work is published and webhooks are held; goes with the link | server |
 | `connect/status.json` | how it is, for `status` | server |
-| `connect/wish.lock` | nothing; held while the wish and what goes with it change | command, server |
+| `connect/ends` | how often a link was ended; locked while the wish and what goes with it change | command, server |
 
 **The sign-in** (`sign_in.rs`) is OAuth with PKCE at Clerk: a browser on this
 machine comes back to `127.0.0.1:34338`, or a code is typed in on any device
@@ -96,19 +96,25 @@ the app brings it here. So nobody is signed in on this machine.
 - Another account than the linked one is refused (409), unless that link was
   taken back by the service.
 - An unlink wins over every link that was brought before it, also one that still
-  waits: they end with 409. `talia connect unlink` is another process and only
-  removes the wish, so the desk remembers the wish it saw last. Whoever looks (the
-  keeper, a route that brings something) and finds it gone counts that as an end;
-  what is brought after that is wanted again. A wish of `talia connect` overtakes
-  what waits in the same way.
-- The wish is changed under `connect/wish.lock`, by commands and server, so no end
-  falls between a look and what is written then. A command waits for it 5 seconds
-  and then goes on without.
+  waits: they end with 409. `talia connect unlink` and `logout` are another
+  process, and there may be no wish to remove while a link waits. So every end
+  raises the number in `connect/ends`, also when nothing is linked. The desk
+  remembers the number and the wish it saw last; whoever looks (the keeper, a
+  route that brings something) and finds another number, or no wish where there
+  was one (an older `talia` only removes it), counts that as an end. What is
+  brought after that is wanted again. A wish of `talia connect` overtakes what
+  waits in the same way.
+- The wish is changed under a lock on `connect/ends`, by commands and server, so
+  no end falls between a look and what is written then. An end waits for it 5
+  seconds and then goes on without; a link looks at the number again when it is
+  written. The number is not in `wanted.json`: a server of an older version that
+  still runs would not understand a wish that says "ended", and stay open.
 - A link is written in the order wish away, link and token away, link, wish. What
   breaks off in between is a link that nobody wants, and goes at the next look.
 - An app gives up after 60 seconds. It has an answer after 50, of which its link
-  waits at most 20 for its turn. What was not begun by then is dropped, and the
-  answer says that nothing was changed. If only the service is late, the link is
+  waits at most 20 for its turn. What was not begun by then is dropped, also when
+  the app hung up, and the answer says to link again: the service has already
+  taken back what the link before it was known by. If only the service is late, the link is
   there and the answer says that the server goes on; the ordinary repair does.
 - The service's address may only be `https://` without a path, as upstream. The
   exception for a service on 127.0.0.1 is `ConnectFeature::on_this_machine`,

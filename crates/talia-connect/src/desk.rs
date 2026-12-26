@@ -4,6 +4,7 @@
 //! turns.
 
 use std::collections::VecDeque;
+use std::fs::File;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -84,6 +85,8 @@ pub(crate) struct Act {
     pub brought: Brought,
     /// Which [`Now::turn`] it is of.
     pub turn: u64,
+    /// When it has to be begun with, for an app that hung up as well.
+    begins: Duration,
     /// When the app has to have an answer, on the clock that never goes back.
     pub until: Duration,
     pub answer: oneshot::Sender<Linked>,
@@ -103,6 +106,8 @@ struct Now {
     /// The wish that there was at the last look, or that was written since. The
     /// commands change it without a word to the server.
     wish: Option<String>,
+    /// [`Files::ends`] at that time; none before the first look.
+    ends: Option<u64>,
     /// Counts up whenever somebody else ended the wish or said another. What was
     /// brought before that is not wanted any more.
     turn: u64,
@@ -150,7 +155,7 @@ impl Desk {
         &self,
         files: &Files,
         brought: Brought,
-        until: Duration,
+        [begins, until]: [Duration; 2],
     ) -> Result<Pending, FileError> {
         let _one = files.lock_wish()?;
         // What was ended before this does not end it. A wish that cannot be read
@@ -163,6 +168,7 @@ impl Desk {
             id: now.acts,
             brought,
             turn: now.turn,
+            begins,
             until,
             answer,
         };
@@ -175,8 +181,23 @@ impl Desk {
         Ok(pending)
     }
 
-    pub(crate) fn take(&self) -> Option<Act> {
+    /// The next one that is still wanted and has not waited too long at `time`.
+    pub(crate) fn take(&self, files: &Files, time: Duration) -> Option<Act> {
+        self.sort_out(files, time);
         self.now().waiting.pop_front()
+    }
+
+    /// Answers those that are not wanted any more or have waited too long.
+    fn sort_out(&self, files: &Files, time: Duration) {
+        let _ = self.notice(files);
+        let mut now = self.now();
+        for act in std::mem::take(&mut now.waiting) {
+            if time < act.begins {
+                now.waiting.push_back(act);
+            } else {
+                let _ = act.answer.send(Err(NotLinked::Busy));
+            }
+        }
     }
 
     /// Whether the act was still waiting. It is not taken up any more.
@@ -187,8 +208,14 @@ impl Desk {
         now.waiting.len() < before
     }
 
-    /// Whether a link waits that `is_such`.
-    pub(crate) fn awaits(&self, is_such: impl Fn(&Brought) -> bool) -> bool {
+    /// Whether a link waits at `time` that is wanted and `is_such`.
+    pub(crate) fn awaits(
+        &self,
+        files: &Files,
+        time: Duration,
+        is_such: impl Fn(&Brought) -> bool,
+    ) -> bool {
+        self.sort_out(files, time);
         self.now().waiting.iter().any(|act| is_such(&act.brought))
     }
 
@@ -196,16 +223,23 @@ impl Desk {
     /// from here on. For the keeper, and for others under [`Files::lock_wish`].
     pub(crate) fn notice(&self, files: &Files) -> Result<Option<Wish>, FileError> {
         let mut now = self.now();
-        let wish = files.wish()?;
-        let since = wish.as_ref().map(|wish| wish.since.clone());
-        if now.wish != since {
+        let ends = files.ends()?;
+        let was_ended = now.ends.replace(ends).is_some_and(|before| before != ends);
+        let wish = files.wish();
+        let since = match &wish {
+            Ok(wish) => wish.as_ref().map(|wish| wish.since.clone()),
+            Err(_) => now.wish.clone(),
+        };
+        // An older talia only takes the wish away.
+        let was_ended = was_ended || (now.wish.is_some() && since.is_none());
+        if was_ended || now.wish != since {
             now.wish = since;
             now.overtake();
-            if wish.is_none() {
-                self.ended();
-            }
         }
-        Ok(wish)
+        if was_ended {
+            self.ended();
+        }
+        wish
     }
 
     fn ended(&self) {
@@ -237,18 +271,29 @@ impl Desk {
         files.make_room()?;
         files.set_link(link)?;
         files.set_wish(wish)?;
-        self.now().wish = Some(wish.since.clone());
+        let mut now = self.now();
+        // An end that did not get the lock did not wait for this.
+        if now.turn != turn || files.ends().ok() != now.ends {
+            files.forget_wish()?;
+            return Ok(None);
+        }
+        now.wish = Some(wish.since.clone());
         Ok(Some(self.unlinks()))
     }
 
     /// Nobody wants a link any more. What an app brought before this is not
-    /// taken up either. Says which end it is, for [`Self::follows`].
-    pub(crate) fn unlink(&self, files: &Files) -> Result<u64, FileError> {
-        let _one = files.lock_wish()?;
+    /// taken up either. Says which end it is, for [`Self::follows`]. `_one`: from
+    /// [`Files::lock_to_end`].
+    pub(crate) fn unlink(&self, files: &Files, _one: Option<File>) -> Result<u64, FileError> {
         {
             let mut now = self.now();
             files.forget_wish()?;
             now.wish = None;
+            // What is known here counts, also when that cannot be written.
+            match files.count_end() {
+                Ok(ends) => now.ends = Some(ends),
+                Err(error) => tracing::warn!("{error}"),
+            }
             now.overtake();
             self.ended();
         }

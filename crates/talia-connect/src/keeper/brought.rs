@@ -103,7 +103,9 @@ impl Keeper {
             Err(error) if error.damaged => None,
             before => before?,
         };
-        if let Some(before) = &before {
+        // One that was ended, and is only not gone yet, is in nobody's way.
+        let wanted = !matches!(self.desk.notice(&self.files), Ok(None)) && !self.desk.is_behind();
+        if let Some(before) = before.as_ref().filter(|_| wanted) {
             let known = course.revoked;
             let known = known.filter(|_| course.wish.as_ref() == Some(&before.wish));
             if !known.unwrap_or(before.revoked) && before.user != brought.user {
@@ -122,7 +124,7 @@ impl Keeper {
         }
 
         if !self.shut(CLOSES.min(self.left(until))).await {
-            // What there was is as it was, and the next look goes on with it.
+            // The next look goes on with what there was.
             return Err(NotLinked::StillOpen);
         }
         let wish = Wish {

@@ -242,7 +242,7 @@ impl Keeper {
     }
 
     async fn turn(&self, course: &mut Course) {
-        while let Some(act) = self.desk.take() {
+        while let Some(act) = self.desk.take(&self.files, self.now()) {
             self.take_up(course, act).await;
         }
         self.look(course).await;
@@ -355,7 +355,9 @@ impl Keeper {
     /// Whether the way in has to close: nobody wants a link any more, or one with
     /// another account since `wish`.
     fn is_unwanted(&self, wish: Option<&str>) -> bool {
-        match self.files.wish() {
+        match self.desk.notice(&self.files) {
+            // Perhaps with another wish since.
+            _ if self.desk.is_behind() => true,
             Ok(None) => true,
             Ok(Some(now)) if wish != Some(now.since.as_str()) => {
                 let link = self.files.link().ok().flatten();
@@ -588,7 +590,7 @@ impl Keeper {
         let is_its = |brought: &Brought| {
             made.is_none_or(|made| made.service == brought.service && made.user == brought.user)
         };
-        if self.desk.awaits(is_its) {
+        if self.desk.awaits(&self.files, self.now(), is_its) {
             return true;
         }
         match self.files.wish() {
@@ -616,7 +618,8 @@ impl Keeper {
             pause.grow(self.now(), TAKE_OUT, PAUSE_MOST);
             while !pause.is_over(self.now()) {
                 // Another link is wanted, which takes its place there.
-                if self.desk.awaits(|_| true) || !matches!(self.files.wish(), Ok(None)) {
+                let waits = self.desk.awaits(&self.files, self.now(), |_| true);
+                if waits || !matches!(self.files.wish(), Ok(None)) {
                     return;
                 }
                 if self.desk.is_behind() {

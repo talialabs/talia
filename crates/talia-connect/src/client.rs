@@ -250,12 +250,12 @@ fn not_linked(why: NotLinked) -> Response {
             conflict("The managed tunnel configuration changed during registration.")
         }
         NotLinked::Busy => conflict(
-            "This machine is still busy with an earlier change of Talia Connect. Nothing was \
-             changed. Try again in a minute.",
+            "This machine is still busy with an earlier change of Talia Connect, so this link is \
+             not used. Link it again in a minute.",
         ),
         NotLinked::StillOpen => failed(
             "The tunnel before this one does not close, so this link is not used. Restart talia, \
-             then try again.",
+             then link this machine again.",
             &"Its program does not end.",
         ),
         NotLinked::Overdue => failed(
@@ -442,9 +442,9 @@ impl Clients {
         let (config, _): (Config, _) = self.sent(request, CONFIGURE).await?;
         let brought = config.checked(self.here)?;
         let clock = self.asked.env.clock.as_ref();
-        let until = clock.monotonic() + LINKS;
+        let times = [WAITS, LINKS].map(|long| clock.monotonic() + long);
         let pending = self.on_files(NOT_WRITTEN, move |files, desk| {
-            desk.bring(files, brought, until)
+            desk.bring(files, brought, times)
         });
         // The keeper goes on when this is dropped.
         let Pending { id, mut answer } = pending.await?;
@@ -466,6 +466,9 @@ impl Clients {
             })
             .await?;
         let reachability = self.reach.latest(link.as_ref());
+        // Also one whose link is gone and whose program is not.
+        let managed_tunnel_active =
+            link.as_ref().is_some_and(|link| link.tunnel.is_some()) || self.reach.is_held();
         // It is told once the tunnel is open, before any check has passed.
         let is_open = self.reach.program(link.as_ref());
         let is_open = is_open.is_some_and(|program| program.connected);
@@ -474,7 +477,7 @@ impl Clients {
             cloud_user_id: None,
             relay_url: None,
             relay_issuer: None,
-            managed_tunnel_active: link.as_ref().is_some_and(|link| link.tunnel.is_some()),
+            managed_tunnel_active,
             publish_agent_activity: preferences.publish_agent_activity,
             hold_webhooks_while_offline: preferences.hold_webhooks_while_offline,
             link_revoked: link.as_ref().is_some_and(|link| link.revoked),
@@ -511,9 +514,10 @@ impl Clients {
 
     async fn unlink(&self, request: Request) -> Result<Response, Response> {
         self.asks(request, WRITE).await?;
-        let end = self.on_files(NOT_REMOVED, |files, desk| desk.unlink(files));
-        let followed = self.desk.follows(end.await?);
         let clock = self.asked.env.clock.as_ref();
+        let lock = self.asked.files.lock_to_end(clock).await;
+        let end = self.on_files(NOT_REMOVED, move |files, desk| desk.unlink(files, lock));
+        let followed = self.desk.follows(end.await?);
         let ended = timeout(clock, ENDS, followed).await;
         ended.ok_or_else(|| failed(NOT_REMOVED, &"The tunnel is still open."))?;
         let status = json!({"status": "disabled"});

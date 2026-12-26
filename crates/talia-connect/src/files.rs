@@ -11,14 +11,14 @@
 
 use std::fs::File;
 use std::io::{self, ErrorKind, Write as _};
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::{DirBuilderExt as _, FileExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
-use talia_prims::{DateTimeUtc, Random};
+use talia_prims::{Clock, DateTimeUtc, Random};
 use tempfile::NamedTempFile;
 
 use crate::jwt::SigningKey;
@@ -30,7 +30,12 @@ const KEY: &str = "connect-key.bin";
 const SIGN_IN: &str = "connect-sign-in.bin";
 /// The run token of the tunnel, alone in its file: `cloudflared` reads it.
 const TUNNEL: &str = "connect-tunnel-token.bin";
-const WISH_LOCK: &str = "wish.lock";
+/// How often a link was ended here. Who changes the wish or what goes with it
+/// locks this file.
+const ENDS: &str = "ends";
+/// How long an end waits for whoever has that lock, and how often it looks.
+const LOCKED: Duration = Duration::from_secs(5);
+const LOCK_LOOK: Duration = Duration::from_millis(50);
 /// What is not secret.
 const FOLDER: &str = "connect";
 /// A marker only matters while its note passes the time check, some minutes.
@@ -354,14 +359,44 @@ impl Files {
     /// While it is kept, neither the server nor a command changes the wish or
     /// what goes with it. Waits for one that does.
     pub(crate) fn lock_wish(&self) -> Result<File, FileError> {
-        self.lock(WISH_LOCK)
+        self.lock(ENDS)
     }
 
-    /// As [`Self::lock_wish`], unless somebody has it now.
-    pub(crate) fn try_lock_wish(&self) -> Option<File> {
-        let file = lock_file(&self.open(WISH_LOCK)).ok()?;
-        file.try_lock().ok()?;
-        Some(file)
+    /// As [`Self::lock_wish`], but one that hangs with it does not keep a person
+    /// from ending the link: after some seconds that goes on without.
+    pub(crate) async fn lock_to_end(&self, clock: &dyn Clock) -> Option<File> {
+        let until = clock.monotonic() + LOCKED;
+        loop {
+            let file = lock_file(&self.open(ENDS)).ok()?;
+            if file.try_lock().is_ok() {
+                return Some(file);
+            }
+            if clock.monotonic() >= until {
+                return None;
+            }
+            clock.sleep(LOCK_LOOK).await;
+        }
+    }
+
+    /// How often a link was ended. Only that it changed says something.
+    pub(crate) fn ends(&self) -> Result<u64, FileError> {
+        let path = self.open(ENDS);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => Ok(text.trim().parse().unwrap_or_default()),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(0),
+            Err(error) => Err(failed(&path)(error)),
+        }
+    }
+
+    /// Whoever ends a link says so here, also when there is none: one that an app
+    /// brought may be waiting. In place and always as long, so that it works on
+    /// a full disk.
+    pub(crate) fn count_end(&self) -> Result<u64, FileError> {
+        let ends = self.ends()?.wrapping_add(1);
+        let path = self.open(ENDS);
+        let written = lock_file(&path)
+            .and_then(|file| file.write_all_at(format!("{ends:020}\n").as_bytes(), 0));
+        written.map(|()| ends).map_err(failed(&path))
     }
 
     pub(crate) fn sign_in(&self) -> Result<Option<SignedIn>, FileError> {

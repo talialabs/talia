@@ -3,15 +3,19 @@
 
 use serde_json::{Value, json};
 use talia_connect::Tunnel;
+use talia_connect::command::Command;
+use talia_store::{OwnerLock, StateDir};
 use talia_tunnel::State;
 
 use crate::apps::{MINUTE, SECOND, held, ready, server};
+use crate::commands::{Person, nothing_typed, told};
 use crate::linking::{answers_of, given, paths, recorded, text};
 use crate::service::{LOOK, Linked, a_moment, soon};
 
 const MADE: &str = "link: a challenge that is not a note";
 
-/// As `talia connect unlink` does it, which is another process.
+/// As `talia connect unlink` of an older talia does it, which leaves no other
+/// trace, while a newer server runs.
 fn commands_unlink(server: &Linked) {
     std::fs::remove_file(server.path("connect/wanted.json")).unwrap();
     let _ = std::fs::remove_file(server.path("connect/preferences.json"));
@@ -244,6 +248,11 @@ async fn a_tunnel_that_does_not_end_is_never_called_closed() {
     assert!(said(&told).contains("may still be open"), "{told}");
     // Nobody gets in with the link itself any more.
     assert_eq!((server.user(), has_token(&server)), (None, false));
+    let state = server.state().await;
+    assert_eq!(
+        (&state["linked"], &state["managedTunnelActive"]),
+        (&json!(false), &json!(true))
+    );
     server.clock.advance(10 * SECOND).await;
     assert_eq!(unlink.await.unwrap().status, 500);
     assert_ne!(server.status(), Value::Null);
@@ -268,7 +277,10 @@ async fn an_app_has_its_answer_in_time() {
     server.clock.advance(20 * SECOND).await;
     let answer = second.await.unwrap();
     assert_eq!(answer.status, 409);
-    assert!(answer.body.contains("Nothing was changed"), "{answer:?}");
+    assert!(
+        answer.body.contains("Link it again in a minute"),
+        "{answer:?}"
+    );
     assert!(!first.is_finished());
     server.clock.advance(30 * SECOND).await;
     let answer = first.await.unwrap();
@@ -286,7 +298,7 @@ async fn an_app_has_its_answer_in_time() {
     assert_eq!(state.get("tunnelHostname"), None);
     assert_eq!(server.loan(), None);
     server.service.let_go();
-    // The one that was told that nothing was changed is not taken up later.
+    // The one that was told that it is not used is not taken up later.
     server.clock.advance(LOOK).await;
     a_moment().await;
     assert_eq!(server.service.count(), 0);
@@ -417,5 +429,168 @@ async fn the_last_word_counts() {
     .await;
     let link = server.files.link().unwrap().unwrap();
     assert!(matches!(link.tunnel, Some(Tunnel { .. })));
+    server.stop().await;
+}
+
+/// `talia connect unlink`, or `logout`, beside the server.
+fn runs(server: &Linked, command: Command) -> impl Future<Output = Result<String, String>> {
+    let (person, state_dir) = (Person::default(), server.path(""));
+    let (service, clock) = (&server.service, &server.clock);
+    told(service, clock, state_dir, person, command, nothing_typed())
+}
+
+fn owner(server: &Linked) -> OwnerLock {
+    OwnerLock::acquire(&StateDir::new(server.path(""))).unwrap()
+}
+
+/// There is neither wish nor link, and all the same something to end.
+#[tokio::test]
+async fn the_commands_end_a_link_that_only_waits() {
+    for command in [|| Command::Unlink, || Command::Logout] {
+        let mut server = server().await;
+        let _runs = owner(&server);
+        server.app_links().await;
+        let broken = json!({ "body": { "status": "recovery_required" } });
+        server.service.answers([broken, held(given("tunnel-2"))]);
+        server.clock.advance(75 * MINUTE).await;
+        soon("the question", || server.service.count() >= 1).await;
+        a_moment().await;
+        server.clock.advance(LOOK).await;
+        server.service.hears(2).await;
+        assert_eq!(server.asks("unlink", &Value::Null).await.status, 200);
+        let waits = tokio::spawn(server.brings("user_1"));
+        a_moment().await;
+        let said = runs(&server, command()).await.unwrap();
+        assert_eq!(said, "This machine is not linked.\n");
+        server.service.answers([given("tunnel-3"), ready()]);
+        server.service.let_go();
+        assert_eq!(waits.await.unwrap().status, 409);
+        stays_closed(&server).await;
+        assert_eq!(server.service.count(), 0);
+
+        // What comes after that is wanted.
+        assert_eq!(server.brings("user_1").await.status, 200);
+        assert!(server.loan().is_some());
+        server.stop().await;
+    }
+}
+
+/// While the first one still closes the tunnel, an app links it again.
+#[tokio::test]
+async fn a_second_unlink_ends_what_came_after_the_first() {
+    let mut server = server().await;
+    let _runs = owner(&server);
+    server.app_links().await;
+    server.lingers.send_replace(true);
+    let first = tokio::spawn(server.asks("unlink", &Value::Null));
+    soon("the tunnel is to end", || server.loan().is_none()).await;
+    let waits = tokio::spawn(server.brings("user_1"));
+    a_moment().await;
+    let time = async {
+        a_moment().await;
+        server.lingers.send_replace(false);
+        loop {
+            a_moment().await;
+            server.clock.advance(SECOND / 4).await;
+        }
+    };
+    let said = tokio::select! {
+        said = runs(&server, Command::Unlink) => said.unwrap(),
+        () = time => unreachable!(),
+    };
+    assert!(said.contains("can no longer be reached"), "{said}");
+    assert_eq!(first.await.unwrap().status, 200);
+    assert_eq!(waits.await.unwrap().status, 409);
+    stays_closed(&server).await;
+    assert_eq!(server.service.count(), 0);
+    server.stop().await;
+}
+
+/// The link is gone by then, and its tunnel is not.
+#[tokio::test]
+async fn a_second_unlink_does_not_call_an_open_tunnel_not_linked() {
+    let mut server = server().await;
+    let _runs = owner(&server);
+    server.app_links().await;
+    server.lingers.send_replace(true);
+    let time = async || {
+        loop {
+            a_moment().await;
+            server.clock.advance(SECOND).await;
+        }
+    };
+    for _ in 0..2 {
+        let said = tokio::select! {
+            said = runs(&server, Command::Unlink) => said.unwrap_err(),
+            () = time() => unreachable!(),
+        };
+        assert!(said.contains("still holds the tunnel open"), "{said}");
+        assert!(!said.contains("no longer be reached"), "{said}");
+        assert_eq!(server.user(), None);
+    }
+    server.lingers.send_replace(false);
+    server.clock.advance(20 * SECOND).await;
+    soon("it is ended", || server.status() == Value::Null).await;
+    let said = runs(&server, Command::Unlink).await.unwrap();
+    assert_eq!(said, "This machine is not linked.\n");
+    server.stop().await;
+}
+
+/// Nobody is there any more to take it back.
+#[tokio::test]
+async fn a_link_whose_app_hung_up_does_not_wait_for_ever() {
+    let mut server = server().await;
+    server.app_links().await;
+    let broken = json!({ "body": { "status": "recovery_required" } });
+    server.service.answers([broken, held(given("tunnel-2"))]);
+    server.clock.advance(75 * MINUTE).await;
+    soon("the question", || server.service.count() >= 1).await;
+    a_moment().await;
+    server.clock.advance(LOOK).await;
+    server.service.hears(2).await;
+    let link = tokio::spawn(server.brings("user_1"));
+    a_moment().await;
+    link.abort();
+    assert!(link.await.unwrap_err().is_cancelled());
+    server.clock.advance(20 * SECOND).await;
+    server.service.let_go();
+    let id = || server.files.link().unwrap().unwrap().tunnel.unwrap().id;
+    soon("the repair", || id() == "tunnel-2").await;
+    a_moment().await;
+    server.clock.advance(LOOK).await;
+    a_moment().await;
+    // That link would have been asked about.
+    assert_eq!((id().as_str(), server.service.count()), ("tunnel-2", 0));
+    server.stop().await;
+}
+
+/// `talia connect unlink`, and at once somebody else's app.
+#[tokio::test]
+async fn an_account_that_was_just_unlinked_is_in_nobodys_way() {
+    let mut server = server().await;
+    server.app_links().await;
+    commands_unlink(&server);
+    server.service.answers([given("tunnel-2"), ready()]);
+    let answer = server.brings("user_2").await;
+    assert_eq!(answer.status, 200, "{answer:?}");
+    assert_eq!(server.user().as_deref(), Some("user_2"));
+    server.stop().await;
+}
+
+/// A command that hangs while it has the lock.
+#[tokio::test]
+async fn an_app_can_end_the_link_while_a_command_hangs() {
+    let mut server = server().await;
+    server.app_links().await;
+    let ends = std::fs::File::open(server.path("connect/ends")).unwrap();
+    ends.lock().unwrap();
+    let unlink = tokio::spawn(server.asks("unlink", &Value::Null));
+    a_moment().await;
+    server.clock.advance(4 * SECOND).await;
+    a_moment().await;
+    assert!(!unlink.is_finished());
+    server.clock.advance(SECOND).await;
+    assert_eq!(unlink.await.unwrap().status, 200);
+    stays_closed(&server).await;
     server.stop().await;
 }

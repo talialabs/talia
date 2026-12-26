@@ -30,7 +30,7 @@ const ID: &str = "7a11a000-0000-4000-8000-000000000001";
 
 /// What a person at the terminal sees and does.
 #[derive(Clone, Default)]
-struct Person {
+pub struct Person {
     said: Arc<Mutex<String>>,
     opened: Arc<Mutex<Vec<String>>>,
     has_no_browser: bool,
@@ -61,7 +61,7 @@ fn variables(service: &Service) -> BTreeMap<&'static str, String> {
 }
 
 /// Runs `command`, where `typed` is what the person types.
-async fn told(
+pub async fn told(
     service: &Service,
     clock: &ManualClock,
     state_dir: PathBuf,
@@ -95,7 +95,7 @@ async fn told(
     done.map_err(|error| error.to_string())
 }
 
-fn nothing_typed() -> mpsc::UnboundedReceiver<String> {
+pub fn nothing_typed() -> mpsc::UnboundedReceiver<String> {
     mpsc::unbounded_channel().1
 }
 
@@ -893,4 +893,54 @@ async fn a_machine_that_is_linked_again_meanwhile_is_not_called_closed() {
     assert!(!said.contains("no longer be reached"), "{said}");
     // The account has the link of the app now.
     assert_eq!(machine.service.count(), 0);
+}
+
+/// The sign-in is renewed first, which takes a while.
+#[tokio::test]
+async fn a_machine_that_is_linked_again_at_the_last_moment_stays_in_the_account() {
+    let machine = Machine::new().await;
+    machine.linked(false);
+    machine.signed_in(Duration::ZERO);
+    let mut renewed = granted(None);
+    renewed["held"] = true.into();
+    machine.service.answers([renewed]);
+    let wish = machine.path("connect/wanted.json");
+    let meanwhile = async {
+        machine.service.hears(1).await;
+        std::fs::write(&wish, json!({ "since": "later" }).to_string()).unwrap();
+        machine.service.let_go();
+        std::future::pending::<()>().await;
+    };
+    let said = tokio::select! {
+        said = machine.run(Command::Unlink) => said.unwrap_err(),
+        () = meanwhile => unreachable!(),
+    };
+    assert!(said.contains("was linked again"), "{said}");
+    assert_eq!(machine.service.count(), 0);
+}
+
+/// Whoever has the lock hangs.
+#[tokio::test]
+async fn an_end_does_not_wait_for_a_lock_for_ever() {
+    let machine = Machine::new().await;
+    machine.linked(false);
+    let lock = std::fs::File::create(machine.path("connect/ends")).unwrap();
+    lock.lock().unwrap();
+    let time = async {
+        for _ in 0..3 {
+            a_moment().await;
+            assert!(machine.path("connect/wanted.json").exists());
+            machine.clock.advance(Duration::from_secs(1)).await;
+        }
+        loop {
+            a_moment().await;
+            machine.clock.advance(Duration::from_secs(1)).await;
+        }
+    };
+    machine.service.answers([json!({ "body": { "ok": true } })]);
+    let said = tokio::select! {
+        said = machine.run(Command::Unlink) => said.unwrap(),
+        () = time => unreachable!(),
+    };
+    assert!(said.contains("can no longer be reached"), "{said}");
 }
