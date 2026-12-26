@@ -87,9 +87,9 @@ pub trait Engine {
             "This computer's web engine has no tabs.".to_owned(),
         ))
     }
-    /// Whether its tabs can be given a door to `localhost` of another computer
-    /// ([`tab::News::Local`]).
-    fn takes_doors(&self) -> bool {
+    /// Whether its tabs can be given a door to this address, which is one of `localhost` of another
+    /// computer ([`tab::News::Local`]).
+    fn takes_door_to(&self, _address: &str) -> bool {
         false
     }
     /// Throws away what a profile keeps, also where none of its tabs runs.
@@ -220,6 +220,10 @@ mod system {
 
         fn browse(&self, opened: tab::Opened) -> Result<Rc<dyn tab::Tab>, Lost> {
             self.browsers.open(&opened)
+        }
+
+        fn takes_door_to(&self, address: &str) -> bool {
+            mac_tabs::takes_door_to(address)
         }
 
         fn clear(&self, profile: &tab::Profile, what: tab::Clear) {

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Tries `kept-program` with a stand-in for `gh`: which server is taken from the version before, and which is built.
+#
+#   native/scripts/cut/kept-program-test
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+top=$(mktemp -d); trap 'rm -rf "${top:?}"' EXIT
+mkdir "$top/bin" "$top/repo"
+export PATH=$top/bin:$PATH LEFT=$top/left GITHUB_REPOSITORY=talialabs/talia GITHUB_OUTPUT=$top/out
+# `gh run download <run> -R <repository> -n <name> -D <folder>`: what lies in $LEFT/<run>/<name>.
+cat >"$top/bin/gh" <<'P'
+#!/usr/bin/env bash
+[ -d "$LEFT/$3/$7" ] || exit 1
+cp -R "$LEFT/$3/$7" "$9"
+chmod -x "$9/talia" # an artifact forgets it
+P
+chmod +x "$top/bin/gh"
+cd "$top/repo"
+git init -q; git config user.name t; git config user.email t@t; git config commit.gpgsign false
+for f in Cargo.lock Cargo.toml rust-toolchain.toml .cargo/config.toml crates/a/src/lib.rs native/Cargo.toml native/crates/page/src/lib.rs native/crates/app/src/app.rs native/vendor/v/lib.rs \
+  scripts/install scripts/package.sh scripts/release/old-glibc.c; do mkdir -p "$(dirname "$f")"; echo "$f" >"$f"; done
+commit() { git add -A; git commit -q -m x; }
+n=0
+ok() { n=$((n + 1)); echo "ok $1"; }
+no() { echo "NOT OK $1" >&2; cat "$top/said" >&2; exit 1; }
+take() { rm -rf "$top/to"; : >"$top/out"; "$here/kept-program" take linux-x64 "$top/to" "$@" >"$top/said" 2>&1; }
+none() { [ ! -s "$top/out" ] && [ ! -e "$top/to" ]; }
+commit
+printf '#!/bin/sh\n' >"$top/built"
+"$here/kept-program" put "$top/built" "$LEFT/7/program-linux-x64"
+take && none && ok "without a version before it is built" || no "none before"
+take 8 && none && ok "a run that left none: it is built" || no "another run"
+echo x >>native/crates/app/src/app.rs; commit
+take 7 && [ "$(cat "$top/out")" = "program=$top/to/talia" ] && [ -x "$top/to/talia" ] && cmp -s "$top/built" "$top/to/talia" && ok "a change of the app alone: the same server" || no "the app"
+for f in crates/a/src/lib.rs scripts/install scripts/package.sh scripts/release/old-glibc.c; do
+  "$here/kept-program" put "$top/built" "$LEFT/7/program-linux-x64"
+  echo x >>$f; commit
+  take 7 && none && ok "$f changed: it is built" || no "$f"
+done
+"$here/kept-program" put "$top/built" "$LEFT/7/program-linux-x64"
+echo x >>"$LEFT/7/program-linux-x64/talia"
+! take 7 && [ ! -s "$top/out" ] && ok "a program that is not the one it was is refused" || no "changed on the way"
+echo "PASS: $n"

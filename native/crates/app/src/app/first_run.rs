@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc;
 
 use serde_json::json;
+use talia_native_client::access::Extent;
 use talia_native_client::connect::over_connect;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Outcome, Scan, Selection};
@@ -608,6 +609,30 @@ impl Here {
         (ends || self.shown_as_own) && self.environment_id.as_deref() == Some(environment_id)
     }
 
+    /// See [`Supervisor::every_scope`].
+    pub(super) fn ask_every_scope(&self, session_id: &str) {
+        if let Some(supervisor) = &self.supervisor {
+            supervisor.every_scope(session_id);
+        }
+    }
+
+    /// See [`Supervisor::goes_by`]. Said only where it is news: an order interrupts what the
+    /// supervisor is at.
+    pub(super) fn goes_by(&self, marker: &Marker, session_id: &str, extent: Extent) {
+        let mut now = marker.clone();
+        now.went_by(session_id, extent);
+        if let Some(supervisor) = self.supervisor.as_ref().filter(|_| now != *marker) {
+            supervisor.goes_by(session_id, extent);
+        }
+    }
+
+    /// See [`Supervisor::ended`].
+    pub(super) fn session_ended(&self, session_id: &str) {
+        if let Some(supervisor) = &self.supervisor {
+            supervisor.ended(session_id);
+        }
+    }
+
     #[must_use]
     pub fn trouble(&self) -> Option<Trouble> {
         match &self.status {
@@ -995,6 +1020,7 @@ impl App {
             {
                 self.here.environment_id = Some(environment_id.clone());
                 match session {
+                    Some(session) if self.goes_over_to(&session) => {}
                     Some(session) => self.signed_in_here(session),
                     None if self.is_this_computer(&environment_id) => {
                         self.connect_now(&environment_id);

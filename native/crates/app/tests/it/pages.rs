@@ -203,42 +203,6 @@ fn a_closed_page_comes_back_with_what_was_chosen_on_it() {
 }
 
 #[test]
-fn back_and_forward_go_through_the_pages() {
-    let mut runtime = scene("tools");
-    press(&mut runtime, "open-issues");
-    change(&mut runtime, |main| main.open_page(Page::Pulls));
-    change(&mut runtime, |main| main.open_thread("t4"));
-    let mut seen = Vec::new();
-    for back in [true, true, true, false, false, false] {
-        assert!(main_of(&runtime).can_go(back));
-        change(&mut runtime, |main| main.go(back));
-        let main = main_of(&runtime);
-        seen.push((main.page(), main.thread_id().map(str::to_owned)));
-    }
-    let (issues, pulls) = ((Some(Page::Issues), None), (Some(Page::Pulls), None));
-    let thread = |id: &str| (None, Some(id.to_owned()));
-    let wanted = [
-        pulls.clone(),
-        issues.clone(),
-        thread("t1"),
-        issues,
-        pulls,
-        thread("t4"),
-    ];
-    assert_eq!(seen, wanted);
-    assert!(!main_of(&runtime).can_go(false));
-    // A page that was closed since is opened again.
-    change(&mut runtime, |main| main.go(true));
-    command(&mut runtime, 'w', false);
-    assert_eq!(has(&runtime, "Pull requests"), 0);
-    while main_of(&runtime).page() != Some(Page::Pulls) {
-        assert!(main_of(&runtime).can_go(true));
-        change(&mut runtime, |main| main.go(true));
-    }
-    assert_eq!(has(&runtime, "Pull requests"), 1);
-}
-
-#[test]
 fn beside_a_thread_a_page_stays_live_and_only_its_own_pane_has_its_keys() {
     let mut runtime = scene("beside-streaming");
     let thread = main_of(&runtime).pane();
@@ -368,13 +332,12 @@ fn with_usage() -> Runtime<App> {
 }
 
 #[test]
-fn escape_back_the_cross_and_its_own_key_leave_the_usage_for_the_thread() {
+fn escape_the_cross_and_its_own_key_leave_the_usage_for_the_thread() {
     type Leave = fn(&mut Runtime<App>);
-    let ways: [(&str, Leave); 4] = [
+    let ways: [(&str, Leave); 3] = [
         ("Escape", |runtime| {
             runtime.key(KeyEvent::from(Key::Escape));
         }),
-        ("Back", |runtime| runtime.click("back")),
         ("the cross", |runtime| runtime.click("close-usage")),
         ("its key", |runtime| {
             runtime.update(|app, tx| {

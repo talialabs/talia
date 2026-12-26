@@ -879,7 +879,7 @@ const JUMPS: &[&str] = &[
 /// Whether the page lists this command here. A thread's own window is the web app's alone too.
 #[must_use]
 pub fn listed(command: &str) -> bool {
-    !SCROLLING.contains(&command) && command != "thread.popout"
+    !SCROLLING.contains(&command) && command != "thread.popout" && !super::left_out(command)
 }
 
 /// The parts of the page (`KEYBINDING_GROUPS`): their names, and what the ids of their commands
@@ -1282,7 +1282,7 @@ mod tests {
     #[test]
     fn the_table_and_its_search_are_the_web_apps() {
         for table in list(&recording()["tables"]) {
-            let rules = super::super::rules(&table["custom"]);
+            let rules = super::super::merged(&table["custom"]);
             let mac = table["platform"] == "MacIntel";
             let send = table["send"].as_str().expect("a setting");
             let rows = rows(&rules, mac, send);

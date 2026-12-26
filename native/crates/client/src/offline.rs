@@ -104,6 +104,15 @@ impl Keeper {
         }
     }
 
+    /// The `new` sign-in takes the place of the `old` one. The copy is of the same server and the
+    /// same person: if it has the old one's name, it goes on under that of the new one.
+    pub(crate) fn goes_by(&mut self, old: &Session, new: &Session) {
+        if let Some(place) = self.place.renamed(old, new) {
+            self.place = place.clone();
+            self.writer.send(Job::GoesBy(place));
+        }
+    }
+
     /// The list as it was kept. None when there is none that can be read.
     pub(crate) async fn read_list(&self) -> Option<ShellFold> {
         let place = self.place.clone();

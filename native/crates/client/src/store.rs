@@ -742,6 +742,50 @@ impl Store {
         written
     }
 
+    /// Keeps the token of another sign-in for the way that is saved at its address, and changes
+    /// nothing else. False when there is no such way any more.
+    ///
+    /// # Errors
+    /// When the file cannot be read or written, or the vault does not take the token. Then the one
+    /// there was still counts.
+    pub fn renew(&self, session: &Session) -> io::Result<bool> {
+        let _lock = self.lock()?;
+        let mut all = self.read()?;
+        let Some(entry) = all.of_mut(&session.environment_id) else {
+            return Ok(false);
+        };
+        let mut tokens = entry.tokens();
+        let Some((_, token)) = tokens.find(|(origin, _)| *origin == session.origin) else {
+            return Ok(false);
+        };
+        if let Some(vault) = &self.vault {
+            // Never in the file in its stead: this one may do more than the one before.
+            let account = account(&session.environment_id, &session.origin);
+            self.put(&**vault, &account, &session.token.0)?;
+            // The file names the entry already, and has nothing to change.
+            if std::mem::take(token).is_empty() {
+                return Ok(true);
+            }
+        } else {
+            token.clone_from(&session.token);
+        }
+        drop(tokens);
+        self.write(&mut all, true).or_else(|error| {
+            // It can fail also after the new file is in place.
+            let now = self.open_way(&session.environment_id, &session.origin);
+            let kept = now.is_some_and(|now| now.token == session.token);
+            if kept { Ok(()) } else { Err(error) }
+        })?;
+        Ok(true)
+    }
+
+    /// The way at this address, with its token.
+    fn open_way(&self, environment_id: &str, origin: &str) -> Option<Session> {
+        let own = self.read().ok()?.of(environment_id)?.own();
+        let way = own.into_iter().find(|way| way.origin == origin)?;
+        self.opened(way).ok()
+    }
+
     /// One more way to a saved server, which was paired at a new address. Nothing that is saved
     /// gives its place to it or changes, and neither does which server is the current one. When it
     /// fails, or is not added, its token is kept nowhere.
@@ -1260,6 +1304,38 @@ mod tests {
         assert_eq!(opened.token, session("a").token);
     }
 
+    #[test]
+    fn a_renewed_token_changes_nothing_else() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::new(folder.path());
+        store.save(&session("a")).unwrap();
+        store.save(&session("b")).unwrap();
+        let renewed = Session {
+            label: "Another name".to_owned(),
+            token: "a newer one".into(),
+            ..session("a")
+        };
+        assert!(store.renew(&renewed).unwrap());
+        let opened = store.open("environment-a").unwrap().unwrap();
+        assert_eq!(opened.token, renewed.token);
+        assert_eq!(opened.label, "Machine a");
+        assert_eq!(
+            store.load(),
+            Some(session("b")),
+            "it is still the shown one"
+        );
+
+        // Moved or removed meanwhile: it does not come back.
+        let moved = Session {
+            origin: "https://elsewhere.example".to_owned(),
+            ..renewed
+        };
+        assert!(!store.renew(&moved).unwrap());
+        store.remove("environment-a").unwrap();
+        assert!(!store.renew(&session("a")).unwrap());
+        assert_eq!(store.machines().len(), 1);
+    }
+
     fn files(store: &Store) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(&store.folder)
             .unwrap()
@@ -1613,6 +1689,42 @@ mod tests {
         assert_eq!(files(&store), Vec::<String>::new());
         // Nothing of one part runs into the next.
         assert_ne!(account("ab", "c"), account("a", "bc"));
+    }
+
+    #[test]
+    fn a_renewed_token_goes_into_the_vault_or_nowhere() {
+        let (_home, store, plain, memory) = with_vault();
+        store.save(&session("a")).unwrap();
+        let renewed = Session {
+            token: "a newer one".into(),
+            ..session("a")
+        };
+        let before = text(&store);
+        memory.refuse("set");
+        assert!(store.renew(&renewed).is_err());
+        assert_eq!(text(&store), before);
+        assert_eq!(store.load(), Some(session("a")));
+        memory.allow();
+        assert!(store.renew(&renewed).unwrap());
+        assert_eq!(text(&store), before);
+        assert_eq!(memory.entries(), [entry(&renewed)]);
+        assert_eq!(store.load(), Some(renewed.clone()));
+
+        // One that is in the file, as the vault once refused it: it leaves the file.
+        store.remove("environment-a").unwrap();
+        plain.save(&session("a")).unwrap();
+        memory.refuse("set");
+        assert!(store.renew(&renewed).is_err());
+        assert_eq!(store.load(), Some(session("a")));
+        memory.allow();
+        // Where that cannot be written, the one before is still the one that counts.
+        let blocked = block(&store);
+        assert!(store.renew(&renewed).is_err());
+        assert_eq!(store.load(), Some(session("a")));
+        std::fs::remove_dir_all(blocked).unwrap();
+        assert!(store.renew(&renewed).unwrap());
+        assert_eq!(store.load(), Some(renewed.clone()));
+        assert!(!text(&store).contains(&renewed.token.0));
     }
 
     #[test]

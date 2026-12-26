@@ -124,6 +124,7 @@ pub mod open_in;
 pub mod outbox;
 pub mod outside;
 pub mod own_page;
+mod own_sign_in;
 pub mod pages;
 pub mod palette;
 pub(crate) mod palette_rest;
@@ -592,7 +593,7 @@ pub struct Main {
     pub working_open: Option<bool>,
     pub snoozed_open: Option<bool>,
     pub settled_open: Option<bool>,
-    /// Threads and pages left behind, and those gone back from: of every server, the window's.
+    /// The threads that were left, of every server: the window's.
     trail: going::Trail,
     /// Where the reader left each thread.
     pub(crate) readings: reading_place::Readings,
@@ -776,6 +777,7 @@ pub struct Main {
     connect_devices: connect_devices::State,
     joins: connect_requests::Message,
     connect_switch: connect_switch::State,
+    own_sign_in: own_sign_in::State,
     restoring: restoring::State,
 }
 
@@ -1716,6 +1718,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     changed |= app.tend_everywhere();
     changed |= app.tend_connect_devices(tx);
     changed |= app.tend_host_requests(tx);
+    app.tend_own_sign_in();
     changed |= app.tend_connect_switch(tx);
     changed |= app.tend_connect_setup(tx);
     changed |= app.tend_project_copies();
@@ -1812,7 +1815,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     // What was heard by the microphones just now.
     changed |= app.relay_voice();
     changed |= app.tell_keys();
-    changed |= app.window_asks(tx);
+    changed |= app.window_asks();
     changed |= one_row::pass_keyboard(app, tx);
     crate::pane_view::note_front(app, tx);
     crate::pane_view::note_link(app, tx);
@@ -2209,6 +2212,7 @@ impl Main {
             connect_devices: connect_devices::State::default(),
             joins: connect_requests::Message::default(),
             connect_switch: connect_switch::State::default(),
+            own_sign_in: own_sign_in::State::default(),
         }
     }
 
@@ -2495,6 +2499,7 @@ impl Main {
             self.access_extras_lost();
             self.connect_devices_lost();
             self.connect_switch_lost();
+            self.own_sign_in_lost();
             self.forget_runs();
         } else if !was {
             self.ask_refused_again();
@@ -2645,6 +2650,7 @@ impl Main {
             Event::KeptConfig(config) => self.keep_drawn_config(config),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Access { number, answer } => self.access_answered(number, answer),
+            Event::PairedAnew => self.paired_anew(),
             Event::Connect { number, heard } => self.connect_heard(number, heard),
             Event::Streamed { number, news } => self.streamed(number, news),
             Event::Fetched { number, file } => self.fetched(number, file),

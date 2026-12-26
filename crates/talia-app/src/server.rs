@@ -185,6 +185,11 @@ impl EnvironmentCapabilities {
 pub trait ServerUpdates: Send + Sync {
     /// While a checked newer version of talia waits.
     fn offer(&self) -> Option<UpdateOffer>;
+    /// What the descriptor's `serverInstallation` says besides its kind, for
+    /// talia's own apps: `release`, and either `updatesTo` or `cannotUpdate`.
+    fn installation(&self) -> Map<String, Value> {
+        Map::new()
+    }
     /// `ServerSelfUpdateOutcome` of the last update, once it is over.
     fn outcome(&self) -> Option<Value>;
 }

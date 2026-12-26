@@ -1,6 +1,13 @@
 //! A switch (`components/ui/switch.tsx`). The knob takes its time also where the value comes from a
-//! server and nobody pressed: its place is a width that moves by itself. `rune-kit`'s own switch is
-//! not used: it has looks of its own, and places its knob so that a server's answer makes it jump.
+//! server and nobody pressed: its place in the row changes, and it moves there by itself.
+//! `rune-kit`'s own switch is not used: it has looks of its own, and places its knob so that a
+//! server's answer makes it jump.
+//!
+//! The way is `El::reflow_motion`, whose end is where the knob is laid out, so it always arrives:
+//! - `El::animated_width` before it does not. Where Rune draws a second time before it shows the
+//!   first, as when something that comes in does something (`El::on_mount`), it takes the new width
+//!   for one already reached, and the knob stays until the switch is drawn from nothing.
+//! - `El::offset` arrives, but jumps where nobody pressed.
 
 use rune::{Cursor, El, Spring, el, row};
 
@@ -76,7 +83,11 @@ impl Switch {
         } else {
             paint.raised
         };
-        let mut turned = el().size(knob, knob).radius(knob / 2.0).fill(knob_fill);
+        let mut turned = el()
+            .size(knob, knob)
+            .radius(knob / 2.0)
+            .fill(knob_fill)
+            .reflow_motion(ease(values::KNOB));
         if self.mixed {
             turned = turned.opacity(values::MIXED);
         }
@@ -89,7 +100,7 @@ impl Switch {
             .focus_ring(values::RING, -values::RING, paint.ring())
             .motion(Spring::new(values::HOVER, 0.0))
             .fill(if filled { paint.words } else { paint.input })
-            .child(el().animated_width(at, ease(values::KNOB)))
+            .child(el().w(at))
             .child(turned);
         let track = if self.mixed {
             track.checked_mixed()

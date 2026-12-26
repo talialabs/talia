@@ -9,6 +9,7 @@
 pub mod door;
 pub mod here;
 pub mod history;
+pub mod stand_in;
 pub mod stream;
 
 use std::collections::{BTreeMap, HashMap, HashSet};

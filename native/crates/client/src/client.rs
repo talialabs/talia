@@ -355,6 +355,9 @@ pub enum Event {
         number: u64,
         answer: Result<access::Reply, Refusal>,
     },
+    /// The server is reached with the token of the new pairing that [`Action::Ways`] gave for the way
+    /// in use, and the one before is not used any more. The connection may never have been away.
+    PairedAnew,
     /// Of an [`Action::Connect`].
     Connect { number: u64, heard: connect::Heard },
     /// The answer to an [`Action::Fetch`]. A refusal with [`NOT_REACHED`] can be tried again.
@@ -1093,8 +1096,11 @@ impl Worker {
             socket,
             capabilities,
         } = landed;
-        self.gate.open(route);
+        let paired_anew = self.gate.open(route);
         self.went_over(tried.as_ref(), tried.is_none());
+        if paired_anew {
+            self.tell(Event::PairedAnew);
+        }
         let fresh = self.gate.keep_fresh();
         self.publish_connection(Duration::ZERO);
         let (pages, mut incoming) = mpsc::unbounded_channel();

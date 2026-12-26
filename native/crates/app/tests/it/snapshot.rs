@@ -250,6 +250,66 @@ fn a_new_thread_s_first_message_says_what_the_picture_is_of() {
     assert_eq!(title_sent(attachments), "Shopping", "{}", launch.payload);
 }
 
+/// With nothing here to begin a thread in, the picture is for one on the machine that has a
+/// project.
+#[test]
+fn a_snapshot_with_no_project_here_begins_its_thread_on_another_machine() {
+    let mut runtime = scene("spread");
+    let project = crate::spread::only_tower_has_a_project(&mut runtime);
+    runtime.state.snapshots = Some(Arc::new(Stood::default()));
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference(ENABLED, json!(true));
+    runtime.update(|app, _| app.take_snapshot());
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    assert_eq!(main.environment, "Tower");
+    let draft = main.new_draft().expect("a new thread");
+    assert_eq!(draft.row.project_id, project);
+}
+
+/// The window is not moved where this machine may only not have said yet what it has: while its
+/// list has not arrived, or with a thread open that the list does not have.
+#[test]
+fn a_snapshot_stays_here_while_this_machine_may_have_a_place_for_it() {
+    for way in ["no list", "a thread without a row"] {
+        let mut runtime = scene("spread");
+        crate::spread::only_tower_has_a_project(&mut runtime);
+        runtime.state.snapshots = Some(Arc::new(Stood::default()));
+        let main = runtime.state.main_mut().expect("main");
+        main.keep_preference(ENABLED, json!(true));
+        match way {
+            "no list" => Arc::make_mut(&mut main.view.shell).loaded = false,
+            _ => main.open_thread("not-listed"),
+        }
+        runtime.update(|app, _| app.take_snapshot());
+        settle(&mut runtime);
+        let main = runtime.state.main().expect("main");
+        assert_eq!(main.environment, "Desk", "{way}");
+    }
+}
+
+/// Without leave to record the screen it is refused where the window is, and nothing is begun.
+#[test]
+fn a_snapshot_without_leave_moves_no_window() {
+    let _turn = turn();
+    privacy::set_headless_status(Permission::ScreenRecording, PermissionStatus::Denied);
+    let mut runtime = scene("spread");
+    crate::spread::only_tower_has_a_project(&mut runtime);
+    runtime.state.snapshots = Some(Arc::new(Stood {
+        asks_leave: true,
+        ..Stood::default()
+    }));
+    let main = runtime.state.main_mut().expect("main");
+    main.keep_preference(ENABLED, json!(true));
+    runtime.update(|app, _| app.take_snapshot());
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("main");
+    assert_eq!(main.environment, "Desk");
+    assert_eq!(main.thread_id(), None);
+    assert_eq!(toasted(&runtime).expect("a notice").0, "Snapshot failed");
+    privacy::clear_headless_status(Permission::ScreenRecording);
+}
+
 #[test]
 fn a_message_to_several_models_says_it_to_each() {
     let mut runtime = many::writing();
@@ -1127,7 +1187,7 @@ fn a_chord_of_the_menus_is_named_for_what_it_does() {
         ("ctrl+super+f", "Toggle Full Screen"),
         ("super+h", "Hide"),
         ("super+m", "Minimize"),
-        ("super+bracketleft", "Navigation: Back"),
+        ("super+k", "Command Palette: Toggle"),
     ] {
         assert_eq!(said(true, keys), taken(name), "{keys}");
     }
@@ -1136,7 +1196,17 @@ fn a_chord_of_the_menus_is_named_for_what_it_does() {
         assert_eq!(said(false, keys), None, "{keys}");
     }
     // What talia's own rules hold stays held there.
-    assert_eq!(said(false, "super+bracketleft"), taken("Navigation: Back"));
+    assert_eq!(said(false, "super+k"), taken("Command Palette: Toggle"));
+    // talia has no Back, but a system-wide shortcut would take it from every browser.
+    for (keys, name) in [
+        ("super+bracketleft", "Back"),
+        ("super+bracketright", "Forward"),
+    ] {
+        let common = format!("This shortcut is {name} in most apps.");
+        for mac in [true, false] {
+            assert_eq!(said(mac, keys), Some(common.clone()), "{keys}");
+        }
+    }
 }
 
 #[test]

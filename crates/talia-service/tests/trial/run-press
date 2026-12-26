@@ -386,8 +386,8 @@ def walk():
 
     refused = client(reader, "press")()
     check("a client without the right is refused", "refused" in refused and "maintain" in json.dumps(refused), refused)
-    refused = client(owner, "press", "0.1.18")()
-    check("a version that a client names is refused", "talia 0.2.0 is what is ready here, not 0.1.18" in json.dumps(refused), refused)
+    refused = client(owner, "press", "0.0.9")()
+    check("a version that a client names is refused", "talia 0.2.0 is what is ready here, not 0.0.9" in json.dumps(refused), refused)
     staged = client(owner, "stage")()
     check("fetching without installing is done at once", staged.get("staged") == {"targetVersion": "0.1.17", "method": "boot-service"}, staged)
     check("none of these started anything", not any(call.startswith("systemd-run") for call in systemd.calls))

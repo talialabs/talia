@@ -112,6 +112,20 @@ impl Route {
                 _ => false,
             }
     }
+
+    /// The sessions of the way before and now, where this is the same way with the token of another
+    /// pairing.
+    pub(crate) fn paired_anew<'a>(
+        &'a self,
+        before: &'a Self,
+    ) -> Option<(&'a Session, &'a Session)> {
+        match (&before.way, &self.way) {
+            (Way::Paired(old), Way::Paired(new)) => {
+                (self.saved == before.saved && new.token != old.token).then_some((old, new))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// Names the way and not what opens it.
@@ -203,10 +217,17 @@ impl Gate {
         self.routes.iter().position(|one| one.is_same(route))
     }
 
-    /// The ways are others now. False when nothing is.
+    /// The ways are others now. False when nothing is. One in use that was paired anew stays behind
+    /// itself with its token of before, until it is open with the new one.
     pub(crate) fn change(&mut self, mut routes: Vec<Route>) -> bool {
-        let id = self.active.borrow().route.environment_id().to_owned();
-        routes.retain(|route| route.environment_id() == id);
+        let active = self.active.borrow().route.clone();
+        routes.retain(|route| route.environment_id() == active.environment_id());
+        if self.place_of(&active).is_some()
+            && let Some(at) =
+                { routes.iter() }.position(|route| route.paired_anew(&active).is_some())
+        {
+            routes.insert(at + 1, active);
+        }
         let same = routes.len() == self.routes.len() && { routes.iter().zip(&self.routes) }
             .all(|(new, old)| new.is_same(old));
         if routes.is_empty() || same {
@@ -224,13 +245,22 @@ impl Gate {
         true
     }
 
-    /// The connection to the checked server is open, over this way.
-    pub(crate) fn open(&mut self, route: Route) {
+    /// The connection to the checked server is open, over this way. True when the way is let go that
+    /// it was with its token of before.
+    pub(crate) fn open(&mut self, route: Route) -> bool {
+        let before = self.routes.len();
+        if let Some(at) = self.place_of(&route)
+            && { self.routes.get(at + 1) }.is_some_and(|behind| route.paired_anew(behind).is_some())
+        {
+            self.routes.remove(at + 1);
+        }
+        let paired_anew = self.routes.len() < before;
         let only = self.place_of(&route).is_some() && self.routes.len() == 1;
         // First, so that nobody who waits for the connection takes the way before.
         self.active.send_replace(Active { route, only });
         self.count += 1;
         self.up.send_replace(self.count);
+        paired_anew
     }
 
     /// There is no connection any more.
@@ -929,11 +959,11 @@ impl Keys {
         keys.up().is_ok() && keys.checked(&keys.origin()).await.is_ok()
     }
 
-    /// For a test that has no client. The client's own connection counts as up.
-    #[cfg(test)]
+    /// For a question without a client. The client's own connection counts as up.
     pub(crate) fn of(session: Session) -> Self {
-        let mut gate = Gate::new(session, Trust::default());
-        gate.open(gate.routes[0].clone());
+        let route = Route::paired(&session.origin.clone(), session);
+        let mut gate = Gate::by(route.clone(), Vec::new(), Trust::default());
+        gate.open(route);
         gate.keys()
     }
 

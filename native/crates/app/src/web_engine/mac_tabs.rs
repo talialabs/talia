@@ -10,13 +10,14 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 
 use rune::{El, Key, KeyEvent, NativeView, Tx};
+use talia_native_client::browser::stand_in::{self, StandIn, rules};
 use talia_native_client::browser_extras::Scheme;
-use wry::tab::{Clears, Downloads, Said, Store, Tab as View};
+use wry::tab::{Clears, Downloads, Lead, Names, Said, Store, Tab as View};
 
 use super::system::has_corners;
 use super::tab::{
-    Clear, Does, Downloaded, Failed, Found, News, Opened, Place, Profile, Question, Tab, all_gone,
-    failure, is_gone, mark_gone, remove_profile,
+    Cannot, Clear, Does, Downloaded, Failed, Found, News, Opened, Place, Profile, Question, Tab,
+    all_gone, failure, is_gone, mark_gone, remove_profile,
 };
 use super::{Lost, Web};
 use crate::app::App;
@@ -28,12 +29,14 @@ const TRIES: [f64; 4] = [1.0, 5.0, 20.0, 60.0];
 /// What the profiles have.
 #[derive(Default)]
 pub(super) struct Browsers {
-    stores: RefCell<HashMap<Profile, Keeps>>,
+    stores: RefCell<HashMap<Profile, Named>>,
     /// Counts the folders for downloads: every profile has its own.
     count: Cell<u32>,
 }
 
 type Has = (Rc<Store>, Rc<Downloads>);
+/// The name of its `localhost` when that is another computer's.
+type Named = (Keeps, StandIn);
 
 enum Keeps {
     On(Has),
@@ -50,16 +53,47 @@ impl Keeps {
     }
 }
 
+/// Whether a tab can go to this address of the server's computer. Not before macOS 14, which lets no
+/// proxy into its engine, and not with TLS: no certificate has the name that it goes by here.
+pub(super) fn takes_door_to(address: &str) -> bool {
+    Store::takes_door() && StandIn::new(0).address(address).is_some()
+}
+
+/// What WebKit has to know of the addresses of the server's computer.
+struct There(StandIn);
+
+impl Names for There {
+    fn leads(&self, address: &str) -> Lead {
+        match self.0.leads(address) {
+            stand_in::Lead::Elsewhere => Lead::Elsewhere,
+            stand_in::Lead::There => Lead::There,
+            stand_in::Lead::Under(there) if Store::takes_door() => Lead::Under(there),
+            stand_in::Lead::Under(_) | stand_in::Lead::Nowhere => Lead::Nowhere,
+        }
+    }
+
+    fn follows(&self, first: &str, from: &str, to: &str) -> bool {
+        self.0.follows(first, from, to)
+    }
+
+    fn shown(&self, address: &str) -> Option<String> {
+        self.0.shown(address)
+    }
+}
+
 fn not_started() -> Lost {
     Lost::Engine("macOS did not start its web engine.".to_owned())
 }
 
 impl Browsers {
-    fn has(&self, opened: &Opened) -> Result<Has, Lost> {
+    fn has(&self, opened: &Opened) -> Result<(Has, StandIn), Lost> {
         let failed = |error: io::Error| Lost::Engine(error.to_string());
         let mut stores = self.stores.borrow_mut();
-        if let Some(there) = stores.get(&opened.profile).and_then(Keeps::has) {
-            return Ok(there);
+        if let Some((keeps, names)) = stores.get(&opened.profile)
+            && let Some(there) = keeps.has()
+        {
+            there.0.is_here(opened.with_server);
+            return Ok((there, names.clone()));
         }
         let store = match &opened.profile {
             Profile::Kept(folder, number) => {
@@ -79,7 +113,13 @@ impl Browsers {
             }
             Profile::Incognito(_) => Store::passing(),
         };
-        let store = Rc::new(store.ok_or_else(not_started)?);
+        let names = match &opened.profile {
+            Profile::Kept(_, number) => StandIn::new(*number),
+            Profile::Incognito(_) => StandIn::passing(),
+        };
+        let store = store.ok_or_else(not_started)?;
+        let there = There(names.clone());
+        let store = Rc::new(store.of_another(there, rules(), opened.with_server));
         let number = self.count.replace(self.count.get() + 1);
         let downloads = opened.downloads.join(number.to_string());
         std::fs::create_dir_all(&downloads).map_err(failed)?;
@@ -88,12 +128,12 @@ impl Browsers {
             Profile::Kept(..) => Keeps::On(has.clone()),
             Profile::Incognito(_) => Keeps::WithTabs(Rc::downgrade(&has.0), Rc::downgrade(&has.1)),
         };
-        stores.insert(opened.profile.clone(), keeps);
-        Ok(has)
+        stores.insert(opened.profile.clone(), (keeps, names.clone()));
+        Ok((has, names))
     }
 
     pub(super) fn open(&self, opened: &Opened) -> Result<Rc<dyn Tab>, Lost> {
-        let (store, downloads) = self.has(opened)?;
+        let ((store, downloads), names) = self.has(opened)?;
         let waker = opened.waker.clone();
         let wakes: Rc<dyn Fn()> = Rc::new(move || {
             if let Some(waker) = &waker {
@@ -101,7 +141,7 @@ impl Browsers {
             }
         });
         let view = View::open(&opened.address, &store, &downloads, &wakes);
-        Ok(Page::with(view.ok_or_else(not_started)?))
+        Ok(Page::with(view.ok_or_else(not_started)?, &store, &names))
     }
 
     pub(super) fn clear(&self, profile: &Profile, what: Clear) {
@@ -110,7 +150,11 @@ impl Browsers {
             Clear::Cache => Clears::Cache,
             Clear::All => Clears::All,
         };
-        let there = self.stores.borrow().get(profile).and_then(Keeps::has);
+        let there = self
+            .stores
+            .borrow()
+            .get(profile)
+            .and_then(|(keeps, _)| keeps.has());
         let there = there.map(|(store, _)| store).or_else(|| match profile {
             // One that was never used here has nothing.
             Profile::Kept(folder, number) if folder.exists() => {
@@ -130,7 +174,7 @@ impl Browsers {
             let of = |profile: &Profile| matches!(profile, Profile::Kept(of, _) if *of == folder);
             // A tab has it still, or had: it is emptied now, and goes when macOS lets it.
             let had = stores.extract_if(|profile, _| of(profile)).next();
-            if let Some((store, _)) = had.and_then(|(_, keeps)| keeps.has()) {
+            if let Some((store, _)) = had.and_then(|(_, (keeps, _))| keeps.has()) {
                 store.clear(Clears::All);
             }
             goes(folder);
@@ -175,6 +219,8 @@ struct Page {
     is_placed: Cell<bool>,
     looks: Cell<u8>,
     view: Rc<View>,
+    store: Rc<Store>,
+    names: StandIn,
     /// What the find bar has: WebKit wants the words with every step.
     words: RefCell<String>,
 }
@@ -189,12 +235,14 @@ impl fmt::Debug for Page {
 }
 
 impl Page {
-    fn with(view: View) -> Rc<dyn Tab> {
+    fn with(view: View, store: &Rc<Store>, names: &StandIn) -> Rc<dyn Tab> {
         Rc::new(Self {
             slot: NativeView::new(),
             is_placed: Cell::new(false),
             looks: Cell::new(0),
             view: Rc::new(view),
+            store: Rc::clone(store),
+            names: names.clone(),
             words: RefCell::default(),
         })
     }
@@ -278,74 +326,86 @@ impl Tab for Page {
                 self.words.replace(words);
             }
             Does::FindOn(on) => view.find_on(&self.words.borrow(), on),
-            // It takes none ([`Engine::takes_doors`]).
-            Does::WithServer(_) | Does::Door(_) => {}
+            Does::WithServer(is) => self.store.is_here(is),
+            Does::Door(way) => self.store.door(way.wish, way.proxy.as_deref()),
         }
     }
 
     fn news(&self) -> Vec<News> {
-        self.view.news().into_iter().map(news).collect()
+        let news = self.view.news().into_iter();
+        news.map(|said| self.said(said)).collect()
+    }
+
+    fn names(&self) -> Option<StandIn> {
+        Some(self.names.clone())
     }
 }
 
-fn news(said: Said) -> News {
-    match said {
-        Said::At {
-            begun,
-            url,
-            title,
-            loading,
-            back,
-            forward,
-        } => News::At(Place {
-            begun,
-            url,
-            title,
-            loading,
-            back,
-            forward,
-        }),
-        Said::Failed {
-            begun,
-            url,
-            kind,
-            code,
-            words,
-        } => {
-            let (code, description) = failure(&kind, code, &words);
-            News::Failed(Failed {
+impl Page {
+    fn said(&self, said: Said) -> News {
+        match said {
+            Said::At {
                 begun,
                 url,
+                title,
+                loading,
+                back,
+                forward,
+            } => News::At(Place {
+                begun,
+                url,
+                title,
+                loading,
+                back,
+                forward,
+            }),
+            Said::Failed {
+                begun,
+                url,
+                kind,
                 code,
-                description,
-            })
+                words,
+            } => {
+                let (code, description) = failure(&kind, code, &words);
+                News::Failed(Failed {
+                    begun,
+                    url,
+                    code,
+                    description,
+                })
+            }
+            Said::Crashed(begun) => News::Crashed(begun),
+            Said::Popup(view) => News::Popup(Page::with(view, &self.store, &self.names)),
+            Said::Opens(address) => News::Opens(address),
+            Said::Closed => News::Closed,
+            Said::Asks {
+                kind,
+                message,
+                default,
+            } => News::Asks(Question {
+                kind,
+                message,
+                default,
+            }),
+            Said::Asked => News::Asked,
+            Said::SignIn { host, realm, again } => News::SignIn { host, realm, again },
+            Said::SignedIn => News::SignedIn,
+            // WebKit does not say which kinds.
+            Said::Files(several) => News::Files(several, String::new()),
+            Said::Filed => News::Filed,
+            Said::Downloaded { name, size, file } => News::Downloaded {
+                name,
+                size,
+                file: Downloaded::new(file.path().to_owned(), file),
+            },
+            Said::Broken(name) => News::Broken(name),
+            Said::Found(true) => News::Found(Found::Somewhere),
+            Said::Found(false) => News::Found(Found::Nowhere),
+            Said::Local { wish, is_guarded } => News::Local {
+                wish,
+                cannot: (!is_guarded).then_some(Cannot::Guard),
+            },
+            Said::Free(wish) => News::Free(wish),
         }
-        Said::Crashed(begun) => News::Crashed(begun),
-        Said::Popup(view) => News::Popup(Page::with(view)),
-        Said::Opens(address) => News::Opens(address),
-        Said::Closed => News::Closed,
-        Said::Asks {
-            kind,
-            message,
-            default,
-        } => News::Asks(Question {
-            kind,
-            message,
-            default,
-        }),
-        Said::Asked => News::Asked,
-        Said::SignIn { host, realm, again } => News::SignIn { host, realm, again },
-        Said::SignedIn => News::SignedIn,
-        // WebKit does not say which kinds.
-        Said::Files(several) => News::Files(several, String::new()),
-        Said::Filed => News::Filed,
-        Said::Downloaded { name, size, file } => News::Downloaded {
-            name,
-            size,
-            file: Downloaded::new(file.path().to_owned(), file),
-        },
-        Said::Broken(name) => News::Broken(name),
-        Said::Found(true) => News::Found(Found::Somewhere),
-        Said::Found(false) => News::Found(Found::Nowhere),
     }
 }

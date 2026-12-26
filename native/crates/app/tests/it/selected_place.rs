@@ -226,14 +226,6 @@ const WAYS: &[Way] = &[
         },
     ),
     (
-        "back",
-        |runtime, place| {
-            go(runtime, place.thread);
-            go(runtime, place.other);
-        },
-        |runtime, _| runtime.click("back"),
-    ),
-    (
         "related",
         |_, _| (),
         |runtime, place| {
@@ -482,7 +474,7 @@ fn a_shelf_stays_as_it_was_left_while_the_open_thread_comes_and_goes() {
 fn asked_for_again_the_open_threads_place_stays_closed() {
     for place in PLACES {
         for (way, _, ask) in WAYS {
-            if ["back", "tab"].contains(way) {
+            if *way == "tab" {
                 continue;
             }
             let line = format!("{}, by {way}", place.name);

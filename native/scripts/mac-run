@@ -369,7 +369,7 @@ paste_these() {
 
 # A browser's tab in WKWebView beside a conversation, as somebody uses it: a link, the way back, the keys of the app and
 # of the page, a new tab, a question, a sign-in, a download. The app says where its tabs are (trial.rs). The site
-# is asked for by the machine's own address and not as localhost, which is the server's computer for the app.
+# is asked for by the machine's own address, and then as localhost, which is the server's computer for the app.
 browser_tab() {
   local home=$dir/tab log=$out/tab.log at port x y width height room
   mkdir -p "$home/Library/Application Support/talia desktop"
@@ -407,13 +407,18 @@ SWIFT
   for what in press hold; do
     build "$what" || { error "tab: what presses was not built"; return; }
   done
-  : > "$log"
   appearance Light
-  within 60 open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=browser-tab --env "TALIA_APP_TRIAL_TAB=$at/" \
-    --stdout "$dir/tab.out" --stderr "$log" || { error "tab: the app could not be opened"; return; }
-  pid=
-  for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
-  [ -n "$pid" ] || { cat "$log"; error "tab: the app did not start"; return; }
+  starts() {
+    # What the app said before it was started again.
+    [ ! -s "$log" ] || mv "$log" "$out/tab-first.log"
+    : > "$log"
+    within 60 open -n "$app" --env "HOME=$home" --env TALIA_APP_TRIAL=browser-tab --env "TALIA_APP_TRIAL_TAB=$at/" \
+      --stdout "$dir/tab.out" --stderr "$log" || { error "tab: the app could not be opened"; return 1; }
+    pid=
+    for _ in $(seq 40); do pid=$(pgrep -n -f "$program") && break; sleep 0.25; done
+    [ -n "$pid" ] || { cat "$log"; error "tab: the app did not start"; return 1; }
+  }
+  starts || return
   # The words that the app said last.
   last() { awk '/^talia: tabs$/ { all = ""; next } /^talia: that is all$/ { whole = all; next } { all = all $0 "\n" } END { printf "%s", whole }' "$log"; }
   shows() { # shows <what this proves> <pattern of a line>
@@ -484,6 +489,52 @@ SWIFT
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"http://no.such.host.invalid/\" & return"
   shows "an address that is none" "failure=Some\\(-105\\)"
+  # The app takes the server for one on another computer. A page of there is one of localhost for the person and for its
+  # server, and has another name in WebKit, which never asks a proxy for localhost.
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"http://localhost:$port/there\" & return"
+  # The rules for pages do not hold for service workers in every WebKit, and where they do not there are none.
+  local workers=alone webkit
+  webkit=$(defaults read /System/Library/Frameworks/WebKit.framework/Resources/Info CFBundleVersion); webkit=${webkit%%.*}
+  [ $((webkit % 1000)) -ge 624 ] && workers=workers
+  local there="http://localhost:$port/there \"there true true True True True True hello true kept $workers\" loading=false"
+  shows "a page on localhost of the server comes through the tunnel (WebKit $webkit)" "$there"
+  picture tab-localhost
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/leads\" & return"
+  shows "another site is there again" '/leads "leads" loading=false'
+  touch_ 25 20
+  shows "a link of another site leads there" "http://localhost:$port/two \"Two\" loading=false back=true failure=None"
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/leads\" & return"
+  shows "and once more" '/leads "leads" loading=false'
+  # WebKit makes a link of a download that is led to another site.
+  touch_ 25 100
+  shows "a download that is led there is a page of there" "http://localhost:$port/own \"tunnel /own\" loading=false"
+  grep -q "^led$" "$dir/site" || error "tab: the download was not asked for"
+  picture tab-localhost-download
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/leads\" & return"
+  shows "and once more again" '/leads "leads" loading=false'
+  touch_ 25 60
+  shows "a link with TLS is not followed" "https://localhost:$port/two .*failure=Some"
+  picture tab-localhost-tls
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"$at/long\" & return"
+  shows "a very long address leads there too" '"tunnel /own-long" loading=false'
+  if grep -q "own port" "$dir/site"; then error "tab: this computer's own port was asked"; else note "ok      tab: this computer's own port was not asked"; fi
+  picture tab-localhost-long
+  keys 'keystroke "l" using command down'; sleep 1
+  # As with a dev server that is not started. Not the port 1: no browser goes there at all.
+  local free
+  free=$(python3 -c 'import socket; s = socket.socket(); s.bind(("", 0)); print(s.getsockname()[1])')
+  keys "keystroke \"http://localhost:$free/\" & return"
+  shows "a port with nothing says so" "http://localhost:$free/ .*failure=Some\\(-1002\\)"
+  picture tab-localhost-none
+  keys 'keystroke "l" using command down'; sleep 1
+  keys 'keystroke "http://localhost:1/" & return'
+  shows "a port that no browser goes to says so" "http://localhost:1/ .*failure=Some\\(-1002\\)"
+  picture tab-blocked
   appearance Dark
   keys 'keystroke "l" using command down'; sleep 1
   keys "keystroke \"$at/dark\" & return"
@@ -497,6 +548,15 @@ SWIFT
   for _ in $(seq 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
   if kill -0 "$pid" 2>/dev/null; then picture tab-quit; error "tab: ⌘Q, held, did not end the app"; kill "$pid"; else note "ok      tab: ⌘Q, held, ends the app"; fi
   sleep 1; kill -9 "$pid" 2>/dev/null
+  # What WebKit keeps of the profile is there again, and is not to have the way of the time before.
+  starts || return
+  shows "the app starts again" "/ \"Home\" loading=false .*seen=true" || { picture tab-again; return; }
+  in_front; sleep 2
+  keys 'keystroke "l" using command down'; sleep 1
+  keys "keystroke \"http://localhost:$port/there\" & return"
+  shows "and a page on localhost of the server comes again" "$there"
+  picture tab-again
+  kill "$pid"; sleep 1; kill -9 "$pid" 2>/dev/null
 }
 
 if [ "$only" = tab ]; then

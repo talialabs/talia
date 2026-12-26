@@ -78,11 +78,6 @@ pub(super) fn every_project(kind: PageKind) -> Content {
     Content::page(kind, &[(ALL, projects.then_some(true).into())])
 }
 
-/// The two pages have the same chosen, whichever thread they are of.
-fn same_choice(one: &Content, other: &Content) -> bool {
-    one.chosen() == other.chosen()
-}
-
 fn shows(tab: &Tab, page: PageKind) -> bool {
     matches!(&tab.content, Content::Page { kind, .. } if *kind == page)
 }
@@ -95,7 +90,7 @@ pub struct State {
     /// of the last change.
     shown: Vec<(Page, String)>,
     held: Vec<(Page, String)>,
-    /// The way from one place to another is being noted already.
+    /// The thread that is left is being noted already.
     pub(super) moving: bool,
     panels: panel::Panels,
 }
@@ -146,39 +141,22 @@ impl Main {
             Page::Usage => self.pages.open = Some(page),
             Page::NewTab => self.new_tab(),
             Page::Issues | Page::Pulls | Page::Workflows => {
-                self.show_page_tab(page, None);
+                self.show_page_tab(page);
                 self.show_every_project(page);
             }
         }
     }
 
-    /// `chosen` is the page with what is to be chosen on it; without it that stays as it is, and a
-    /// new one shows every project. It is a tab of the thread that `chosen` names, or of the one in
-    /// front.
-    pub(super) fn show_page_tab(&mut self, page: Page, chosen: Option<Content>) {
+    /// A page in sight stays as it is, and a new one shows every project.
+    fn show_page_tab(&mut self, page: Page) {
         let Some(kind) = page.kind() else { return };
         self.take_row();
-        let in_sight = self.page_tab(page).map(|(tab, _)| tab);
-        let in_sight = in_sight.filter(|_| chosen.is_none() && self.shows_page(page));
-        if let Some(tab) = in_sight {
+        let in_sight = self.page_tab(page).filter(|_| self.shows_page(page));
+        if let Some((tab, _)) = in_sight {
             self.show_tab(&tab);
             return;
         }
-        let of = { chosen.as_ref() }.and_then(|one| one.thread().cloned());
-        let of = of.filter(|of| self.has_thread(&of.thread));
-        let content = chosen.clone().unwrap_or_else(|| every_project(kind));
-        self.open_page_in(of, content, None);
-        let now = self.page_tab(page).map(|(_, now)| now);
-        if let Some(content) = chosen.filter(|one| now.is_some_and(|now| !same_choice(&now, one))) {
-            self.in_page(page, |main| {
-                if main.take_chosen(page, &content) {
-                    main.ask_for_page(page);
-                } else {
-                    main.read_chosen(page);
-                }
-                main.note_page(page);
-            });
-        }
+        self.open_page_in(None, every_project(kind), None);
     }
 
     /// Goes to the page's tab of this thread, or opens it with `content`, in the place of
@@ -259,8 +237,8 @@ impl Main {
         all.filter(|id| id != project).collect()
     }
 
-    /// Shows the projects that the tab says. True when it showed others.
-    fn take_projects(&mut self, page: Page, content: &Content) -> bool {
+    /// Shows the projects that the tab says.
+    fn take_projects(&mut self, page: Page, content: &Content) {
         let chosen = content.chosen();
         let value = |name: &str| {
             let mut all = chosen.iter();
@@ -273,24 +251,20 @@ impl Main {
             Page::Pulls => {
                 let mut filter = self.pulls.filter().clone();
                 filter.project_id = value(ONLY).or(own);
-                let other = filter != *self.pulls.filter();
-                if other {
+                if filter != *self.pulls.filter() {
                     self.narrow_pulls(filter, false);
                 }
-                other
             }
             Page::Issues => {
                 let mut filter = self.issues.filter().clone();
                 let hidden = value(HIDDEN).and_then(|all| serde_json::from_str(&all).ok());
                 let own = || own.map(|own| self.others_than(&own)).unwrap_or_default();
                 filter.hidden = hidden.unwrap_or_else(own);
-                let other = filter != *self.issues.filter();
-                if other {
+                if filter != *self.issues.filter() {
                     self.narrow_issues(filter, false);
                 }
-                other
             }
-            _ => false,
+            _ => {}
         }
     }
 
@@ -487,10 +461,9 @@ impl Main {
         }
     }
 
-    /// Chooses what the tab says. It is read when the page is shown. True when the list is another
-    /// one now.
-    fn take_chosen(&mut self, page: Page, content: &Content) -> bool {
-        let other = self.take_projects(page, content);
+    /// Chooses what the tab says. It is read when the page is shown.
+    fn take_chosen(&mut self, page: Page, content: &Content) {
+        self.take_projects(page, content);
         let chosen = content.chosen();
         let value = |name: &str| {
             let mut all = chosen.iter();
@@ -529,22 +502,6 @@ impl Main {
                 value("definitions").map(|_| value("file")),
             ),
             Page::Usage | Page::NewTab => {}
-        }
-        other
-    }
-
-    fn read_chosen(&mut self, page: Page) {
-        match page {
-            Page::Issues => {
-                if let Some(id) = self.issues.selected().map(str::to_owned) {
-                    self.load_issue(&id, false);
-                }
-                if self.panel_pull().is_some() {
-                    self.load_shown_pull();
-                }
-            }
-            Page::Pulls => self.load_shown_pull(),
-            Page::Workflows | Page::Usage | Page::NewTab => {}
         }
     }
 }

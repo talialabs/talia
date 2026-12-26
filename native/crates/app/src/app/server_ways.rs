@@ -71,6 +71,11 @@ impl Told {
         self.ways.iter().any(|way| over_connect(way))
     }
 
+    /// Whether one of the server's own ways that is begun is saved at this address.
+    pub(super) fn has_own(&self, saved: &str) -> bool {
+        self.own(saved).is_some_and(|own| own.shut.is_none())
+    }
+
     /// Another way, or a known one that is begun differently: that is not seen by its address.
     fn learns(&mut self, own: Own) {
         self.own
@@ -618,6 +623,18 @@ impl App {
                 app.tell_known_ways(&id, &wanted);
             },
         );
+    }
+
+    /// The way at this session's address has another token now, which is saved: the client goes over
+    /// to it beside the connection that it has.
+    pub(super) fn renew_own_way(&mut self, session: Session) {
+        let id = session.environment_id.clone();
+        let (_, own) = self.own_way(session);
+        if let Some(main) = self.screen_of_mut(&id) {
+            main.told.learns(own);
+        }
+        let wanted = self.wanted_ways(&id);
+        self.tell_known_ways(&id, &wanted);
     }
 
     /// Why this way of a server's own is not used, unless how it is with SSH is said elsewhere.

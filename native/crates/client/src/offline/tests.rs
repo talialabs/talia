@@ -562,6 +562,32 @@ fn an_old_sign_ins_late_write_does_not_bring_its_copy_back() {
     assert!(list::read(&old).is_none());
 }
 
+/// The app's own sign-in is replaced by one that may do more.
+#[test]
+fn the_copy_goes_on_under_the_name_of_the_sign_in_that_takes_the_place_of_its_own() {
+    let (_folder, store, session) = saved();
+    let old = Place::new(store.clone(), &session);
+    keep_list(&old, &list_items());
+    let mut keeper = Keeper::new(store.clone(), &session);
+    let another = session_with(&session, "of another way");
+    let new = session_with(&session, "another made-up token");
+    assert!(store.renew(&new).unwrap());
+
+    keeper.goes_by(&another, &new);
+    written(&mut keeper);
+    assert!(list::read(&old).is_some(), "it is not that way's");
+    keeper.goes_by(&session, &new);
+    keeper.opened(Some("one"));
+    keeper.thread_item("one", &raw(stream()[0].clone()));
+    keeper.thread_changed("one", true);
+    written(&mut keeper);
+    assert!(list::read(&old).is_none());
+    // What was there, and what came since.
+    let place = Place::new(store, &new);
+    assert!(list::read(&place).is_some());
+    assert!(record::read(&place, "one").is_some());
+}
+
 #[test]
 fn an_archived_thread_that_comes_back_is_kept_again() {
     let (_folder, store, session) = saved();

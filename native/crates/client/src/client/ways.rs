@@ -159,6 +159,14 @@ impl Worker {
         if !self.gate.change(routes) {
             return false;
         }
+        if let Some(kept) = &mut self.kept {
+            // The new token is saved: the next start looks for the copy under its name.
+            let anew = { self.gate.routes().iter() }
+                .find_map(|now| before.iter().find_map(|old| now.paired_anew(old)));
+            if let Some((old, new)) = anew {
+                kept.goes_by(old, new);
+            }
+        }
         // What did not hold or was not taken is tried anew where it is another one now.
         self.ways.cooled.clear();
         let now = self.gate.routes();

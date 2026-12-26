@@ -482,10 +482,42 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
     `localhost` can knock at that port of this computer. Nothing is sent.
   - The tabs of a server that is not on the window are not listened to, so its door stays until it is shown.
   - The server refuses its own port. What did not come through is said by its reason (`Why`).
-- On a Mac such an address opens in the server's browser still: WKWebView never asks a proxy for `localhost`. A
-  page that leads there itself (a link, a redirect, a script) is stopped and the tab says so, with a button
-  to go on in the server's browser. What it only loads from there, such as a frame, comes from this
-  computer, as in any browser.
+- On a Mac the same door is used in another way (`Door::standing_in`), for WKWebView never asks a proxy for
+  `localhost`, but does for names below it. So the engine knows the server's `localhost` as
+  `talia-xxxxxxxx.localhost` (`client/src/browser/stand_in.rs`): eight signs of the profile's number, so what a
+  page keeps is found again; in Incognito they are random. The person, the panel and the server see `localhost`.
+  - `mac_tabs.rs` and the vendored `wry/src/wkwebview/far.rs`: whatever leads a tab to `localhost` is stopped and
+    asked for again under the other name, with its method and body. The store's proxy counts for names below
+    `localhost` only, so other sites go their own way, and it has no way around: without a door it is a port of the
+    app's that hangs up. One that is only free would not do: on a Mac any program can listen on it, also below 1024. A
+    change breaks off no load, so a door goes ten seconds after its last use. A download from there is a use.
+  - The door serves only the names of its own profile. In plain HTTP it puts `localhost` for the other name on
+    the way to the server, and back on the way from it: in heads, and in texts, which it asks for uncompressed.
+    Upstream's iOS app changes `localhost` alone; here `127.0.0.1`, `[::1]` and names below `localhost` are changed too,
+    since WebKit asks no proxy for them either.
+  - What a page sends has `localhost` again whatever kind it is, so that a file which it was given and saves is the
+    file that was there. Its length is said before it, so it is held for that until it is sent: up to 32 MB,
+    and 64 MB for all that is over 1 MB of one door. More than that goes as it is and can have the other name in it, since
+    some servers take a body that says no length (`Transfer-Encoding: chunked`) for an empty one. So do compressed bodies,
+    those with lengths in them (protobuf, MessagePack), parts of a file, and what comes with a checksum or an `Expect`.
+  - What stays as it is: names in WebSocket messages, both ways, so a page that saves over a socket can save the
+    other name; in answers compressed all the same; and those a script puts together. A script with a checksum that names
+    `localhost` does not run. A page reads the other name in `location.hostname`, shows it where it shows an address, and
+    a link that is copied has it. Sites that it loads from can learn it. A `blob:` page in a tab of its own gets nothing
+    from the server.
+  - Rules in the engine (`stand_in::rules`): no page gets anything from this computer's `localhost`, and only a page
+    of the other name gets something from there. A page of another site can send the whole tab there, as on Linux.
+    WebKit before 624 (Safari 26.4) has no service workers in such a tab while the server is elsewhere, since the rules are
+    not known to hold for them: `lets_workers`, by a list of features that is not public. Without the list there is no
+    door. No rule holds for where a download is led, so `Load` asks: another site's never goes to `localhost`.
+    WebKit asks that only within a site, and makes an ordinary link of a download that leads to another one. It connects
+    to where a link leads before it asks whether it may, also to this computer's port, and sends nothing then.
+    Where an address leads is judged by all of it, and only what the app is told is cut: a page can put the host behind
+    any number of signs.
+  - `https://localhost` has a certificate for `localhost` and not for the other name, and macOS 13 has no proxy for
+    a store. An address of that kind that is typed opens in the server's browser; for one that a page leads to, the
+    tab says so, with a button to go on there.
+  - Tried on macOS 15 and 26. There is no macOS 14 to try it on.
 - The page is not trusted. Lines from the engine have a length, a number of tabs, news and downloads
   that is kept to; an address is `http`, `https` or `about:blank`; a window opens only after a press; camera,
   microphone, place and notifications are refused. A download goes into a folder of this run, under a
@@ -514,8 +546,8 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen; `tabs-door.py` is the
   door, the server's page and this computer's port, which must hear nothing. On a Mac
   `scripts/mac-run <app> <server> <folder> tab` does so in the app itself, with keys and presses.
-- Against the server's tab it lacks: agents, drawing on the page, marking, recording, touch for the sizes
-  of phones, and on a Mac `localhost` of another machine. It has a find bar, sound and the system's scrolling.
+- Against the server's tab it lacks: agents, drawing on the page, marking, recording, and touch for the sizes
+  of phones. It has a find bar, sound and the system's scrolling.
 
 **The page over the chat** (`browser_float*`). A button beside the address, or
 putting the panel away with a page in front, leaves it as a small player in the
@@ -1907,9 +1939,10 @@ the sidebar and the palette show all projects.
   `note_page` writes it, `take_chosen` reads it), so it is there after a restart, when the
   closed tab is opened again, and on the way back. A tab opened anew chooses nothing, but
   workflows go on as they were left: a file may be half written.
-- Back and forward go through pages (`app/going.rs`, `Place`), and open one that was closed. The
-  row of places (`Trail`) is the window's and each place has its server: one of another server
-  shows that server first (`Ask::Travel`). The panel's tabs are still each server's own.
+- Unlike the web app there is no Back and Forward through what was open: no buttons, and
+  `navigation.back` and `navigation.forward` are no commands here, whatever keys the server sends
+  for them (`shortcuts::left_out`). The settings and the usage have a cross and Escape, a page has
+  "Back" at the foot of the list, which goes to the thread left last (`app/going.rs`, `Trail`).
 - Picking another server on the workflows page closes that tab
   here and opens it there; a server that is removed takes its tabs along.
 - A tab of a kind that cannot be read is left out, not the whole layout as in the web app.
@@ -4513,13 +4546,48 @@ See "Against the web app" in [`../native.md`](../native.md).
 ## The server on this computer
 
 `client/src/first_run/`: the app uses the talia server of `~/.talia` that runs, or starts one
-(`talia serve --service`, which prints no pairing link), signs in with a link from `talia pair`
-(read from a pipe, over loopback) and starts it again when it ends (0.5 s doubled, five times,
+(`talia serve --service`, which prints no pairing link), signs in with a link from `talia pair
+--administrative` (read from a pipe, over loopback) and starts it again when it ends (0.5 s doubled, five times,
 then "Try again"). It is looked after while no server is saved or one of the saved ones is this
 computer's (`local-server.json`). The program is `talia` beside the app's, else
 `~/.local/share/talia-app/talia`; without one nothing changes. Only a server the app started is
 stopped, also one left by an app that was killed. An installed service of that folder is waited
 for, never doubled. What the started server prints is in `local-server.log` (0600).
+
+Its sign-in there has every scope, as upstream's desktop app has at its own server
+(`AuthAdministrativeClientScopes`): the standard ones and `relay:configure`, without which Talia Connect
+cannot be turned on for this computer. That goes for this one sign-in alone. What is paired by a link, over
+SSH or over Talia Connect has what it was given.
+
+- Which scopes those are is the server's program's to say (`talia pair --administrative`, not upstream's), so
+  a newer one loses none. An older program says that it does not know the flag: then the app signs in with the
+  standard scopes, and `local-server.json` has which program said so (`noEveryScope`: path, size, time of
+  change). That one is not asked again, another one is. The version that the server tells is of no use for
+  this: it is that of the web app. Any other failure is not written down. It is tried a few times, and again
+  after the next connection.
+- A saved sign-in from before is replaced by itself (`app/own_sign_in.rs`). On each connection to this
+  server the app asks which session it has and what that may do. Has it all standard scopes and not that one,
+  another sign-in is made. It is saved first; the client then opens a connection with it beside the one there
+  is and goes over when nothing is being asked (`Gate::change`, as between two ways), and the session before
+  is ended, as `replaceActiveForSubjectAndMethod` does it. The screen stays; browser pages, device screens and
+  forwarded ports begin anew. The copy for a start without the server moves to the new token's name
+  (`Keeper::goes_by`).
+- No session with every right stays that nobody holds. Each that is made is written down by its id before the
+  app is told of it (`made`), with the one it is to replace (`replaces`). One that cannot be saved is ended at
+  once, and after a quit in between the next start ends all that the app does not go by. A first one that
+  cannot be saved is gone by in memory until the app quits, and the next start replaces it. A maker is told from another
+  process of its number by the run of the computer (`boot`). Left: a quit between the server's answer and that
+  note, which are one request apart.
+- A computer that is removed while its other sign-in is being made stays removed: that attempt ends, and
+  none is begun for a server that is not saved.
+- With a Keychain, a new token that it does not take is not kept at all, so none is in the file in clear.
+- A sign-in that lacks a standard scope was made for less by somebody (`less`). It is left alone, and what is
+  made in its place by itself, as after a changed port, has the standard scopes at most. An app from before did
+  not write that down: then the saved session is asked, and where it cannot be, it counts as one for less.
+  Removing this computer from the app and connecting to it again begins anew.
+- Two running copies of the app with the same folder: one that sees that the other is making a sign-in makes
+  none. Both starting at the same moment can each make one (no lock is held while the server is asked: it would
+  stop everything else that is saved). The copy whose session was replaced is signed out and has "Pair again".
 
 What the review of this settled:
 
@@ -4843,10 +4911,9 @@ on this device (`sidebarThreadList`) and holds at once.
 - A wake by the clock and results that no longer count as unread move rows without any news from a
   server; here the shift guard takes both for news.
 - Whole groups are pinned on this device, not on the servers.
-- The first row has search, the project filter and a new thread beside the ways (`short_list/top.rs`), in a
-  list of 256 and wider; a narrower one has the two rows of the cards. The mark stands there
-  only where there is room, so not at 256.
-- A difference from the fork: in a list under 318 the open field takes the place of Hide, Back and Forward
+- The first row has search, the project filter and a new thread beside "Hide sidebar" (`short_list/top.rs`),
+  in a list of any width. The mark stands there from 230, and the logo from 296.
+- A difference from the fork: in a list under 262 the open field takes the place of "Hide sidebar"
   too, until it closes. That is so at 256, the default width. The fork leaves them there, and at 256 its
   field then shows one letter of what is typed, or none.
 - The results of a search and the project folders are those of the cards.
@@ -5863,7 +5930,8 @@ Side chats and the panes of subagents and linked threads fold as the setting say
   lines, the code in colours and, for a part of a file, the line numbers.
 - The marks at the left edge are as wide as the free edge allows and stay hidden until the pointer is
   there when it is narrower than 48.
-- A subagent's thread has "Subagent of … on …" over its rows, also where the parent is on another machine.
+- A subagent's thread has "Subagent of …" over its rows, which opens the parent ("… on …" for one on another
+  machine). The web app names the parent in the thread's header too; here the title is a tab, so there is none.
 
 ## Fold each turn's work
 
@@ -6054,10 +6122,10 @@ in the conversation (`rune::Cycle`, still at 0.7 with reduced motion).
 `app/src/logo.rs` draws the files of `docs/design/logo` themselves (`include_str!`), so a changed file changes the app.
 
 - **Where:** the drawn name with タリア under it (`name-ja.svg`), one picture called "talia", at the top of the list, on the
-  first pairing screen, the welcome and About. In a list narrower than 255 there is no room for it: the mark, the t, stands
-  there instead; the web app keeps its name in sight too, by not letting the list get narrower than it.
-- **The mark's cut is open** while a thread of the list works or starts, on any server in the list; so only a narrow list
-  shows that. It is one drawing in place of the other: nothing moves, so there is nothing to redraw and nothing for reduced
+  first pairing screen, the welcome and About. The cards' list has room for it at every width. The short list has it from
+  296; a narrower one has the mark, the t, and one under 230 neither.
+- **The mark's cut is open** while a thread of the list works or starts, on any server in the list; so only a narrow
+  short list shows that. It is one drawing in place of the other: nothing moves, so there is nothing to redraw and nothing for reduced
   motion to stop. The opening and the blink of `mark-opens.gif` are not built.
 - **Colours** are the files' own, by whether the look is dark, also under a theme of the user's.
 - **Linux:** the app gives its windows the icon that `native/scripts/mac-icon` drew. The package has the desktop entry

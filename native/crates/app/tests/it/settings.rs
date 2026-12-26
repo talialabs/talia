@@ -668,18 +668,6 @@ fn a_search_beside_a_form_asks_before_the_form_goes() {
     assert!(runtime.find("setting-diff-layout").is_some());
 }
 
-/// The key of Back does nothing to the page under a dialog.
-#[test]
-fn back_leaves_the_page_under_a_dialog() {
-    let mut runtime = scene("settings-providers");
-    runtime.click("add-provider");
-    settle(&mut runtime);
-    runtime.key(command('['));
-    settle(&mut runtime);
-    assert!(main_of(&runtime).adding_provider().is_some());
-    assert_eq!(page_of(&runtime), Some(Page::Providers));
-}
-
 fn has_keyboard(runtime: &Runtime<App>) -> String {
     let shown = runtime.elements();
     let held = shown.iter().find(|one| one.focused && !one.exiting);

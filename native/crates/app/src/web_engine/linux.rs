@@ -75,7 +75,7 @@ impl Engine for System {
         self.browsers.open(opened)
     }
 
-    fn takes_doors(&self) -> bool {
+    fn takes_door_to(&self, _address: &str) -> bool {
         true
     }
 

@@ -14,6 +14,8 @@ struct Page {
     size: Size,
     mixed: bool,
     disabled: bool,
+    /// What is said above the switch, line by line.
+    said: Vec<&'static str>,
     rows: Vec<&'static str>,
     /// What stands at the foot of a short list.
     foot: Vec<&'static str>,
@@ -38,6 +40,11 @@ fn paint(kit: &Kit) -> Paint<'_> {
 
 fn view(page: &Page, _: &mut Cx<Page>) -> El {
     page.news.begin();
+    // A line that comes in does something, so Rune draws a second time before it shows the first.
+    let said = { page.said.iter() }.map(|line| {
+        let line = rune::text(*line).key(*line);
+        line.on_mount(|_: &mut Page, _: &mut rune::Tx| {})
+    });
     let turn = Switch::new(page.on)
         .size(page.size)
         .mixed(page.mixed)
@@ -95,6 +102,7 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     let window = col()
         .w_full()
         .h_full()
+        .child(col().key("said").children(said))
         .child(turn)
         .child(tick("unticked", false, false))
         .child(tick("ticked", page.ticked, false))
@@ -127,6 +135,7 @@ fn window(rows: &[&'static str]) -> Runtime<Page> {
         size: Size::Usual,
         mixed: false,
         disabled: false,
+        said: Vec::new(),
         rows,
         foot: Vec::new(),
         list: Rows::default(),
@@ -220,6 +229,53 @@ fn the_knob_takes_its_time_without_a_press() {
     rest(&mut runtime);
 }
 
+/// Turned on with a press whose answer takes several steps, as "Talia Connect" is: it is dimmed
+/// at once, the words beside it change, and rows come in below.
+#[test]
+fn the_knob_arrives_where_its_switch_changes_again_before_it_has_moved() {
+    let steps: [(bool, &[&'static str]); 4] = [
+        (true, &["Asking"]),
+        (true, &["Asking", "Linking"]),
+        (false, &["Linked"]),
+        (false, &["Linked", "Preview tunnel", "Hold webhooks"]),
+    ];
+    for between in [0, 1, 3, 20] {
+        let mut runtime = window(&[]);
+        for on in [true, false, true] {
+            for (disabled, said) in steps {
+                told(&mut runtime, |page| {
+                    (page.on, page.disabled) = (on, disabled);
+                    page.said = said.to_vec();
+                });
+                frames(&mut runtime, between);
+            }
+            rest(&mut runtime);
+            let place = if on { 14.0 } else { 2.0 };
+            assert_eq!(knob(&runtime), place, "{on}, {between} frames between");
+        }
+    }
+}
+
+/// The same drawing twice in one frame does not take its time from it either; and where the line
+/// that comes in pushes the switch down, the knob stays on its track.
+#[test]
+fn the_knob_takes_its_time_where_rune_draws_twice() {
+    let mut runtime = window(&[]);
+    told(&mut runtime, |page| {
+        page.on = true;
+        page.said = vec!["On"];
+    });
+    frames(&mut runtime, 1);
+    let first = knob(&runtime);
+    assert!(first > 2.0 && first < 6.0, "{first}");
+    for _ in 0..9 {
+        let (track, knob) = (found(&runtime, "switch"), knob_of(&runtime));
+        assert!((knob.rect[1] - track.rect[1] - 2.0).abs() < 0.01);
+        frames(&mut runtime, 1);
+    }
+    assert_eq!(knob(&runtime), 14.0);
+}
+
 #[test]
 fn with_reduced_motion_the_knob_is_there_at_once() {
     let mut runtime = window(&[]);
@@ -248,13 +304,16 @@ fn a_switch_and_a_box_that_have_turned_ask_for_no_more_frames() {
 }
 
 #[test]
-fn a_switch_and_a_box_that_turn_in_a_covered_window_ask_for_no_frame() {
+fn a_switch_and_a_box_that_turn_in_a_covered_window_soon_ask_for_no_frame() {
     let mut runtime = window(&[]);
     runtime.set_live_visible(false);
     told(&mut runtime, |page| {
         page.on = true;
         page.ticked = false;
     });
+    // As long as the knob's way takes. The app draws no frame of a covered window, so there it
+    // waits until the window is seen.
+    assert!(asked(&mut runtime) < 10);
     assert_eq!(asked(&mut runtime), 0);
 }
 

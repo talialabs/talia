@@ -33,6 +33,9 @@ wait 1000
 # Other sites load on without a door.
 > open 2 OTHER/after-refusal
 wait 1000
+# Nor does a download get there that is led to it, or whose address is very long.
+> go 2 OTHER/takes
+wait 3000
 > close 2
 # A page that is left for one that never comes still runs, and so does its door.
 > go 1 http://localhost:OWN/polls

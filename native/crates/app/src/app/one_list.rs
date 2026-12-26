@@ -183,6 +183,16 @@ impl App {
     /// Does something on a server's screen and shows that server: what came of it, or else what it
     /// had open last.
     pub(crate) fn open_there(&mut self, server: &str, tx: &mut Tx, act: impl FnOnce(&mut Main)) {
+        self.go_there(server, Some(tx), act);
+    }
+
+    /// The same from where there is no window to move.
+    pub(super) fn go_there(
+        &mut self,
+        server: &str,
+        tx: Option<&mut Tx>,
+        act: impl FnOnce(&mut Main),
+    ) {
         self.leave_settings_for();
         if server == self.shown_server() {
             if let Some(main) = self.main_mut() {
@@ -195,7 +205,7 @@ impl App {
             return;
         }
         self.leave_for(server);
-        self.show_there(server, Some(tx), act);
+        self.show_there(server, tx, act);
         // Unlike what a server merely had open, this was asked for: the filter ends if it hides it.
         self.machines.revealed = None;
     }

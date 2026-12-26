@@ -18,7 +18,7 @@ use talia_kernel::{Env, LifecycleNotices};
 use talia_prims::clock::Sleep;
 use talia_prims::random::SeededRandom;
 use talia_prims::uuid::Uuids;
-use talia_prims::{Clock, SystemClock};
+use talia_prims::{Clock, DateTimeUtc, SystemClock};
 use talia_service::{Around, Command, SelfUpdateFeature};
 use talia_store::{HEAD, StateDir, last_migration};
 use tokio::sync::Notify;
@@ -262,7 +262,10 @@ impl Server {
 
     /// As a client that shows how far it is.
     async fn press(&self) -> (Vec<Value>, Result<(), String>) {
-        let payload = json!({ "targetVersion": SPEAKS });
+        self.press_with(json!({ "targetVersion": SPEAKS })).await
+    }
+
+    async fn press_with(&self, payload: Value) -> (Vec<Value>, Result<(), String>) {
         let request = RpcRequest::local("server.updateServerWithProgress", payload);
         let mut seen = Vec::new();
         let done = self.app.rpc.stream(request, &mut seen).await;
@@ -489,6 +492,162 @@ async fn a_newer_release_is_fetched_ahead_offered_and_installed_by_a_press() {
         none.starts_with("talia 0.2.0 is the newest version that is ready here."),
         "{none}"
     );
+}
+
+/// talia's app is newer already, and nobody waits for the hour.
+#[tokio::test]
+async fn a_press_that_names_a_newer_release_fetches_it_at_once() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    assert_eq!(server.says(), None);
+    assert_eq!(
+        Value::Object(server.updates().installation()),
+        json!({ "release": "0.1.0", "updatesTo": "newest" })
+    );
+    // What is no newer release of its channel does not even make it look.
+    for target in [
+        "0.1.0",
+        "0.0.9",
+        SPEAKS,
+        "0.2.0-nightly.20261223.1",
+        "../0.2.0",
+    ] {
+        let refused = server.ask(json!({ "targetVersion": target })).await;
+        let refused = refused.unwrap_err();
+        assert!(
+            refused.starts_with("talia 0.1.0 is the newest version that is ready here."),
+            "{target}: {refused}"
+        );
+        assert!(!waiting(&machine));
+    }
+    // One that GitHub does not have, while an older one is there: that is kept.
+    let missing = server.ask(json!({ "targetVersion": "0.3.0" })).await;
+    assert_eq!(
+        missing.unwrap_err(),
+        "talia 0.3.0 is not among the releases yet. Nothing was changed."
+    );
+    assert_eq!(installed(&machine), "1111111");
+    assert!(server.says().is_some());
+
+    let machine = self::machine().await;
+    let server = Server::of(&machine).await;
+    // Two at once fetch it once, and a stage before the press is enough.
+    let staged = || server.ask(json!({ "targetVersion": "0.2.0", "stageOnly": true }));
+    let (one, two) = tokio::join!(staged(), staged());
+    one.unwrap();
+    two.unwrap();
+    assert!(waiting(&machine));
+    assert_eq!(installed(&machine), "1111111");
+    server.update(&machine).await.1.unwrap();
+    assert_eq!(installed(&machine), "2222222");
+
+    // Without the stage, by one press. A newer one than was named is as good.
+    let machine = self::machine().await;
+    let server = Server::of(&machine).await;
+    let (around, _, told) = held(&machine, Duration::from_secs(2));
+    let pressing = async {
+        let pressed = server.ask(json!({ "targetVersion": "0.1.9" })).await;
+        told.cancel();
+        pressed
+    };
+    let (done, ()) = tokio::join!(pressing, outside(&machine, &around));
+    assert_eq!(done.unwrap()["targetVersion"], SPEAKS);
+    assert_eq!(installed(&machine), "2222222");
+}
+
+/// The hour brought a newer one than the app has heard of, and says so only when
+/// it connects again.
+#[tokio::test]
+async fn a_press_that_names_an_older_one_than_waits_gets_the_one_that_waits() {
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+    assert_eq!(
+        server.says().as_deref(),
+        Some("talia 0.1.0 (0.2.0 is ready)")
+    );
+    let staged = json!({ "targetVersion": "0.1.9", "stageOnly": true });
+    server.ask(staged).await.unwrap();
+    let (around, _, told) = held(&machine, Duration::from_secs(2));
+    let pressing = async {
+        let pressed = server.ask(json!({ "targetVersion": "0.1.9" })).await;
+        told.cancel();
+        pressed
+    };
+    let (done, ()) = tokio::join!(pressing, outside(&machine, &around));
+    done.unwrap();
+    assert_eq!(installed(&machine), "2222222");
+}
+
+/// GitHub's list `lists` times without this server's file, and then with it. The
+/// release came out so many minutes ago.
+async fn still_published(lists: usize, minutes: i64) -> (Machine, Arc<Mutex<Vec<fetch::Asked>>>) {
+    let mut machine = fetch::machine().await;
+    let mut hub = hub("0.2.0");
+    let at = DateTimeUtc::now(&SystemClock::new()).millis() - minutes * 60_000;
+    let mut whole = hub.pages.remove(0);
+    whole[0]["published_at"] = json!(DateTimeUtc::from_millis(at).unwrap().format_iso());
+    let mut lacks = whole.clone();
+    let files = lacks[0]["assets"].as_array_mut().unwrap();
+    files.retain(|file| file["name"] != fetch::NAME);
+    hub.pages = vec![lacks; lists];
+    hub.pages.push(whole);
+    let asked = Arc::clone(&hub.asked);
+    hub.serve(&mut machine);
+    (machine, asked)
+}
+
+#[tokio::test]
+async fn a_press_waits_for_the_files_of_a_release_that_is_minutes_old() {
+    let named = json!({ "targetVersion": "0.2.0", "stageOnly": true });
+    let lacks = "talia 0.2.0 was not installed: its release has no talia-linux-x64.tar.gz. \
+                 Nothing was changed.";
+
+    let (machine, _) = still_published(3, 1).await;
+    let server = Server::of(&machine).await;
+    let (seen, done) = server.press_with(named.clone()).await;
+    done.unwrap();
+    let waits = json!({ "type": "progress", "stage": "downloading",
+        "note": "Its files are being published…" });
+    assert_eq!(seen.iter().filter(|step| **step == waits).count(), 3);
+    assert!(server.says().is_some());
+
+    // Not for ever, and not for one that is older.
+    for (lists, minutes, asks) in [(20, 1, 11), (1, 60, 1)] {
+        let (machine, asked) = still_published(lists, minutes).await;
+        let server = Server::of(&machine).await;
+        let (_, done) = server.press_with(named.clone()).await;
+        assert_eq!(done.unwrap_err(), lacks);
+        assert_eq!(asked.lock().unwrap().len(), asks);
+        assert!(is_untouched(&machine));
+    }
+}
+
+/// The checks are those of the hourly look, and the person reads what failed.
+#[tokio::test]
+async fn a_press_installs_nothing_that_the_look_would_not_keep() {
+    let mut machine = fetch::machine().await;
+    let mut hub = hub("0.2.0");
+    hub.files.get_mut(&1).unwrap()[100] ^= 1;
+    hub.serve(&mut machine);
+    let server = Server::of(&machine).await;
+    // Again after the first time: somebody can have repaired it.
+    for _ in 0..2 {
+        let refused = server.ask(json!({ "targetVersion": "0.2.0" })).await;
+        let refused = refused.unwrap_err();
+        assert!(
+            refused.contains("is not the file of the release"),
+            "{refused}"
+        );
+        assert_eq!(server.says(), None);
+        assert!(is_untouched(&machine));
+        assert_eq!(count(&machine, "systemd-run"), 0);
+        // For a client that lost the connection meanwhile.
+        let outcome = server.updates().outcome().unwrap();
+        assert_eq!(outcome["id"], journal(&machine)["id"]);
+        assert_eq!(outcome["status"], "failed");
+        assert_eq!(outcome["reason"], refused);
+    }
 }
 
 /// What systemd is asked for: one unit of its own, without a shell.
@@ -1127,7 +1286,8 @@ async fn a_client_cannot_choose_what_is_installed() {
     let machine = machine().await;
     let server = Server::of(&machine).await;
     server.hour().await;
-    for target in ["0.1.18", "0.0.9", "0.1.0", "../../x", "", "latest"] {
+    let nightly = "0.1.18-nightly.20261223.1";
+    for target in [nightly, "0.0.9", "0.1.0", "../../x", "", "latest"] {
         let refused = server
             .ask(json!({ "targetVersion": target }))
             .await
@@ -1290,15 +1450,31 @@ async fn a_talia_that_nobody_may_update_offers_nothing_and_refuses() {
         program_file: Some(elsewhere.join("talia")),
         ..release.clone()
     };
+    let in_app = package(&machine.home().join("talia.app/Contents/MacOS"), "1111111");
+    let in_app = Around {
+        program_file: Some(in_app.join("talia")),
+        ..release.clone()
+    };
     let preview = Around {
         own: "talia 1111111\nrelease 0.1.0-preview.20261222.1\n".to_owned(),
         ..release
     };
-    let mut servers = vec![by_hand];
-    for around in [from_source, elsewhere, preview] {
-        servers.push(Server::with(&machine, around, true).await);
+    let mut servers = vec![(by_hand, "started by hand")];
+    for (around, why) in [
+        (from_source, "built from source"),
+        (elsewhere, "not the installed one"),
+        (in_app, "part of the talia app"),
+        (preview, "A preview does not"),
+    ] {
+        servers.push((Server::with(&machine, around, true).await, why));
     }
-    for server in &servers {
+    for (server, why) in &servers {
+        let installation = server.updates().installation();
+        let said = installation["cannotUpdate"].as_str().unwrap();
+        assert!(said.contains(why), "{said}");
+        assert!(!installation.contains_key("updatesTo"));
+        let named = server.ask(json!({ "targetVersion": "0.2.0" })).await;
+        assert_eq!(named.unwrap_err(), CANNOT);
         assert!(server.app.start.is_empty(), "it does not even look");
         assert_eq!(server.says(), None);
         assert_eq!(server.ask(press()).await.unwrap_err(), CANNOT);
@@ -1317,6 +1493,12 @@ async fn a_talia_that_nobody_may_update_offers_nothing_and_refuses() {
     assert_eq!(server.says(), None);
     assert_eq!(
         server.ask(press()).await.unwrap_err(),
+        "Example manages T3 Code updates."
+    );
+    let named = server.ask(json!({ "targetVersion": "0.2.0" })).await;
+    assert_eq!(named.unwrap_err(), "Example manages T3 Code updates.");
+    assert_eq!(
+        server.updates().installation()["cannotUpdate"],
         "Example manages T3 Code updates."
     );
     assert!(is_untouched(&machine));

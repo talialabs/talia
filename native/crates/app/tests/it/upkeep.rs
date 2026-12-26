@@ -854,17 +854,14 @@ fn delete_now_waits_for_a_rule_that_is_on_its_way() {
     assert_eq!(calls.last().map(|one| one.1), Some(RUN), "{calls:?}");
 }
 
-/// With the question `question` up, ⌘K and "back" do nothing, Tab stays in it and Escape ends it.
+/// With the question `question` up, ⌘K does nothing, Tab stays in it and Escape ends it.
 fn holds_the_keys(runtime: &mut Runtime<App>, question: &str) {
     runtime.update(|app, _| {
         let rule = |command: &str, key: &str| {
             json!({"command": command, "shortcut": {"key": key, "metaKey": false,
                 "ctrlKey": false, "shiftKey": false, "altKey": false, "modKey": true}})
         };
-        let rules = json!([
-            rule("navigation.back", "["),
-            rule("commandPalette.toggle", "k")
-        ]);
+        let rules = json!([rule("commandPalette.toggle", "k")]);
         // Not a whole configuration: that is a new connection, which takes a question away.
         let event = json!({"version": 1, "type": "keybindingsUpdated",
             "payload": {"keybindings": rules, "issues": []}});
@@ -875,7 +872,6 @@ fn holds_the_keys(runtime: &mut Runtime<App>, question: &str) {
     let page = main_of(runtime).settings_page();
 
     crate::keyboard::letter(runtime, 'k');
-    crate::keyboard::letter(runtime, '[');
     assert!(main_of(runtime).palette().is_none(), "{question}");
     assert_eq!(main_of(runtime).settings_page(), page, "{question}");
     assert!(runtime.find(question).is_some(), "{question}");
