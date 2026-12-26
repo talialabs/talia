@@ -34,6 +34,9 @@ fn is_kept(path: &str, kept: &[String]) -> bool {
 pub(crate) struct Brought<'a> {
     /// The settings that are others here and stay.
     pub kept: &'a [String],
+    /// The places where talia has a key, also one that came: nobody has to enter
+    /// those.
+    pub saved: &'a [String],
     /// The scheduled tasks that came and the new projects, by title.
     pub tasks: &'a [String],
     pub projects: &'a [String],
@@ -71,12 +74,13 @@ pub(crate) fn steps(report: &Report, brought: &Brought<'_>) -> Vec<Step> {
     }
     let secrets: Vec<String> = { report.keys_to_enter() }
         .filter(|path| !is_kept(path, brought.kept))
+        .filter(|path| !brought.saved.contains(path))
         .cloned()
         .collect();
     if !secrets.is_empty() {
         add(
             "keys",
-            "Enter these keys again, those that talia does not have yet. The entries came; their \
+            "Enter these keys again, those that talia does not have yet. The entries came; these \
              keys were not copied.",
             secrets,
             "Each name is a place in the settings: providerInstances is Settings > Providers, \

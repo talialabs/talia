@@ -481,7 +481,7 @@ fn a_side_chat_the_list_never_got_does_not_bar_the_next_one() {
         let mut view = main.view.clone();
         view.connection = Connection::Waiting {
             failures: 1,
-            reason: "The connection broke.".to_owned(),
+            reason: "The connection broke.".into(),
         };
         main.show_at_once(view.clone());
         view.connection = Connection::Connected { failures: 0 };

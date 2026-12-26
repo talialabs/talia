@@ -9,6 +9,7 @@ use talia_native_client::machines_map::{Focus, Place, node_id};
 use crate::app::App;
 use crate::app::link_several::{Failure, Outcome};
 use crate::app::settings::Page;
+use crate::app::switched_off::Asked;
 use crate::scenes::{self, Scene};
 use crate::settings_scenes;
 use crate::spread_scenes;
@@ -31,6 +32,33 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("machines-map-forget", |app| {
         chosen(app, "env-tower");
         forget(app);
+    }),
+    ("machines-map-off", |app| off(app, false)),
+    ("machines-map-off-dark", |app| off(app, true)),
+    ("machines-map-off-machine", |app| {
+        off(app, false);
+        app.machines.map.chosen = Some(Focus::Node(node_id("env-attic")));
+    }),
+    ("machines-map-off-folded", folded),
+    ("machine-off", |app| off_in_list(app, false)),
+    ("machine-off-dark", |app| off_in_list(app, true)),
+    ("machine-off-instead", |app| {
+        off_in_list(app, false);
+        app.ask_to_remove(Some("env-tower"));
+    }),
+    ("machine-off-question", |app| {
+        off_in_list(app, false);
+        app.machines.switching_off = Some(Asked {
+            environment_id: "env-tower".to_owned(),
+            loses: "notes/plan.md".to_owned(),
+        });
+    }),
+    ("machine-off-all", |app| {
+        for (id, label) in [("env-tower", "Tower"), ("env-attic", "Attic")] {
+            let known = saved(id, label, &format!("https://{id}.example.ts.net"));
+            app.machines.known.push(known);
+            app.machines.off.insert(id.to_owned());
+        }
     }),
     ("machines-map-list", |app| {
         map(app, false);
@@ -98,6 +126,34 @@ fn map(app: &mut App, dark: bool) {
     answered(app, "env-tower", "Tower", &of_tower);
     if let Some(main) = app.main_mut() {
         main.open_settings(Page::Environments);
+    }
+}
+
+/// "Attic" is switched off.
+fn off(app: &mut App, dark: bool) {
+    map(app, dark);
+    app.machines.off.insert("env-attic".to_owned());
+    // "Desk" is this computer's own, which has no switch.
+    app.show_as_own();
+}
+
+fn off_in_list(app: &mut App, dark: bool) {
+    off(app, dark);
+    app.machines.map.as_list = true;
+}
+
+/// Many machines, some of them switched off and some away.
+fn folded(app: &mut App) {
+    map(app, false);
+    for number in 1..=6 {
+        for (id, name) in [("env-rack", "Rack"), ("env-old", "Old box")] {
+            let (id, label) = (format!("{id}-{number}"), format!("{name} {number}"));
+            let origin = format!("https://{id}.example.ts.net");
+            app.machines.known.push(saved(&id, &label, &origin));
+            if name == "Old box" {
+                app.machines.off.insert(id);
+            }
+        }
     }
 }
 

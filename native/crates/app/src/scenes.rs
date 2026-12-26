@@ -101,6 +101,7 @@ pub type Scene = fn(&mut App);
 const PARTS: &[&[(&str, Scene)]] = &[
     FIRST,
     crate::glance_scenes::ALL,
+    crate::action_scenes::ALL,
     dictation_scenes::SCENES,
     crate::tidy_scenes::ALL,
     crate::thread_menu_scenes::ALL,
@@ -558,6 +559,9 @@ const FIRST: &[(&str, Scene)] = &[
     ("handoff", |app| handoff_scenes::question(app, false)),
     ("handoff-dark", |app| handoff_scenes::question(app, true)),
     ("handoff-adopt", |app| handoff_scenes::adoptable(app, false)),
+    ("handoff-waits", |app| {
+        handoff_scenes::moved(app, false, "pending")
+    }),
     ("handoff-moved", |app| {
         handoff_scenes::moved(app, false, "departed")
     }),

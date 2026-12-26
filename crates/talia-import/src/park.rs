@@ -68,6 +68,9 @@ pub struct Stopped {
     pub scheduled_tasks: usize,
     pub pull_request_watches: usize,
     pub guest_links: usize,
+    /// Of threads that had reached their usage limit, also settled ones: the
+    /// server goes on with some of them by itself.
+    pub limit_notes: usize,
     pub workflow_runs: usize,
     pub effects: usize,
 }
@@ -720,6 +723,7 @@ fn stop_offers(
     }
     if let Some(Some(_)) = updated.limit_recovery {
         updated.limit_recovery = Some(None);
+        stopped.limit_notes += 1;
     }
     if let Some(Some(_)) = updated.title_regeneration {
         updated.title_regeneration = Some(None);

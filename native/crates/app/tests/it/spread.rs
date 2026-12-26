@@ -243,6 +243,25 @@ fn a_send_asks_the_loads_again_and_starts_where_there_is_room() {
     assert!(asked(&mut runtime, "env-desk", "orchestration.launchThread").is_empty());
 }
 
+/// The other app is on this computer, so load does not choose another one for its import, and the
+/// import does not wait for that choice.
+#[test]
+fn the_import_from_t3_code_starts_here() {
+    let mut runtime = scene("spread");
+    runtime.update(|app, _| {
+        let main = main_of(app, "env-desk");
+        let mut config = main.server_config().value().clone();
+        config["environment"]["capabilities"]["appImport"] = json!(true);
+        main.set_config(&config);
+        app.import_other_app();
+    });
+    settle(&mut runtime);
+    poll(&mut runtime);
+    assert_eq!(asked(&mut runtime, "env-desk", LAUNCH).len(), 1);
+    assert_eq!(asked(&mut runtime, "env-tower", LAUNCH).len(), 0);
+    assert_eq!(shown(&runtime), "Desk");
+}
+
 /// The pane of a machine gets the keyboard, as by a press in it.
 fn go_to(runtime: &mut Runtime<App>, machine: &str) {
     let pane = main_of(&mut runtime.state, machine).keyboard_pane();
@@ -340,7 +359,7 @@ fn the_machine_is_named_where_a_project_is_on_one_of_two() {
     runtime.update(|app, _| {
         main_of(app, "env-desk").view.connection = Connection::Waiting {
             failures: 2,
-            reason: String::new(),
+            reason: "".into(),
         };
     });
     settle(&mut runtime);

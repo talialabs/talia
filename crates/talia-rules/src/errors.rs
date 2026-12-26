@@ -79,6 +79,16 @@ pub fn error_chain<'a>(
     })
 }
 
+/// Whether SQLite could not read or write its files, so that the same request can
+/// succeed later: the primary codes BUSY, LOCKED, NOMEM, READONLY, IOERR, FULL and
+/// CANTOPEN (`isStorageUnavailable`, upstream af6c27959).
+#[must_use]
+pub fn is_storage_unavailable(error: &(dyn Error + 'static)) -> bool {
+    { error_chain(error) }
+        .filter_map(|error| error.downcast_ref::<ffi::Error>())
+        .any(|refused| matches!(refused.extended_code & 0xff, 5..=8 | 10 | 13 | 14))
+}
+
 /// What to do about a request that SQLite refused, when its refusal is among
 /// the causes of `error` (`userFacingDatabaseErrorMessage`).
 #[must_use]

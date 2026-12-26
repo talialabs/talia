@@ -198,6 +198,12 @@ fn what_talia_adds_is_no_fault() {
     let chosen = json!({"projectId": "p", "expectedWorkspaceRoot": "/r", "sessions": ["/s"]});
     check("agentSessions.importChosen", &chosen).unwrap();
     check("agentSessions.list", &json!({})).unwrap();
+    check(
+        "appImport.allowKeys",
+        &json!({"threadId": "t", "allow": true}),
+    )
+    .unwrap();
+    assert!(check("appImport.allowKeys", &json!({"threadId": "t"})).is_err());
     let step = json!({"type": "progress", "processedCount": 1});
     check_item("agentSessions.importChosen", &step, Missing::Fault).unwrap();
 }

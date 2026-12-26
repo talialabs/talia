@@ -57,7 +57,7 @@ fn tower(app: &mut App, dark: bool, away: bool) -> Box<Main> {
     view.connection = if away {
         Connection::Waiting {
             failures: 2,
-            reason: "Connection refused (os error 111)".to_owned(),
+            reason: "Connection refused (os error 111)".into(),
         }
     } else {
         Connection::Connected { failures: 0 }

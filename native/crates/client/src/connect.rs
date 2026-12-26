@@ -13,6 +13,9 @@
 //! - The files are the store's ([`crate::store`]), as every other secret of this app.
 
 mod account;
+mod by_address;
+mod by_key;
+mod device;
 mod link;
 mod machine;
 mod place;
@@ -33,6 +36,9 @@ use std::sync::Arc;
 use crate::time::Millis;
 
 pub use account::{Account, SignIn};
+pub use by_address::pair_by_address_blocking;
+pub(crate) use by_key::ByKey;
+pub use device::DeviceKey;
 pub(crate) use link::begin;
 pub use link::{Ask, Failure, Heard, Step as LinkStep, Told};
 pub use machine::Machine;

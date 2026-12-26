@@ -412,15 +412,21 @@ impl AppImport for OtherApp {
     fn usual(&self) -> Option<PathBuf> {
         Some(self.0.clone())
     }
-    async fn look(&self, home: &Path) -> Result<AppImportLook, Cause> {
+    async fn look(&self, home: &Path, _: &str) -> Result<AppImportLook, Cause> {
         Ok(AppImportLook {
             home: home.to_owned(),
             report: format!("{} has 2 threads.", home.display()),
             question: "Bring 2 threads?".to_owned(),
             refused: None,
+            keys: None,
         })
     }
-    async fn bring(&self, home: &Path) -> Result<AppImported, Cause> {
+    async fn bring(
+        &self,
+        home: &Path,
+        _: &str,
+        _: Option<&[String]>,
+    ) -> Result<AppImported, Cause> {
         fs::write(home.join("brought"), "").map_err(cause)?;
         Ok(AppImported {
             report: "2 threads came.".to_owned(),

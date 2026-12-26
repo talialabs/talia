@@ -16,6 +16,7 @@ fn machine(one: &Value) -> Machine {
         environment_id: text(&one["id"]),
         label: text(&one["label"]),
         phase: match one["phase"].as_str() {
+            _ if one["enabled"] == json!(false) => Phase::Off,
             Some("connected") => Phase::Connected,
             Some("connecting") => Phase::Connecting,
             Some("reconnecting") => Phase::Reconnecting,
@@ -137,6 +138,7 @@ fn the_machines_and_what_joins_them_are_the_web_apps() {
                     RouteState::Standby => "standby",
                     RouteState::Trying => "trying",
                     RouteState::Down => "down",
+                    RouteState::Idle => "idle",
                 };
                 json!([one.id, state])
             })
@@ -175,7 +177,7 @@ fn what_is_drawn_as_one_and_what_belongs_together_are_the_web_apps() {
             .map(|one| {
                 let (kind, sources) = match &one.kind {
                     StackKind::Targets(sources) => ("targets", sources.as_slice()),
-                    StackKind::Offline => ("environments", [].as_slice()),
+                    StackKind::Folded(_) => ("environments", [].as_slice()),
                 };
                 let sources: Vec<Value> = { sources.iter() }
                     .map(|one| json!({"sourceId": one.id, "access": one.access}))

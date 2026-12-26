@@ -140,13 +140,13 @@ fn what_is_left_over_of_other_sign_ins() {
     assert_eq!(marker.left_over("lost"), ["old", "before"]);
     assert_eq!(marker.made_here(), ["under way"]);
 
-    marker.went_by("before", Extent::Every);
-    marker.went_by("under way", Extent::Every);
+    marker.went_by("before", Extent::Every, false);
+    marker.went_by("under way", Extent::Every, false);
     assert_eq!(marker.made, [made("lost", ended)]);
     assert_eq!(marker.less, Some(false));
-    marker.went_by("theirs", Extent::Less);
+    marker.went_by("theirs", Extent::Less, false);
     // What is made in its place has the standard scopes, and is still in the place of one for less.
-    marker.went_by("instead", Extent::Standard);
+    marker.went_by("instead", Extent::Standard, false);
     assert_eq!(marker.less, Some(true));
 }
 
@@ -174,4 +174,18 @@ fn a_server_is_looked_after_when_none_is_saved_or_this_computers_is() {
     store.save(&session("here")).unwrap();
     assert!(wanted(&store));
     assert_eq!(Marker::read(&store), marker);
+}
+
+#[test]
+fn a_sign_in_that_is_bound_to_the_key_runs_out_and_is_not_ended() {
+    let mut marker = Marker::default();
+    marker.went_by("by a link", Extent::Standard, true);
+    marker.is_replaced("by a link");
+    assert_eq!(marker.left_over("new"), Vec::<String>::new());
+    // Any other is ended as ever, also one that followed it.
+    marker.is_replaced("older");
+    marker.went_by("new", Extent::Every, false);
+    marker.is_replaced("new");
+    marker.is_replaced("new");
+    assert_eq!(marker.left_over("newest"), ["older", "new"]);
 }

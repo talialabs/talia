@@ -14,12 +14,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use tokio::runtime::Runtime;
-use tokio::sync::{OnceCell, watch};
+use tokio::sync::watch;
 use tokio::task::AbortHandle;
 
+use super::device::{DeviceKey, TURN};
 use super::proof::Key;
 use super::refusal::{Kind, Refusal};
 use super::service::Bound;
@@ -36,8 +35,6 @@ const SPENT: i64 = 5 * 1000;
 /// A token that the service turned down before its end is renewed at once, but not again within
 /// this: then its end was not the reason.
 const FORCED: i64 = 10 * 60 * 1000;
-/// How long another running app may have the files to itself: longer than a renewal takes.
-const TURN: Duration = Duration::from_secs(20);
 
 /// Whether somebody is signed in, for a view.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,7 +74,7 @@ pub(super) struct Inner {
     turn: watch::Sender<u64>,
     /// Held while the token is read or renewed: once at a time.
     live: tokio::sync::Mutex<Option<Live>>,
-    key: OnceCell<Arc<Key>>,
+    pub(super) device: DeviceKey,
     /// What the service gave for this device's key, by its scopes.
     pub(super) bound: Mutex<HashMap<&'static str, Bound>>,
     /// Held while the service is asked for one of these: once at a time.
@@ -169,6 +166,12 @@ fn written(tokens: &Tokens) -> io::Result<String> {
 }
 
 impl Account {
+    /// This device, whoever is signed in.
+    #[must_use]
+    pub fn device_key(&self) -> DeviceKey {
+        self.0.device.clone()
+    }
+
     /// The account of whoever is signed in to this app, or of nobody. `wake` is called from another
     /// thread when there is something new to read.
     ///
@@ -214,6 +217,7 @@ impl Account {
             .thread_name("talia-connect")
             .enable_all()
             .build()?;
+        let device = DeviceKey::new(store.clone(), &asker.place, asker.world.clone());
         let account = Self(Arc::new(Inner {
             store,
             asker,
@@ -225,7 +229,7 @@ impl Account {
             unread: AtomicBool::new(false),
             turn: watch::Sender::new(0),
             live: tokio::sync::Mutex::default(),
-            key: OnceCell::new(),
+            device,
             bound: Mutex::default(),
             binding: tokio::sync::Mutex::default(),
             attempt: Mutex::new(None),
@@ -340,6 +344,16 @@ impl Account {
     /// browser of this computer and says whether that worked: if not, the view says so, and the
     /// person opens the address it has.
     pub fn sign_in(&self, browse: impl Fn(&str) -> bool + Send + Sync + 'static) {
+        self.begin(false, browse);
+    }
+
+    /// The same for somebody who wants another account than the one that their browser is signed in
+    /// to: the page waits and lets them choose. One from before it could sends them on as ever.
+    pub fn sign_in_as_another(&self, browse: impl Fn(&str) -> bool + Send + Sync + 'static) {
+        self.begin(true, browse);
+    }
+
+    fn begin(&self, another: bool, browse: impl Fn(&str) -> bool + Send + Sync + 'static) {
         let mut attempt = lock(&self.0.attempt);
         if attempt.is_some() || !matches!(self.sign_in_state(), SignIn::Out { .. }) {
             return;
@@ -362,7 +376,7 @@ impl Account {
             };
             let (store, name) = (inner.store.clone(), inner.asker.place.name());
             let came = match blocking(move || store.connect_usable(&name)).await {
-                Ok(()) => inner.asker.sign_in(browse, &say).await,
+                Ok(()) => inner.asker.sign_in(another, browse, &say).await,
                 Err(trouble) => Err(trouble.into()),
             };
             inner.signed_in(number, came).await;
@@ -558,6 +572,11 @@ impl Inner {
         drop(guard);
         if let Err(error) = gone {
             let why = format!("The sign-in could not be removed from this computer: {error}");
+            // One that has begun since would cover this up.
+            let attempt = lock(&self.attempt).take();
+            if let Some(task) = attempt.and_then(|attempt| attempt.task) {
+                task.abort();
+            }
             self.show_under(turn, SignIn::Out { why: Some(why) });
         }
         let kept: Option<Tokens> = secret.and_then(|secret| serde_json::from_str(&secret).ok());
@@ -659,25 +678,7 @@ impl Inner {
 
     /// This device's key, made the first time it is needed.
     pub(super) async fn key(&self) -> Result<Arc<Key>, Refusal> {
-        let unusable = |why: &dyn std::fmt::Display| {
-            let words = format!("This device's key for Talia Connect cannot be used: {why}");
-            Refusal::new(Kind::Later, words)
-        };
-        let key = self.key.get_or_try_init(|| async {
-            let (store, name) = (self.store.clone(), self.asker.place.name());
-            let kept = blocking(move || {
-                store.hold_connect(TURN)?.key(&name, || {
-                    let made = Key::make().map_err(io::Error::other)?;
-                    Ok(URL_SAFE_NO_PAD.encode(made))
-                })
-            });
-            let kept = kept.await.map_err(|error| unusable(&error))?;
-            let read = URL_SAFE_NO_PAD.decode(kept).ok();
-            let key = read.and_then(|kept| Key::read(&kept).ok());
-            let key = key.ok_or_else(|| unusable(&"it is damaged."))?;
-            Ok(Arc::new(key))
-        });
-        key.await.map(Arc::clone)
+        self.device.key().await
     }
 
     /// The account's token, renewed ahead of its end. One that the service `refused` is renewed
@@ -835,7 +836,7 @@ impl Inner {
             }
             // Good for a few minutes more.
             Err(_) if good(tokens, SPENT) => Ok(tokens.access.clone()),
-            Err(failure) => Err(Refusal::new(Kind::Later, failure.to_string())),
+            Err(failure) => Err(Refusal::new(Kind::Later, failure.to_string()).at(failure.stop())),
         }
     }
 

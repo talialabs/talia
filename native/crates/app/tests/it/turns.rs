@@ -890,7 +890,7 @@ fn the_pill_of_a_new_thread_opens_within_its_pane() {
         let main = runtime.state.main_mut().expect("the main screen");
         let mut view = main.view.clone();
         view.connection = Connection::Blocked {
-            reason: "Nobody answers.\n".repeat(200),
+            reason: "Nobody answers.\n".repeat(200).into(),
             way_out: WayOut::None,
         };
         main.show_at_once(view);

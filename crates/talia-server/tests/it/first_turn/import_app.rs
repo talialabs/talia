@@ -54,12 +54,14 @@ async fn import(
         requests.retain(|request| request["status"] == "pending");
         requests.pop()
     };
+    // Not that of an earlier question, which the person declined.
     let card = |stored: &Stored| {
+        let asked = open(stored)?["id"].take();
         let mut items = records(stored, &["turn-item.updated"]);
-        items.retain(|item| item["type"] == "approval_request" && item["status"] != "completed");
+        items.retain(|item| item["type"] == "approval_request" && item["requestId"] == asked);
         items.pop()
     };
-    let asked = |stored: &Stored| open(stored).is_some() && card(stored).is_some();
+    let asked = |stored: &Stored| card(stored).is_some();
     let stored = stored_until(path, watch, "question", asked).await;
     let request = open(&stored).expect("a request");
     let card = card(&stored).expect("a card").to_string();
@@ -88,6 +90,107 @@ fn kept(home: &Home) -> (usize, i64) {
     let count = "SELECT count(*) FROM orchestration_v2_projection_threads";
     let threads = database.and_then(|it| it.query_row(count, [], |row| row.get(0)));
     (copies.count(), threads.expect("a count"))
+}
+
+/// The place of a made-up API key in the other app's settings, and the name of
+/// its secret.
+const KEY: &str = "providerInstances.claude_work.environment.WORK_API_KEY";
+
+/// Gives the account of the other app the API key `key`, as that app saves it.
+fn save_key(home: &Home, key: &str) -> String {
+    let state = home.path().join("home/.t3/userdata");
+    let path = state.join("settings.json");
+    let text = std::fs::read(&path).expect("the settings");
+    let mut settings: Value = serde_json::from_slice(&text).expect("JSON");
+    let account = &mut settings["providerInstances"]["claude_work"]["environment"];
+    let variable = json!({"name": "WORK_API_KEY", "value": "", "sensitive": true,
+        "valueRedacted": true});
+    account.as_array_mut().expect("variables").push(variable);
+    std::fs::write(&path, talia_json::stringify(&settings)).expect("the settings");
+    let [instance, variable] = ["claude_work", "WORK_API_KEY"].map(|name| {
+        use base64::Engine as _;
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(name)
+    });
+    let name = format!("secrets/provider-env-{instance}-{variable}.bin");
+    std::fs::write(state.join(&name), key).expect("a secret");
+    name
+}
+
+/// "Also copy API keys" is a call of the app. It counts for one import of one
+/// thread, and what the person says yes to names it.
+#[tokio::test]
+async fn api_keys_come_once_the_person_let_them() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    other_app(&home);
+    let name = save_key(&home, "made-up-key");
+    let key = || std::fs::read_to_string(home.state_dir().join(&name)).ok();
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+
+    // Off until then. What came is told, and what has to be entered.
+    let (card, imported) = import(&mut path, &mut watch, "one", "accept").await;
+    assert!(
+        card.contains("Keys and sign-ins do not come, unless"),
+        "{card}"
+    );
+    assert!(imported.contains(KEY), "{imported}");
+    assert_eq!(key(), None);
+
+    let mut rounds = 0;
+    // What is ticked for the thread of another import is nothing to this one.
+    // Nor is one that was taken back since.
+    for (thread, allows) in [
+        ("thread:another", true),
+        (THREAD, true),
+        (THREAD, false),
+        (THREAD, true),
+    ] {
+        let allow = json!({ "threadId": thread, "allow": allows });
+        let asked = path.client.request("appImport.allowKeys", allow.clone());
+        let asked = asked.await;
+        assert_eq!(path.client.next(&asked).await["exit"]["value"], allow);
+        rounds += 1;
+        let name = format!("ask-{rounds}");
+        let (card, declined) = import(&mut path, &mut watch, &name, "decline").await;
+        let comes = card.contains(&format!(
+            "API keys come too, as you chose: up to 1 ({KEY})."
+        ));
+        assert_eq!(comes, thread == THREAD && allows, "{card}");
+        assert!(declined.contains("Nothing was imported"), "{declined}");
+        assert_eq!(key(), None);
+    }
+    // The same thread asks again: the card says it again.
+    let (card, imported) = import(&mut path, &mut watch, "three", "accept").await;
+    assert!(card.contains("API keys come too"), "{card}");
+    assert_eq!(key().as_deref(), Some("made-up-key"));
+    assert!(imported.contains("API keys that came."), "{imported}");
+    assert!(!imported.contains("made-up-key"), "{imported}");
+    let settings = std::fs::read_to_string(home.state_dir().join("settings.json"));
+    assert!(!settings.expect("the settings").contains("made-up-key"));
+
+    // The next one needs a new word.
+    let (card, _) = import(&mut path, &mut watch, "four", "decline").await;
+    assert!(
+        card.contains("Keys and sign-ins do not come, unless"),
+        "{card}"
+    );
+    // It is for a thread, or for none.
+    for wrong in [json!({"allow": true}), json!({ "threadId": THREAD })] {
+        let wrong = path.client.request("appImport.allowKeys", wrong).await;
+        let wrong = path.client.next(&wrong).await;
+        assert_eq!(wrong["exit"]["_tag"], "Failure", "{wrong}");
+    }
+
+    drop(watch);
+    drop(path);
+    server.stop().await;
 }
 
 #[tokio::test]

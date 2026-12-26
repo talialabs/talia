@@ -21,6 +21,7 @@ mod service;
 mod slots;
 mod sparse;
 mod take_in;
+mod take_keys;
 mod value;
 mod watch;
 mod write;
@@ -36,7 +37,7 @@ use talia_app::{
 };
 use talia_contracts::{ProjectId, ServerSettings};
 use talia_kernel::{
-    Cause, DeviceHostFilter, ProjectSettings, ProjectSettingsChange, ProviderSnapshots,
+    Cause, DeviceHostFilter, KeysToTake, ProjectSettings, ProjectSettingsChange, ProviderSnapshots,
     SecretReader, SettingsReader, SettingsTaken, SettingsWriter, SignInStore, secret_reference,
 };
 use talia_store::Store;
@@ -261,8 +262,21 @@ impl SettingsWriter for Lazy {
         state: &std::path::Path,
         projects: &std::collections::BTreeMap<String, String>,
         before: &std::collections::BTreeSet<String>,
+        keys: Option<KeysToTake<'_>>,
     ) -> Result<SettingsTaken, Cause> {
-        take_in::take_in(self.get(), self.keybindings(), state, projects, before).await
+        take_in::take_in(
+            self.get(),
+            self.keybindings(),
+            state,
+            projects,
+            before,
+            keys,
+        )
+        .await
+    }
+
+    fn api_keys(&self, settings: &Value, copy: &Value) -> Vec<String> {
+        take_keys::paths(settings, copy)
     }
 
     async fn hold_pulls(&self, projects: &[String]) -> Result<bool, Cause> {

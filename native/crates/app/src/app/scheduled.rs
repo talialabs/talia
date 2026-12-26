@@ -332,7 +332,9 @@ impl App {
             return Vec::new();
         }
         let shown = self.fronted();
-        let listed = self.machines.known.iter().map(|known| {
+        let known = self.machines.known.iter();
+        let known = known.filter(|one| !self.is_switched_off(&one.environment_id));
+        let listed = known.map(|known| {
             let environment = known.environment_id.as_str();
             let elsewhere = (environment != shown).then_some(environment);
             let screen = elsewhere.map_or(Some(main), |there| self.screen_of(there));

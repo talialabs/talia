@@ -115,7 +115,8 @@ impl Store {
         self.forget_unencrypted(environment_id)?;
         all.remove(environment_id);
         self.write(&mut all, true)?;
-        // A filter left behind does no harm.
+        // One left behind does no harm, and neither does a filter.
+        let _ = self.forget_switched_off(environment_id);
         let _ = self.keep_project_scope(environment_id, &[]);
         Ok(Left::Machine)
     }
@@ -268,6 +269,39 @@ mod tests {
         sign_in(&store, "two");
         assert_eq!(adopt("two", false), Adopted::Saved);
         assert_eq!(store.machines()[1].origin, of("two").origin);
+    }
+
+    /// As upstream: signing out takes a machine that is known over the account alone with all that
+    /// was said of it, and the next sign-in brings it as a new one.
+    #[test]
+    fn one_that_is_switched_off_stays_so_only_when_it_is_paired_itself() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = store(folder.path());
+        let is_off = || store.switched_off().contains("studio");
+        let adopt = |under: &str, asked| {
+            let done = store.adopt(PLACE, under, &of(under), asked);
+            done.expect("files")
+        };
+        sign_in(&store, "one");
+        adopt("one", false);
+        store.switch_off("studio", true).expect("written");
+        // The list of the account comes again with every start.
+        assert_eq!(adopt("one", false), Adopted::Saved);
+        assert!(is_off());
+        assert_eq!(remove(&store, &of("one"), &["one"]), Left::Machine);
+        sign_in(&store, "two");
+        assert_eq!(adopt("two", false), Adopted::Saved);
+        assert!(!is_off());
+
+        store.save(&paired("studio")).expect("saved");
+        store.switch_off("studio", true).expect("written");
+        assert_eq!(remove(&store, &of("two"), &["two"]), Left::Way);
+        assert!(is_off());
+        // A way over the account is added to it: no reason to switch it on.
+        sign_in(&store, "three");
+        assert_eq!(adopt("three", false), Adopted::OwnWay);
+        assert_eq!(adopt("three", true), Adopted::Saved);
+        assert!(is_off());
     }
 
     /// The addresses of the ways to the only machine.

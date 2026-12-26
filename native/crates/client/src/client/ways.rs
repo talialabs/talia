@@ -404,7 +404,7 @@ impl Worker {
                 continue;
             }
             self.note_silent(saved.clone());
-            if let Some(Err(Unopened::SignIn)) = came
+            if let Some(Err(Unopened::SignIn(_))) = came
                 && !self.ways.refused.contains(&saved)
             {
                 self.ways.refused.push(saved);

@@ -330,7 +330,7 @@ fn ground(look: &Look, body: El, chosen: bool) -> El {
 
 impl It<'_> {
     fn link(&self) -> Option<Link> {
-        Link::of(&self.main.view.connection)
+        self.main.link()
     }
 
     fn before(&self) -> talia_native_client::time::Millis {

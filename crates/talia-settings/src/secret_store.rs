@@ -3,8 +3,14 @@
 //! only the owner can read, replaced atomically.
 
 use std::fs;
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Write as _};
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::PathBuf;
+
+use rustix::fs::OFlags;
+
+/// No key that somebody types in is longer.
+const LONGEST: u64 = 64 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SecretError {
@@ -52,6 +58,35 @@ impl SecretFiles {
         }
     }
 
+    /// [`Self::get`] from the folder of another server, which this one has not
+    /// written: only a plain file that is no longer than a secret. Behind a link
+    /// or a pipe may be anything, also what never ends. It is opened once, so
+    /// what was looked at is what is read.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::get`], and anything else that is there.
+    pub(crate) fn get_of_another(&self, name: &str) -> Result<Option<Vec<u8>>, SecretError> {
+        let failed = |error| SecretError::Read(name.to_owned(), error);
+        // Without `NONBLOCK` a FIFO that nobody writes to would hold this for ever.
+        let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
+        let mut options = fs::OpenOptions::new();
+        options.read(true).custom_flags(flags.bits().cast_signed());
+        let file = match options.open(self.path(name)?) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(failed(error)),
+        };
+        let mut bytes = Vec::new();
+        if file.metadata().map_err(failed)?.is_file() {
+            let read = file.take(LONGEST + 1).read_to_end(&mut bytes);
+            if u64::try_from(read.map_err(failed)?).is_ok_and(|length| length <= LONGEST) {
+                return Ok(Some(bytes));
+            }
+        }
+        Err(failed(io::ErrorKind::InvalidData.into()))
+    }
+
     fn prepare_directory(&self) -> io::Result<()> {
         fs::create_dir_all(&self.directory)?;
         #[cfg(unix)]
@@ -94,5 +129,28 @@ impl SecretFiles {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
             Err(error) => Err(SecretError::Remove(name.to_owned(), error)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A pipe that nobody writes to would hold the import for ever.
+    #[test]
+    fn of_another_server_only_a_short_plain_file_is_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = SecretFiles::new(folder.path());
+        let longest = usize::try_from(LONGEST).unwrap();
+        files.set("longest", &vec![b'a'; longest]).unwrap();
+        files.set("longer", &vec![b'a'; longest + 1]).unwrap();
+        let read = files.get_of_another("longest").unwrap();
+        assert_eq!(read.map(|bytes| bytes.len()), Some(longest));
+        assert!(files.get_of_another("longer").is_err());
+        let pipe = files.path("pipe").unwrap();
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.unwrap().success());
+        assert!(files.get_of_another("pipe").is_err());
+        assert!(files.get_of_another("none").unwrap().is_none());
     }
 }

@@ -39,7 +39,7 @@ pub use access::{Access, Machine};
 pub use antigravity::Antigravity;
 pub use error::{Error, Result};
 pub use legacy::{Converted, Error as LegacyError, LegacyImporter};
-pub use merge::{LeftOut, Look, Merged, Merger, Parts};
+pub use merge::{Allowed, LeftOut, Look, Merged, Merger, Parts};
 pub use newer::Newer;
 pub use not_here::Unrunnable;
 pub use park::{MovedThread, Stopped, SwitchedOff};

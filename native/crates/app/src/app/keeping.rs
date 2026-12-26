@@ -4,11 +4,15 @@
 //! lock is free.
 
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::Duration;
 
 use rune::{Tx, Waker};
 use talia_native_client::Store;
 
 use super::App;
+
+/// How long the app that closes waits for these calls: the system may be asking, and nobody answers.
+const LAST_CALLS: Duration = Duration::from_secs(2);
 
 /// What is done with an answer, on the window's thread.
 type Done = Box<dyn FnOnce(&mut App, Option<&mut Tx>) + Send>;
@@ -41,6 +45,18 @@ impl Keeper {
             waiting: 0,
         }
     }
+
+    /// Disconnected once every call that was asked for until now is through.
+    fn all_done(&mut self) -> Receiver<()> {
+        let (over, told) = mpsc::channel::<()>();
+        self.waiting += 1;
+        let _ = self.jobs.send(Box::new(move |_: &Store| {
+            drop(over);
+            let nothing: Done = Box::new(|_, _| ());
+            nothing
+        }));
+        told
+    }
 }
 
 impl App {
@@ -72,6 +88,14 @@ impl App {
         }));
     }
 
+    /// The app closes: what was asked of the store is written, as a new pairing, whose code is used
+    /// up, or a removal. The answers are not heard any more.
+    pub(super) fn finish_keeping(&mut self) {
+        if let Some(keeper) = self.keeper.as_mut().filter(|keeper| keeper.waiting > 0) {
+            let _ = keeper.all_done().recv_timeout(LAST_CALLS);
+        }
+    }
+
     /// Takes the answers that have come. True when there was one.
     pub(super) fn hear_keeper(&mut self, tx: &mut Tx) -> bool {
         let mut heard = false;
@@ -84,5 +108,36 @@ impl App {
             heard = true;
         }
         heard
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc::TryRecvError;
+
+    use super::*;
+
+    /// The Keychain asks, or another running app holds the lock.
+    #[test]
+    fn the_app_that_closes_hears_of_the_end_only_when_every_call_is_through() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut keeper = Keeper::start(Store::new(folder.path().join("app")), None);
+        let (answers, asks) = mpsc::channel::<()>();
+        let is_kept = Arc::new(AtomicBool::new(false));
+        let kept = Arc::clone(&is_kept);
+        let call: Job = Box::new(move |_| {
+            let _ = asks.recv();
+            kept.store(true, Ordering::SeqCst);
+            Box::new(|_, _| ())
+        });
+        keeper.jobs.send(call).expect("a thread");
+        let over = keeper.all_done();
+        assert_eq!(over.try_recv(), Err(TryRecvError::Empty));
+        assert!(!is_kept.load(Ordering::SeqCst));
+        drop(answers);
+        assert!(over.recv().is_err());
+        assert!(is_kept.load(Ordering::SeqCst));
     }
 }

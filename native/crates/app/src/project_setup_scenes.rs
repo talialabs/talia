@@ -13,6 +13,7 @@ pub(crate) fn config() -> Value {
     let mut config = settings_scenes::config(46);
     config["environment"]["capabilities"]["projectOrganization"] = json!(true);
     config["environment"]["capabilities"]["appImport"] = json!(true);
+    config["environment"]["capabilities"]["appImportKeys"] = json!(true);
     config["settings"]["projectSettingsOverrides"] = json!({"p1": {
         "defaultModelSelection": {"instanceId": "codex", "model": "gpt-6-sol"},
         "defaultThreadEnvMode": "worktree",

@@ -1,6 +1,6 @@
 // Writes expected/machines_map.json, and expected/machines_map_names.json with the order of names: what the map of machines of the settings page "Environments"
-// draws and where, from the `refurnish` fork's own code (`environmentsMap.logic.ts`). talia has
-// neither machines of a T3 Connect account nor switched-off ones, so no case has them.
+// draws and where, from the `refurnish` fork's own code (`environmentsMap.logic.ts`). talia has no
+// machines of a T3 Connect account that are not added, so no case has them.
 // Needs what refurnish.mjs needs; then `node machines_map.mjs`.
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -122,6 +122,27 @@ const cases = [
   ["many hosts of the same", Array.from({ length: 9 }, (_, at) =>
     machine(`h${at}`, [link("x"), link("y"), link(`h${(at + 4) % 9}`), link(`own-${at}`)]))],
   ...Array.from({ length: 40 }, (_, at) => [`made ${at}`, made()]),
+  [
+    "switched off",
+    [
+      machine("a", [link("rest"), link("vm")]),
+      machine("rest", "unknown", { phase: "offline", active: null, enabled: false, routes: ["lan", "ssh"] }),
+      machine("gone", "unknown", { phase: "offline", active: null }),
+    ],
+  ],
+  [
+    "folded away, some switched off",
+    [
+      machine("a", [link("rest-1")]),
+      ...Array.from({ length: 5 }, (_, at) =>
+        machine(`rest-${at + 1}`, "unknown", { phase: "offline", active: null, enabled: false }),
+      ),
+      ...Array.from({ length: 6 }, (_, at) =>
+        machine(`gone-${at + 1}`, "unknown", { phase: "offline", active: null }),
+      ),
+      machine("tried", "unknown", { phase: "connecting", active: null }),
+    ],
+  ],
 ];
 
 // The collator of the same file, which it does not export: `labelOrder`.
@@ -191,7 +212,7 @@ await withPackages(async (dir) => {
         label: one.label,
         machine: null,
         phase: one.phase,
-        enabled: true,
+        enabled: one.enabled ?? true,
         routes: one.routes.map((kind) => ({ id: kind, kind })),
         activeRouteId: one.active,
         refusedRouteIds: [],

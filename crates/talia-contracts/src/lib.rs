@@ -57,6 +57,11 @@ pub const ADDED_METHODS: &[RpcMethod] = &[
         key: "agentSessionsImportChosen",
         stream: true,
     },
+    RpcMethod {
+        method: "appImport.allowKeys",
+        key: "appImportAllowKeys",
+        stream: false,
+    },
 ];
 
 /// The capabilities that upstream's contract does not have: those that go with
@@ -67,6 +72,7 @@ pub const ADDED_CAPABILITIES: &[&str] = &[
     "agentSessionImportProgress",
     "agentSessionList",
     "appImport",
+    "appImportKeys",
     "phoneNotices",
     "projectIconUploads",
 ];

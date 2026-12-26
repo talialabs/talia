@@ -63,6 +63,7 @@ pub mod effort_button;
 pub mod emoji;
 pub mod events;
 pub mod everywhere;
+pub mod failure;
 pub mod fault_reports;
 pub mod favicons;
 pub mod file_by_name;

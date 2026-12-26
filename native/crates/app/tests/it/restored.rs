@@ -215,7 +215,7 @@ fn restored_terminal_that_was_not_reached_is_opened_again() {
     // The connection broke before the client took it.
     let waiting = State::Waiting {
         failures: 1,
-        reason: "gone".to_owned(),
+        reason: "gone".into(),
     };
     show(main, waiting);
     for event in refusals(&asked) {

@@ -36,6 +36,10 @@ fn config() -> Value {
 
 /// Opens a new thread of a project that is a repository, with two models chosen.
 fn choose_two(runtime: &mut Runtime<App>) {
+    choose_two_in(runtime, &json!([{"name": "main", "current": true}]));
+}
+
+fn choose_two_in(runtime: &mut Runtime<App>, refs: &Value) {
     let main = main_mut(runtime);
     main.set_config(&config());
     let mut shell = (*main.view.shell).clone();
@@ -45,7 +49,7 @@ fn choose_two(runtime: &mut Runtime<App>) {
     main.view.shell = Arc::new(shell);
     main.new_thread_in(&project);
     let (number, _) = calls(runtime, "vcs.listRefs").pop().expect("a look");
-    let refs = json!({"isRepo": true, "refs": [{"name": "main", "current": true}]});
+    let refs = json!({"isRepo": true, "refs": refs});
     answer(runtime, number, Ok(refs));
     let main = main_mut(runtime);
     main.choose_model("claudeAgent", "claude-opus-5-5");
@@ -56,6 +60,13 @@ fn choose_two(runtime: &mut Runtime<App>) {
 pub(crate) fn writing() -> Runtime<App> {
     let mut runtime = scene("tools");
     choose_two(&mut runtime);
+    runtime
+}
+
+/// The same where the repository has these branches.
+pub(crate) fn writing_in(refs: &Value) -> Runtime<App> {
+    let mut runtime = scene("tools");
+    choose_two_in(&mut runtime, refs);
     runtime
 }
 

@@ -56,6 +56,8 @@ pub struct Look {
     pub access: Access,
     pub accounts: Vec<String>,
     pub keys: Vec<String>,
+    /// Those of them that come where the person lets the API keys come.
+    pub api_keys: Vec<String>,
     /// When an import from there began that was cut off. This one goes on.
     pub cut_off: Option<String>,
     /// Why it cannot be done now.
@@ -259,6 +261,7 @@ pub(super) async fn look(
     state: &Path,
     target: &Path,
     now: &str,
+    api_keys: impl FnOnce(&Value, &Value) -> Vec<String>,
 ) -> Result<Look> {
     let here = here(store).await?;
     tokio::task::block_in_place(|| {
@@ -273,7 +276,9 @@ pub(super) async fn look(
         };
         let mut accounts = settings::codex_accounts(&settings);
         accounts.extend(access.cursor_accounts.iter().cloned());
+        let own = settings.clone();
         let keys = settings::separate(&mut settings).secrets;
+        let api_keys = api_keys(&own, &settings);
 
         let nothing = Shared::default();
         let earlier = earlier.unwrap_or(&nothing);
@@ -360,6 +365,7 @@ pub(super) async fn look(
             access,
             accounts,
             keys,
+            api_keys,
             cut_off: { journal::read(state).into_iter() }
                 .find(|journal| journal.source == source.home())
                 .map(|journal| journal.started_at),

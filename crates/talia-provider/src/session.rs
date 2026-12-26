@@ -56,6 +56,9 @@ pub struct AwaitTasks {
     /// Only a person can end this work, so the thread asks for input instead of
     /// showing that it works.
     pub needs_user_action: bool,
+    /// What the person has to do (`userAction`, talia's own addition to a
+    /// background task). Only with `needs_user_action`.
+    pub user_action: Option<serde_json::Value>,
 }
 
 /// Why none of the tasks matched: whether the session ever listed one of them.

@@ -348,7 +348,7 @@ fn after_a_reconnection_the_session_is_asked_again_and_the_page_says_so() {
     let connected = main_of(&runtime).view.connection.clone();
     let waiting = State::Waiting {
         failures: 1,
-        reason: "gone".to_owned(),
+        reason: "gone".into(),
     };
     show(&mut runtime, waiting);
     show(&mut runtime, connected);
@@ -386,7 +386,7 @@ fn a_question_about_rights_without_an_answer_is_asked_again_after_a_moment() {
     let connected = main_of(&runtime).view.connection.clone();
     let waiting = State::Waiting {
         failures: 1,
-        reason: "gone".to_owned(),
+        reason: "gone".into(),
     };
     show(&mut runtime, waiting);
     show(&mut runtime, connected);

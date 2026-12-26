@@ -27,6 +27,7 @@ mod stand_in;
 
 use stand_in::{MACHINE, StandIn};
 
+mod another;
 mod ways;
 
 pub(crate) struct Stage {
@@ -89,10 +90,14 @@ impl Stage {
         runtime
     }
 
-    pub(crate) fn give_account(&self, runtime: &mut Runtime<App>) {
+    /// The account of whoever is signed in to the app of this store, which is nobody at first.
+    pub(crate) fn account_in(&self, store: Store) -> Account {
         let place = Place::read(|name| self.there.variable(name)).expect("a place");
-        let account = Account::open_at(self.store(), place, 0).expect("a thread");
-        runtime.state.use_connect(account);
+        Account::open_at(store, place, 0).expect("a thread")
+    }
+
+    pub(crate) fn give_account(&self, runtime: &mut Runtime<App>) {
+        runtime.state.use_connect(self.account_in(self.store()));
         if !self.sets_up.get() {
             for user in ["user_1", "user_2"] {
                 runtime.state.never_set_up(user);
@@ -103,11 +108,12 @@ impl Stage {
 
     /// The person says yes to the page that the app has opened.
     pub(crate) fn say_yes(&self, runtime: &mut Runtime<App>) {
-        let pages = Cell::new(Vec::new());
-        until_page(runtime, &pages);
-        let pages = pages.into_inner();
-        assert_eq!(pages.len(), 1, "one page: {pages:?}");
-        let back = self.there.came_back(&pages[0]);
+        let page = the_page(runtime);
+        self.say_yes_on(&page);
+    }
+
+    fn say_yes_on(&self, page: &str) {
+        let back = self.there.came_back(page);
         let (_, back) = back.split_once("://").expect("an address");
         let (host, path) = back.split_once('/').expect("a path");
         let mut stream = std::net::TcpStream::connect(host).expect("the app");
@@ -133,6 +139,15 @@ fn until_page(runtime: &mut Runtime<App>, pages: &Cell<Vec<String>>) {
         assert!(std::time::Instant::now() < end, "no page was opened");
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
+}
+
+/// The one page that the app opens now.
+fn the_page(runtime: &mut Runtime<App>) -> String {
+    let pages = Cell::new(Vec::new());
+    until_page(runtime, &pages);
+    let mut pages = pages.into_inner();
+    assert_eq!(pages.len(), 1, "one page: {pages:?}");
+    pages.remove(0)
 }
 
 /// Asks for the sign-in, and keeps what came of it.
@@ -446,6 +461,50 @@ fn a_machine_that_was_removed_stays_away_until_it_is_added() {
     assert_eq!(ended.get(), Some(true));
 }
 
+/// The account goes on having it. Its list does not switch it on, and a sign-in anew does: a machine
+/// that is known over the account alone was forgotten with the sign-out, as upstream does it.
+#[test]
+fn a_machine_that_is_switched_off_stays_off_until_the_sign_out() {
+    let stage = Stage::new();
+    paired(&stage, "workshop");
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the connection", |runtime| {
+        is_connected(runtime, MACHINE)
+    });
+    runtime.update(|app, tx| app.press_switch(MACHINE, tx));
+    let off = |runtime: &Runtime<App>| {
+        runtime.state.is_switched_off(MACHINE) && runtime.state.machines.parked(MACHINE).is_none()
+    };
+    until(&mut runtime, "it is off", off);
+    asks_again(&mut runtime);
+    assert!(off(&runtime));
+    drop(runtime);
+    let mut runtime = stage.app();
+    until(&mut runtime, "who it is", |runtime| {
+        runtime.state.connect_who().is_some()
+    });
+    asks_again(&mut runtime);
+    assert!(off(&runtime));
+    assert_eq!(saved(&stage).len(), 2);
+
+    runtime.update(|app, tx| app.press_switch("workshop", tx));
+    until(&mut runtime, "the other one off", |runtime| {
+        runtime.state.is_switched_off("workshop")
+    });
+    runtime.state.sign_out_of_connect();
+    until(&mut runtime, "the end", |runtime| {
+        runtime.state.connect_who().is_none() && saved(&stage).len() == 1
+    });
+    until_forgotten(&stage, &mut runtime);
+    drop(runtime);
+    let mut runtime = signed_in(&stage);
+    until(&mut runtime, "the connection", |runtime| {
+        is_connected(runtime, MACHINE)
+    });
+    // This one has a pairing of its own, and was never forgotten.
+    assert!(runtime.state.is_switched_off("workshop"));
+}
+
 #[test]
 fn a_machine_that_is_paired_stays_as_it_is() {
     let stage = Stage::new();
@@ -686,7 +745,7 @@ fn a_sign_in_that_cannot_be_read_removes_nothing() {
     until(&mut runtime, "its reason", |runtime| {
         runtime.state.main().is_some_and(|main| {
             matches!(&main.view.connection, Connection::Waiting { reason, .. }
-                if reason.contains("sign-in could not be read"))
+                if reason.words.contains("sign-in could not be read"))
         })
     });
     let main = runtime.state.main_mut().expect("its screen");

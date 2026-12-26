@@ -18,12 +18,14 @@ use super::{
 };
 use crate::Client;
 use crate::connection::{State, WayOut};
+use crate::failure::Via;
 use crate::keys::{Gate, Landed, Route, Unopened};
 use crate::routes::Plan;
 use crate::store::connect::Kept;
 use crate::store::{Store, Vault};
 use crate::transport::Trust;
 
+mod by_address;
 mod links;
 mod requests;
 #[allow(dead_code, reason = "the tests with a real server use the rest of it")]
@@ -72,6 +74,11 @@ impl Stage {
         std::fs::read_to_string(file).unwrap_or_default()
     }
 
+    fn key_file(&self) -> String {
+        let file = self.folder.path().join("app/device-key.json");
+        std::fs::read_to_string(file).unwrap_or_default()
+    }
+
     /// The app as it starts, with the way back on one of `ports`.
     async fn app_on(&self, ports: &[u16]) -> Account {
         self.app_with(self.store(), ports).await
@@ -90,6 +97,16 @@ impl Stage {
         now: impl Fn() -> i64 + Send + Sync + 'static,
     ) -> Account {
         let place = Place::read(|name| self.there.variable(name)).expect("a place");
+        self.app_at(place, store, ports, now).await
+    }
+
+    async fn app_at(
+        &self,
+        place: Place,
+        store: Store,
+        ports: &[u16],
+        now: impl Fn() -> i64 + Send + Sync + 'static,
+    ) -> Account {
         let world = World {
             now: Arc::new(now),
             ..World::real()
@@ -247,6 +264,24 @@ async fn a_person_signs_in_by_the_browser_and_stays_signed_in() {
     let again = stage.app().await;
     assert_eq!(again.sign_in_state(), signed_in);
     assert_eq!(again.machines().await.expect("the machines").len(), 1);
+}
+
+#[tokio::test]
+async fn the_page_is_told_when_the_person_wants_another_account() {
+    let stage = Stage::new().await;
+    let account = stage.app().await;
+    let (browse, address) = browser();
+    account.sign_in(browse);
+    let address = until(&address).await;
+    assert!(address.ends_with("&client=app"), "{address}");
+    account.cancel();
+
+    let (browse, address) = browser();
+    account.sign_in_as_another(browse);
+    let address = until(&address).await;
+    assert!(address.ends_with("&client=app&choose=1"), "{address}");
+    get(&stage.there.came_back(&address)).await;
+    assert!(matches!(settled(&account).await, SignIn::In { .. }));
 }
 
 #[tokio::test]
@@ -664,6 +699,27 @@ async fn a_keychain_that_keeps_the_sign_in_keeps_nothing_of_worth() {
     assert_eq!((stage.times(REVOKED), stage.there.renewable()), (1, 0));
 }
 
+/// The sign-in with another account that begins right after it does not cover that up.
+#[tokio::test]
+async fn a_sign_out_that_stays_on_the_disk_is_told_over_the_next_sign_in() {
+    let stage = Stage::new().await;
+    let ring = Arc::new(Ring::default());
+    let store = { stage.store() }.kept_in(Arc::clone(&ring) as Arc<dyn Vault>);
+    let account = stage.app_with(store, &[0]).await;
+    stage.sign_in(&account).await;
+    ring.1.store(true, Ordering::SeqCst);
+    // The sign-out waits for this at the disk until the next sign-in is on its way.
+    let held = stage.store().hold_connect(PATIENCE).expect("nobody has it");
+    account.sign_out();
+    let (browse, address) = browser();
+    account.sign_in_as_another(browse);
+    until(&address).await;
+    drop(held);
+    let told = account.reaches(|now| matches!(now, SignIn::Out { why: Some(_) }));
+    let told = tokio::time::timeout(PATIENCE, told).await.expect("in time");
+    assert!(why(&told).contains("could not be removed"), "{told:?}");
+}
+
 #[tokio::test]
 async fn signing_out_ends_everything_at_once_and_on_the_disk() {
     let stage = Stage::new().await;
@@ -671,7 +727,8 @@ async fn signing_out_ends_everything_at_once_and_on_the_disk() {
     let machine = stage.machine(&account).await;
     machine.pass().await.expect("a session");
     let other = stage.app().await;
-    let file = stage.file();
+    let (file, key) = (stage.file(), stage.key_file());
+    assert!(!key.is_empty());
     let given = stage.there.given.lock().expect("given").clone();
     let kept = |word: &&String| file.contains(word.as_str());
     // The account's two, for their owner; what the service and the machine gave is in memory.
@@ -697,7 +754,8 @@ async fn signing_out_ends_everything_at_once_and_on_the_disk() {
     let theirs = stage.machine(&account).await;
     theirs.pass().await.expect("a session");
     // The app's key is the same one: a machine that approved it knows it.
-    assert_eq!(stage.file().matches("\"key\"").count(), 1);
+    assert_eq!(stage.key_file(), key);
+    assert!(!stage.file().contains("\"key\""));
 }
 
 #[tokio::test]
@@ -1080,13 +1138,16 @@ async fn an_unapproved_device_says_its_code_until_it_is_approved() {
     let account = stage.signed_in().await;
     let machine = stage.machine(&account).await;
     stage.there.unapproved.store(true, Ordering::SeqCst);
-    let Err(Unopened::Unapproved(words)) = open(&gate(&machine)).await else {
+    let Err(Unopened::Unapproved(why)) = open(&gate(&machine)).await else {
         panic!("it is not approved");
     };
     let key = account.inner().key().await.expect("a key");
     let code = super::proof::device_code(key.thumbprint());
     let expected = format!("Approve this device on A machine. It shows code {code}.");
-    assert_eq!(words, expected);
+    assert_eq!(why.to_string(), expected);
+    assert!(why.awaits_approval() && why.via == Via::Connect, "{why:?}");
+    let logged = format!("{why:?}");
+    assert!(!logged.contains(&code) && !why.words.contains(&code));
     stage.there.unapproved.store(false, Ordering::SeqCst);
     assert!(open(&gate(&machine)).await.is_ok());
 }
@@ -1114,7 +1175,7 @@ async fn a_client_is_connected_until_the_person_signs_out() {
         panic!("{blocked:?}");
     };
     assert_eq!(way_out, WayOut::SignIn);
-    assert!(reason.contains("Sign in again"), "{reason}");
+    assert!(reason.words.contains("Sign in again"), "{reason}");
 }
 
 /// Waits until nothing is asked any more.

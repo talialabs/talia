@@ -172,7 +172,7 @@ fn a_page_opened_without_a_connection_asks_once_there_is_one() {
     let mut runtime = scene("archive-empty");
     let waiting = || Connection::Waiting {
         failures: 2,
-        reason: "gone".to_owned(),
+        reason: "gone".into(),
     };
     let main = runtime.state.main_mut().expect("the main screen");
     main.close_settings();
@@ -212,7 +212,7 @@ fn in_a_worktree(more: &[Value]) -> Value {
 fn reconnect(runtime: &mut Runtime<App>) {
     let waiting = Connection::Waiting {
         failures: 1,
-        reason: "gone".to_owned(),
+        reason: "gone".into(),
     };
     connection(runtime, waiting);
     connection(runtime, Connection::Connected { failures: 0 });

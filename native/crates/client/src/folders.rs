@@ -49,7 +49,7 @@ impl Dot {
             Mark::Done => Some(Self::Unread),
             // Woken covers what is done.
             Mark::Woke => row.glance.is_unseen().then_some(Self::Unread),
-            Mark::Connecting | Mark::Reconnecting | Mark::Offline => None,
+            Mark::Connecting | Mark::Reconnecting | Mark::Unapproved | Mark::Offline => None,
         }
     }
 }

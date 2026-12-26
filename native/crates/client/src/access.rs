@@ -542,6 +542,8 @@ pub enum Reply {
     Own {
         session_id: String,
         scopes: Vec<String>,
+        /// It is bound to this device's key, and whoever ends it ends all that the key opens there.
+        by_key: bool,
     },
     Link(NewLink),
     /// False when there was nothing left to revoke: a link was used or over, a device gone.
@@ -621,6 +623,7 @@ impl Ask {
             Self::Own => Reply::Own {
                 session_id: words(answer, "sessionId")?,
                 scopes: scopes_of(answer),
+                by_key: answer["sessionMethod"] == "dpop-access-token",
             },
             Self::Session => {
                 if answer["authenticated"].as_bool() != Some(true) {

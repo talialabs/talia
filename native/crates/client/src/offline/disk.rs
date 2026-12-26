@@ -28,7 +28,7 @@ const ABANDONED: Duration = Duration::from_secs(60);
 
 /// Held while a file of a copy is written or removed, so that no write comes after the removal of
 /// its session.
-static DISK: Mutex<()> = Mutex::new(());
+pub(super) static DISK: Mutex<()> = Mutex::new(());
 
 /// Where the copy of one server and one sign-in is.
 #[derive(Clone)]

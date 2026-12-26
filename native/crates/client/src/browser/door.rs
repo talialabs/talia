@@ -412,7 +412,7 @@ async fn dial(keys: &Keys, port: u16) -> Result<(Socket, Keys), Why> {
             Unopened::NothingThere => Why::Nothing,
             Unopened::OwnPort => Why::Own,
             Unopened::TunnelOff => Why::Off,
-            Unopened::SignIn => Why::MayNot,
+            Unopened::SignIn(_) => Why::MayNot,
             _ => Why::Unreachable,
         }),
         Err(_) => Err(Why::Unreachable),

@@ -132,6 +132,7 @@ impl<'a> Aside<'a> {
                 stopped.delegated_tasks += ended.delegated_tasks;
                 stopped.pull_request_watches += ended.pull_request_watches;
                 stopped.guest_links += ended.guest_links;
+                stopped.limit_notes += ended.limit_notes;
                 false
             }
             // A record can be so broken that its row cannot be changed.
@@ -408,8 +409,10 @@ fn rest(
     for key in ["limitRecovery", "titleRegeneration", "guestShare"] {
         let record = format!("json_set(payload_json, '$.{key}', NULL)");
         let count = end("threads", &has(key), "title = title", &record)?;
-        if key == "guestShare" {
-            stopped.guest_links = count;
+        match key {
+            "guestShare" => stopped.guest_links = count,
+            "limitRecovery" => stopped.limit_notes = count,
+            _ => {}
         }
     }
     stop_move(tx, id)?;

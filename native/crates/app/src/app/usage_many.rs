@@ -150,6 +150,7 @@ impl App {
         let shown = self.machines.current.clone().unwrap_or_default();
         let chosen = |id: &str| main.usage.many.chosen(id);
         let mut all: Vec<Machine<'_>> = (self.machines.known.iter())
+            .filter(|one| !self.is_switched_off(&one.environment_id))
             .map(|one| {
                 let id = one.environment_id.clone();
                 let is_shown = id == shown;

@@ -347,7 +347,7 @@ async fn a_sign_in_of_an_older_app_gets_another_beside_it_once() {
     let marker = Marker::read(&store);
     assert_eq!(marker.replaces, std::slice::from_ref(&id));
     assert_eq!(marker.made_here(), std::slice::from_ref(&new));
-    supervisor.goes_by(&new, Extent::Every);
+    supervisor.goes_by(&new, Extent::Every, false);
     supervisor.ended(&id);
     supervisor.every_scope(&id);
     supervisor.have_asked().await;
@@ -397,7 +397,7 @@ async fn a_program_that_does_not_know_every_scope_is_asked_once_and_the_next_one
     store.save(&session).expect("it is kept");
     let (id, extent) = id_and_extent(&session).await;
     assert_eq!(extent, Extent::Standard);
-    supervisor.goes_by(&id, extent);
+    supervisor.goes_by(&id, extent, false);
     supervisor.every_scope(&id);
     supervisor.have_asked().await;
     none_made(&mut told);
@@ -445,7 +445,7 @@ async fn a_failure_that_passes_does_not_cost_the_scopes() {
     assert_eq!((extent, times_asked(&home)), (Extent::Standard, 1));
     assert_eq!(Marker::read(&store).no_every_scope, None);
 
-    supervisor.goes_by(&id, extent);
+    supervisor.goes_by(&id, extent, false);
     supervisor.every_scope(&id);
     // As after a connection that was lost meanwhile.
     supervisor.every_scope(&id);
@@ -527,7 +527,7 @@ async fn what_is_made_in_the_place_of_a_sign_in_for_less_has_the_standard_scopes
 
         // Nor is it widened afterwards, although it looks like one of an older app.
         store.save(&session).expect("it is kept");
-        supervisor.goes_by(&new, now);
+        supervisor.goes_by(&new, now, false);
         if now == Extent::Standard {
             supervisor.every_scope(&new);
             supervisor.have_asked().await;

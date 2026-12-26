@@ -144,7 +144,7 @@ fn until_beside_is_live(runtime: &mut Runtime<App>, id: &str) {
 
 /// Presses it once it takes a press: a row on its way out still answers `find`, and the one that
 /// comes back may not be there yet.
-fn press_once_live(runtime: &mut Runtime<App>, key: &str) {
+pub(crate) fn press_once_live(runtime: &mut Runtime<App>, key: &str) {
     let start = Instant::now();
     while let Err(error) = runtime.try_click(key) {
         assert!(start.elapsed() < PATIENCE, "{error}");

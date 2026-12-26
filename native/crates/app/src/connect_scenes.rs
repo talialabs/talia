@@ -34,6 +34,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-remove-dark", |app| remove(app, true)),
     ("connect-account", |app| account(app, false)),
     ("connect-account-dark", |app| account(app, true)),
+    ("connect-account-out", |app| account_out(app, false)),
+    ("connect-account-out-dark", |app| account_out(app, true)),
+    ("connect-no-other", |app| no_other(app, false)),
+    ("connect-no-other-dark", |app| no_other(app, true)),
     ("connect-deregister", |app| deregister(app, false)),
     ("connect-deregister-dark", |app| deregister(app, true)),
     ("connect-sign-out", |app| sign_out(app, false)),
@@ -162,6 +166,17 @@ pub(crate) fn account(app: &mut App, dark: bool) {
     signed_in(app, dark, Page::Connect);
     let roster = Arc::make_mut(&mut app.connect.roster);
     roster.machines.truncate(2);
+}
+
+fn account_out(app: &mut App, dark: bool) {
+    open(app, dark, Page::Connect);
+    app.connect.shows(SignIn::Out { why: None });
+}
+
+/// "Use another account" was given up in the browser.
+fn no_other(app: &mut App, dark: bool) {
+    account_out(app, dark);
+    app.connect.no_other = true;
 }
 
 fn deregister(app: &mut App, dark: bool) {

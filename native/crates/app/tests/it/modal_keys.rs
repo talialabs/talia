@@ -486,6 +486,7 @@ const NO_THREADS: &[&str] = &[
     "join-first",
     "join-first-many",
     "live",
+    "machine-off-all",
     "pairing",
     "ssh-add",
     "ssh-host-key-dark",

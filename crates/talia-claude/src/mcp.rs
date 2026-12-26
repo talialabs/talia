@@ -9,7 +9,9 @@ use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_claude_cli::{HandlerError, HookCallback, HookInput};
 use talia_contracts::{McpHttpTransport, McpServerTransport, McpServerVariable};
-use talia_provider::{MCP_SERVER, McpCapability, McpSession, McpTools, RuntimePolicy};
+use talia_provider::{
+    MCP_SERVER, McpCapability, McpSession, McpTools, RuntimePolicy, USER_ACTION_INSTRUCTIONS,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::policy::is_read_only;
@@ -94,6 +96,10 @@ impl Mcp {
         let mut text = offered(&TEXTS.general, &self.missing).into_owned();
         for part in self.for_subagents() {
             text.push_str(&format!("\n{part}\n"));
+        }
+        let own = offered(USER_ACTION_INSTRUCTIONS, &self.missing);
+        if !own.is_empty() {
+            text.push_str(&format!("\n{own}\n"));
         }
         text
     }
@@ -322,6 +328,7 @@ mod tests {
                 );
             }
         }
+        assert_eq!(offered(USER_ACTION_INSTRUCTIONS, &missing), "");
         assert_eq!(offered(&TEXTS.browser, &missing), "");
         assert_eq!(offered(&TEXTS.device, &missing), "");
         let general = offered(&TEXTS.general, &missing);

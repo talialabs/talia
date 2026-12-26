@@ -229,10 +229,10 @@ async fn connection(
         tokio::select! {
             opened = &mut opening => match opened {
                 Ok(Ok(socket)) => break socket,
-                Ok(Err(Unopened::SignIn)) => {
+                Ok(Err(Unopened::SignIn(_))) => {
                     return End::Over { code: REFUSED, reason: String::new() };
                 }
-                Ok(Err(Unopened::Failed(why))) if not_served(&why) => {
+                Ok(Err(Unopened::Failed(why))) if not_served(&why.words) => {
                     return End::Over { code: NOT_SERVED, reason: String::new() };
                 }
                 _ => return End::Lost,

@@ -144,6 +144,7 @@ async fn nothing_that_ran_goes_on() {
             scheduled_tasks: 1,
             pull_request_watches: 1,
             guest_links: 1,
+            limit_notes: 1,
             workflow_runs: 1,
             effects: 1,
         }

@@ -10,7 +10,7 @@ use talia_native_client::Call;
 use talia_native_client::appearance as look_settings;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::find::{self, Match};
-use talia_native_client::glance::{self, Link, Mark};
+use talia_native_client::glance::{self, Mark};
 use talia_native_client::palette::{self as rank, By, Choice, Groups, Hit, Kind};
 use talia_native_client::palette_rest::Target;
 use talia_native_client::preferences;
@@ -297,6 +297,7 @@ pub(crate) fn pill(mark: Mark) -> Option<&'static str> {
         Mark::Request => "Guest Request",
         Mark::Connecting | Mark::SettingUp => "Connecting",
         Mark::Reconnecting => "Reconnecting",
+        Mark::Unapproved => "Waiting for approval",
         Mark::Offline => "Offline",
         Mark::Goal | Mark::Working => "Working",
         Mark::Waiting => "Waiting",
@@ -1465,9 +1466,7 @@ impl Main {
                 .iter()
                 .filter(|thread| thread.listed)
         }
-        let status = |screen: &Main, row: &ThreadRow| {
-            glance::shown(row, Link::of(&screen.view.connection)).mark
-        };
+        let status = |screen: &Main, row: &ThreadRow| glance::shown(row, screen.link()).mark;
         let Some(over) = over else {
             return listed(self)
                 .map(|row| Candidate {

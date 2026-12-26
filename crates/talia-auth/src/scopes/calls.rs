@@ -73,7 +73,10 @@ fn required(method: &str, scope: Scope, payload: &Value) -> Option<Vec<Scope>> {
         "server.retryResourceTelemetry" => {
             Some(vec![Scope::EnvironmentMaintain, Scope::DiagnosticsRead])
         }
-        "server.checkSecretSource" => Some(vec![Scope::SettingsWrite, Scope::ProvidersManage]),
+        // The second of them puts the keys of another server into the accounts.
+        "server.checkSecretSource" | "appImport.allowKeys" => {
+            Some(vec![Scope::SettingsWrite, Scope::ProvidersManage])
+        }
         "guestShare.create" => Some(vec![Scope::AccessWrite, Scope::OrchestrationRead]),
         "server.updateSettings" => settings_update(payload),
         "assets.createUrl" => asset(payload.get("resource")?).map(|scope| vec![scope]),
@@ -404,6 +407,26 @@ mod tests {
                 panic!("not an error of the method");
             };
             assert_eq!(got.to_string(), error.to_string());
+        }
+    }
+
+    /// talia's own: the keys of another server come into the settings by it, and
+    /// to the accounts.
+    #[test]
+    fn keys_of_another_server_need_both_scopes() {
+        let (method, payload) = (
+            "appImport.allowKeys",
+            json!({"threadId": "one", "allow": true}),
+        );
+        let both = [Scope::SettingsWrite, Scope::ProvidersManage];
+        assert_eq!(authorize(&holding(&both), method, &payload), Ok(()));
+        for lost in both {
+            let everything = recorded().administrative;
+            let rest = everything.iter().filter(|scope| **scope != lost);
+            assert_eq!(
+                authorize(&holding(rest), method, &payload),
+                Err(missing(lost))
+            );
         }
     }
 

@@ -121,7 +121,7 @@ enum Order {
     Pair,
     Removed(String),
     EveryScope(String),
-    GoesBy(String, Extent),
+    GoesBy(String, Extent, bool),
     Ended(String),
     Stop,
 }
@@ -221,11 +221,11 @@ impl Supervisor {
         let _ = widens.wait_for(Option::is_none).await;
     }
 
-    /// The app is connected with this session, which may do so much.
-    pub fn goes_by(&self, session_id: &str, extent: Extent) {
+    /// See [`Marker::went_by`].
+    pub fn goes_by(&self, session_id: &str, extent: Extent, by_key: bool) {
         let _ = self
             .orders
-            .send(Order::GoesBy(session_id.to_owned(), extent));
+            .send(Order::GoesBy(session_id.to_owned(), extent, by_key));
     }
 
     /// The session, of [`Marker::left_over`] or [`Marker::made_here`], is over.
@@ -295,8 +295,8 @@ fn run(mut watch: Watch, mut orders: mpsc::UnboundedReceiver<Order>) {
                     watch.pause = Duration::ZERO;
                 }
                 // Without a note the next start asks once more.
-                Some(Order::GoesBy(session, extent)) => {
-                    watch.change_marker(|marker| marker.went_by(&session, extent));
+                Some(Order::GoesBy(session, extent, by_key)) => {
+                    watch.change_marker(|marker| marker.went_by(&session, extent, by_key));
                 }
                 Some(Order::Ended(session)) => watch.change_marker(|marker| {
                     marker.replaces.retain(|one| *one != session);
@@ -893,10 +893,8 @@ impl Watch {
         // Without an answer it is used all the same: it is the only one that has its token.
         let own = http::own_session(&session).await.ok();
         self.change_marker(|marker| {
-            if let Some(replaces) = replaces
-                && !marker.replaces.iter().any(|one| one == replaces)
-            {
-                marker.replaces.push(replaces.to_owned());
+            if let Some(replaces) = replaces {
+                marker.is_replaced(replaces);
             }
             if let Some((made, _)) = &own {
                 marker.made.push(Made::here(made));

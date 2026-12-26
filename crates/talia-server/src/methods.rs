@@ -164,6 +164,7 @@ fn keep_added(method: &str, sent: &Value, decoded: &mut Value) {
         "projects.mutate" => &["faviconUpload"],
         "projects.writeFile" => &["expected"],
         "agentSessions.importChosen" => &["sessions"],
+        "appImport.allowKeys" => &["threadId", "allow"],
         _ => &[],
     };
     for name in added {
@@ -178,7 +179,7 @@ fn keep_added(method: &str, sent: &Value, decoded: &mut Value) {
 fn payload_of(method: &str) -> &str {
     match method {
         "agentSessions.importWithProgress" | "agentSessions.importChosen" => "agentSessions.import",
-        "agentSessions.list" => "agentSessions.scan",
+        "agentSessions.list" | "appImport.allowKeys" => "agentSessions.scan",
         _ => method,
     }
 }

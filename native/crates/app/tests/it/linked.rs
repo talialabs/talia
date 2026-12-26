@@ -13,7 +13,7 @@ use talia_native::{SIZE, host_with};
 use talia_native_client::http::{environment, pair_blocking_expecting};
 use talia_native_client::pairing::Pairing;
 use talia_native_client::{Action, Event, News, Refusal, Session, Store};
-use talia_native_testing::{Home, Server, call};
+use talia_native_testing::{Home, Server, call, token_of};
 
 use crate::server::{now, until};
 use crate::window::actions;
@@ -675,6 +675,34 @@ fn a_thread_of_a_linked_server_is_read_and_then_joined() {
         two.from.kill().await;
         two.to.kill().await;
     });
+}
+
+/// The code that a linked server gets for the app gives a session for this device's key alone. The
+/// server that was paired before keeps what it has.
+#[test]
+fn a_machine_that_a_linked_server_offers_is_paired_with_this_devices_key() {
+    let two = two();
+    let mut runtime = two.app();
+    let token = |id: &str| {
+        let opened = two.store().open(id)?;
+        Some(token_of(&opened.expect("its token")))
+    };
+    until(&mut runtime, "Desk saved", |_| token(&two.desk).is_some());
+    let desk = token(&two.desk);
+    let stage = crate::connect::Stage::new();
+    let account = stage.account_in(two.store());
+    runtime.state.use_connect(account);
+    two.read(&mut runtime);
+    connect_now(&mut runtime);
+    until(&mut runtime, "the thread on its own machine", |runtime| {
+        let open = runtime.state.main().and_then(|main| main.thread_id());
+        open == Some("far") && says(runtime, "Connected to Tower")
+    });
+    until(&mut runtime, "Tower saved", |_| token(&two.tower).is_some());
+    let tower = token(&two.tower).expect("it is saved");
+    assert!(tower.starts_with("DPoP "), "it is a plain one");
+    assert_eq!(token(&two.desk), desk);
+    assert!(!desk.expect("it is saved").starts_with("DPoP"));
 }
 
 #[test]

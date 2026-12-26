@@ -77,7 +77,7 @@ def server_path():
 
 
 def there(command):
-    home = scenario.get("homes", {}).get(destination, scenario["home"])
+    home = scenario.get("homes", {}).get(destination, scenario["home"]) + scenario.get("ends", "")
     env = {
         "HOME": home,
         "SHELL": login_shell(),

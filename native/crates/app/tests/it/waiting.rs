@@ -47,7 +47,7 @@ fn shown(runtime: &mut Runtime<App>, list: &View, connected: bool) {
     } else {
         Connection::Waiting {
             failures: 1,
-            reason: "The server did not answer".to_owned(),
+            reason: "The server did not answer".into(),
         }
     };
     runtime.update(|app, _| app.main_mut().expect("a screen").show_at_once(view));

@@ -84,6 +84,9 @@ impl App {
             return;
         };
         welcome.imports = imports;
+        if let Some(main) = self.main_mut().filter(|_| !imports) {
+            main.first_run.copies_keys = false;
+        }
         if !self.welcome_goes_on(None) {
             self.end_first_start();
         }

@@ -9,8 +9,10 @@ mod devices;
 pub mod over_ssh;
 
 use std::ffi::OsString;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use futures_util::{SinkExt as _, StreamExt as _};
@@ -163,7 +165,20 @@ fn headless_shell() -> Option<(&'static str, PathBuf)> {
 /// The server's program, for what starts it itself.
 #[must_use]
 pub fn server_program() -> PathBuf {
+    hold_the_usual_port();
     program("talia")
+}
+
+/// Until the tests end nobody has the port that a server takes first when none was chosen, so that
+/// each takes a free one of its own. Else the server of another test takes it while the one that had
+/// it is replaced, and that one does not come back on it.
+fn hold_the_usual_port() {
+    static HELD: Mutex<Option<TcpListener>> = Mutex::new(None);
+    let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+    if held.is_none() {
+        // It fails while another program has it, which is as good.
+        *held = TcpListener::bind(("127.0.0.1", 4773)).ok();
+    }
 }
 
 /// What [`Home::feature_flags`] asked for.

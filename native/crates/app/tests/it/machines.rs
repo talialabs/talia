@@ -1200,7 +1200,7 @@ fn a_server_out_of_sight_that_is_not_reached_has_a_sign_that_leads_to_the_settin
     };
     let waiting = |failures| Connection::Waiting {
         failures,
-        reason: "gone".to_owned(),
+        reason: "gone".into(),
     };
     assert_eq!(stands(Connection::Connected { failures: 0 }), None);
     assert_eq!(stands(waiting(1)), None);
@@ -1210,7 +1210,7 @@ fn a_server_out_of_sight_that_is_not_reached_has_a_sign_that_leads_to_the_settin
     assert_eq!(stands(waiting(1)), words);
     assert_eq!(stands(Connection::Connected { failures: 0 }), None);
     let blocked = Connection::Blocked {
-        reason: "no".to_owned(),
+        reason: "no".into(),
         way_out: WayOut::Pair,
     };
     assert_eq!(stands(blocked), words);
@@ -1227,7 +1227,7 @@ fn a_server_out_of_sight_that_is_not_reached_has_a_sign_that_leads_to_the_settin
         let main = app.scripted_aside("laptop").expect("put aside");
         let mut view = main.view.clone();
         view.connection = Connection::Blocked {
-            reason: "another version".to_owned(),
+            reason: "another version".into(),
             way_out: WayOut::None,
         };
         main.show_at_once(view);

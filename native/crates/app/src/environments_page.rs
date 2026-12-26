@@ -4,11 +4,15 @@
 use rune::{Color, El, Tx, col, el, icon, row, text};
 use talia_native_client::Machine;
 use talia_native_client::connection::{State as Connection, WayOut};
+use talia_native_client::failure::Failure;
 use talia_native_client::machines_map::node_id;
+use talia_native_client::offline::details::advice;
+use talia_native_client::offline::{awaiting, headline};
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::connect::is_of_account;
 use crate::app::{App, Main, pins};
+use crate::connection_details_view::{At, panel, toggle};
 use crate::environments::{self, connection_of};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM, TINY};
@@ -16,7 +20,7 @@ use crate::machines_map_view;
 use crate::pin_view::pin;
 use crate::preferences_view::around;
 use crate::routes_view;
-use crate::settings_page::{card, heading};
+use crate::settings_page::{card, heading, switch};
 
 /// `column`: how wide the page is.
 pub(crate) fn page(look: &Look, app: &App, main: &Main, column: f32) -> El {
@@ -182,8 +186,37 @@ pub(crate) fn state_words(connection: Option<&Connection>, connecting: bool) -> 
         _ if connecting => "Connecting…",
         Some(Connection::Connected { .. }) => "Connected",
         Some(Connection::Connecting { .. }) => "Connecting…",
+        Some(Connection::Waiting { reason, .. }) if reason.awaits_approval() => {
+            "Waiting for approval"
+        }
         Some(Connection::Waiting { .. } | Connection::Blocked { .. }) | None => "Not connected",
     }
+}
+
+/// What failed on the way to the machine and what to try first, with "Details" of it. `refused`: no
+/// attempt follows by itself, and "Reconnect" stands beside it.
+fn said_why(look: &Look, screen: &Main, id: &str, why: &Failure, refused: bool) -> El {
+    let label = screen.environment.as_str();
+    let open = screen.shows_details();
+    let given_up = matches!(screen.view.connection, Connection::Blocked { .. });
+    let (headline, ink) = if why.awaits_approval() {
+        (awaiting(label), look.text)
+    } else {
+        (headline(label, why), look.failed)
+    };
+    col()
+        .key(format!("machine-why:{id}"))
+        .gap(2.0)
+        .child(text(headline).font(TINY).color(ink).wrap())
+        // The opened details begin with it.
+        .children((!open).then(|| {
+            text(advice(label, why, given_up))
+                .font(TINY)
+                .color(look.muted)
+                .wrap_anywhere()
+        }))
+        .child(toggle(look, screen, At::Row(id), None))
+        .children(open.then(|| panel(look, screen, why, At::Row(id), !refused)))
 }
 
 /// `details`: it is alone on the map, with all that there is to it.
@@ -202,17 +235,23 @@ fn entry(
     // It may be connected over the account while the connection by SSH is made.
     let connected = matches!(connection, Some(Connection::Connected { .. }));
     let connecting = !connected && app.ssh.connecting(id);
-    let state = state_words(connection, connecting);
-    let why = match connection {
-        Some(Connection::Waiting { reason, .. } | Connection::Blocked { reason, .. })
-            if !connecting =>
-        {
-            Some(reason.clone())
-        }
-        _ => None,
+    // Also while it is asked once more, every few seconds.
+    let awaits = !connecting && screen.is_some_and(Main::awaits_approval);
+    let is_off = app.is_switched_off(id);
+    let state = if is_off {
+        "Off"
+    } else if awaits {
+        "Waiting for approval"
+    } else {
+        state_words(connection, connecting)
     };
+    // Why the last attempt failed stays while the next one is under way.
+    let why = { screen.filter(|_| !connecting) }
+        .and_then(|screen| Some((screen, screen.why_unconnected()?)));
     // Where nothing but a new pairing helps, or may.
     let pair = !connecting
+        && !awaits
+        && !is_off
         && !is_of_account(machine)
         && matches!(
             connection,
@@ -242,21 +281,40 @@ fn entry(
     // One that was not opened, as the Keychain refused its token: it is asked for once more. Any
     // other needs no switch: a press on a thread of it is all that it takes, and a page of the
     // settings about one machine has the picker of it.
-    let there = (!app.has_screen(id)).then(|| id.to_owned());
+    let there = (!app.has_screen(id) && !is_off).then(|| id.to_owned());
     let ssh = app.ssh.trouble(id).map(str::to_owned);
-    let shut = app.own_way_words(machine, why.as_deref());
+    let shut = app.own_way_words(machine, why.map(|(_, why)| why.words.as_str()));
     let begins = id.to_owned();
     // The app looks after the server of this computer itself, as upstream after its own.
     let has_routes = !app.is_this_computer(id);
     let routes = (has_routes && (details || app.lists_ways(id)))
         .then(|| routes_view::list(look, app, machine, label));
     let asks = (app.machines.removing.as_deref() == Some(id))
-        .then(|| environments::confirm(app, look, machine));
+        .then(|| environments::confirm(app, look, machine))
+        .or_else(|| environments::confirm_off(app, look, machine));
+    let dim = if is_off { 0.7 } else { 1.0 };
+    let toggle = app.has_switch(id).then(|| {
+        let (switched, does) = (
+            id.to_owned(),
+            if is_off { "Switch on" } else { "Switch off" },
+        );
+        switch(look, !is_off)
+            .key(format!("machine-switch:{id}"))
+            .label(format!("{does} {label}"))
+            .help(does)
+            .on_press(move |app: &mut App, tx: &mut Tx| app.press_switch(&switched, tx))
+    });
     let name = col()
         .grow(1.0)
         .min_w(160.0)
         .gap(3.0)
-        .child(text(label).font(SMALL_MEDIUM).color(look.text).truncate())
+        .child(
+            text(label)
+                .font(SMALL_MEDIUM)
+                .color(look.text)
+                .truncate()
+                .opacity(dim),
+        )
         .child(
             text(format!("{state} · {}", app.way_words(machine)))
                 .key(format!("machine-state:{id}"))
@@ -287,6 +345,7 @@ fn entry(
                 .focusable(true)
                 .checked(pinned),
         )
+        .children(toggle)
         .children(there.map(|there| {
             of_row(
                 look,
@@ -344,12 +403,12 @@ fn entry(
                 .gap(12.0)
                 .items_center()
                 .flex_wrap()
-                .child(icon(&icons::SERVER, 16.0).color(look.muted))
+                .child(icon(&icons::SERVER, 16.0).color(look.muted).opacity(dim))
                 .child(name)
                 .child(actions),
         )
         .children(routes)
-        .children(why.map(|words| text(words).font(TINY).color(look.failed).wrap()))
+        .children(why.map(|(screen, why)| said_why(look, screen, id, why, refused)))
         .children(shut.map(|own| {
             let try_again = || {
                 of_row(

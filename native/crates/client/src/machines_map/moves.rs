@@ -44,7 +44,7 @@ pub fn shape(graph: &Graph, stacks: &[Stack]) -> String {
     let links = links.map(|one| format!("{}\0{}", one.id, one.link.access));
     let stacks = stacks.iter().map(|one| {
         let members = match one.kind {
-            StackKind::Offline => one.members.join(","),
+            StackKind::Folded(_) => one.members.join(","),
             StackKind::Targets(_) => String::new(),
         };
         format!("{}\0{}\0{}\0{members}", one.id, one.open, one.partial())
