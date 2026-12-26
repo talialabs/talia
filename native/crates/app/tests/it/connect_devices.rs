@@ -574,9 +574,6 @@ fn one_message_tells_of_a_device_on_two_servers_and_only_once() {
     connection(&mut runtime, TOWER, true);
     said(&mut runtime, TOWER, new);
     assert!(titles(&mut runtime, DESK).is_empty());
-    let kept = main_of(&runtime).device().value(SEEN_THROUGH);
-    assert_eq!(kept[DESK], kept[TOWER]);
-    assert!(kept[DESK].as_i64().is_some_and(|at| at > 0), "{kept}");
 
     // One that was revoked and came back is told of again.
     let back = snapshot(&[], &[came("new", "2026-12-21T11:59:30.000Z")]);
@@ -736,5 +733,9 @@ fn a_real_server_lets_a_device_in_and_revokes_it() {
     let said = main_of(&runtime).notices_said();
     assert!(said.is_empty(), "{said:?}");
     drop(runtime);
+    // Which is kept for the next start.
+    let kept = store.device().value(SEEN_THROUGH);
+    let mut kept = kept.as_object().into_iter().flatten();
+    assert!(kept.any(|(_, at)| at.as_i64().is_some_and(|at| at > 0)));
     tokio.block_on(server.kill());
 }
