@@ -10,14 +10,18 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::StatusCode;
+use axum::middleware::map_request;
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
 use talia_app::{App, Feature, Phase, assemble};
 use talia_connect::{ConnectFeature, Files, Place, PushSignatures};
 use talia_kernel::RelayHooks;
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, DateTimeUtc, ManualClock, SeededRandom};
+use talia_store::{StateDir, Store};
 use talia_tunnel::{Held, Lent, Loan, Program, State};
 use tempfile::TempDir;
 use tokio::net::TcpListener;
@@ -26,7 +30,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::rights::Rights;
 use crate::support::{
-    Answer, Notices, START, Script, Surroundings, Webhooks, options, router, send,
+    Answer, Notices, SCOPES, START, Script, Surroundings, Webhooks, options, router, send,
 };
 
 /// How often the server looks at its files.
@@ -174,7 +178,7 @@ impl Clock for Patient {
         self.0.monotonic()
     }
     fn sleep(&self, duration: Duration) -> Sleep {
-        if [10, 120].map(Duration::from_secs).contains(&duration) {
+        if [10, 40, 120].map(Duration::from_secs).contains(&duration) {
             return Box::pin(std::future::pending());
         }
         self.0.sleep(duration)
@@ -195,6 +199,41 @@ pub async fn soon(what: &str, holds: impl Fn() -> bool) {
 /// Long enough for a request that must not come.
 pub async fn a_moment() {
     tokio::time::sleep(Duration::from_millis(50)).await;
+}
+
+/// A server that can be asked over HTTP, and that has data for the sessions of commands.
+pub struct Listens {
+    task: tokio::task::JoinHandle<()>,
+    _store: Store,
+}
+
+impl Listens {
+    /// Nobody answers there any more, though the server holds its data.
+    pub fn ends(&self) {
+        self.task.abort();
+    }
+}
+
+impl Drop for Listens {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+/// A token says what it is for, where the stand-in for sessions wants a header.
+fn by_token(mut request: Request) -> Request {
+    let token = request.headers().get("authorization").cloned();
+    if let Some(token) = token {
+        let token = token.to_str().unwrap().strip_prefix("Bearer ").unwrap();
+        let claims = token.split('.').next().unwrap();
+        let claims = URL_SAFE_NO_PAD.decode(claims).unwrap();
+        let claims: Value = serde_json::from_slice(&claims).unwrap();
+        let scopes = claims["scopes"].as_array().unwrap().iter();
+        let scopes: Vec<&str> = scopes.map(|scope| scope.as_str().unwrap()).collect();
+        let scopes = scopes.join(",").parse().unwrap();
+        request.headers_mut().insert(SCOPES, scopes);
+    }
+    request
 }
 
 /// A server that follows its files.
@@ -347,6 +386,25 @@ impl Linked {
                 }));
             }
         }));
+    }
+
+    /// Has the server that has started answer where `server-runtime.json` says.
+    pub async fn listens(&self) -> Listens {
+        std::fs::write(self.path("secrets/server-signing-key.bin"), [7; 32]).unwrap();
+        let state = StateDir::new(self.path(""));
+        let store = Store::open(talia_store::Options::new(state)).await;
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let record = json!({ "version": 1, "pid": std::process::id(), "origin": origin });
+        self.write("server-runtime.json", &record);
+        let router = self
+            .router
+            .clone()
+            .layer(map_request(|request| std::future::ready(by_token(request))));
+        Listens {
+            task: tokio::spawn(async move { axum::serve(listener, router).await.unwrap() }),
+            _store: store.unwrap(),
+        }
     }
 
     /// As an app does that is signed in to this server.

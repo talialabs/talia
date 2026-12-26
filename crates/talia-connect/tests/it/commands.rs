@@ -26,7 +26,7 @@ use url::Url;
 use crate::service::{Got, LOOK, Linked, Patient, Service, a_moment, descriptor, soon};
 use crate::support::START;
 
-const ID: &str = "7a11a000-0000-4000-8000-000000000001";
+pub const ID: &str = "7a11a000-0000-4000-8000-000000000001";
 
 /// What a person at the terminal sees and does.
 #[derive(Clone, Default)]
@@ -951,10 +951,10 @@ async fn with_a_server_the_command_waits_for_the_tunnel_and_for_its_end() {
     let mut server = Linked::new(ID, &[3; 32], descriptor(ID)).await;
     let ids = (0..9).map(|id| id.to_string());
     server.script.uuids.lock().unwrap().extend(ids);
-    let _runs = OwnerLock::acquire(&StateDir::new(server.path(""))).unwrap();
     server.connect("before");
     std::fs::remove_file(server.path("connect/wanted.json")).unwrap();
     server.start().await;
+    let _listens = server.listens().await;
 
     let recorded = include_str!("../upstream/expected/link.json");
     let recorded: Value = serde_json::from_str(recorded).unwrap();
@@ -980,7 +980,7 @@ async fn with_a_server_the_command_waits_for_the_tunnel_and_for_its_end() {
         server.tunnel_is(State::Connected).await;
         server.clock.advance(LOOK).await;
         server.says("open").await;
-        // Nothing answers at that name.
+        // Its tunnel has no program that would be connected.
         let mut long = Duration::ZERO;
         while long < Duration::from_secs(70) {
             a_moment().await;
@@ -989,15 +989,11 @@ async fn with_a_server_the_command_waits_for_the_tunnel_and_for_its_end() {
         }
     };
     let said = tokio::select! {
-        said = link => said.unwrap(),
+        said = link => said.unwrap_err(),
         said = async { time.await; std::future::pending().await } => said,
     };
     assert!(
-        said.contains("The tunnel is open, but https://prod-0123456789"),
-        "{said}"
-    );
-    assert!(
-        said.contains("Open https://page.example on any device"),
+        said.contains("The tunnel client (cloudflared) is not running."),
         "{said}"
     );
 

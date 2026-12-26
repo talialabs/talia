@@ -9,6 +9,7 @@ mod commands;
 mod endings;
 mod hooks;
 mod linking;
+mod looks;
 mod questions;
 mod requests;
 mod rights;
