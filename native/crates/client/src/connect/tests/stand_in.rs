@@ -5,7 +5,6 @@
 //! list of the machines and no machine.
 
 use std::collections::{BTreeMap, HashSet};
-use std::convert::Infallible;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -21,10 +20,13 @@ use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
 use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
 use url::form_urlencoded;
 
 pub const MACHINE: &str = "environment-1";
+/// Opens the machine for an app that was paired with it.
+pub const PAIRED: &str = "made-up-paired";
 const HOUR: i64 = 60 * 60;
 /// What the app and the command are called at the sign-in service.
 const APP: &str = "client-app";
@@ -62,6 +64,17 @@ pub struct StandIn {
     pub kind: Mutex<Option<String>>,
     /// Answers of the account service instead of its own, by path.
     pub instead: Mutex<BTreeMap<String, (u16, Value)>>,
+    /// Requests, by what they are called in `heard`, whose sender finds the line dead afterwards:
+    /// they are done all the same.
+    pub cut: Mutex<HashSet<String>>,
+    /// Requests that wait until a test lets them go on.
+    pub held: Mutex<BTreeMap<String, Arc<Semaphore>>>,
+    /// The machine's own word on its link.
+    pub link: Mutex<Value>,
+    /// Whether the account lists the machine.
+    pub is_listed: AtomicBool,
+    /// Bodies of the requests about a link, in turn.
+    pub said: Mutex<Vec<(String, Value)>>,
     /// A real server instead of the machine here, and the code that opens it.
     pub real: Mutex<Option<Real>>,
     /// What is good now.
@@ -137,6 +150,7 @@ impl StandIn {
             machine: origins[1].clone(),
             now: AtomicI64::new(START),
             user: Mutex::new("user_1".to_owned()),
+            link: Mutex::new(unlinked()),
             ..Self::default()
         });
         for (listener, origin) in listeners.into_iter().zip(origins) {
@@ -146,7 +160,7 @@ impl StandIn {
                     let (this, origin) = (Arc::clone(&this), origin.clone());
                     let service = service_fn(move |request| {
                         let (this, origin) = (Arc::clone(&this), origin.clone());
-                        async move { Ok::<_, Infallible>(this.answer(&origin, request).await) }
+                        async move { this.answer(&origin, request).await }
                     });
                     let serving = hyper::server::conn::http1::Builder::new()
                         .serve_connection(TokioIo::new(stream), service)
@@ -295,7 +309,12 @@ impl StandIn {
         Ok(hashed(&talia_json::stringify(&named)))
     }
 
-    async fn answer(&self, origin: &str, request: Request<Incoming>) -> Response<Full<Bytes>> {
+    /// No answer cuts the line.
+    async fn answer(
+        &self,
+        origin: &str,
+        request: Request<Incoming>,
+    ) -> Result<Response<Full<Bytes>>, std::io::Error> {
         let (parts, body) = request.into_parts();
         let body = body.collect().await.map(|body| body.to_bytes());
         let query = parts.uri.query().unwrap_or_default().as_bytes();
@@ -306,14 +325,20 @@ impl StandIn {
             headers: parts.headers.clone(),
             body: body.unwrap_or_default(),
         };
-        let (what, instead) = if origin == self.service {
-            (asked.path.clone(), {
-                let instead = self.instead.lock().expect("instead");
-                instead.get(&asked.path).cloned()
-            })
+        let what = if origin == self.service {
+            asked.path.clone()
         } else {
-            (format!("machine{}", asked.path), None)
+            format!("machine{}", asked.path)
         };
+        let instead = { self.instead.lock().expect("instead") }
+            .get(&what)
+            .cloned();
+        let (cut, held) = (
+            self.cut.lock().expect("the cuts").contains(&what),
+            { self.held.lock().expect("what waits") }
+                .get(&what)
+                .cloned(),
+        );
         let what = match asked.form().get("grant_type") {
             Some(grant) if origin == self.service && asked.path == "/oauth/token" => {
                 format!("{what} {grant}")
@@ -321,12 +346,15 @@ impl StandIn {
             _ => what,
         };
         self.heard.lock().expect("heard").push(what);
+        if let Some(held) = held {
+            held.acquire().await.expect("it is not closed").forget();
+        }
         if asked.path == "/oauth/token/revoke" && self.deaf.load(Ordering::SeqCst) {
             return std::future::pending().await;
         }
         let is_socket = asked.path.starts_with("/ws") || asked.path == "/api/preview/tunnel";
         if origin == self.machine && is_socket {
-            return match self.socket(origin, &asked) {
+            return Ok(match self.socket(origin, &asked) {
                 Ok(()) => {
                     let upgrading =
                         hyper::upgrade::on(Request::from_parts(parts, Full::<Bytes>::default()));
@@ -347,7 +375,7 @@ impl StandIn {
                         .expect("an answer")
                 }
                 Err(why) => reply(refused(&why)),
-            };
+            });
         }
         let said = instead.unwrap_or_else(|| {
             if origin == self.service {
@@ -356,7 +384,80 @@ impl StandIn {
                 self.machine(origin, &asked)
             }
         });
-        reply(said)
+        if cut {
+            return Err(std::io::Error::other("the line is cut"));
+        }
+        Ok(reply(said))
+    }
+
+    fn note(&self, asked: &Asked) -> Value {
+        let body = serde_json::from_slice(&asked.body).unwrap_or(Value::Null);
+        let mut said = self.said.lock().expect("what was said");
+        said.push((asked.path.clone(), Value::clone(&body)));
+        body
+    }
+
+    /// `POST /v1/client/environment-links` and what comes before it.
+    fn links(&self, asked: &Asked) -> Said {
+        let body = self.note(asked);
+        if asked.path.ends_with("-challenges") {
+            let challenge = self.make("challenge");
+            let at = "2026-12-26T10:05:00.000Z";
+            return (200, json!({"challenge": challenge, "expiresAt": at}));
+        }
+        let proof = body["proof"].as_str().unwrap_or_default();
+        let fresh = { self.good.lock().expect("good") }
+            .proofs
+            .remove(&format!("link {proof}"));
+        if !fresh {
+            let tag = "RelayEnvironmentLinkProofInvalidError";
+            let reason = "challenge_invalid";
+            return (400, json!({"_tag": tag, "reason": reason, "traceId": "t"}));
+        }
+        self.is_listed.store(true, Ordering::SeqCst);
+        let (credential, connector) = (self.make("credential"), self.make("connector"));
+        let kind = "cloudflare_tunnel";
+        let at = "https://machine.example.org/";
+        let link = json!({
+            "ok": true, "cloudUserId": *self.user.lock().expect("the user"),
+            "environmentId": self.id(),
+            "endpoint": {"httpBaseUrl": at, "wsBaseUrl": at, "providerKind": kind},
+            "endpointRuntime": {"providerKind": kind, "connectorToken": connector, "tunnelId": "1"},
+            "relayIssuer": self.service, "environmentCredential": credential,
+            "cloudMintPublicKey": "a key",
+        });
+        (200, link)
+    }
+
+    /// The machine's routes under `/api/connect/`, for a session that was paired.
+    fn own_link(&self, asked: &Asked) -> Said {
+        if asked.token("Bearer ") != PAIRED {
+            return refused("no session");
+        }
+        let body = self.note(asked);
+        let mut link = self.link.lock().expect("the link");
+        match (asked.method.as_str(), asked.path.as_str()) {
+            ("GET", "/api/connect/link-state") => (200, link.clone()),
+            ("POST", "/api/connect/link-proof") => {
+                assert_eq!(body["relayIssuer"], self.service);
+                let proof = self.make("proof");
+                let mut good = self.good.lock().expect("good");
+                good.proofs.insert(format!("link {proof}"));
+                (200, json!(proof))
+            }
+            ("POST", "/api/connect/relay-config") => {
+                link["linked"] = json!(true);
+                link["managedTunnelActive"] = json!(true);
+                link["linkRevoked"] = json!(false);
+                link["cloudUserId"] = body["cloudUserId"].clone();
+                (200, json!({"ok": true}))
+            }
+            ("POST", "/api/connect/unlink") => {
+                *link = unlinked();
+                (200, json!({"ok": true}))
+            }
+            _ => (404, json!({})),
+        }
     }
 
     fn service(&self, origin: &str, asked: &Asked) -> Said {
@@ -457,7 +558,15 @@ impl StandIn {
             }
             ("DELETE", path) if account() && path.ends_with(&id) => {
                 self.unlinked.store(true, Ordering::SeqCst);
+                self.is_listed.store(false, Ordering::SeqCst);
                 (200, json!({"ok": true}))
+            }
+            ("POST", path) if path.starts_with("/v1/client/environment-link") => {
+                if account() {
+                    self.links(asked)
+                } else {
+                    auth("invalid_bearer")
+                }
             }
             ("DELETE", _) if account() => (404, json!({})),
             ("GET" | "DELETE", _) => auth("invalid_bearer"),
@@ -578,6 +687,9 @@ impl StandIn {
             });
             return (200, body);
         }
+        if asked.path.starts_with("/api/connect/") {
+            return self.own_link(asked);
+        }
         // An address that says itself who may have it.
         if asked.path == "/open" {
             return (
@@ -597,6 +709,15 @@ impl StandIn {
             Ok(_) => (200, json!({"body": String::from_utf8_lossy(&asked.body)})),
         }
     }
+}
+
+/// A machine that is in nobody's account.
+pub fn unlinked() -> Value {
+    json!({
+        "linked": false, "cloudUserId": null, "relayUrl": null, "relayIssuer": null,
+        "managedTunnelActive": false, "publishAgentActivity": false, "linkRevoked": false,
+        "linkableHere": true,
+    })
 }
 
 fn refused(why: &str) -> Said {

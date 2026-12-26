@@ -129,6 +129,28 @@ const refusals = REFUSALS.map(([status, body]) => {
     blocked: said._tag === "ConnectionBlockedError",
   };
 });
+// What the service says to a link.
+const link = (status, _tag, more) => {
+  const body = { _tag, traceId, ...more };
+  return { status, body, words: words.relayRequestFailureDetail({ relayError: body, status }) };
+};
+const links = [
+  link(401, "RelayEnvironmentLinkProofExpiredError"),
+  ...relay.RelayEnvironmentLinkProofInvalidReason.literals.map((reason) =>
+    link(400, "RelayEnvironmentLinkProofInvalidError", { reason }),
+  ),
+  ...relay.RelayEnvironmentLinkFailedReason.literals.map((reason) =>
+    link(500, "RelayEnvironmentLinkFailedError", { reason }),
+  ),
+  ...relay.RelayEnvironmentLinkUnavailableReason.literals.map((reason) =>
+    link(503, "RelayEnvironmentLinkUnavailableError", { reason }),
+  ),
+  link(503, "RelayEnvironmentLinkUnavailableError", {
+    reason: "managed_endpoint_provisioning_failed",
+    provisioningStage: "create_tunnel",
+  }),
+  link(403, "RelayEnvironmentLinkLimitExceededError", { maxTunnels: 100 }),
+];
 const statuses = [404, 418, 500, 502, 504].map((status) => ({
   status,
   words: words.relayRequestFailureDetail({ status }),
@@ -161,6 +183,7 @@ const answers = {
   proofs: made,
   codes,
   refusals,
+  links,
   statuses,
   offline: words.relayOfflineReasonMessage({ offlineReason: "tunnel_released" }),
   machines,

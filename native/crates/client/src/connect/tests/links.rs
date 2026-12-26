@@ -1,0 +1,409 @@
+//! Linking and unlinking, against the stand-in's service and machine.
+
+use tokio::sync::{Semaphore, mpsc};
+
+use super::stand_in::{PAIRED, unlinked};
+use super::*;
+use crate::connect::{Failure, Known, LinkStep, Told, link, switch};
+use crate::keys::Keys;
+use crate::store::{Session, Token};
+
+const CHALLENGES: &str = "/v1/client/environment-link-challenges";
+const LINKS: &str = "/v1/client/environment-links";
+const LISTED: &str = "/v1/client/environment-links/environment-1";
+const PROOF: &str = "machine/api/connect/link-proof";
+const CONFIG: &str = "machine/api/connect/relay-config";
+const UNLINK: &str = "machine/api/connect/unlink";
+const STATE: &str = "machine/api/connect/link-state";
+
+type End = Result<Option<&'static str>, Failure>;
+
+/// What a press tells.
+struct Press(mpsc::UnboundedReceiver<Told>);
+
+impl Press {
+    async fn next(&mut self) -> Told {
+        let told = tokio::time::timeout(PATIENCE, self.0.recv()).await;
+        told.expect("in time").expect("an end before it is over")
+    }
+
+    async fn end(mut self) -> (Vec<LinkStep>, End) {
+        let mut steps = Vec::new();
+        loop {
+            match self.next().await {
+                Told::Step(step) => steps.push(step),
+                Told::Done(done) => {
+                    // The end comes once, and last.
+                    assert_eq!(self.0.recv().await, None);
+                    return (steps, done);
+                }
+            }
+        }
+    }
+}
+
+impl Stage {
+    /// The session of an app that was paired with the machine.
+    fn paired(&self) -> Keys {
+        Keys::of(Session {
+            origin: self.there.machine.clone(),
+            environment_id: MACHINE.to_owned(),
+            label: "A machine".to_owned(),
+            token: Token::from(PAIRED.to_owned()),
+        })
+    }
+
+    fn press(&self, account: &Account, on: bool) -> Press {
+        let (tell, told) = mpsc::unbounded_channel();
+        let began = account.switch(self.paired(), on, move |one| {
+            let _ = tell.send(one);
+        });
+        assert!(began);
+        Press(told)
+    }
+
+    fn state(&self) -> Value {
+        self.there.link.lock().expect("the link").clone()
+    }
+
+    fn set(&self, name: &str, value: Value) {
+        self.there.link.lock().expect("the link")[name] = value;
+    }
+
+    fn instead(&self, what: &str, status: u16, body: Value) {
+        let mut instead = self.there.instead.lock().expect("instead");
+        instead.insert(what.to_owned(), (status, body));
+    }
+
+    fn cut(&self, what: &str) {
+        self.there
+            .cut
+            .lock()
+            .expect("the cuts")
+            .insert(what.to_owned());
+    }
+
+    /// `what` waits for the test from now on.
+    fn hold(&self, what: &str) -> Arc<Semaphore> {
+        let held = Arc::new(Semaphore::new(0));
+        let mut all = self.there.held.lock().expect("what waits");
+        all.insert(what.to_owned(), Arc::clone(&held));
+        held
+    }
+
+    fn listed(&self) -> bool {
+        self.there.is_listed.load(Ordering::SeqCst)
+    }
+
+    /// The machine is in the account of `user`, with its tunnel open.
+    fn linked_to(&self, user: &str) {
+        self.there.is_listed.store(true, Ordering::SeqCst);
+        self.set("linked", json!(true));
+        self.set("managedTunnelActive", json!(true));
+        self.set("cloudUserId", json!(user));
+    }
+}
+
+/// Waits until the stand-in has heard `what`.
+async fn heard(stage: &Stage, what: &str) {
+    let waiting = async {
+        while stage.times(what) == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(PATIENCE, waiting)
+        .await
+        .expect("it is asked");
+}
+
+#[tokio::test]
+async fn a_press_links_the_machine_and_another_takes_it_out() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let (steps, end) = stage.press(&account, true).end().await;
+    assert_eq!(end, Ok(None));
+    let forth = [
+        LinkStep::Asking,
+        LinkStep::Signing,
+        LinkStep::Making,
+        LinkStep::Opening,
+    ];
+    assert_eq!(steps, forth);
+    assert_eq!(stage.state()["cloudUserId"], "user_1");
+    assert!(stage.listed());
+    let said = stage.there.said.lock().expect("what was said").clone();
+    let given = |path: &str| {
+        let (_, body) = said.iter().find(|(at, _)| at == path).expect(path);
+        body.clone()
+    };
+    // What the service gave is what the machine has, and the challenge what it signed.
+    let config = given("/api/connect/relay-config");
+    let secrets = stage.there.given.lock().expect("given").clone();
+    let is_given = |value: &Value| secrets.iter().any(|one| *value == one.as_str());
+    assert!(is_given(&config["environmentCredential"]));
+    assert!(is_given(&config["endpointRuntime"]["connectorToken"]));
+    assert!(is_given(&given("/api/connect/link-proof")["challenge"]));
+    assert_eq!(config["relayUrl"], stage.there.service);
+
+    // Again changes nothing: it is linked.
+    assert_eq!(stage.press(&account, true).end().await.1, Ok(None));
+    assert_eq!(stage.times(LINKS), 1);
+
+    let (steps, end) = stage.press(&account, false).end().await;
+    assert_eq!(end, Ok(None));
+    assert_eq!(steps, [LinkStep::Closing, LinkStep::Leaving]);
+    assert_eq!(stage.state(), unlinked());
+    assert!(!stage.listed());
+}
+
+#[tokio::test]
+async fn a_second_press_does_nothing_while_the_first_works() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let gate = stage.hold(PROOF);
+    let press = stage.press(&account, true);
+    heard(&stage, PROOF).await;
+    assert!(!account.switch(stage.paired(), true, |_| panic!("it is told nothing")));
+    assert!(!account.switch(stage.paired(), false, |_| panic!("it is told nothing")));
+    // Nobody listens any more, as when the window is closed; the app that quits waits for it.
+    drop(press);
+    let quits = tokio::spawn({
+        let account = account.clone();
+        async move { finish(&account, PATIENCE).await }
+    });
+    gate.add_permits(1);
+    assert!(quits.await.expect("no panic"));
+    assert_eq!(stage.state()["linked"], true);
+    assert_eq!((stage.times(LINKS), stage.times(UNLINK)), (1, 0));
+}
+
+#[tokio::test]
+async fn nobody_is_linked_without_a_sign_in() {
+    let stage = Stage::new().await;
+    let account = stage.app().await;
+    let failure = stage.press(&account, true).end().await.1;
+    let failure = failure.expect_err("nobody is signed in");
+    assert!(failure.words.starts_with("Sign in"), "{failure:?}");
+    assert_eq!(stage.times(PROOF) + stage.times(CHALLENGES), 0);
+
+    // Turning it off needs none: the machine closes its tunnel.
+    stage.linked_to("user_1");
+    let (_, end) = stage.press(&account, false).end().await;
+    assert!(
+        end.expect("closed")
+            .expect("a word")
+            .contains("goes on listing")
+    );
+    assert_eq!(stage.state()["linked"], false);
+    assert!(stage.listed());
+}
+
+#[tokio::test]
+async fn signing_out_in_between_stops_it_and_takes_the_link_back() {
+    // Before the machine has signed, and after the service has made the link.
+    for (at, made) in [(PROOF, 0), (LINKS, 1)] {
+        let stage = Stage::new().await;
+        let account = stage.signed_in().await;
+        let gate = stage.hold(at);
+        let press = stage.press(&account, true);
+        heard(&stage, at).await;
+        account.sign_out();
+        // Somebody else signs in, whose account it is not to get into.
+        "user_2".clone_into(&mut stage.there.user.lock().expect("the user"));
+        stage.sign_in(&account).await;
+        gate.add_permits(9);
+        let failure = press.end().await.1.expect_err("it stops");
+        assert!(failure.words.contains("sign-in changed"), "{failure:?}");
+        assert_eq!(stage.times(LINKS), made, "{at}");
+        assert_eq!(stage.times(CONFIG), 0, "{at}");
+        assert_eq!(stage.times(LISTED), made, "{at}");
+        assert_eq!(stage.state(), unlinked(), "{at}");
+        assert!(!stage.listed(), "{at}");
+    }
+}
+
+#[tokio::test]
+async fn what_the_machine_does_not_take_is_taken_back() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let tag = "EnvironmentCloudEndpointUnavailableError";
+    let message = "Managed endpoint runtime could not be started.";
+    stage.instead(CONFIG, 503, json!({"_tag": tag, "message": message}));
+    let (steps, end) = stage.press(&account, true).end().await;
+    let failure = end.expect_err("it does not run");
+    let words = format!("Could not configure environment relay access: {message}");
+    assert_eq!(failure.words, words);
+    assert_eq!(steps.last(), Some(&LinkStep::TakingBack));
+    assert_eq!((stage.times(LISTED), stage.listed()), (1, false));
+
+    // The service cannot be told either: the person has to know what is left.
+    stage.instead(LISTED, 503, json!({}));
+    let failure = stage.press(&account, true).end().await.1;
+    let failure = failure.expect_err("it does not run");
+    assert!(failure.words.contains("may still list"), "{failure:?}");
+    assert!(stage.listed());
+}
+
+#[tokio::test]
+async fn an_answer_that_is_lost_is_asked_about() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    // The machine has done it and could not say so.
+    stage.cut(CONFIG);
+    assert_eq!(stage.press(&account, true).end().await.1, Ok(None));
+    assert_eq!((stage.times(LISTED), stage.listed()), (0, true));
+
+    // The tunnel that is closed may have been the way there.
+    stage.cut(UNLINK);
+    let failure = stage.press(&account, false).end().await.1;
+    let failure = failure.expect_err("nobody has said that it is closed");
+    assert!(failure.words.contains("did not confirm"), "{failure:?}");
+    assert!(!stage.listed());
+
+    // The service made a link and could not say so.
+    stage.cut(LINKS);
+    let failure = stage.press(&account, true).end().await.1;
+    failure.expect_err("there is no link to hand over");
+    assert!(!stage.listed());
+    assert_eq!(stage.state(), unlinked());
+}
+
+#[tokio::test]
+async fn a_machine_that_goes_on_by_itself_keeps_the_link() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let gate = stage.hold(CONFIG);
+    let message = "This machine is linked and goes on opening its tunnel by itself.";
+    let tag = "EnvironmentHttpInternalServerError";
+    stage.instead(CONFIG, 500, json!({"_tag": tag, "message": message}));
+    let press = stage.press(&account, true);
+    heard(&stage, CONFIG).await;
+    stage.linked_to("user_1");
+    gate.add_permits(1);
+    let failure = press.end().await.1.expect_err("it says how it is");
+    assert!(failure.words.ends_with(message), "{failure:?}");
+    assert_eq!((stage.times(LISTED), stage.listed()), (0, true));
+}
+
+#[tokio::test]
+async fn the_service_says_why_it_makes_no_link() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let tag = "RelayEnvironmentLinkLimitExceededError";
+    let limit = json!({"_tag": tag, "maxTunnels": 3, "traceId": "trace-1"});
+    stage.instead(LINKS, 403, limit);
+    let failure = stage.press(&account, true).end().await.1;
+    let failure = failure.expect_err("there is no place");
+    assert_eq!(failure.full, Some(3));
+    assert!(failure.words.contains("already has its 3 machines"));
+    // Told no, there is nothing to take back.
+    assert_eq!(stage.times(LISTED), 0);
+
+    // A link for another machine is not handed to this one.
+    stage.there.instead.lock().expect("instead").clear();
+    let kind = "cloudflare_tunnel";
+    let other = json!({
+        "ok": true, "cloudUserId": "user_1", "environmentId": "environment-2",
+        "endpoint": {"httpBaseUrl": "x", "wsBaseUrl": "x", "providerKind": kind},
+        "endpointRuntime": null, "relayIssuer": "x", "environmentCredential": "x",
+        "cloudMintPublicKey": "x",
+    });
+    stage.instead(LINKS, 200, other);
+    let failure = stage.press(&account, true).end().await.1;
+    let failure = failure.expect_err("it is of another");
+    assert!(failure.words.contains("different environment"));
+    assert_eq!((stage.times(CONFIG), stage.times(LISTED)), (0, 1));
+}
+
+#[tokio::test]
+async fn a_machine_of_another_account_is_only_closed() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    stage.linked_to("user_2");
+    let failure = stage.press(&account, true).end().await.1;
+    let failure = failure.expect_err("it is somebody else's");
+    assert!(failure.words.contains("different cloud account"));
+    assert_eq!(stage.times(CHALLENGES), 0);
+    assert_eq!(stage.press(&account, false).end().await.1, Ok(None));
+    assert_eq!(stage.state(), unlinked());
+    // It is not in this account.
+    assert_eq!(stage.times(LISTED), 0);
+}
+
+#[tokio::test]
+async fn the_service_that_does_not_hear_of_the_end_goes_on_listing_it() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    stage.linked_to("user_1");
+    stage.instead(LISTED, 500, json!({}));
+    let failure = stage.press(&account, false).end().await.1;
+    let failure = failure.expect_err("the service was not told");
+    assert!(failure.short.starts_with("Disconnected here, but"));
+    assert_eq!(stage.state(), unlinked());
+
+    // A machine that does not close its tunnel stays in the account.
+    stage.linked_to("user_1");
+    let said = json!({"_tag": "EnvironmentHttpInternalServerError", "message": "It is open."});
+    stage.instead(UNLINK, 500, said);
+    let times = stage.times(LISTED);
+    let failure = stage.press(&account, false).end().await.1;
+    let failure = failure.expect_err("it is open");
+    assert!(failure.words.ends_with("It is open."), "{failure:?}");
+    assert_eq!(stage.times(LISTED), times);
+}
+
+#[tokio::test]
+async fn how_a_machine_stands_is_read_or_not_known() {
+    let stage = Stage::new().await;
+    let known = link::state(&stage.paired()).await;
+    assert!(matches!(&known, Known::Read(state) if !state.is_on()));
+    let refusal =
+        json!({"_tag": "EnvironmentHttpInternalServerError", "message": "T3 Code broke."});
+    stage.instead(STATE, 500, refusal);
+    let Known::Failed(why) = link::state(&stage.paired()).await else {
+        panic!("it cannot be read");
+    };
+    assert_eq!(
+        why,
+        "Could not read environment cloud link state: talia broke."
+    );
+    for (status, body) in [(404, json!({})), (405, json!(null))] {
+        stage.instead(STATE, status, body);
+        assert_eq!(link::state(&stage.paired()).await, Known::Old);
+    }
+    // Something that is no state is not read as "off".
+    stage.instead(STATE, 200, json!({"ok": true}));
+    assert!(matches!(
+        link::state(&stage.paired()).await,
+        Known::Failed(_)
+    ));
+}
+
+#[tokio::test]
+async fn no_secret_is_in_what_a_person_sees() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let mut seen = String::new();
+    for what in [PROOF, CONFIG, LINKS, CHALLENGES, LISTED] {
+        stage.there.instead.lock().expect("instead").clear();
+        stage.instead(what, 500, json!("nothing that can be read"));
+        let end = stage.press(&account, true).end().await;
+        seen.push_str(&format!("{end:?}"));
+    }
+    for secret in stage.there.given.lock().expect("given").iter() {
+        assert!(!seen.contains(secret), "{seen}");
+    }
+    let ask = link::Ask::Switch { account, on: true };
+    assert_eq!(format!("{ask:?}"), "Switch(true)");
+}
+
+#[test]
+fn it_says_and_sends_what_upstream_does() {
+    let upstream = include_str!("../../../tests/upstream/expected/connect_switch.json");
+    let upstream: Value = serde_json::from_str(upstream).expect("upstream's answers");
+    let (service, origin) = ("https://relay.example.org", "http://192.0.2.7:3773");
+    let bodies = link::bodies::all(service, origin, &upstream["link"]);
+    let theirs = upstream["bodies"].as_array().expect("the bodies");
+    assert_eq!(bodies.as_slice(), theirs.as_slice());
+    switch::tests::compare(&upstream);
+}

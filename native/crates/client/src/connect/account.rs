@@ -8,7 +8,7 @@
 //! when a person signs out, or somebody signs in, here or in another running app; what comes back
 //! late under an old number is dropped.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -83,6 +83,8 @@ pub(super) struct Inner {
     pub(super) binding: tokio::sync::Mutex<()>,
     attempt: Mutex<Option<Attempt>>,
     attempts: AtomicU64,
+    /// The machines that are being linked or unlinked.
+    pub(super) switching: Mutex<HashSet<String>>,
     /// What writes a file and must not be cut off.
     jobs: watch::Sender<usize>,
     /// What an app that closes waits for only as long as it has time.
@@ -224,6 +226,7 @@ impl Account {
             binding: tokio::sync::Mutex::default(),
             attempt: Mutex::new(None),
             attempts: AtomicU64::new(0),
+            switching: Mutex::default(),
             jobs: watch::Sender::new(0),
             asides: watch::Sender::new(0),
         }));
@@ -264,7 +267,7 @@ impl Account {
     }
 
     /// Runs on the account's own thread, whatever becomes of whoever asked.
-    fn job<W: Future<Output = ()> + Send + 'static>(
+    pub(super) fn job<W: Future<Output = ()> + Send + 'static>(
         &self,
         work: impl FnOnce(Arc<Inner>) -> W,
     ) -> Option<AbortHandle> {

@@ -7,7 +7,7 @@
    "url": "https://relay.example.org/v1/client/dpop-token",
    "jti": "00000000-0000-4000-8000-000000000000",
    "now": 1798027200999,
-   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJQT1NUIiwiaHR1IjoiaHR0cHM6Ly9yZWxheS5leGFtcGxlLm9yZy92MS9jbGllbnQvZHBvcC10b2tlbiIsImp0aSI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMCIsImlhdCI6MTc5ODAyNzIwMH0.RqNtkOyYt5EAyveJr8nV8o4Eu19lLLr5UKxe7leu1pBU8XKHJQf2VJ_qxNavbtKzljjDUAeTGnRZlz8m4CyaBA"
+   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJQT1NUIiwiaHR1IjoiaHR0cHM6Ly9yZWxheS5leGFtcGxlLm9yZy92MS9jbGllbnQvZHBvcC10b2tlbiIsImp0aSI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMCIsImlhdCI6MTc5ODAyNzIwMH0.m7RBCpgPpIZO9_FneIQ4QYIoruFqGCyX0Lh1T5tVf9TYw8tAe1FAoE3D-YgkCqCJZ0A-t9OJBBlthKFN5TlFTw"
   },
   {
    "method": "POST",
@@ -15,7 +15,7 @@
    "accessToken": "made-up token",
    "jti": "00000001-0000-4000-8000-000000000000",
    "now": 1798027200999,
-   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJQT1NUIiwiaHR1IjoiaHR0cHM6Ly9yZWxheS5leGFtcGxlLm9yZy92MS9lbnZpcm9ubWVudHMvZW52aXJvbm1lbnQtMS9jb25uZWN0IiwianRpIjoiMDAwMDAwMDEtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAwIiwiaWF0IjoxNzk4MDI3MjAwLCJhdGgiOiIzdUhJSHdIc2RmSng5VDFJNUFTNUFURWt3SnZRTWRTQ09QeGRNZGhvRS1BIn0.cOZgfi6CE43KbzYMwsgbatkaXQsxVTmV5MFE0wrck5t4tJbxmztgOW3b-0f-G7pweE9-SM_x57pTNUWgFp7bgA"
+   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJQT1NUIiwiaHR1IjoiaHR0cHM6Ly9yZWxheS5leGFtcGxlLm9yZy92MS9lbnZpcm9ubWVudHMvZW52aXJvbm1lbnQtMS9jb25uZWN0IiwianRpIjoiMDAwMDAwMDEtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAwIiwiaWF0IjoxNzk4MDI3MjAwLCJhdGgiOiIzdUhJSHdIc2RmSng5VDFJNUFTNUFURWt3SnZRTWRTQ09QeGRNZGhvRS1BIn0.0H8eI06bFdP7XzYTRQmgwUlva_cvCW_qmtu9KYi5YQI8Tbku33djEpQRlLumkkZS0_mcuaKADxaBZeP2eOTWdA"
   },
   {
    "method": "GET",
@@ -23,7 +23,7 @@
    "accessToken": "made-up token",
    "jti": "00000002-0000-4000-8000-000000000000",
    "now": 1798027200999,
-   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL21hY2hpbmUuZXhhbXBsZS5vcmcvd3MiLCJqdGkiOiIwMDAwMDAwMi0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDAiLCJpYXQiOjE3OTgwMjcyMDAsImF0aCI6IjN1SElId0hzZGZKeDlUMUk1QVM1QVRFa3dKdlFNZFNDT1B4ZE1kaG9FLUEifQ.m5levEO6okk5yheGdjBqqY_c-6FbB-RPi3qOCVAdc1p-uJmYgunVtggsOaPqgfknXkoaHBGiqY16w8MnIght_A"
+   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL21hY2hpbmUuZXhhbXBsZS5vcmcvd3MiLCJqdGkiOiIwMDAwMDAwMi0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDAiLCJpYXQiOjE3OTgwMjcyMDAsImF0aCI6IjN1SElId0hzZGZKeDlUMUk1QVM1QVRFa3dKdlFNZFNDT1B4ZE1kaG9FLUEifQ.mtf-bJaiMeIwFa0R3QQ2Wm3DZHoZMreoXhvbOWh-ffF4QlVvPOuuDOVScLRVY6d2Pa2ykTm9G6_SWv2IUxLmMA"
   },
   {
    "method": "GET",
@@ -31,7 +31,7 @@
    "accessToken": "tøken",
    "jti": "00000003-0000-4000-8000-000000000000",
    "now": 1798027200999,
-   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL21hY2hpbmUuZXhhbXBsZS5vcmc6ODQ0My9hcGkvYSUyMGIvJUMzJUE5IiwianRpIjoiMDAwMDAwMDMtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAwIiwiaWF0IjoxNzk4MDI3MjAwLCJhdGgiOiJRZm9iMUhrRmdRM3l4ZnpLWDU1aExfcXNGcV9RZTdLcTlPd0l1b2U5NXRJIn0.2RlubAGxXE0VajfvhXt9CHZfO6qWf36eMiZ5V8_m8IfRJsIuFynysAkNKyyiC1VFVQcl84HpNhY0cSuDWFEgDw"
+   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJHRVQiLCJodHUiOiJodHRwczovL21hY2hpbmUuZXhhbXBsZS5vcmc6ODQ0My9hcGkvYSUyMGIvJUMzJUE5IiwianRpIjoiMDAwMDAwMDMtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAwIiwiaWF0IjoxNzk4MDI3MjAwLCJhdGgiOiJRZm9iMUhrRmdRM3l4ZnpLWDU1aExfcXNGcV9RZTdLcTlPd0l1b2U5NXRJIn0.Npc8CjvYirCHVJiblLsNnAv4MVFogccIxbLKbzvHoesLplOpavebqU0yrV1Nu_e5QNyXW3fjdtXV3vXyril0zg"
   },
   {
    "method": "POST",
@@ -39,7 +39,7 @@
    "accessToken": "t",
    "jti": "00000004-0000-4000-8000-000000000000",
    "now": 1798027200999,
-   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJQT1NUIiwiaHR1IjoiaHR0cHM6Ly9tYWNoaW5lLmV4YW1wbGUub3JnLyIsImp0aSI6IjAwMDAwMDA0LTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMCIsImlhdCI6MTc5ODAyNzIwMCwiYXRoIjoiNDdtS1RhTWFFbjFMM201REF6OW11aWRNcXc2MzZ4eHc3RUZBS19ZblBkZyJ9.k61oeJZdGjvsdFJiENqUzdu7wzTfX5oXm701KrYoPTUm97kCqPqlYwAOtQWqSsebsEfS03jE7Yx5BtEll9Ai9A"
+   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJQT1NUIiwiaHR1IjoiaHR0cHM6Ly9tYWNoaW5lLmV4YW1wbGUub3JnLyIsImp0aSI6IjAwMDAwMDA0LTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMCIsImlhdCI6MTc5ODAyNzIwMCwiYXRoIjoiNDdtS1RhTWFFbjFMM201REF6OW11aWRNcXc2MzZ4eHc3RUZBS19ZblBkZyJ9.OqqQ3oKuz0WgUqCObl4Hud_0ABuapLkkqVHd5Cgu9SNe4ILmnPsinHGvFfYf1G3V8P3z4yJ0YcJPCZC64QIj-w"
   },
   {
    "method": "PUT",
@@ -47,7 +47,7 @@
    "accessToken": "t",
    "jti": "00000005-0000-4000-8000-000000000000",
    "now": 1798027200999,
-   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJQVVQiLCJodHUiOiJodHRwOi8vMTI3LjAuMC4xOjM3NzMvYXBpL2ZpbGVzIiwianRpIjoiMDAwMDAwMDUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAwIiwiaWF0IjoxNzk4MDI3MjAwLCJhdGgiOiI0N21LVGFNYUVuMUwzbTVEQXo5bXVpZE1xdzYzNnh4dzdFRkFLX1luUGRnIn0.MOyYBoOvH7d17owuQaD3tL1tWjM-b0ctIXEq79iiFekld9fZqyz71T_boAWVBhsE7zMPR4HBCJoKLxS4pE2mFg"
+   "proof": "eyJ0eXAiOiJkcG9wK2p3dCIsImFsZyI6IkVTMjU2IiwiandrIjp7Imt0eSI6IkVDIiwiY3J2IjoiUC0yNTYiLCJ4IjoibzZSZ3I2eFFWeUFQa1c1TEZiVl9VSDlWWHpCN2ZRMWRlc3ZfbHBtVXE0cyIsInkiOiI1SVdhV0x3d19qWUNpZHJRb0lfNUNkbEpjY3Z5dEMyWEdjZmNjYi1sQklNIn19.eyJodG0iOiJQVVQiLCJodHUiOiJodHRwOi8vMTI3LjAuMC4xOjM3NzMvYXBpL2ZpbGVzIiwianRpIjoiMDAwMDAwMDUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAwIiwiaWF0IjoxNzk4MDI3MjAwLCJhdGgiOiI0N21LVGFNYUVuMUwzbTVEQXo5bXVpZE1xdzYzNnh4dzdFRkFLX1luUGRnIn0.2usYHdlFPehFHunsFQQuXhMyrYtVVkPyM-jUHkKVz3W47iQ9rU8CfPtqJymXpj7Tb_KlqVyN71GzHY5MeGvOZA"
   }
  ],
  "codes": [
@@ -370,6 +370,152 @@
    },
    "words": "Relay encountered an internal error (internal_error).",
    "blocked": false
+  }
+ ],
+ "links": [
+  {
+   "status": 401,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofExpiredError",
+    "traceId": "trace-1"
+   },
+   "words": "Relay rejected an expired environment link proof."
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "traceId": "trace-1",
+    "reason": "invalid_signature_or_scope"
+   },
+   "words": "Relay rejected the environment link proof (invalid_signature_or_scope)."
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "traceId": "trace-1",
+    "reason": "descriptor_mismatch"
+   },
+   "words": "Relay rejected the environment link proof (descriptor_mismatch)."
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "traceId": "trace-1",
+    "reason": "replayed_nonce"
+   },
+   "words": "Relay rejected the environment link proof (replayed_nonce)."
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "traceId": "trace-1",
+    "reason": "challenge_invalid"
+   },
+   "words": "Relay rejected the environment link proof (challenge_invalid)."
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "traceId": "trace-1",
+    "reason": "origin_not_allowed"
+   },
+   "words": "Relay rejected the environment link proof (origin_not_allowed)."
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "traceId": "trace-1",
+    "reason": "endpoint_not_secure"
+   },
+   "words": "Relay rejected the environment link proof (endpoint_not_secure)."
+  },
+  {
+   "status": 400,
+   "body": {
+    "_tag": "RelayEnvironmentLinkProofInvalidError",
+    "traceId": "trace-1",
+    "reason": "environment_key_mismatch"
+   },
+   "words": "Relay rejected the environment link proof (environment_key_mismatch)."
+  },
+  {
+   "status": 500,
+   "body": {
+    "_tag": "RelayEnvironmentLinkFailedError",
+    "traceId": "trace-1",
+    "reason": "link_persistence_failed"
+   },
+   "words": "Relay could not link the environment (link_persistence_failed)."
+  },
+  {
+   "status": 500,
+   "body": {
+    "_tag": "RelayEnvironmentLinkFailedError",
+    "traceId": "trace-1",
+    "reason": "credential_persistence_failed"
+   },
+   "words": "Relay could not link the environment (credential_persistence_failed)."
+  },
+  {
+   "status": 500,
+   "body": {
+    "_tag": "RelayEnvironmentLinkFailedError",
+    "traceId": "trace-1",
+    "reason": "replay_persistence_failed"
+   },
+   "words": "Relay could not link the environment (replay_persistence_failed)."
+  },
+  {
+   "status": 500,
+   "body": {
+    "_tag": "RelayEnvironmentLinkFailedError",
+    "traceId": "trace-1",
+    "reason": "internal_error"
+   },
+   "words": "Relay could not link the environment (internal_error)."
+  },
+  {
+   "status": 503,
+   "body": {
+    "_tag": "RelayEnvironmentLinkUnavailableError",
+    "traceId": "trace-1",
+    "reason": "managed_endpoint_not_configured"
+   },
+   "words": "Relay cannot provision the managed endpoint (managed_endpoint_not_configured)."
+  },
+  {
+   "status": 503,
+   "body": {
+    "_tag": "RelayEnvironmentLinkUnavailableError",
+    "traceId": "trace-1",
+    "reason": "managed_endpoint_provisioning_failed"
+   },
+   "words": "Relay cannot provision the managed endpoint (managed_endpoint_provisioning_failed)."
+  },
+  {
+   "status": 503,
+   "body": {
+    "_tag": "RelayEnvironmentLinkUnavailableError",
+    "traceId": "trace-1",
+    "reason": "managed_endpoint_provisioning_failed",
+    "provisioningStage": "create_tunnel"
+   },
+   "words": "Relay cannot provision the managed endpoint (managed_endpoint_provisioning_failed). Failed stage: create_tunnel."
+  },
+  {
+   "status": 403,
+   "body": {
+    "_tag": "RelayEnvironmentLinkLimitExceededError",
+    "traceId": "trace-1",
+    "maxTunnels": 100
+   },
+   "words": "Relay refused the link: this account already has its maximum of 100 managed tunnels. Unlink an environment to free one up."
   }
  ],
  "statuses": [

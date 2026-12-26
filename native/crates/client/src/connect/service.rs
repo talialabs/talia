@@ -118,7 +118,7 @@ struct Connected {
 }
 
 /// One part of a path, as `encodeURIComponent` writes it.
-fn path_part(text: &str) -> String {
+pub(super) fn path_part(text: &str) -> String {
     { text.bytes() }
         .map(|byte| {
             if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
@@ -151,7 +151,7 @@ fn mixed_up() -> Refusal {
 
 impl Account {
     /// The number of the sign-in to work under.
-    fn signed_in(&self) -> Result<u64, Refusal> {
+    pub(super) fn signed_in(&self) -> Result<u64, Refusal> {
         let turn = self.inner().turn();
         match self.sign_in_state() {
             SignIn::In { .. } => Ok(turn),
@@ -166,7 +166,7 @@ impl Account {
     pub async fn machines(&self) -> Result<Vec<Linked>, Refusal> {
         let turn = self.signed_in()?;
         let inner = self.inner();
-        let body = { inner.as_account(turn, Method::GET, "/v1/environments") }.await?;
+        let body = { inner.as_account(turn, Method::GET, "/v1/environments", None) }.await?;
         let listed: Listed = serde_json::from_slice(&body).map_err(|_| Refusal::unreadable())?;
         let place = &inner.asker.place;
         // One whose address is not to be used is left out, not the others with it.
@@ -225,7 +225,10 @@ impl Account {
     pub async fn deregister(&self, environment_id: &str) -> Result<(), Refusal> {
         let turn = self.signed_in()?;
         let path = format!("/v1/client/environment-links/{}", path_part(environment_id));
-        let body = self.inner().as_account(turn, Method::DELETE, &path).await?;
+        let body = self
+            .inner()
+            .as_account(turn, Method::DELETE, &path, None)
+            .await?;
         let said: Value = serde_json::from_slice(&body).map_err(|_| Refusal::unreadable())?;
         if said["ok"] == true {
             Ok(())
@@ -237,11 +240,12 @@ impl Account {
 
 impl Inner {
     /// A request with the account's own token.
-    async fn as_account(
+    pub(super) async fn as_account(
         self: &std::sync::Arc<Self>,
         turn: u64,
         method: Method,
         path: &str,
+        body: Option<&Value>,
     ) -> Result<Bytes, Refusal> {
         let address = format!("{}{path}", self.asker.place.service);
         let trust = &self.asker.trust;
@@ -250,7 +254,8 @@ impl Inner {
         loop {
             self.same(turn)?;
             let by = By::Account(&token);
-            let answer = ask(trust, method.clone(), &address, by, Sent::Nothing).await;
+            let sent = body.map_or(Sent::Nothing, Sent::Json);
+            let answer = ask(trust, method.clone(), &address, by, sent).await;
             self.same(turn)?;
             let answer = answer.map_err(super::web::NoAnswer::of_service)?;
             if answer.is_yes() {
@@ -263,7 +268,7 @@ impl Inner {
 
     /// Another account token after the service answered `refusal` to this one, once. If there is
     /// none, the refusal stands.
-    async fn instead(
+    pub(super) async fn instead(
         self: &std::sync::Arc<Self>,
         turn: u64,
         refusal: Refusal,
