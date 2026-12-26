@@ -187,7 +187,7 @@ index 40da873108..59e4189926 100644
 +              <span className="text-muted-foreground">
 +                <T>Signed in as</T>
 +              </span>{" "}
-+              {email}
++              <span>{email}</span>
 +            </p>
 +          ) : null}
 +          <div className="flex flex-wrap gap-2">
