@@ -250,6 +250,7 @@ Codex"; and `49-codex-agent-tools` for the tools of older models.
   old, which need a newer Codex.
 - The limits alone and the skills of one folder each start an app-server for the
   one question; upstream keeps one warm for 30 seconds.
+- `text/bare.rs` asks without any tool, for a report about talia (`talia-report-sender.md`).
 - `text.rs` writes titles, branch names and commit messages with one run of
   `codex exec`, with every MCP server, plugin and hook of the user off.
 - `/compact` is `thread/compact/start`; Codex makes a turn of its own for it.

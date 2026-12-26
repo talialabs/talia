@@ -10,7 +10,7 @@ use talia_native_client::report_box::WRITING;
 use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::about_view::open_link;
-use crate::app::report_box::{FIELD, Report, Sign, Stage, WAKE};
+use crate::app::report_box::{FIELD, Note, Report, Sign, Stage, WAKE};
 use crate::app::{App, Main};
 use crate::floats::Floats as _;
 use crate::keys::meant;
@@ -86,7 +86,7 @@ pub(crate) fn overlay(app: &App, dark: bool, window: (f32, f32)) -> Option<El> {
     let rows = ((window.1 - 270.0) / 18.0).clamp(6.0, 24.0) as usize;
     let part = || match main.report_shown() {
         Some(report) => one(look, app, main, report, rows),
-        None => new(look, main),
+        None => new(look, app, main),
     };
     let drawn = match server {
         Some(server) => app.drawn_in(server, part),
@@ -173,7 +173,7 @@ fn primary(
 }
 
 /// The field for a new report, under those that are on their way.
-fn new(look: &Look, main: &Main) -> El {
+fn new(look: &Look, app: &App, main: &Main) -> El {
     let field = TextArea::new(main.report_words())
         .label(NAME)
         .placeholder("What is wrong with talia, or missing?")
@@ -234,20 +234,18 @@ fn new(look: &Look, main: &Main) -> El {
                 }
             });
         });
-    let off = !main.report_can_be_sent();
+    let note = main.report_note(app.time());
+    let off = !main.report_can_be_sent() || matches!(note, Some(Note::Full(..)));
+    let beside = match note {
+        Some(Note::Alone(_)) => "Pictures and files are not published.",
+        _ => "Pictures and files help the agent. They are not published.",
+    };
     let foot = row()
         .key("report-foot")
         .gap(8.0)
         .items_center()
         .child(choose)
-        .child(
-            quiet(
-                look,
-                "Pictures and files help the agent. They are not published.",
-            )
-            .grow(1.0)
-            .min_w(0.0),
-        )
+        .child(quiet(look, beside).grow(1.0).min_w(0.0))
         .child(primary(
             look,
             "report-send",
@@ -257,7 +255,7 @@ fn new(look: &Look, main: &Main) -> El {
         ));
     let starting = main
         .reports_starting()
-        .map(|name| line(look, name, "Starting", false));
+        .map(|name| line(look, name, "Being written", false));
     let under_way = main.reports_under_way().iter().map(|one| {
         let (words, needs) = said(one);
         let thread = one.thread.clone();
@@ -291,6 +289,7 @@ fn new(look: &Look, main: &Main) -> El {
             main.report_error()
                 .map(|why| alert(look, why).key("report-error")),
         )
+        .children(note.map(|note| who_writes(look, note)))
         .child(foot);
     col()
         .on_drop_files(|app: &mut App, paths, _: &mut Tx| {
@@ -301,6 +300,26 @@ fn new(look: &Look, main: &Main) -> El {
         .children(lines)
         .children(attachments::view(look, main, WRITING))
         .child(written)
+}
+
+/// Who writes, where that is not what the person is used to, or why nobody does.
+fn who_writes(look: &Look, note: Note) -> El {
+    match note {
+        Note::Says(words) | Note::Alone(words) => quiet(look, &words).key("report-writer"),
+        Note::Full(words, other) => col()
+            .key("report-writer")
+            .gap(8.0)
+            .child(alert(look, &words))
+            .children(other.then(|| {
+                row().child(press(
+                    look,
+                    "report-instead",
+                    "Use another one this time",
+                    false,
+                    Main::write_report_with_another,
+                ))
+            })),
+    }
 }
 
 /// What a press of a key attaches goes into the box, with what is said of it.

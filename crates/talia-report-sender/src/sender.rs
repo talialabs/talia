@@ -211,7 +211,7 @@ impl Sender {
         })
     }
 
-    /// `{repository, version, system, issues}`: what an agent that writes an
+    /// `{repository, version, system, issues, writesAlone}`: what an agent that writes an
     /// issue needs to know. Without GitHub `issues` is null.
     pub async fn look(&self) -> Value {
         let open = self.tracker.open().await;
@@ -224,6 +224,8 @@ impl Sender {
             "version": talia_reports::running(),
             "system": talia_reports::system(),
             "issues": open.ok(),
+            // This server has the route `/write`.
+            "writesAlone": true,
         })
     }
 
