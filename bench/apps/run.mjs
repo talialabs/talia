@@ -1,7 +1,7 @@
 // Measures released apps side by side on one Mac: the same invented home, the same keys, the same clock.
 //   node run.mjs --app <name>=<app>[,<download>] --app ... [--rounds 5] [--only open,scroll] --out <folder>
 // It presses keys for the whole system and takes the place of the apps' own data in the home folder, so it runs on a
-// build machine only (CI=true). What each number means: README.md.
+// GitHub Mac only. What each number means: README.md.
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -11,7 +11,10 @@ import { fileURLToPath } from "node:url";
 import { FAR, makeHome, NEEDLE, THREADS } from "./home.mjs";
 import { report } from "./report.mjs";
 
-if (process.env.CI !== "true") throw new Error("Only on a build machine: it presses keys for the whole system and replaces the apps' data.");
+// CI=true is easily set by hand, so also the runner's own account has to be there, and no data that this did not put there.
+const { GITHUB_ACTIONS, HOME, RUNNER_TEMP } = process.env;
+if (GITHUB_ACTIONS !== "true" || HOME !== "/Users/runner" || homedir() !== HOME || !RUNNER_TEMP || !existsSync(RUNNER_TEMP))
+  throw new Error("Only on a Mac of GitHub's: it presses keys for the whole system and replaces the apps' data.");
 const here = dirname(fileURLToPath(import.meta.url));
 const args = { app: [], rounds: "5" };
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -44,6 +47,8 @@ const apps = args.app.map((one) => {
     state: join(homedir(), folder), support: join(homedir(), "Library/Application Support", support), kept: join(out, `.kept-${folder.slice(1)}`),
   };
 });
+
+for (const theirs of apps.flatMap(({ state, support }) => [state, support])) if (existsSync(theirs)) throw new Error(`${theirs} is there already, and not from here`);
 
 const tools = join(out, ".tools");
 mkdirSync(tools, { recursive: true });
@@ -109,18 +114,18 @@ const STEPS = [
   ...OPENED.map(({ key, name, last }) => ({ group: "open", name: `open-${name}`, seconds: 7, do: () => [press(key)], expect: [last] })),
   ...OPENED.map(({ key, name, last }) => ({ group: "open", name: `again-${name}`, seconds: 4, do: () => [press(key)], expect: [last] })),
   { group: "scroll", name: "scroll", seconds: 6, before: [press(longest), pause(2000)], do: () => [{ scroll: 90, for: 5 }] },
-  { group: "type", name: "type", seconds: 8, before: [press("cmd+1"), pause(1000), press(longest), pause(2500)], crop: [0.25, 0.7, 0.75, 0.3], width: 1080, do: () => [{ keys: "the quick brown fox jumps over the lazy dog", every: 160 }], expect: ["lazy dog"], after: [press("cmd+a"), press("delete"), pause(800)] },
+  { group: "type", name: "type", seconds: 11, before: [press("cmd+1"), pause(1000), press(longest), pause(2500)], crop: [0.25, 0.7, 0.75, 0.3], width: 1080, do: () => [{ keys: "the quick brown fox jumps", every: 400 }], expect: ["fox jumps"], after: [press("cmd+a"), press("delete"), pause(800)] },
   { group: "palette", name: "palette", seconds: 3, do: () => [press("cmd+k")] },
   { group: "palette", name: "palette-search", seconds: 4, do: () => [type(FAR.typed)], expect: [FAR.found], after: closed },
   { group: "files", name: "files", seconds: 5, before: [press("cmd+p"), pause(2500)], do: () => [type(NEEDLE.slice(0, 5))], expect: [NEEDLE], after: closed },
-  { group: "find", name: "find", seconds: 6, before: [press("cmd+1"), pause(1000), press(longest), pause(2500), { scroll: 90, for: 2 }, pause(1000), press("cmd+f"), pause(1500)], do: () => [type("ends here")], expect: ["ends here"], after: closed },
+  { group: "find", name: "find", seconds: 6, before: [press("cmd+1"), pause(1000), press(longest), pause(2500), { scroll: 90, for: 2 }, pause(1000), press("cmd+f"), pause(1500)], do: () => [type("ends here")], expect: [OPENED.at(-1).last], after: closed },
   { group: "diff", name: "diff", seconds: 8, do: () => [press("cmd+d")], after: [press("cmd+d"), pause(1500)] },
   { group: "terminal", name: "terminal", seconds: 5, look: TERMINAL, do: () => [press("cmd+j")] },
   { group: "terminal", name: "terminal-flood", seconds: 15, look: TERMINAL, before: [type("seq 1 300000; echo everything is printed"), pause(500)], do: () => [press("return")], expect: ["everything is printed"], after: [press("cmd+j"), pause(1500)] },
   { group: "send", name: "new-thread", seconds: 4, before: [press("cmd+1"), pause(1500)], do: () => [press("cmd+n")] },
-  { group: "send", name: "send", seconds: 1.8, before: [type("hello there"), pause(600)], do: () => [press("return")], expect: ["hello there"] },
+  { group: "send", name: "send", seconds: 1.8, before: [type("hello there"), pause(600)], do: () => [press("return")], expect: ["hello there", "Working"] },
   { group: "stream", name: "stream", seconds: 20, before: send("PARITY STREAM 4000").concat(pause(3000)), do: () => [] },
-  { group: "many", name: "many", seconds: 20, before: [1, 2, 3, 4].flatMap(() => send("PARITY STREAM 4000").concat(pause(1500))), do: () => [] },
+  { group: "many", name: "many", seconds: 20, before: [pause(22_000), ...[1, 2, 3, 4].flatMap(() => send("PARITY STREAM 4000").concat(pause(1500)))], do: () => [] },
   { group: "rest", name: "rest-after", seconds: 30, before: [pause(30_000), press("cmd+1"), pause(3000)] },
 ].filter(({ group }) => !only || only.has(group));
 

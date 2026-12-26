@@ -68,23 +68,35 @@ func processes() -> [pid_t] {
   spread(&mine, not: agents)
   return mine.sorted()
 }
+/// What one process has used since it began.
+struct Spent { var cpu = 0.0, memory = 0.0, read = 0.0, wakes = 0.0 }
+func spent(_ pid: pid_t) -> Spent? {
+  var info = rusage_info_v4()
+  let ok = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) } }
+  guard ok == 0 else { return nil }
+  return Spent(cpu: ms(0, info.ri_user_time + info.ri_system_time), memory: Double(info.ri_phys_footprint) / 1e6, read: Double(info.ri_diskio_bytesread) / 1e6, wakes: Double(info.ri_pkg_idle_wkups + info.ri_interrupt_wkups))
+}
+/// Memory now, and the rest since the first look. A process that came later counts from its beginning.
 struct Use { var cpu = 0.0, memory = 0.0, read = 0.0, wakes = 0.0, one: [String: Double] = [:] }
+var atStart: [pid_t: Spent] = [:], latest: [pid_t: Spent] = [:], measuring = false
 func use() -> Use {
   var sum = Use()
   for pid in processes() {
-    var info = rusage_info_v4()
-    let ok = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) } }
-    guard ok == 0 else { continue }
-    sum.cpu += ms(0, info.ri_user_time + info.ri_system_time)
-    let memory = Double(info.ri_phys_footprint) / 1e6
-    sum.memory += memory
-    sum.read += Double(info.ri_diskio_bytesread) / 1e6
-    sum.wakes += Double(info.ri_pkg_idle_wkups + info.ri_interrupt_wkups)
-    sum.one["\((program(pid) as NSString).lastPathComponent) \(pid)"] = memory.rounded()
+    guard let one = spent(pid) else { continue }
+    sum.memory += one.memory
+    sum.one["\((program(pid) as NSString).lastPathComponent) \(pid)"] = one.memory.rounded()
+    if atStart[pid] == nil { atStart[pid] = measuring ? Spent() : one }
+    latest[pid] = one
+  }
+  // One that has ended keeps what it had used when it was last looked at.
+  for (pid, now) in latest {
+    let was = atStart[pid] ?? Spent()
+    sum.cpu += now.cpu - was.cpu
+    sum.read += now.read - was.read
+    sum.wakes += now.wakes - was.wakes
   }
   return sum
 }
-
 let W = given["width"] as? Int ?? 640
 final class Tape: NSObject, SCStreamOutput, SCStreamDelegate {
   var frames: [(at: UInt64, grey: [UInt8])] = []
@@ -123,12 +135,23 @@ func key(_ combination: String) throws {
   if parts.contains("cmd") { flags.insert(.maskCommand) }
   if parts.contains("shift") { flags.insert(.maskShift) }
   if parts.contains("ctrl") { flags.insert(.maskControl) }
+  // The command key goes down and up by itself too: else an app believes that it is still held.
+  func command(_ down: Bool) {
+    guard flags.contains(.maskCommand) else { return }
+    let event = CGEvent(keyboardEventSource: nil, virtualKey: 55, keyDown: down)
+    event?.type = .flagsChanged
+    event?.flags = down ? .maskCommand : []
+    event?.post(tap: .cghidEventTap)
+    usleep(8_000)
+  }
+  command(true)
   for down in [true, false] {
     let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down)
     event?.flags = flags
     event?.post(tap: .cghidEventTap)
     usleep(8_000)
   }
+  command(false)
 }
 func letter(_ unit: UInt16) {
   var one = unit
@@ -197,24 +220,27 @@ try await stream.startCapture()
 try await Task.sleep(nanoseconds: 800_000_000)
 
 let before = use()
+measuring = true
 let start = mach_absolute_time()
 let peak = UnsafeMutablePointer<Double>.allocate(capacity: 1)
 peak.pointee = before.memory
-let looking = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "use", qos: .utility))
+let looks = DispatchQueue(label: "use", qos: .utility)
+let looking = DispatchSource.makeTimerSource(queue: looks)
 looking.schedule(deadline: .now() + 0.4, repeating: 0.5)
 looking.setEventHandler { peak.pointee = max(peak.pointee, use().memory) }
 looking.resume()
 for step in steps { try perform(step) }
+let done = mach_absolute_time()
 let left = seconds * 1000 - ms(start, mach_absolute_time())
 if left > 0 { try await Task.sleep(nanoseconds: UInt64(left * 1e6)) }
 looking.cancel()
-let after = use(), took = ms(start, mach_absolute_time())
+let after = looks.sync { use() }, took = ms(start, mach_absolute_time())
 try? await stream.stopCapture()
 let (frames, H) = tape.lock.withLock { (tape.frames, tape.H) }
 
 var out: [String: Any] = [
-  "name": name, "window": "\(Int(whole.width))x\(Int(whole.height))", "seconds": round1(took / 1000), "cpu_ms": (after.cpu - before.cpu).rounded(), "mb_before": before.memory.rounded(),
-  "mb_after": after.memory.rounded(), "mb_peak": max(peak.pointee, after.memory).rounded(), "read_mb": round1(after.read - before.read), "wakes": (after.wakes - before.wakes).rounded(), "processes": after.one,
+  "name": name, "window": "\(Int(whole.width))x\(Int(whole.height))", "seconds": round1(took / 1000), "cpu_ms": after.cpu.rounded(), "mb_before": before.memory.rounded(),
+  "mb_after": after.memory.rounded(), "mb_peak": max(peak.pointee, after.memory).rounded(), "read_mb": round1(after.read), "wakes": after.wakes.rounded(), "processes": after.one,
 ]
 let later = frames.filter { $0.at >= start }
 out["frames"] = later.count
@@ -239,30 +265,36 @@ if let last = frames.last, let first = frames.last(where: { $0.at < start }) ?? 
       return i + 1 < left.count ? i + 1 : nil
     }
     // A fifth of the change may still be missing; for a small change, a short message, no more than half of it.
-    let nearly = min(max(0.01, total * 0.2), total * 0.5)
+    // A start changes the whole screen, most of it by the empty window: there only a hundredth of the screen.
+    let nearly = launches ? 0.01 : min(max(0.01, total * 0.2), total * 0.5)
     out["changed"] = (total * 1000).rounded() / 1000
     out["first_ms"] = at(begun)
     out["shown_ms"] = at(stays(nearly))
     out["still_ms"] = at(stays(0.004))
-    let gaps = zip(later.dropFirst(), later).map { ms($1.at, $0.at) }
-    out["gap_ms"] = (gaps.max() ?? 0).rounded()
-    out["stutters"] = gaps.filter { $0 > 50 }.count
+    if steps.contains(where: { $0["scroll"] != nil }) {
+      // Only while the wheel turns, from its first to its last moment: a window that stands still is one long pause.
+      let edges = [start] + later.map(\.at).filter { $0 < done } + [done]
+      let gaps = zip(edges.dropFirst(), edges).map { ms($1, $0) }
+      out["gap_ms"] = (gaps.max() ?? 0).rounded()
+      out["stutters"] = gaps.filter { $0 > 50 }.count
+    }
     out["curve"] = zip(some, left).map { [ms(start, $0.at).rounded(), ($1 * 1000).rounded() / 1000] }.enumerated().filter { $0.offset < 40 || $0.offset % 8 == 0 }.map { $0.element }
     if let folder = given["pictures"] as? String {
       try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-      if let i = stays(nearly) { picture(some[i].grey, H, "\(folder)/\(name)-shown.png") }
+      if let i = stays(nearly) { picture(some[i].grey, H, "\(folder)/\(name)-shown.png"); if i > 0 { picture(some[i - 1].grey, H, "\(folder)/\(name)-before.png") } }
       picture(last.grey, H, "\(folder)/\(name)-end.png")
     }
   } else {
-    // Each letter: the first frame after it that differs from the one that stood there when it was pressed.
-    var late: [Double] = []
+    // Each letter: the first frame after it that differs from the one that stood there when it was pressed. One that is
+    // not there when the next is pressed counts with all the time that it had.
+    var late: [Double] = [], missed = 0
     for (i, at) in pressed.enumerated() {
       guard let was = frames.last(where: { $0.at < at }) else { continue }
-      let until = i + 1 < pressed.count ? pressed[i + 1] : UInt64.max
-      if let seen = frames.first(where: { $0.at >= at && $0.at < until && apart($0.grey, was.grey, all, full) * Double(W * H) >= 4 }) { late.append(round1(ms(at, seen.at))) }
+      let until = i + 1 < pressed.count ? pressed[i + 1] : done
+      if let seen = frames.first(where: { $0.at >= at && $0.at < until && apart($0.grey, was.grey, all, full) * Double(W * H) >= 4 }) { late.append(round1(ms(at, seen.at))) } else { missed += 1; late.append(round1(ms(at, until))) }
     }
     out["letters_ms"] = late
-    out["letters"] = pressed.count
+    out["letters_missed"] = missed
     if let folder = given["pictures"] as? String { try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true); picture(last.grey, H, "\(folder)/\(name)-end.png") }
   }
 }

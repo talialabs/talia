@@ -22,8 +22,8 @@ const quantile = (all, part) => all.toSorted((a, b) => a - b)[Math.min(all.lengt
 /** Heading, then [what a person reads, test, value of one round, how it is written]. Less is better in every row. */
 export const TABLE = [
   ["Start", [
-    ["With an empty disk cache, until the list and a thread show", "start-cold", shown, second],
-    ["Started again, until the list and a thread show", "start-again", shown, second],
+    ["With an empty disk cache, until the list and the first page show", "start-cold", shown, second],
+    ["Started again, until the list and the first page show", "start-again", shown, second],
     ["Processor time of a start (first 10 s)", "start-again", (r) => r.cpu_ms, second],
   ]],
   ["Opening a thread", [
@@ -43,8 +43,8 @@ export const TABLE = [
     ["Processor time", "scroll", (r) => r.cpu_ms, second],
   ]],
   ["Typing in the thread of 30,000 items", [
-    ["From key to letter, middle", "type", (r) => r.letters_ms?.length && middle(r.letters_ms), second],
-    ["From key to letter, slowest of twenty", "type", (r) => r.letters_ms?.length && quantile(r.letters_ms, 0.95), second],
+    ["From key to letter, middle", "type", (r) => (r.letters_ms?.length ? middle(r.letters_ms) : undefined), second],
+    ["From key to letter, slowest of twenty", "type", (r) => (r.letters_ms?.length ? quantile(r.letters_ms, 0.95) : undefined), second],
   ]],
   ["Everyday steps", [
     ["Command palette opens", "palette", shown, second],
