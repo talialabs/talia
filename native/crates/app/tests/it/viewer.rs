@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::pages::Page;
 use talia_native::app::viewer::Origin;
 use talia_native::app::{App, Main};
@@ -231,30 +231,21 @@ fn escape_leaves_the_drawing_first_and_the_viewer_after_it() {
     assert_eq!(main_of(&runtime).pictures()[0].bytes, before.bytes);
 }
 
-/// "Settings…" by its key.
-fn settings_key(runtime: &mut Runtime<App>) {
-    runtime.key(KeyEvent {
-        key: Key::Command(','),
-        mods: Mods {
-            cmd: true,
-            ..Mods::default()
-        },
-    });
+/// "Settings…" in the menu bar, which has the key ⌘, too: the window itself knows no such key.
+fn settings_by_menu(runtime: &mut Runtime<App>) {
+    let items = menu::items(true, false, shortcuts::defaults());
+    let item = items.iter().find(|item| item.title() == "Settings…");
+    let item = item.expect("the entry");
+    runtime.update(|app, tx| assert!(item.invoke(app, tx)));
     settle(runtime);
+    assert!(main_of(runtime).settings_page().is_some());
 }
 
 #[test]
 fn the_viewer_goes_when_something_else_comes_in_its_place() {
     type Way = (&'static str, fn(&mut Runtime<App>));
-    let ways: [Way; 5] = [
-        ("the key of the settings", settings_key),
-        ("the menu bar", |runtime| {
-            let items = menu::items(true, false, shortcuts::defaults());
-            let item = items.iter().find(|item| item.title() == "Settings…");
-            let item = item.expect("the entry");
-            runtime.update(|app, tx| assert!(item.invoke(app, tx)));
-            settle(runtime);
-        }),
+    let ways: [Way; 4] = [
+        ("the menu bar and its key", settings_by_menu),
         ("the usage", |runtime| {
             main_mut(runtime, |main| main.open_usage(NOW));
         }),
@@ -291,8 +282,7 @@ fn enlarge_of_report(runtime: &mut Runtime<App>) {
 #[test]
 fn a_picture_of_a_report_opens_over_the_settings_too() {
     let mut runtime = scene("report-writing");
-    settings_key(&mut runtime);
-    assert!(main_of(&runtime).settings_page().is_some());
+    settings_by_menu(&mut runtime);
     enlarge_of_report(&mut runtime);
     assert!(runtime.find("preview").is_some());
     main_mut(&mut runtime, Main::close_settings);
@@ -327,8 +317,7 @@ fn no_dialog_of_a_thread_or_a_page_lies_over_the_settings() {
     for (name, dialog) in dialogs {
         let mut runtime = scene(name);
         assert!(runtime.find(dialog).is_some(), "{name}");
-        settings_key(&mut runtime);
-        assert!(main_of(&runtime).settings_page().is_some(), "{name}");
+        settings_by_menu(&mut runtime);
         assert!(runtime.find(dialog).is_none(), "{name}");
         main_mut(&mut runtime, Main::close_settings);
         assert!(runtime.find(dialog).is_some(), "{name}");
@@ -341,8 +330,7 @@ fn no_dialog_of_a_thread_or_a_page_lies_over_the_settings() {
 #[test]
 fn a_drawing_that_is_not_saved_stays_when_the_settings_open() {
     let mut runtime = scene("drawing");
-    settings_key(&mut runtime);
-    assert!(main_of(&runtime).settings_page().is_some());
+    settings_by_menu(&mut runtime);
     assert!(runtime.find("preview").is_some());
     main_mut(&mut runtime, Main::close_settings);
     let drawing = main_of(&runtime).drawing().expect("the drawing");
