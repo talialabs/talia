@@ -35,6 +35,7 @@ mod removed;
 mod ways;
 
 pub use of_account::{Adopted, Left};
+pub use ways::Added;
 use ways::Entry;
 
 /// What a server gave for one device. Only the store, which keeps it, and `keys`, which sends it,
@@ -720,15 +721,53 @@ impl Store {
                 for before in before.iter().filter(|before| !after.contains(before)) {
                     let _ = self.drop_entry(&**vault, before);
                 }
-            } else if let Ok(Some(named)) = self.named()
-                && !named.contains(&new)
-            {
-                // Only what no file names: a write can fail also after the new file is in place,
-                // and a server paired again at its address keeps the new token, which is good.
-                let _ = self.drop_entry(&**vault, &new);
+            } else {
+                self.drop_unnamed(&**vault, &new);
             }
         }
         written
+    }
+
+    /// One more way to a saved server, which was paired at a new address. Nothing that is saved
+    /// gives its place to it or changes, and neither does which server is the current one. When it
+    /// fails, or is not added, its token is kept nowhere.
+    ///
+    /// # Errors
+    /// When the file cannot be read or written, or the vault does not take the token.
+    pub fn add_way(&self, session: &Session) -> io::Result<Added> {
+        let _lock = self.lock()?;
+        let mut all = self.read()?;
+        let Some(entry) = all.of_mut(&session.environment_id) else {
+            return Ok(Added::Gone);
+        };
+        if let Some(why) = entry.refuses(&session.origin) {
+            return Ok(why);
+        }
+        let new = account(&session.environment_id, &session.origin);
+        let mut kept = session.clone();
+        if let Some(vault) = &self.vault {
+            self.put(&**vault, &new, &session.token.0)?;
+            kept.token = Token::default();
+        }
+        entry.add(kept);
+        let written = self.write(&mut all, true);
+        if written.is_err()
+            && let Some(vault) = &self.vault
+        {
+            self.drop_unnamed(&**vault, &new);
+        }
+        written.map(|()| Added::Saved)
+    }
+
+    /// After a write that failed: only what no file names goes. A write can fail also after the new
+    /// file is in place, and a server paired again at its address keeps the new token, which is
+    /// good.
+    fn drop_unnamed(&self, vault: &dyn Vault, account: &str) {
+        if let Ok(Some(named)) = self.named()
+            && !named.iter().any(|one| one == account)
+        {
+            let _ = self.drop_entry(vault, account);
+        }
     }
 
     /// Keeps the name a paired server now says it has.

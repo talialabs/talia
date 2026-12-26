@@ -37,7 +37,10 @@ pub enum HttpError {
     NotSent(String),
     #[error("The server did not answer in time.")]
     Silent,
-    #[error("Another server answers at {0}.")]
+    /// The name that whoever answers there gives itself.
+    #[error(
+        "That address reaches {0}, a different machine. Add it as its own environment instead."
+    )]
     OtherMachine(String),
     /// The pairing code is not good: wrong, used or too old. In the web app's words.
     #[error("The environment credential is invalid.")]
@@ -431,7 +434,7 @@ async fn exchange(
     let environment = environment_trusting(&pairing.origin, trust).await?;
     // The code is not given to a server that is not the one it is for.
     if expected.is_some_and(|expected| expected != environment.environment_id) {
-        return Err(HttpError::OtherMachine(pairing.origin.clone()));
+        return Err(HttpError::OtherMachine(environment.label));
     }
     let body = Serializer::new(String::new())
         .append_pair(
