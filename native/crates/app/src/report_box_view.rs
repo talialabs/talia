@@ -607,7 +607,10 @@ fn trouble(look: &Look, report: &Report) -> Option<El> {
         );
     }
     if let Some(failure) = report.failure() {
-        said.push(alert(look, &failure.why).key("report-failure"));
+        // The look after a refused press is refused for the same reason: said once.
+        if !matches!(report.checked(), Some(Err(why)) if *why == failure.why) {
+            said.push(alert(look, &failure.why).key("report-failure"));
+        }
         let page = failure.page.clone();
         said.extend(page.map(|page| {
             row().child(to_page(
