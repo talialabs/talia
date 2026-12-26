@@ -198,6 +198,7 @@ pub(crate) fn separate(settings: &mut Value) -> Changes {
     };
     changes.pull = Pull::take(settings);
     reset(settings, "", &mut changes);
+    read_pasted(settings);
     if let Some(projects) = settings
         .get_mut("projectSettingsOverrides")
         .and_then(Value::as_object_mut)
@@ -205,6 +206,7 @@ pub(crate) fn separate(settings: &mut Value) -> Changes {
         for (project, own) in projects {
             if let Some(own) = own.as_object_mut() {
                 reset(own, &format!("project {project}: "), &mut changes);
+                read_pasted(own);
             }
         }
     }
@@ -241,8 +243,7 @@ fn is_reference(value: &Value) -> bool {
 /// none.
 fn is_secret(name: &str, value: &str) -> bool {
     let file = Path::new(value);
-    let is_path = value.starts_with("~/") || (file.is_absolute() && file.exists());
-    if value.is_empty() || is_path {
+    if value.is_empty() || (file.is_absolute() && file.exists()) {
         return false;
     }
     holds_key(value) || is_named_secret(name, value)
@@ -257,9 +258,9 @@ fn is_named_secret(name: &str, value: &str) -> bool {
         .collect();
     let ends =
         |ends: &[&str]| { parts.iter() }.any(|part| ends.iter().any(|it| part.ends_with(it)));
-    // A limit or a switch: `MAX_OUTPUT_TOKENS`.
+    // A limit, a switch, or where a key is: `MAX_OUTPUT_TOKENS`.
     let is_number = value.len() < 12 && value.bytes().all(|byte| byte.is_ascii_digit());
-    let is_plain = is_number || ["true", "false"].contains(&value);
+    let is_plain = is_number || ["true", "false"].contains(&value) || value.starts_with("~/");
     // It names a setting of git, whose value is in another variable.
     let of_git = name.starts_with("GIT_CONFIG_KEY_");
     ends(PASSWORD_NAMES)
@@ -286,16 +287,17 @@ fn holds_key(value: &str) -> bool {
 }
 
 /// Whether a value is nothing but the name of a variable to fill in, alone or
-/// after a scheme (`REFERENCE` of `AgentMcpServers.ts`). A fallback beside the
-/// name may be a key.
+/// after a scheme (as `REFERENCE` of `AgentMcpServers.ts`). What it falls back to
+/// may be a key.
 fn is_filled_in(value: &str) -> bool {
     let name = match value.split_once(' ') {
-        Some(("Bearer" | "Basic" | "Token", name)) => name,
+        Some((scheme, name)) if SCHEMES.contains(&&*scheme.to_ascii_lowercase()) => name,
         _ => value,
     };
     let name = name.strip_prefix("${").and_then(|it| it.strip_suffix('}'));
     name.is_some_and(|name| {
         let name = name.strip_prefix("env:").unwrap_or(name);
+        let name = name.strip_suffix(":-").unwrap_or(name);
         let mut letters = name.bytes();
         letters
             .next()
@@ -304,25 +306,55 @@ fn is_filled_in(value: &str) -> bool {
     })
 }
 
-/// The variables of an MCP server that is written as other agents write one, as
-/// `{NAME: value}`, in the form that a server gives them (`readMcpServerSnippet`):
-/// each header is a secret.
-fn list_variables(place: &str, key: &str, value: &mut Value) {
-    let is_of_server = place.starts_with("mcpServers.")
-        || (place.starts_with("projectSettingsOverrides.") && place.contains(".mcpServers."));
-    if !is_of_server || !["env", "headers"].contains(&key) {
-        return;
+/// What a server reads of an MCP server that is written as other agents write
+/// one (`readMcpServerSnippet`).
+const PASTED: &[&str] = &[
+    "enabled",
+    "disabled",
+    "command",
+    "args",
+    "env",
+    "url",
+    "serverUrl",
+    "headers",
+    "oauth",
+];
+
+/// MCP servers that are written so, with their variables in talia's own form.
+/// What no server reads of them goes: it may be a key too.
+fn read_pasted(settings: &mut Map<String, Value>) {
+    let servers = settings
+        .get_mut("mcpServers")
+        .and_then(Value::as_object_mut);
+    for server in servers.into_iter().flat_map(Map::values_mut) {
+        let Some(server) = server.as_object_mut() else {
+            continue;
+        };
+        if let Some(transport) = server.get_mut("transport") {
+            if let Some(transport) = transport.as_object_mut() {
+                list_variables(transport);
+            }
+            continue;
+        }
+        server.retain(|key, _| PASTED.contains(&key.as_str()));
+        list_variables(server);
     }
-    let Value::Object(entries) = value else {
-        return;
-    };
-    let entries = std::mem::take(entries).into_iter();
-    *value = entries
-        .map(|(name, value)| match key {
+}
+
+/// `{NAME: value}` as a list of variables. Each header is a secret.
+fn list_variables(server: &mut Map<String, Value>) {
+    for key in ["env", "headers"] {
+        let Some(Value::Object(entries)) = server.get_mut(key) else {
+            continue;
+        };
+        let entries = std::mem::take(entries).into_iter();
+        let list = entries.map(|(name, value)| match key {
             "headers" => json!({ "name": name, "value": value, "sensitive": true }),
             _ => json!({ "name": name, "value": value }),
-        })
-        .collect();
+        });
+        let list: Value = list.collect();
+        server.insert(key.to_owned(), list);
+    }
 }
 
 fn join(place: &str, key: &str) -> String {
@@ -358,7 +390,6 @@ fn blank_within(object: &mut Map<String, Value>, place: &str, changes: &mut Chan
     }
     for (key, value) in object {
         let at = join(place, key);
-        list_variables(place, key, value);
         if SECRET_FIELDS.contains(&key.as_str()) || place == SPEECH {
             blank_all(value, &at, changes);
         } else {
@@ -550,7 +581,11 @@ mod tests {
                 }},
             },
             "projectSettingsOverrides": {"p": {"mcpServers": {
-                "pasted": {"serverUrl": "https://two.example", "headers": {"X-Any": "typed-secret"}},
+                "pasted": {
+                    "serverUrl": "https://two.example", "headers": {"X-Any": "typed-secret"},
+                    // Nobody reads this.
+                    "auth": {"CLIENT_SECRET": "typed-secret"},
+                },
                 "ours": {"transport": {"url": "https://three.example", "headers": [
                     {"name": "X-Auth", "value": "typed-secret"},
                     {"name": "Authorization", "value": "Bearer ${TRACKER_TOKEN}"},
@@ -605,6 +640,8 @@ mod tests {
             ("DB_PASS", "one"),
             ("MYSQL_PWD", "1234"),
             ("LOGIN_PASSWORD", "true"),
+            ("DB_PASSWORD", "~/one"),
+            ("ANY", "~/one --header 'x-one: Bearer one'"),
             ("AZURE_DEVOPS_EXT_PAT", "one"),
             ("NPM_AUTH", "one"),
             ("ANTHROPIC_CUSTOM_HEADERS", "x-one: two"),
@@ -631,7 +668,7 @@ mod tests {
         ] {
             assert!(!is_secret(name, value), "{name}={value} goes");
         }
-        for value in ["${ONE}", "${env:_one1}", "Token ${ONE}"] {
+        for value in ["${ONE}", "${env:_one1}", "Token ${ONE}", "bearer ${ONE:-}"] {
             assert!(is_filled_in(value), "{value} goes");
         }
         for value in [

@@ -142,7 +142,8 @@ async fn an_agent_imports_the_other_app_once_the_person_agrees() {
     let words = format!("{} threads", threads.len());
     assert!(card.contains("Import from T3 Code"), "{card}");
     assert!(card.contains(&words), "{card}");
-    assert!(card.contains("Keys and sign-ins do not come"), "{card}");
+    let keys = "Keys and sign-ins do not come, unless one is written into";
+    assert!(card.contains(keys), "{card}");
     assert!(declined.contains("Nothing was imported"), "{declined}");
     assert_eq!(kept(&home), (0, 1));
     assert!(!left.exists());
