@@ -6,6 +6,7 @@ use serde_json::Value;
 use talia_native_client::first_run::Status;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Scan, State};
 use talia_native_client::time::{self, Millis};
+use talia_native_parts::button;
 use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::first_run::{Pick, Scanned, Welcome};
@@ -578,10 +579,12 @@ pub(crate) fn import_entry(app: &App, look: &Look) -> El {
     let label = { app.machines.known.iter() }
         .find(|one| Some(&one.environment_id) == current)
         .map_or("", |one| one.label.as_str());
-    let open = small(look, "Open", ButtonVariant::Outline, |app: &mut App| {
-        app.import_projects();
-    })
-    .key("import-projects");
+    let open = button::Button::new("Open")
+        .variant(button::Variant::Outline)
+        .size(button::Size::Micro)
+        .build(look.paint())
+        .on_press(|app: &mut App| app.import_projects())
+        .key("import-projects");
     let title = "Import projects and their threads";
     settings_page::card(
         look,
