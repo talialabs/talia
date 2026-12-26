@@ -25,6 +25,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-setup-full-dark", |app| full(app, true)),
     ("connect-setup-devices", |app| devices(app, false)),
     ("connect-setup-devices-dark", |app| devices(app, true)),
+    ("connect-setup-no-others", |app| no_others(app, false)),
+    ("connect-setup-no-others-dark", |app| no_others(app, true)),
     ("connect-setup-unlisted", |app| unlisted(app, false)),
     ("connect-setup-unlisted-dark", |app| unlisted(app, true)),
     ("connect-setup-left-out", |app| left_out(app, false)),
@@ -73,6 +75,12 @@ fn full(app: &mut App, dark: bool) {
 fn devices(app: &mut App, dark: bool) {
     stands(app, dark, &linked());
     app.show_setup(Step::Devices);
+}
+
+/// The account has no machine but this computer.
+fn no_others(app: &mut App, dark: bool) {
+    devices(app, dark);
+    Arc::make_mut(&mut app.connect.roster).machines.clear();
 }
 
 /// The account's list could not be read again.
