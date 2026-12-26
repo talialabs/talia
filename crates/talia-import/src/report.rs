@@ -121,6 +121,10 @@ impl Stopped {
             (self.pull_request_watches, "pull request watches"),
             (self.workflow_runs, "workflow runs"),
             (self.guest_links, "guest links"),
+            (
+                self.limit_notes,
+                "notes that a thread had reached its usage limit",
+            ),
         ];
         { ended.iter().filter(|(count, _)| *count > 0) }
             .map(|(count, what)| format!("{count} {what}"))

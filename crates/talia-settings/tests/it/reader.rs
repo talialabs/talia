@@ -373,6 +373,7 @@ async fn takes_in_what_the_other_app_has_besides() {
         theirs.path(),
         json!({"sidebarAutoSettleAfterDays": 3, "providerInstances":
             {"both": account("Theirs"), "work": account("Work")},
+            "idleCompaction": "beforeCacheExpires", "compactIdleThreads": true,
             "projectSettingsOverrides": {"there": {"branchNamePrefix": "me"},
                                          "gone": {"branchNamePrefix": "no"}}}),
         json!([
@@ -398,6 +399,7 @@ async fn takes_in_what_the_other_app_has_besides() {
     assert_eq!(
         taken.taken,
         [
+            "idleCompaction",
             "projectSettingsOverrides.here.branchNamePrefix",
             "providerInstances.work"
         ]
@@ -413,6 +415,8 @@ async fn takes_in_what_the_other_app_has_besides() {
     );
     let settings = started.call("server.getSettings", json!({})).await.unwrap();
     assert_eq!(settings["sidebarAutoSettleAfterDays"], 9);
+    assert_eq!(settings["idleCompaction"], "beforeCacheExpires");
+    assert_eq!(settings["compactIdleThreads"], true);
     let accounts = &settings["providerInstances"];
     assert_eq!(accounts["both"]["displayName"], "Mine");
     assert_eq!(accounts["work"]["displayName"], "Work");

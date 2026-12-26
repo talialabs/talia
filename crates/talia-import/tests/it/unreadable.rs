@@ -226,6 +226,7 @@ async fn what_a_thread_waits_for_ends_by_its_rows_too() {
     assert_eq!(stopped.delegated_tasks, 1);
     assert_eq!(stopped.pull_request_watches, 1);
     assert_eq!(stopped.guest_links, 1);
+    assert_eq!(stopped.limit_notes, 1);
 }
 
 /// The threads are not to blame when nothing can be written.
