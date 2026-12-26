@@ -214,6 +214,7 @@ pub mod spread;
 pub mod ssh;
 pub mod starts;
 pub mod strip;
+pub(crate) mod sweep;
 pub(crate) mod sync_line;
 pub mod tabs;
 pub mod terminal;
@@ -475,6 +476,8 @@ pub struct App {
     math: rune_kit::math::Client,
     /// A row of the list on its way to another place.
     pub(crate) dragging: drag::State,
+    /// The button of a row pulled over other rows.
+    sweep: Option<sweep::Sweep>,
     /// Projects being added to another machine, which spans two servers.
     pub second: second_machine::State,
     /// Pull request calls held back for the router, and what it has learned.
@@ -995,6 +998,7 @@ impl App {
             rows: talia_native_parts::list::Rows::default(),
             network: None,
             dragging: drag::State::default(),
+            sweep: None,
             second: second_machine::State::default(),
             connect_devices: connect_devices::Devices::default(),
         };

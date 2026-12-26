@@ -643,6 +643,19 @@ fn each(app: &mut App, picks: &[Pick], one: impl Fn(&mut Main, &str)) {
     together(app, picks, one);
 }
 
+/// Does to these what the button of each does; the selection stays.
+pub(in crate::app) fn swept(app: &mut App, picks: &[Pick], action: RowAction) {
+    match picks {
+        [] => {}
+        [one] => {
+            if let Some(main) = app.server_mut(&one.server) {
+                main.row_action(&one.thread, action);
+            }
+        }
+        _ => together(app, picks, |main, id| main.row_action(id, action)),
+    }
+}
+
 /// Does to each of `picks` what `one` does, and tells what fails of them together.
 fn together(app: &mut App, picks: &[Pick], one: impl Fn(&mut Main, &str)) {
     let told = tally(app);

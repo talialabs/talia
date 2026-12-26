@@ -159,7 +159,7 @@ fn lines(
                     }
                     _ => body,
                 });
-                rows.row(at, line)
+                crate::sidebar::passed(app, &rows.of(at), rows.row(at, line))
             }),
         )
         .virtual_row_estimates(move |_: &App, at| {
