@@ -55,7 +55,7 @@ impl App {
     /// Whether the list has a place for the active ones, as it draws none.
     pub(crate) fn lacks_active(&self, main: &Main) -> bool {
         self.drop_places(main).contains(&Marker::ActivePlaceholder)
-            && !{ self.drawn_rows(main).iter() }.any(|it| is_active(it) && !it.pinned)
+            && !{ self.drawn_rows(main).into_iter() }.any(|it| is_active(&it) && !it.pinned)
     }
 
     /// Where it would go, and where else if it cannot go there.

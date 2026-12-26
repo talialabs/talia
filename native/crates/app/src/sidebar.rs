@@ -713,12 +713,6 @@ fn cards(
         let held = { main.row_menu() }
             .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
         let draft = main.unsent_mark(&thread.id);
-        // Without a Working section what runs is one of the active.
-        let active = match thread.section {
-            Section::Active => true,
-            Section::Working => !app.main().is_none_or(app_tidy::working_shelf),
-            _ => false,
-        };
         let settled = thread.section == Section::Settled;
         // The place in the list of one that is on the pointer.
         let lifted = app.dragged(it);

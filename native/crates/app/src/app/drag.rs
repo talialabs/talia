@@ -417,7 +417,8 @@ impl App {
             let pinned = match &row.heading {
                 Some((part, _)) => *part == Part::Pinned,
                 None => self.main().is_some_and(|main| {
-                    { self.one_list(main).iter() }
+                    let all = self.one_list(main);
+                    all.iter()
                         .any(|it| *it.server == *row.server && it.row.id == row.thread && it.pinned)
                 }),
             };
