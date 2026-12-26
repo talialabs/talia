@@ -9,7 +9,7 @@ use talia_cli::Around;
 use talia_prims::SystemRandom;
 
 use crate::options::Surroundings;
-use crate::{access, offline};
+use crate::{access, hints, offline};
 
 /// Runs the command the words say.
 pub fn run(words: &[String]) -> ExitCode {
@@ -37,6 +37,7 @@ pub fn run(words: &[String]) -> ExitCode {
             around.base_dir(named).map_err(|error| error.to_string())
         }),
         address: Box::new(access::address),
+        names: Box::new(hints::put),
         thread: std::env::var("T3CODE_THREAD_ID").ok(),
         local: Box::new(|options| Box::pin(offline::open(options))),
         data: Box::new(|options| Box::pin(offline::data(options))),

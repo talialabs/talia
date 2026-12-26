@@ -491,6 +491,52 @@ fn a_page_that_was_let_go_is_not_asked_for_again_and_again() {
 }
 
 #[test]
+fn a_page_let_go_for_want_of_room_is_painted_once_it_is_seen_again() {
+    let mut runtime = open();
+    let spot = spot(&runtime);
+    let size = Size {
+        width: 1200.0,
+        scale: 2.0,
+    };
+    let look = Look::default();
+    let tall = "<div style='height:3000px;background:teal'></div>";
+    let pages = ["scene-one-html", "scene-two-html", "scene-three-html"];
+    let pages = pages.map(|page| (spot, page.to_owned()));
+    let strips = |runtime: &Runtime<App>, page: &str| {
+        let main = runtime.state.main().expect("the main screen");
+        let shown = main.html.own.get(spot, page).expect("it was sized");
+        shown.strips.keys().copied().collect::<Vec<u32>>()
+    };
+    for page in &pages {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.own_page_sized(page, size, 2.0, &look, NOW.get());
+        main.own_page_seen(page, 0, true, NOW.get());
+        main.own_text(&page.1, Some(tall.to_owned()));
+        until(&mut runtime, "a page", |runtime| {
+            strips(runtime, &page.1) == [0, 1, 2]
+        });
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.own_page_seen(page, 0, false, NOW.get());
+    }
+    let first = &pages[0];
+    assert!(strips(&runtime, &first.1).is_empty(), "there is no room");
+    // It is near the screen while the thread scrolls, and takes no other page's room.
+    for _ in 0..5 {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.own_page_sized(first, size, 2.0, &look, NOW.get());
+        assert!(!main.own_pages_wait());
+        runtime.frame(crate::FRAME);
+    }
+    assert!(strips(&runtime, &first.1).is_empty());
+    assert_eq!(strips(&runtime, &pages[2].1), [0, 1, 2]);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.own_page_seen(first, 0, true, NOW.get());
+    until(&mut runtime, "the first page again", |runtime| {
+        strips(runtime, &first.1) == [0, 1, 2]
+    });
+}
+
+#[test]
 fn a_page_ends_with_its_pane() {
     let mut runtime = open();
     let spot = spot(&runtime);

@@ -422,7 +422,7 @@ async fn the_token_goes_to_the_api_alone_and_is_shown_nowhere() {
     assert_eq!(
         without,
         "GitHub shows no repository talialabs/talia: it is private, or gone. If you have access to \
-         it, run `GH_TOKEN=\"$(gh auth token)\" talia update --yes`."
+         it, run `GH_TOKEN=\"$(gh auth token)\" ~/.local/share/talia-app/talia update --yes`."
     );
     let with = |token: &str| Fetch {
         token: Token::new(token),
@@ -723,7 +723,7 @@ async fn no_answer_that_helps_is_a_clear_sentence() {
         (
             of(json!([[{"tag_name": nightly}], [{"tag_name": nightly}], []])),
             "No published stable release was found. There is 0.2.0-nightly.20261223.1 on another \
-             channel: `talia update --channel nightly`.",
+             channel: `~/.local/share/talia-app/talia update --channel nightly`.",
         ),
         (
             always(|| {
@@ -731,7 +731,8 @@ async fn no_answer_that_helps_is_a_clear_sentence() {
                 left.with("x-ratelimit-reset", "1")
             }),
             "GitHub takes no more requests from this address for now. Try again in a minute, or \
-             with a token, which may ask more: `GH_TOKEN=\"$(gh auth token)\" talia update --yes`.",
+             with a token, which may ask more: `GH_TOKEN=\"$(gh auth token)\" \
+             ~/.local/share/talia-app/talia update --yes`.",
         ),
         (
             always(|| reply(429, "").with("retry-after", "600")),
@@ -974,6 +975,26 @@ async fn a_talia_that_is_no_service_is_installed_and_not_started() {
     assert_eq!(installed(machine), "2222222");
     assert!(apps(machine).join("1111111/talia").is_file());
     path.clear();
+
+    // Data elsewhere is what the next commands are for, too.
+    let mut machine = machine_without_service();
+    self::hub("0.2.0").serve(&mut machine);
+    let fetch = Fetch {
+        base_dir: Some(machine.home().join("data")),
+        ..asked_for()
+    };
+    let said = update(&machine, fetch.clone()).await.unwrap();
+    let start = "Start it: ~/.local/share/talia-app/talia serve --base-dir ~/data\n";
+    assert!(said.starts_with(start), "{said}");
+    let page = json!([{"tag_name": "v0.3.0-nightly.20261223.1"}]);
+    let none = Hub {
+        pages: vec![page.clone(), page, json!([])],
+        ..Hub::default()
+    };
+    none.serve(&mut machine);
+    let refused = update(&machine, fetch).await.unwrap_err();
+    let again = "talia update --channel nightly --base-dir ~/data`";
+    assert!(refused.contains(again), "{refused}");
 }
 
 /// What was installed, but not started, is not fetched again.

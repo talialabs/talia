@@ -54,6 +54,17 @@ pub fn linked() -> Value {
             "readyConnections": 4, "protocol": "quic"}})
 }
 
+/// Where Talia Connect leads to the machine in the pictures: a name that nobody has.
+pub const ANYWHERE: &str = "prod-0123456789abcdef.example.org";
+
+/// The same as [`linked`], which also says where that is, as while its tunnel is open.
+#[must_use]
+pub fn linked_open() -> Value {
+    let mut state = linked();
+    state["tunnelHostname"] = ANYWHERE.into();
+    state
+}
+
 /// What was asked about the link, in turn: with None how it stands, else what it is switched to.
 #[must_use]
 pub fn asked(main: &Main) -> Vec<(u64, Option<bool>)> {

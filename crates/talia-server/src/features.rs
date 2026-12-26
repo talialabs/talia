@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use talia_app::Feature;
 
 /// Every feature crate, one line each: `Box::new(talia_x::X)`. The order is the
@@ -97,7 +99,7 @@ pub fn features(private_network_only: bool, serves: bool) -> Vec<Box<dyn Feature
         Box::new(talia_triage::TriageFeature::default()),
         Box::new(talia_tunnel::TunnelFeature::default()),
         // Its tunnel is held open by the one above.
-        Box::new(talia_connect::ConnectFeature::default()),
+        Box::new(talia_connect::ConnectFeature::default().naming(Arc::new(crate::hints::put))),
         Box::new(talia_notices::NoticesFeature::default()),
         Box::new(talia_guest::GuestFeature::default()),
         Box::new(crate::service::self_update(serves)),

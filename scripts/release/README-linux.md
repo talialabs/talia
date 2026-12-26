@@ -18,7 +18,7 @@ It runs with glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35, RHEL 9, an
 - **Remove:** `./talia uninstall` removes the service, the command and what `./talia update` installed,
   and keeps your data. Then delete this folder, and `~/.talia` if you want the data gone (the worktrees
   that talia made are in it, with what is not saved elsewhere).
-- **On a new computer,** once talia is public (the script at that address can be read first):
+- **On a new computer** (the script at that address can be read first):
   `curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/talialabs/talia/main/scripts/get | sh`
 
 More: https://github.com/talialabs/talia/blob/main/docs/running.md

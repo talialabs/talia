@@ -2,6 +2,7 @@
 //! uninstall`: everything that was installed goes, the data stays. Upstream:
 //! `cli/install.ts` and `cli/uninstall.ts`.
 
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::Write as _;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
@@ -26,16 +27,25 @@ fn launcher(program: &Path) -> String {
 
 /// Whether [`put`] wrote `file`, and nobody has changed it.
 fn is_ours(around: &Around, file: &Path) -> bool {
+    is_launcher(&around.program(), file)
+}
+
+/// Whether `file` is the script that starts `program`.
+fn is_launcher(program: &Path, file: &Path) -> bool {
     // A link and what it leads to are somebody else's. The size, because a
     // program is never read whole.
     std::fs::symlink_metadata(file).is_ok_and(|about| about.is_file() && about.len() < 4096)
-        && std::fs::read_to_string(file).is_ok_and(|text| text == launcher(&around.program()))
+        && std::fs::read_to_string(file).is_ok_and(|text| text == launcher(program))
 }
 
 /// Whether `file` starts the installed talia, whoever made it.
 fn starts_ours(around: &Around, file: &Path) -> bool {
+    starts(&around.program(), file)
+}
+
+fn starts(program: &Path, file: &Path) -> bool {
     let real = |path: &Path| path.canonicalize().ok();
-    is_ours(around, file) || real(file).is_some_and(|to| Some(to) == real(&around.program()))
+    is_launcher(program, file) || real(file).is_some_and(|to| Some(to) == real(program))
 }
 
 fn is_there(path: &Path) -> bool {
@@ -47,10 +57,14 @@ fn is_program(path: &Path) -> bool {
         .is_ok_and(|about| about.is_file() && about.permissions().mode() & 0o111 != 0)
 }
 
+pub(crate) fn search_path(around: &Around) -> OsString {
+    let path = around.path.clone().or_else(|| std::env::var_os("PATH"));
+    path.unwrap_or_default()
+}
+
 /// The full folders of the `PATH`.
 fn folders(around: &Around) -> Vec<PathBuf> {
-    let path = around.path.clone().or_else(|| std::env::var_os("PATH"));
-    std::env::split_paths(&path.unwrap_or_default())
+    std::env::split_paths(&search_path(around))
         .filter(|folder| folder.is_absolute())
         .collect()
 }
@@ -87,12 +101,15 @@ fn path_command(around: &Around) -> Option<String> {
     })
 }
 
-/// Whether `talia` in a terminal starts the installed one.
-pub(crate) fn is_on_path(around: &Around) -> bool {
-    let mut there = folders(around).into_iter().map(|folder| folder.join(NAME));
-    there
-        .find(|one| is_program(one))
-        .is_some_and(|one| starts_ours(around, &one))
+/// Whether `talia` starts `program` where `path` is the `PATH`. Not with a folder
+/// in it that is not a full path: what is found depends on where one is then.
+pub(crate) fn finds(path: &OsStr, program: &Path) -> bool {
+    let folders: Vec<PathBuf> = std::env::split_paths(path).collect();
+    let mut there = folders.iter().map(|folder| folder.join(NAME));
+    folders.iter().all(|folder| folder.is_absolute())
+        && there
+            .find(|one| is_program(one))
+            .is_some_and(|one| starts(program, &one))
 }
 
 /// `talia install`.

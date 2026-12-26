@@ -9,6 +9,7 @@ mod core;
 mod deadline;
 mod features;
 mod front;
+pub mod hints;
 pub mod launcher;
 pub mod listing;
 pub mod logfile;

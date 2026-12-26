@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use talia_app::{Environment, Feature, Need, Phase, Registry, ServerOptions};
@@ -29,7 +30,12 @@ pub struct ConnectFeature {
     random: Arc<dyn Random>,
     /// In place of the internet.
     outside: Option<Arc<dyn Outside>>,
+    names: Option<Arc<Names>>,
 }
+
+/// Gives a text with the commands of talia in it as they are called on this
+/// machine, for data in this folder.
+pub type Names = dyn Fn(&str, &Path) -> String + Send + Sync;
 
 impl Default for ConnectFeature {
     fn default() -> Self {
@@ -44,7 +50,15 @@ impl ConnectFeature {
         Self {
             random,
             outside: None,
+            names: None,
         }
+    }
+
+    /// What a check says to do names the commands by `names`.
+    #[must_use]
+    pub fn naming(mut self, names: Arc<Names>) -> Self {
+        self.names = Some(names);
+        self
     }
 
     /// For tests: checks of the tunnel ask `outside` and never the internet, and
@@ -100,6 +114,7 @@ fn clients(
     port: u16,
     lent: Arc<Lent>,
     outside: Option<Arc<dyn Outside>>,
+    name: Box<dyn Fn(&str) -> String + Send + Sync>,
 ) -> Result<Clients, NoAnswer> {
     let web = Web::new(Arc::clone(&asked.env.clock))?;
     let here = outside.is_some();
@@ -107,6 +122,8 @@ fn clients(
         Some(outside) => outside,
         None => Arc::new(Internet::new(Arc::clone(&asked.env.clock))?),
     };
+    let mut reach = Reach::new(asked.files.clone(), lent, asked.env.clone(), outside);
+    reach.name = name;
     Ok(Clients {
         asked: Arc::clone(asked),
         auth,
@@ -116,12 +133,7 @@ fn clients(
             port,
         }),
         desk: Arc::default(),
-        reach: Arc::new(Reach::new(
-            asked.files.clone(),
-            lent,
-            asked.env.clone(),
-            outside,
-        )),
+        reach: Arc::new(reach),
         preferring: tokio::sync::Mutex::default(),
         here,
     })
@@ -161,6 +173,7 @@ impl Feature for ConnectFeature {
         let lent = app.needs::<Lent>();
         let auth = app.needs::<dyn SessionCheck>();
         let (random, outside) = (Arc::clone(&self.random), self.outside.clone());
+        let names = self.names.clone();
         let shared = Shared::default();
         http::register(app, &shared);
         client::register(app, &shared);
@@ -172,6 +185,11 @@ impl Feature for ConnectFeature {
             let (state_dir, port) = (started.get().state_dir.clone(), started.get().port);
             let (auth, lent) = (auth.clone(), Arc::clone(to_lend.get()));
             let outside = outside.clone();
+            let base_dir = started.get().base_dir.clone();
+            let name: Box<dyn Fn(&str) -> String + Send + Sync> = match names.clone() {
+                Some(names) => Box::new(move |text| names(text, &base_dir)),
+                None => Box::new(str::to_owned),
+            };
             let env = Env::clone(env.get());
             let (random, shared) = (Arc::clone(&random), shared.clone());
             let needs = (codes.clone(), environment.clone(), settings.clone());
@@ -193,7 +211,7 @@ impl Feature for ConnectFeature {
                     pruned: Default::default(),
                 });
                 // Without it the server is as good as ever, but not linked.
-                let clients = clients(&asked, auth, port, lent, outside);
+                let clients = clients(&asked, auth, port, lent, outside, name);
                 let clients = clients.map(Arc::new);
                 let clients = clients.inspect_err(|error| {
                     tracing::error!(%error, "Talia Connect does not work");

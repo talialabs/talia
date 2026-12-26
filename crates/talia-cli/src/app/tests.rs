@@ -123,6 +123,7 @@ impl Machine {
                 Ok(named.map_or_else(|| default.clone(), PathBuf::from))
             }),
             address: Box::new(|_, _, _| String::new()),
+            names: Box::new(|text, _| text.to_owned()),
             thread: None,
             local: Box::new(|_| Box::pin(async { Err(LocalError::Failed(String::new())) })),
             data: Box::new(|_| Box::pin(async { Err(LocalError::Failed(String::new())) })),

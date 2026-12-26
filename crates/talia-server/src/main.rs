@@ -1,5 +1,5 @@
 use std::io::IsTerminal;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,6 +8,7 @@ use std::time::Duration;
 use talia_prims::{Clock as _, SystemClock, descriptors, stack};
 use talia_server::DESCRIPTORS;
 use talia_server::TraceLines;
+use talia_server::hints;
 use talia_server::launcher;
 use talia_server::logfile::LogFile;
 use talia_server::login_path;
@@ -193,7 +194,8 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(error) => {
-            eprintln!("{error}");
+            let usual = std::env::home_dir().unwrap_or_default().join(".talia");
+            eprintln!("{}", hints::put(&error.to_string(), &usual));
             // Not into the system's journal at each try.
             if !std::env::args_os().any(|argument| argument == "--service") {
                 eprintln!("\n{USAGE}");
@@ -214,8 +216,9 @@ fn main() -> ExitCode {
             "Start talia again when it has ended."
         };
         eprintln!(
-            "talia does not start: `talia import` is copying data into {}. {again}",
-            home.display()
+            "talia does not start: `talia import` is copying data into {}. {}",
+            home.display(),
+            hints::put(again, home)
         );
         return ExitCode::from(78);
     }
@@ -266,6 +269,25 @@ fn main() -> ExitCode {
     code
 }
 
+/// Prints what came of a command that is for the data in `base_dir`.
+fn told<E: std::fmt::Display>(result: Result<String, E>, base_dir: &Path) -> ExitCode {
+    match result {
+        Ok(said) => {
+            print!("{}", hints::put_answer(&said, base_dir));
+            ExitCode::SUCCESS
+        }
+        Err(refused) => {
+            eprintln!("{}", hints::put(&refused.to_string(), base_dir));
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// The folder that `--base-dir` names, whose `userdata` this is.
+fn base_dir(state_dir: &Path) -> PathBuf {
+    state_dir.parent().unwrap_or(state_dir).to_owned()
+}
+
 fn run_tunnel(command: talia_tunnel::command::Command, state_dir: PathBuf) -> ExitCode {
     let runtime = match stack::runtime(Builder::new_multi_thread()) {
         Ok(runtime) => runtime,
@@ -274,6 +296,7 @@ fn run_tunnel(command: talia_tunnel::command::Command, state_dir: PathBuf) -> Ex
             return ExitCode::from(1);
         }
     };
+    let base_dir = base_dir(&state_dir);
     let around = talia_tunnel::command::Around {
         state_dir,
         env: talia_server::system_env(),
@@ -281,16 +304,8 @@ fn run_tunnel(command: talia_tunnel::command::Command, state_dir: PathBuf) -> Ex
         cloudflare: talia_tunnel::cloudflare::ADDRESS.to_owned(),
         progress: |what| eprintln!("{what}"),
     };
-    match runtime.block_on(talia_tunnel::command::run(command, &around)) {
-        Ok(said) => {
-            print!("{said}");
-            ExitCode::SUCCESS
-        }
-        Err(refused) => {
-            eprintln!("{refused}");
-            ExitCode::from(1)
-        }
-    }
+    let done = runtime.block_on(talia_tunnel::command::run(command, &around));
+    told(done, &base_dir)
 }
 
 fn run_connect(command: talia_connect::command::Command, state_dir: PathBuf) -> ExitCode {
@@ -314,6 +329,7 @@ fn run_connect(command: talia_connect::command::Command, state_dir: PathBuf) -> 
             }
         });
     }
+    let base_dir = base_dir(&state_dir);
     let mut around = talia_connect::command::Around {
         state_dir,
         env: talia_server::system_env(),
@@ -327,21 +343,13 @@ fn run_connect(command: talia_connect::command::Command, state_dir: PathBuf) -> 
             .into_owned(),
         version: talia_web::SERVER_VERSION,
         screen: talia_connect::Screen {
-            say: &|what| eprintln!("{what}"),
+            say: &|what| eprintln!("{}", hints::put(what, &base_dir)),
             browse: &talia_server::browse,
             lines: &mut lines,
         },
     };
-    match runtime.block_on(talia_connect::command::run(command, &mut around)) {
-        Ok(said) => {
-            print!("{said}");
-            ExitCode::SUCCESS
-        }
-        Err(refused) => {
-            eprintln!("{refused}");
-            ExitCode::from(1)
-        }
-    }
+    let done = runtime.block_on(talia_connect::command::run(command, &mut around));
+    told(done, &base_dir)
 }
 
 fn run_import(import: talia_import::Import) -> ExitCode {

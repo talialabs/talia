@@ -82,6 +82,7 @@ impl Main {
         page.asking = page.last;
         let asked = page.last;
         self.call(rules::list(), move |main, answer| {
+            let machine = &main.environment;
             let page = &mut main.fault_reports;
             if page.asking != asked {
                 return;
@@ -89,7 +90,7 @@ impl Main {
             page.asking = 0;
             match answer {
                 Ok(answer) => main.show_reports(&answer),
-                Err(refusal) => page.problem = Some(refusal.text),
+                Err(refusal) => page.problem = Some(rules::refused(&refusal, machine)),
             }
         });
     }
@@ -125,6 +126,7 @@ impl Main {
         page.failure = None;
         let (id, visit) = (id.to_owned(), page.visit);
         self.call(call, move |main, answer| {
+            let machine = &main.environment;
             let page = &mut main.fault_reports;
             if page.visit != visit {
                 return;
@@ -133,7 +135,7 @@ impl Main {
             let failed = match answer {
                 Ok(answer) => rules::sent(&answer).err(),
                 // Whether it arrived, the list says.
-                Err(refusal) => Some((refusal.text, None)),
+                Err(refusal) => Some((rules::refused(&refusal, machine), None)),
             };
             page.failure = failed.map(|(why, page)| Failure { id, why, page });
             main.read_reports();

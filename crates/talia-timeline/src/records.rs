@@ -358,7 +358,8 @@ pub fn item_index_of(
     Ok(items)
 }
 
-/// Reads in full the rows that [`item_index`] stood in for.
+/// Reads in full the rows that [`item_index`] stood in for, as
+/// [`crate::read::history_projection`] gives them.
 pub fn hydrate(conn: &Connection, rows: &mut [VisibleItem]) -> Result<()> {
     let ids = id_list(rows.iter().map(|row| item::id(&row.item).as_str()));
     let full: HashMap<TurnItemId, Item> = named_items(

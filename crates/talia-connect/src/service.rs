@@ -544,7 +544,7 @@ impl Said {
                     Some(most) => format!("this account has its {most} machines already"),
                     None => "this account has as many machines as it may".to_owned(),
                 },
-                "Remove one there, or run `talia connect unlink` on it, then link this one again.",
+                "Remove one there, then link this one again.",
             ),
             "RelayEnvironmentLinkFailedError" => (format!("linking failed ({reason})"), LATER),
             CLOSED => (format!("no machine can be linked now ({reason})"), LATER),
@@ -788,8 +788,8 @@ mod tests {
         });
         assert_eq!(
             meant(403, &headers, &full).to_string(),
-            "Talia Connect: this account has its 3 machines already. Remove one there, or run \
-             `talia connect unlink` on it, then link this one again. Trace ID: trace-131m."
+            "Talia Connect: this account has its 3 machines already. Remove one there, then link \
+             this one again. Trace ID: trace-131m."
         );
         assert_eq!(
             meant(502, &headers, &json!("a page")).to_string(),

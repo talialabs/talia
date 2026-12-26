@@ -30,7 +30,7 @@ use talia_contracts::AuthEnvironmentScope;
 use talia_kernel::{Cause, Env, ReactorList, ThreadShells};
 use talia_model::{EventBody, EventDraft, EventId, StoredEvent, ThreadId, ThreadShell, Timestamp};
 use talia_notices::{NoticesFeature, PushServices};
-use talia_prims::{Clock, DateTimeUtc, ManualClock, SeededRandom, Sleep, Uuids};
+use talia_prims::{Clock, DateTimeUtc, ManualClock, SeededRandom, Uuids};
 use talia_store::{Options, StateDir, Store};
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
@@ -198,7 +198,7 @@ impl Clock for Patient {
     fn monotonic(&self) -> Duration {
         self.0.monotonic()
     }
-    fn sleep(&self, duration: Duration) -> Sleep {
+    fn sleep(&self, duration: Duration) -> talia_prims::clock::Sleep {
         if duration == Duration::from_secs(20) {
             return Box::pin(std::future::pending());
         }

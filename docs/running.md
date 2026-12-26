@@ -334,6 +334,10 @@ is enough to report a problem**; the times in the log are UTC.
 - With talia already running, `talia pair --tailscale` publishes it the same way and prints a
   link with that address. That route stays when the command and talia have ended, and then leads
   to whatever takes talia's port: `tailscale serve --https=443 --set-path=/ off` removes it.
+- On a machine that is linked to Talia Connect, `talia pair --connect` prints a link and a QR code
+  with its Talia Connect address, for a device that is not at home. Whoever has that link gets in
+  once, from anywhere, until it is used or expires, and "Require approval for new devices" does not
+  ask for it.
 - `--lan` listens on every address and closes every connection that is not from this
   machine, a local network or the tailnet; `--host <address>` listens on one address and
   filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
@@ -366,15 +370,16 @@ A release on GitHub holds talia for those who do not build it. A Linux file is u
 `scripts/install .` in the unpacked folder puts that version into `~/.local/share/talia-app`, as
 [Updating](#updating) describes; it needs `python3`.
 
-**One line for a new computer** (Linux on x64 or arm64, a Mac with Apple silicon). It does not work
-yet: nothing of talia is published.
+**One line for a new computer** (Linux on x64 or arm64, a Mac with Apple silicon):
 
     curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/talialabs/talia/main/scripts/get | sh
 
 It runs [`scripts/get`](../scripts/get), which you can read first: save it in place of `| sh` (`-o get`),
 look, then `sh get`. It fetches the newest release over https, checks it against the release's
 `SHA256SUMS`, unpacks it into a folder of its own, runs that package's `scripts/install`, removes the
-folder and says how to start talia. It needs `curl`, `tar`, `python3` (3.9 or newer) and `sha256sum` or
+folder and says how to start talia. It also makes the command `talia` in `~/.local/bin`, as `talia install`
+does: a file of yours at that place stays, and when the folder is not on your `PATH` it prints the line that
+adds it. After that `talia serve`, `talia service install` and `talia connect` work as they are written. It needs `curl`, `tar`, `python3` (3.9 or newer) and `sha256sum` or
 `shasum`; talia itself needs `git` and a signed-in agent. It uses no `sudo`, changes nothing outside your
 home and no file of your shell. `| sh -s -- --channel nightly` takes the newest nightly,
 `| sh -s -- --version 0.1.0` one release. Where talia is installed already it changes nothing: there

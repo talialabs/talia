@@ -1994,8 +1994,11 @@ counted from its lines, not measured (scene `usage-pointed`).
   (`SEGMENT_LABEL_MIN_WIDTH`). Refurnish's bar is at most 472 wide, so eight accounts never have words there;
   ours is up to 720, where eight parts of 86 have room for a share but not for a name. So the names of a
   bar stand only where all of them fit (measured; none asks for more than 99, refurnish's 9em), and the
-  banked credits and the time of the reset only in the room that is left. The mark of the pace is two
-  notches at the edges, as a line across lay over the words.
+  banked credits only in the room that is left. The mark of the pace is two notches at the edges, as a line
+  across lay over the words.
+  Unlike refurnish and T3, every account's reset is told without a pointer (`Resets`): in the parts where all of
+  a bar's fit there, else each under its part, and where the parts have no words (or one is narrower than its
+  time) in a list under the bar with names and shares. A window that has not begun has no time, and nothing is said of it.
 - The thread list has a row at its foot while the lowest limit of all paired servers is at a fifth or
   less (`app/low_limits.rs`, `low_limits_view.rs`; what counts is `limits::tightest`, recorded by
   `tests/upstream/details_limits.mjs`): "Claude session", the share and the time until the reset. It
@@ -3597,6 +3600,23 @@ words), `app/src/app/access.rs`, `access_view.rs`.
   lists in `directEndpoints`; a loopback address gets no QR code, as the web
   app. The code is made by `qrcodegen` (MIT), as the server's is; a test reads
   it back with `rqrr` (dev-dependency, MIT or Apache-2.0, and ISC).
+- Not upstream's: a link can also name the machine's Talia Connect address
+  (`tunnelHostname` of the link state, which the server says only while the
+  tunnel is open; asked every 30 seconds while the page is shown). It is offered
+  only while the last answer is of this connection and this opening of the page,
+  and while nothing is being switched. The person chooses it for each link anew;
+  a machine that the app reaches over the account has no other address by itself,
+  so there the link waits for the choice. Beside it stands that the link lets in
+  from anywhere and that "Require approval for new devices" does not ask for it.
+  A link with "Configure relay (admin)" is not offered it, as `talia pair
+  --connect`. The made-up address that a machine of an account is saved under
+  (`.connect.invalid`) is never in a link. If the tunnel closes, the link names
+  the address before it again, or none. An app that was itself paired at the
+  Connect address does not take it for an ordinary one either: it is known by
+  the last one the machine named, whatever became of it, and before anything was
+  heard by its form (`<stage>-<16 digits>.<zone>` over https). The zone is not
+  looked at, since only the service knows it. So on a machine linked with another
+  service (T3's) such a link has only its code.
 - Unlike the web app: revoking a device asks first. The web app has no button
   for this app's own access and the server refuses it; so there is none here.
   Neither has a way to rename a device.
@@ -6324,3 +6344,11 @@ points on, else the list. The choice of the list is not kept over a start.
   wrote and the person changed is kept by the thread's id. A start that fails puts words and pictures back.
 - The button shows the reports of one server: where a report waits or is on its way, else the one with the keyboard. Words on a
   server that is too old for reports do not count.
+- **Which account writes** (`report_box::model`): the configured one if it is a Claude with room, else the first of the server's
+  list that has room. "Room" is the rule by which the server holds delegated work back (`exhausted_window` of
+  `talia-launch-slots`); load balancing ("Auto balance") chooses machines, not accounts, and has no part in it. "Try again" sends
+  the whole failed message once more (`retry::payload`), with another account if its own is at the limit. Where none has room
+  the box says when the first one resets.
+- **A server that takes no reports from this sign-in** (`ReportsForbiddenError`: a session that is not the desktop app's, as
+  `talia auth session issue` makes one) is answered with what to do (`fault_reports::refused`), here and in Settings,
+  Reports, and everything typed stays. The app renews no sign-in for it: pairing itself always gives a good one.
