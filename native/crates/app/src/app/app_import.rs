@@ -61,10 +61,6 @@ impl Main {
             self.notify(Notice::error(NOT_STARTED));
             return;
         };
-        // One agent, in the project's own folder: a new worktree would wait for a branch first, and of
-        // several models that are chosen in an empty new thread each would import.
-        self.leave_several();
-        self.choose_mode(Mode::Checkout);
         let instance = self.selection().map(|now| now.instance_id.clone());
         let instance = instance.unwrap_or_default();
         match app_import::agent(self.server_config().value(), &instance) {
@@ -74,6 +70,15 @@ impl Main {
                 self.notify(Notice::info(NOT_STARTED).text(why));
                 return;
             }
+        }
+        // One agent, on the computer that has the other app, in the project's own folder and on the
+        // branch that is there: an empty new thread may be for several models or for another machine,
+        // and a new worktree would wait for a branch.
+        self.leave_several();
+        self.choose_mode(Mode::Checkout);
+        if let Some(draft) = self.open_draft_mut() {
+            draft.base = None;
+            draft.route.manual = true;
         }
         self.set_draft_words(app_import::PROMPT);
         // The next tick sends it.

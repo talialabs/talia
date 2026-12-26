@@ -730,19 +730,25 @@ fn the_import_from_t3_code_waits_for_no_branch() {
     assert_eq!(launch["workspaceStrategy"], json!({"type": "root"}));
 }
 
-/// An empty new thread that is still open is taken for it, also one for several models.
+/// An empty new thread that is still open is taken for it. It may be for several models, each in a
+/// worktree of the default branch: the import is one agent, on the branch that the folder is on.
 #[test]
 fn one_agent_imports_from_t3_code_where_several_models_were_chosen() {
-    let mut runtime = crate::many::writing();
+    let mut runtime = crate::many::writing_in(&json!([
+        {"name": "feature", "current": true},
+        {"name": "main", "isDefault": true},
+    ]));
     let mut config = main_of(&runtime).server_config().value().clone();
     config["environment"]["capabilities"]["appImport"] = json!(true);
+    config["settings"]["defaultThreadEnvMode"] = json!("worktree");
     let main = runtime.state.main_mut().expect("the main screen");
     assert_eq!(main.several_models().map(<[_]>::len), Some(2));
     main.set_config(&config);
     main.open_settings(Page::Projects);
     settle(&mut runtime);
     press(&mut runtime, "import-app");
-    assert_eq!(the_launch(&runtime)["workspaceStrategy"]["type"], "root");
+    let launch = the_launch(&runtime);
+    assert_eq!(launch["workspaceStrategy"], json!({"type": "root"}));
 }
 
 /// The first start, at the end of its agents and projects, on a server that found T3 Code.
