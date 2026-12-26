@@ -11,6 +11,7 @@
 //! server answers, and until then its queries do without.
 
 use std::pin::pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -27,6 +28,7 @@ const ROWS: i64 = 10_000;
 /// How long other writes may wait for an index. One that needs longer, on a
 /// slow disk for one, is given up, and the database stays as it was.
 const LONGEST: Duration = Duration::from_secs(5);
+const INTERRUPTS: Duration = Duration::from_millis(50);
 
 struct Index {
     /// The migration of upstream that makes it.
@@ -36,7 +38,8 @@ struct Index {
     sql: &'static str,
     /// The last row of its table.
     last: &'static str,
-    /// Reads what `sql` does of the rows after the first number, up to the second.
+    /// Reads what `sql` and the dropping of the index before it do of the rows
+    /// after the first number, up to the second.
     read: &'static str,
 }
 
@@ -52,8 +55,12 @@ const INDEXES: [Index; 2] = [
     WHERE command_id IS NOT NULL
   ",
         last: "SELECT IFNULL(MAX(sequence), 0) FROM orchestration_events",
-        read: "SELECT COUNT(command_id) FROM orchestration_events NOT INDEXED
-    WHERE sequence > ?1 AND sequence <= ?2",
+        // Of the index before it nearly all entries are of no command.
+        read: "SELECT
+      (SELECT COUNT(command_id) FROM orchestration_events NOT INDEXED
+        WHERE sequence > ?1 AND sequence <= ?2),
+      (SELECT COUNT(*) FROM orchestration_events
+        WHERE command_id IS NULL AND sequence > ?1 AND sequence <= ?2)",
     },
     Index {
         id: 186,
@@ -85,32 +92,54 @@ impl Index {
         Ok(sql.is_some_and(|sql| sql == self.sql))
     }
 
-    /// Not committed yet: a stop in the middle leaves what was there.
-    fn build<'a>(&self, conn: &'a Connection) -> rusqlite::Result<Transaction<'a>> {
+    /// Not committed yet: a stop in the middle leaves what was there. SQLite
+    /// cannot be interrupted while it drops an index, so whether to go on is
+    /// asked after that.
+    fn build<'a>(
+        &self,
+        conn: &'a Connection,
+        goes_on: impl FnOnce() -> bool,
+    ) -> rusqlite::Result<Option<Transaction<'a>>> {
         let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
         tx.execute_batch(&format!("DROP INDEX IF EXISTS {}", self.name))?;
+        if !goes_on() {
+            return Ok(None);
+        }
         tx.execute_batch(self.sql)?;
-        Ok(tx)
+        Ok(Some(tx))
     }
 
-    /// Makes it on the writer's connection. Says no, and changes nothing, if
-    /// that takes more than `longest`.
-    async fn make_within(&'static self, store: &Store, longest: Duration) -> Result<bool> {
-        // Whoever takes the handle out decides: the builder when it is done, or
-        // the clock. So the clock cannot interrupt the write that comes next.
+    /// Makes it on the writer's connection, or changes nothing.
+    async fn make_within(&'static self, store: &Store, longest: Duration) -> Result<Made> {
+        // There while the index is built. It is used and taken out under its
+        // lock, so it cannot interrupt the write that comes next.
         let building: Arc<Mutex<Option<InterruptHandle>>> = Arc::default();
+        let too_slow = Arc::new(AtomicBool::new(false));
         let (begin, begun) = oneshot::channel();
         let mut made = pin!(store.exclusive({
-            let building = Arc::clone(&building);
+            let (building, too_slow) = (Arc::clone(&building), Arc::clone(&too_slow));
             move |conn| {
+                // One may have begun while the rows were read.
+                if agents_work(conn)? {
+                    return Ok(Made::NotNow);
+                }
+                // The command ids are sorted, which must not be in memory.
+                conn.execute_batch("PRAGMA temp_store = FILE")?;
                 *slot(&building) = Some(conn.get_interrupt_handle());
                 let _ = begin.send(());
-                let built = self.build(conn);
-                if slot(&building).take().is_none() {
-                    return Ok(false);
-                }
-                built?.commit()?;
-                Ok::<_, Error>(true)
+                let built = self.build(conn, || !too_slow.load(Ordering::SeqCst));
+                slot(&building).take();
+                let made = if too_slow.load(Ordering::SeqCst) {
+                    drop(built);
+                    Ok(Made::TooSlow)
+                } else {
+                    built
+                        .and_then(|tx| tx.map_or(Ok(()), Transaction::commit))
+                        .map(|()| Made::Yes)
+                };
+                // The writer keeps temporary tables in memory otherwise.
+                conn.execute_batch("PRAGMA temp_store = MEMORY")?;
+                Ok::<_, Error>(made?)
             }
         }));
         // The writes before it do not count.
@@ -118,11 +147,24 @@ impl Index {
         if let Ok(made) = tokio::time::timeout(longest, &mut made).await {
             return made;
         }
-        if let Some(handle) = slot(&building).take() {
-            handle.interrupt();
+        too_slow.store(true, Ordering::SeqCst);
+        // Again and again: one between two statements stops neither.
+        loop {
+            if let Some(handle) = &*slot(&building) {
+                handle.interrupt();
+            }
+            if let Ok(made) = tokio::time::timeout(INTERRUPTS, &mut made).await {
+                return made;
+            }
         }
-        made.await
     }
+}
+
+enum Made {
+    Yes,
+    /// An agent works.
+    NotNow,
+    TooSlow,
 }
 
 fn slot(
@@ -135,7 +177,10 @@ fn slot(
 pub(crate) fn make_all(conn: &Connection) -> rusqlite::Result<()> {
     INDEXES
         .iter()
-        .try_for_each(|index| index.build(conn)?.commit())
+        .try_for_each(|index| match index.build(conn, || true)? {
+            Some(tx) => tx.commit(),
+            None => Ok(()),
+        })
 }
 
 fn missing(conn: &Connection) -> rusqlite::Result<Vec<&'static Index>> {
@@ -183,8 +228,11 @@ impl Store {
                 .await?;
             }
             match index.make_within(self, longest).await {
-                Ok(true) => tracing::info!(index = index.name, "made an index of the database"),
-                Ok(false) => {
+                Ok(Made::Yes) => {
+                    tracing::info!(index = index.name, "made an index of the database")
+                }
+                Ok(Made::NotNow) => return Ok(false),
+                Ok(Made::TooSlow) => {
                     tracing::warn!(
                         index = index.name,
                         "making an index of the database takes too long"

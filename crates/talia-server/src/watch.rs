@@ -52,7 +52,12 @@ pub async fn make_missing_indexes(store: Store, clock: Arc<dyn Clock>, stop: Can
             |is_done| !is_done,
         )
     };
-    if is_left().await {
+    // One that is being made ends by itself: the store waits for it.
+    let is_left_now = tokio::select! {
+        () = stop.cancelled() => return,
+        is_left = is_left() => is_left,
+    };
+    if is_left_now {
         every(clock, LOOK_FOR_INDEXES, stop, is_left).await;
     }
 }
