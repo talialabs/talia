@@ -75,7 +75,7 @@ a private copy of it and puts the patches on it, and everything else here works 
    `docs/design/as-built/talia-connect.md`, "Notices on the phone".
    - Only for the origins in `src/webPush/pushServices.ts` of the patch, a closed list with its sources.
    - Good for 12 hours at most. All that ask within the same hour get the same token.
-   - Only with the machine's own credential, and 10 times a minute.
+   - Only with the machine's own credential, and 10 times a minute, counted by the machine's key.
    - Without `CONNECT_PUSH_KEY` the answer is 503 "This Talia Connect has no key for phone notices", and everything
      else works. So this can be deployed before the key is there and before any machine asks.
 
@@ -320,9 +320,10 @@ password manager. Without it the secrets in the deployment's state cannot be rea
 `CONNECT_PUSH_KEY`, a secret of the environment `connect` (step 5, which comes first). It is made and stored in one go, so that
 nobody sees it and no file has it:
 
-    connect/service/push-key | gh secret set CONNECT_PUSH_KEY --env connect --repo talialabs/talia
+    connect/service/push-key --store talialabs/talia
 
-`gh` encrypts it before it leaves the computer, and GitHub never shows it again. **Nobody keeps a copy.** Then
+`gh`, which has to be signed in, encrypts it before it leaves the computer, and GitHub never shows it again. If the key could not
+be made, the one before stays. **Nobody keeps a copy.** Then
 run `check` of `connect.yml`: it names the *public* key, which anybody may know, or says what is wrong. `deploy` puts it into the Worker.
 
 - **If it is lost or got out**: the same command again, and `deploy`. Until a phone has subscribed anew it gets no
@@ -466,6 +467,16 @@ A lower `RELAY_MAX_TUNNELS` takes nobody's machine away, it only refuses new one
 
 **To go back to the version before**: revert its pull request on `main` and run `connect.yml` again; a run takes nothing but
 `main`.
+
+**When a machine was taken over** (or its disk copied): it has the push addresses of the phones that get notices from
+it, and with a signature, which is good for up to 12 hours, it can go on calling them. Any linked machine's signature fits, as all share one key.
+So, besides what the machine itself needs: take it out of the account, and then open the page once on each of those phones. The page then sees
+that a machine is gone and takes a new push address, and the old one is dead. (The page's part is not built yet:
+`docs/design/as-built/talia-connect.md`, "Notices on the phone".)
+
+**When a phone is lost**: end its session at Clerk first, then press "Revoke" for the phone on **each**
+machine. The machines do not hear of what ends at Clerk, and would go on sending titles to the phone, for 14 days
+after it was last connected at the most. In the other order the phone can come back in between, unless new devices have to be approved.
 
 **When a token of the deployment got out**: delete it where it was made (the database: reset its password), make a new one, put it
 into the environment, run `deploy`.

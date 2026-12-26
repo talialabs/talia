@@ -227,13 +227,41 @@ older page of ours do not look at.
 
 | Who asks whom | Route | Who may | What goes over |
 | --- | --- | --- | --- |
-| machine, service | `POST /v1/environments/<id>/web-push-signature` | a linked machine, with its own credential (`t3env_…`), for itself; 10 a minute | there: `{audience?}`, the origin of a push service. Back: `{publicKey, signature?}`, without an audience the key alone. 400 another address, 401, 429 with `retry-after`, 503 with a sentence: no key, or closed |
-| page, machine | `GET N` | a session with `orchestration:read` that is not an agent's or a linked server's (`mcp-client`) | back: `{publicKey, on, onlyWhenNeeded}` for this device alone; never an address |
-| page, machine | `PUT N` | the same | there: `{publicKey, address, keys: {p256dh, auth}, onlyWhenNeeded}`. Refused: an address outside the list, another public key than the service's, more than the limits |
+| machine, service | `POST /v1/environments/<id>/web-push-signature` | a linked machine, with its own credential (`t3env_…`), for itself; 10 a minute, counted by its public key | there: `{audience?}`, the origin of a push service. Back: `{publicKey, signature?}`, without an audience the key alone. 400 another address, 401, 429 with `retry-after`, 503 with a sentence: no key, or closed |
+| page, machine | `GET N` | a session with `orchestration:read` that is not an agent's or a linked server's (`mcp-client`) | back: `{publicKey, on, onlyWhenNeeded}` for this device alone; never an address. The machine asks the service for the key, at most once a minute. Without one: `{publicKey: null, reason, on, onlyWhenNeeded}`, below |
+| page, machine | `PUT N` | the same | there: `{publicKey, address, keys: {p256dh, auth}, onlyWhenNeeded}`. Kept with the public key it is good for. The same address under another device is dropped there. The refusals are below |
 | page, machine | `DELETE N` | the same | this device's address is forgotten |
 | page, machine | `POST N/test` | the same | one made-up notice to this device alone; rarely |
 | page, machine | `POST N/looking` | the same | `{threadId or null}`: what is open and visible on this device. Holds for a minute, the page repeats it |
 | machine, push service | `POST <address>` | | the encrypted text (RFC 8291), `Authorization: vapid …`, `TTL`, `Urgency`, `Topic` (a hash of the thread) |
+
+Every refusal has a `reason` and a sentence. The page goes by the `reason`:
+
+| `reason` | Status of `PUT N` | When |
+| --- | --- | --- |
+| `notLinked` | 409 | this machine is in no account, or the service answers 401 |
+| `noKey` | 503 | the service answers `RelayWebPushNotConfiguredError`, or 404: it is older than this |
+| `closed` | 503 | the service is closed (its `RelayEnvironmentLinkUnavailableError`) |
+| `serviceAway` | 503 | it does not answer, or something else |
+| `otherKey` | 409 | the phone's address is good for another key than the service has now: subscribe anew |
+| `addressRefused` | 400 | an address outside the list, or keys that are none |
+| `tooMany` | 409 | the machine has its 20 |
+
+The first four are also those of `GET N`, with 200. No session is 401, one that may not is 403, as everywhere.
+
+**The message** that a machine encrypts, for the page's service worker:
+
+    {"v": 1, "environmentId": "…", "threadId": "…", "kind": "approval", "title": "…", "line": "…"}
+
+- `kind` is `approval`, `input`, `finished`, `failed` or `test` (then `threadId` is `null`). `title` and `line` are plain text, cut to 120 characters each, so it always fits
+  in the 4 KB of a notice.
+- `v` goes up when an older worker would read it wrongly. A new field or `kind` alone does not raise it: a worker shows `title` and `line` of a
+  `kind` it does not know.
+- What a worker cannot read (another `v`, no JSON, a field that is missing) is a notice all the same: "Talia", "Something happened in one of your
+  threads." A tap opens the page's start.
+- A tap builds the thread's address on the page's own origin from the two ids, each encoded. There is no address in the message, and one
+  that stood there would not be opened. So Apple's declarative form, which needs one, is not used.
+- `tag` is made of the two ids, so a newer notice of a thread takes the older one's place.
 
 A guest has no session of `talia-auth` at all, so every one of `N` answers 401.
 
@@ -241,7 +269,7 @@ A guest has no session of `talia-auth` at all, so every one of `N` answers 401.
 | --- | --- | --- |
 | the signing key | the service, a secret of the Worker; its maker is `connect/service/push-key` | when it is replaced: phones subscribe anew by themselves at the next opening |
 | a signature | the machine, in memory, until an hour before its end | with the link, at a restart, when a push service says 401 or 403 |
-| a push address | the machine, a file in `secrets/` that only the user can read, by device: the thumbprint of its key, or the session of a client without one. Never in a log, an error, `Debug`, an answer | the phone turns it off or signs out; its device or session is revoked, removed or (without a key) expires; the link ends, also when the service no longer knows it; the push service says 404 or 410; the device was not here for 30 days |
+| a push address | the machine, a file in `secrets/` that only the user can read, by device: the thumbprint of its key, or the session of a client without one. Never in a log, an error, `Debug`, an answer | the phone turns it off or signs out; its device or session is revoked or removed; **the last session of its key ends, unless the key is in `auth_connect_devices`** (only what came over Connect is, and only that can be revoked by name later); a client without a key: its session ends; the link ends, also when the service no longer knows it; the push service says 404 or 410; the device was not here for 14 days |
 | what was announced last, for each thread | the machine, beside it | with the thread |
 | that notices are on, and "Only when a thread needs you" | the phone's browser, and the machine with the address | when it is turned off |
 
@@ -257,18 +285,23 @@ A guest has no session of `talia-auth` at all, so every one of `N` answers 401.
   the server was off is compared with what was announced last, so nothing comes twice. "Only when a thread needs you" leaves out what
   finished, as T3's words say. A newer notice of a thread takes the place of the older one, on the phone (`tag`) and on its way (`Topic`).
 - **A phone with several machines** has one address, good for one public key. The page gives it only to machines that name the same key. If all that
-  answer name another one than the phone has, it subscribes anew; if they differ it leaves things as they are, and a machine asks the
-  service again when a push service refuses its signature.
+  answer name another one than the phone has, it subscribes anew; if they differ it leaves things as they are. A machine keeps the key beside each
+  address and does not send when the service has another one by now; the address waits for the phone's next visit.
+- **Turning it off**, and signing out, is for the whole phone: the page tells each machine it reaches (`DELETE N`) and calls `unsubscribe()` in
+  the browser. So the address is dead also for a machine that is off just then, which learns it by the 410 of its next notice.
+- **A machine that leaves the account** may have been taken over. It keeps the addresses if it likes, and any linked machine's signature
+  fits, as all share one key. So the page subscribes anew when a machine it gave the address to is no longer in the account, at once or at its next
+  opening, and gives the new address to the others.
 
 **The rules, one by one.**
 
 | Rule | Held by |
 | --- | --- |
-| The machine encrypts, the service sees neither titles nor push addresses | The route takes an origin and refuses anything longer. It does learn which push service a machine sends to, and about twice a day that it wants to. For Microsoft the origin names a region too |
+| The machine encrypts, the service sees neither titles nor push addresses | The route takes an origin and refuses anything longer. It does learn which push service a machine sends to, and when it asks: about twice a day, and when the page is opened. For Microsoft the origin names a region too |
 | The key is never shown | Made and stored in one go; tests make their own; `inspect.ts` names the public key only |
 | A signature: closed list, at most 24 h, linked machines, a limit | 11 to 12 hours; the list and the credential above. An unlinked machine is refused at once, or after 30 seconds by a part of the service that still remembers it, as at all its routes. What it had before is good until it ends, but it has no addresses any more |
 | Addresses only to machines the phone is connected to, over the signed-in connection | The page sends `PUT N` only over an open connection. The service has no route for them |
-| Forgotten | The table above. A machine that is off when the phone signs out keeps a dead address: the page gives it back to the browser, and the first notice is answered with 410. One that is taken out of the account while it is off learns it at its next question to the service, before it can send; one that is on, within the hour |
+| Forgotten | The table above. A machine that is off when the phone signs out keeps a dead address ("Turning it off"). **Not covered**: a sign-in that ends elsewhere, below. One that is taken out of the account while it is off learns it at its next question to the service, before it can send; one that is on, within the hour |
 | Only to push services | Above, twice |
 | Who may subscribe | `GET N` above |
 | What stands in a notice | Above |
@@ -278,9 +311,13 @@ A guest has no session of `talia-auth` at all, so every one of `N` answers 401.
 Decided on the way, and not in the task:
 
 - A Connect device's session lasts an hour, and the notices are for when the page is closed. So the address goes with the
-  **device** and not with that session. Hence the 30 days.
+  **device** and not with that session, as long as the device can be revoked by name.
+- **A sign-in to the account that ends elsewhere reaches no machine**: a lost phone whose session was ended at Clerk, a person who was locked there.
+  Clerk tells the service only of a deleted account (its links then end, and with them the notices), and the service
+  does not know the phones. The titles go on to that phone. What ends it: "Revoke" for the device on each machine. By itself it ends 14 days after the
+  phone was last connected.
 - With approval of new devices off, a revoked phone that is still signed in to the account may come back, and is announced
-  (`talia-auth.md`). Its page then turns the notices on again there. To end that: sign it out of the account, or turn approval on.
+  (`talia-auth.md`). Its page then turns the notices on again there. To end that: end its session at Clerk before revoking it, or turn approval on.
 
 ## Other than upstream
 

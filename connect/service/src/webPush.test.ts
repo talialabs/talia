@@ -23,16 +23,19 @@ type Host = typeof host;
 interface Asked {
   readonly path?: Host;
   readonly authorization?: string;
+  /** A credential that is known only once the story runs. */
+  readonly credential?: () => string;
 }
 /** The machine asks, with its own credential and for itself unless something else is said. */
-const ask = (from: Host, body: unknown, { path = from, authorization }: Asked = {}) =>
+const ask = (from: Host, body: unknown, { path = from, authorization, credential }: Asked = {}) =>
   Story.do(`${from.id} asks for ${JSON.stringify(body)}`, (state) =>
     state
       .http("POST", `/v1/environments/${path.id}/web-push-signature`, {
         headers: {
           "content-type": "application/json",
           authorization:
-            authorization ?? `Bearer ${state.getLinkedHost(from).environmentCredential}`,
+            authorization ??
+            `Bearer ${credential?.() ?? state.getLinkedHost(from).environmentCredential}`,
         },
         body: JSON.stringify(body),
       })
@@ -236,9 +239,10 @@ describe("a linked machine", () => {
     story("often", key)(
       linked,
       ...[Story.User.link(alice, other), Story.ok()],
-      Story.do("the limit is reached for one", ({ ctx }) =>
+      Story.do("the limit is reached for whoever asks first", ({ ctx }) =>
         Effect.sync(() => {
-          ctx.rateLimits.allowWebPushSignature = (asked) => asked !== host.id;
+          let first: string | undefined;
+          ctx.rateLimits.allowWebPushSignature = (asked) => asked !== (first ??= asked);
         }),
       ),
       ask(host, { audience: APPLE }),
@@ -249,6 +253,41 @@ describe("a linked machine", () => {
       ...[ask(other, { audience: APPLE }), Story.ok()],
     ),
   );
+
+  it.effect("does not lose its share to another account that links the same id", () => {
+    const bob = Story.User.ref("user_bob");
+    const impostor = Story.Host.impostorOf(host);
+    const asked = new Map<string, number>();
+    const tooOften = Story.status(429, { code: "web_push_rate_limited" });
+    // The kit knows a linked machine by its id, so the second one takes the place of the first there.
+    let own = "";
+    const credential = () => own;
+    return story("same id", key)(
+      linked,
+      Story.do("the machine keeps its credential", (state) =>
+        Effect.sync(() => {
+          own = state.getLinkedHost(host).environmentCredential!;
+        }),
+      ),
+      ...[Story.User.link(bob, impostor), Story.ok()],
+      Story.do("each may ask twice", ({ ctx }) =>
+        Effect.sync(() => {
+          ctx.rateLimits.allowWebPushSignature = (who) => {
+            asked.set(who, (asked.get(who) ?? 0) + 1);
+            return asked.get(who)! <= 2;
+          };
+        }),
+      ),
+      ...[ask(impostor, {}), Story.ok(), ask(impostor, {}), Story.ok()],
+      ...[ask(impostor, {}), tooOften],
+      ...[ask(host, { audience: APPLE }, { credential }), Story.ok()],
+      ...[ask(host, {}, { credential }), Story.ok()],
+      ...[ask(host, {}, { credential }), tooOften],
+      Story.expect("two were counted", () => {
+        expect([...asked.values()]).toEqual([3, 3]);
+      }),
+    );
+  });
 
   it.effect.each([
     ["no key", undefined],

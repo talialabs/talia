@@ -83,6 +83,33 @@ for wrong in '{"branch_policies":[]}' '{"branch_policies":[{"name":"*","type":"b
   ! guard "$rules" "$wrong" >/dev/null || fail "the guard accepted the branches $wrong"
 done
 
+# The key for phone notices is stored whole or not at all, and `gh` gets it where nobody can read it.
+cat >"$stand_in/gh" <<'GH'
+#!/bin/sh
+echo "$@" >"$STORED.arguments"
+cat >"$STORED"
+GH
+stored="$stand_in/stored"
+store() { STORED=$stored PATH="$stand_in:$PATH" "$here/push-key" "$@" 2>&1; }
+said=$(store --store example/talia) || fail "the key for phone notices was not stored: $said"
+key=$(cat "$stored")
+[ "${#key}" = 184 ] && check "CONNECT_PUSH_KEY=$key" >/dev/null || fail "what was stored is no key for phone notices"
+[ "$(cat "$stored.arguments")" = "secret set CONNECT_PUSH_KEY --env connect --repo example/talia" ] || fail "gh was asked for something else"
+[[ $said != *"$key"* ]] || fail "push-key showed the key"
+rm "$stored" "$stored.arguments"
+for broken in 'exit 1' 'echo made-up'; do
+  printf '#!/bin/sh\n%s\n' "$broken" >"$stand_in/openssl"
+  chmod +x "$stand_in/openssl"
+  ! store --store example/talia >/dev/null || fail "push-key went on without a key"
+  [ ! -e "$stored.arguments" ] || fail "push-key began gh without a key, which would replace a good one"
+done
+rm "$stand_in/openssl"
+for wrong in --store "--store talia" "--store a/b c" --other; do
+  # shellcheck disable=SC2086
+  ! store $wrong >/dev/null || fail "push-key accepted $wrong"
+done
+[ ! -e "$stored.arguments" ] || fail "push-key stored something without being told where"
+
 "$here/run-in-copy" inspect.ts --made-up
 # Settings that must not get through.
 for wrong in RELAY_MAX_TUNNELS=901 RELAY_MAX_TUNNELS= CLERK_SECRET_KEY= CONNECT_CLOSED=; do

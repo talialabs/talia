@@ -12,7 +12,8 @@ So this service sees neither titles nor push addresses, unlike with T3's own pus
  - Only for the push services of the browsers, a closed list (src/webPush/pushServices.ts). The
    origin has to be written exactly; nothing is repaired.
  - All that ask within one hour get the same token: Apple wants no new one more often than hourly.
- - 10 times a minute for each machine. When Cloudflare's limiter is away the answer is no, unlike at
+ - 10 times a minute for each machine, by its public key: its id is no secret, and another account can
+   link the same one. When Cloudflare's limiter is away the answer is no, unlike at
    T3's addresses: what a machine has is good for hours.
  - Without the key, or with something else in its place, the answer is 503 with a sentence, and
    everything else works. The log says that it is no key, and never what it is.
@@ -37,7 +38,7 @@ index cdbe1e1033..82e79f8fc6 100644
      readonly cloudMintPrivateKey: Redacted.Redacted<string>;
      readonly cloudMintPublicKey: string;
 diff --git a/infra/relay/src/http/Api.ts b/infra/relay/src/http/Api.ts
-index 41f394570d..71518d7102 100644
+index 41f394570d..9e013bfeb9 100644
 --- a/infra/relay/src/http/Api.ts
 +++ b/infra/relay/src/http/Api.ts
 @@ -57,6 +57,9 @@ import {
@@ -67,7 +68,7 @@ index 41f394570d..71518d7102 100644
      const requireOwnEnvironment =
        /* Request instrumentation already owns the span; keep this helper in that context. */
        Effect.fnUntraced(function* (environmentId: string) {
-@@ -1725,6 +1731,53 @@ export const layerServerApi = HttpApiBuilder.group(
+@@ -1725,6 +1731,56 @@ export const layerServerApi = HttpApiBuilder.group(
            });
            return { pending };
          }, mapRelayCommonApiErrors("not_authorized")),
@@ -77,7 +78,10 @@ index 41f394570d..71518d7102 100644
 +        Effect.fn("relay.api.server.signWebPush")(
 +          function* ({ params, payload }) {
 +            yield* requireOwnEnvironment(params.environmentId);
-+            if (!(yield* webPushRateLimiter.allow(params.environmentId))) {
++            // Not by the id, which is no secret: another account can link the same one, with a key of
++            // its own, and would use up the real machine's share.
++            const { environmentPublicKey } = yield* RelayEnvironmentPrincipal;
++            if (!(yield* webPushRateLimiter.allow(environmentPublicKey))) {
 +              yield* HttpEffect.appendPreResponseHandler((_request, response) =>
 +                Effect.succeed(
 +                  HttpServerResponse.setHeader(
@@ -143,7 +147,7 @@ index 89ccb5aaaf..3c9564d1af 100644
    ),
 diff --git a/infra/relay/src/webPush/WebPushSigner.ts b/infra/relay/src/webPush/WebPushSigner.ts
 new file mode 100644
-index 0000000000..4bdd224513
+index 0000000000..d4265fa705
 --- /dev/null
 +++ b/infra/relay/src/webPush/WebPushSigner.ts
 @@ -0,0 +1,138 @@
@@ -162,12 +166,12 @@ index 0000000000..4bdd224513
 +import * as RelayConfiguration from "../Config.ts";
 +import { isPushServiceOrigin } from "./pushServices.ts";
 +
-+/** How often one machine may ask. It needs one signature for each push service in half a day. */
++/** How often one machine may ask, told apart by its public key. It needs one signature for each push service in half a day. */
 +export const WEB_PUSH_SIGNATURE_RATE_LIMIT = { limit: 10, periodSeconds: 60 } as const;
 +
 +export class WebPushSignatureRateLimiter extends Context.Service<
 +  WebPushSignatureRateLimiter,
-+  { readonly allow: (environmentId: string) => Effect.Effect<boolean> }
++  { readonly allow: (environmentPublicKey: string) => Effect.Effect<boolean> }
 +>()("talia/webPush/WebPushSigner/WebPushSignatureRateLimiter") {}
 +
 +export class WebPushSignatureRateLimited extends Schema.TaggedError<WebPushSignatureRateLimited>()(
