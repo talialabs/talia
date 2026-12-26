@@ -1637,8 +1637,8 @@ pub(crate) fn at_work(lines: El, whole: bool, shown: Shown) -> El {
 }
 
 /// The icon of a project in a row that is put away: faint, and as it is under the pointer
-/// (`DIMMED_PROJECT_ICON_CLASS_NAME`). In the light it is grey besides, a picture excepted: Rune
-/// greys drawn icons alone.
+/// (`DIMMED_PROJECT_ICON_CLASS_NAME`). In the light it is grey besides, a picture or emoji
+/// excepted: Rune does not grey those.
 pub(crate) fn dimmed(look: &Look, icon: El) -> El {
     let motion = even(USUAL);
     if look.is_dark() {

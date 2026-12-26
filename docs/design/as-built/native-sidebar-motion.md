@@ -52,7 +52,7 @@ that of `refurnish`, which has the pin's older list motion. Files without a fold
 | Row under the pointer | its ground changes at once | = |
 | Buttons of a row, and what they replace | fade in 150 ms; in the card's corner at once | = |
 | Receding rows (working) | 70 %, whole under the pointer, 150 ms | = |
-| Project icon | 55 % and grey (dark 40 %), whole under the pointer | = ; a project's own picture is faint but not grey, as Rune greys drawn icons alone. The short list has none |
+| Project icon | 55 % and grey (dark 40 %), whole under the pointer | = ; a project's own picture or emoji is faint but not grey, as Rune does not grey pictures. The short list has none |
 | Pin of a pinned row | becomes a crossed one under the pointer | = |
 | Load a thread before it is opened | after 150 ms on its row, or as the button goes down; let go 1 s after | = ; two at the most, and not while the list scrolls under the pointer |
 | Press Settle, Un-settle or Wake and pull over other rows (from 6 on) | marks those of its section; letting go does it to all, Escape and leaving the list at a side nothing | = (`app/sweep.rs`); in the short list a section is what has a heading there. One "Undo" takes a settled pull back; un-settling and waking have none, as there |
