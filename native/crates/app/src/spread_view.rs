@@ -107,7 +107,10 @@ pub(crate) fn focus(app: &App, tx: &mut Tx, ring: bool) {
         Some(one) if !facts.auto => one.environment.as_str(),
         _ => "auto",
     };
-    pane_view::focus_now(main, tx, &format!("run-on:{chosen}"), ring);
+    // The list stands with the conversation, also when what is beside that has the keyboard.
+    main.with_pane(main.talk_pane(), |main| {
+        pane_view::focus_now(main, tx, &format!("run-on:{chosen}"), ring);
+    });
 }
 
 /// The list of the button: the machines, then "Auto balance".

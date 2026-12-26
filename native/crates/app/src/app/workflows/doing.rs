@@ -137,9 +137,12 @@ impl Main {
         }
     }
 
-    /// The id and title of the run whose cancelling is asked about.
+    /// The id and title of the run whose cancelling is asked about, while the page is in front.
     #[must_use]
     pub fn cancelling_run(&self) -> Option<(&str, &str)> {
+        if self.page() != Some(Page::Workflows) {
+            return None;
+        }
         let (run, title) = self.workflows.doing.cancelling.as_ref()?;
         Some((run, title))
     }

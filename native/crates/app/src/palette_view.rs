@@ -265,6 +265,7 @@ pub fn run(app: &mut App, tx: &mut Tx, command: Command) {
         Command::ChooseWorkspace => {
             main.open_draft_menu(Menu::Mode);
             choose::focus_list(main, tx, true);
+            crate::pane_view::lists(app);
         }
         Command::Beside(letter) => {
             surfaces::open_beside(main, letter, tx);

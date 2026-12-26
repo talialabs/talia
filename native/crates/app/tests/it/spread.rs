@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::{App, Server};
+use talia_native::app::right::Surface;
+use talia_native::app::{App, Main, Server};
 use talia_native::scenes;
 use talia_native_client::Action;
 use talia_native_client::client::Event;
@@ -895,6 +896,23 @@ fn the_machine_of_a_new_thread_is_chosen_and_stepped_through_by_key() {
     assert_ne!(next, before);
     key(&mut runtime, 8);
     assert_eq!(shown(&runtime), before);
+
+    // Its files have the keyboard: the list gets it all the same.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_files();
+        let files = |main: &Main| matches!(main.surface(), Some(Surface::Files));
+        let mut panes = main.panes().into_iter();
+        let pane = panes.find(|pane| main.with_pane(*pane, files) == Some(true));
+        main.focus_pane(pane.expect("the files beside it"));
+    });
+    settle(&mut runtime);
+    key(&mut runtime, 7);
+    assert!(open(&runtime));
+    let elements = runtime.elements();
+    let at = elements.iter().find(|one| one.focused);
+    let at = at.map(|one| one.path.as_str()).unwrap_or_default();
+    assert!(at.contains("run-on:"), "the keyboard is at {at:?}");
 }
 
 /// The web app's `thread.pin`, on whatever has the keyboard.

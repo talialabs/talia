@@ -12,17 +12,32 @@ use talia_native_client::shell::ThreadRow;
 use talia_native_client::time::Millis;
 
 use super::Main;
+use super::pages::Page;
 use super::rest::Rest;
 use super::thread_pulls::pull_of;
 
 /// The wake of the hover card's waits.
 pub(crate) const WAKE: WakeKey = WakeKey::new(33);
 
-enum Picking {
+struct Picking {
+    what: Picked,
+    from: Origin,
+}
+
+enum Picked {
     /// An issue, by id.
     Issue(String),
     /// A pull request, by its address.
     Pull(String),
+}
+
+/// What was in front of the person when a thread was asked for.
+#[derive(PartialEq)]
+struct Origin {
+    page: Option<Page>,
+    thread: Option<String>,
+    /// The issue that is chosen on that page, or the pull request that is shown.
+    subject: Option<String>,
 }
 
 #[derive(Default)]
@@ -93,16 +108,17 @@ impl Main {
     /// Asks which thread the issue is to be linked to.
     pub fn pick_issue_thread(&mut self, issue: &str) {
         self.close_issue_menu();
-        self.pick_thread(Picking::Issue(issue.to_owned()));
+        self.pick_thread(Picked::Issue(issue.to_owned()));
     }
 
     /// Asks which thread the pull request at `address` is to be linked to.
     pub(crate) fn pick_pull_thread(&mut self, address: &str) {
-        self.pick_thread(Picking::Pull(address.to_owned()));
+        self.pick_thread(Picked::Pull(address.to_owned()));
     }
 
-    fn pick_thread(&mut self, what: Picking) {
-        self.issue_links.picking = Some(what);
+    fn pick_thread(&mut self, what: Picked) {
+        let from = self.link_origin();
+        self.issue_links.picking = Some(Picking { what, from });
         self.issue_links.query.replace_text(String::new());
         self.issue_links.highlighted = 0;
     }
@@ -111,10 +127,29 @@ impl Main {
         self.issue_links.picking = None;
     }
 
+    fn link_origin(&self) -> Origin {
+        let page = self.page();
+        Origin {
+            page,
+            thread: self.thread_id().map(str::to_owned),
+            subject: match page {
+                Some(Page::Issues) => self.issues.selected().map(str::to_owned),
+                _ => self.pull_key(),
+            },
+        }
+    }
+
+    /// What a thread is being picked for, while the issue or pull request it was asked from is in
+    /// front. Elsewhere the question waits.
+    fn picks_thread_for(&self) -> Option<&Picked> {
+        let picking = self.issue_links.picking.as_ref()?;
+        (picking.from == self.link_origin()).then_some(&picking.what)
+    }
+
     /// The issue a thread is being picked for.
     #[must_use]
     pub fn picking_for(&self) -> Option<&Reference> {
-        let Some(Picking::Issue(issue)) = &self.issue_links.picking else {
+        let Some(Picked::Issue(issue)) = self.picks_thread_for() else {
             return None;
         };
         self.issues.opened(issue).map(|opened| &opened.reference)
@@ -123,8 +158,8 @@ impl Main {
     /// The address of the pull request a thread is being picked for.
     #[must_use]
     pub(crate) fn picking_for_pull(&self) -> Option<&str> {
-        match &self.issue_links.picking {
-            Some(Picking::Pull(address)) => Some(address),
+        match self.picks_thread_for() {
+            Some(Picked::Pull(address)) => Some(address),
             _ => None,
         }
     }
@@ -179,12 +214,12 @@ impl Main {
     /// picked.
     pub fn link_picked(&mut self, thread: &str) {
         let row = { self.view.shell.threads.iter() }.find(|row| row.id == thread);
-        if row.is_none_or(|row| self.holds_picked(row)) {
+        if self.picks_thread_for().is_none() || row.is_none_or(|row| self.holds_picked(row)) {
             return;
         }
-        match self.issue_links.picking.take() {
-            Some(Picking::Issue(issue)) => self.link_issue(&issue, thread, false),
-            Some(Picking::Pull(address)) => self.link_pull_to(thread, &address),
+        match self.issue_links.picking.take().map(|one| one.what) {
+            Some(Picked::Issue(issue)) => self.link_issue(&issue, thread, false),
+            Some(Picked::Pull(address)) => self.link_pull_to(thread, &address),
             None => {}
         }
     }

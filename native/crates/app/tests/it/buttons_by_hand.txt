@@ -11,7 +11,7 @@ attachments.rs 5
 background_view.rs 2
 banners_view.rs 3
 branch_menu_view.rs 1
-browse_view.rs 4
+browse_view.rs 3
 browse_view/file.rs 1
 browse_view/head.rs 2
 browser_extras.rs 1

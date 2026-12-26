@@ -434,6 +434,13 @@ impl Main {
         { front.selected.as_deref() }.or_else(|| Some(&front.held.as_ref()?.thread))
     }
 
+    /// Whether the person sees a dialog of this thread: its pane has the keyboard, and nothing lies
+    /// over it.
+    pub(super) fn is_in_sight(&self, thread: &str) -> bool {
+        let here = !self.aside && !self.beside.behind && !self.panes_covered();
+        here && self.keyboard_thread() == Some(thread)
+    }
+
     /// The terminal in use there.
     #[must_use]
     pub fn keyboard_terminal(&self) -> Option<&str> {

@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use rune::{Key, KeyEvent, Runtime};
 use talia_native::app::pages::Page;
+use talia_native::app::settings::Page as SettingsPage;
 use talia_native::app::viewer::Origin;
 use talia_native::app::{App, Main};
 use talia_native::menu;
@@ -291,7 +292,7 @@ fn escape_leaves_the_drawing_first_and_the_viewer_after_it() {
 }
 
 /// "Settings…" in the menu bar, which has the key ⌘, too: the window itself knows no such key.
-fn settings_by_menu(runtime: &mut Runtime<App>) {
+pub(crate) fn settings_by_menu(runtime: &mut Runtime<App>) {
     let items = menu::items(true, false, shortcuts::defaults());
     let item = items.iter().find(|item| item.title() == "Settings…");
     let item = item.expect("the entry");
@@ -372,11 +373,20 @@ fn no_dialog_of_a_thread_or_a_page_lies_over_the_settings() {
         ("publish", "publish-dialog"),
         ("issue-picker", "issue-link-picker"),
         ("link-pull", "link-pull-dialog"),
+        ("start-checkout", "pull-dialog"),
+        ("plan-save", "plan-save-dialog"),
+        ("file-picker", "file-picker"),
     ];
     for (name, dialog) in dialogs {
         let mut runtime = scene(name);
         assert!(runtime.find(dialog).is_some(), "{name}");
-        settings_by_menu(&mut runtime);
+        if name == "file-picker" {
+            // It lies over the palette's place, so it holds "Settings…" back. "Check for Updates…"
+            // is not held back, and does this.
+            main_mut(&mut runtime, |main| main.open_settings(SettingsPage::About));
+        } else {
+            settings_by_menu(&mut runtime);
+        }
         assert!(runtime.find(dialog).is_none(), "{name}");
         main_mut(&mut runtime, Main::close_settings);
         assert!(runtime.find(dialog).is_some(), "{name}");

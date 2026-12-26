@@ -69,7 +69,7 @@ pub(crate) fn plan_save(app: &mut App) {
     plan_menu(app);
     if let Some(main) = app.main_mut() {
         main.ask_where_to_save_plan();
-        if let Some(save) = &mut main.turns.plan_save {
+        if let Some(save) = main.plan_save_mut() {
             save.error = Some("Could not save plan. The folder cannot be written.".into());
         }
     }

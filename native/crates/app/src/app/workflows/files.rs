@@ -372,6 +372,8 @@ impl Main {
             // A file the folder does not have yet exists once it is saved.
             None => (String::new(), definitions::TEMPLATE.to_owned()),
         };
+        // What was asked was about the one that was open.
+        state.leave();
         state.opens += 1;
         let mut open = Open::new(name, &source);
         open.id = state.opens;
@@ -560,12 +562,12 @@ impl Main {
         open.id = id;
     }
 
-    /// The name of the file whose deletion is asked about.
+    /// The name of the file whose deletion is asked about, while the page is in front.
     #[must_use]
     pub fn deleting_definition(&self) -> Option<&str> {
         let state = &self.workflows.files;
         let open = state.open.as_ref()?;
-        state.deleting.then_some(open.name.as_str())
+        (state.deleting && self.page() == Some(Page::Workflows)).then_some(open.name.as_str())
     }
 
     pub fn ask_delete_definition(&mut self) {
@@ -656,7 +658,7 @@ impl Main {
 
     #[must_use]
     pub fn leaving_definition(&self) -> bool {
-        self.workflows.files.leaving.is_some()
+        self.workflows.files.leaving.is_some() && self.page() == Some(Page::Workflows)
     }
 
     pub fn answer_leave_definition(&mut self, yes: bool) {

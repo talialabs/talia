@@ -326,6 +326,7 @@ impl Main {
         self.mcp.leave();
         self.handoff_cards.clear();
         self.link_cards.clear();
+        self.turns.plan_menu = None;
         self.advance_at = None;
         self.followed.clear();
         if self.is_front() {

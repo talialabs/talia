@@ -3682,6 +3682,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - The other dialogs of a thread or a page (`over_the_panes` in `lib.rs`) are not drawn while the settings or the
   usage are open, and come back with what was typed in them. "Add project" is no thread's: it stays, over
   them, as in upstream's command palette.
+- A dialog of a thread or a page is drawn, and acts, only while that is in front (`link_dialog`, `checkout_dialog`,
+  `plan_save`, `Picking::from`, `view_editor`), whatever led away; then it waits with what was typed. Upstream
+  closes it and loses the words. "Go to file" and the search in all files are closed, as there.
 - The viewer calls a picture of an answer by its own words (`![words](…)`), and by its file's name where
   it has none (refurnish then says "image"). It is saved and added to the chat under the file's name.
 - A picture with a web address is got when its answer is laid out, without credentials (`http::foreign`). Nothing

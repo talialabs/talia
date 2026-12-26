@@ -924,6 +924,7 @@ fn over_the_panes(
     over.extend(pull_head_view::review(look, main));
     over.extend(comment_help_view::overlay(look, main));
     over.extend(publish_view::dialog(app, main, dark));
+    over.extend(starts_view::checkout(app, main, dark));
     over.extend(pasted_view::dialog(app, main, dark));
     over.extend(background_view::dialog(app, main, dark, window));
     over
@@ -1249,7 +1250,7 @@ fn drawn(app: &App, cx: &mut Cx<App>) -> El {
         // Over the settings: a project is added to another machine from its page there.
         .children(handoff_view::dialog(app, main, dark))
         .children(removing)
-        .children(browse_view::overlay(app, main, dark))
+        .children(browse_view::overlay(app, main, dark).filter(|_| !covered))
         .children(palette_view::overlay(app, main, dark))
         .children(workflows_view::parting(app, look, cx.window_size()))
         .children(menus)

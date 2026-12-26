@@ -287,6 +287,12 @@ pub(crate) fn walks(app: &mut App, event: &KeyEvent) {
     }
 }
 
+/// A shortcut opens a list in a pane: the keyboard goes there because a person took it there, also
+/// where another pane stays in front, and is looked at no more.
+pub(crate) fn lists(app: &mut App) {
+    app.caret_left = None;
+}
+
 /// Takes the caret out of the pane that a press left. Rune leaves it there when a link is pressed
 /// or the right button, and gives it back after a menu; then the keys of the window would do
 /// something in one pane while the letters go to the other. A blur that is asked for in the press
@@ -304,7 +310,7 @@ pub(crate) fn settle_caret(app: &mut App, tx: &mut Tx) -> bool {
     }
     // It is nowhere while a menu is open, and nowhere at once when plain words were pressed.
     // Nothing wakes for that: [`comes_back`] does when the menu is closed. The note stays until
-    // then: a press or Tab ends it before.
+    // then: a press, Tab or a list opened by its keys ends it before.
     if now.is_none() && !pressed_now {
         return false;
     }

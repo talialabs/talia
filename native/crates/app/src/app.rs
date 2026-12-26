@@ -658,6 +658,8 @@ pub struct Main {
     pub pull_edit: pull_edit::State,
     pub comment_help: comment_help::State,
     pub issue_links: issue_links::State,
+    /// The questions where to save a plan, by thread.
+    plan_saves: HashMap<String, turns::PlanSave>,
     limits_panel: limits_panel::State,
     pub links: links::State,
     pub(crate) small_menu: Option<small_menu::Open>,
@@ -2047,6 +2049,7 @@ impl Main {
             pull_edit: pull_edit::State::default(),
             comment_help: comment_help::State::default(),
             issue_links: issue_links::State::default(),
+            plan_saves: HashMap::new(),
             limits_panel: limits_panel::State::default(),
             links: links::State::default(),
             small_menu: None,

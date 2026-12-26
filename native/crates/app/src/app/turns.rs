@@ -30,7 +30,6 @@ use super::notices::Notice;
 pub struct State {
     /// The plan whose list of actions is open, by its item.
     pub plan_menu: Option<String>,
-    pub plan_save: Option<PlanSave>,
     /// The path each plan was last saved to, by its item: offered again for that plan only, as
     /// saving replaces the file.
     saved_paths: HashMap<String, String>,
@@ -838,33 +837,48 @@ impl Main {
         let (Some(root), Some(text)) = (self.workspace(), self.plan_text(&id)) else {
             return;
         };
-        let name = plan::file_name(text);
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let (name, contents, root) = (plan::file_name(text), plan::export(text), root.to_owned());
         let path = self.turns.saved_paths.get(&id).unwrap_or(&name);
-        self.turns.plan_save = Some(PlanSave {
+        let save = PlanSave {
             path: TextEdit::new(path.as_str()),
             item: id,
-            root: root.to_owned(),
-            contents: plan::export(text),
+            root,
+            contents,
             name,
             saving: false,
             error: None,
-        });
+        };
+        self.plan_saves.insert(thread, save);
+    }
+
+    /// The question of the open thread. That of another one waits until it is open again.
+    #[must_use]
+    pub fn plan_save(&self) -> Option<&PlanSave> {
+        self.plan_saves.get(self.thread_id()?)
+    }
+
+    pub fn plan_save_mut(&mut self) -> Option<&mut PlanSave> {
+        let thread = self.thread_id()?.to_owned();
+        self.plan_saves.get_mut(&thread)
     }
 
     /// Not while the file is written.
     pub fn close_plan_save(&mut self) {
-        if self
-            .turns
-            .plan_save
-            .as_ref()
-            .is_some_and(|save| !save.saving)
+        if self.plan_save().is_some_and(|save| !save.saving)
+            && let Some(thread) = self.thread_id().map(str::to_owned)
         {
-            self.turns.plan_save = None;
+            self.plan_saves.remove(&thread);
         }
     }
 
     pub fn save_plan(&mut self) {
-        let Some(save) = &mut self.turns.plan_save else {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let Some(save) = self.plan_saves.get_mut(&thread) else {
             return;
         };
         if save.saving {
@@ -883,23 +897,32 @@ impl Main {
         self.turns.saved_paths.insert(item.clone(), typed);
         self.call(
             Call::change("projects.writeFile", payload),
-            move |main, answer| main.plan_saved(&item, answer),
+            move |main, answer| main.plan_saved(&thread, item, answer),
         );
     }
 
-    fn plan_saved(&mut self, item: &str, answer: Result<Value, talia_native_client::Refusal>) {
-        // One save at a time: the question stays open until the answer is here.
+    fn plan_saved(
+        &mut self,
+        thread: &str,
+        item: String,
+        answer: Result<Value, talia_native_client::Refusal>,
+    ) {
+        // One save at a time for a thread: the question stays until the answer is here.
         match answer {
             Ok(saved) => {
-                self.turns.plan_save = None;
+                self.plan_saves.remove(thread);
                 let path = saved["relativePath"].as_str().unwrap_or_default();
                 let words = format!("Plan saved to workspace: {path}");
-                self.plan_said(item.to_owned(), (words, false));
+                self.plan_said(item, (words, false));
             }
             Err(refusal) => {
-                if let Some(save) = &mut self.turns.plan_save {
+                let why = format!("Could not save plan. {}", refusal.text);
+                if let Some(save) = self.plan_saves.get_mut(thread) {
                     save.saving = false;
-                    save.error = Some(format!("Could not save plan. {}", refusal.text));
+                    save.error = Some(why.clone());
+                }
+                if !self.is_in_sight(thread) {
+                    self.say(None, why);
                 }
             }
         }

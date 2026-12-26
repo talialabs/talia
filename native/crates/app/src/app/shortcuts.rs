@@ -869,6 +869,11 @@ pub(crate) fn press(app: &mut App, event: &KeyEvent, tx: &mut Tx, first: bool) -
     // they come.
     let Some(to) = to.filter(|_| by_list) else {
         let ran = main.run_command(&command, now, tx);
+        // The lists of the field are open in the conversation's pane, also from its files.
+        let listed = main.with_pane(main.talk_pane(), |main| main.menu().is_some());
+        if ran && (listed == Some(true) || main.threads.menu.is_some()) {
+            pane_view::lists(app);
+        }
         // A send by a command of the field is looked at in the same press, as Return is.
         if name.starts_with("composer.") {
             app.spread_tick(tx);
@@ -903,6 +908,7 @@ fn host_key(app: &mut App, name: &str, tx: &mut Tx) -> bool {
         if let Some(main) = app.main_mut() {
             main.open_machine_menu();
         }
+        pane_view::lists(app);
         spread_view::focus(app, tx, true);
         app.spread_tick(tx);
         return true;

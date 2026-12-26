@@ -207,7 +207,7 @@ fn a_real_server_keeps_what_is_linked_and_forgets_what_is_unlinked() {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.open_link_dialog();
-        if let Some(dialog) = &mut main.thread_pulls.dialog {
+        if let Some(dialog) = main.link_dialog_mut() {
             dialog.reference.replace_text("#12".to_owned());
         }
     });
@@ -218,7 +218,7 @@ fn a_real_server_keeps_what_is_linked_and_forgets_what_is_unlinked() {
     until(&mut runtime, "the link", |runtime| linked(runtime) == [12]);
     until(&mut runtime, "the dialog closed", |runtime| {
         let main = runtime.state.main();
-        main.is_some_and(|main| main.thread_pulls.dialog.is_none())
+        main.is_some_and(|main| main.link_dialog().is_none())
     });
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
