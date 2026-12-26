@@ -2,13 +2,15 @@
 
 use std::sync::Arc;
 
+use rune::TextEdit;
 use talia_native_client::Machine;
 use talia_native_client::client::InUse;
 use talia_native_client::connect::{Linked, Listed, Reach, Roster, SignIn, Step, saved};
 use talia_native_client::machines_map::{Focus, node_id};
 
-use crate::app::App;
 use crate::app::settings::Page;
+use crate::app::ssh::Form;
+use crate::app::{App, Pairing, Screen};
 use crate::environments;
 use crate::scenes::Scene;
 
@@ -51,6 +53,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("connect-routes-remove", |app| routes_remove(app, false)),
     ("connect-routes-remove-dark", |app| routes_remove(app, true)),
+    ("connect-route-add", |app| route_add(app, false)),
+    ("connect-route-add-dark", |app| route_add(app, true)),
+    ("connect-route-add-ssh", |app| route_add_ssh(app, false)),
+    ("connect-route-add-ssh-dark", |app| route_add_ssh(app, true)),
     ("connect-first", |app| first(app, false)),
     ("connect-first-dark", |app| first(app, true)),
 ];
@@ -230,6 +236,31 @@ fn routes_details(app: &mut App, dark: bool) {
 fn routes_remove(app: &mut App, dark: bool) {
     routes_list(app, dark);
     app.ask_to_remove_way(Some(("workshop", TAILNET)));
+}
+
+/// "Add route" of the laptop, which is in the account too.
+fn route_add(app: &mut App, dark: bool) {
+    routes(app, dark);
+    let mut page = Pairing::default();
+    page.expected = Some(("laptop".to_owned(), "Laptop".to_owned()));
+    page.adds_route = true;
+    app.screen = Screen::Pairing(Box::new(page));
+}
+
+/// The same with the form for SSH, and what came of a try.
+fn route_add_ssh(app: &mut App, dark: bool) {
+    route_add(app, dark);
+    app.connect.roster = Arc::default();
+    app.ssh.form = Some(Form {
+        host: TextEdit::new("laptop"),
+        user: TextEdit::new(""),
+        port: TextEdit::new(""),
+        found: Vec::new(),
+        problem: Some(
+            "That host reaches Barn, a different machine. Add it as its own environment instead."
+                .to_owned(),
+        ),
+    });
 }
 
 /// The first screen of an app that has no server yet.

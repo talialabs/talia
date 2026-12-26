@@ -471,6 +471,10 @@ impl Main {
                 main.report_box.too_old = true;
                 main.report_failed(&message, OLD_SERVER.to_owned());
             }
+            Err(refusal) if rules::is_unknown_there(&refusal) => {
+                main.report_box.too_old = true;
+                main.report_failed(&message, OLD_SERVER.to_owned());
+            }
             Err(refusal) => main.report_failed(&message, refusal_words(&refusal)),
         });
     }

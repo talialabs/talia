@@ -76,6 +76,14 @@ impl Told {
         self.own(saved).is_some_and(|own| own.shut.is_none())
     }
 
+    /// Another way, or a known one that is begun differently: that is not seen by its address.
+    fn learns(&mut self, own: Own) {
+        self.own
+            .retain(|one| one.route.saved() != own.route.saved());
+        self.own.push(own);
+        self.ways.clear();
+    }
+
     fn own(&self, saved: &str) -> Option<&Own> {
         self.own.iter().find(|own| own.route.saved() == saved)
     }
@@ -331,6 +339,80 @@ impl App {
         }
     }
 
+    /// A way of a server's own was saved beside the others. Its screen stays, with the connection it
+    /// has, and its client is told of the new way with the token that was just given: the vault, which
+    /// may ask the person, is not asked for it.
+    pub(super) fn begin_added_way(&mut self, session: Session) {
+        let id = session.environment_id.clone();
+        if !self.has_screen(&id) {
+            return self.connect_aside(session);
+        }
+        let saved = session.origin.clone();
+        let (_, own) = self.own_way(session);
+        let target = self.ssh.target(&id);
+        if let Some(main) = self.screen_of_mut(&id) {
+            main.told.learns(own);
+            main.open_in.ssh = target;
+            // Until now it was reached over the account alone, and it is a server of its own now.
+            if main.over_connect() {
+                main.sharing.saved = Some(saved);
+            }
+        }
+        self.connect.held.remove(&id);
+        self.tell_ways(&id);
+    }
+
+    /// The place of the way over SSH among those of a server.
+    pub(super) fn place_of_ssh(&self, environment_id: &str) -> Option<usize> {
+        let ways = self.machines.ways.get(environment_id)?;
+        ways.iter().position(|way| over_ssh(way))
+    }
+
+    /// Whether another way to a server comes before the one over SSH.
+    pub(super) fn is_ssh_behind(&self, environment_id: &str) -> bool {
+        self.place_of_ssh(environment_id).is_some_and(|at| at > 0)
+    }
+
+    /// Whether a server may be reached without SSH by a way that needs more time than an address
+    /// that comes before SSH: another one after it, which has to be tried first, or the one over the
+    /// account wherever that stands, as the sign-in may still have to be read.
+    pub(super) fn has_slower_way_than_ssh(&self, environment_id: &str) -> bool {
+        let ways = self.machines.ways.get(environment_id);
+        let Some((ways, ssh)) = ways.zip(self.place_of_ssh(environment_id)) else {
+            return false;
+        };
+        { ways.iter().enumerate() }.any(|(at, way)| match over_connect(way) {
+            true => self.may_use_account_way(environment_id, way),
+            false => at > ssh,
+        })
+    }
+
+    /// Whether this way over the account can be begun, or may be once the sign-in is read.
+    fn may_use_account_way(&self, environment_id: &str, way: &str) -> bool {
+        let account = self.connect_account();
+        account.is_none_or(|account| !self.is_over(account, way))
+            && self.server_of_this_computer().as_deref() != Some(environment_id)
+    }
+
+    /// Whether a server is connected over another way than SSH, also one that comes after it: what
+    /// is connected over the account is not left for a password (`checkBetterRoutes` in upstream's
+    /// `supervisor.ts` goes over only to a route that says it is ready, which SSH never does).
+    pub(super) fn is_carried_without_ssh(&self, environment_id: &str) -> bool {
+        let mut known = self.machines.known.iter();
+        let machine = known.find(|one| one.environment_id == environment_id);
+        let used = machine.and_then(|machine| self.way_in_use(machine));
+        used.is_some_and(|used| !over_ssh(used))
+    }
+
+    /// Whether a server is saved, and with no way over SSH. Not while one may be on its way to the
+    /// file, or when the file could not be read.
+    pub(super) fn lost_ssh(&self, environment_id: &str) -> bool {
+        let ways = self.machines.ways.get(environment_id);
+        ways.is_some_and(|ways| !ways.is_empty())
+            && self.place_of_ssh(environment_id).is_none()
+            && !self.machines.is_being_saved(environment_id)
+    }
+
     /// The way to a server over the account. None also when nobody is signed in by now.
     fn account_route(&self, environment_id: &str) -> Option<Route> {
         let saved = self.wanted_account_way(environment_id)?;
@@ -346,11 +428,7 @@ impl App {
         let Some(machine) = known.find(|one| one.environment_id == *id) else {
             return false;
         };
-        let good = |way: &str| {
-            let account = self.connect_account();
-            account.is_none_or(|account| !self.is_over(account, way))
-                && self.server_of_this_computer().as_ref() != Some(id)
-        };
+        let good = |way: &str| self.may_use_account_way(id, way);
         // A Keychain that said no is not asked for that of another.
         let asks = unopened.why.refusal().is_none();
         self.second_way(machine).is_some_and(good)
@@ -535,11 +613,7 @@ impl App {
                 for session in sessions {
                     let (_, own) = app.own_way(session);
                     if let Some(main) = app.screen_of_mut(&id) {
-                        let all = &mut main.told.own;
-                        all.retain(|one| one.route.saved() != own.route.saved());
-                        all.push(own);
-                        // That it is another one is not seen by its address.
-                        main.told.ways.clear();
+                        main.told.learns(own);
                     }
                 }
                 // The list may still name one that is not in the file any more. It is not asked for
@@ -557,11 +631,7 @@ impl App {
         let id = session.environment_id.clone();
         let (_, own) = self.own_way(session);
         if let Some(main) = self.screen_of_mut(&id) {
-            let all = &mut main.told.own;
-            all.retain(|one| one.route.saved() != own.route.saved());
-            all.push(own);
-            // That it is another one is not seen by its address.
-            main.told.ways.clear();
+            main.told.learns(own);
         }
         let wanted = self.wanted_ways(&id);
         self.tell_known_ways(&id, &wanted);
@@ -605,13 +675,9 @@ impl App {
 
     /// "Add route" went well.
     pub(super) fn say_way_added(&mut self, environment_id: &str) {
-        let mut known = self.machines.known.iter();
-        let Some(saved) = known.find(|one| one.environment_id == environment_id) else {
+        let Some(label) = self.name_of(environment_id) else {
             return;
         };
-        // A screen hears of a new name before the list is read again.
-        let screen = self.screen_of(environment_id);
-        let label = screen.map_or(&saved.label, |main| &main.environment);
         let words =
             format!("{label} falls back to Talia Connect when its other routes are unreachable.");
         self.notify_shown(Notice::success("Talia Connect route added").text(words));

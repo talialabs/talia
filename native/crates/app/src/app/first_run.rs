@@ -6,6 +6,7 @@ use std::sync::mpsc;
 
 use serde_json::json;
 use talia_native_client::access::Extent;
+use talia_native_client::connect::over_connect;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::first_run::welcome::{self, Agent, Candidate, Outcome, Scan, Selection};
 use talia_native_client::first_run::{self, Local, Marker, Status, Supervisor};
@@ -1051,7 +1052,7 @@ impl App {
         if let Some(was) = self.store.elsewhere(&session)
             && !first_run::loopback(&was)
             // It is reached without the account from here on.
-            && !talia_native_client::connect::over_connect(&was)
+            && !over_connect(&was)
         {
             self.ask_to_replace(was, session);
             return;
@@ -1161,9 +1162,9 @@ impl App {
         let first = known
             .find(|one| one.environment_id == environment_id)
             .map(|one| one.origin.as_str());
-        // The address of a tunnel is of no use for another pairing.
+        // The address of a tunnel or of the account is of no use for another pairing.
         let origin = { way.or(first) }
-            .filter(|way| !over_ssh(way))
+            .filter(|way| !over_ssh(way) && !over_connect(way))
             .map(|way| way.trim_end_matches('/').to_owned());
         let meant = { way.or(first) }.map(|way| (environment_id.to_owned(), way.to_owned()));
         let again = ByHand::Machine(environment_id.to_owned(), way.map(str::to_owned));

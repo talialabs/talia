@@ -9,7 +9,20 @@ use serde_json::Value;
 
 use super::{Session, Token};
 use crate::connect::{no_token, over_connect};
-use crate::routes::{gives_way, place};
+use crate::routes::{gives_way, place, same_address};
+use crate::ssh::over_ssh;
+
+/// What came of one more way for a server ([`super::Store::add_way`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Added {
+    Saved,
+    /// There is one at this address already, which stays as it is.
+    Known,
+    /// There is one over SSH already, and this app keeps how to get there once for a machine.
+    OverSsh,
+    /// The server is not saved any more.
+    Gone,
+}
 
 /// A way to a server. The token is empty where the entry has it, and for one over Talia Connect.
 pub(super) struct Way {
@@ -151,6 +164,26 @@ impl Entry {
     /// Takes a way by which the server was paired or given by the account, in the place of
     /// one of those before ([`gives_way`]).
     pub(super) fn take(&mut self, session: Session, meant: Option<&str>) {
+        let ways = self.origins();
+        let gone = gives_way(&ways, &session.origin, meant).map(str::to_owned);
+        self.put(session, gone.as_deref());
+    }
+
+    /// Why the server gets no further way at this address. None: it gets one.
+    pub(super) fn refuses(&self, origin: &str) -> Option<Added> {
+        let ways = self.origins();
+        if ways.iter().any(|way| same_address(way, origin)) {
+            return Some(Added::Known);
+        }
+        (over_ssh(origin) && ways.iter().any(|way| over_ssh(way))).then_some(Added::OverSsh)
+    }
+
+    /// Takes one more way. The others stay as they are, each with its token.
+    pub(super) fn add(&mut self, session: Session) {
+        self.put(session, None);
+    }
+
+    fn put(&mut self, session: Session, gone: Option<&str>) {
         let Session {
             origin,
             label,
@@ -161,8 +194,6 @@ impl Entry {
         if !over_connect(&origin) || over_connect(&self.session.origin) {
             self.session.label = label;
         }
-        let ways = self.origins();
-        let gone = gives_way(&ways, &origin, meant).map(str::to_owned);
         if self.ways.is_empty() {
             self.insert(self.session.origin.clone(), Token::default());
         }
@@ -171,8 +202,8 @@ impl Entry {
         } else if let Some(known) = self.ways.iter_mut().find(|way| way.origin == origin) {
             known.token = token;
         } else {
-            self.ways.retain(|way| Some(&way.origin) != gone.as_ref());
-            if gone.as_ref() == Some(&self.session.origin) {
+            self.ways.retain(|way| Some(way.origin.as_str()) != gone);
+            if gone == Some(self.session.origin.as_str()) {
                 self.session.origin.clone_from(&origin);
                 self.session.token = token;
                 self.insert(origin, Token::default());

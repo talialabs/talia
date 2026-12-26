@@ -654,6 +654,44 @@ fn a_folder_is_browsed_and_added_as_a_project() {
     assert_eq!(typed(&runtime), None);
 }
 
+/// `findProjectByPath` on `resolvedAddProjectPath`: the folder as the server has it, not as it is
+/// typed with `~`, so one that is a project already is opened and not added again.
+#[test]
+fn a_folder_that_is_a_project_already_is_opened_however_it_is_typed() {
+    // Gone into, where the listing is of the folder itself, and typed by its name.
+    for typed in ["orchard/", "orchard"] {
+        let mut runtime = adding("source-folder");
+        let project = main_of(&runtime).view.shell.projects[0].clone();
+        let entry = json!({"name": "orchard", "fullPath": &project.workspace_root});
+        let listed = json!({"parentPath": "/home/keeper", "entries": [entry]});
+        answer(&mut runtime, "filesystem.browse", listed);
+        type_in(&mut runtime, typed);
+        if typed.ends_with('/') {
+            let inside = json!({"parentPath": &project.workspace_root, "entries": []});
+            answer(&mut runtime, "filesystem.browse", inside);
+        }
+        submit(&mut runtime);
+        assert!(asked(&runtime, "projects.mutate").is_empty(), "{typed}");
+        assert!(runtime.find("add-input").is_none(), "{typed}");
+        let row = main_of(&runtime).thread_row().expect("its thread");
+        assert_eq!(row.project_id, project.id, "{typed}");
+    }
+}
+
+/// One that is not a project yet is added by the same full path.
+#[test]
+fn a_listed_folder_is_added_by_its_full_path() {
+    let mut runtime = adding("source-folder");
+    let entry = json!({"name": "meadow", "fullPath": "/home/keeper/meadow"});
+    let listed = json!({"parentPath": "/home/keeper", "entries": [entry]});
+    answer(&mut runtime, "filesystem.browse", listed);
+    type_in(&mut runtime, "meadow");
+    submit(&mut runtime);
+    let (_, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");
+    assert_eq!(payload["workspaceRoot"], "/home/keeper/meadow");
+    assert_eq!(payload["title"], "meadow");
+}
+
 #[test]
 fn a_repository_is_cloned_to_a_folder_of_its_name() {
     let mut runtime = adding("source-url");

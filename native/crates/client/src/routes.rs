@@ -98,6 +98,12 @@ pub fn place<'a>(saved: impl IntoIterator<Item = &'a str>, new: &str) -> usize {
     count
 }
 
+/// Whether two ways are saved for one address.
+#[must_use]
+pub fn same_address(one: &str, other: &str) -> bool {
+    one.trim_end_matches('/') == other.trim_end_matches('/')
+}
+
 /// Which of a machine's ways gives its place to one that was just paired or given by the account:
 /// that at the same address, else the one that was `meant`. Where nobody meant one, it is that of
 /// its sort: the account's, the one over SSH, or the first of the machine's own. None: it is one

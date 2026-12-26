@@ -153,12 +153,19 @@ fn a_start_that_fails_brings_everything_back_and_says_why() {
 
 #[test]
 fn an_older_server_is_said_to_be_one() {
-    let mut runtime = writing();
-    press(&mut runtime, "report-send");
-    answer(&mut runtime, LOOK, Ok(json!("<html>")));
-    press(&mut runtime, "report-button");
-    assert!(said(&runtime).contains("Update it."));
-    assert_eq!(main_of(&runtime).report_words().text, WORDS);
+    // One that answers every path with the web app, and one that does not know the path.
+    let unknown = Refusal {
+        tag: String::new(),
+        text: "The server answered with 404 Not Found.".to_owned(),
+    };
+    for old in [Ok(json!("<html>")), Err(unknown)] {
+        let mut runtime = writing();
+        press(&mut runtime, "report-send");
+        answer(&mut runtime, LOOK, old);
+        press(&mut runtime, "report-button");
+        assert!(said(&runtime).contains("Update it."));
+        assert_eq!(main_of(&runtime).report_words().text, WORDS);
+    }
 }
 
 #[test]

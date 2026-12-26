@@ -591,7 +591,7 @@ pub(crate) fn row_at(
         .then(|| main.setup_card())
         .flatten();
     // Versions count by themselves in each server's thread.
-    let found = main.found_row() == Some(entry.row.key());
+    let found = (main.found_row() == Some(entry.row.key())).then(|| main.found_light());
     // The find in the thread marks its words, and the hit it is at.
     let find = main.navigate.find.as_ref();
     let words = find.and_then(|find| find.marked());
@@ -616,10 +616,9 @@ pub(crate) fn row_at(
     memo(entry.row.key(), deps, || {
         rune_kit::math::collect(entry.row.key(), || {
             let row = rows::view(&entry.row, &shown);
-            let row = if found {
-                find_view::mark(shown.look, row)
-            } else {
-                row
+            let row = match found {
+                Some(light) => find_view::mark(shown.look, row, light),
+                None => row,
             };
             // With and without the card: its coming must not move the message's buttons.
             let card = card

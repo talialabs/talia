@@ -64,11 +64,31 @@ pub(crate) fn list(look: &Look, app: &App, machine: &Machine, label: &str) -> El
         let asks = asked == Some(&*way.saved) && count > 1;
         one(look, &machine.environment_id, way, (at, count), asks)
     });
-    col()
+    let list = col()
         .key(format!("routes:{}", machine.environment_id))
         .role("list")
         .label(format!("Routes to {label}, preferred first"))
-        .children(rows)
+        .children(rows);
+    col()
+        .key(format!("ways:{}", machine.environment_id))
+        .gap(4.0)
+        .items_start()
+        .child(list.w_full())
+        .child(add(look, &machine.environment_id, label))
+}
+
+/// "Add route": the pairing page, for one more way to this machine.
+fn add(look: &Look, id: &str, label: &str) -> El {
+    let to = id.to_owned();
+    Button::new("Add route")
+        .variant(Variant::GhostMuted)
+        .size(Size::Xs)
+        .icon(&icons::PLUS)
+        .build(look.paint())
+        .key(format!("add-route:{id}"))
+        .label(format!("Add a route to {label}"))
+        .on_press(move |app: &mut App| app.add_route(&to))
+        .press_on_return()
 }
 
 fn badge(words: &str, ink: rune::Color) -> El {
@@ -217,7 +237,7 @@ fn grip(look: &Look, id: &str, saved: &str, at: usize) -> El {
 
 fn question(look: &Look, id: &str, saved: &str, label: &str, address: Option<&str>) -> El {
     let (id, way) = (id.to_owned(), saved.to_owned());
-    col()
+    let question = col()
         .key("remove-route-question")
         .role("alertdialog")
         .label("Remove route")
@@ -262,5 +282,7 @@ fn question(look: &Look, id: &str, saved: &str, label: &str, address: Option<&st
                     )
                     .on_press(keys::meant(move |app, tx| app.remove_way(&id, &way, tx))),
                 ),
-        )
+        );
+    let stops = vec!["remove-route-cancel", "remove-route-confirm"];
+    keys::holds_tab(question, "remove-route-question", stops)
 }

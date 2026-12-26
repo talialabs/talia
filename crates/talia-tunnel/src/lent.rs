@@ -30,6 +30,8 @@ pub struct Held {
 pub struct Lent {
     wanted: watch::Sender<Option<Loan>>,
     held: watch::Sender<Option<Held>>,
+    /// The process of the program to start again.
+    restarts: watch::Sender<Option<u32>>,
 }
 
 impl Default for Lent {
@@ -37,6 +39,7 @@ impl Default for Lent {
         Self {
             wanted: watch::channel(None).0,
             held: watch::channel(None).0,
+            restarts: watch::channel(None).0,
         }
     }
 }
@@ -64,6 +67,24 @@ impl Lent {
     #[must_use]
     pub fn held(&self) -> watch::Receiver<Option<Held>> {
         self.held.subscribe()
+    }
+
+    /// Has the program `pid` end and another one start in its place, for the
+    /// same tunnel. Whether it holds the lent tunnel now.
+    pub fn restart(&self, pid: u32) -> bool {
+        let held = self.held.borrow();
+        let program = held.as_ref().and_then(|held| held.program.as_ref());
+        let is_held = program.is_some_and(|program| program.pid == pid);
+        if is_held {
+            self.restarts.send_replace(Some(pid));
+        }
+        is_held
+    }
+
+    /// For who holds it open: each time, the process that is to start again.
+    #[must_use]
+    pub fn restarts(&self) -> watch::Receiver<Option<u32>> {
+        self.restarts.subscribe()
     }
 
     /// For who holds it open: what is lent now.

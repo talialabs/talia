@@ -479,6 +479,8 @@ fn screens() -> Vec<&'static str> {
 /// The screens without threads and their list: what connects, signs in or sets up the app.
 const NO_THREADS: &[&str] = &[
     "connect-first",
+    "connect-route-add",
+    "connect-route-add-ssh",
     "join-first",
     "join-first-many",
     "live",

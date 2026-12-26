@@ -35,6 +35,7 @@ mod removed;
 mod ways;
 
 pub use of_account::{Adopted, Left};
+pub use ways::Added;
 use ways::Entry;
 
 /// What a server gave for one device. Only the store, which keeps it, and `keys`, which sends it,
@@ -212,6 +213,9 @@ impl Unopened {
 
 /// A paired server: with its token, or why not.
 pub type Opened = Result<Session, Unopened>;
+
+/// The paired servers, and the addresses of every way to each by its environment id.
+pub type MachinesByWay = (Vec<Machine>, HashMap<String, Vec<String>>);
 
 #[derive(Clone, Debug)]
 pub struct Store {
@@ -651,8 +655,19 @@ impl Store {
     /// [`Store::machines`], and the addresses of every way to each of them by its environment id,
     /// in the order they are tried. [`Machine::origin`] is one of them.
     #[must_use]
-    pub fn machines_by_way(&self) -> (Vec<Machine>, HashMap<String, Vec<String>>) {
-        let all = self.read().unwrap_or_default();
+    pub fn machines_by_way(&self) -> MachinesByWay {
+        Self::by_way(self.read().unwrap_or_default())
+    }
+
+    /// [`Store::machines_by_way`]. None when the file cannot be read or not all of it can be
+    /// understood: a machine or a way that is not in it may be there all the same.
+    #[must_use]
+    pub fn all_machines_by_way(&self) -> Option<MachinesByWay> {
+        let kept = self.kept().ok().filter(|kept| kept.lossy.is_none())?;
+        Some(Self::by_way(kept.all))
+    }
+
+    fn by_way(all: Sessions) -> MachinesByWay {
         let current = { all.current() }.map(|session| session.environment_id.clone());
         { all.sessions.into_iter() }
             .map(|entry| {
@@ -720,12 +735,8 @@ impl Store {
                 for before in before.iter().filter(|before| !after.contains(before)) {
                     let _ = self.drop_entry(&**vault, before);
                 }
-            } else if let Ok(Some(named)) = self.named()
-                && !named.contains(&new)
-            {
-                // Only what no file names: a write can fail also after the new file is in place,
-                // and a server paired again at its address keeps the new token, which is good.
-                let _ = self.drop_entry(&**vault, &new);
+            } else {
+                self.drop_unnamed(&**vault, &new);
             }
         }
         written
@@ -773,6 +784,48 @@ impl Store {
         let own = self.read().ok()?.of(environment_id)?.own();
         let way = own.into_iter().find(|way| way.origin == origin)?;
         self.opened(way).ok()
+    }
+
+    /// One more way to a saved server, which was paired at a new address. Nothing that is saved
+    /// gives its place to it or changes, and neither does which server is the current one. When it
+    /// fails, or is not added, its token is kept nowhere.
+    ///
+    /// # Errors
+    /// When the file cannot be read or written, or the vault does not take the token.
+    pub fn add_way(&self, session: &Session) -> io::Result<Added> {
+        let _lock = self.lock()?;
+        let mut all = self.read()?;
+        let Some(entry) = all.of_mut(&session.environment_id) else {
+            return Ok(Added::Gone);
+        };
+        if let Some(why) = entry.refuses(&session.origin) {
+            return Ok(why);
+        }
+        let new = account(&session.environment_id, &session.origin);
+        let mut kept = session.clone();
+        if let Some(vault) = &self.vault {
+            self.put(&**vault, &new, &session.token.0)?;
+            kept.token = Token::default();
+        }
+        entry.add(kept);
+        let written = self.write(&mut all, true);
+        if written.is_err()
+            && let Some(vault) = &self.vault
+        {
+            self.drop_unnamed(&**vault, &new);
+        }
+        written.map(|()| Added::Saved)
+    }
+
+    /// After a write that failed: only what no file names goes. A write can fail also after the new
+    /// file is in place, and a server paired again at its address keeps the new token, which is
+    /// good.
+    fn drop_unnamed(&self, vault: &dyn Vault, account: &str) {
+        if let Ok(Some(named)) = self.named()
+            && !named.iter().any(|one| one == account)
+        {
+            let _ = self.drop_entry(vault, account);
+        }
     }
 
     /// Keeps the name a paired server now says it has.

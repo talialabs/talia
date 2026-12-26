@@ -204,6 +204,8 @@ enum Again {
 pub(super) enum ByHand {
     /// "Add environment", with the address to fill in.
     Add(Option<String>),
+    /// "Add route" of this saved server.
+    Route(String),
     /// "Pair again" of a saved server, for the way at this address if one was meant.
     Machine(String, Option<String>),
 }
@@ -608,6 +610,7 @@ fn open_waiting(app: &mut App, now: Millis, tx: &mut Tx) -> bool {
         Some(Again::Pair(link)) => drop(app.fill_pairing(&link)),
         Some(Again::Told(of)) => super::alerts::clicked(app, &of, tx),
         Some(Again::ByHand(ByHand::Add(host))) => app.add_environment(host.as_deref()),
+        Some(Again::ByHand(ByHand::Route(id))) => app.add_route(&id),
         Some(Again::ByHand(ByHand::Machine(id, way))) => {
             app.pair_way_again(&id, way.as_deref(), tx);
         }
@@ -960,6 +963,7 @@ impl Main {
         if writing {
             let to = match &by {
                 ByHand::Add(_) => "to add an environment",
+                ByHand::Route(_) => "to add a route",
                 ByHand::Machine(..) => "to pair a server",
             };
             self.ask_to_go(to, Again::ByHand(by));
