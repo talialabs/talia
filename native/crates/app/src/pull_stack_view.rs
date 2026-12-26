@@ -3,7 +3,6 @@
 //! `PullRequestStackLayers`).
 
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button as KitButton, ButtonVariant};
 use talia_native_client::commits::pulls::{self, Detail};
 use talia_native_client::pull_review;
 use talia_native_client::pull_stack::{self, Act, Layer, Stack};
@@ -66,10 +65,11 @@ pub(crate) fn card(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Op
 }
 
 fn retry(look: &Look, words: &str, again: &str) -> El {
-    let button = KitButton::new(again)
-        .variant(ButtonVariant::Neutral)
+    let button = Button::new(again)
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::refresh_pull))
-        .build(&look.kit)
         .key("pull-stack-retry");
     col()
         .key("pull-stack-unread")
@@ -228,13 +228,14 @@ fn actions(look: &Look, main: &Main, stack: &Stack, number: u64) -> Option<El> {
                 .take()
                 .or_else(|| offer.clone().filter(|why| !why.is_empty()));
             let drawn = drawn.clone();
-            let button = KitButton::new(words)
-                .variant(ButtonVariant::Neutral)
+            let button = Button::new(words)
+                .variant(Variant::Secondary)
+                .size(Size::Xs)
                 .disabled(offer.is_some())
+                .build(look.paint())
                 .on_press(move |app: &mut App| {
                     act(app, |main| main.ask_stack_action(&drawn, kind));
-                })
-                .build(&look.kit);
+                });
             Some(button.key(key))
         })
         .collect();
@@ -326,11 +327,12 @@ fn disarm(look: &Look, main: &Main) -> Option<El> {
         || detail.merge_queue.is_some()
         || main.pull_branch_running().is_some()
         || main.pull_stack_held();
-    let button = KitButton::new("Cancel stack auto-merge")
-        .variant(ButtonVariant::Neutral)
+    let button = Button::new("Cancel stack auto-merge")
+        .variant(Variant::Secondary)
+        .size(Size::Xs)
         .disabled(busy)
-        .on_press(move |app: &mut App| act(app, |main| main.disarm_stack(&drawn)))
-        .build(&look.kit);
+        .build(look.paint())
+        .on_press(move |app: &mut App| act(app, |main| main.disarm_stack(&drawn)));
     Some(button.key("pull-stack-disarm"))
 }
 
@@ -359,10 +361,11 @@ fn report(look: &Look, main: &Main) -> Option<El> {
         let words = report.why.as_deref().filter(|_| at == stopped);
         words.map(|words| warning(look, words).key("pull-stack-stop"))
     };
-    let dismiss = KitButton::new("Dismiss")
-        .variant(ButtonVariant::Ghost)
+    let dismiss = Button::new("Dismiss")
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| act(app, |main| main.dismiss_stack_report(&stack)))
-        .build(&look.kit)
         .key("pull-stack-dismiss");
     Some(
         col()
