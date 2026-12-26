@@ -56,7 +56,7 @@ Any program on the person's computer can open this address in the app's name, an
 
 The wire is upstream's, also where it says `t3`.
 
-After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, at a patched package that no longer type checks, at a test of upstream's that a patch changes and that fails, and at an allowed one that is gone (a new key in the browser's storage goes into `allowed.mjs`). Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/` from a server on 127.0.0.1. It also looks where `/connect` sends somebody who is signed in, with a small stand-in for Clerk's script. No job on GitHub builds this page.
+After the pin moves, run the build. It stops at a patch that no longer applies, at a renaming rule that finds nothing, at a new name that the check does not know, at a patched package that no longer type checks, at a test of upstream's that a patch changes and that fails, and at an allowed one that is gone (a new key in the browser's storage goes into `allowed.mjs`). Then look at the page: `. scripts/upstream-env.sh && node connect/page/look.mjs` takes pictures into `pictures/` from a server on 127.0.0.1. It also looks where `/connect` sends somebody who is signed in, with a small stand-in for Clerk's script.
 
 ### Notices on the phone
 
@@ -66,7 +66,7 @@ After the pin moves, run the build. It stops at a patch that no longer applies, 
 - `public/notices-worker.js` is the service worker. It shows notices and opens threads. It has no `fetch` handler and no cache, and must not get one here: then an old page could outlive a deployment. The page registers it only once somebody has switched the notices on, and asks for a newer one (`update()`), past any cache, at each opening. A worker of an older deployment has to understand the messages of a newer machine, and the other way round: `v` in the message is for that.
 - Never rename or remove `/notices-worker.js`: phones that have it ask for that address, and would keep the last one.
 
-`try-notices.mjs` tries it in a headless browser against a talia on this machine, and takes pictures. That talia is reached as a machine of an account is: a made-up account service lists it, and its real sign-in checks every request. A headless browser has no push service, so its address is made up; that a notice arrives on a real phone is tried by hand.
+`try-notices.sh <program talia>` tries it in a headless browser (`try-notices.mjs`) against a talia on this machine, and takes pictures. That talia is reached as a machine of an account is: a made-up account service lists it, and its real sign-in checks every request. A headless browser has no push service, so its address is made up; that a notice arrives on a real phone is tried by hand.
 
 ## Put it online
 
@@ -74,7 +74,9 @@ A static Cloudflare Worker, like `site/`: `wrangler.jsonc` here, the headers in 
 
 1. In Clerk: name the application **Talia** (its sign-in window and mails show that name), upload `brand/icon-512x512.png` as its logo, add the JWT template `talia-connect` with the claims `{ "aud": "talia-connect" }`, and two public OAuth applications (authorization code with PKCE): one for `talia connect` with the redirect `http://127.0.0.1:34338/callback`, one for the desktop app with that and the ports 34339 and 34340. Leave the consent screen of both on, and make no third one. **Domains > Allowed subdomains**: on, only the page's name (`app.talialabs.dev`). By default Clerk answers a page on any name under its domain, and linked machines have names there too. `connect/service/README.md` has the whole set-up and why.
 2. Put the account service online first, at the address you will build with.
-3. Build, as above, with the real settings.
+3. Let GitHub build it: `gh workflow run connect-page.yml --ref main`. The run (`.github/workflows/connect-page.yml`) builds with the real settings, which are written there, looks at the page as above and keeps it for five days. Only from a run that is green all through:
+   `rm -rf connect/page/dist && gh run download <run> -n connect-page-<commit> -D connect/page/dist`
+   A pull request that changes the page gets such a run too. Its artifact is called `connect-page-pull-request-…` and is not for putting online. Building here, as above, works as well.
 4. `cd connect/page && wrangler deploy`
    The first time `wrangler deploy --domain app.talialabs.dev`, which gives the Worker its address; later ones keep it.
 
