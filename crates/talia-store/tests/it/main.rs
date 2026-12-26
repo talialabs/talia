@@ -6,7 +6,6 @@ mod backup;
 mod doctor;
 mod dump;
 mod histories;
-mod measure;
 mod ownership;
 mod parity;
 mod reclaim;

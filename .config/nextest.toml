@@ -12,10 +12,3 @@ retries = 1
 platform = 'cfg(target_os = "macos")'
 filter = "package(talia-run) & test(=ends::a_run_ends_whatever_goes_wrong)"
 slow-timeout = { period = "60s", terminate-after = 10 }
-
-# Temporary, with crates/talia-store/tests/it/measure.rs.
-[[profile.ci.overrides]]
-filter = "package(talia-store) & test(measure::)"
-slow-timeout = { period = "60s", terminate-after = 12 }
-retries = 0
-threads-required = "num-cpus"
