@@ -62,6 +62,15 @@ struct Page {
     used: Option<Instant>,
 }
 
+impl Page {
+    /// Who answers for it from now on. The one before ends.
+    fn renews(&mut self) -> (Driver, mpsc::UnboundedReceiver<String>) {
+        let (messages, inbox) = mpsc::unbounded_channel();
+        self.messages = messages;
+        (self.driver.clone(), inbox)
+    }
+}
+
 #[derive(Default)]
 struct State {
     pages: HashMap<Key, Page>,
@@ -279,6 +288,14 @@ impl Host {
             return;
         };
         let news = match said["type"].as_str() {
+            // The server lets go of the page, and counts from one when it takes it up again.
+            Some("release") => {
+                let new = page.renews();
+                state.new.push(new);
+                drop(state);
+                self.0.came.notify_one();
+                return;
+            }
             Some("cdp") => {
                 let message = text("message");
                 if is_work(&message) {
@@ -318,7 +335,6 @@ impl Host {
         mut inbox: mpsc::UnboundedReceiver<String>,
         tell: Arc<dyn Fn(Seen) + Send + Sync>,
     ) {
-        self.begins_anew();
         let session = keys.clone();
         let over = async {
             tokio::select! {
@@ -334,18 +350,20 @@ impl Host {
         self.lock().out = None;
     }
 
-    /// The pages of the connection before have nobody who answers for them.
+    /// The pages have nobody yet who answers for them. What the connection before still waited for is
+    /// given up with it: the server counts from one again, and would take it for the answer to another.
     fn begins_anew(&self) {
-        let mut state = self.lock();
-        let mut new = Vec::new();
-        for page in state.pages.values_mut() {
-            let (messages, inbox) = mpsc::unbounded_channel();
-            page.messages = messages;
-            new.push((page.driver.clone(), inbox));
+        {
+            let mut state = self.lock();
+            let mut new = Vec::new();
+            for page in state.pages.values_mut() {
+                new.push(page.renews());
+            }
+            state.new = new;
+            state.said.clear();
+            state.working.clear();
         }
-        state.new = new;
-        state.said.clear();
-        state.working.clear();
+        self.0.came.notify_one();
     }
 
     /// Answers for the pages, also while there is no connection: the engine speaks on.
@@ -391,9 +409,9 @@ impl Host {
     async fn carry(&self, socket: Socket, tell: &Arc<dyn Fn(Seen) + Send + Sync>) {
         let (mut to_server, mut from_server) = socket.split();
         let (out, mut messages) = mpsc::unbounded_channel();
+        self.begins_anew();
         {
             let mut state = self.lock();
-            state.working.clear();
             for (key, page) in &state.pages {
                 let _ = out.send(about("attached", key, &Value::Null));
                 if let Some(shown) = page.shown {

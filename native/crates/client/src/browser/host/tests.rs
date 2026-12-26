@@ -5,6 +5,7 @@ use tokio_tungstenite::accept_hdr_async;
 use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
 
 use super::*;
+use crate::browser::driver::{Heard, Order};
 use crate::keys::{Gate, Route};
 use crate::store::Session;
 
@@ -145,6 +146,54 @@ async fn the_server_drives_the_tabs_that_the_app_has_and_no_other() {
     drop(server);
     assert_eq!(stage.seen.recv().await, Some(Seen::Lost));
     assert!(!stage.host.is_open());
+}
+
+/// The server counts from one for each connection to a page. What the one before still waits for
+/// must not come as the answer to another.
+#[tokio::test]
+async fn what_an_earlier_connection_waits_for_ends_with_it() {
+    let mut stage = stage("here");
+    let driver = stage.host.attach(&key("1"), || {});
+    let mut server = stage.takes_in().await;
+    let waits = json!({"id": 1, "method": "Page.captureScreenshot", "params": {}});
+    let asks = json!({"id": 2, "method": "Target.attachToTarget", "params": {}});
+    let answers = |message: Value| {
+        let answer = message["message"].as_str().expect("words").to_owned();
+        serde_json::from_str::<Value>(&answer).expect("JSON")["id"].clone()
+    };
+    let picture = |driver: &Driver| {
+        { driver.orders().into_iter() }
+            .find_map(|order| match order {
+                Order::Picture(number) => Some(number),
+                _ => None,
+            })
+            .expect("a picture")
+    };
+    for lost in [false, true] {
+        assert_eq!(next(&mut server).await["type"], "attached");
+        says(&mut server, cdp("1", &waits)).await;
+        says(&mut server, cdp("1", &asks)).await;
+        assert_eq!(answers(next(&mut server).await), 2);
+        let number = picture(&driver);
+        if lost {
+            drop(server);
+            assert_eq!(stage.seen.recv().await, Some(Seen::Lost));
+            server = stage.takes_in().await;
+            assert_eq!(next(&mut server).await["type"], "attached");
+        } else {
+            let release = json!({"type": "release", "threadId": "thread", "tabId": "1"});
+            says(&mut server, release).await;
+        }
+        says(&mut server, cdp("1", &asks)).await;
+        assert_eq!(answers(next(&mut server).await), 2);
+        driver.hears(Heard::Pictured(number, Ok(String::new())));
+        says(&mut server, cdp("1", &asks)).await;
+        assert_eq!(answers(next(&mut server).await), 2);
+        if !lost {
+            stage.host.moves(&key("1"), &key("1"));
+            assert_eq!(next(&mut server).await["type"], "detached");
+        }
+    }
 }
 
 #[tokio::test]

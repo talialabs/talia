@@ -283,7 +283,7 @@ impl ServerBrowser {
         };
         let url = shown(tab);
         let title = match &url {
-            Some(_) if tab.dialog().is_none() => {
+            Some(_) if tab.dialog().is_none() && !tab.has_failed() => {
                 timeout(&*tab.clock, STATUS_READ, tab.page_title()).await
             }
             _ => None,
@@ -731,6 +731,16 @@ impl ServerBrowser {
         request: &Request,
         deadline: Duration,
     ) -> Result<Value, HostError> {
+        let is_elsewhere = matches!(
+            request.operation,
+            Operation::Navigate
+                | Operation::Resize
+                | Operation::SetColorScheme
+                | Operation::Snapshot
+        );
+        if !is_elsewhere && tab.has_failed() {
+            assert_loaded(tab)?;
+        }
         match request.operation {
             Operation::Navigate => {
                 let input: NavigateInput = read(&request.input)?;

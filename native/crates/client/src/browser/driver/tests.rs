@@ -216,7 +216,15 @@ async fn what_does_not_load_is_told_with_chromiums_word_for_it() {
         .iter()
         .find(|(method, _)| method == "Page.frameNavigated");
     let (_, shown) = shown.expect("Chromium's page for it");
-    assert_eq!(shown["frame"]["url"], "chrome-error://chromewebdata/");
+    assert_eq!(shown["frame"]["url"], FAILED);
+    // Also for a server that comes only now.
+    stage.asks(2, "Page.getFrameTree", json!({}));
+    let answer = stage.answer(2, |_, _| where_is(&[])).await;
+    let frame = &answer["result"]["frameTree"]["frame"];
+    assert_eq!(
+        (&frame["url"], &frame["loaderId"]),
+        (&json!(FAILED), &json!("load-2"))
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -458,6 +466,73 @@ async fn a_page_that_hangs_is_ended_and_comes_back() {
             }
         })
         .await;
+}
+
+/// A question holds the page's scripts until it is answered, and the page is not stuck.
+#[tokio::test(start_paused = true)]
+async fn a_page_that_asks_something_is_not_ended() {
+    let mut stage = Stage::on_a_page();
+    let _ = stage.driver.orders();
+    let script = json!({"expression": "confirm()", "awaitPromise": true});
+    stage.asks(1, "Runtime.evaluate", script);
+    Stage::rest().await;
+    stage.driver.hears(Heard::Asks {
+        kind: "confirm".into(),
+        message: "Sure?".into(),
+        default: String::new(),
+    });
+    let _ = stage.driver.orders();
+    stage.asks(2, "Runtime.terminateExecution", json!({}));
+    Stage::rest().await;
+    tokio::time::sleep(STUCK * 2).await;
+    Stage::rest().await;
+    assert!(!stage.driver.orders().contains(&Order::Kill));
+    let accept = json!({"accept": true});
+    stage.asks(3, "Page.handleJavaScriptDialog", accept);
+    Stage::rest().await;
+    let answer = Order::Answer(true, String::new());
+    assert_eq!(stage.driver.orders(), [answer]);
+    // Once it is answered, one that hangs is ended again.
+    stage.driver.hears(Heard::Asked);
+    stage.asks(4, "Runtime.terminateExecution", json!({}));
+    Stage::rest().await;
+    tokio::time::sleep(STUCK * 2).await;
+    assert!(stage.driver.orders().contains(&Order::Kill));
+}
+
+/// The server ends the script and goes elsewhere at once. What the page is told before its process
+/// has ended would end with it, and the page before must not come back in its place.
+#[tokio::test(start_paused = true)]
+async fn who_leaves_a_page_that_hangs_gets_to_the_next() {
+    for reloads in [false, true] {
+        let mut stage = Stage::on_a_page();
+        let _ = stage.driver.orders();
+        stage.asks(1, "Runtime.terminateExecution", json!({}));
+        let next = "https://b.example/";
+        match reloads {
+            true => stage.asks(2, "Page.reload", json!({})),
+            false => stage.asks(2, "Page.navigate", json!({"url": next})),
+        }
+        Stage::rest().await;
+        let first = stage.driver.orders();
+        assert!(
+            { first.iter() }.all(|one| matches!(one, Order::Reply(..))),
+            "{first:?}"
+        );
+        tokio::time::sleep(STUCK * 2).await;
+        assert_eq!(stage.driver.orders(), [Order::Kill]);
+        stage.driver.hears(Heard::Crashed);
+        Stage::rest().await;
+        if reloads {
+            assert_eq!(stage.driver.orders(), [Order::Reload { is_hard: false }]);
+            continue;
+        }
+        assert_eq!(stage.driver.orders(), [Order::Go(next.into())]);
+        stage.loads(2, next, "next");
+        let answer = stage.answer(2, |_, _| Value::Null).await;
+        assert_eq!(answer["result"]["loaderId"], "load-2");
+        assert!(answer["result"].get("errorText").is_none());
+    }
 }
 
 #[tokio::test(start_paused = true)]

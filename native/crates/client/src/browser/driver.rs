@@ -48,6 +48,8 @@ const MOST_FRAMES: usize = 500;
 const NODES: i64 = 1 << 24;
 
 const NO_CONTEXT: &str = "Cannot find context with specified id";
+/// Where Chromium is when a page did not load.
+const FAILED: &str = "chrome-error://chromewebdata/";
 const NO_FRAME: &str = "No frame for given id found";
 const DESTROYED: &str = "Execution context was destroyed.";
 
@@ -177,6 +179,13 @@ struct Load {
     forward: bool,
 }
 
+impl Load {
+    /// The last one failed: what is said of it is drawn over the page before.
+    fn has_failed(&self) -> bool {
+        self.lost == self.begun && self.lost > self.came && self.why != "ERR_ABORTED"
+    }
+}
+
 #[derive(Default)]
 struct State {
     docs: Vec<Doc>,
@@ -189,6 +198,12 @@ struct State {
     load: Load,
     /// Whether the page's process is being ended because it was stuck.
     kills: bool,
+    /// Whether it is being looked at if the page is stuck: who goes elsewhere waits for that.
+    ends: bool,
+    /// How many wait so.
+    leaves: usize,
+    /// The page asks the person something, which holds its scripts and is not being stuck.
+    asks: bool,
     orders: VecDeque<Order>,
 }
 
@@ -209,6 +224,31 @@ pub struct Driver(Arc<Shared>);
 impl fmt::Debug for Driver {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Driver").finish_non_exhaustive()
+    }
+}
+
+/// Tells those who wait, however the look at the page ends.
+struct Ends<'a>(&'a Driver);
+
+impl Drop for Ends<'_> {
+    fn drop(&mut self) {
+        self.0.lock().ends = false;
+        self.0.0.changed.send_replace(());
+    }
+}
+
+struct Leaves<'a>(&'a Driver);
+
+impl<'a> Leaves<'a> {
+    fn new(driver: &'a Driver) -> Self {
+        driver.lock().leaves += 1;
+        Self(driver)
+    }
+}
+
+impl Drop for Leaves<'_> {
+    fn drop(&mut self) {
+        self.0.lock().leaves -= 1;
     }
 }
 
@@ -626,7 +666,11 @@ impl Driver {
         } else {
             &load.url
         };
-        let frame = json!({ "id": MAIN, "loaderId": loader(load.came), "url": at });
+        let (at, came) = match load.has_failed() {
+            true => (FAILED, load.lost),
+            false => (at, load.came),
+        };
+        let frame = json!({ "id": MAIN, "loaderId": loader(came), "url": at });
         json!({ "frameTree": { "frame": frame, "childFrames": inside } })
     }
 
@@ -801,26 +845,38 @@ impl Driver {
     }
 
     async fn end_script(&self) {
-        self.lock().end_scripts("Execution was terminated");
+        {
+            let mut state = self.lock();
+            state.end_scripts("Execution was terminated");
+            if std::mem::replace(&mut state.ends, true) {
+                return;
+            }
+        }
+        let _ends = Ends(self);
         if tokio::time::timeout(STUCK, self.ping()).await.is_ok() {
             return;
         }
         let load = {
             let mut state = self.lock();
-            if std::mem::replace(&mut state.kills, true) {
+            if state.asks {
                 return;
             }
+            state.kills = true;
             state.load.begun
         };
-        self.order(Order::Kill);
         let mut changed = self.0.changed.subscribe();
+        self.order(Order::Kill);
         let ended = changed.wait_for(|()| !self.lock().kills);
         if tokio::time::timeout(COMES, ended).await.is_err() {
             self.lock().kills = false;
             return;
         }
         // It was the page the person looks at, so it comes back, if nobody goes elsewhere.
-        if self.lock().load.begun == load {
+        let stays = {
+            let state = self.lock();
+            state.load.begun == load && state.leaves == 0
+        };
+        if stays {
             self.order(Order::Reload { is_hard: false });
         }
     }
@@ -915,6 +971,11 @@ impl Driver {
     /// Sends the page somewhere, and waits until it is on its way.
     async fn goes(&self, order: Order) -> Option<u32> {
         let mut changed = self.0.changed.subscribe();
+        // What a page that is being ended was told to load would end with it.
+        if self.lock().ends {
+            let _leaves = Leaves::new(self);
+            let _ = changed.wait_for(|()| !self.lock().ends).await;
+        }
         let (before, from) = {
             let state = self.lock();
             (state.load.begun, state.load.url.clone())
@@ -1018,7 +1079,7 @@ impl Driver {
             Heard::Failed { begun, description } => self.lost(begun, &description),
             Heard::Crashed => {
                 let mut state = self.lock();
-                state.kills = false;
+                (state.kills, state.asks) = (false, false);
                 state.forget(|_| true);
                 state.end_scripts("Target crashed");
             }
@@ -1027,6 +1088,7 @@ impl Driver {
                 message,
                 default,
             } => {
+                self.lock().asks = true;
                 let asks = json!({
                     "url": self.url(), "type": kind, "message": message, "defaultPrompt": default,
                     "hasBrowserHandler": true,
@@ -1034,6 +1096,7 @@ impl Driver {
                 self.says("Page.javascriptDialogOpening", &asks);
             }
             Heard::Asked => {
+                self.lock().asks = false;
                 let closed = json!({ "result": true, "userInput": "" });
                 self.says("Page.javascriptDialogClosed", &closed);
             }
@@ -1209,6 +1272,7 @@ impl Driver {
                 return;
             }
             state.load.came = load;
+            state.asks = false;
             state.load.url.clone_from(&url);
             state.forget(|_| true);
             state.end_scripts("Inspected target navigated or closed");
@@ -1242,7 +1306,7 @@ impl Driver {
         if why != "ERR_ABORTED" {
             // The app draws over the page what Chromium has a page for.
             let frame = json!({
-                "id": MAIN, "loaderId": loader(load), "url": "chrome-error://chromewebdata/",
+                "id": MAIN, "loaderId": loader(load), "url": FAILED,
             });
             self.says("Page.frameNavigated", &json!({ "frame": frame }));
             (self.0.to_server)(load_event(load, "load"));

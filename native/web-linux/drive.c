@@ -28,8 +28,8 @@ struct Drive {
   WebKitUserContentManager *content;
   GHashTable *questions;
   guint asked;
-  /* The last press was the agent's, and this one is being made. */
-  gboolean has_pressed, presses;
+  /* The last one who pressed or typed was the agent, and that is being done now. */
+  gboolean is_agents, acts;
 };
 
 typedef struct {
@@ -54,14 +54,29 @@ static gboolean said(WebKitUserContentManager *of, JSCValue *words, WebKitScript
   return TRUE;
 }
 
-static gboolean pressed(GtkWidget *view, GdkEvent *event, gpointer data) {
+static gboolean acted(GtkWidget *view, GdkEvent *event, gpointer data) {
   Drive *drive = data;
-  drive->has_pressed = drive->presses;
+  drive->is_agents = drive->acts;
   return FALSE;
 }
 
 /* A menu that an agent's press opens would lie over the page until the person closes it. */
-gboolean drive_hides_menu(const Drive *drive) { return drive && drive->has_pressed; }
+gboolean drive_hides_menu(const Drive *drive) { return drive && drive->is_agents; }
+
+/* The list of a <select>, which would stay open as a menu does. An agent chooses without it. */
+static gboolean lists(WebKitWebView *view, WebKitOptionMenu *menu, GdkEvent *event, GdkRectangle *at,
+                      gpointer data) {
+  if (!drive_hides_menu(data)) return FALSE;
+  webkit_option_menu_close(menu);
+  return TRUE;
+}
+
+static void act(Drive *drive, GdkEvent *event) {
+  drive->acts = TRUE;
+  gtk_widget_event(GTK_WIDGET(drive->view), event);
+  drive->acts = FALSE;
+  gdk_event_free(event);
+}
 
 Drive *drive_new(guint number, WebKitWebView *view, WebKitUserContentManager *content,
                  const char *page, const char *console) {
@@ -71,7 +86,9 @@ Drive *drive_new(guint number, WebKitWebView *view, WebKitUserContentManager *co
   drive->content = g_object_ref(content);
   drive->questions = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL,
                                            (GDestroyNotify)webkit_script_message_reply_unref);
-  g_signal_connect(view, "button-press-event", G_CALLBACK(pressed), drive);
+  g_signal_connect(view, "button-press-event", G_CALLBACK(acted), drive);
+  g_signal_connect(view, "key-press-event", G_CALLBACK(acted), drive);
+  g_signal_connect(view, "show-option-menu", G_CALLBACK(lists), drive);
   webkit_user_content_manager_register_script_message_handler_with_reply(content, PORT, WORLD);
   g_signal_connect(content, "script-message-with-reply-received::" PORT, G_CALLBACK(said), drive);
   WebKitUserScript *script = webkit_user_script_new_for_world(
@@ -224,10 +241,7 @@ static void point(Drive *drive, char **with) {
   event->button.button = button;
   event->button.state = is_down ? state : state | (GDK_BUTTON1_MASK << (button - 1));
   gdk_event_set_device(event, device);
-  drive->presses = TRUE;
-  gtk_widget_event(GTK_WIDGET(drive->view), event);
-  drive->presses = FALSE;
-  gdk_event_free(event);
+  act(drive, event);
 }
 
 static void key(Drive *drive, char **with) {
@@ -245,8 +259,7 @@ static void key(Drive *drive, char **with) {
   event->key.is_modifier = strstr(with[1], "Shift_") || strstr(with[1], "Control_") ||
                            strstr(with[1], "Alt_") || strstr(with[1], "Super_");
   gdk_event_set_device(event, device);
-  gtk_widget_event(GTK_WIDGET(drive->view), event);
-  gdk_event_free(event);
+  act(drive, event);
 }
 
 gboolean drive_told(Drive *drive, const char *what, guint count, char **with) {
@@ -254,6 +267,8 @@ gboolean drive_told(Drive *drive, const char *what, guint count, char **with) {
   if (IS("reply", 2)) {
     reply(drive, with[0], with[1]);
   } else if (IS("run", 2)) {
+    /* A script may do what a press may. */
+    drive->is_agents = TRUE;
     webkit_web_view_call_async_javascript_function(drive->view, with[1], -1, NULL, NULL, NULL, NULL,
                                                    ran, asks(drive, with[0]));
   } else if (IS("point", 7)) {
