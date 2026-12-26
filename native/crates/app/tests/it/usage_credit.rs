@@ -14,6 +14,7 @@ use talia_native_client::{Action, Event, NOT_REACHED, Refusal};
 use tempfile::TempDir;
 
 use crate::double_press::{self, middle, places, wait};
+use crate::held_keys::has_the_keyboard;
 use crate::window::{actions, main_of};
 use crate::{SIZE, scene_with, settle};
 
@@ -371,6 +372,24 @@ fn a_managed_policy_leaves_the_credits() {
     settle(&mut runtime);
     press_credit(&mut runtime, 0);
     assert!(main_of(&runtime).credit_asked().is_none());
+}
+
+#[test]
+fn the_pop_up_that_says_why_a_credit_cannot_be_used_has_the_keyboard() {
+    let mut runtime = scene("usage-limits");
+    let main = main_of_mut(&mut runtime);
+    let mut config = main.server_config().value().clone();
+    config["managedPolicy"] =
+        json!({"organization": "Example Corp", "lockedSettings": ["providerInstances"]});
+    main.set_config(&config);
+    settle(&mut runtime);
+    let offer = runtime.state.credit_offers().swap_remove(0);
+    runtime.state.wish_credit(offer.input);
+    settle(&mut runtime);
+    let open = main_of(&runtime).usage_segment();
+    assert!(open.is_some_and(|(_, pressed)| pressed));
+    let within = has_the_keyboard(&runtime, "usage-segment-body");
+    assert!(within, "the pop-up has the keyboard");
 }
 
 /// "Desk", shown, and "Tower", both with the same instances. Each of `told` is when the machine's

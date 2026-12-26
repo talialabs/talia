@@ -15,7 +15,7 @@ use crate::usage_limits_view::mark;
 
 const WIDTH: f32 = 288.0;
 /// What the pop-up holds, which the keyboard goes into.
-const BODY: &str = "usage-segment-body";
+pub(crate) const BODY: &str = "usage-segment-body";
 const LABEL: f32 = 72.0;
 
 /// Tells the screen where the pointer is and keeps the wake it asks for.
@@ -220,7 +220,7 @@ pub(crate) fn pop_up(
     let label = { one.name.as_deref() }.unwrap_or(limits::driver_name(&one.driver));
     let label = format!("Usage limits of {label}");
     if pressed {
-        let back = key.to_owned();
+        let (back, bar) = (key.to_owned(), key.to_owned());
         Popover::new("usage-segment")
             .anchor_key(key)
             .label(label.clone())
@@ -241,6 +241,12 @@ pub(crate) fn pop_up(
                     .role("group")
                     .label(label)
                     .focusable(true)
+                    // One that opened by itself: a pointer's press leaves the keyboard on the bar.
+                    .on_mount(move |_: &mut App, tx: &mut Tx| {
+                        if !tx.focus_within(bar.as_str()) {
+                            tx.focus(BODY, false);
+                        }
+                    })
                     .on_escape(move |app: &mut App, tx: &mut Tx| {
                         let within = tx.focus_within(BODY);
                         let Some(main) = app.main_mut() else {
