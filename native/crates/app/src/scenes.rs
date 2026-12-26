@@ -709,6 +709,7 @@ const FIRST: &[(&str, Scene)] = &[
     ("queue", |app| turns_scenes::queue(app, false)),
     ("queue-dark", |app| turns_scenes::queue(app, true)),
     ("queue-edit", turns_scenes::queue_edit),
+    ("queue-edit-files", turns_scenes::queue_edit_files),
     ("banners", |app| turns_scenes::banners(app, false)),
     ("banners-dark", |app| turns_scenes::banners(app, true)),
     ("resume", |app| turns_scenes::resumable(app, false, false)),
