@@ -132,7 +132,6 @@ async fn the_ways_are_tried_as_upstream_tries_them() {
             .unwrap_or_default();
         let plan = Plan {
             cooled: cooled.iter().map(|way| at(way.as_str().unwrap())).collect(),
-            prior: one["plan"]["prior"].as_str().map(at),
             offset: usize::try_from(one["plan"]["offset"].as_u64().unwrap_or(0)).unwrap(),
         };
         let played = Played {
@@ -140,8 +139,7 @@ async fn the_ways_are_tried_as_upstream_tries_them() {
             since: Instant::now(),
             tried: RefCell::default(),
         };
-        let order: Vec<usize> = (0..ways.len()).collect();
-        let (over, tried) = connect(&played, &kinds, &order, &plan).await;
+        let (over, tried) = connect(&played, &kinds, &plan).await;
         let after = u64::try_from(played.since.elapsed().as_millis()).unwrap() / 100 * 100;
         assert_eq!(one["after"], after, "{name}");
         let expected: Vec<(String, u64)> = { one["tried"].as_array().unwrap().iter() }
@@ -151,12 +149,6 @@ async fn the_ways_are_tried_as_upstream_tries_them() {
             })
             .collect();
         assert_eq!(*played.tried.borrow(), expected, "{name}");
-        let named: Vec<&Value> = tried.ways.iter().map(|at| &ways[*at]["way"]).collect();
-        assert_eq!(
-            named,
-            expected.iter().map(|one| &one.0).collect::<Vec<_>>(),
-            "{name}"
-        );
         match over {
             Ok((at, ())) => {
                 assert_eq!(one["up"], ways[at]["way"], "{name}");

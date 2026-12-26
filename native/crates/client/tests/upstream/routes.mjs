@@ -135,7 +135,6 @@ const SCENARIOS = [
   ["two share the head start", [[LAN, never()], [TAILNET, never()], [CONNECT, ready()]]],
   ["two of one kind race", [[LAN, never()], [LAN_2, ready(200)], [CONNECT, ready()]]],
   ["the faster of one kind", [[LAN, ready(300)], [LAN_2, ready(100)], [CONNECT, ready()]]],
-  ["this one before its kind", [[LAN, ready(300)], [LAN_2, ready(100)], [CONNECT, ready()]], { prior: LAN }],
   ["ssh is before the account", [[LAN, never()], [SSH, ready()], [CONNECT, ready()]]],
   ["ssh does not work", [[SSH, fails("later")], [CONNECT, ready()]]],
   ["the machine refuses the device", [[LAN, fails("not-taken")], [CONNECT, ready()]]],
@@ -185,7 +184,6 @@ async function play([name, ways, plan = {}]) {
       return yield* made.connect(entry, () => Effect.void, {
         cooledDownRouteIds: new Set((plan.cooled ?? []).map((one) => routes.connectionRouteId(route(one).target))),
         silentRouteOffset: plan.offset ?? 0,
-        ...(plan.prior ? { prioritizedRouteId: routes.connectionRouteId(route(plan.prior).target) } : {}),
       });
     }).pipe(
       Effect.scoped,

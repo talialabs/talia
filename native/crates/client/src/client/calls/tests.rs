@@ -31,6 +31,7 @@ pub(in crate::client) fn worker() -> (
     let (publisher, _view) = watch::channel(View {
         connection: State::START,
         retry_in: Default::default(),
+        way: None,
         shell: Arc::default(),
         thread: None,
         beside: Arc::default(),
@@ -73,6 +74,8 @@ pub(in crate::client) fn worker() -> (
         reading: Default::default(),
         kept: None,
         wakes: Default::default(),
+        ways: Default::default(),
+        posting: Default::default(),
         hurried: false,
         unapproved: 0,
     };

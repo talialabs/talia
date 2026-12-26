@@ -76,6 +76,15 @@ impl Wires {
         (self.wake)();
     }
 
+    /// See [`Keys::pinned`].
+    fn pinned(&self) -> Self {
+        Self {
+            keys: self.keys.pinned(),
+            events: self.events.clone(),
+            wake: Arc::clone(&self.wake),
+        }
+    }
+
     fn fail(&self, number: u64, message: impl Into<String>, again: bool) {
         let message = message.into();
         self.tell(number, Heard::Failed(Failure { message, again }));
@@ -506,9 +515,9 @@ impl Take {
     }
 
     /// The address of the live socket, with a ticket that opens it once.
-    async fn socket_address(&self) -> Result<Option<String>, Missed> {
+    async fn socket_address(wires: &Wires) -> Result<Option<String>, Missed> {
         let path = "/api/auth/websocket-ticket/media";
-        let answer = self.wires.request(Method::POST, path, Vec::new(), PATIENCE);
+        let answer = wires.request(Method::POST, path, Vec::new(), PATIENCE);
         let (worked, answer) = answer.await?;
         let ticket = answer["ticket"].as_str().filter(|_| worked);
         Ok(ticket.map(|ticket| {
@@ -520,7 +529,10 @@ impl Take {
     /// Writes the words down while they are said (`openSpeechStream`).
     async fn live(self, pcm16: bool, mut sound: Sound, mut feed: mpsc::UnboundedReceiver<Feed>) {
         let number = self.number;
-        let Some(address) = hearing(&mut feed, &mut sound, self.socket_address()).await else {
+        // The ticket is good only where it was given.
+        let wires = self.wires.pinned();
+        let Some(address) = hearing(&mut feed, &mut sound, Self::socket_address(&wires)).await
+        else {
             return;
         };
         let address = match address {
@@ -528,7 +540,7 @@ impl Take {
             Ok(None) => return self.wires.fail(number, NOT_PREPARED, false),
             Err(_) => return self.whole(sound, feed).await,
         };
-        let connect = self.wires.keys.socket(&address, false);
+        let connect = wires.keys.socket(&address, false);
         let connect = tokio::time::timeout(PATIENCE, connect);
         let Some(socket) = hearing(&mut feed, &mut sound, connect).await else {
             return;

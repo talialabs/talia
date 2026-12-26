@@ -619,38 +619,6 @@
    "notTaken": []
   },
   {
-   "name": "this one before its kind",
-   "ways": [
-    {
-     "way": "http://192.168.1.10:3773",
-     "check": 300,
-     "connect": "up"
-    },
-    {
-     "way": "http://10.0.0.7:3773",
-     "check": 100,
-     "connect": "up"
-    },
-    {
-     "way": "connect",
-     "check": 0,
-     "connect": "up"
-    }
-   ],
-   "plan": {
-    "prior": "http://192.168.1.10:3773"
-   },
-   "tried": [
-    {
-     "way": "http://192.168.1.10:3773",
-     "after": 300
-    }
-   ],
-   "after": 300,
-   "up": "http://192.168.1.10:3773",
-   "notTaken": []
-  },
-  {
    "name": "ssh is before the account",
    "ways": [
     {

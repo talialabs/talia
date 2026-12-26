@@ -549,7 +549,7 @@ impl Account {
         on: bool,
         tell: impl Fn(Told) + Send + Sync + 'static,
     ) -> bool {
-        let Some(place) = Turn::take(self.inner(), keys.environment_id()) else {
+        let Some(place) = Turn::take(self.inner(), &keys.environment_id()) else {
             return false;
         };
         // As it is now, at the press, and not when the work begins.
@@ -583,7 +583,7 @@ impl Inner {
         tell: &Tell,
     ) -> Result<(), Failure> {
         let turn = turn.ok_or_else(|| Failure::new(SIGN_IN_FIRST))?;
-        let id = keys.environment_id();
+        let id = &*keys.environment_id();
         let still = || self.same(turn).map_err(|_| Failure::new(CHANGED));
         tell(Told::Step(Step::Asking));
         let service = &self.asker.place.service;
@@ -745,7 +745,7 @@ impl Inner {
         keys: &Keys,
         tell: &Tell,
     ) -> Result<Option<String>, Failure> {
-        let id = keys.environment_id();
+        let id = &*keys.environment_id();
         tell(Told::Step(Step::Closing));
         // Whose link it is decides only who is told. The machine closes the tunnel of anybody's,
         // but a link with another service is not this switch's.

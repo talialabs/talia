@@ -155,9 +155,26 @@ impl Worker {
                 self.load_older(link, Some(&thread));
                 Ok(())
             }
-            Action::RetryNow => Ok(()),
+            Action::RetryNow => {
+                self.look_anew();
+                Ok(())
+            }
+            Action::Routes(routes) => {
+                if self.change_ways(routes) {
+                    if self.gate.at().is_none() {
+                        return Err(Ended::Stale);
+                    }
+                    self.look_anew();
+                }
+                Ok(())
+            }
             Action::Wake(wake) => match self.wakes.take(wake) {
-                Some(wake) => self.probe(link, wake).await,
+                Some(wake) => {
+                    if wake != Wake::Seen {
+                        self.look_anew();
+                    }
+                    self.probe(link, wake).await
+                }
                 None => Ok(()),
             },
             Action::Fetch {

@@ -75,6 +75,11 @@ pub struct StandIn {
     pub said: Mutex<Vec<(String, Value)>>,
     /// A real server instead of the machine here, and the code that opens it.
     pub real: Mutex<Option<Real>>,
+    /// The token of a device that was paired with the machine. It is good at any address but the
+    /// one the account gives.
+    pub paired: Mutex<Option<String>>,
+    /// What the machine was sent to be let in with, and at which address (`host`).
+    pub signed: Mutex<Vec<(String, String)>>,
     /// What is good now.
     good: Mutex<Good>,
 }
@@ -638,6 +643,15 @@ impl StandIn {
 
     /// Whether the session is good, and the proof of the key it is bound to.
     fn session(&self, origin: &str, asked: &Asked) -> Result<String, String> {
+        let host = asked.header("host").to_owned();
+        let own = format!("http://{host}") != self.machine;
+        let sent = asked.header("authorization").to_owned();
+        self.signed.lock().expect("signed").push((host, sent));
+        if own {
+            let paired = self.paired.lock().expect("the token").clone();
+            let is_paired = paired.as_deref() == Some(asked.token("Bearer "));
+            return is_paired.then(String::new).ok_or("not paired".to_owned());
+        }
         let token = asked.token("DPoP ").to_owned();
         let key = { self.good.lock().expect("good") }
             .sessions

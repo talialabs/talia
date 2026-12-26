@@ -253,8 +253,17 @@ async fn serve_port(
                     while open.try_join_next().is_some() {}
                     // Closed at once, so that nobody can queue sockets to the server.
                     if open.len() < MOST_CONNECTIONS {
-                        let server = Arc::clone(&server);
-                        open.spawn(serve(server, connection, client, address, port));
+                        // It ends with what the way it goes over came from, whatever other one
+                        // there is by then.
+                        let keys = server.keys.pinned();
+                        let over = keys.clone();
+                        open.spawn(async move {
+                            let server = Arc::new(Server { keys });
+                            tokio::select! {
+                                () = serve(server, connection, client, address, port) => {}
+                                () = over.over() => {}
+                            }
+                        });
                     }
                 }
                 // Out of files, for one: not in a busy circle.

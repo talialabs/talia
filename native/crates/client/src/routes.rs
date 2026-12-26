@@ -140,8 +140,6 @@ pub(crate) trait Dial {
 pub(crate) struct Plan {
     /// Tried only when no other one works.
     pub(crate) cooled: HashSet<usize>,
-    /// It is tried by itself, before those of its kind.
-    pub(crate) prior: Option<usize>,
     /// How many attempts there were before: each begins with another one of the silent ways.
     pub(crate) offset: usize,
 }
@@ -149,17 +147,14 @@ pub(crate) struct Plan {
 /// What came of an attempt over all ways, beside the connection or why there is none.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Tried {
-    /// In the order they were tried.
-    pub(crate) ways: Vec<usize>,
     /// Those that do not take this device's sign-in.
     pub(crate) not_taken: Vec<usize>,
 }
 
-/// Tries the ways in `order` until one connects. The error is the one that says most.
+/// Tries the ways, given by their kinds, in their order until one connects. The error is the one that says most.
 pub(crate) async fn connect<D: Dial>(
     dial: &D,
     kinds: &[Kind],
-    order: &[usize],
     plan: &Plan,
 ) -> (Result<(usize, D::Up), Option<D::Error>>, Tried) {
     let mut attempt = Attempt {
@@ -174,9 +169,9 @@ pub(crate) async fn connect<D: Dial>(
         by_account: None,
     };
     let (ready, cooled): (Vec<usize>, Vec<usize>) =
-        { order.iter() }.partition(|at| !plan.cooled.contains(at));
+        (0..kinds.len()).partition(|at| !plan.cooled.contains(at));
     let tiers = if ready.is_empty() || cooled.is_empty() {
-        vec![order.to_vec()]
+        vec![(0..kinds.len()).collect()]
     } else {
         vec![ready, cooled]
     };
@@ -230,7 +225,6 @@ struct Attempt<'a, D: Dial> {
 impl<D: Dial> Attempt<'_, D> {
     /// One way. `later` is set when it may work later.
     async fn one(&mut self, at: usize, later: &mut bool) -> Next<D::Up> {
-        self.tried.ways.push(at);
         let error = match self.dial.connect(at).await {
             Ok(up) => return Next::Up(at, up),
             Err(error) => error,
@@ -278,11 +272,8 @@ impl<D: Dial> Attempt<'_, D> {
         let mut start = 0;
         while start < ways.len() {
             let mut end = start + 1;
-            if self.plan.prior != Some(ways[start]) {
-                let kind = self.kinds[ways[start]];
-                while end < ways.len() && self.kinds[ways[end]] == kind {
-                    end += 1;
-                }
+            while end < ways.len() && self.kinds[ways[end]] == self.kinds[ways[start]] {
+                end += 1;
             }
             // Those of one kind race, so that the one that is there does not wait for the other.
             let mut pending: Vec<usize> = (start..end).collect();
