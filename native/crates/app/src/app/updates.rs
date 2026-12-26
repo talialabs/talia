@@ -165,7 +165,7 @@ impl Main {
     }
 
     /// Another release is the one to go to. True when that is new.
-    pub(super) fn aim(&mut self, goal: Option<&str>) -> bool {
+    pub(super) fn go_for(&mut self, goal: Option<&str>) -> bool {
         if self.updates.goal.as_deref() == goal {
             return false;
         }

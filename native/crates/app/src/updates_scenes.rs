@@ -50,7 +50,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         if let Some(main) = app.main_mut() {
             main.set_config(&talia("Lighthouse", &updates_to_newest(NEW)));
         }
-        app.take_up(kept);
+        app.go_on_with_run(kept);
     }),
     ("updates-machines-done", |app| {
         // This app is new already.
@@ -216,7 +216,7 @@ fn machines(app: &mut App, dark: bool, this: &str) {
         ready.download_done(NEW);
     }
     app.updater.show(ready, None);
-    app.aim();
+    app.aim_servers();
     for id in ["lighthouse", "harbour", "attic", "workshop"] {
         if let Some(main) = app.server_mut(id) {
             session(main);

@@ -4033,7 +4033,7 @@ Missing or not tried:
   that machine and the person pressed "Update"; whoever has left meanwhile is taken not to have meant the agents that began since.
   Everywhere else a restart waits ("Waits for its agents…"): after "When they are done", after "Retry", and for a machine where
   no agent worked at the press. Where this app's own server does not say who works, the person is asked.
-- **Every server of talia goes to one release**: the one this app gets by the same press, else its own (`App::aim`, each
+- **Every server of talia goes to one release**: the one this app gets by the same press, else its own (`App::aim_servers`, each
   tick; `updates::offer` with a `goal`). The server's `serverVersion` stays upstream's through many releases, so
   `capabilities.serverInstallation` is read: `release`, and `updatesTo` or `cannotUpdate` with why. The press names the release and
   the server fetches it then. What already waits there and is as new or newer is taken instead. A server from before

@@ -321,7 +321,7 @@ fn is_connected(main: &Main) -> bool {
 
 impl App {
     /// The version this app goes to by a press.
-    fn goes_to(&self) -> Option<&str> {
+    fn updates_to(&self) -> Option<&str> {
         let update = self.updater.update()?;
         let offered = matches!(update.action(), Action::Download | Action::Install)
             || update.status == Status::Downloading;
@@ -330,8 +330,8 @@ impl App {
 
     /// Every server of talia goes to the release that this app is, or goes to by the same press.
     /// Not the app's own: it is replaced with the app. True when that is another one than before.
-    pub(crate) fn aim(&mut self) -> bool {
-        let goal = self.goes_to().or(self.releases.this.as_deref());
+    pub(crate) fn aim_servers(&mut self) -> bool {
+        let goal = self.updates_to().or(self.releases.this.as_deref());
         let goal = goal.map(str::to_owned);
         let own = { self.here.environment_id() }.filter(|id| self.here.ends_with_the_app(id));
         let own = own.map(str::to_owned);
@@ -339,10 +339,10 @@ impl App {
         let shown = self.shown_server().to_owned();
         let mut changed = false;
         if let Some(main) = self.main_mut() {
-            changed |= main.aim(goal_of(&shown));
+            changed |= main.go_for(goal_of(&shown));
         }
         for (server, main) in self.machines.parked_mut() {
-            changed |= main.aim(goal_of(server));
+            changed |= main.go_for(goal_of(server));
         }
         changed
     }
@@ -446,7 +446,7 @@ impl App {
             }
             return;
         };
-        let offered = self.goes_to().is_some();
+        let offered = self.updates_to().is_some();
         if !offered && update.refused.is_none() {
             return;
         }
@@ -628,7 +628,7 @@ impl App {
             return;
         }
         self.everything.waits = None;
-        self.aim();
+        self.aim_servers();
         let plan = self.everything();
         let now = self.time();
         let own = { plan.rows.iter() }.find(|row| row.what == Some(What::ThisApp));
@@ -681,7 +681,7 @@ impl App {
     /// Looks how far the run is. Answers when to be woken next, and whether there is something new
     /// to draw.
     pub(crate) fn everything_tick(&mut self, now: Millis) -> (Option<Millis>, bool) {
-        let mut changed = self.aim();
+        let mut changed = self.aim_servers();
         if let Some(until) = self.everything.looks {
             let mut main = self.main().into_iter();
             let looking = main.any(|main| main.updates.looks) || { self.machines.parked_screens() }
@@ -771,10 +771,10 @@ impl App {
     /// The first thing after a start: once, whatever it says.
     pub(super) fn take_up_run(&mut self) {
         let steps = kept::take(&self.store);
-        self.take_up(steps);
+        self.go_on_with_run(steps);
     }
 
-    pub(crate) fn take_up(&mut self, steps: Vec<Kept>) {
+    pub(crate) fn go_on_with_run(&mut self, steps: Vec<Kept>) {
         if !steps.is_empty() {
             self.everything.run = Some(Run {
                 steps: steps.into_iter().map(Step::taken_up).collect(),
