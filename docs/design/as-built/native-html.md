@@ -42,6 +42,14 @@ drawn, with "Try again".
   aside. The pages of a pane that closes are closed with it. A page that brought the process down
   twice is not opened again until "Try again" is pressed; when the process ends by itself three times
   in a row before anything was painted, or cannot be started, no page is.
+- `app/page_room.rs`: the room a page has before it is drawn, so that nothing moves when it is. How
+  tall each page was is kept on the device (`page-heights.json`: attachment, width, and a digest of
+  the look, the scale and the app's version; only as the page is when nobody has touched it). A
+  thread that opens with a page on the screen whose height is not known stays blank until that page
+  is laid out, for 300 ms at the most (`LIMIT`); pages next to the screen wait for those on it. The
+  other pages of an open thread are laid out behind it, one at a time and the nearest first, and
+  closed again. A height that is not kept is guessed from those the server measured, without the
+  web app's cap, because a page is drawn whole here.
 - `own_page_view.rs`: strips as `Pixels`, one of theirs to one of the screen's, and the mouse, wheel
   and keys to the page. Keys are the app's, but for a field for text, the arrows of a focused slider
   and a page whose script listens for keys (`Told::Typing`, `Told::Keys`). `page_look.rs` turns the
@@ -71,6 +79,23 @@ larger for it on Linux (167 instead of 135), 12 MB when compressed.
 
 Starting the script engine takes some 45 ms, all else of a usual page a few, so the worker has an
 engine ready before the next page comes (`engine.rs`), and starts when a page's text is asked for.
+
+A thread with eight pages that have scripts, all of unknown height, opened at its end (`page_jump.rs`,
+the ignored test; the app is a debug build, its worker a released one):
+
+| | words before | words now | pages drawn | moved before | moved now |
+|---|---|---|---|---|---|
+| never seen, server answers in 2 ms | 27 ms | 156 ms | with the words | 94 points | 0 |
+| never seen, 40 ms | 26 ms | 194 ms | with the words | 94 | 0 |
+| never seen, 400 ms | 19 ms | 312 ms | 960 ms | 94 | 94 |
+| app started anew, 2 to 400 ms | 20 ms | 71 to 86 ms | 176 to 1008 ms | 94 | 0 |
+| opened again | 16 ms | 17 ms | with the words | 0 | 0 |
+
+A page with a script needs an engine of its own, and one waits: the first page takes 4 ms in a worker
+that rests, each one right after it 60 to 70. In a worker that only starts the first takes 80.
+
+Only this moves still: a page nobody has seen here, of a server that takes longer than the thread
+waits, when the height it was measured to have is not the one it gets.
 
 ## Known differences to a browser
 

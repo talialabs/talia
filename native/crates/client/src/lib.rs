@@ -128,6 +128,7 @@ pub mod offline;
 pub mod other_tools;
 pub mod output;
 pub mod outside;
+pub mod page_heights;
 pub mod pages;
 pub mod pairing;
 pub mod palette;
