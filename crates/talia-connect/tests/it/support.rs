@@ -16,14 +16,14 @@ use axum::routing::any_service;
 use serde_json::{Value, json};
 use talia_app::{
     App, ClientSession, Environment, Feature, HookError, Phase, Registry, RpcError, ServerOptions,
-    assemble,
+    Want, assemble,
 };
 use talia_auth::{
     ConnectCode, ConnectCodes, ConnectDevice, Connection, NoConnectCode, SessionCheck, TicketUse,
 };
 use talia_connect::{ConnectFeature, Endpoint, Files, Outside};
 use talia_contracts::{AuthEnvironmentScope, ServerSettings};
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Env, RelayHooks, SettingsReader};
 use talia_prims::{Clock, DateTimeUtc, ManualClock, SystemRandom, UuidSource};
 use talia_tunnel::Lent;
 use tempfile::TempDir;
@@ -193,7 +193,28 @@ impl Feature for Surroundings {
     }
 }
 
+/// Takes what the crate gives to the webhooks, in place of these.
+#[derive(Default)]
+pub struct Webhooks(Mutex<Option<Want<dyn RelayHooks>>>);
+
+impl Webhooks {
+    pub fn taken(self) -> Arc<dyn RelayHooks> {
+        let hooks = self.0.into_inner().unwrap().unwrap();
+        Arc::clone(hooks.get().unwrap())
+    }
+}
+
+impl Feature for Webhooks {
+    fn name(&self) -> &'static str {
+        "webhooks"
+    }
+    fn register(&self, app: &mut Registry) {
+        *self.0.lock().unwrap() = Some(app.wants());
+    }
+}
+
 pub struct Server {
+    pub hooks: Arc<dyn RelayHooks>,
     pub script: Arc<Script>,
     pub clock: ManualClock,
     pub files: Files,
@@ -251,12 +272,14 @@ impl Server {
             lent: Arc::default(),
         };
         let connect = ConnectFeature::new(Arc::new(SystemRandom));
-        let app = assemble(&[&connect, &surroundings]).unwrap();
+        let webhooks = Webhooks::default();
+        let app = assemble(&[&connect, &surroundings, &webhooks]).unwrap();
         // Without what it does by itself, which another test looks at.
         for (_, _, hook) in app.start.iter().filter(|it| it.0 == Phase::Configure) {
             hook(CancellationToken::new()).await.unwrap();
         }
         Self {
+            hooks: webhooks.taken(),
             script,
             clock,
             files: Files::of(&state),

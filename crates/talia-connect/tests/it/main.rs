@@ -6,6 +6,7 @@ mod apps;
 mod closing;
 mod commands;
 mod endings;
+mod hooks;
 mod linking;
 mod questions;
 mod requests;

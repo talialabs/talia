@@ -148,17 +148,21 @@ impl TaskRow {
         serde_json::from_value(decoded).ok()
     }
 
-    /// The URL of a webhook task. There is no relay here, so only its path.
+    /// The path of a webhook task on this server; `Schedules::put_urls` adds the
+    /// lasting address.
     fn webhook(&self) -> Option<Value> {
         let token = self.webhook_token.as_ref()?;
         let id = talia_prims::js::encode_uri_component(&self.task_id).ok()?;
         let mut webhook = Map::new();
-        webhook.insert("path".into(), format!("/api/hooks/{id}/{token}").into());
+        webhook.insert("path".into(), format!("{HOOKS}/{id}/{token}").into());
         webhook.insert("url".into(), Value::Null);
         webhook.insert("hasSecret".into(), self.webhook_secret.is_some().into());
         Some(webhook.into())
     }
 }
+
+/// Where this server takes webhooks.
+pub(crate) const HOOKS: &str = "/api/hooks";
 
 /// Every row, newest first.
 pub(crate) fn all(conn: &Connection) -> talia_store::Result<Vec<TaskRow>> {

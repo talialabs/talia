@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use talia_app::{Environment, Feature, Need, Phase, Registry, ServerOptions};
 use talia_auth::{ConnectCodes, SessionCheck};
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Env, RelayHooks, SettingsReader};
 use talia_prims::{Random, SystemRandom};
 use talia_tunnel::Lent;
 use tokio::sync::OnceCell;
@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use crate::asked::Asked;
 use crate::client::{self, Clients};
 use crate::files::Files;
+use crate::hooks::Hooks;
 use crate::http;
 use crate::keeper::Keeper;
 use crate::link::Linker;
@@ -69,6 +70,11 @@ impl Shared {
     #[allow(clippy::expect_used)]
     fn parts(&self) -> &Parts {
         self.0.get().expect("requests come after the start")
+    }
+
+    /// None before the start hook ran.
+    pub(crate) fn if_started(&self) -> Option<Arc<Asked>> {
+        self.0.get().map(|parts| Arc::clone(&parts.asked))
     }
 
     pub(crate) fn asked(&self) -> Arc<Asked> {
@@ -152,6 +158,7 @@ impl Feature for ConnectFeature {
         let shared = Shared::default();
         http::register(app, &shared);
         client::register(app, &shared);
+        app.provides::<dyn RelayHooks>(Arc::new(Hooks(shared.clone())));
         let made = shared.clone();
         let (started, to_lend) = (options.clone(), lent.clone());
         app.on_start(Phase::Configure, move |_| {

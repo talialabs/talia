@@ -19,6 +19,7 @@ pub mod command;
 mod desk;
 mod feature;
 mod files;
+mod hooks;
 mod http;
 mod jwt;
 mod keeper;

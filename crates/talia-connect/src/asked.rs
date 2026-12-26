@@ -137,7 +137,8 @@ struct Good {
 }
 
 impl Asked {
-    fn issuer(&self) -> String {
+    /// What this server is called in a note, by itself and by the service.
+    pub(crate) fn issuer(&self) -> String {
         format!("t3-env:{}", self.environment_id)
     }
 
@@ -197,6 +198,7 @@ impl Asked {
             issuer: &link.issuer,
             audience: &self.issuer(),
             now: seconds(now),
+            max_age: jwt::MAX_AGE,
         };
         let claims = jwt::verify(talia_prims::js::trim(&proof), &expected)
             .filter(|claims| self.fits(claims, &link, scope))

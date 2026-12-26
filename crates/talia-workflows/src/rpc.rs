@@ -7,7 +7,7 @@ use axum::http::Method;
 use serde::Serialize;
 use serde_json::{Value, json};
 use talia_app::{Registry, RpcError, RpcRequest};
-use talia_kernel::TaskHooks;
+use talia_kernel::{RelayHooks, TaskHooks};
 
 use crate::engine::RunError;
 use crate::error::Error;
@@ -51,8 +51,9 @@ macro_rules! unary {
 
 pub(crate) fn register(app: &mut Registry, service: &Arc<Service>) {
     let tasks = app.wants::<dyn TaskHooks>();
+    let relay = app.wants::<dyn RelayHooks>();
     for path in [hooks::ROUTE, hooks::ROUTE_WITH_SLASH] {
-        let route = hooks::route(service.clone(), tasks.clone());
+        let route = hooks::route(service.clone(), tasks.clone(), relay.clone());
         app.http(Method::POST, path, route);
     }
     app.stream("workflows.subscribe", Subscribe(service.clone()));

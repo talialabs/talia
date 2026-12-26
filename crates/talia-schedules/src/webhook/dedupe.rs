@@ -8,6 +8,7 @@ use sha2::{Digest as _, Sha256};
 use talia_contracts_rpc::{
     ScheduledTask, ScheduledTaskSchedule, ScheduledTaskScheduleWebhookDedupe,
 };
+use talia_prims::DateTimeUtc;
 use talia_store::rusqlite::{self, Connection, Row, params};
 use talia_store::{FromRow, Query as _};
 
@@ -114,11 +115,70 @@ fn claim(
     Ok(())
 }
 
-/// A delivery that did not start gives its key back, so a retry runs.
+/// How the id of a delivery begins that the account service passed on.
+const RELAYED: &str = "delivery:relay:";
+/// Longer than the service holds a request.
+const RELAYED_REMEMBERED: i64 = 48 * 60 * 60 * 1000;
+
+pub(crate) fn relayed_id(id: &str) -> String {
+    format!("{RELAYED}{id}")
+}
+
+/// Whether this delivery of the account service has come to something before.
+/// Not from the log, which is trimmed.
+pub(crate) fn is_known(conn: &Connection, delivery_id: &str) -> talia_store::Result<bool> {
+    let Some(id) = delivery_id.strip_prefix(RELAYED) else {
+        return Ok(false);
+    };
+    let found: Option<Text> = conn.first(
+        "SELECT relay_delivery_id FROM scheduled_task_webhook_relay_deliveries
+         WHERE relay_delivery_id = ?",
+        [id],
+    )?;
+    Ok(found.is_some())
+}
+
+/// Remembers a delivery of the account service, in the transaction that decides
+/// what becomes of it: the service sends it again when it hears no answer.
+pub(crate) fn remember(
+    conn: &Connection,
+    task_id: &str,
+    delivery_id: &str,
+    now: DateTimeUtc,
+) -> talia_store::Result<()> {
+    let Some(id) = delivery_id.strip_prefix(RELAYED) else {
+        return Ok(());
+    };
+    conn.run(
+        "INSERT INTO scheduled_task_webhook_relay_deliveries (relay_delivery_id, task_id, seen_at)
+         VALUES (?1, ?2, ?3) ON CONFLICT (relay_delivery_id) DO NOTHING",
+        params![id, task_id, now.format_iso()],
+    )?;
+    if let Some(past) = now.checked_add_millis(-RELAYED_REMEMBERED) {
+        conn.run(
+            "DELETE FROM scheduled_task_webhook_relay_deliveries WHERE seen_at < ?",
+            [past.format_iso()],
+        )?;
+    }
+    Ok(())
+}
+
+/// A delivery that did not start gives its key back, so a retry runs, and is
+/// not remembered; nor are those that joined its window.
 pub(crate) fn release(conn: &Connection, delivery_id: &str) -> talia_store::Result<()> {
     conn.run(
         "DELETE FROM scheduled_task_webhook_replay_keys WHERE delivery_id = ?",
         [delivery_id],
+    )?;
+    conn.run(
+        "DELETE FROM scheduled_task_webhook_relay_deliveries WHERE relay_delivery_id IN (
+           SELECT substr(id, length(?2) + 1) FROM (
+             SELECT ?1 AS id UNION ALL
+             SELECT value FROM scheduled_task_webhook_pending, json_each(delivery_ids_json)
+             WHERE delivery_id = ?1
+           ) WHERE id LIKE ?2 || '%'
+         )",
+        params![delivery_id, RELAYED],
     )?;
     Ok(())
 }

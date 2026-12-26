@@ -11,8 +11,9 @@ use talia_app::{ClientSession, Need, Want};
 use talia_kernel::testing::{CountingUuids, FakeSink};
 use talia_kernel::{
     Cause, CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
-    ReadError, Reads, RecordFilter, ScratchFolders, ServerLaunch, ServerLaunches, ThreadGuard,
-    WantedWorktree, WorkspaceHold, WorktreeAttempt, WorktreeLaunches, WorktreeRefusal,
+    ReadError, Reads, RecordFilter, RelayHooks, RelayedDelivery, ScratchFolders, ServerLaunch,
+    ServerLaunches, ThreadGuard, WantedWorktree, WorkspaceHold, WorktreeAttempt, WorktreeLaunches,
+    WorktreeRefusal,
 };
 use talia_model::{
     ClientCommand, Command, ProjectId, RecordField, Thread, ThreadId, ThreadRecords, TurnItem,
@@ -117,6 +118,23 @@ pub struct Stage {
     pub holding: watch::Sender<bool>,
     /// How many launches were asked for.
     pub launched: watch::Sender<usize>,
+    /// Where the account service takes the webhooks, while it does.
+    pub hooks: Mutex<Option<String>>,
+}
+
+#[async_trait]
+impl RelayHooks for Stage {
+    async fn address(&self) -> Option<String> {
+        self.hooks.lock().expect("the address").clone()
+    }
+
+    fn changes(&self) -> Option<watch::Receiver<()>> {
+        None
+    }
+
+    async fn delivery(&self, _: &str, _: &[(String, String)]) -> Option<RelayedDelivery> {
+        panic!("the route asks this")
+    }
 }
 
 impl Stage {
@@ -372,6 +390,7 @@ impl Bench {
             asked: Mutex::default(),
             holding: watch::Sender::new(false),
             launched: watch::Sender::new(0),
+            hooks: Mutex::default(),
         });
         let zone = Zone::named(zone).expect("a zone");
         let schedules = service(&store, env, &reads, &sink, &stage, zone);
@@ -480,6 +499,7 @@ fn service(
         scratch: Want::ready(Arc::clone(stage) as Arc<dyn ScratchFolders>),
         ceiling: Want::absent(),
         secrets: Want::absent(),
+        relay: Want::ready(Arc::clone(stage) as Arc<dyn RelayHooks>),
         random: Arc::new(SeededRandom::from_number(7)),
     };
     Schedules::new(ports, zone)
