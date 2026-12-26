@@ -564,18 +564,7 @@ pub(crate) fn new_thread(look: &Look, main: &Main) -> El {
         &icons::SQUARE_PEN,
         "New thread",
         true,
-        |app, tx| {
-            // With Shift it is begun where the open one is, and nothing is asked.
-            if !tx.mods().shift {
-                app.new_thread_asked(tx);
-                return;
-            }
-            app.leave_settings_for();
-            if let Some(main) = app.main_mut() {
-                main.new_thread();
-                composer::focus(main, tx);
-            }
-        },
+        |app, tx| app.new_thread_asked(tx.mods().shift, tx),
         hint(main, "New thread", new_thread_keys),
     )
 }
