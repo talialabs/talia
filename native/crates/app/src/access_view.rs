@@ -398,7 +398,8 @@ fn address_choice(look: &Look, main: &Main, id: &str, address: Option<&str>) -> 
     )
 }
 
-/// The link, its QR code and its code alone.
+/// The link, its QR code and its code alone. Without an address it is built the same, so that the
+/// choice and the buttons stay the same controls when the link comes or goes.
 fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
     let address = main.link_address(id);
     let choice = address_choice(look, main, id, address.as_deref());
@@ -412,19 +413,22 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
         code.clone(),
     );
     let code_only = row().key("code-only").child(code_only);
+    let chooses = choice.is_some();
+    let left = col().grow(1.0).min_w(0.0).gap(8.0).children(choice);
+    let panel = |left: El, right: Option<El>| {
+        col()
+            .pt(10.0)
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .child(row().gap(14.0).child(left).children(right))
+    };
     let (Some(address), Some(url)) = (address, url) else {
-        let how = if choice.is_some() {
+        let how = if chooses {
             "Choose the address for the link."
         } else {
             "Copy the token and pair from another client using this backend\u{2019}s reachable host."
         };
-        return col()
-            .pt(10.0)
-            .gap(8.0)
-            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-            .children(choice)
-            .child(words(look, how))
-            .child(code_only);
+        let how = words(look, how).key("no-address");
+        return panel(left.child(how).child(code_only), None);
     };
     let anywhere = main.link_from_anywhere(id);
     let what = format!("link-{id}");
@@ -457,11 +461,7 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
             &what,
             url.clone(),
         ));
-    let left = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(8.0)
-        .children(choice)
+    let left = left
         .child(shown)
         .children(anywhere.then(|| {
             text(access::FROM_ANYWHERE)
@@ -508,10 +508,7 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
                     .wrap()
             }))
     };
-    col()
-        .pt(10.0)
-        .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-        .child(row().gap(14.0).child(left).child(right))
+    panel(left, Some(right))
 }
 
 pub(crate) fn copy(
