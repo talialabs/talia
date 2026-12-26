@@ -379,6 +379,7 @@ pub struct Button {
     before: Option<&'static Icon>,
     after: Option<&'static Icon>,
     keys: Option<&'static str>,
+    keys_seen: bool,
     look: Look,
 }
 
@@ -391,6 +392,7 @@ impl Button {
             before: None,
             after: None,
             keys: None,
+            keys_seen: false,
             look: Look::new(Variant::Default),
         }
     }
@@ -420,12 +422,21 @@ impl Button {
         }
     }
 
-    /// The keys that do the same, as "cmd+enter": they are seen behind the words, fainter. The place
-    /// listens for them itself.
+    /// The keys that do the same, as "cmd+enter": what reads the screen aloud and the tooltip say
+    /// them. The place listens for them itself.
     #[must_use]
     pub fn shortcut(self, keys: &'static str) -> Self {
         Self {
             keys: Some(keys),
+            ..self
+        }
+    }
+
+    /// The keys of [`Button::shortcut`] are seen behind the words too, fainter.
+    #[must_use]
+    pub fn show_shortcut(self) -> Self {
+        Self {
+            keys_seen: true,
             ..self
         }
     }
@@ -450,7 +461,7 @@ impl Button {
         };
         // The kit draws the keys only behind words of its own. At work without an icon they are not
         // seen either, and keep their room.
-        let words = match self.keys {
+        let words = match self.keys.filter(|_| self.keys_seen) {
             Some(keys) => {
                 let ink = dress.skin.ink;
                 let faint = if instead { 0.0 } else { ink.a * KEYS };

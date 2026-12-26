@@ -76,6 +76,7 @@ struct Page {
     before: bool,
     after: bool,
     keys: Option<&'static str>,
+    keys_seen: bool,
     on: bool,
     disabled: bool,
     unavailable: bool,
@@ -120,6 +121,9 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     }
     if let Some(keys) = page.keys {
         words = words.shortcut(keys);
+    }
+    if page.keys_seen {
+        words = words.show_shortcut();
     }
     let mut alone = IconButton::new(&DOT, "Send it now")
         .variant(page.variant)
@@ -175,6 +179,7 @@ fn window(theme: &str) -> Runtime<Page> {
             before: true,
             after: false,
             keys: None,
+            keys_seen: false,
             on: false,
             disabled: false,
             unavailable: false,
@@ -310,7 +315,13 @@ fn words_without_room_are_cut_inside_the_button() {
 fn the_keys_are_seen_behind_the_words_and_fainter() {
     let mut runtime = window("light");
     let plain = found(&runtime, "words").rect[2];
+    // Only said, unless asked for.
     change(&mut runtime, |page| page.keys = Some("ctrl+enter"));
+    let drawn = |one: &ElementInfo| one.key.as_deref() == Some("shortcut");
+    assert!(!runtime.elements().iter().any(drawn));
+    assert_eq!(found(&runtime, "words").rect[2], plain);
+
+    change(&mut runtime, |page| page.keys_seen = true);
     let (button, keys) = (found(&runtime, "words"), found(&runtime, "shortcut"));
     let all = runtime.elements();
     let words = all

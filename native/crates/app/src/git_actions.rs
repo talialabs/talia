@@ -828,6 +828,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .variant(Variant::Default)
         .size(Size::Xs)
         .shortcut(keys)
+        .show_shortcut()
         .disabled(chosen == 0 || main.git_busy_in(&dialog.cwd))
         .build(look.paint())
         .on_press(|app: &mut App| {
