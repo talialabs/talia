@@ -5,6 +5,8 @@ use crate::client::Event;
 
 const CODE: &str = "machine/api/auth/pairing-token";
 const REVOKED: &str = "machine/api/auth/pairing-links/revoke";
+const REDEEMED: &str = "machine/oauth/token";
+const TAKEN_BACK: &str = "machine/api/auth/clients/revoke";
 
 /// Connected at an address that the machine told, with what is kept, and that address.
 async fn at_home() -> (Both, String) {
@@ -48,6 +50,27 @@ impl Both {
         };
         let said = tokio::time::timeout(PATIENCE, said).await;
         said.expect("it is said in time")
+    }
+
+    /// Waits until the machine was asked this so often.
+    async fn asked(&self, what: &str, times: usize) {
+        let asked = async {
+            while self.stage.times(what) < times {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let asked = tokio::time::timeout(PATIENCE, asked).await;
+        asked.unwrap_or_else(|_| panic!("not asked in time: {what}"));
+    }
+
+    /// Presses "Pair directly", and waits until the machine has this request of it and holds it.
+    async fn pairs_until(&mut self, origin: &str, held: &str) {
+        let before = self.stage.times(held);
+        self.stage.there.holds(held);
+        self.pairs(origin);
+        self.asked(held, before + 1).await;
+        let pairing = |view: &View| view.pairing.as_deref() == Some(origin);
+        self.until("it is being paired", pairing).await;
     }
 
     /// What is kept of the pairings.
@@ -204,11 +227,112 @@ async fn it_goes_when_the_person_takes_it_away_and_with_the_account() {
     both.directly(&near).await;
     assert_eq!(both.kept().len(), 1);
 
+    let machine = both.stage.machine(&both.account).await;
     both.account.sign_out();
-    let ended = |view: &View| !matches!(view.connection, State::Connected { .. });
-    both.until("the end", ended).await;
+    both.until("the end", gave_up).await;
     let sent = both.signed_at(&near);
-    both.client.act(Action::RetryNow);
-    both.until("the end", ended).await;
+    // Nor at the next start, however much there still is on the disk: its first attempt is over.
+    let session = Session {
+        origin: ACCOUNT.to_owned(),
+        environment_id: MACHINE.to_owned(),
+        label: "A machine".to_owned(),
+        token: PAIRED.into(),
+    };
+    let account = Route::over_connect(ACCOUNT, machine);
+    let kept = Some((&session, both.stage.store()));
+    let client = Client::start_over(account, Vec::new(), kept, || {});
+    both.client = client.expect("a thread");
+    both.until("the end of the first attempt", gave_up).await;
     assert_eq!(both.signed_at(&near), sent);
+}
+
+/// An attempt is over, and none is under way.
+fn gave_up(view: &View) -> bool {
+    matches!(
+        view.connection,
+        State::Waiting { .. } | State::Blocked { .. }
+    )
+}
+
+/// The person takes the address away before the machine has given a code for it.
+#[tokio::test]
+async fn one_that_is_taken_away_before_its_code_came_is_not_paired() {
+    let (mut both, near) = at_home().await;
+    let there = Arc::clone(&both.stage.there);
+    let redeemed = there.count(REDEEMED);
+    both.pairs_until(&near, CODE).await;
+    both.client.act(Action::Unpair(near.clone()));
+    both.until("the end of it", |view| view.pairing.is_none())
+        .await;
+    there.lets_go(CODE);
+    both.asked(REVOKED, 1).await;
+    assert_eq!((there.codes(), there.count(REDEEMED)), (0, redeemed));
+    assert_eq!(both.kept(), []);
+    // What there was goes on.
+    both.over(&near).await;
+}
+
+/// The person takes the address away while the machine makes a session for it, and it was paired
+/// before.
+#[tokio::test]
+async fn a_session_that_comes_after_it_was_taken_away_is_ended() {
+    let (mut both, near) = at_home().await;
+    both.pairs(&near);
+    both.directly(&near).await;
+    both.on_disk().await;
+    both.start_again(None, true).await;
+    both.directly(&near).await;
+    let there = Arc::clone(&both.stage.there);
+    there.end_direct();
+    there.ends_sockets();
+    both.over(ACCOUNT).await;
+    both.pairs_until(&near, REDEEMED).await;
+    both.client.act(Action::Unpair(near.clone()));
+    let gone = |view: &View| view.pairing.is_none() && !view.found.is_paired(&near);
+    both.until("the end of it", gone).await;
+    there.lets_go(REDEEMED);
+    both.asked(TAKEN_BACK, 1).await;
+    let taken_back = async {
+        while there.direct_devices() > 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let taken_back = tokio::time::timeout(PATIENCE, taken_back).await;
+    taken_back.expect("the machine lets go of it");
+    assert_eq!(both.kept(), []);
+    let view = both.until("it stays away", |_| true).await;
+    assert!(view.pairing.is_none() && !view.found.is_paired(&near));
+}
+
+/// What comes after the sign-out is kept nowhere, and nothing is sent any more.
+#[tokio::test]
+async fn a_session_that_comes_after_the_sign_out_is_not_kept() {
+    let (mut both, near) = at_home().await;
+    both.pairs_until(&near, REDEEMED).await;
+    both.account.sign_out();
+    both.until("the end", gave_up).await;
+    let sent = both.signed_at(&near);
+    both.stage.there.lets_go(REDEEMED);
+    let words = "You signed out of Talia Connect while pairing.";
+    assert_eq!(both.not_paired().await, words);
+    assert_eq!(both.kept(), []);
+    assert_eq!(
+        (both.signed_at(&near), both.stage.times(TAKEN_BACK)),
+        (sent, 0)
+    );
+}
+
+/// Talia Connect is what the connection goes over right then.
+#[tokio::test]
+async fn an_address_that_is_not_reached_does_not_blame_talia_connect() {
+    let (mut both, near) = at_home().await;
+    both.door.open.send_replace(false);
+    both.over(ACCOUNT).await;
+    both.pairs(&near);
+    let why = both.not_paired().await;
+    assert!(
+        why.contains("address") && !why.contains("Talia Connect"),
+        "{why}"
+    );
+    assert_eq!(both.stage.times(CODE), 0);
 }

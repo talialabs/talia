@@ -133,7 +133,7 @@ impl Store {
             return Ok(Left::Machine);
         };
         if known.over_account() != Some(origin)
-            || self.has_direct(environment_id, origin)
+            || self.has_direct(environment_id, origin)?
             || !known.leave_account()
         {
             return Ok(Left::Nothing);

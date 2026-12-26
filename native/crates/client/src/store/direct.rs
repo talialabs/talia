@@ -68,12 +68,17 @@ impl Store {
         self.folder.join("direct.json")
     }
 
-    /// A file that cannot be read counts as empty: the person pairs once more.
-    fn all_direct(&self) -> All {
-        let bytes = bytes_of(&self.direct_file()).ok().flatten();
-        bytes
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+    /// Content that is not ours counts as empty, and the next write replaces it: the person pairs
+    /// once more. So it is with the file of a later version, after going back to this one. It is not
+    /// set aside, as `sessions.json` is: that would be a token that outlives the sign-out.
+    ///
+    /// # Errors
+    /// When there is a file and the system does not give its content: nothing is known of it then,
+    /// and nothing may be written in its place.
+    fn all_direct(&self) -> io::Result<All> {
+        let bytes = bytes_of(&self.direct_file())?;
+        let all = bytes.and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        Ok(all.unwrap_or_default())
     }
 
     fn write_direct(&self, all: &mut All) -> io::Result<()> {
@@ -90,9 +95,10 @@ impl Store {
     }
 
     /// The addresses of this machine that were paired directly. None once the way over the account
-    /// is another one.
+    /// is another one, and none in this run when the file cannot be read.
     pub(crate) fn direct_ways(&self, environment_id: &str) -> DirectWays {
-        let one = self.all_direct().remove(environment_id).unwrap_or_default();
+        let mut all = self.all_direct().unwrap_or_default();
+        let one = all.remove(environment_id).unwrap_or_default();
         let good =
             { self.read() }.is_ok_and(|saved| is_of_account(&saved, environment_id, &one.account));
         if good { one } else { DirectWays::default() }
@@ -110,7 +116,7 @@ impl Store {
         if !is_of_account(&self.read()?, environment_id, account) {
             return Ok(false);
         }
-        let mut all = self.all_direct();
+        let mut all = self.all_direct()?;
         let one = all.entry(environment_id.to_owned()).or_default();
         if one.account != account {
             *one = DirectWays {
@@ -130,7 +136,7 @@ impl Store {
     /// The token of a pairing was renewed. Nothing, when that pairing is not kept any more.
     pub(crate) fn renew_direct(&self, environment_id: &str, way: &Direct) -> io::Result<()> {
         let _lock = self.lock()?;
-        let mut all = self.all_direct();
+        let mut all = self.all_direct()?;
         let ways = all.get_mut(environment_id).map(|one| &mut one.ways);
         let known = ways.into_iter().flatten().find(|one| {
             // Another running app may have renewed it since.
@@ -145,12 +151,19 @@ impl Store {
         self.write_direct(&mut all)
     }
 
-    /// The person takes the pairing with one address away.
-    pub(crate) fn forget_direct(&self, environment_id: &str, origin: &str) -> io::Result<()> {
+    /// The person takes the pairing with one address away: `link` alone, or whichever there is.
+    pub(crate) fn forget_direct(
+        &self,
+        environment_id: &str,
+        origin: &str,
+        link: Option<&str>,
+    ) -> io::Result<()> {
         let _lock = self.lock()?;
-        let mut all = self.all_direct();
+        let mut all = self.all_direct()?;
         if let Some(one) = all.get_mut(environment_id) {
-            one.ways.retain(|one| one.found.origin != origin);
+            let goes = |one: &Direct| link.is_none_or(|link| one.link == link);
+            one.ways
+                .retain(|one| one.found.origin != origin || !goes(one));
         }
         self.write_direct(&mut all)
     }
@@ -158,19 +171,18 @@ impl Store {
     /// The saved servers are these now: what came over an account that is not among them goes.
     /// Called with the lock held.
     pub(super) fn tidy_direct(&self, saved: &Sessions) -> io::Result<()> {
-        if !self.direct_file().exists() {
-            return Ok(());
-        }
-        let mut all = self.all_direct();
+        // What an interrupted write left has tokens too, whatever becomes of the rest.
+        remove(&beside(&self.direct_file(), "new"))?;
+        let mut all = self.all_direct()?;
         all.retain(|id, one| is_of_account(saved, id, &one.account));
         self.write_direct(&mut all)
     }
 
     /// Whether the machine was paired directly over this account.
-    pub(super) fn has_direct(&self, environment_id: &str, account: &str) -> bool {
-        let all = self.all_direct();
-        all.get(environment_id)
-            .is_some_and(|one| one.account == account && !one.ways.is_empty())
+    pub(super) fn has_direct(&self, environment_id: &str, account: &str) -> io::Result<bool> {
+        let all = self.all_direct()?;
+        let one = all.get(environment_id);
+        Ok(one.is_some_and(|one| one.account == account && !one.ways.is_empty()))
     }
 }
 
@@ -244,10 +256,10 @@ mod tests {
         // Paired once more.
         assert!(keep("a", &way(near, "five", 2)));
         assert_eq!(at(&store, "a")[0], way(near, "five", 2));
-        store.forget_direct("a", near).expect("written");
+        store.forget_direct("a", near, None).expect("written");
         assert_eq!(at(&store, "a"), [way(far, "two", 1)]);
-        store.forget_direct("a", far).expect("written");
-        store.forget_direct("b", near).expect("written");
+        store.forget_direct("a", far, None).expect("written");
+        store.forget_direct("b", near, None).expect("written");
         assert!(!store.direct_file().exists());
         assert_eq!(
             std::fs::read(store.file()).expect("the saved servers"),
@@ -290,7 +302,7 @@ mod tests {
         // what works.
         let left = store.leave_account("b", ACCOUNT).expect("read");
         assert_eq!((left, at(&store, "b").len()), (Left::Nothing, 1));
-        store.forget_direct("b", near).expect("written");
+        store.forget_direct("b", near, None).expect("written");
         let left = store.leave_account("b", ACCOUNT).expect("written");
         assert_eq!(left, Left::Way);
     }
@@ -307,5 +319,41 @@ mod tests {
         assert!(store.keep_direct("a", ACCOUNT, &near).expect("written"));
         assert_eq!(at(&store, "a"), [near]);
         assert!(!format!("{:?}", at(&store, "a")).contains("made-up token"));
+    }
+
+    /// The system may not give the content for a moment. Then nothing is written in its place.
+    #[test]
+    fn a_file_whose_content_is_not_given_stays_as_it_is() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        store.save(&session("a", ACCOUNT)).expect("saved");
+        // A folder in its place cannot be read as a file, whoever runs this.
+        std::fs::create_dir(store.direct_file()).expect("a folder");
+        let (origin, one) = ("http://192.168.7.2:3773", 1);
+        let near = way(origin, "one", one);
+        assert!(store.keep_direct("a", ACCOUNT, &near).is_err());
+        assert!(store.renew_direct("a", &near).is_err());
+        assert!(store.forget_direct("a", origin, None).is_err());
+        // The way over the account stays while it is not known whether something needs it.
+        assert!(store.leave_account("a", ACCOUNT).is_err());
+        assert_eq!(at(&store, "a"), []);
+        assert!(store.direct_file().is_dir());
+        // The saved servers are written all the same.
+        store.save(&session("b", ACCOUNT)).expect("saved");
+        assert_eq!(store.machines().len(), 2);
+    }
+
+    #[test]
+    fn what_an_interrupted_write_left_goes_with_the_sign_out() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        let own = "http://127.0.0.1:1";
+        store.save(&session("a", ACCOUNT)).expect("saved");
+        store.save(&session("a", own)).expect("saved");
+        let left = beside(&store.direct_file(), "new");
+        // The first write of all was interrupted: there is nothing else yet.
+        std::fs::write(&left, "made-up token").expect("written");
+        assert!(store.remove_way("a", ACCOUNT).expect("written"));
+        assert!(!left.exists() && !store.direct_file().exists());
     }
 }

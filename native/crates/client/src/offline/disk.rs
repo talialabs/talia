@@ -151,7 +151,7 @@ impl Place {
     }
 
     pub(super) fn forget_direct(&self, origin: &str) -> io::Result<()> {
-        self.store.forget_direct(&self.server_id, origin)
+        self.store.forget_direct(&self.server_id, origin, None)
     }
 
     /// Whether the session this copy is of is still there.

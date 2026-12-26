@@ -1095,7 +1095,12 @@ impl Keys {
     /// For a question without a client. The client's own connection counts as up.
     pub(crate) fn of(session: Session) -> Self {
         let route = Route::paired(&session.origin.clone(), session);
-        let mut gate = Gate::by(route.clone(), Vec::new(), Trust::default());
+        Self::alone(route, Trust::default())
+    }
+
+    /// As [`Keys::of`], over this way.
+    pub(crate) fn alone(route: Route, trust: Trust) -> Self {
+        let mut gate = Gate::by(route.clone(), Vec::new(), trust);
         gate.open(route);
         gate.keys()
     }

@@ -333,6 +333,21 @@ fn an_address_the_machine_tells_is_paired_directly() {
     until(&mut runtime, "the end of it", |_| !kept.exists());
 }
 
+/// Over an address that was paired directly no other can be paired, so there is no button that helps.
+#[test]
+fn a_refused_pairing_says_what_helps_where_nothing_can_be_paired() {
+    let runtime = crate::scene("connect-routes-refused");
+    let near = "http://192.168.1.20:3773";
+    assert!(says(&runtime, "Sign-in refused"));
+    assert!(says(
+        &runtime,
+        "The host refused this device's sign-in. Remove this route, or connect through Talia \
+         Connect and pair it again."
+    ));
+    assert!(runtime.find(&format!("route-direct:{near}")).is_none());
+    assert!(runtime.find(&format!("route-remove:{near}")).is_some());
+}
+
 /// What the account says of the machine is not where it is reached.
 #[test]
 fn news_of_the_account_leave_an_address_in_use_as_it_is() {

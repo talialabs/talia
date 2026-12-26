@@ -145,11 +145,16 @@ fn one(
         .filter(|one| one.asks)
         .map(|one| use_or_not(look, id, &saved, &label, one));
     let said = match unused {
-        Some(unused) => Some((unused.words, unused.pair)),
-        // One that the server told is paired with the button beside it.
+        Some(unused) => Some((unused.words, Some(unused.pair))),
         None if refused && own && address.is_some() => {
             let words = "The host refused this device's sign-in. Pair this address again.";
-            Some((words.to_owned(), true))
+            Some((words.to_owned(), Some(true)))
+        }
+        // While it can be paired once more, the button for that is beside it.
+        None if refused && paired && direct == Direct::No => {
+            let words = "The host refused this device's sign-in. Remove this route, or connect \
+                         through Talia Connect and pair it again.";
+            Some((words.to_owned(), None))
         }
         None => None,
     };
@@ -224,7 +229,11 @@ fn one(
         .role("listitem")
         .child(line)
         .children(said.map(|(words, pair)| {
-            help(look, id, &saved, &label, words, pair).pl(if several { INSIDE } else { 0.0 })
+            let said = match pair {
+                Some(pair) => help(look, id, &saved, &label, words, pair),
+                None => said_with(look, words, None),
+            };
+            said.pl(if several { INSIDE } else { 0.0 })
         }))
         .children(question_of_use.map(|one| one.pl(if several { INSIDE } else { 0.0 })))
         .children(asks.then(|| {
@@ -289,16 +298,16 @@ fn use_or_not(look: &Look, id: &str, saved: &str, label: &str, one: &NotEncrypte
         .label(name)
         .on_press(move |app: &mut App| app.use_unencrypted(&id, yes))
         .press_on_return();
-    said_with(look, words, button)
+    said_with(look, words, Some(button))
 }
 
-fn said_with(look: &Look, words: String, button: El) -> El {
+fn said_with(look: &Look, words: String, button: Option<El>) -> El {
     col()
         .pb(8.0)
         .gap(4.0)
         .items_start()
         .child(text(words).font(TINY).color(look.muted).wrap())
-        .child(button)
+        .children(button)
 }
 
 /// Why a way is not used, and what helps.
@@ -321,7 +330,7 @@ fn help(look: &Look, id: &str, saved: &str, label: &str, words: String, pair: bo
         )
         .on_press(move |app: &mut App| app.begin_own_ways(&id))
     };
-    said_with(look, words, button)
+    said_with(look, words, Some(button))
 }
 
 /// Takes a way to another of the places. Escape puts it back. It is for the pointer alone: with the

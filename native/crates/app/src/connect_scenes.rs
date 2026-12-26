@@ -56,6 +56,10 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-routes-found-dark", |app| routes_found(app, true)),
     ("connect-routes-paired", |app| routes_paired(app, false)),
     ("connect-routes-paired-dark", |app| routes_paired(app, true)),
+    ("connect-routes-refused", |app| routes_refused(app, false)),
+    ("connect-routes-refused-dark", |app| {
+        routes_refused(app, true);
+    }),
     ("connect-routes-asks", |app| routes_ask(app, false)),
     ("connect-routes-asks-dark", |app| routes_ask(app, true)),
     ("connect-routes-remove", |app| routes_remove(app, false)),
@@ -283,6 +287,22 @@ fn routes_paired(app: &mut App, dark: bool) {
         let found = Arc::make_mut(&mut main.view.found);
         found.paired = vec![found.found[0].clone()];
         main.view.pairing = Some(found.found[1].origin.as_str().into());
+    }
+}
+
+/// Both were paired directly. The one at home takes no sign-in any more, and over the other nothing
+/// can be paired.
+fn routes_refused(app: &mut App, dark: bool) {
+    routes_found(app, dark);
+    if let Some(main) = app.main_mut()
+        && let Some(way) = main.view.way.as_mut()
+    {
+        let found = Arc::make_mut(&mut main.view.found);
+        found.paired.clone_from(&found.found);
+        way.saved.clone_from(&found.found[1].origin);
+        way.origin.clone_from(&way.saved);
+        way.refused = vec![LAN.to_owned()];
+        way.pairs = false;
     }
 }
 

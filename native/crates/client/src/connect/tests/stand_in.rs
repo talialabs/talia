@@ -237,6 +237,22 @@ impl StandIn {
         }
     }
 
+    /// How many tokens of devices are good that were paired directly.
+    pub fn direct_devices(&self) -> usize {
+        self.good.lock().expect("good").direct.len()
+    }
+
+    /// Requests that are called so in `heard` wait until [`StandIn::lets_go`].
+    pub fn holds(&self, what: &str) {
+        let mut held = self.held.lock().expect("what waits");
+        held.insert(what.to_owned(), Arc::new(Semaphore::new(0)));
+    }
+
+    pub fn lets_go(&self, what: &str) {
+        let held = self.held.lock().expect("what waits").remove(what);
+        held.expect("it is held").add_permits(1000);
+    }
+
     /// How many pairing codes are good.
     pub fn codes(&self) -> usize {
         self.good.lock().expect("good").codes.len()
@@ -931,6 +947,25 @@ impl StandIn {
                 let id = body["id"].as_str().expect("an id");
                 let gone = { self.good.lock().expect("good") }.codes.remove(id);
                 (200, json!({"revoked": gone.is_some()}))
+            }
+            Ok(_)
+                if asked.path == "/api/auth/session"
+                    && asked.token("DPoP ").contains("-direct-") =>
+            {
+                let id = hashed(asked.token("DPoP "));
+                (200, json!({"sessionId": id, "scopes": []}))
+            }
+            Ok(_) if asked.path == "/api/auth/clients/revoke" => {
+                let body: Value = serde_json::from_slice(&asked.body).expect("a body");
+                assert_ne!(body["sessionId"], hashed(asked.token("DPoP ")), "itself");
+                let mut good = self.good.lock().expect("good");
+                let its = { good.sessions.keys() }.find(|token| body["sessionId"] == hashed(token));
+                let its = its.cloned();
+                if let Some(token) = &its {
+                    good.sessions.remove(token);
+                    good.direct.remove(token);
+                }
+                (200, json!({"revoked": its.is_some()}))
             }
             Ok(_) => (200, json!({"body": String::from_utf8_lossy(&asked.body)})),
         }

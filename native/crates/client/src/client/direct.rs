@@ -5,6 +5,7 @@
 use tokio::task::JoinHandle;
 
 use super::*;
+use crate::connect::Unwanted;
 use crate::routes::Found;
 use crate::store::Direct;
 
@@ -18,6 +19,7 @@ pub(super) struct Pairing {
     account: String,
     origin: Arc<str>,
     task: JoinHandle<Result<Direct, String>>,
+    unwanted: Unwanted,
 }
 
 /// What came of one, and over which saved way.
@@ -36,6 +38,16 @@ pub(super) async fn paired(pairing: &mut Option<Pairing>) -> Paired {
 }
 
 impl ways::Ways {
+    /// Nobody waits for the one that is under way any more, and nothing of it is kept: it takes back
+    /// itself what it was given ([`crate::connect::Machine::pairs`]). Whether there was one.
+    fn give_up_pairing(&mut self) -> bool {
+        let pairing = self.pairing.take();
+        if let Some(pairing) = &pairing {
+            pairing.unwanted.set();
+        }
+        pairing.is_some()
+    }
+
     pub(super) fn pairs_with(&self) -> Option<Arc<str>> {
         { self.pairing.as_ref() }.map(|pairing| Arc::clone(&pairing.origin))
     }
@@ -65,15 +77,17 @@ impl Worker {
             });
         };
         let (keys, yes) = (self.gate.keys().pinned(), self.ways.yes.clone());
-        let over = account.clone();
+        let (over, unwanted) = (account.clone(), Unwanted::default());
+        let end = unwanted.clone();
         let task = async move {
-            let paired = machine.pairs(&keys, &found, &yes, &over).await;
+            let paired = machine.pairs(&keys, &found, &yes, &over, &end).await;
             paired.map_err(|refusal| refusal.to_string())
         };
         self.ways.pairing = Some(Pairing {
             account,
             origin: origin.into(),
             task: tokio::spawn(task),
+            unwanted,
         });
         self.publish_told();
     }
@@ -107,6 +121,10 @@ impl Worker {
 
     /// The pairing with this address goes. Whether that changes what an attempt does.
     pub(super) fn unpair(&mut self, origin: &str) -> bool {
+        // Before it goes on the disk: what is written there until then is taken away with the rest.
+        if self.ways.pairs_with().as_deref() == Some(origin) {
+            self.ways.give_up_pairing();
+        }
         self.ways.direct.retain(|one| one.found.origin != origin);
         if let Some(kept) = &self.kept {
             let forget = kept.forget_direct(origin.to_owned());
@@ -128,7 +146,8 @@ impl Worker {
     /// The way over the account went, and with it those that were paired over it. The store has let
     /// go of them as well.
     pub(super) fn forget_paired(&mut self) {
-        if !self.ways.direct.is_empty() {
+        let gave_up = self.ways.give_up_pairing();
+        if gave_up || !self.ways.direct.is_empty() {
             self.ways.direct.clear();
             Arc::make_mut(&mut self.ways.told).paired.clear();
             self.publish_told();
