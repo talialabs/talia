@@ -44,8 +44,9 @@ pub fn edge(main: &Main, edge: &str) -> El {
 /// Carries out a jump that is waiting.
 pub fn show(main: &mut Main, tx: &mut Tx) {
     if main.take_was_there() {
-        // As in [`Main::show`] for one that comes only now.
-        tx.settle();
+        // As in [`Main::show`] for one that comes only now. What is read in the pane beside it stays
+        // where it is.
+        tx.settle_keep_scroll();
         if !main.goes_somewhere() {
             tx.scroll_to_bottom_instant(main.scroll_key());
         }
