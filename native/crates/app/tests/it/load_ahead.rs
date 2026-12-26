@@ -110,15 +110,21 @@ fn no_more_than_two_are_loaded_ahead() {
 fn a_list_scrolled_under_a_resting_pointer_loads_nothing_until_it_stands() {
     let mut runtime = cards();
     let (x, y) = point_card(&mut runtime, "t28");
+    let before = card(&runtime, "t28").0[1];
     for _ in 0..12 {
-        runtime.wheel(x, y, 12.0);
+        runtime.wheel(x, y, -12.0);
         runtime.frame(FRAME);
         passes(&mut runtime, 60.0);
     }
     assert!(ahead(&runtime).is_empty(), "{:?}", ahead(&runtime));
-    settle(&mut runtime);
-    passes(&mut runtime, 150.0);
-    passes(&mut runtime, 150.0);
+    assert!(card(&runtime, "t28").0[1] < before - 83.0, "it stood");
+    // Rune tells which row came under it a moment after the last turn of the wheel.
+    for _ in 0..60 {
+        runtime.frame(FRAME);
+    }
+    passes(&mut runtime, 149.0);
+    assert!(ahead(&runtime).is_empty(), "{:?}", ahead(&runtime));
+    passes(&mut runtime, 1.0);
     let under = { ahead(&runtime).into_iter().flatten() }.collect::<Vec<_>>();
     assert_eq!(under.len(), 1, "{under:?}");
     let [_, top, _, height] = card(&runtime, under[0]).0;
