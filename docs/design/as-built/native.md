@@ -4118,8 +4118,7 @@ Each is dimmed until the server has said the session may change it (`providers:m
 
 A setting is offered only when what it sets exists here. Missing, with whose row it is:
 
-- General: navigation entries (52). Join requests (T3 Connect).
-  The language (the app is English). Time format, "show usage consumed", confirmations of
+- General: navigation entries (52). The language (the app is English). Time format, "show usage consumed", confirmations of
   archiving and unpinning: no row, not built.
 - Chat: rich text (51), image resizing, side chats' place (64), opening at your last message,
   tool calls in chat, screen reader announcements and window title (58).
@@ -4182,8 +4181,12 @@ A setting is offered only when what it sets exists here. Missing, with whose row
 - "Talia Connect" stands above it: `app/connect_switch.rs` (what is known of each server, which press
   is under way), `client/src/connect/switch.rs` (the row's words and what can be pressed),
   `connect/link.rs` (the work). See "Linking a machine" under the client library.
-- Not drawn, they are the hosted account service's: webhooks while the server is offline, agent
-  activity.
+- "Hold webhooks while offline" stands under it (`Hold` in `switch.rs`), only with the tunnel on,
+  somebody signed in, a link with this app's service, and a server that says the setting: an older
+  one would answer yes and hold nothing. The server takes both of its Connect preferences at once, so
+  the state is read anew right before, and "publish agent activity" goes back as it was. One change
+  at a time, of either switch.
+- Not drawn, it is the hosted account service's: agent activity.
 
 ## Settings: pull request sharing
 
@@ -4987,6 +4990,27 @@ check on every connection that it is that one.
   (`cloud.installRelayClient`) are not built.
 - Compared with upstream by `tests/upstream/connect_switch.mjs`: how a link state is read, the row's
   sentences, the bodies of the requests.
+
+### Machines that ask to join (`connect/requests.rs`)
+
+`talia connect --for <address>` on a machine asks at the service; the account's app says yes or no.
+Anybody who knows the address can ask under any name, so what counts is the code.
+
+- The code is worked out here from the machine's key, and never taken from the service. A key that
+  does not have the thumbprint the request names gives no code, and such a request can only be
+  rejected. The yes names the thumbprint, and the service compares it again.
+- What a machine says of itself loses control characters and those that turn or hide text.
+- The app's part is `app/connect_requests.rs`, the drawing `connect_requests_view.rs`. The question
+  opens by "Review" alone. A press carries the request it was drawn for and counts only while the
+  list has that one with that code, and not within a double click of when the question or the rows
+  came or moved. "Not now" has the keyboard.
+- Closing the message, "Not now", Escape and "Reject" silence it for a day, kept per account in
+  `preferences.json`. "Talia Connect join requests" in the settings ends it for good. The rows on the
+  account's page stand all the same.
+- With no server yet there is no screen for a message: the rows stand on the first screen, beside
+  the pairing link.
+- Asked every 10 seconds while the rows or the question show or a machine that was let in is
+  awaited, else every minute, and only while the window is visible.
 
 ## An app of an MCP server in the answer
 
