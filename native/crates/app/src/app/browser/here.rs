@@ -256,7 +256,9 @@ fn control(dialog: &Value) -> Value {
     json!({"type": "control", "canOperate": true, "controller": "you", "dialog": dialog})
 }
 
-/// The page at its own size, made smaller where it has no room.
+/// The page at its own size, made smaller where it has no room. The engine's view is whole points
+/// large, and the page is exactly as wide as it was asked for, or a site's rules for that width would
+/// not hold; its height can be some points less.
 #[expect(clippy::cast_possible_truncation, reason = "points of a window")]
 fn framed(room: (f32, f32), size: Option<(u32, u32)>, zoom: f64) -> Frame {
     let Some((width, height)) = size else {
@@ -266,14 +268,23 @@ fn framed(room: (f32, f32), size: Option<(u32, u32)>, zoom: f64) -> Frame {
             zoom,
         };
     };
+    let asked = f64::from(width) as f32;
     let (width, height) = (f64::from(width) * zoom, f64::from(height) * zoom);
     let fits = (f64::from(room.0) / width)
         .min(f64::from(room.1) / height)
         .min(1.0);
+    // What is whole but for the last digits stays so.
+    let whole = |points: f64| (points + 1e-6).floor().max(1.0) as f32;
+    let drawn = whole(width * fits);
+    // The engine divides so, and leaves out what is not whole.
+    let mut zoom = drawn / asked;
+    if drawn / zoom < asked {
+        zoom = zoom.next_down();
+    }
     Frame {
-        width: (width * fits) as f32,
-        height: (height * fits) as f32,
-        zoom: zoom * fits,
+        width: drawn,
+        height: whole(height * fits),
+        zoom: zoom.into(),
     }
 }
 
@@ -1663,5 +1674,16 @@ mod tests {
         assert_eq!((wide.width, wide.height, wide.zoom), (400.0, 300.0, 0.5));
         let zoomed = framed(room, Some((400, 300)), 2.0);
         assert_eq!((zoomed.width, zoomed.zoom), (400.0, 1.0));
+        // In the small view over a conversation.
+        for asked in 320..2000_u16 {
+            let small = framed((320.0, 200.0), Some((asked.into(), 700)), 1.0);
+            #[expect(clippy::cast_possible_truncation, reason = "as the engine has it")]
+            let has = small.width / small.zoom as f32;
+            assert!(
+                (0.0..0.01).contains(&(has - f32::from(asked))),
+                "{asked}: {has}"
+            );
+            assert_eq!((small.width.fract(), small.height.fract()), (0.0, 0.0));
+        }
     }
 }

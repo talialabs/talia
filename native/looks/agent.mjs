@@ -115,7 +115,11 @@ await call("preview_resize", { mode: "preset", preset: "iphone-se" });
 await comes("the page is as large as a phone", () => run("innerWidth"), (width) => width === 375);
 keep("agent-phone", await call("preview_snapshot", { includeImage: true }));
 await call("preview_resize", { mode: "freeform", width: 900, height: 700 });
-await comes("and as large as is asked", () => run("innerWidth + 'x' + innerHeight"), (size) => size === "900x700");
+// A page that is drawn small may lose some points of its height.
+await comes("and as large as is asked", () => run("[innerWidth, innerHeight, matchMedia('(width: 900px)').matches].join(' ')"), (size) => {
+  const [width, height, is] = String(size).split(" ");
+  return width === "900" && height > 693 && height <= 700 && is === "true";
+});
 await call("preview_resize", { mode: "fill" });
 await call("preview_set_appearance", { colorScheme: "dark" });
 await comes("the page is told to be dark", () => run("matchMedia('(prefers-color-scheme: dark)').matches"), (is) => is === true);
