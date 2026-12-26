@@ -1784,6 +1784,7 @@ fn a_message_of_the_other_server_opens_its_thread_and_goes_when_that_is_seen() {
             mode: talia_native_client::alerts::Mode::Off,
             only_when_needed: false,
             in_app: true,
+            join_requests: true,
         });
     });
     two.runtime.update(|_, _| ());

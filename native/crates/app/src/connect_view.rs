@@ -12,6 +12,7 @@ use talia_native_client::time;
 use crate::app::App;
 use crate::app::connect::{InAccount, is_of_account};
 use crate::app::settings::Page;
+use crate::connect_requests_view;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
 use crate::opened::opened;
@@ -227,9 +228,12 @@ fn offer(look: &Look, app: &App) -> Option<El> {
     )
 }
 
-/// On the first screen, for whoever has no pairing link and a machine in their account.
+/// On the first screen, for whoever has no pairing link and a machine in their account, or one that
+/// asks to be let into it.
 pub(crate) fn beside_pairing(look: &Look, app: &App) -> Option<El> {
-    offer(look, app).map(|offer| card(look, vec![offer]).key("connect-beside-pairing"))
+    let offer = offer(look, app);
+    let offer = offer.map(|offer| card(look, vec![offer]).key("connect-beside-pairing"));
+    offer.or_else(|| connect_requests_view::section(look, app))
 }
 
 /// Under the saved servers: signing in, or the machines of the account that are not among them.
@@ -404,7 +408,10 @@ pub(crate) fn page(look: &Look, app: &App) -> El {
     .variant(ButtonVariant::Neutral)
     .control_size(ControlSize::Small)
     .disabled(roster.asking)
-    .on_press(|app: &mut App, _: &mut Tx| app.refresh_connect())
+    .on_press(|app: &mut App, _: &mut Tx| {
+        app.refresh_connect();
+        app.ask_host_requests();
+    })
     .build(&look.kit)
     .key("connect-refresh")
     .press_on_return();
@@ -445,7 +452,9 @@ pub(crate) fn page(look: &Look, app: &App) -> El {
         });
     }
     let account = col().child(account).children(asked);
-    page.child(card(look, vec![account])).child(
+    let requests = connect_requests_view::section(look, app);
+    let page = page.child(card(look, vec![account])).children(requests);
+    page.child(
         col()
             .key("connect-registered")
             .gap(12.0)

@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest as _, Sha256};
 
-use super::account::{Account, Inner, SignIn, lock};
+use super::account::{Account, Inner, lock};
 use super::refusal::{Kind, Refusal};
 use super::service::path_part;
 use crate::connect_devices::claimed;

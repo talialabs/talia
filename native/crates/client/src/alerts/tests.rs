@@ -289,6 +289,7 @@ fn the_devices_choice_is_kept_and_off_until_made() {
         mode: Mode::WithSound,
         only_when_needed: true,
         in_app: true,
+        join_requests: true,
     };
     let before = store.alerts();
     store.change_alerts(before, chosen).expect("kept");
