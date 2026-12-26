@@ -119,10 +119,20 @@ pub fn was_ready(base_dir: &Path, before: &[Option<String>; 2]) -> bool {
         .any(|(now, before)| now.is_some() && now != before)
 }
 
+/// Whether the process is there and has not ended.
 pub(crate) fn lives(pid: u32) -> bool {
-    let pid = i32::try_from(pid).ok().and_then(Pid::from_raw);
+    let id = i32::try_from(pid).ok().and_then(Pid::from_raw);
     // One of another user is there, too.
-    pid.is_some_and(|pid| test_kill_process(pid) != Err(Errno::SRCH))
+    id.is_some_and(|id| test_kill_process(id) != Err(Errno::SRCH)) && !is_left_over(pid)
+}
+
+/// Linux keeps the number of a process that ended until its parent has asked how.
+/// In a container the first process may never ask.
+fn is_left_over(pid: u32) -> bool {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    // The state is behind the name, which can have anything in it.
+    let state = stat.rsplit_once(')').map(|(_, rest)| rest.trim_start());
+    state.is_some_and(|state| state.starts_with(['Z', 'X']))
 }
 
 /// Whether some server has the folder.
@@ -239,6 +249,26 @@ pub fn program_of(pid: u32) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_process_that_ended_does_not_live_before_its_parent_has_asked() {
+        use rustix::process::{WaitId, WaitIdOptions, waitid};
+
+        let mut child = std::process::Command::new("cat")
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        assert!(lives(pid));
+        drop(child.stdin.take());
+        // Its end, without taking it away.
+        let id = WaitId::Pid(Pid::from_child(&child));
+        waitid(id, WaitIdOptions::EXITED | WaitIdOptions::NOWAIT).unwrap();
+        assert!(!lives(pid));
+        child.wait().unwrap();
+        assert!(!lives(pid));
+    }
 
     #[test]
     fn a_server_is_known_by_its_folder_however_that_is_written() {

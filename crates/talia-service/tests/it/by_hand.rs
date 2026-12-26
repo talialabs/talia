@@ -509,6 +509,8 @@ const STARTS: &str = "cp /bin/sh \"$here/LICENSE\"\n\
                       \"${3%/*}//${3##*/}\" --no-browser\n";
 
 /// It changes the database, for example. A second server would want the same data.
+/// The record is still that of the one before, which ended and whose parent, this test, has not
+/// asked: as in a container whose first process never does.
 #[tokio::test]
 async fn a_new_server_that_is_still_starting_is_looked_after_and_not_started_again() {
     let there = There::new(STARTS).await;
