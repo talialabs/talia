@@ -9,6 +9,7 @@
 use url::Url;
 
 use super::diagnosis::{headline, hop};
+use crate::connect::guide::Section;
 use crate::failure::{Cause, Class, Code, Failure, Hop, Via};
 use crate::time::Millis;
 use crate::updates::APP_VERSION;
@@ -257,6 +258,17 @@ fn without_cause(host: &str, failure: &Failure, relayed: bool) -> Vec<String> {
     }
 }
 
+fn section(failure: &Failure) -> Option<Section> {
+    over_connect(failure).then(|| Section::of(hop(failure), failure))
+}
+
+/// The address of the part of the guide that helps with it. None for a way that is not over Talia
+/// Connect, which the guide is about.
+#[must_use]
+pub fn more(failure: &Failure) -> Option<String> {
+    section(failure).map(Section::address)
+}
+
 /// The one line under the headline: what to try first, or what the failure itself says where that is
 /// more. `given_up`: no attempt follows by itself, so its words are talia's own.
 #[must_use]
@@ -344,6 +356,9 @@ pub fn copied(host: &str, failure: &Failure, around: &Around) -> String {
     lines.push(String::new());
     let facts = told(failure, &around, Some(error)).into_iter();
     lines.extend(facts.map(|(name, value)| format!("{name}: {value}")));
+    if let Some(more) = more(failure) {
+        lines.extend([String::new(), format!("More info: {more}")]);
+    }
     lines.join("\n")
 }
 
@@ -468,6 +483,7 @@ fn is_opaque(run: &str) -> bool {
 mod tests {
     use super::super::diagnosis::recorded::{in_our_words, recorded, upstream};
     use super::*;
+    use crate::connect::guide::tests::upstreams;
     use crate::failure::Stop;
 
     #[test]
@@ -539,9 +555,11 @@ mod tests {
     fn what_is_copied_is_laid_out_as_upstreams() {
         let upstream = upstream();
         let theirs = upstream["copied"].as_str().expect("a text");
-        // Where to read more comes with talia's own guide.
-        let (theirs, _) = theirs.split_once("\n\nMore info: ").expect("its last line");
+        // The guide is talia's own.
+        let (theirs, guide) = theirs.split_once("More info: ").expect("its last line");
+        assert!(guide.ends_with("#the-hosts-tunnel-is-offline"), "{guide}");
         let theirs = in_our_words(theirs).replace("1.2.3", APP_VERSION);
+        let theirs = format!("{theirs}More info: {}", Section::Tunnel.address());
         let around = Around {
             attempt: Some(2),
             retry_at: Some(1_767_323_045_000),
@@ -550,6 +568,34 @@ mod tests {
         assert_eq!(copied("Workshop", &asleep(), &around), theirs);
         let shown = facts(&asleep(), &around);
         assert!(shown.iter().all(|(name, _)| *name != "Next retry"));
+    }
+
+    #[test]
+    fn it_leads_to_the_part_of_the_guide_that_upstream_leads_to() {
+        let upstream = upstream();
+        let mut compared = 0;
+        for made in upstream["headlines"].as_array().expect("a list") {
+            let failure = recorded(made);
+            let stop = failure.stop;
+            let ours = section(&failure);
+            let answered = matches!(stop.class, Class::Permission | Class::Other);
+            // Other than there on purpose, as their steps are.
+            let other = match (stop.cause, stop.hop) {
+                (None, Some(Hop::Service)) if answered => Some(Section::Service),
+                (None, Some(Hop::Device)) if stop.class == Class::Authentication => {
+                    Some(Section::SignIn)
+                }
+                (None, _) if made["cause"] == "unknown" => continue,
+                _ => None,
+            };
+            if other.is_some() && ours.is_some() {
+                assert_eq!(ours, other, "{made}");
+                continue;
+            }
+            assert_eq!(ours.map(upstreams), made["more"].as_str(), "{made}");
+            compared += 1;
+        }
+        assert!(compared > 150, "{compared}");
     }
 
     #[test]
@@ -647,8 +693,8 @@ mod tests {
             assert!(!text.contains("Trace ID"), "{text}");
         }
         let text = copied("Workshop", &asleep(), &Around::default());
-        let last = text.lines().last();
-        assert_eq!(last, Some("Trace ID: 4bf92f3577b34da6a3ce929d0e0e4736"));
+        let trace = "Trace ID: 4bf92f3577b34da6a3ce929d0e0e4736";
+        assert!(text.lines().any(|line| line == trace), "{text}");
     }
 
     #[test]

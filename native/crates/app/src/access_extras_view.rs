@@ -10,6 +10,7 @@ use talia_native_client::preferences::TALIA_CONNECT;
 use talia_native_client::settings::Machine;
 use talia_native_parts::button::{Button, Size, Variant};
 
+use crate::about_view::link_button;
 use crate::app::settings::{Choice, Page};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
@@ -189,6 +190,10 @@ pub(crate) fn connect_row(look: &Look, main: &Main) -> Option<El> {
             .font(TINY)
             .color(color)
             .wrap_anywhere();
+        if let Some(address) = &shown.more {
+            let more = link_button(look, "talia-connect-more", "More info", address.clone());
+            return col().gap(6.0).items_start().child(words).child(more);
+        }
         if !shown.in_account {
             return words;
         }

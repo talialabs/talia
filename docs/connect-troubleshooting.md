@@ -1,0 +1,134 @@
+# When a machine cannot be reached through Talia Connect
+
+A connection through Talia Connect passes four stages:
+
+1. **This device** reaches Talia Connect over the internet.
+2. **Talia Connect** checks your sign-in and that the machine is in your account.
+3. **The machine's tunnel** (a program named `cloudflared`, which talia starts) brings the request there.
+4. **talia on the machine** answers.
+
+In the app open **Settings > Environments**, find the machine and press **Details**: the stage marked × is the
+one that failed, and below it stands what to try. "Probably failed" means that nobody could say where it stopped,
+and that this is the likeliest place.
+
+On the machine itself run `talia connect status`, or look at **Settings > Sharing & access**. If your terminal does
+not know `talia`, it is `~/.local/share/talia-app/talia`.
+
+After a repair you need not do anything: the app tries again by itself. **Retry now** does it at once.
+
+## The machine's tunnel is offline
+
+Talia Connect knows the machine, but no tunnel comes from it. Most often it is asleep or off, or talia does not run.
+
+1. Wake the machine, and look whether it is on the internet.
+2. Run `talia connect status` there. If it says that talia does not run, start it: `talia service restart`, or open
+   the app.
+3. If talia runs and the tunnel does not come up, read the next heading.
+
+A tunnel that was only just switched on takes a minute or two.
+
+## Port 7844 is blocked on the machine
+
+The tunnel goes from the machine to Cloudflare over **port 7844, TCP and UDP**. A network can block that while
+web pages still open.
+
+- **Tailscale exit node:** `tailscale set --exit-node=` on the machine goes back to its own network. Or allow port
+  7844 on the exit node.
+- **VPN or firewall, often at work:** allow port 7844 to the outside. If you may not change that, go without
+  the tunnel: see [Another way to the machine](#another-way-to-the-machine).
+
+## The tunnel works, but talia does not answer
+
+The request came as far as the machine, and talia there gave no answer, or one that makes no sense. It may be
+starting, or it has stopped.
+
+1. Restart it: `talia service restart`, or quit the app on that machine and open it again.
+2. Run `talia connect status`.
+3. If it stays, look at the end of `~/.talia/userdata/logs/talia.log`.
+
+## The machine's address does not resolve or answer
+
+Talia Connect gives each machine an address of its own. It was not found, or nobody answered there in time.
+
+1. Look whether the machine is on the internet, and run `talia connect status` there.
+2. A new address can take some minutes. A network that asked for it too early may remember for about 30 minutes that
+   there is none.
+3. If only this one network has the trouble, its DNS, VPN or proxy is the likely reason.
+4. If the address no longer leads to the machine, link it again: switch Talia Connect off and on in
+   **Settings > Sharing & access**, or run `talia connect` there.
+
+## This device can't reach Talia Connect
+
+The trouble is at the device in front of you, not at the machine.
+
+1. Open any web page. A Wi-Fi that asks you to sign in first stops everything else too.
+2. Switch off a VPN, firewall, ad blocker or DNS filter for a moment, and try again.
+3. Try another network, for example mobile data.
+
+If only the machine's tunnel cannot be reached from here, it is the same: something on this network is in the way.
+
+## This device waits for approval
+
+Nothing is broken. The machine lets a new device in only when you say yes to it.
+
+- On a device that is already connected to the machine, open **Settings > Sharing & access** and approve the one that
+  shows the same code. If the codes differ, do not approve it.
+- Or run `talia auth connect-device approve <code>` on the machine.
+
+The app asks again every few seconds, and connects by itself after the yes.
+
+## The machine does not accept the sign-in
+
+The session of this device on the machine has expired or was revoked, or the proof that belongs to it was refused.
+
+- **Over Talia Connect:** press **Retry now** or **Reconnect**. If that does not help, sign out of Talia Connect in
+  the app and sign in again.
+- **With an address of your own:** pair this device again. `talia pair` on the machine prints a new link.
+- If a reverse proxy of your own stands in front of the machine, it has to pass on the `Authorization` and
+  `DPoP` headers.
+
+## The machine is not in your account
+
+- **Another account:** the app and the machine have to be in the same one. `talia connect status` names the
+  machine's. `talia connect logout` and then `talia connect` signs it in anew.
+- **Switched off there:** switch Talia Connect on in **Settings > Sharing & access** on the machine, or run
+  `talia connect`.
+- **Taken out of the account:** the same links it again.
+- **The account is full:** an account has a fixed number of machines, and one that is switched off counts too. Take
+  out one that you do not use: `talia connect unlink` there, or in the app on the page of your account.
+
+## The clock is off
+
+Every request has the time in it, and an old one is refused. Switch on automatic date and time on this device and on
+the machine, then try again.
+
+## One side has an older talia
+
+The app and the machine do not speak the same version. Update the one that is named: `talia update` on the machine
+([Updating](running.md#updating)), or the app on this device.
+
+## Talia Connect returned an error
+
+Talia Connect was reached and could not do its work. That passes in most cases: wait a few minutes, the app tries
+again by itself. If it stays, [report it](#report-a-problem) with the trace id from **Details**.
+
+## Another way to the machine
+
+A machine can have several routes, and the app takes the next one when the first does not work. With an address in
+your own network or in Tailscale the tunnel is not needed:
+
+1. On the machine run `talia pair --tailscale`, or start talia with `--lan` and run `talia pair`
+   ([Opening it from elsewhere](running.md#opening-it-from-elsewhere)).
+2. In the app open **Settings > Environments**, then **Routes** at the machine, then **Add route**, and paste the
+   link.
+
+## Report a problem
+
+Open an [issue on GitHub](https://github.com/talialabs/talia/issues) with
+
+- the text of **Copy diagnostics**, from **Details** in the app,
+- what `talia connect status` says on the machine, without your e-mail address,
+- the time at which it happened.
+
+An issue can be read by everybody. The copied text has no sign-in, no code and no e-mail address in it, but the name of
+the machine, and its address where the error names it: change them if you do not want to show them.

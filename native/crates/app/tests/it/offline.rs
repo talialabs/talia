@@ -602,6 +602,8 @@ fn copy_diagnostics_copies_what_is_known_and_no_code() {
         "{text}"
     );
     assert!(text.contains("Tower tunnel: FAILED"), "{text}");
+    assert!(text.ends_with("#the-machines-tunnel-is-offline"), "{text}");
+    assert!(runtime.find("machine-more:env-tower").is_some());
     // The code is on the screen, and stays there.
     let mut runtime = scene("offline-row-details-unapproved");
     assert!(is_drawn(&runtime, "K7QX-29MD"));

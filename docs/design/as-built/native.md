@@ -3148,6 +3148,10 @@ thread and the width of the list stay.
     closed notice alone (`Said::brief`).
   - What is copied leaves out words that another program wrote (`Failure::foreign`), and goes over the
     rest word by word: it hides rather too much. It has no steps, as they may hold the code.
+  - "More info" leads to a heading of `docs/connect-troubleshooting.md` on GitHub (`connect/guide.rs`),
+    for a way over Talia Connect only. It has three headings for upstream's one about sign-in, account
+    and link. Whoever renames a heading changes its link too: a test compares them, and versions that are
+    out keep the old one.
 - A machine that waits for approval says so in the list of threads and on the map (`Main::link`), where the
   web app says "Reconnecting".
 - Written as seldom as the web app writes (list 10 s, open thread 2 min and at
