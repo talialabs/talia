@@ -23,17 +23,9 @@ if [ -f "$log" ] && [ "$(wc -c <"$log")" -gt 1048576 ]; then
   rm -f "$log.tail"
 fi
 
-# What the program with this number is called with. Small machines have no `ps`, or one without
-# these options.
-words_of() {
-  words=$(ps -ww -p "$1" -o command= 2>/dev/null)
-  [ -n "$words" ] || words=$({ tr '\0' ' ' <"/proc/$1/cmdline"; } 2>/dev/null)
-  echo "$words"
-}
-
 # The number of a server that ended may be another program's by now.
 serving() {
-  case $(words_of "$1") in
+  case $(ps -ww -p "$1" -o command= 2>/dev/null) in
   *"serve --base-dir $base"*) return 0 ;;
   esac
   return 1
@@ -47,7 +39,10 @@ own_one() { alive && [ -f "$own/server.pid" ] && [ "$(cat "$own/server.pid")" = 
 at_work() {
   with=$(cat "$1" 2>/dev/null)
   [ -n "$with" ] && kill -0 "$with" 2>/dev/null || return 1
-  case $(words_of "$with") in
+  # Small machines have no `ps`, or one without these options.
+  words=$(ps -ww -p "$with" -o command= 2>/dev/null)
+  [ -n "$words" ] || words=$({ tr '\0' ' ' <"/proc/$with/cmdline"; } 2>/dev/null)
+  case $words in
   "" | *" $2"*) return 0 ;;
   esac
   return 1
@@ -60,7 +55,7 @@ replacing() { at_work "$base/userdata/self-update.pid" "service "; }
 # Only a server that this app started is stopped.
 if [ "$mode" = stop ]; then
   if own_one; then
-    # Not to be told: nothing is killed, and the record stays.
+    # Not to be told (a `ps` without -p): nothing is killed, and the record stays.
     if ! serving "$(field pid)"; then
       echo talia-left
       exit 0

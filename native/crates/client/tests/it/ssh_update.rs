@@ -253,7 +253,6 @@ fn an_old_mark_holds_nobody_up_where_there_is_no_ps() {
     let link = connect(&scripted.options(), &devbox(), |_, _| String::new()).expect("connected");
     link.server(APP, false).expect("a server");
     assert_eq!(there.serving().expect("it runs").1, OLD);
-    is_this_apps(&link, &scripted.there(), &there);
 }
 
 /// Why the machine does not do it. Nothing is fetched then.
