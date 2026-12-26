@@ -4871,7 +4871,7 @@ seen yet: the app does not call it.
   typing one would have all machines. Without a browser the address is there to be copied.
 - Only `invalid_grant` ends a sign-in; after any other refusal of a renewal the app tries again. A
   token that the service turns down before its end is renewed at once, as the clock may have been set
-  back, but not twice within ten minutes.
+  back, but not twice within ten minutes. A renewal that did not come about is tried at the next use.
 - Signing out tells the sign-in service that the renewing token is over, and waits for no answer.
 - The kind of a session is a property in `store/keys.rs` (`Way`), so everything that sends through
   `Keys` works over Connect. A request has `Authorization: DPoP` and a proof of its own; a ticket in

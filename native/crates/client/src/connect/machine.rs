@@ -265,18 +265,19 @@ impl Machine {
     }
 
     /// Has a new session ahead of the end of each, while a socket is open
-    /// (`renewDpopBeforeExpiry`), and looks whether another running app has signed out. Ends when
-    /// there cannot be another session until somebody does something.
+    /// (`renewDpopBeforeExpiry`), and looks whether another running app has signed out. After a
+    /// refusal that somebody has to do something about it only looks. Ends with the sign-in.
     pub(crate) async fn keep_fresh(&self) {
-        loop {
+        let mut asks = true;
+        while self.signed_in().is_ok() {
             let ends = lock(&self.0.pass).as_ref().map(|pass| pass.expires_at);
             let left = ends.map_or(0, |ends| ends - EARLY - self.now());
             let left = Duration::from_millis(u64::try_from(left).unwrap_or(0));
+            let left = if asks { left } else { LONGEST_PAUSE };
             tokio::time::sleep(left.clamp(PAUSE, LONGEST_PAUSE)).await;
             self.0.account.inner().look(self.0.turn).await;
-            match self.pass().await {
-                Err(refusal) if refusal.kind() != Kind::Later => return,
-                _ => {}
+            if asks && let Err(refusal) = self.pass().await {
+                asks = refusal.kind() == Kind::Later;
             }
         }
     }

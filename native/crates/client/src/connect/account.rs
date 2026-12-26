@@ -446,33 +446,31 @@ impl Inner {
         }
         let live = guard.take();
         lock(&self.bound).clear();
-        let gone = loop {
+        let (secret, gone) = loop {
             let (store, name) = (self.store.clone(), self.asker.place.name());
             let gone = blocking(move || {
                 // Nothing is made where nothing was.
                 if !store.folder().exists() {
-                    return Ok(None);
+                    return Ok((None, Ok(())));
                 }
                 let held = store.hold_connect(TURN)?;
                 let secret = held.tokens(&name).ok().flatten();
-                held.forget(&name)?;
-                Ok(secret.map(|(_, secret)| secret))
+                // What was read is told to the service also when it could not be removed.
+                Ok((secret.map(|(_, secret)| secret), held.forget(&name)))
             });
             match gone.await {
                 // A sign-out is not given up because another app has a question open.
                 Err(Trouble::Busy) => {}
-                gone => break gone,
+                Err(trouble) => break (None, Err(trouble)),
+                Ok(gone) => break gone,
             }
         };
         drop(guard);
-        let kept: Option<Tokens> = match gone {
-            Ok(secret) => secret.and_then(|secret| serde_json::from_str(&secret).ok()),
-            Err(error) => {
-                let why = format!("The sign-in could not be removed from this computer: {error}");
-                self.show_under(turn, SignIn::Out { why: Some(why) });
-                None
-            }
-        };
+        if let Err(error) = gone {
+            let why = format!("The sign-in could not be removed from this computer: {error}");
+            self.show_under(turn, SignIn::Out { why: Some(why) });
+        }
+        let kept: Option<Tokens> = secret.and_then(|secret| serde_json::from_str(&secret).ok());
         // Those in the file may be another app's newer ones, unless ours never got there.
         let ours = live.filter(|live| live.unsaved || kept.is_none());
         if let Some(tokens) = ours.and_then(|live| live.tokens).or(kept) {
@@ -669,21 +667,24 @@ impl Inner {
         // The other app renews the same one, and a renewing token is good once: whoever comes
         // second reads what the first one got.
         let (store, name) = (self.store.clone(), self.asker.place.name());
-        let at = name.clone();
+        let (at, unsaved, ours) = (name.clone(), live.unsaved, live.kept.clone());
         let read = blocking(move || {
             let held = store.hold_connect(TURN)?;
-            let read = held.tokens(&at)?;
-            Ok((held, read))
-        });
-        let (held, read) = read.await.map_err(|error| Self::unread(&error))?;
-        if !live.unsaved {
-            live.tokens = match read {
-                Some((kept, _)) if kept.id != live.kept.id => {
-                    return Err(self.changed(turn, &mut guard, Some(&kept), None));
-                }
-                Some((_, secret)) => serde_json::from_str(&secret).ok(),
-                None => None,
+            let kept = match store.connect_sign_in(&at) {
+                // It is written anew, as in `keep`.
+                Err(Trouble::Damaged) if unsaved => Some(ours),
+                kept => kept?,
             };
+            let read = if unsaved { None } else { held.tokens(&at)? };
+            Ok((held, kept, read))
+        });
+        let (held, kept, read) = read.await.map_err(|error| Self::unread(&error))?;
+        // Until `held` goes nobody else changes it, so what is written or forgotten below is ours.
+        if kept.as_ref().map(|kept| &kept.id) != Some(&live.kept.id) {
+            return Err(self.changed(turn, &mut guard, kept.as_ref(), None));
+        }
+        if !unsaved {
+            live.tokens = read.and_then(|(_, secret)| serde_json::from_str(&secret).ok());
         }
         let Some(tokens) = &live.tokens else {
             let _ = blocking(move || held.forget(&name)).await;
@@ -693,10 +694,13 @@ impl Inner {
         if good(tokens, EARLY) {
             return Ok(tokens.access.clone());
         }
-        if refused == Some(tokens.access.as_str()) {
+        let renewed = self.asker.renew(tokens).await;
+        // One that did not come about is tried again at the next use.
+        let answered = matches!(renewed, Ok(_) | Err(Failure::Refused(_)));
+        if answered && refused == Some(tokens.access.as_str()) {
             live.forced_at = Some(now);
         }
-        match self.asker.renew(tokens).await {
+        match renewed {
             Ok(next) => {
                 let access = next.access.clone();
                 let (kept, secret) = (live.kept.clone(), written(&next));

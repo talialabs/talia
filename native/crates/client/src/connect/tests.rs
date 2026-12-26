@@ -1,7 +1,7 @@
 //! The whole way against a stand-in on this computer (`tests/stand_in.rs`).
 
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -262,6 +262,36 @@ async fn without_a_browser_the_person_has_the_address_to_copy() {
     assert!(matches!(settled(&account).await, SignIn::In { .. }));
 }
 
+#[tokio::test]
+async fn a_person_who_does_not_allow_it_can_try_again() {
+    let stage = Stage::new().await;
+    let account = stage.app().await;
+    for (error, words) in [
+        ("access_denied", "The sign-in was not allowed."),
+        ("server_error", "The sign-in service refused: server_error"),
+        (
+            "%3Cb%3E",
+            "The sign-in service gave an answer that talia cannot read.",
+        ),
+    ] {
+        let (browse, address) = browser();
+        account.sign_in(browse);
+        let back = stage.there.came_back(&until(&address).await);
+        let denied = back.replace("code=code-1", &format!("error={error}"));
+        // Another page cannot end it.
+        let foreign = denied.replace("state=", "state=x");
+        assert!(get(&foreign).await.starts_with("HTTP/1.1 400"));
+        assert!(matches!(account.sign_in_state(), SignIn::Under(_)));
+        let page = get(&denied).await;
+        assert!(
+            page.contains("was not allowed") && !page.contains(error),
+            "{page}"
+        );
+        assert_eq!(why(&settled(&account).await), words);
+    }
+    stage.sign_in(&account).await;
+}
+
 /// The service opens no machine for a sign-in of the command `talia connect`, which lies on
 /// servers. The app would be as one that is set up with the command's name.
 #[tokio::test]
@@ -436,6 +466,50 @@ async fn a_clock_that_was_set_back_keeps_nothing_alive() {
     stage.there.end_access();
     account.machines().await.expect_err("refused");
     assert_eq!(stage.times(RENEWED), 2);
+
+    // One that did not come about is not counted: the next use gets it.
+    stage.there.later(11 * 60);
+    end();
+    let renewal = |said| *stage.there.renewal.lock().expect("the renewal") = said;
+    renewal(Some((503, json!({}))));
+    let refusal = account.machines().await.expect_err("no renewal");
+    assert_eq!(refusal.kind(), Kind::Later);
+    let (status, _) = post(&gate, "without").await;
+    assert_eq!(status, 401);
+    renewal(None);
+    assert_eq!(post(&gate, "again").await, (200, json!({"body": "again"})));
+    account.machines().await.expect("the machines");
+}
+
+/// What could not be written is of a sign-in that another copy of the app has replaced since.
+#[tokio::test]
+async fn a_renewal_changes_nothing_of_somebody_else() {
+    for ended in [false, true] {
+        let stage = Stage::new().await;
+        let account = stage.signed_in().await;
+        let blocked = stage.folder.path().join("app/connect.json.new");
+        std::fs::create_dir(&blocked).expect("a folder");
+        stage.there.later(56 * 60);
+        account.machines().await.expect("the machines");
+        std::fs::remove_dir(&blocked).expect("gone");
+
+        let other = stage.app().await;
+        other.sign_out();
+        assert!(finish(&other, PATIENCE).await);
+        "user_2".clone_into(&mut stage.there.user.lock().expect("the user"));
+        stage.sign_in(&other).await;
+        let before = stage.file();
+        stage.there.later(56 * 60);
+        if ended {
+            let said = Some((400, json!({"error": "invalid_grant"})));
+            *stage.there.renewal.lock().expect("the renewal") = said;
+        }
+        let turn = account.inner().turn();
+        let refusal = account.inner().token(turn, None).await;
+        assert_eq!(refusal.expect_err("not theirs").kind(), Kind::SignedOut);
+        assert_eq!(stage.file(), before);
+        assert_eq!(account.sign_in_state(), other.sign_in_state());
+    }
 }
 
 /// Two copies of the app in one folder, one of which may not use the Keychain.
@@ -474,7 +548,7 @@ async fn an_app_that_may_not_use_the_keychain_ends_no_sign_in_that_is_there() {
 
 /// A Keychain of a test's own.
 #[derive(Debug, Default)]
-struct Ring(Mutex<BTreeMap<String, String>>);
+struct Ring(Mutex<BTreeMap<String, String>>, AtomicBool);
 
 impl Vault for Ring {
     fn get(&self, account: &str) -> std::io::Result<Option<String>> {
@@ -488,9 +562,26 @@ impl Vault for Ring {
     }
 
     fn delete(&self, account: &str) -> std::io::Result<bool> {
+        if self.1.load(Ordering::SeqCst) {
+            return Err(std::io::Error::other("it is locked"));
+        }
         self.0.lock().expect("the entries").remove(account);
         Ok(true)
     }
+}
+
+#[tokio::test]
+async fn a_keychain_that_keeps_the_sign_in_keeps_nothing_of_worth() {
+    let stage = Stage::new().await;
+    let ring = Arc::new(Ring::default());
+    let store = { stage.store() }.kept_in(Arc::clone(&ring) as Arc<dyn Vault>);
+    let account = stage.app_with(store, &[0]).await;
+    stage.sign_in(&account).await;
+    ring.1.store(true, Ordering::SeqCst);
+    account.sign_out();
+    finish(&account, PATIENCE).await;
+    assert!(why(&account.sign_in_state()).contains("could not be removed"));
+    assert_eq!((stage.times(REVOKED), stage.there.renewable()), (1, 0));
 }
 
 #[tokio::test]
@@ -627,6 +718,35 @@ async fn another_running_app_hears_of_a_sign_out_within_a_minute() {
     ended.expect("within a minute").expect("no panic");
     assert_eq!(other.sign_in_state(), SignIn::Out { why: None });
     machine.over().await;
+}
+
+/// The same while the machine refuses this device.
+#[tokio::test]
+async fn a_sign_out_is_heard_of_after_a_refusal_too() {
+    let stage = Stage::new().await;
+    let account = stage.signed_in().await;
+    let other = stage.app().await;
+    let machine = stage.machine(&other).await;
+    stage.there.unapproved.store(true, Ordering::SeqCst);
+    let watching = tokio::spawn(async move { machine.keep_fresh().await });
+    let turns = async |done: &dyn Fn() -> bool| {
+        let turning = async {
+            while !done() {
+                tokio::time::pause();
+                tokio::time::advance(Duration::from_secs(60)).await;
+                tokio::time::resume();
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(24 * 60 * 60), turning).await
+    };
+    let asked = || stage.times("machine/oauth/token") > 0;
+    turns(&asked).await.expect("it asks for a session");
+    account.sign_out();
+    assert!(finish(&account, PATIENCE).await);
+    let ended = || watching.is_finished();
+    turns(&ended).await.expect("it looks");
+    assert_eq!(other.sign_in_state(), SignIn::Out { why: None });
 }
 
 #[tokio::test]
