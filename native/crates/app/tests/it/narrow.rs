@@ -295,14 +295,15 @@ fn buttons_of_the_pill(runtime: &Runtime<App>, scene: &str) -> Vec<String> {
     buttons.iter().filter_map(|one| one.key.clone()).collect()
 }
 
-/// In the narrowest window every button of a notice can be pressed, whether the pill is closed or
-/// open, and what the notice says beside its title can be read.
+/// Every button of a notice can be pressed, in the narrowest window and in one where its words have
+/// room beside the title but its buttons have not, whether the pill is closed or open.
 #[test]
 fn a_notice_over_the_narrowest_field_keeps_its_buttons() {
-    let size = (talia_native::LEAST_SIZE.0, 700.0);
-    for name in [
+    let names = [
         "offline-banner",
         "offline-refused",
+        "offline-unapproved",
+        "offline-expired",
         "banners",
         "limited",
         "limits-panel",
@@ -312,7 +313,10 @@ fn a_notice_over_the_narrowest_field_keeps_its_buttons() {
         "handoff-adopt",
         "handoff-moved",
         "handoff-failed",
-    ] {
+    ];
+    let widths = [talia_native::LEAST_SIZE.0, 580.0];
+    let all = { names.iter() }.flat_map(|name| widths.map(|wide| (*name, (wide, 700.0))));
+    for (name, size) in all {
         let mut runtime = crate::scene_in(name, size, || scenes::NOW);
         crate::stands(&mut runtime);
         let keys = buttons_of_the_pill(&runtime, name);
@@ -327,16 +331,27 @@ fn a_notice_over_the_narrowest_field_keeps_its_buttons() {
         assert_ne!(is_open(&runtime), before, "{name}");
         buttons_of_the_pill(&runtime, name);
     }
+}
 
-    let runtime = crate::scene_in("offline-refused", size, || scenes::NOW);
-    let all = runtime.elements();
-    let words = all.iter().find(|one| {
-        one.path.contains("/pill-foot/") && { one.text.as_deref() }
-            .is_some_and(|text| text.starts_with("talia on Workshop"))
-    });
-    let words = words.expect("what it says").rect;
-    // Room for two dozen letters.
-    assert!(words[2] >= 150.0, "{words:?}");
+/// What a notice says beside its title is read in the narrowest window too: the code that is
+/// compared with the one on the machine.
+#[test]
+fn a_notice_over_the_narrowest_field_keeps_its_words() {
+    let size = (talia_native::LEAST_SIZE.0, 700.0);
+    for (name, begins) in [
+        ("offline-refused", "talia on Workshop"),
+        ("offline-unapproved", "The code is K7QX-29MD."),
+    ] {
+        let runtime = crate::scene_in(name, size, || scenes::NOW);
+        let all = runtime.elements();
+        let words = all.iter().find(|one| {
+            one.path.contains("/pill-foot/") && { one.text.as_deref() }
+                .is_some_and(|text| text.starts_with(begins))
+        });
+        let words = words.expect("what it says").rect;
+        // Room for two dozen letters.
+        assert!(words[2] >= 150.0, "{name}: {words:?}");
+    }
 }
 
 /// In a narrow pane the buttons go under the message field instead of leaving it no width: what is
