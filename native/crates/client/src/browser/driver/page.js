@@ -3,9 +3,12 @@
 // comes, is ready and goes. The engine only carries the words.
 (() => {
   const port = webkit.messageHandlers.taliaDriver;
+  const LONGEST = 64_000_000;
   const say = (words) => {
+    let text = JSON.stringify({ of: me, ...words });
+    if (text.length > LONGEST) text = JSON.stringify({ of: me, id: words.id, lost: "Object is too large" });
     // What a frame says that is going is lost with it.
-    port.postMessage(JSON.stringify({ of: me, ...words })).catch(() => {});
+    port.postMessage(text).catch(() => {});
   };
   const me = Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) =>
     byte.toString(16).padStart(2, "0"),
@@ -148,7 +151,7 @@ ${valued(Function, script)}`;
   const quad = (left, top, right, bottom) => [left, top, right, top, right, bottom, left, bottom];
 
   const does = {
-    where: () => ({ path: path(), url: location.href, name: window.name, stage: stage() }),
+    where: () => ({ path: path(), view: [innerWidth, innerHeight] }),
     async evaluate({ expression, byValue, awaits }) {
       const value = (0, eval)(expression);
       return { result: remote(awaits ? await value : value, byValue) };
@@ -240,13 +243,16 @@ ${valued(Function, script)}`;
     }
   };
 
+  const LONGEST_ADDRESS = 16_384;
   const stage = () => (document.readyState === "complete" ? 2 : document.readyState === "loading" ? 0 : 1);
   const comes = () => {
-    say({ comes: { path: path(), url: location.href, name: window.name, stage: stage() } });
+    say({ comes: { path: path(), url: location.href.slice(0, LONGEST_ADDRESS), stage: stage() } });
     void listen();
   };
   addEventListener("DOMContentLoaded", (event) => event.isTrusted && say({ stage: 1 }), true);
-  addEventListener("load", (event) => event.target === document && say({ stage: 2 }), true);
+  addEventListener("load", (event) => {
+    if (event.isTrusted && event.target === document) say({ stage: 2 });
+  }, true);
   addEventListener("pagehide", (event) => {
     if (!event.isTrusted) return;
     round++;
@@ -255,14 +261,38 @@ ${valued(Function, script)}`;
   // Back from where the engine keeps pages that were left.
   addEventListener("pageshow", (event) => event.isTrusted && event.persisted && comes());
 
-  // What goes wrong in the page.
+  if (window === window.parent)
+    addEventListener("resize", (event) => event.isTrusted && say({ sized: true }));
+
+  // What the page logs (`console.js`), what goes wrong in it and what it loads: so much in a second,
+  // and the rest is left out.
   const MOST_WORDS = 2000;
-  const logs = (level, text) => say({ logs: { level, text: String(text).slice(0, MOST_WORDS) } });
+  const MOST_AT_ONCE = 100;
+  const paced = () => {
+    let [since, count] = [0, 0];
+    return () => {
+      const now = performance.now();
+      if (now - since > 1000) [since, count] = [now, 0];
+      return ++count <= MOST_AT_ONCE;
+    };
+  };
+  const [mayLog, mayTell] = [paced(), paced()];
+  const logs = (level, text) => {
+    if (mayLog()) say({ logs: { level: String(level), text: String(text).slice(0, MOST_WORDS) } });
+  };
+  addEventListener("talia-logs", ({ detail }) => {
+    const [level, ...text] = String(detail).split(" ");
+    logs(level, text.join(" "));
+  });
   addEventListener("error", (event) => {
     if (event.message) logs("error", `Uncaught ${event.message}`);
   });
   addEventListener("unhandledrejection", ({ reason }) => {
     logs("error", `Uncaught (in promise) ${reason instanceof Object ? describe(reason) : reason}`);
   });
+  new PerformanceObserver((list) => {
+    for (const { name, responseStatus } of list.getEntries())
+      if (mayTell()) say({ loads: { url: name.slice(0, 2048), status: responseStatus || null } });
+  }).observe({ type: "resource", buffered: true });
   comes();
 })();

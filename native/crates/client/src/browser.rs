@@ -7,6 +7,7 @@
 //! upstream's desktop app (`runtime: "desktop"`).
 
 pub mod door;
+pub mod driver;
 pub mod here;
 pub mod history;
 pub mod rules;

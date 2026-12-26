@@ -1,4 +1,5 @@
-/* What the two programs in this one share: a page of its own (main.c) and a browser's tabs (tabs.c). */
+/* What the two programs in this one share: a page of its own (main.c) and a browser's tabs
+ * (tabs.c, drive.c). */
 
 #ifndef TALIA_WEB_H
 #define TALIA_WEB_H
@@ -18,6 +19,17 @@ gboolean only_known(WebKitContextMenu *menu, gboolean is_tab);
 gboolean refuse(WebKitWebView *of, WebKitPermissionRequest *request, gpointer data);
 /* What would open a window of its own. */
 gboolean leave_out(WebKitWebView *of, gpointer request, gpointer data);
+
+/* As `say`, of a tab. The fields end with NULL. */
+void tell(const char *what, guint of, ...);
+
+/* What drives a tab (drive.c). */
+typedef struct Drive Drive;
+Drive *drive_new(guint number, WebKitWebView *view, WebKitUserContentManager *content,
+                 const char *page, const char *console);
+void drive_free(Drive *drive);
+/* Whether it was for it. `with` has `count` fields. */
+gboolean drive_told(Drive *drive, const char *what, guint count, char **with);
 
 int tabs(int count, char **words, gboolean boxed);
 
