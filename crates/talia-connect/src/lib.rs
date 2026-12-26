@@ -29,6 +29,7 @@ mod reach;
 mod request;
 mod service;
 mod sign_in;
+mod waker;
 mod web;
 
 pub use feature::ConnectFeature;

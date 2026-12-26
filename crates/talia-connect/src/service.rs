@@ -114,6 +114,11 @@ struct Held {
 }
 
 #[derive(Deserialize)]
+struct Woken {
+    pending: bool,
+}
+
+#[derive(Deserialize)]
 struct Challenge {
     challenge: String,
 }
@@ -374,6 +379,18 @@ impl Service<'_> {
         let asked = self.ask(Method::POST, &path, machine.credential, body, PATIENCE);
         let Held { .. } = asked.await?;
         Ok(())
+    }
+
+    /// Has the service send the webhooks that it kept; false if it has none.
+    pub(crate) async fn wake_held_hooks(
+        &self,
+        machine: &Machine<'_>,
+    ) -> Result<bool, ServiceError> {
+        let id = machine.environment_id;
+        let path = ["v1", "environments", id, "hooks", "wake"];
+        let asked = self.ask(Method::POST, &path, machine.credential, None, PATIENCE);
+        let Woken { pending } = asked.await?;
+        Ok(pending)
     }
 
     /// Whether phones of the account show what agents do here as it happens;
