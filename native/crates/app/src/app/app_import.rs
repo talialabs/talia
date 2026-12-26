@@ -2,6 +2,7 @@
 //! (`talia_native_client::first_run::app_import`).
 
 use talia_native_client::first_run::app_import;
+use talia_native_client::threads::Mode;
 
 use super::notices::Notice;
 use super::{App, Main};
@@ -69,6 +70,15 @@ impl Main {
                 self.notify(Notice::info(NOT_STARTED).text(why));
                 return;
             }
+        }
+        // One agent, on the computer that has the other app, in the project's own folder and on the
+        // branch that is there: an empty new thread may be for several models or for another machine,
+        // and a new worktree would wait for a branch.
+        self.leave_several();
+        self.choose_mode(Mode::Checkout);
+        if let Some(draft) = self.open_draft_mut() {
+            draft.base = None;
+            draft.route.manual = true;
         }
         self.set_draft_words(app_import::PROMPT);
         // The next tick sends it.
