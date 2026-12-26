@@ -114,7 +114,7 @@ jobs:
         if: inputs.keep
         run: |
           set -euo pipefail
-          before=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/linux.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=20" \
+          before=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-try-linux.yml/runs?branch=build-try/linux&event=push&status=success&per_page=20" \
             --jq ".workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\") | .id")
           for run in $before; do
             tools/native/scripts/cut/fetch "$run" warm-linux-app "$RUNNER_TEMP/warm" || continue
@@ -140,7 +140,7 @@ jobs:
       - name: The server
         run: |
           set -euo pipefail
-          if tools/native/scripts/cut/linux server "$VERSION" "${{ inputs.commit }}" "$RUNNER_TEMP/server"; then
+          if tools/native/scripts/cut/linux server "$VERSION" "9a34f82df19ea6432b669aac72b43ee773b464d7" "$RUNNER_TEMP/server"; then
             echo "SERVER=$RUNNER_TEMP/server/talia" >>"$GITHUB_ENV"
           else
             cd src && cargo build --release --locked -p talia-server --bin talia

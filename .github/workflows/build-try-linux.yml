@@ -1,0 +1,38 @@
+name: Linux builds, tried
+on:
+  push:
+    branches: [build-try/linux]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rules:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: cargo test -p talia-source-rules --test it
+        env: {TALIA_HEAVY: "1"}
+      - run: native/scripts/cut/warm-test
+  before:
+    runs-on: ubuntu-24.04
+    outputs:
+      run: ${{ steps.it.outputs.run }}
+    steps:
+      - id: it
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: echo "run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-try-linux.yml/runs?branch=build-try/linux&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')" >>"$GITHUB_OUTPUT"
+  servers:
+    needs: before
+    uses: ./.github/workflows/servers.yml
+    with:
+      servers: '[{"platform":"linux-x64","runner":"ubuntu-22.04"},{"platform":"linux-arm64","runner":"ubuntu-22.04-arm"}]'
+      version: 0.1.0-rehearsal.37
+      commit: ${{ github.sha }}
+      keep: true
+      before: ${{ needs.before.outputs.run }}
+  app:
+    uses: ./.github/workflows/linux-app.yml
+    with:
+      version: 0.1.0-rehearsal.37
+      commit: ${{ github.sha }}
+      keep: true
