@@ -11,7 +11,7 @@ use talia_native::app::threads::Stage;
 use talia_native::app::{App, Screen, Server as Shown};
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::send::Picture;
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Event, News, Refusal};
@@ -1211,7 +1211,7 @@ fn a_server_out_of_sight_that_is_not_reached_has_a_sign_that_leads_to_the_settin
     assert_eq!(stands(Connection::Connected { failures: 0 }), None);
     let blocked = Connection::Blocked {
         reason: "no".to_owned(),
-        pair_again: true,
+        way_out: WayOut::Pair,
     };
     assert_eq!(stands(blocked), words);
     runtime.click("environments-lost");
@@ -1228,7 +1228,7 @@ fn a_server_out_of_sight_that_is_not_reached_has_a_sign_that_leads_to_the_settin
         let mut view = main.view.clone();
         view.connection = Connection::Blocked {
             reason: "another version".to_owned(),
-            pair_again: false,
+            way_out: WayOut::None,
         };
         main.show_at_once(view);
     });

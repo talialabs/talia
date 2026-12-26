@@ -1,4 +1,5 @@
-//! The threads that are followed: the open one, and those that are shown beside it.
+//! The threads that are followed: the open one, those that are shown beside it, and those that may
+//! be opened next.
 //!
 //! A stream that the server ends with a failure, say because this client read too slowly, is asked
 //! for again from where it stopped (`rpc/client.ts`); the thread stays as it was meanwhile.
@@ -59,6 +60,17 @@ pub struct Beside {
     pub details: Arc<HashMap<String, Arc<Detail>>>,
 }
 
+impl Beside {
+    /// Nothing of it is another than it was.
+    #[must_use]
+    pub fn draws_as(&self, before: &Self) -> bool {
+        Arc::ptr_eq(&self.thread, &before.thread)
+            && self.changes == before.changes
+            && self.no_repository == before.no_repository
+            && Arc::ptr_eq(&self.details, &before.details)
+    }
+}
+
 impl Worker {
     /// The open thread, unless another one is named.
     pub(super) fn opened(&mut self, thread: Option<&str>) -> Option<&mut Opened> {
@@ -82,10 +94,24 @@ impl Worker {
         self.settle_threads()
     }
 
+    /// These may be opened next.
+    pub(super) fn load_ahead(&mut self, threads: Vec<String>) -> Vec<RequestId> {
+        self.ahead = threads;
+        self.settle_threads()
+    }
+
+    /// Whether it is on the screen, and not only loaded ahead.
+    fn is_shown(&self, thread: &str) -> bool {
+        self.front.as_deref() == Some(thread) || self.watched.iter().any(|id| id == thread)
+    }
+
     /// Begins the threads that are wanted and lets the others go. Returns the requests to end.
     fn settle_threads(&mut self) -> Vec<RequestId> {
         let mut wanted: Vec<&String> = Vec::new();
-        for id in self.front.iter().chain(&self.watched) {
+        for id in { self.front.iter() }
+            .chain(&self.watched)
+            .chain(&self.ahead)
+        {
             if !wanted.contains(&id) {
                 wanted.push(id);
             }
@@ -232,7 +258,7 @@ impl Worker {
     /// same.
     pub(super) async fn subscribe_vcs(&mut self, link: &mut Link) -> Result<(), Ended> {
         let mut wanted: Vec<String> = Vec::new();
-        for one in &self.threads {
+        for one in { self.threads.iter() }.filter(|one| self.is_shown(one.fold.id())) {
             wanted.extend({ self.cwd_of(one.fold.id()) }.filter(|cwd| !wanted.contains(cwd)));
         }
         let gone = |one: &mut Checkout| !wanted.contains(&one.cwd);

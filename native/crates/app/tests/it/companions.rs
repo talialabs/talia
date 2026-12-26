@@ -706,6 +706,23 @@ fn a_window_goes_to_the_side_panel_and_back_as_it_is() {
     assert!(runtime.find("close-confirm").is_none());
 }
 
+/// The message field is not in sight behind a file, so the thread's row says that something waits
+/// in it, until the conversation is there again.
+#[test]
+fn a_file_added_to_the_chat_it_covers_shows_as_an_unsent_draft() {
+    let mut runtime = scene("tools");
+    let thread = main_of(&runtime).thread_id().expect("a thread").to_owned();
+    surface(&mut runtime, file("src/lamp.rs"));
+    click(&mut runtime, "to-tab");
+    assert!(runtime.find("message").is_none(), "the file covers it");
+    assert!(!main_of(&runtime).unsent_mark(&thread, true));
+    click(&mut runtime, "file-add");
+    assert!(main_of(&runtime).unsent_mark(&thread, true));
+    beside::open_conversation(&mut runtime);
+    assert!(runtime.find("message").is_some(), "the conversation");
+    assert!(!main_of(&runtime).unsent_mark(&thread, true));
+}
+
 /// Shift is for the other place, with a letter as with a click, and so is the small button.
 #[test]
 fn a_new_tab_opens_things_in_the_side_panel_with_shift() {

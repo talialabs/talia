@@ -4,7 +4,7 @@
 use rune::{Color, El, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize};
 use talia_native_client::Machine;
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::machines_map::node_id;
 
 use crate::app::{App, Main, pins};
@@ -200,7 +200,7 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
             None | Some(
                 Connection::Waiting { .. }
                     | Connection::Blocked {
-                        pair_again: true,
+                        way_out: WayOut::Pair,
                         ..
                     }
             )
@@ -211,10 +211,7 @@ fn entry(look: &Look, app: &App, main: &Main, machine: &Machine, pinned: bool) -
     let refused = !connecting
         && matches!(
             connection,
-            Some(Connection::Blocked {
-                pair_again: false,
-                ..
-            })
+            Some(Connection::Blocked { way_out, .. }) if *way_out != WayOut::Pair
         );
     let retried = id.to_owned();
     // One that was not opened, as the Keychain refused its token: it is asked for once more. Any

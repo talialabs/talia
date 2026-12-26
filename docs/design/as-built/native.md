@@ -866,9 +866,10 @@ task).
   written in, above the threads and not while searching; the latest begun first,
   and the open one says what it said when it was opened. A thread with words or
   attachments not sent has a pen, a tint and "Discard draft", unless it is the
-  open one. "New thread" takes only an empty one, so a written one stays. One
-  that is not on the window then starts with the settings' model again, not with the
-  one picked in it before (`Main::start_over`); a picked access stays.
+  open one and no window covers its conversation. "New thread" takes only an
+  empty one, so a written one stays. One that is not on the window then starts
+  with the settings' model again, not with the one picked in it before
+  (`Main::start_over`); a picked access stays.
   Discarding moves what was written into the offer of "Undo" at the sidebar's
   foot (`app/notices/undo.rs`, with `thread.undo`), where it lives as long as
   the offer: the files on disk go at the next write, so a quit in those seconds
@@ -3710,6 +3711,9 @@ web app's `settings/SecretsSettings.tsx` and `SecretProviderDialog.tsx`;
 - The other dialogs of a thread or a page (`over_the_panes` in `lib.rs`) are not drawn while the settings or the
   usage are open, and come back with what was typed in them. "Add project" is no thread's: it stays, over
   them, as in upstream's command palette.
+- A dialog of a thread or a page is drawn, and acts, only while that is in front (`link_dialog`, `checkout_dialog`,
+  `plan_save`, `Picking::from`, `view_editor`), whatever led away; then it waits with what was typed. Upstream
+  closes it and loses the words. "Go to file" and the search in all files are closed, as there.
 - The viewer calls a picture of an answer by its own words (`![words](…)`), and by its file's name where
   it has none (refurnish then says "image"). It is saved and added to the chat under the file's name.
 - A picture with a web address is got when its answer is laid out, without credentials (`http::foreign`). Nothing
@@ -4842,6 +4846,48 @@ and what a folder says are recorded from the web app's own code
   retransmitting, or when its own time is over.
 - Cancelling a dictation still forgets the recording, also while it is being
   written down. Keeping it needs a place and a button for it: not built.
+
+## Talia Connect: the client library (`client/src/connect/`)
+
+Signing in to the account in this app, and machines that are reached through it. Nothing of it is
+seen yet: the app does not call it.
+
+- `Account` lives as long as the app, on a thread of its own: a renewing token is good once, so no
+  window or connection that ends may take a renewal with it. An app that closes waits for
+  `Account::finish`, which says no when the renewed token is not on the disk.
+- Two running apps take turns by `connect.lock` (20 seconds at most, as the other may have a question
+  of the Keychain open). One hears that the other signed out when it next asks the service, and within
+  a minute while a machine is open over Connect; until then it goes on.
+- `connect.json` beside `sessions.json`: this device's key and the sign-in, for each service apart.
+  With a Keychain the two secrets are there. They are not in `keychain-entries`: an older version of
+  the app removes every entry there that no session names. The key stays after signing out, as
+  upstream's does, so a machine that approved this device knows it again. A talia that may not use the
+  Keychain (self-built, or its signature could not be checked) has the same folder: it changes nothing
+  of a place that has something in the Keychain, and cannot sign in there.
+- The sign-in is of the app's own kind: another OAuth client than that of `talia connect`
+  (`TALIA_CONNECT_APP_CLIENT_ID`), and `client=app` for the page. The service opens machines for this
+  one alone; the command's lies on servers, where agents read files. It comes back to port 34338,
+  34339 or 34340, and there is no code for another device, on purpose: whoever talked a person into
+  typing one would have all machines. Without a browser the address is there to be copied.
+- Only `invalid_grant` ends a sign-in; after any other refusal of a renewal the app tries again. A
+  token that the service turns down before its end is renewed at once, as the clock may have been set
+  back, but not twice within ten minutes.
+- Signing out tells the sign-in service that the renewing token is over, and waits for no answer.
+- The kind of a session is a property in `store/keys.rs` (`Way`), so everything that sends through
+  `Keys` works over Connect. A request has `Authorization: DPoP` and a proof of its own; a ticket in
+  a path is proven as well. A 401 is answered with one new session and the request again, once.
+- The socket is opened with the same two headers on `/ws`, as upstream's mobile app does
+  (`directWebSocketHeaders`), not with a ticket and a proof in the address as its web app does: one
+  round trip less, and no secret in an address.
+- Unlike upstream, the machines' sessions are only in memory, and a machine that gives a token
+  which is not bound to the key is refused.
+- Everything holds the number of the sign-in it began under (`turn`). Signing out changes it, so a
+  late answer is dropped, an open socket and a forwarded port close, and a machine of before is not
+  connected to again. `State::Blocked` names the way out: pair, sign in, or link the machine again.
+- Compared with upstream's code by `tests/upstream/connect.mjs`: proofs, device codes, refusals.
+  `connect/tests/stand_in.rs` is the service of the tests; `tests/it/connect.rs` puts a real server behind
+  it.
+- Not built: the copy for a start without the server (`offline`), and the list of machines on disk.
 
 ## An app of an MCP server in the answer
 

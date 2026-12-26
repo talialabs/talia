@@ -922,6 +922,30 @@ impl Main {
         done
     }
 
+    /// The tab of the window that the pane shows, where that is not in the side panel: it covers
+    /// the conversation, or stands below it.
+    pub(super) fn window_off_panel(&self) -> Option<String> {
+        let tab = self.tab_pane()?.shown()?.id.clone();
+        (self.window_stands(&tab)? != Where::Panel).then_some(tab)
+    }
+
+    /// The conversation comes before this window, which stays among the tabs of its thread.
+    pub(super) fn show_talk_before(&mut self, tab: &str) {
+        let Some(thread) = self.panel_thread() else {
+            return;
+        };
+        self.arrange_companions(|companions, layout, ids| {
+            if layout.stands(tab) == Some(Where::Below) {
+                let below = companions.below_share();
+                layout.move_windows(&[tab.to_owned()], Where::Tabs, below, ids);
+            }
+            let chat = layout.chat_of(&thread, None);
+            if let Some(talk) = chat.map(|at| layout.tab_at(at).id.clone()) {
+                layout.focus_tab(&talk, ids);
+            }
+        });
+    }
+
     /// The empty side panel, which offers what can be opened there.
     pub(crate) fn open_empty_panel(&mut self) {
         let Some(thread) = self.panel_thread() else {

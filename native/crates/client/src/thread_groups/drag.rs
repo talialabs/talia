@@ -104,7 +104,8 @@ impl Item {
         matches!(self, Self::Thread { group: Some(group), .. } if group == of)
     }
 
-    fn hidden_in(&self, of: &str) -> bool {
+    #[must_use]
+    pub fn hidden_in(&self, of: &str) -> bool {
         self.member_of(of) && matches!(self, Self::Thread { hidden: true, .. })
     }
 }

@@ -87,6 +87,16 @@ struct Row {
     carried: bool,
 }
 
+/// Where a row stands, whether or not that is in sight.
+#[derive(Clone, Debug)]
+pub struct Laid {
+    /// What its owner calls it.
+    pub of: Rc<str>,
+    pub top: f32,
+    pub height: f32,
+    pub block: u8,
+}
+
 /// What was let go, and until it is in its place the ground it had on the pointer.
 pub struct LetGo {
     /// The rows from the one that was held.
@@ -481,6 +491,34 @@ impl Rows {
         list.paint_order(i16::from(has))
     }
 
+    /// Every row from the top, with its place in the window as the list was drawn last.
+    #[must_use]
+    pub fn laid(&self) -> Vec<Laid> {
+        let order = self.order.borrow();
+        let [_, y, ..] = order.viewport.get();
+        let mut top = y + order.inset[1] - order.scrolled;
+        // The room above the foot follows the window's height, also when no row changes.
+        let mut room = Some(if order.drawn {
+            order.room.get()[3]
+        } else {
+            order.free.max(0.0)
+        });
+        let mut all = Vec::with_capacity(order.rows.len());
+        for row in &order.rows {
+            if row.block > 0 {
+                top += room.take().unwrap_or(0.0);
+            }
+            all.push(Laid {
+                of: Rc::clone(&row.of),
+                top,
+                height: row.height,
+                block: row.block,
+            });
+            top += row.height;
+        }
+        all
+    }
+
     /// Where in the window the row its owner calls so was seen last.
     #[must_use]
     pub fn seen_at(&self, of: &str) -> Option<[f32; 2]> {
@@ -543,6 +581,12 @@ impl Rows {
         viewport.on_scroll_offset(move |at: ScrollPos| {
             rows.order.borrow_mut().scrolled(at.offset[1], at.max[1]);
         })
+    }
+
+    /// How far it was scrolled when it was drawn last.
+    #[must_use]
+    pub fn scrolled_by(&self) -> f32 {
+        self.order.borrow().scrolled
     }
 
     /// What a short list leaves free, above the rows that stand at its foot.

@@ -10,7 +10,7 @@ use talia_native::app::pill_notices::Over;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with, scenes};
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::send::Picture;
 use talia_native_client::thread::{Item, Kind};
 use talia_native_client::{Action, Event, Refusal, Store};
@@ -102,7 +102,7 @@ fn a_plan_is_saved_to_the_workspace_once() {
     });
     settle(&mut runtime);
     let error = |runtime: &rune::Runtime<talia_native::app::App>| {
-        let save = main_of(runtime).turns.plan_save.as_ref();
+        let save = main_of(runtime).plan_save();
         save.and_then(|save| save.error.clone())
     };
     assert_eq!(
@@ -118,7 +118,7 @@ fn a_plan_is_saved_to_the_workspace_once() {
         main.heard(Event::Answered { number, answer });
     });
     settle(&mut runtime);
-    assert!(main_of(&runtime).turns.plan_save.is_none());
+    assert!(main_of(&runtime).plan_save().is_none());
     let said = main_of(&runtime)
         .rows
         .iter()
@@ -160,13 +160,14 @@ fn each_plan_is_offered_its_own_path() {
             let main = app.main_mut().expect("the main screen");
             main.open_plan_menu(&plan);
             main.ask_where_to_save_plan();
-            let save = main.turns.plan_save.as_mut().expect("the question");
+            let save = main.plan_save_mut().expect("the question");
             path = save.path.text.to_string();
             if let Some(typed) = typed {
                 save.path = rune::TextEdit::new(&typed);
                 main.save_plan();
+            } else {
+                main.close_plan_save();
             }
-            main.turns.plan_save = None;
         });
         path
     };
@@ -890,7 +891,7 @@ fn the_pill_of_a_new_thread_opens_within_its_pane() {
         let mut view = main.view.clone();
         view.connection = Connection::Blocked {
             reason: "Nobody answers.\n".repeat(200),
-            pair_again: false,
+            way_out: WayOut::None,
         };
         main.show_at_once(view);
         settle(&mut runtime);

@@ -141,7 +141,10 @@ pub(crate) fn focus_list(main: &Main, tx: &mut Tx, ring: bool) {
     let Some(menu) = main.menu() else {
         let strip = main.threads.menu;
         if let Some(key) = strip.and_then(|menu| starts_view::first_line(main, menu)) {
-            pane_view::focus_now(main, tx, &key, ring);
+            // It stands with the conversation, also when what is beside that has the keyboard.
+            main.with_pane(main.talk_pane(), |main| {
+                pane_view::focus_now(main, tx, &key, ring);
+            });
         }
         return;
     };

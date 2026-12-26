@@ -123,7 +123,7 @@ pub(crate) fn dialog(app: &mut App, dark: bool) {
     panel(app, dark);
     let Some(main) = app.main_mut() else { return };
     main.open_link_dialog();
-    if let Some(dialog) = &mut main.thread_pulls.dialog {
+    if let Some(dialog) = main.link_dialog_mut() {
         dialog.reference.replace_text("#63".to_owned());
     }
 }

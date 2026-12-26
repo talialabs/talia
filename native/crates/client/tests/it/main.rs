@@ -5,6 +5,7 @@ mod asked;
 mod broadcast;
 mod comment_help;
 mod composer_tokens;
+mod connect;
 mod device_settings;
 mod dictation;
 mod first_run;
@@ -43,7 +44,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use talia_native_client::Script;
-use talia_native_client::connection::State;
+use talia_native_client::connection::{State, WayOut};
 use talia_native_client::send::Outgoing;
 use talia_native_client::shell::across::merged;
 use talia_native_client::shell::order::move_to;
@@ -398,7 +399,7 @@ async fn a_session_the_server_does_not_know_asks_to_pair_again() {
         matches!(
             view.connection,
             State::Blocked {
-                pair_again: true,
+                way_out: WayOut::Pair,
                 ..
             }
         )

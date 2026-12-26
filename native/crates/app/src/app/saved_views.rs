@@ -8,6 +8,7 @@ use talia_native_client::store::Store;
 use talia_native_client::time::Millis;
 
 use crate::app::Main;
+use crate::app::pages::Page;
 
 /// The web app's sentences that name the list.
 pub struct Words {
@@ -29,6 +30,8 @@ pub trait ViewsPage: 'static {
     const WORDS: Words;
     /// The file the views are kept in.
     const FILE: &'static str;
+    /// The page with the list.
+    const PAGE: Page;
 
     fn saved(main: &Main) -> &SavedViews<Self::Filter>;
     fn saved_mut(main: &mut Main) -> &mut SavedViews<Self::Filter>;
@@ -54,6 +57,8 @@ pub struct SavedViews<F> {
     /// The view that was picked, or last matched what the list shows.
     chosen: Option<String>,
     editor: Option<Editor>,
+    /// What the list showed when that was opened.
+    asked: Option<F>,
     /// The field of a view's name.
     pub name: TextEdit,
     /// Where the views are kept.
@@ -66,6 +71,7 @@ impl<F> Default for SavedViews<F> {
             list: Vec::new(),
             chosen: None,
             editor: None,
+            asked: None,
             name: TextEdit::default(),
             store: None,
         }
@@ -76,11 +82,6 @@ impl<F: ViewFilter> SavedViews<F> {
     #[must_use]
     pub fn list(&self) -> &[SavedView<F>] {
         &self.list
-    }
-
-    #[must_use]
-    pub fn editor(&self) -> Option<&Editor> {
-        self.editor.as_ref()
     }
 
     /// The chosen view, and whether the list is now narrowed otherwise than it says.
@@ -151,9 +152,18 @@ impl Main {
             Some((view, _)) => (Some(view.id.clone()), view.name.clone()),
             None => (None, V::suggested_name(self).to_owned()),
         };
+        let current = V::current(self).clone();
         let saved = V::saved_mut(self);
+        saved.asked = Some(current);
         saved.name = TextEdit::new(&name);
         saved.editor = Some(Editor { renaming });
+    }
+
+    /// The dialog that names a view, while its page is in front. Elsewhere it waits.
+    #[must_use]
+    pub fn view_editor<V: ViewsPage>(&self) -> Option<&Editor> {
+        let editor = V::saved(self).editor.as_ref();
+        editor.filter(|_| self.page() == Some(V::PAGE))
     }
 
     pub fn close_view_dialog<V: ViewsPage>(&mut self) {
@@ -162,9 +172,8 @@ impl Main {
 
     /// The button "Save" of the dialog. `now` makes the new view's id.
     pub fn save_view<V: ViewsPage>(&mut self, now: Millis) {
-        let current = V::current(self).clone();
         let saved = V::saved(self);
-        let Some(editor) = &saved.editor else {
+        let (Some(editor), Some(asked)) = (&saved.editor, saved.asked.clone()) else {
             return;
         };
         let name = saved.name.text.trim().to_owned();
@@ -188,7 +197,7 @@ impl Main {
         let new = renaming.is_none().then(|| SavedView {
             id: id.clone(),
             name: name.clone(),
-            preferences: current,
+            preferences: asked,
         });
         let of = id.clone();
         if self.keep_views::<V>(move |list| match new {

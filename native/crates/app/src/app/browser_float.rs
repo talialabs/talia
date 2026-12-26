@@ -5,11 +5,13 @@
 
 use std::cell::Cell;
 
+use talia_native_client::Action;
 use talia_native_client::browser_float::{Composer, Edge, Frame, Room, SOURCE};
 use talia_native_client::browser_settings;
 use talia_native_client::devices::{Platform, Service};
 
 use super::Main;
+use super::browser::Live;
 use super::devices::DeviceTab;
 use super::notices::Notice;
 use super::right::Surface;
@@ -205,7 +207,19 @@ impl Main {
             self.float_in(thread.clone(), what.clone());
             self.hand_device_to_chat(&thread, tab);
         }
-        if self.beside_shown() {
+        // A terminal stays where it is: what is floated was not in its place.
+        let terminal = matches!(self.surface(), Some(Surface::Terminal(_)));
+        if let Some(tab) = self.window_off_panel().filter(|_| !terminal) {
+            // It covers the chat, or stands below it. On the way its pane closes, or shows no
+            // thread for a moment, and either would close the page's socket: it is held meanwhile.
+            let live = self.page.live.take_if(|live| {
+                matches!(&what, Floated::Browser(tab) if live.thread == thread && live.tab == *tab)
+            });
+            self.show_talk_before(&tab);
+            if let Some(live) = live {
+                self.give_socket_to_chat(&thread, live);
+            }
+        } else if self.beside_shown() {
             // Before the panel's pane closes, also where it would not float by itself.
             if let Floated::Browser(tab) = &what {
                 self.hand_socket_to_chat(&thread, tab);
@@ -271,13 +285,27 @@ impl Main {
         let Some(live) = self.in_pane(from, |main| main.page.live.take()).flatten() else {
             return;
         };
-        self.in_pane(to, |main| {
-            // What floats there already is left as any page is.
-            if let Some(said) = main.leave_watched_page() {
-                main.notify(Notice::error(said));
+        self.in_pane(to, |main| main.take_socket(live));
+    }
+
+    /// A socket that no pane has goes to the conversation's, or is closed where there is none.
+    fn give_socket_to_chat(&mut self, thread: &str, live: Live) {
+        match self.pane_of(thread) {
+            Some(to) => {
+                self.in_pane(to, |main| main.take_socket(live));
             }
-            main.page.live = Some(live);
-        });
+            None => self.act(Action::Unwatch {
+                number: live.number(),
+            }),
+        }
+    }
+
+    /// The pane goes on with this socket. What floats there already is left as any page is.
+    fn take_socket(&mut self, live: Live) {
+        if let Some(said) = self.leave_watched_page() {
+            self.notify(Notice::error(said));
+        }
+        self.page.live = Some(live);
     }
 
     /// The conversation's pane takes part in the device's stream before the panel's pane goes,

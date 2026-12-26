@@ -20,7 +20,7 @@ use talia_native_client::access::{
 };
 use talia_native_client::commits::refusal_words;
 use talia_native_client::connect_devices::{Request, Trusted};
-use talia_native_client::connection::State as Connection;
+use talia_native_client::connection::{State as Connection, WayOut};
 use talia_native_client::network::{self, Endpoint, EndpointKind, Exposure};
 use talia_native_client::time::{self, Millis};
 use talia_native_client::{Action, Follow, News, Refusal};
@@ -652,7 +652,7 @@ impl Main {
         matches!(
             self.view.connection,
             Connection::Blocked {
-                pair_again: true,
+                way_out: WayOut::Pair,
                 ..
             }
         )

@@ -18,6 +18,8 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize, Serializer};
 
+/// What Talia Connect keeps. A child, so that its files are written as the sessions are.
+pub(crate) mod connect;
 /// The one place that sends the token. A child of this module, so that it can read it.
 pub(crate) mod keys;
 

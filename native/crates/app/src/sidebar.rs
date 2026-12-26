@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use rune::{
-    El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerPress, ScrollSpec, TextEdit, Tx, col,
-    el, icon, memo, row, text,
+    El, GrowthSpec, Icon, Key, KeyEvent, PayloadHover, PointerEvent, PointerPress, ScrollSpec,
+    TextEdit, Tx, col, el, icon, memo, row, text,
 };
 use rune_kit::TextInput;
 use serde_json::Value;
@@ -26,7 +26,7 @@ use talia_native_parts::fold;
 use talia_native_parts::list::{self, Moves, Rows};
 
 use crate::agent_sign;
-use crate::app::drag::{DISTANCE, Line, Over};
+use crate::app::drag::DISTANCE;
 use crate::app::folders as app_folders;
 use crate::app::glance::Marks;
 use crate::app::glance::card::Part as CardPart;
@@ -120,6 +120,12 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let short_on = short_rules::on(main);
     // What is written and not sent stands above the threads.
     let drafts: drafts_view::Drafts = app.every_draft(main).into();
+    // What gives way to the row on the pointer moves.
+    let dragging = if short_on {
+        app.drags_in_short()
+    } else {
+        app.drags_in_cards()
+    };
     // How the rows get to where they are now, if any of them has to.
     let may = !searching && {
         let order = app_tidy::placed(app);
@@ -129,8 +135,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
             main.headings_seen(headings, app.time());
         }
         main.list_seen(order, shape, app.time())
-            && (list_motion::may_move(app)
-                || short_on && app.drags_in_short() && list_motion::may_glide(app))
+            && (list_motion::may_move(app) || dragging && list_motion::may_glide(app))
     };
     // Nothing runs, waits or is listed, and a settled thread says it only under a filter.
     let none = main.view.shell.loaded
@@ -144,8 +149,6 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     if !listing {
         app.rows.away();
     }
-    // The cards, whose last one also takes what is let go in the empty space below it.
-    let mut ending: Option<(Threads, Lines)> = None;
     let top = if searching {
         Top::Other(find_view::results(app, main, dark).key("found"))
     } else if let Some(words) = recent {
@@ -161,7 +164,6 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
             _ if none => Top::Other(find_view::no_threads(app, look, main)),
             _ => {
                 let lines = app.group_lines(main, &listed, Section::Active);
-                ending = Some((Arc::clone(&listed), lines.clone()));
                 Top::Rows(cards(app, listed, lines, 0, 0, &hints, dark))
             }
         }
@@ -172,8 +174,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         Vec::new()
     };
     let empty = |marker: Marker| {
-        let line = app.dragged_to(marker);
-        { places.contains(&marker) }.then(|| empty_place(look, marker, line.as_ref()))
+        { places.contains(&marker) }.then(|| empty_place(look, marker, app.goes_to(marker)))
     };
     // After the last card, and scrolled with it. In a short list they stand at the foot.
     let mut foot = Vec::new();
@@ -182,11 +183,12 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
             continue;
         }
         let threads = these(&|row| row.section == section);
-        let settled = (section == Section::Settled).then(|| {
-            let line = app.dragged_to(Marker::SettledHeader);
-            (places.contains(&Marker::SettledHeader), line)
-        });
-        foot.extend(shelf(app, main, section, threads, settled, &hints, dark));
+        // The shelf stays while its last thread is on the pointer, which may bring it back.
+        let kept = match section {
+            Section::Settled => places.contains(&Marker::SettledHeader),
+            _ => threads.is_empty() && app.is_from(main, section),
+        };
+        foot.extend(shelf(app, main, section, threads, kept, &hints, dark));
     }
     let above = match &top {
         Top::Rows(part) => std::slice::from_ref(part),
@@ -197,10 +199,13 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     let drafted = written.iter().map(Stretch::len).sum();
     let first = drafted + above.iter().map(Stretch::len).sum::<usize>();
     let moves = cards_listed && {
+        let carried = app.dragged_lines();
         let lines = { written.iter().chain(above).chain(&foot) }.flat_map(Stretch::lines);
+        let lines = lines.map(|(name, line)| line.carried(carried.contains(name)));
         // What the person folds or puts away is under their eyes.
         let how = match (may, app.news.places.asked(&Place::Threads)) {
             (false, _) => Moves::Lands,
+            _ if dragging => Moves::GivesWay,
             (true, true) => Moves::Near,
             (true, false) => Moves::Far,
         };
@@ -215,7 +220,16 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         }
     };
     let list = match top {
-        Top::Rows(part) => rows("threads", &app.rows.from(drafted), vec![part]),
+        Top::Rows(part) => {
+            let list = rows("threads", &app.rows.from(drafted), vec![part]);
+            // The rows that the one on the pointer comes past do not light up under it, nor show
+            // their buttons. The viewport takes what is let go.
+            if app.drags_in_cards() {
+                list.inert()
+            } else {
+                list
+            }
+        }
         Top::Other(what) => what,
     };
     // It stays without drafts, so that the last one is seen leaving.
@@ -226,10 +240,6 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
     });
     let shelves = (!foot.is_empty()).then(|| {
         let room = app.rows.room().key("above-shelves");
-        let room = match &ending {
-            Some((threads, lines)) => takes_below(room, threads, lines.as_deref()),
-            None => room,
-        };
         [room, rows("shelves", &app.rows.from(first), foot)]
     });
     let working = agents_work(&all);
@@ -258,12 +268,15 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
         .child(short.unwrap_or_else(|| {
             app.rows
                 .viewport(moved(col().key("thread-list")), [INSET, 0.0])
-                // Where none of its rows takes what is dragged: over a shelf.
                 .on_payload_hover(|app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
                     app.carry_over(hover.point().is_some(), tx);
+                    app.aim_in_cards();
                 })
-                // Else the window would take it, and open the thread beside the others.
-                .on_payload_drop_as(|_: &mut App, _: &ThreadDrag, _, _: &mut Tx| {})
+                .on_payload_drop_as(
+                    |app: &mut App, _: &ThreadDrag, at: PointerEvent, _: &mut Tx| {
+                        app.drop_in_cards([at.window_x, at.window_y]);
+                    },
+                )
                 .mt(6.0)
                 .grow(1.0)
                 .min_h(0.0)
@@ -275,7 +288,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: f32) -> El {
                 .child(el().key(LIST_TOP).h(0.0))
                 .children(written)
                 .child(list)
-                .children(empty(Marker::ActivePlaceholder))
+                .children(empty(Marker::ActivePlaceholder).filter(|_| app.lacks_active(main)))
                 .children(shelves.into_iter().flatten())
         }))
         .children(updates_view::sidebar(look, main))
@@ -591,9 +604,9 @@ impl Stretch {
         self.names.len()
     }
 
-    fn lines(&self) -> impl Iterator<Item = list::Line<'_>> {
+    fn lines(&self) -> impl Iterator<Item = (&String, list::Line<'_>)> {
         { self.names.iter().zip(&self.heights) }
-            .map(|(name, height)| list::Line::new(name, *height).block(self.block))
+            .map(|(name, height)| (name, list::Line::new(name, *height).block(self.block)))
     }
 }
 
@@ -712,17 +725,14 @@ fn cards(
         let held = { main.row_menu() }
             .is_some_and(|(row, _, menu)| menu.only_times && row.id == thread.id);
         let draft = main.unsent_mark(&thread.id, !it.there);
-        // Without a Working section what runs is one of the active.
-        let active = match thread.section {
-            Section::Active => true,
-            Section::Working => !app.main().is_none_or(app_tidy::working_shelf),
-            _ => false,
-        };
         let settled = thread.section == Section::Settled;
-        let (lifted, line) = if active || settled || thread.section == Section::Snoozed {
-            app.dragged(server, &thread.id)
+        // The place in the list of one that is on the pointer.
+        let lifted = app.dragged(it);
+        // With its whole group: the line beside the rows is on the pointer too.
+        let (lifted, taken) = if app.drags_group() {
+            (None, lifted)
         } else {
-            (false, None)
+            (lifted, None)
         };
         let hint = hints.of(server, &thread.id);
         let tinted = (app.main()).is_some_and(|main| main.device().on("sidebarThreadGroupTint"));
@@ -761,7 +771,7 @@ fn cards(
                 chosen,
                 dark,
             ),
-            (lifted, line.as_ref().map(|line| (line.after, line.verb))),
+            (lifted.or(taken).map(|seen| seen > 0.0), taken.is_some()),
             (
                 it.group.is_some(),
                 behind.get(&index).map(Value::to_string),
@@ -772,8 +782,12 @@ fn cards(
         );
         let member = it.group.is_some();
         // A card that is dragged away goes without its group's colour.
-        let tint = { behind.get(&index).filter(|_| tinted && !lifted) }
-            .and_then(|icon| group_icon_view::tint(look, icon));
+        let tint = {
+            behind
+                .get(&index)
+                .filter(|_| tinted && lifted.or(taken).is_none())
+        }
+        .and_then(|icon| group_icon_view::tint(look, icon));
         // A title that is being written is drawn anew with each letter.
         let renaming = { main.renaming() }.filter(|rename| rename.thread == thread.id);
         let title = match renaming {
@@ -842,16 +856,12 @@ fn cards(
                     )),
                 };
                 let body = marked(folders_view::thread(look, row, short));
-                let body = if lifted { body.opacity(0.5) } else { body };
+                let body = faint(body, lifted);
                 let height = folders_view::OUTLINE;
-                let place = col().h(height).pb(1.0).child(body).children(
-                    line.as_ref()
-                        .map(|line| drop_line(look, line, folders_view::OUTLINE)),
-                );
+                let place = col().h(height).pb(1.0).child(body);
                 let place = thread_groups_view::member(look, place, member, tint);
-                if active {
-                    takes_row(place, server, &thread.id, false)
-                } else if settled {
+                let place = faint(place, taken);
+                if settled {
                     takes_place(place, Marker::SettledHeader)
                 } else {
                     place
@@ -867,7 +877,7 @@ fn cards(
                 };
                 let slim = slim(look, sign, row, &when, &marks, title, &layout);
                 let slim = marked(slim);
-                let slim = if lifted { slim.opacity(0.5) } else { slim };
+                let slim = faint(slim, lifted);
                 let line = col().h(SLIM_PITCH).py(2.0).child(slim);
                 let line = thread_groups_view::member(look, line, member, tint);
                 if settled {
@@ -901,19 +911,11 @@ fn cards(
                     },
                 );
                 let card = marked(card);
-                // The card being dragged is fainter where it was.
-                let card = if lifted { card.opacity(0.5) } else { card };
                 let place = col()
                     .pb(PITCH - CARD - CARD_TOP)
                     .pt(CARD_TOP)
-                    .child(card)
-                    .children(line.as_ref().map(|line| drop_line(look, line, PITCH)));
-                let place = thread_groups_view::member(look, place, member, tint);
-                if active {
-                    takes_row(place, server, &thread.id, false)
-                } else {
-                    place
-                }
+                    .child(faint(card, lifted));
+                faint(thread_groups_view::member(look, place, member, tint), taken)
             }
         };
         match renaming {
@@ -983,111 +985,56 @@ fn heights(
         .collect()
 }
 
-/// The empty space below the cards, where a dragged row goes below the last of them, and below a
-/// closed group that ends the list.
-fn takes_below(room: El, threads: &[Listed], lines: Option<&[Entry]>) -> El {
-    let last = match lines.map(<[Entry]>::last) {
-        Some(Some(Entry::Head(head))) => head.rows.last().and_then(|&at| threads.get(at)),
-        Some(Some(Entry::Row(at))) => threads.get(*at),
-        Some(_) => None,
-        None => threads.last(),
-    };
-    match last {
-        Some(it) => takes_row(room, &it.server, &it.row.id, true),
-        None => room,
+/// A row in its place in the list, which is on the pointer.
+pub(crate) fn faint(row: El, lifted: Option<f32>) -> El {
+    match lifted {
+        Some(seen) => row.opacity(seen),
+        None => row,
     }
-}
-
-/// A card's place in the list, where a dragged row can be let go, or the empty space `below` the
-/// last card.
-fn takes_row(place: El, server: &Arc<str>, thread: &str, below: bool) -> El {
-    let (over_server, over_thread) = (Arc::clone(server), thread.to_owned());
-    let (server, thread) = (Arc::clone(server), thread.to_owned());
-    place
-        .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
-            app.carry_over(hover.point().is_some(), tx);
-            let over = hover.point().map(|point| Over {
-                server: &over_server,
-                thread: &over_thread,
-                heading: None,
-                marker: None,
-                below,
-                y: point.y,
-            });
-            app.aim_row(over);
-        })
-        .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, _: &mut Tx| {
-            app.drop_row(Over {
-                server: &server,
-                thread: &thread,
-                heading: None,
-                marker: None,
-                below,
-                y: point.y,
-            });
-        })
 }
 
 /// A place with no thread of its own where what is dragged can be let go.
 pub(crate) fn takes_place(place: El, marker: Marker) -> El {
-    let over = move |y| Over {
-        server: "",
-        thread: "",
-        heading: None,
-        marker: Some(marker),
-        below: false,
-        y,
-    };
     place
         .on_payload_hover(move |app: &mut App, hover: &PayloadHover, tx: &mut Tx| {
-            app.carry_over(hover.point().is_some(), tx);
-            app.aim_row(hover.point().map(|point| over(point.y)));
+            let over = hover.point().is_some();
+            app.carry_over(over, tx);
+            app.aim_at_place(over.then_some(marker));
         })
-        .on_payload_drop_as(move |app: &mut App, _: &ThreadDrag, point, _: &mut Tx| {
-            app.drop_row(over(point.y));
-        })
+        .on_payload_drop_as(
+            move |app: &mut App, _: &ThreadDrag, at: PointerEvent, _: &mut Tx| {
+                app.drop_at_place(marker, [at.window_x, at.window_y]);
+            },
+        )
 }
 
+/// How tall [`empty_place`] is.
+pub(crate) const EMPTY_PLACE: f32 = SLIM_PITCH;
+
 /// The room the list makes for a row in a block that has none.
-fn empty_place(look: &Look, marker: Marker, line: Option<&Line>) -> El {
+fn empty_place(look: &Look, marker: Marker, aimed: bool) -> El {
     let words = if marker == Marker::PinnedHeader {
         "Drop to pin"
     } else {
         "Drop here"
     };
+    let ink = if aimed { look.text } else { look.muted };
     let place = row()
         .key(words)
-        .h(SLIM_PITCH)
+        .h(EMPTY_PLACE)
         .items_center()
         .justify_center()
+        .radius(8.0)
         .role("listitem")
         .label(words)
-        .child(text(words).font(TINY_MEDIUM).color(look.muted))
-        .children(line.map(|line| drop_line(look, line, SLIM_PITCH)));
-    takes_place(place, marker)
-}
-
-/// Between two cards, where the dragged one goes.
-pub(crate) fn drop_line(look: &Look, line: &Line, height: f32) -> El {
-    let top = if line.after { height - 2.0 } else { 0.0 };
-    let verb = line.verb.map(|verb| {
-        el().px(6.0)
-            .radius(6.0)
-            .fill(look.raised)
-            .child(text(verb).font(TINY_MEDIUM).color(look.link))
-    });
-    row()
-        .key("drop-line")
-        .absolute(0.0, top - 7.0)
-        .w_full()
-        .h(16.0)
-        .items_center()
-        .label(match line.verb {
-            Some(verb) => format!("{verb} here"),
-            None => "Move here".to_owned(),
-        })
-        .child(el().h(2.0).grow(1.0).radius(1.0).fill(look.link))
-        .children(verb)
+        .child(text(words).font(TINY_MEDIUM).color(ink));
+    let place = if aimed { place.fill(look.hover) } else { place };
+    // The list itself takes what goes among its rows.
+    if marker == Marker::PinnedHeader {
+        takes_place(place, marker)
+    } else {
+        place
+    }
 }
 
 /// What a row says while its thread is being deleted.
@@ -1109,12 +1056,12 @@ fn shelf(
     main: &Main,
     section: Section,
     threads: Threads,
-    // Where a row is dragged to settle it: whether the shelf shows with none, and its line.
-    settled: Option<(bool, Option<Line>)>,
+    // Whether the shelf shows with none.
+    kept: bool,
     hints: &RowHints,
     dark: bool,
 ) -> Vec<Stretch> {
-    if threads.is_empty() && !settled.as_ref().is_some_and(|it| it.0) {
+    if threads.is_empty() && !kept {
         return Vec::new();
     }
     // What starts or finishes fades (`crossesWorking`).
@@ -1137,14 +1084,16 @@ fn shelf(
         heading: true,
         draw: Box::new(move |app, _| {
             let heading = shelf_heading(app.look(dark), section, name, count, open);
-            match &settled {
-                Some((_, line)) => {
-                    let line = line.as_ref();
-                    let line = line.map(|line| drop_line(app.look(dark), line, SHELF_HEAD));
-                    takes_place(heading.children(line), Marker::SettledHeader)
-                }
-                None => heading,
+            // Where a row is dragged to settle it.
+            if section != Section::Settled {
+                return heading;
             }
+            let heading = if app.goes_to(Marker::SettledHeader) {
+                heading.fill(app.look(dark).hover)
+            } else {
+                heading
+            };
+            takes_place(heading, Marker::SettledHeader)
         }),
     };
     // A closed one shows the open thread, as the web app does.
@@ -1362,6 +1311,20 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
     }
     let look = app.look(dark);
     let out = app.any_on_window(Main::has_thread_out);
+    // What letting go does stands over its corner.
+    let verb = app.drop_verb().map(|verb| {
+        row()
+            .key("drop-verb")
+            .pin(None, Some(8.0), Some(8.0), None)
+            .h(20.0)
+            // It covers what the card says of its state.
+            .min_w(88.0)
+            .justify_end()
+            .items_center()
+            .fill(look.raised)
+            .label(verb.words())
+            .child(short_list::verb_badge(look, Some(verb)))
+    });
     carried_row(app, server, thread, dark).map_or_else(el, |drawn| {
         drawn
             .key("lifted")
@@ -1370,6 +1333,7 @@ fn lifted(app: &App, server: &Arc<str>, thread: &str, dark: bool) -> El {
             .border(1.0, look.line)
             .box_shadow(look.raised_shadow)
             .rotate(if out { (-2.0_f32).to_radians() } else { 0.0 })
+            .children(verb)
     })
 }
 

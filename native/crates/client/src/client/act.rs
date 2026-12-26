@@ -59,6 +59,14 @@ impl Worker {
                 self.show_kept_threads().await;
                 self.subscribe_vcs(link).await
             }
+            Action::Ahead(threads) => {
+                for request in self.load_ahead(threads) {
+                    link.interrupt(request).await?;
+                }
+                self.subscribe_threads(link).await?;
+                self.show_kept_threads().await;
+                Ok(())
+            }
             Action::Send { thread, message } => {
                 let shell = Arc::clone(&self.publisher.borrow().shell);
                 let running = shell

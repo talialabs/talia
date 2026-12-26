@@ -185,7 +185,7 @@ fn field(look: &Look, dialog: &Dialog, label: &str, term: Term) -> El {
         .width(None)
         .on_submit(confirm(true))
         .on_edit(|app: &mut App| match &mut app.screen {
-            Screen::Main(main) => match &mut main.starts.pulls.dialog {
+            Screen::Main(main) => match main.checkout_dialog_mut() {
                 Some(dialog) => &mut dialog.field,
                 None => &mut app.nowhere,
             },
@@ -215,10 +215,10 @@ pub(super) fn button(
 
 /// The open dialog, over the window.
 pub(crate) fn dialog(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
-    let pulls = &main.starts.pulls;
-    let (Some(dialog), Some(shown)) = (pulls.dialog.as_ref(), pulls.shown()) else {
+    let Some(dialog) = main.checkout_dialog() else {
         return;
     };
+    let shown = main.starts.pulls.shown(dialog);
     let look = &app.look(dark);
     let (provider, term) = presentation(main, dialog.cwd(), &dialog.field.text);
     let title = format!("Checkout {}", term.long());

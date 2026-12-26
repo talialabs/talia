@@ -115,6 +115,7 @@ mod links;
 mod list_keys;
 mod list_motion;
 mod live_words;
+mod load_ahead;
 mod local_env;
 mod logo;
 mod machines;
@@ -148,6 +149,7 @@ mod one_list;
 mod open_remote;
 mod opened_fields;
 mod outside;
+mod own_place;
 mod page_files;
 mod page_panel;
 mod pages;
@@ -398,10 +400,12 @@ fn scene_with(
 
 /// A row that comes waits for its turn to be seen, and Rune sleeps until then.
 fn comes(runtime: &Runtime<App>) -> bool {
+    // The place of a row on the pointer is empty until it is let go.
+    if runtime.state.is_dragging_row() {
+        return false;
+    }
     let rows = runtime.elements();
-    // Not the short list's: there the place of a row on the pointer is empty until it is let go.
-    let mut rows =
-        { rows.iter() }.filter(|one| one.role == "listitem" && !one.path.contains("/short-list/"));
+    let mut rows = { rows.iter() }.filter(|one| one.role == "listitem");
     rows.any(|one| one.opacity == 0.0 && !one.exiting)
 }
 

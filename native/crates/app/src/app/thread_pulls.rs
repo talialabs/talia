@@ -1,7 +1,7 @@
 //! A thread's linked pull requests: the list of the panel and of the card, linking one and
 //! unlinking it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::{PointerPress, TextEdit};
@@ -26,14 +26,15 @@ pub struct State {
     menu_at: Option<PointerPress>,
     /// The sort menu is open.
     pub sorting: bool,
-    pub dialog: Option<Dialog>,
+    /// "Link pull request", by the thread it was opened for.
+    dialogs: HashMap<String, Dialog>,
     /// How many requests to link were sent.
     sent: u64,
 }
 
 /// "Link pull request".
+#[derive(Default)]
 pub struct Dialog {
-    thread: String,
     pub reference: TextEdit,
     /// It was submitted or the field was left, so that what is wrong is said.
     pub dirty: bool,
@@ -202,31 +203,38 @@ impl Main {
         if !self.links_pulls() {
             return;
         }
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        self.thread_pulls.dialog = Some(Dialog {
-            thread,
-            reference: TextEdit::default(),
-            dirty: false,
-            pending: None,
-            error: None,
-        });
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.thread_pulls.dialogs.entry(thread).or_default();
+        }
     }
 
     pub fn close_link_dialog(&mut self) {
-        self.thread_pulls.dialog = None;
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.thread_pulls.dialogs.remove(&thread);
+        }
+    }
+
+    /// "Link pull request" of the open thread. That of another one waits there, with what was
+    /// typed; upstream closes it (`registerChatOverlay` in `LinkPullRequestDialog.tsx`).
+    #[must_use]
+    pub fn link_dialog(&self) -> Option<&Dialog> {
+        self.thread_pulls.dialogs.get(self.thread_id()?)
+    }
+
+    pub fn link_dialog_mut(&mut self) -> Option<&mut Dialog> {
+        let thread = self.thread_id()?.to_owned();
+        self.thread_pulls.dialogs.get_mut(&thread)
     }
 
     /// What the field names so far.
     #[must_use]
     pub fn link_resolved(&self) -> Option<Resolved> {
-        let dialog = self.thread_pulls.dialog.as_ref()?;
+        let dialog = self.link_dialog()?;
         input::resolve(&dialog.reference.text, self.pull_project())
     }
 
     pub fn link_reference_typed(&mut self) {
-        if let Some(dialog) = &mut self.thread_pulls.dialog {
+        if let Some(dialog) = self.link_dialog_mut() {
             dialog.error = None;
         }
     }
@@ -235,7 +243,10 @@ impl Main {
     pub fn submit_link(&mut self) {
         let resolved = self.link_resolved();
         let number = self.thread_pulls.sent + 1;
-        let Some(dialog) = &mut self.thread_pulls.dialog else {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let Some(dialog) = self.thread_pulls.dialogs.get_mut(&thread) else {
             return;
         };
         if dialog.pending.is_some() {
@@ -245,7 +256,7 @@ impl Main {
         let Some(Resolved::Link { url, .. }) = resolved else {
             return;
         };
-        let Some(command) = thread_pulls::link_command(&dialog.thread, &url) else {
+        let Some(command) = thread_pulls::link_command(&thread, &url) else {
             return;
         };
         dialog.pending = Some(number);
@@ -253,19 +264,23 @@ impl Main {
         self.thread_pulls.sent = number;
         let named = url::parse(&url).map_or(0, |found| found.number);
         self.call(Call::command(command), move |main, answer| {
-            let dialog = main.thread_pulls.dialog.as_mut();
-            match dialog.filter(|dialog| dialog.pending == Some(number)) {
-                Some(dialog) => match answer {
-                    Ok(_) => main.thread_pulls.dialog = None,
-                    Err(refusal) => {
+            let seen = main.is_in_sight(&thread);
+            let dialog = main.thread_pulls.dialogs.get_mut(&thread);
+            let dialog = dialog.filter(|dialog| dialog.pending == Some(number));
+            let waits = dialog.is_some();
+            match answer {
+                Ok(_) if waits => {
+                    main.thread_pulls.dialogs.remove(&thread);
+                }
+                Ok(_) => {}
+                Err(refusal) => {
+                    let why = refusal_words(&refusal);
+                    if let Some(dialog) = dialog {
                         dialog.pending = None;
-                        dialog.error = Some(refusal_words(&refusal));
+                        dialog.error = Some(why.clone());
                     }
-                },
-                // The dialog was left while the server was asked.
-                None => {
-                    if let Err(refusal) = answer {
-                        let why = refusal_words(&refusal);
+                    // The dialog, or its thread, was left while the server was asked.
+                    if !(waits && seen) {
                         main.say(None, format!("Could not link #{named}: {why}"));
                     }
                 }

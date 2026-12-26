@@ -32,7 +32,7 @@ use crate::look::{BODY, Look};
 use crate::sidebar::ThreadDrag;
 use crate::sight;
 use crate::{broadcast_view, thread_groups_view};
-pub(crate) use row::lifted;
+pub(crate) use row::{lifted, verb_badge};
 use values::{HEADING, LIST_INSET, MORE, MORE_ICON, SLOT_TINT, SLOT_TINT_THERE};
 
 /// Of the heights in [`values`], those a drag goes by.

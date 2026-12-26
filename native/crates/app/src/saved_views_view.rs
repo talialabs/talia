@@ -196,7 +196,7 @@ fn save<V: ViewsPage>(app: &mut App) {
 /// The dialog that names a view, over the window.
 pub fn dialog<V: ViewsPage>(look: &Look, main: &Main) -> Option<El> {
     let saved = V::saved(main);
-    let renaming = saved.editor()?.renaming.as_deref();
+    let renaming = main.view_editor::<V>()?.renaming.as_deref();
     let title = match renaming {
         Some(_) => V::WORDS.rename,
         None => V::WORDS.save,

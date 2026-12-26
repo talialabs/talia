@@ -1387,6 +1387,7 @@ impl ViewsPage for IssueViews {
         placeholder: "Issues Assigned to Me",
     };
     const FILE: &'static str = "issue-views.json";
+    const PAGE: Page = Page::Issues;
 
     fn saved(main: &Main) -> &SavedViews<Filter> {
         &main.issues.views

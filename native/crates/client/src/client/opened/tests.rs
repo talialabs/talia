@@ -183,3 +183,42 @@ async fn a_thread_asked_for_is_behind_until_the_server_says_that_it_is_complete(
     });
     assert!(matches!(ended, Ended::Closed));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_thread_loaded_ahead_is_there_when_it_is_opened_and_not_asked_for_again() {
+    let (mut worker, actions, _said) = worker();
+    let (mut link, mut server) = link().await;
+    let (_pages, mut incoming) = mpsc::unbounded_channel();
+    let mut view = worker.publisher.subscribe();
+    let ahead = |ids: &[&str]| Action::Ahead(ids.iter().map(ToString::to_string).collect());
+    actions.send(ahead(&["t"])).unwrap();
+    let (ended, ()) = tokio::join!(worker.converse(&mut link, &mut incoming), async {
+        let (request, payload) = asked(&mut server, THREAD).await;
+        assert_eq!(payload["threadId"], "t");
+        chunk(&mut server, &request, json!([snapshot()])).await;
+        let there = |view: &View| view.beside.get("t").is_some_and(|one| one.thread.loaded);
+        view.wait_for(there).await.unwrap();
+        actions.send(Action::Open(Some("t".to_owned()))).unwrap();
+        // With its messages from the first.
+        view.wait_for(|view| view.thread.is_some()).await.unwrap();
+        assert_eq!(shown(&view.borrow()), (1, None));
+        // It is followed for itself now. The next one that is asked for is another.
+        actions.send(ahead(&[])).unwrap();
+        actions.send(ahead(&["u"])).unwrap();
+        let (request, payload) = asked(&mut server, THREAD).await;
+        assert_eq!(payload["threadId"], "u");
+        actions.send(ahead(&[])).unwrap();
+        let ended = async {
+            while let Some(Ok(frame)) = server.next().await {
+                let said: Value = serde_json::from_str(&frame.into_text().unwrap()).unwrap();
+                if said["_tag"] == "Interrupt" {
+                    return said["requestId"].as_str().map(str::to_owned);
+                }
+            }
+            None
+        };
+        assert_eq!(ended.await, Some(request));
+        actions.send(Action::Close).unwrap();
+    });
+    assert!(matches!(ended, Ended::Closed));
+}

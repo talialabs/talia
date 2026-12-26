@@ -44,6 +44,9 @@ pub struct State {
     scroll: Option<Scroll>,
     /// The thread has just been opened and its rows have not been seen.
     opening: bool,
+    /// It was there already as it was opened, say loaded ahead: no news of it will bring the
+    /// conversation from where the thread before it stood to this one's end.
+    was_there: bool,
     /// Where the reader left this thread, until its rows are there: older pages may have to be
     /// loaded first.
     place: Option<Vec<ScrollAnchor>>,
@@ -182,6 +185,7 @@ impl Main {
             self.navigate.place = None;
             self.navigate.sought = 0;
             self.navigate.opening = true;
+            self.navigate.was_there = self.thread().is_some();
             self.navigate.rested = None;
             self.navigate.earlier = Earlier::default();
         }
@@ -277,7 +281,7 @@ impl Main {
             self.stay();
         }
         let state = &self.navigate;
-        if state.opening || state.place.is_some() || state.scroll.is_some() {
+        if state.opening || state.was_there || state.place.is_some() || state.scroll.is_some() {
             return None;
         }
         let thread = self.thread_id()?.to_owned();
@@ -297,6 +301,7 @@ impl Main {
     /// A search leads somewhere in the thread that opens.
     pub(super) fn led_elsewhere(&mut self) {
         self.stay();
+        self.navigate.was_there = false;
         self.navigate.scroll = None;
     }
 
@@ -473,8 +478,14 @@ impl Main {
     }
 
     /// It is to be scrolled somewhere else than to its end.
-    pub(super) fn goes_somewhere(&self) -> bool {
+    pub(crate) fn goes_somewhere(&self) -> bool {
         { self.navigate.scroll.as_ref() }.is_some_and(|scroll| *scroll != Scroll::End)
+    }
+
+    /// Once, when a thread was opened that was there already, and its rows are.
+    pub(crate) fn take_was_there(&mut self) -> bool {
+        self.thread().is_some_and(|thread| thread.loaded)
+            && std::mem::take(&mut self.navigate.was_there)
     }
 
     /// Where to scroll to, once.

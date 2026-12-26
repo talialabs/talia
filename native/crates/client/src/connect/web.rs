@@ -1,0 +1,140 @@
+//! One request to the account service, to the sign-in behind it, or to a machine that has given no
+//! session yet. Nobody is followed elsewhere, and an error never says what was sent.
+
+use std::time::Duration;
+
+use http_body_util::Full;
+use hyper::body::Bytes;
+use hyper::header::{self, HeaderValue};
+use hyper::{Method, Request};
+use url::Url;
+use url::form_urlencoded::Serializer;
+
+use super::refusal::Refusal;
+use crate::http::{HttpError, PROTOCOL, send_one};
+use crate::transport::Trust;
+
+/// As upstream's `MANAGED_RELAY_REQUEST_TIMEOUT_MS`.
+const PATIENCE: Duration = Duration::from_secs(10);
+const LARGEST_ANSWER: usize = 1024 * 1024;
+
+/// What says who asks.
+pub(super) enum By<'a> {
+    Nobody,
+    /// The account's own token.
+    Account(&'a str),
+    /// This device's key; with a token that is bound to it, once there is one.
+    Key {
+        proof: &'a str,
+        token: Option<&'a str>,
+    },
+}
+
+pub(super) enum Sent<'a> {
+    Nothing,
+    Form(&'a [(&'a str, &'a str)]),
+    Json(&'a serde_json::Value),
+}
+
+pub(super) struct Answer {
+    pub(super) status: u16,
+    pub(super) body: Bytes,
+}
+
+impl Answer {
+    pub(super) fn is_yes(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+
+    pub(super) fn json<T: serde::de::DeserializeOwned>(&self) -> Option<T> {
+        serde_json::from_slice(&self.body).ok()
+    }
+}
+
+pub(super) enum NoAnswer {
+    /// Why, as the system says it.
+    Unreachable(String),
+    Silent,
+}
+
+impl NoAnswer {
+    /// Of the service or the sign-in behind it.
+    pub(super) fn of_service(self) -> Refusal {
+        match self {
+            Self::Unreachable(_) => Refusal::unreachable(),
+            Self::Silent => Refusal::silent(),
+        }
+    }
+
+    pub(super) fn of_machine(self) -> Refusal {
+        match self {
+            Self::Unreachable(why) => {
+                Refusal::machine_away(&format!("The machine cannot be reached: {why}."))
+            }
+            Self::Silent => Refusal::machine_away("The machine did not answer in time."),
+        }
+    }
+}
+
+fn secret(value: &str) -> Result<HeaderValue, NoAnswer> {
+    let value = HeaderValue::from_str(value);
+    let mut value = value.map_err(|_| NoAnswer::Unreachable("it cannot be signed".to_owned()))?;
+    value.set_sensitive(true);
+    Ok(value)
+}
+
+pub(super) async fn ask(
+    trust: &Trust,
+    method: Method,
+    address: &str,
+    by: By<'_>,
+    sent: Sent<'_>,
+) -> Result<Answer, NoAnswer> {
+    let failed = |error: &dyn std::fmt::Display| NoAnswer::Unreachable(error.to_string());
+    let url = Url::parse(address).map_err(|error| failed(&error))?;
+    let (kind, body) = match sent {
+        Sent::Nothing => (None, String::new()),
+        Sent::Form(fields) => (
+            Some("application/x-www-form-urlencoded"),
+            Serializer::new(String::new()).extend_pairs(fields).finish(),
+        ),
+        Sent::Json(value) => (Some("application/json"), talia_json::stringify(value)),
+    };
+    let mut request = Request::builder()
+        .method(method)
+        .uri(url.path())
+        .header(header::HOST, url.authority())
+        .header(header::USER_AGENT, crate::rpc::AGENT)
+        .header(header::ACCEPT, "application/json")
+        .header("x-t3-orchestration-protocol", PROTOCOL)
+        .header(header::CONTENT_LENGTH, body.len())
+        .body(Full::new(Bytes::from(body)))
+        .map_err(|error| failed(&error))?;
+    let headers = request.headers_mut();
+    if let Some(kind) = kind {
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+    }
+    match by {
+        By::Nobody => {}
+        By::Account(token) => {
+            headers.insert(header::AUTHORIZATION, secret(&format!("Bearer {token}"))?);
+        }
+        By::Key { proof, token } => {
+            headers.insert("dpop", secret(proof)?);
+            if let Some(token) = token {
+                headers.insert(header::AUTHORIZATION, secret(&format!("DPoP {token}"))?);
+            }
+        }
+    }
+    let origin = url.origin().ascii_serialization();
+    let answer = send_one(PATIENCE, &origin, &url, trust, request, LARGEST_ANSWER).await;
+    match answer {
+        Ok((status, body)) => Ok(Answer {
+            status: status.as_u16(),
+            body,
+        }),
+        Err(HttpError::Silent) => Err(NoAnswer::Silent),
+        Err(HttpError::Unreachable(_, why)) => Err(NoAnswer::Unreachable(why)),
+        Err(error) => Err(failed(&error)),
+    }
+}
