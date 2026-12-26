@@ -103,7 +103,7 @@ impl Route {
         }
     }
 
-    fn is_same(&self, other: &Self) -> bool {
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
         self.saved == other.saved
             && match (&self.way, &other.way) {
                 (Way::Paired(one), Way::Paired(other)) => one == other,
@@ -271,15 +271,19 @@ impl Gate {
     }
 
     /// Opens a connection over another way, beside the one that is up. None when whoever answers
-    /// there is not asked for one: it does not answer, or it cannot be known before.
+    /// there is not asked for one: it does not answer, or it cannot be known before and is not
+    /// tried `unchecked`.
     pub(crate) fn preflight(
         &self,
         at: usize,
+        unchecked: bool,
     ) -> impl Future<Output = Option<Result<Landed, Unopened>>> + Send + use<> {
         let dialing = self.dialing();
         async move {
-            if dialing.check(at).await != Check::Answered {
-                return None;
+            match dialing.check(at).await {
+                Check::Answered => {}
+                Check::Unchecked if unchecked => {}
+                Check::Unchecked | Check::Silent => return None,
             }
             let (route, keys) = dialing.0.get(at)?;
             Some(keys.open(route.clone()).await)

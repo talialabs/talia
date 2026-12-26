@@ -159,17 +159,12 @@ impl Worker {
                 self.look_anew();
                 Ok(())
             }
-            action @ (Action::Account(_) | Action::Own(_)) => {
-                let changed = match action {
-                    Action::Account(way) => self.change_account(way),
-                    Action::Own(way) => self.change_own(way),
-                    _ => false,
-                };
-                if changed {
+            Action::Ways(ways) => {
+                if self.change_ways(ways) {
                     if self.gate.at().is_none() {
                         return Err(Ended::Stale);
                     }
-                    self.look_anew();
+                    self.look_at_new_ways();
                 }
                 Ok(())
             }
