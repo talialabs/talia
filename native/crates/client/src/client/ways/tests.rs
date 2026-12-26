@@ -4,6 +4,8 @@ use tokio::sync::mpsc;
 
 use super::*;
 use crate::client::calls::tests::{link, worker};
+use crate::offline::Keeper;
+use crate::store::Store;
 
 const OWN: &str = "http://192.168.1.10:3773";
 const FARTHER: &str = "https://desk.example.com";
@@ -155,6 +157,89 @@ async fn a_way_that_does_not_hold_goes_behind_the_others_for_a_while() {
     assert_eq!(worker.ways.plan(&worker.gate, 0).cooled, [0, 1].into());
     tokio::time::sleep(COOL_DOWN).await;
     assert!(worker.ways.plan(&worker.gate, 0).cooled.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_way_that_worked_last_has_one_turn_before_the_others() {
+    let (mut worker, _actions, _said) = worker();
+    let first = |worker: &Worker| worker.ways.plan(&worker.gate, 0).first;
+    worker.ways.recall(Some(FARTHER.to_owned()));
+    // The ways are told of one after the other: an attempt without it does not use it up.
+    worker.change_ways(vec![route(OWN)]);
+    assert_eq!(first(&worker), None);
+    worker.drop_hint();
+    worker.change_ways(vec![route(OWN), route(FARTHER)]);
+    assert_eq!(first(&worker), Some(1));
+    worker.drop_hint();
+    assert_eq!(first(&worker), None);
+
+    // Connected over it: those before it are looked at at once, and not after a minute.
+    worker.ways.recall(Some(FARTHER.to_owned()));
+    worker.gate.open(route(FARTHER));
+    worker.went_over(Some(&Tried::default()), false);
+    assert!(worker.ways.looking.is_some());
+    assert_eq!(first(&worker), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_order_forgets_the_way_that_worked_last() {
+    let (mut worker, _actions, _said) = worker();
+    worker.change_ways(vec![route(OWN), route(FARTHER)]);
+    worker.ways.recall(Some(FARTHER.to_owned()));
+    worker.change_ways(vec![route(FARTHER), route(OWN)]);
+    assert_eq!(worker.ways.plan(&worker.gate, 0).first, None);
+    assert_eq!(worker.ways.remembered, None);
+}
+
+/// Upstream's `reorderRoutes` forgets it whether there is a connection or not. Until the app has gone
+/// over, or where it does not get to it, the next start would begin with the way of before, and a
+/// way over the account that comes first is not looked at from there.
+#[tokio::test]
+async fn a_new_order_while_connected_counts_at_the_next_start() {
+    const ACCOUNT: &str = "https://0123456789abcdef.connect.invalid";
+    let folder = tempfile::tempdir().expect("a folder");
+    let store = Store::new(folder.path().join("app"));
+    let session = Session {
+        origin: OWN.to_owned(),
+        environment_id: "environment".to_owned(),
+        label: "A machine".to_owned(),
+        token: "made-up".into(),
+    };
+    store.save(&session).expect("saved");
+    let keeper = || Some(Keeper::new(store.clone(), &session));
+    let on_disk = |mut worker: Worker| async move {
+        let (done, wait) = std::sync::mpsc::channel();
+        worker.keep_now(done);
+        // The sender goes once it is written.
+        let written = tokio::task::spawn_blocking(move || wait.recv());
+        let _ = written.await.expect("no panic");
+        worker
+    };
+
+    let (mut worker, _actions, _said) = worker();
+    worker.kept = keeper();
+    worker.change_ways(vec![route(FARTHER), route(OWN), route(ACCOUNT)]);
+    worker.gate.open(route(FARTHER));
+    worker.state = State::Connected { failures: 0 };
+    worker.went_over(Some(&Tried::default()), false);
+    let mut worker = on_disk(worker).await;
+    let mut next = self::worker().0;
+    next.kept = keeper();
+    next.show_kept_list().await;
+    assert_eq!(next.ways.hint.as_deref(), Some(FARTHER));
+
+    // The account is put first. The app ends before it has gone over.
+    worker.change_ways(vec![route(ACCOUNT), route(FARTHER), route(OWN)]);
+    assert_eq!(worker.ways.remembered, None);
+    drop(on_disk(worker).await);
+    let mut next = self::worker().0;
+    next.kept = keeper();
+    next.show_kept_list().await;
+    // The ways are told of one after the other, while an attempt runs.
+    next.change_ways(vec![route(FARTHER)]);
+    next.change_ways(vec![route(ACCOUNT), route(FARTHER), route(OWN)]);
+    let plan = next.ways.plan(&next.gate, 0);
+    assert_eq!((plan.first, plan.cooled.len()), (None, 0));
 }
 
 /// The app's own sign-in is replaced by one that may do more, while the server is in use.

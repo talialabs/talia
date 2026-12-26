@@ -1032,6 +1032,9 @@ impl Worker {
                 () = at(settling) => self.publish_shell(),
             }
         };
+        if opened.is_err() {
+            self.drop_hint();
+        }
         // Not twice in a row, or wakes would undo the longer waits.
         let hurry = woken && !self.hurried && matches!(opened, Err(Unopened::Failed(_)));
         self.hurried = hurry;

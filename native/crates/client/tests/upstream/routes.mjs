@@ -151,6 +151,12 @@ const SCENARIOS = [
   ["silent, silent, refused", [[LAN, never()], [TAILNET, never()], [CONNECT, fails("by-account")]]],
   ["refused, silent, silent", [[LAN, fails("refused")], [TAILNET, never()], [PUBLIC, never()]]],
   ["refused, and the silent one is there", [[LAN, fails("refused")], [TAILNET, never()], [PUBLIC, never("up")]]],
+  ["the last one worked", [[LAN, never()], [CONNECT, ready()]], { first: CONNECT }],
+  ["the last one fails", [[LAN, ready()], [CONNECT, fails("later")]], { first: CONNECT }],
+  ["the last one is refused by the account", [[LAN, ready()], [CONNECT, fails("by-account")]], { first: CONNECT }],
+  ["the last one does not answer", [[LAN, ready()], [TAILNET, never()], [CONNECT, ready()]], { first: TAILNET }],
+  ["the last one goes before its kind", [[LAN, ready(100)], [LAN_2, ready(300)], [CONNECT, ready()]], { first: LAN_2 }],
+  ["the last one waits for no other", [[LAN, never()], [TAILNET, ready(100)], [CONNECT, ready()]], { first: TAILNET }],
   ["the late ones as they come", [[LAN, ready(1500)], [TAILNET, ready(900)], [CONNECT, fails("later")]]],
 ];
 
@@ -176,7 +182,10 @@ async function play([name, ways, plan = {}]) {
     const answer = new Response(body, { headers: { "content-type": "application/json" } });
     return Effect.succeed(HttpClientResponse.fromWeb(request, answer)).pipe(Effect.delay(way.check));
   });
-  const [first, ...rest] = ways.map(([one]) => route(one));
+  // As `attemptPlan` in the supervisor has it for the route that connected last.
+  const order = ways.map(([one]) => one);
+  if (plan.first) order.unshift(...order.splice(order.indexOf(plan.first), 1));
+  const [first, ...rest] = order.map(route);
   const entry = { ...first, enabled: true, ...(rest.length ? { alternateRoutes: rest } : {}) };
   const said = await Effect.runPromise(
     Effect.gen(function* () {
@@ -184,6 +193,7 @@ async function play([name, ways, plan = {}]) {
       return yield* made.connect(entry, () => Effect.void, {
         cooledDownRouteIds: new Set((plan.cooled ?? []).map((one) => routes.connectionRouteId(route(one).target))),
         silentRouteOffset: plan.offset ?? 0,
+        ...(plan.first ? { prioritizedRouteId: routes.connectionRouteId(route(plan.first).target) } : {}),
       });
     }).pipe(
       Effect.scoped,

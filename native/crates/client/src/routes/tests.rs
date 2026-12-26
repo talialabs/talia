@@ -132,6 +132,7 @@ async fn the_ways_are_tried_as_upstream_tries_them() {
             .unwrap_or_default();
         let plan = Plan {
             cooled: cooled.iter().map(|way| at(way.as_str().unwrap())).collect(),
+            first: one["plan"]["first"].as_str().map(at),
             offset: usize::try_from(one["plan"]["offset"].as_u64().unwrap_or(0)).unwrap(),
         };
         let played = Played {

@@ -121,6 +121,18 @@ impl Keeper {
             .ok()?
     }
 
+    /// The address of the way that worked last.
+    pub(crate) async fn read_way(&self) -> Option<String> {
+        let place = self.place.clone();
+        tokio::task::spawn_blocking(move || disk::read_way(&place))
+            .await
+            .ok()?
+    }
+
+    pub(crate) fn way(&self, way: Option<String>) {
+        self.writer.send(Job::Way(way));
+    }
+
     /// What was kept of the server's configuration, in the shape the server sends it.
     pub(crate) async fn read_config(&self) -> Option<Value> {
         let place = self.place.clone();

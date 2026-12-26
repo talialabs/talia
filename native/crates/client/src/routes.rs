@@ -168,6 +168,8 @@ pub(crate) trait Dial {
 pub(crate) struct Plan {
     /// Tried only when no other one works.
     pub(crate) cooled: HashSet<usize>,
+    /// Tried before the others, and not together with those of its kind: the one that worked last.
+    pub(crate) first: Option<usize>,
     /// How many attempts there were before: each begins with another one of the silent ways.
     pub(crate) offset: usize,
 }
@@ -196,10 +198,13 @@ pub(crate) async fn connect<D: Dial>(
         refused: None,
         by_account: None,
     };
+    let first = plan.first.filter(|at| !plan.cooled.contains(at));
+    let others = (0..kinds.len()).filter(|at| Some(*at) != first);
+    let all: Vec<usize> = first.into_iter().chain(others).collect();
     let (ready, cooled): (Vec<usize>, Vec<usize>) =
-        (0..kinds.len()).partition(|at| !plan.cooled.contains(at));
+        all.iter().partition(|at| !plan.cooled.contains(at));
     let tiers = if ready.is_empty() || cooled.is_empty() {
-        vec![(0..kinds.len()).collect()]
+        vec![all]
     } else {
         vec![ready, cooled]
     };
@@ -300,7 +305,8 @@ impl<D: Dial> Attempt<'_, D> {
         let mut start = 0;
         while start < ways.len() {
             let mut end = start + 1;
-            while end < ways.len() && self.kinds[ways[end]] == self.kinds[ways[start]] {
+            let alone = self.plan.first == Some(ways[start]);
+            while !alone && end < ways.len() && self.kinds[ways[end]] == self.kinds[ways[start]] {
                 end += 1;
             }
             // Those of one kind race, so that the one that is there does not wait for the other.

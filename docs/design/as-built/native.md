@@ -5163,7 +5163,19 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   After another own way has become the first, the next start has no copy to show until it is connected.
 - SSH that does not get there (away from home) is no such case: the door is open and leads nowhere, so the
   client is there and the account is the next way.
-- Not built: upstream's memory of the way that worked last, for the start; learned routes. `checkHttpOrigin` is no
+- The way that worked last is tried first at the next start (`rememberConnectedRoute`, `attemptPlan`), which saves
+  the half second that the others get before it, for example away from home. The ones before it are then looked at at
+  once. It is `way.json` in the folder of the copy (`offline/disk.rs`), and not in `sessions.json`: losing it costs that
+  half second, so a new pairing of the first own way may forget it. SSH is not begun by it:
+  upstream begins SSH at once at the start when it was the last to work, here it waits until it is needed, as it may
+  ask for a password.
+- Another order forgets the way that worked last, also while the app is connected (`reorderRoutes`): it is what the
+  person wants from then on. Without that a start could stay on a way behind the account's, because the look at the
+  better ways leaves out what cannot be asked before it is tried: Talia Connect and SSH (`unchecked`). Without a new
+  order this is so in upstream too, and here: where Talia Connect comes first and was away for a moment at the end of
+  the last run, the app begins with the address behind it and stays there until that one breaks, the order is changed
+  or a way is added.
+- Not built: learned routes. `checkHttpOrigin` is no
   check of a pairing link: upstream asks by it whether the HTTP address still answers after an upload or a picture failed.
 
 ### Linking a machine (`connect/link.rs`)
