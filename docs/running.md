@@ -438,7 +438,8 @@ and without the folder there is nothing of this.
   later: then only what is new comes. What was said since in a thread that is here already does not come.
 - **Claude Code and Codex**: in the app, Settings → Projects → "Import projects and their threads". You choose the sessions.
 
-Keys and sign-ins do not come. The agent goes through them with you afterwards, one at a time.
+Keys and sign-ins do not come, unless one is written into a chat, a command or an address: those come as they are. The agent
+goes through the missing ones with you afterwards, one at a time.
 
 talia's database from before is kept beside it, as `~/.talia/userdata/statev2.sqlite.before-import-…`, and what came is
 written down in `imported-….txt` there.

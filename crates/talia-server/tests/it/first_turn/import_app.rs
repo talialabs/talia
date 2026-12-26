@@ -15,6 +15,8 @@ use crate::client::Client;
 use crate::server::{Home, Server};
 
 const RELEASE: &str = "0.1.17";
+/// A made-up key.
+const IN_CLEAR: &str = "made-up-key-in-clear";
 
 /// The other app as `RELEASE` left it, and what it said it had.
 fn other_app(home: &Home) -> Value {
@@ -103,6 +105,14 @@ async fn an_agent_imports_the_other_app_once_the_person_agrees() {
     let mut pulling = settings();
     pulling["defaultAutoPull"] = true.into();
     std::fs::write(&path, talia_json::stringify(&pulling)).expect("the settings");
+    // There a key is in clear, as nobody marked it as a secret.
+    let theirs = home.path().join("home/.t3/userdata/settings.json");
+    let text = std::fs::read(&theirs).expect("the settings");
+    let mut open: Value = serde_json::from_slice(&text).expect("JSON");
+    let account = &mut open["providerInstances"]["claude_work"]["environment"];
+    let key = json!({"name": "WORK_API_KEY", "value": IN_CLEAR, "sensitive": false});
+    account.as_array_mut().expect("variables").push(key);
+    std::fs::write(&theirs, talia_json::stringify(&open)).expect("the settings");
     // An import that ended with an earlier server left its copy.
     let left = home.state_dir().with_file_name("userdata.merging-earlier");
     std::fs::create_dir_all(&left).expect("a folder");
@@ -153,6 +163,8 @@ async fn an_agent_imports_the_other_app_once_the_person_agrees() {
     let account = &settings["providerInstances"]["claude_work"];
     assert_eq!(account["displayName"], "Work", "{settings}");
     assert!(report.contains("claude_work"), "{report}");
+    let named = "providerInstances.claude_work.environment.WORK_API_KEY";
+    assert!(report.contains(named), "{report}");
     let secrets = other_secrets(&home);
     assert!(secrets.len() > 2, "{secrets:?}");
     let base = home.state_dir().with_file_name("");
@@ -164,6 +176,10 @@ async fn an_agent_imports_the_other_app_once_the_person_agrees() {
                 folders.push(path);
             } else if let Ok(bytes) = std::fs::read(&path) {
                 assert!(!secrets.contains(&bytes), "{} came", path.display());
+                let has_it = bytes
+                    .windows(IN_CLEAR.len())
+                    .any(|it| it == IN_CLEAR.as_bytes());
+                assert!(!has_it, "the key in clear is in {}", path.display());
             }
         }
     }

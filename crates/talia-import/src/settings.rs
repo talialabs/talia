@@ -2,6 +2,7 @@
 //! and without what must not be done twice.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use serde_json::{Map, Value};
 
@@ -24,6 +25,42 @@ const SECRET_FIELDS: &[&str] = &[
     "clientSecret",
 ];
 const SPEECH: &str = "cloudSpeechCredentials";
+/// How a part of the name of a variable or a header ends that holds a secret.
+/// Where nobody marked it as one, its value is in the file in clear.
+const SECRET_NAMES: &[&str] = &[
+    "KEY",
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "PASSWD",
+    "PASSPHRASE",
+    "CREDENTIAL",
+    "CREDENTIALS",
+    "AUTHORIZATION",
+    "COOKIE",
+];
+/// How the keys begin that say themselves what they are, whatever holds them.
+const SECRET_VALUES: &[&str] = &[
+    "sk-",
+    "sk_",
+    "ghp_",
+    "gho_",
+    "ghs_",
+    "ghu_",
+    "github_pat_",
+    "glpat-",
+    "xoxb-",
+    "xoxp-",
+    "xai-",
+    "gsk_",
+    "hf_",
+    "AIza",
+    "AKIA",
+    "eyJ",
+    "Bearer ",
+    "Basic ",
+    "-----BEGIN",
+];
 
 /// Settings that go back to their default, and why.
 const RESET: &[(&str, &str)] = &[
@@ -186,6 +223,16 @@ fn is_reference(value: &Value) -> bool {
     value.get("provider").is_some() && value.get("reference").is_some()
 }
 
+/// Whether a variable or a header holds a secret, marked as one or not. One that
+/// only says where a secret is, as `GOOGLE_APPLICATION_CREDENTIALS` does, is none.
+fn is_secret(name: &str, value: &str) -> bool {
+    let name = name.to_ascii_uppercase();
+    let mut parts = name.split(|c: char| !c.is_ascii_alphanumeric());
+    let is_named = parts.any(|part| SECRET_NAMES.iter().any(|end| part.ends_with(end)));
+    let is_one = is_named || SECRET_VALUES.iter().any(|it| value.starts_with(it));
+    is_one && !(Path::new(value).is_absolute() && Path::new(value).exists())
+}
+
 fn join(place: &str, key: &str) -> String {
     if place.is_empty() {
         key.to_owned()
@@ -197,7 +244,14 @@ fn join(place: &str, key: &str) -> String {
 fn blank_within(object: &mut Map<String, Value>, place: &str, changes: &mut Changes) {
     // A variable or header: `{name, value, sensitive, valueRedacted}`.
     let flagged = |key: &str| object.get(key).and_then(Value::as_bool) == Some(true);
-    let (sensitive, redacted) = (flagged("sensitive"), flagged("valueRedacted"));
+    let text = |key: &str| object.get(key).and_then(Value::as_str);
+    let unmarked = !flagged("sensitive")
+        && matches!((text("name"), text("value")), (Some(name), Some(value)) if is_secret(name, value));
+    let (sensitive, redacted) = (flagged("sensitive") || unmarked, flagged("valueRedacted"));
+    if unmarked {
+        // What is entered again is kept as a secret.
+        object.insert("sensitive".to_owned(), Value::from(true));
+    }
     if (sensitive || redacted) && object.get("value").is_none_or(Value::is_string) {
         let was = object.insert("value".to_owned(), Value::from(""));
         let had = redacted || was.is_some_and(|was| was != "");
@@ -328,6 +382,63 @@ mod tests {
         ] {
             assert!(text.contains(kept), "{kept} is gone from {text}");
         }
+    }
+
+    /// Nobody marked them, so they are in the file in clear.
+    #[test]
+    fn a_secret_that_nobody_marked_goes_too() {
+        let file = std::env::current_exe().unwrap();
+        let there = file.to_str().unwrap();
+        let of = |name: &str, value: &str| json!({"name": name, "value": value});
+        let marked = |name: &str| json!({"name": name, "value": "", "sensitive": true});
+        let mut settings = json!({
+            "providerInstances": {"work": {"driver": "codex", "environment": [
+                {"name": "OPENAI_API_KEY", "value": "typed-secret", "sensitive": false},
+                of("OPENAI_API_KEY_2", "typed-secret"),
+                of("proxyPassword", "typed-secret"),
+                of("PLAIN", "sk-typed-secret"),
+                of("KEY_FILE", there),
+                of("MAX_OUTPUT_TOKENS", "4096"),
+                of("OPENAI_BASE_URL", "https://one.example"),
+                of("EMPTY_TOKEN", ""),
+            ]}},
+            "mcpServers": {"tracker": {"transport": {
+                "url": "https://mcp.example",
+                "headers": [of("Authorization", "typed-secret"), of("X-Team", "shown")],
+            }}},
+        });
+        let changes = separate(&mut settings);
+        assert_eq!(
+            changes.secrets,
+            [
+                "providerInstances.work.environment.OPENAI_API_KEY",
+                "providerInstances.work.environment.OPENAI_API_KEY_2",
+                "providerInstances.work.environment.proxyPassword",
+                "providerInstances.work.environment.PLAIN",
+                "mcpServers.tracker.transport.headers.Authorization",
+            ]
+        );
+        let account = &settings["providerInstances"]["work"]["environment"];
+        assert_eq!(
+            *account,
+            json!([
+                marked("OPENAI_API_KEY"),
+                marked("OPENAI_API_KEY_2"),
+                marked("proxyPassword"),
+                marked("PLAIN"),
+                of("KEY_FILE", there),
+                of("MAX_OUTPUT_TOKENS", "4096"),
+                of("OPENAI_BASE_URL", "https://one.example"),
+                marked("EMPTY_TOKEN"),
+            ])
+        );
+        let headers = &settings["mcpServers"]["tracker"]["transport"]["headers"];
+        assert_eq!(
+            *headers,
+            json!([marked("Authorization"), of("X-Team", "shown")])
+        );
+        // Neither does what names them have a value.
+        assert!(!format!("{settings}{changes:?}").contains("typed-secret"));
     }
 
     #[test]

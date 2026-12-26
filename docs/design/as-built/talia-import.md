@@ -188,7 +188,11 @@ copy is attached to the writer's connection as `stage`, and rows go from it into
   HERE" if they differ. The whole report is `userdata/imported-<time>.txt`; an agent gets at most twenty names of a kind.
 - **What is left** (`steps.rs`), in the order to do it in: agent accounts, keys, MCP servers, issue trackers, machines, devices,
   T3 Connect, webhooks, drafts. Two only for somebody who moves for good: scheduled tasks and "Automatically pull".
-- **Not here, on purpose**: no key is copied, not even with a yes. `Report::secrets` has the names.
+- **Not here, on purpose**: no key is copied, not even with a yes. `Report::secrets` has the names. The other app keeps a variable or a
+  header that nobody marked as a secret in `settings.json` in clear. `settings.rs` tells those that hold one by the name (a part that ends
+  in KEY, TOKEN, SECRET, PASSWORD and the like) or by how the value begins (`sk-`, `ghp_`, `Bearer ` …), empties and names them, and marks
+  them, so that what is entered again goes to the secret files. An absolute path to something that exists is none. A key inside of a
+  command, its arguments or an address is not looked for: cut out, the entry would not work or not even be read. The question says so.
 
 Not copied and so not undone by the copy of the database: worktrees and branches, which both apps share.
 
