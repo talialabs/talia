@@ -4,9 +4,11 @@
 
 use rune::{Color, El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant};
+use talia_native_client::updater::states::Update;
+use talia_native_client::updates::Stage;
 
 use crate::app::App;
-use crate::app::everything::{Part, Plan, Row, Run, Sign, Step};
+use crate::app::everything::{Own, OwnStep, Part, Plan, Row, Run, Sign, Step};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY, TITLE};
 use crate::release_view::{SIGN, foot_button, notes};
@@ -130,31 +132,49 @@ fn heads(look: &Look) -> El {
         .child(cell(None).child(head("Agents")))
 }
 
-/// What a machine of a run is at.
-fn step(look: &Look, at: usize, one: &Step) -> El {
+/// What this app is at in a run.
+fn own(app: &App, look: &Look, one: &OwnStep) -> El {
     let spins = || look.spinner(12.0, look.muted);
-    let (mark, words, color) = if let Some(why) = one.failure() {
-        let mark = icon(&icons::WARNING, 14.0).color(look.failed);
-        (mark, why.to_owned(), look.failed)
-    } else if one.programs == Part::Runs {
-        (spins(), "Updating its agents…".to_owned(), look.muted)
-    } else if one.itself.eq(&Part::Runs) {
-        let words = "Updating. Its server restarts…".to_owned();
-        (spins(), words, look.muted)
-    } else if one.is_open() {
-        let words = { one.after.as_ref() }.map(|what| format!("Waits for {what}…"));
-        let words = words.unwrap_or_else(|| "Waiting…".to_owned());
-        (spins(), words, look.muted)
-    } else {
-        let mark = icon(&icons::CIRCLE_CHECK, 14.0).color(look.done);
-        (mark, "Updated".to_owned(), look.muted)
+    let update = app.updater.update();
+    let (mark, words, color) = match &one.stands {
+        Own::Failed(why) => {
+            let mark = icon(&icons::WARNING, 14.0).color(look.failed);
+            (mark, why.clone(), look.failed)
+        }
+        Own::Done => {
+            let mark = icon(&icons::CIRCLE_CHECK, 14.0).color(look.done);
+            (mark, "Updated".to_owned(), look.muted)
+        }
+        Own::Waits | Own::Asks if app.updater.is_downloading() => {
+            let words = update.map(Update::words);
+            (spins(), words.unwrap_or_default(), look.muted)
+        }
+        Own::Asks => {
+            let mark = icon(&icons::UPDATE, 14.0).color(look.waiting);
+            let words = format!("talia {} is ready. Restart to update.", one.to);
+            (mark, words, look.text)
+        }
+        Own::Restarts => {
+            let when = app.updater.versions.waits_for();
+            let words = format!("talia {} is ready. Restarts {when}…", one.to);
+            (spins(), words, look.muted)
+        }
+        Own::Waits => {
+            let words = format!("talia {} is ready. Restarts after the others…", one.to);
+            (spins(), words, look.muted)
+        }
     };
+    done(look, "updates-this-app", "This app", mark, words, color)
+}
+
+/// A line of a run.
+fn done(look: &Look, key: &str, who: &str, mark: El, words: String, color: Color) -> El {
     row()
-        .key(format!("updates-row:{at}"))
+        .key(key.to_owned())
         .role("row")
         .py(7.0)
         .gap(12.0)
-        .child(cell(Some(MACHINE)).child(line(one.label.clone(), look.text)))
+        .child(cell(Some(MACHINE)).child(line(who, look.text)))
         .child(
             row()
                 .grow(1.0)
@@ -172,13 +192,42 @@ fn step(look: &Look, at: usize, one: &Step) -> El {
         )
 }
 
-/// The machines that stay as they are, folded until somebody asks.
+/// What a machine of a run is at.
+fn step(look: &Look, at: usize, one: &Step) -> El {
+    let spins = || look.spinner(12.0, look.muted);
+    let (mark, words, color) = if let Some(why) = one.failure() {
+        let mark = icon(&icons::WARNING, 14.0).color(look.failed);
+        (mark, why.to_owned(), look.failed)
+    } else if one.programs == Part::Runs {
+        (spins(), "Updating its agents…".to_owned(), look.muted)
+    } else if one.itself.eq(&Part::Runs) {
+        let words = match (&one.note, one.stage) {
+            (Some(note), _) => note.as_str(),
+            (None, Some(Stage::Resuming)) => "Its server restarts…",
+            (None, Some(Stage::Installing)) => "Installing its server…",
+            (None, Some(Stage::Downloading) | None) => "Downloading its server…",
+        };
+        (spins(), words.to_owned(), look.muted)
+    } else if one.is_open() {
+        let words = { one.after.as_ref() }.map(|what| format!("Waits for {what}…"));
+        let words = words.unwrap_or_else(|| "Waiting…".to_owned());
+        (spins(), words, look.muted)
+    } else {
+        let mark = icon(&icons::CIRCLE_CHECK, 14.0).color(look.done);
+        (mark, "Updated".to_owned(), look.muted)
+    };
+    let key = format!("updates-row:{at}");
+    done(look, &key, &one.label, mark, words, color)
+}
+
+/// The machines that stay as they are, folded until somebody asks, unless the person has to do
+/// something there.
 fn skipped(app: &App, look: &Look, plan: &Plan) -> Option<El> {
     let count = plan.skipped().count();
     if count == 0 {
         return None;
     }
-    let open = app.everything.unfolded;
+    let open = { app.everything.unfolded }.unwrap_or_else(|| plan.needs_a_hand());
     let mark = if open {
         &icons::CHEVRON_DOWN
     } else {
@@ -198,7 +247,7 @@ fn skipped(app: &App, look: &Look, plan: &Plan) -> Option<El> {
                 .font(TINY)
                 .color(look.muted),
         )
-        .on_press(|app: &mut App| app.everything.unfolded = !app.everything.unfolded);
+        .on_press(move |app: &mut App| app.everything.unfolded = Some(!open));
     let those = plan.skipped().map(|(row, why)| {
         rune::row()
             .gap(12.0)
@@ -207,7 +256,8 @@ fn skipped(app: &App, look: &Look, plan: &Plan) -> Option<El> {
             .child(cell(None).child(line(why.to_owned(), look.muted)))
     });
     let those: Vec<El> = if open { those.collect() } else { Vec::new() };
-    Some(col().gap(4.0).child(title).children(those))
+    let ones = col().key("updates-skipped-ones").gap(4.0);
+    Some(ones.child(title).children(those))
 }
 
 /// `UpdateEverythingDialog`'s sentence about what the restarts end.
@@ -339,67 +389,55 @@ fn before(app: &App, look: &Look, plan: &Plan) -> (String, Vec<El>, Vec<El>) {
 }
 
 /// What it says while a run goes on, and when some of it failed.
-fn during(look: &Look, run: &Run) -> (String, Vec<El>, Vec<El>) {
+fn during(app: &App, look: &Look, run: &Run) -> (String, Vec<El>, Vec<El>) {
+    let asks = run.own() == Some(&Own::Asks);
     let failed = !run.is_open() && run.has_failed();
     let title = if failed {
-        "Not everything was updated".to_owned()
-    } else if run.is_open() || run.app.is_some() {
-        "Updating…".to_owned()
+        "Not everything was updated"
+    } else if run.is_open() {
+        "Updating…"
     } else {
-        "Everything is updated".to_owned()
+        app.updated()
     };
+    let title = title.to_owned();
     let steps = run.steps.iter().enumerate();
     let mut body = vec![
         line(run.words(), look.muted),
         col()
             .role("table")
-            .children(steps.map(|(at, one)| step(look, at, one))),
+            .children(steps.map(|(at, one)| step(look, at, one)))
+            .children(run.app.as_ref().map(|one| own(app, look, one))),
     ];
-    if let Some(version) = &run.app {
-        body.push(line(
-            if failed {
-                format!("talia {version} is not installed yet.")
-            } else {
-                format!("talia {version} is installed at the end: this app restarts then.")
-            },
-            look.muted,
-        ));
+    if !run.is_open() {
+        // What is not updated is not hidden behind what is.
+        body.extend(skipped(app, look, &app.everything()));
     }
-    let mut buttons = Vec::new();
-    if failed {
-        buttons.push(button(
-            look,
-            "updates-dismiss",
-            "Dismiss",
-            ButtonVariant::Neutral,
-            App::dismiss_updates,
-        ));
-        if run.app.is_some() {
-            buttons.push(button(
-                look,
-                "updates-restart",
-                "Restart to update",
-                ButtonVariant::Neutral,
-                App::restart_after_all,
-            ));
+    let quiet = |key, words, press| button(look, key, words, ButtonVariant::Neutral, press);
+    let strong = |key, words, press| button(look, key, words, ButtonVariant::Contrast, press);
+    let mut buttons: Vec<El> = Vec::new();
+    if failed || asks {
+        // What still goes on is not put away with this app's restart.
+        buttons.push(if run.is_open() {
+            quiet("updates-later", "Later", App::restart_later)
+        } else {
+            let words = if asks { "Later" } else { "Dismiss" };
+            quiet("updates-dismiss", words, App::dismiss_updates)
+        });
+        if failed && asks {
+            buttons.push(quiet("updates-go", "Retry", App::update_everything));
+        } else if failed {
+            buttons.push(strong("updates-go", "Retry", App::update_everything).autofocus());
         }
-        let again = button(
-            look,
-            "updates-go",
-            "Retry",
-            ButtonVariant::Contrast,
-            App::update_everything,
-        );
-        buttons.push(again.autofocus());
+        if asks {
+            let words = "Restart to update";
+            let restart = strong("updates-restart", words, App::restart_after_all);
+            buttons.push(restart.autofocus());
+        }
     } else {
-        let close = button(
-            look,
-            "updates-close",
-            "Close",
-            ButtonVariant::Neutral,
-            App::close_updates,
-        );
-        buttons.push(close.autofocus());
+        if run.own() == Some(&Own::Restarts) {
+            buttons.push(quiet("updates-later", "Later", App::restart_later));
+        }
+        buttons.push(quiet("updates-close", "Close", App::close_updates).autofocus());
     }
     (title, body, buttons)
 }
@@ -411,7 +449,7 @@ pub fn window(app: &App, dark: bool) -> Option<El> {
     }
     let look = &app.look(dark);
     let (title, body, buttons) = match app.everything.run() {
-        Some(run) => during(look, run),
+        Some(run) => during(app, look, run),
         None => before(app, look, &app.everything()),
     };
     let card = col()

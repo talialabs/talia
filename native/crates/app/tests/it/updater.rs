@@ -190,6 +190,7 @@ pub(crate) mod restart {
     use std::time::{Duration, Instant};
 
     use rune::{Env, Key, Shell};
+    use talia_native::app::everything::Own;
     use talia_native::app::outside::{Claimed, claim_in};
     use talia_native::app::updater::{Found, Installed};
     use talia_native::{SIZE, host_with, scenes};
@@ -198,6 +199,8 @@ pub(crate) mod restart {
     use talia_native_client::outside::socket::{Claim, claim};
     use talia_native_client::updater::place::Folder;
     use talia_native_client::updater::{LINUX, Ready, swap, unpack};
+    use talia_native_client::updates::Handed;
+    use talia_native_client::updates::kept::{self, Kept, KeptApp, KeptRun};
     use talia_native_client::{Session, Store};
 
     use super::*;
@@ -366,6 +369,63 @@ pub(crate) mod restart {
         assert!(!app.here.looked_after());
         app.proven();
         assert!(app.here.looked_after());
+    }
+
+    /// The start as the app has it: what lies on the disk is found before the window is there, and
+    /// the machines are read after its first frame.
+    #[test]
+    fn a_run_is_taken_up_once_the_machines_are_known() {
+        let (_, copy) = ready();
+        let store = Store::new(copy.home.path().join("own"));
+        let session = Session {
+            // Nothing answers there.
+            origin: "http://127.0.0.1:1".to_owned(),
+            environment_id: "env".to_owned(),
+            label: "Harbour".to_owned(),
+            token: "token".into(),
+        };
+        store.save(&session).expect("a session");
+        let step = Kept {
+            server: "env".to_owned(),
+            label: "Harbour".to_owned(),
+            programs: None,
+            failed: None,
+            handed: Some(Handed {
+                target: "0.1.17".to_owned(),
+                update_id: Some("this".to_owned()),
+                to: "0.1.0".to_owned(),
+                talia: true,
+                until: i64::MAX,
+            }),
+        };
+        let run = KeptRun {
+            goal: Some("0.1.0".to_owned()),
+            app: Some(KeptApp {
+                to: "0.1.0".to_owned(),
+                failed: None,
+                replaced: true,
+            }),
+            steps: vec![step],
+            told: false,
+        };
+        kept::keep(&store, Some(&run)).expect("kept");
+        let host = host_with(store.clone(), now);
+        let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+        let found = Found::at_start(Some(copy.installed("0.1.0")), true, &store);
+        runtime.update(|app, _| {
+            app.releases.this = Some("0.1.0".to_owned());
+            app.found(found);
+        });
+        settle(&mut runtime);
+        runtime.update(|app, tx| {
+            app.resume();
+            talia_native::app::poll(app, 0.0, tx);
+        });
+        let run = runtime.state.everything.run().expect("the run");
+        assert!(run.is_open() && !run.has_failed(), "{run:?}");
+        assert_eq!(run.own(), Some(&Own::Done));
+        // And is kept for the next start, in case this one does not get far.
+        assert!(kept::take(&store).is_some());
     }
 
     /// An update that could be neither finished nor undone left it there. The person has the server

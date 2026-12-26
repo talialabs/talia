@@ -1368,6 +1368,40 @@ async fn a_client_that_waits_for_the_restart_hears_when_there_is_none() {
     assert_eq!(installed(&machine), "1111111");
 }
 
+/// They were only told that an update is in progress: the next `ready` is all they get.
+#[tokio::test]
+async fn whoever_pressed_second_hears_that_the_update_failed() {
+    let last = |server: &Server| server.heard.0.lock().unwrap().last().cloned();
+    let machine = machine().await;
+    let server = Server::of(&machine).await;
+    server.hour().await;
+
+    // Its program ended without having done anything.
+    let gone = async {
+        handed(&machine).await;
+        let second = server.press().await.1.unwrap_err();
+        assert_eq!(second, "A server update is already in progress.");
+        assert_eq!(last(&server), None);
+        machine.set("updater", "ActiveState=failed\n");
+    };
+    let ((_, refused), ()) = tokio::join!(server.press(), gone);
+    let refused = refused.unwrap_err();
+    let (kind, ready) = last(&server).expect("a word");
+    assert_eq!(kind, "ready");
+    assert_eq!(ready["updateOutcome"]["status"], "failed");
+    assert_eq!(ready["updateOutcome"]["reason"], refused);
+
+    // Before there was a program: the package was changed while it waited.
+    let web = apps(&machine).join(".waiting/package/VERSION");
+    std::fs::write(web, "talia 3333333\nrelease 0.3.0\n").unwrap();
+    let refused = server.press().await.1.unwrap_err();
+    assert!(refused.contains("is not whole any more"), "{refused}");
+    let (_, next) = last(&server).expect("a word");
+    assert_ne!(next["updateOutcome"]["id"], ready["updateOutcome"]["id"]);
+    assert_eq!(next["updateOutcome"]["reason"], refused);
+    assert_eq!(installed(&machine), "1111111");
+}
+
 async fn looked(change: impl FnOnce(&mut Hub)) -> (Machine, Server) {
     let mut machine = fetch::machine().await;
     let mut hub = hub("0.2.0");

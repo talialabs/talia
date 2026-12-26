@@ -164,9 +164,10 @@ impl State {
         self.said.as_deref()
     }
 
-    /// A scene's other server, which was never connected.
+    /// A scene's other server, which was never connected. It takes the place of an earlier one.
     pub(crate) fn hold_screen(&mut self, environment_id: &str, mut main: Box<Main>) {
         main.aside = true;
+        self.parked.retain(|(id, _)| id != environment_id);
         self.parked.push((environment_id.to_owned(), main));
     }
 

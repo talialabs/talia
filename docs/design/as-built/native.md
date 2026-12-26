@@ -4074,20 +4074,44 @@ Missing or not tried:
   that machine and the person pressed "Update"; whoever has left meanwhile is taken not to have meant the agents that began since.
   Everywhere else a restart waits ("Waits for its agents…"): after "When they are done", after "Retry", and for a machine where
   no agent worked at the press. Where this app's own server does not say who works, the person is asked.
-- What cannot be updated is behind "N skipped", with why: not connected, no permission, a manual update, a server that is
-  updating already. With nothing else to do there is no arrow; the About page has the command to copy.
+- **Every server of talia goes to one release**: the one this app gets by the same press, else its own (`App::aim_servers`, each
+  tick; `updates::offer` with a `goal`). The server's `serverVersion` stays upstream's through many releases, so
+  `capabilities.serverInstallation` is read: `release`, and `updatesTo` or `cannotUpdate` with why. The press names the release and
+  the server fetches it then. What already waits there and is as new or newer is taken instead. A server from before
+  those fields that has nothing waiting is told of in words only: its release is not known, and it refuses a version it does not
+  have. A build from source has no goal, and this app's own server never has one.
+- **The goal is fixed at the press** (`Run::goal`): while a run is open a look for newer versions changes nothing, and what one found
+  is taken up after it (`App::looks_after_the_run`).
+- What cannot be updated is behind "N skipped", which is open by itself while the person has something to do there (`talia update`
+  on that machine, a page), and is shown after the run too, which then says "Everything else is updated". Why: not connected (offered when it is back), no permission, a manual update,
+  the server's own reason, a server that is updating already. With nothing else to do there is no arrow; the About page has the command to copy.
 - A run presses what the pages press (`Main::update_all_providers`, `start_server_update`), so there is one
-  way for each update. Closing the window stops nothing. A failure keeps the run with "Retry", "Dismiss" and, for this app,
-  "Restart to update".
+  way for each update. Closing the window stops nothing. A failure keeps the run with "Retry" and "Dismiss". One that failed is done
+  as soon as its machine is up to date, whoever did that (`App::settle`); what "Retry" cannot try stays, with why. A server that
+  answers that it is at an update already is followed to that one's end (`Accepted::joined`): no id is known, so its release ends it, or a `ready` with a new `at`. A server of talia that
+  does not say its `release` ends it only so: its `0.1.17` compares as newer than every release.
+- **This app is a line of the run** (`OwnStep`), and why it failed stays there. It waits for each server to take its update on, not for the end
+  of it, as upstream. Then it restarts when the person pauses, with "Later" in a message and in the window. After a failure it does not restart by
+  itself (`Own::Asks`), also when the failure comes while it is about to: the window has "Restart to update". During a run the machines have no messages of their own (upstream's `quiet`);
+  when nothing of it goes on any more and the window is closed, one message says how all of it went. "Later" and "Dismiss" leave the version ready, and the arrow offers it.
+- **What is left of a run is in `update-run.json`** (`updates/kept.rs`: names, reasons, ids; no token), written whenever it
+  changes, so that it outlives the replacement, a quit and a crash. The next start reads it once the list of machines was read
+  (`App::resume`, not `App::found`, which comes before the first frame), says in one message how it went, and the arrow and the window go
+  on with it. Each server is followed by the id of its update, also one that had only said that it is at it, for what is left of the 32
+  minutes. What had not reached its server is not pressed again: it failed, and there is "Retry". An app that was
+  put off, or was closed before it was replaced, is remembered (`Run::behind`): the message then says that it is not updated yet, since a start does not
+  know of the newer version for some moments.
+- A server can say in `note` what it waits for ("Its files are being published…"). For `SHA256SUMS`, which GitHub does not
+  have for a moment while files are added to a release, this app asks again for some seconds (`updater/fetch.rs`).
 - The sidebar no longer says "Agent update available" and "Server update available". Its pill of running and finished updates
   and a server update begun on the About page stay.
-- Not as in the web app: a machine that fails does not stop this app's own update from being offered; servers in the app are
-  replaced with it and have no row of their own.
-- Known and not repaired (found by reading, Dec 24): when this app's own download fails or is refused during a run, the window
-  still says "Everything is updated"; a machine that goes away while its installer runs leaves the run open until it is back
-  or removed, and this app's own update waits with it; "When they are done" is lost when the page that adds a server is open for five seconds; while
-  only this app's restart waits, the window has no "Do not wait"; "Retry" does nothing when the machine that failed is offline
-  and nothing else is behind; while this app is still fetched at the end of a run, the arrow already says "Restarting…".
+- Not as in the web app: servers in the app are replaced with it and have no row of their own; this app restarts when the person
+  pauses, not after a countdown of five seconds, and not by itself after a failure; the message after the restart stands beside the run in the arrow; a server is
+  fetched after the agents' programs of its machine and not while they are updated; a thread's composer says nothing of its server's
+  update, the sidebar does; a server over SSH that this app started is not replaced, and says why.
+- Known and not repaired: a machine that goes away while its agents' installer runs leaves the run open until its answer is given up (30
+  minutes), and this app's own update waits with it; "When they are done" is lost when the page that adds a server is open for five
+  seconds, and by a quit; a server that was only downloading when this app was quit, and failed then, is said to have failed after 32 minutes at the latest.
 
 ## Settings: general, chat, threads and diffs (row 67)
 

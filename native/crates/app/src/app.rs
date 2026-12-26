@@ -612,6 +612,8 @@ pub struct Main {
     pub save_again: bool,
     /// So was "Restart to update".
     pub update_asked: bool,
+    /// And "Later" of the one that this app restarts by itself.
+    pub restart_later: bool,
     /// Where the server is, for one that is connected to.
     pub origin: String,
     /// The connection this screen took the place of, which may still give back what it had not
@@ -1135,6 +1137,7 @@ impl App {
              a server that is not listed has to be paired again.",
         );
         self.read_machines();
+        self.take_up_run();
         self.start_here();
         if self.store.asks()
             && !self.machines.known.is_empty()
@@ -1619,6 +1622,7 @@ pub fn quit(app: &mut App, tx: &mut Tx) {
     app.ssh.shut();
     app.leave_connect();
     app.stop_here();
+    app.keep_run();
     // Last: from here on nothing is written.
     app.updater.leaves();
 }
@@ -1650,10 +1654,11 @@ impl App {
             Screen::Main(main) => Some(&mut **main),
             Screen::Pairing(_) => None,
         };
-        let (mut save, mut update) = (false, false);
+        let (mut save, mut update, mut later) = (false, false, false);
         for main in shown.into_iter().chain(self.machines.every_parked()) {
             save |= std::mem::take(&mut main.save_again);
             update |= std::mem::take(&mut main.update_asked);
+            later |= std::mem::take(&mut main.restart_later);
         }
         if save {
             self.save_again();
@@ -1661,7 +1666,10 @@ impl App {
         if update {
             self.press_update();
         }
-        save | update
+        if later {
+            self.restart_later();
+        }
+        save | update | later
     }
 }
 
@@ -2076,6 +2084,7 @@ impl Main {
             fresh: std::collections::HashSet::new(),
             save_again: false,
             update_asked: false,
+            restart_later: false,
             environment: String::new(),
             details_put: HashMap::new(),
             card_floating: None,

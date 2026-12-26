@@ -177,7 +177,8 @@ program that they run once.
    release that failed its checks is tried again for a press. A version of the Mac app is out a moment before its
    servers (versions.md): while a release younger than 15 minutes lacks this machine's file or its sums, a press looks
    again every 30 seconds for five minutes, and the event `downloading` carries `note`, words for a person. Why nothing came of it also goes into the journal,
-   for a client that lost the connection during the download. Everything else is refused; no address and no file
+   for a client that lost the connection during the download. An update that fails before the restart, which only the one
+   who pressed first is answered, is also told in a `ready` with a new `at` and the outcome: whoever pressed second waits for that. Everything else is refused; no address and no file
    can be named. The answer's `targetVersion`
    is what the next server will say (`talia service server-version` of the package). GitHub is asked once more
    whether the release was withdrawn, for ten seconds at most; no answer does not stop the press. The events

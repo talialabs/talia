@@ -4,16 +4,19 @@
 //! from upstream's own code in `tests/upstream/updates.mjs`.
 
 pub mod install;
+pub mod kept;
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::client::NOT_REACHED;
 use crate::limits::driver_name;
 use crate::refusals;
 use crate::rpc::{INTERRUPTED, Refusal};
+use crate::time::Millis;
 
 /// The version this app is built against, as the web app's `APP_VERSION`: a server that says an
 /// older one is behind. Kept in step with the server's by a test below.
@@ -216,7 +219,7 @@ pub enum Way {
     /// It cannot: the command to run on its machine.
     Copy { command: String, install: bool },
     /// Nothing to press; why.
-    Note(&'static str),
+    Note(String),
 }
 
 /// A server that is behind, and what to do about it.
@@ -229,6 +232,8 @@ pub struct Offer {
     pub denial: Option<String>,
     /// Threads that run go on after the restart.
     pub continues: bool,
+    /// `to` is a release of talia, and not the version that its server says it is.
+    pub talia: bool,
 }
 
 /// The command for a server that cannot update itself. Only for an install of upstream's that is
@@ -240,7 +245,7 @@ fn by_hand(target: &str, installation: &Value) -> Way {
             command: manual_command(target, installation),
             install: updates_install(installation),
         },
-        _ => Way::Note("Update the server on its machine."),
+        _ => Way::Note("Update the server on its machine.".to_owned()),
     }
 }
 
@@ -251,12 +256,79 @@ fn waits(said: &str) -> Option<&str> {
     newer.strip_suffix(" is ready)")
 }
 
-/// What the configuration says about an old server, for an app of version `app`.
+/// What the server says it is, for a person: `talia 0.4.0` where it says its release.
 #[must_use]
-pub fn offer(config: &Value, app: &str) -> Option<Offer> {
+pub fn said(environment: &Value) -> Option<String> {
+    let version = environment["serverVersion"].as_str()?.trim();
+    let installation = &environment["capabilities"]["serverInstallation"];
+    match installation["release"].as_str() {
+        Some(release) if installation["kind"] == "talia" && waits(version).is_none() => {
+            Some(format!("talia {release}"))
+        }
+        _ => Some(version.to_owned()),
+    }
+}
+
+/// What is said of a server of talia from before servers said which release they are.
+const OLDER: &str = "An older talia runs there. As the background service it fetches the new \
+                     version by itself, within about an hour, and then it can be updated here. \
+                     `talia update` on that machine does it at once.";
+
+/// A server of talia that is older than `goal`, the release this app is of or goes to: its
+/// `serverVersion` is the same through many releases of talia. None: it is as new, or what waits
+/// there says more ([`waits`]).
+fn behind_talia(environment: &Value, goal: &str) -> Option<(String, Way)> {
+    let installation = &environment["capabilities"]["serverInstallation"];
+    if installation["kind"] != "talia" {
+        return None;
+    }
+    let is_older = |release: &str| compare(release, goal).is_lt();
+    let waiting = waits(environment["serverVersion"].as_str()?);
+    let release = installation["release"].as_str();
+    if !waiting.is_none_or(is_older) || !release.is_none_or(is_older) {
+        return None;
+    }
+    let way = if let Some(why) = installation["cannotUpdate"].as_str() {
+        Way::Note(why.to_owned())
+    } else if release.is_some_and(|release| channel(release) != channel(goal)) {
+        Way::Note(format!(
+            "It follows another channel. `talia update --channel {}` on that machine brings it to \
+             this app's.",
+            channel(goal)
+        ))
+    } else if installation["updatesTo"] == "newest" {
+        Way::Run {
+            method: Method::BootService,
+            progress: true,
+        }
+    } else if waiting.is_some() {
+        return None;
+    } else {
+        Way::Note(OLDER.to_owned())
+    };
+    Some((said(environment)?, way))
+}
+
+/// What the configuration says about an old server, for an app of version `app`. `goal`: the
+/// release of talia that this app is, or goes to by the same press. A build from source has none.
+#[must_use]
+pub fn offer(config: &Value, app: &str, goal: Option<&str>) -> Option<Offer> {
     let environment = &config["environment"];
-    let (from, to) = behind(environment["serverVersion"].as_str()?, app)?;
     let capabilities = &environment["capabilities"];
+    if let Some(goal) = goal
+        && let Some((from, way)) = behind_talia(environment, goal)
+    {
+        let runs = matches!(way, Way::Run { .. });
+        return Some(Offer {
+            to: goal.to_owned(),
+            from,
+            way,
+            denial: denial(config),
+            continues: runs && continues(config),
+            talia: true,
+        });
+    }
+    let (from, to) = behind(environment["serverVersion"].as_str()?, app)?;
     let waits = waits(&from).map(str::to_owned);
     let method = match capabilities["serverSelfUpdate"].as_str() {
         Some("boot-service") => Some(Method::BootService),
@@ -264,33 +336,52 @@ pub fn offer(config: &Value, app: &str) -> Option<Offer> {
         Some("desktop-managed") => Some(Method::Desktop),
         _ => None,
     };
-    let policy = &config["managedPolicy"];
-    let denial = (policy["limits"]["updates"]["mode"] == "off").then(|| {
-        let organization = policy["organization"].as_str().unwrap_or_default();
-        format!("{organization} manages talia updates.")
-    });
     let way = match method {
         Some(Method::Desktop) if capabilities["desktopAppUpdate"] != true => {
-            Way::Note("Update the desktop app on that machine to update this server.")
+            let why = "Update the desktop app on that machine to update this server.";
+            Way::Note(why.to_owned())
         }
-        Some(_) if waits.is_none() && crosses_track(&from, &to) => Way::Note(
-            "Switching between Stable and Nightly is done in the web app or on that machine.",
-        ),
+        Some(_) if waits.is_none() && crosses_track(&from, &to) => {
+            let why =
+                "Switching between Stable and Nightly is done in the web app or on that machine.";
+            Way::Note(why.to_owned())
+        }
         Some(method) => Way::Run {
             method,
             progress: capabilities["serverSelfUpdateProgress"] == true,
         },
         None => by_hand(&to, &capabilities["serverInstallation"]),
     };
-    let continues = capabilities["serverUpdateThreadContinuation"] == true
-        && config["settings"]["continueThreadsAfterServerUpdate"] != false;
+    let goes_on = capabilities["serverUpdateThreadContinuation"] == true;
     Some(Offer {
+        talia: waits.is_some(),
         to: waits.unwrap_or(to),
         from,
         way,
-        denial,
-        continues,
+        denial: denial(config),
+        continues: goes_on && continues(config),
     })
+}
+
+/// The server runs what a press of an app of version `app` with this `goal` would bring it to, or
+/// something newer. False also of a server that has not said yet what it is.
+#[must_use]
+pub fn reached(config: &Value, app: &str, goal: Option<&str>) -> bool {
+    let version = config["environment"]["serverVersion"].as_str();
+    version.is_some_and(|version| !version.is_empty()) && offer(config, app, goal).is_none()
+}
+
+fn denial(config: &Value) -> Option<String> {
+    let policy = &config["managedPolicy"];
+    (policy["limits"]["updates"]["mode"] == "off").then(|| {
+        let organization = policy["organization"].as_str().unwrap_or_default();
+        format!("{organization} manages talia updates.")
+    })
+}
+
+/// The setting of the server.
+fn continues(config: &Value) -> bool {
+    config["settings"]["continueThreadsAfterServerUpdate"] != false
 }
 
 /// Whether the session may update the server (`environment:maintain`, `sessionGrantsScope`).
@@ -339,6 +430,16 @@ pub struct Accepted {
     pub token: Option<String>,
     /// The connection broke before the answer, so whether the server took it on is not known.
     pub unheard: bool,
+    /// Somebody else began it, so its id is not known.
+    pub joined: Option<Joined>,
+}
+
+/// It ends with this version or a newer one, or when the server comes back without it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Joined {
+    pub to: String,
+    /// `to` is a release of talia.
+    pub talia: bool,
 }
 
 impl Accepted {
@@ -351,29 +452,68 @@ impl Accepted {
             update_id: text("updateId"),
             token: text("desktopUpdateToken"),
             unheard: false,
+            joined: None,
         })
     }
 
     /// What stands for an answer that was lost. `progress` is the last event before that, or
     /// null: talia says in each which update it is and what version it will say, which can be
-    /// another one than `asked`.
+    /// another one than `asked`. While it still fetches that version it knows only the first, and
+    /// the word on that update is enough.
     #[must_use]
     pub fn unheard(asked: &str, progress: &Value) -> Self {
         let text = |key: &str| progress[key].as_str().map(str::to_owned);
         Self {
-            target: text("targetVersion").unwrap_or_else(|| asked.to_owned()),
+            target: text("targetVersion").unwrap_or_else(|| match text("updateId") {
+                Some(_) => String::new(),
+                None => asked.to_owned(),
+            }),
             desktop: false,
             update_id: text("updateId"),
             token: None,
             unheard: true,
+            joined: None,
         }
     }
+
+    /// An update to `to`, or to a newer version, that the server was at already when it was asked.
+    #[must_use]
+    pub fn joined(to: &str, talia: bool) -> Self {
+        Self {
+            target: String::new(),
+            desktop: false,
+            update_id: None,
+            token: None,
+            unheard: true,
+            joined: Some(Joined {
+                to: to.to_owned(),
+                talia,
+            }),
+        }
+    }
+}
+
+/// An update that a server has taken on, as it is written down while this app restarts: the next
+/// start follows it to its end (`followHandedOffServers`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Handed {
+    /// What the server will say it is.
+    pub target: String,
+    pub update_id: Option<String>,
+    /// The version, for the person.
+    pub to: String,
+    pub talia: bool,
+    /// Until when it is waited for.
+    pub until: Millis,
 }
 
 /// A `ready` of the lifecycle stream.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ready {
     pub version: String,
+    /// The release of a talia that says it.
+    pub release: Option<String>,
     pub at: String,
     outcome: Option<Outcome>,
 }
@@ -397,6 +537,9 @@ impl Ready {
         let outcome = &payload["updateOutcome"];
         Some(Self {
             version: text(&payload["environment"]["serverVersion"]),
+            release: payload["environment"]["capabilities"]["serverInstallation"]["release"]
+                .as_str()
+                .map(str::to_owned),
             at: text(&payload["at"]),
             outcome: outcome["id"].as_str().map(|id| Outcome {
                 id: id.to_owned(),
@@ -413,6 +556,9 @@ impl Ready {
     /// on this very update does.
     #[must_use]
     pub fn ends(&self, accepted: &Accepted, accepted_at: Option<&str>) -> bool {
+        if let Some(joined) = &accepted.joined {
+            return self.is_at(joined) || accepted_at.is_some_and(|at| at != self.at);
+        }
         if accepted.desktop && accepted.token.is_some() {
             return true;
         }
@@ -425,17 +571,33 @@ impl Ready {
         }
     }
 
+    /// It is that version or newer. A talia from before `release` is not: what it says instead
+    /// ("0.1.17") is no release of talia.
+    fn is_at(&self, joined: &Joined) -> bool {
+        let version = (!joined.talia).then_some(self.version.as_str());
+        let runs = self.release.as_deref().or(version);
+        runs.is_some_and(|runs| compare(runs, &joined.to).is_ge())
+    }
+
     /// # Errors
     /// The sentence why the server is not on the new version
     /// (`validateServerUpdateReadyEvent`).
     pub fn check(&self, accepted: &Accepted) -> Result<(), String> {
+        if let Some(joined) = &accepted.joined
+            && !self.is_at(joined)
+        {
+            let to = &joined.to;
+            let reason = { self.outcome.as_ref() }.and_then(|one| one.reason.clone());
+            return Err(reason.unwrap_or_else(|| format!("The server came back without {to}.")));
+        }
         let Some(id) = &accepted.update_id else {
             return Ok(());
         };
         let outcome = self.outcome.as_ref().filter(|one| one.id == *id);
-        let committed =
-            outcome.is_some_and(|one| one.status == "committed" && one.target == accepted.target);
-        if committed && self.version == accepted.target {
+        let is_it =
+            |version: &str| accepted.target.is_empty() || version == accepted.target.as_str();
+        let committed = outcome.is_some_and(|one| one.status == "committed" && is_it(&one.target));
+        if committed && is_it(&self.version) {
             return Ok(());
         }
         Err(outcome
@@ -479,6 +641,13 @@ const TIMED_OUT: &str = "The server did not confirm it in time.";
 
 /// What is said of an installer whose end was not heard.
 pub const MAY_STILL_RUN: &str = "Connection lost; the update may still be running.";
+
+/// The server is at an update already, which somebody else asked for or this app before it was
+/// closed. The words are the server's, upstream's and talia's.
+#[must_use]
+pub fn is_at_one(refusal: &Refusal) -> bool {
+    words(refusal).contains("A server update is already in progress")
+}
 
 /// What a refusal says, as the message of upstream's error class.
 #[must_use]
@@ -1236,7 +1405,7 @@ mod tests {
             let config = json!({"environment": {
                 "serverVersion": one["version"], "capabilities": one["capabilities"],
             }});
-            let offer = offer(&config, APP_VERSION);
+            let offer = offer(&config, APP_VERSION, None);
             assert_eq!(offer.is_some(), one["button"] != "none", "{one}");
             offers.extend(offer);
         }
@@ -1334,7 +1503,7 @@ mod tests {
 
     #[test]
     fn an_old_server_is_offered_what_it_can_do() {
-        let run = offer(&server("respawn", "0.1.16"), "0.1.17").expect("behind");
+        let run = offer(&server("respawn", "0.1.16"), "0.1.17", None).expect("behind");
         assert_eq!((run.from.as_str(), run.to.as_str()), ("0.1.16", "0.1.17"));
         let way = Way::Run {
             method: Method::Respawn,
@@ -1342,14 +1511,14 @@ mod tests {
         };
         assert_eq!(run.way, way);
         assert!(run.continues);
-        assert_eq!(offer(&server("respawn", "0.1.17"), "0.1.17"), None);
-        let desktop = offer(&server("desktop-managed", "0.1.16"), "0.1.17").expect("behind");
+        assert_eq!(offer(&server("respawn", "0.1.17"), "0.1.17", None), None);
+        let desktop = offer(&server("desktop-managed", "0.1.16"), "0.1.17", None).expect("behind");
         assert!(matches!(desktop.way, Way::Note(_)));
         let mut old = server("", "0.1.16");
         old["managedPolicy"] =
             json!({"organization": "Acme", "limits": {"updates": {"mode": "off"}}});
         old["environment"]["capabilities"]["serverInstallation"] = json!({"kind": "npx"});
-        let copy = offer(&old, "0.1.17").expect("behind");
+        let copy = offer(&old, "0.1.17", None).expect("behind");
         assert_eq!(copy.denial.as_deref(), Some("Acme manages talia updates."));
         assert_eq!(
             copy.way,
@@ -1479,13 +1648,168 @@ mod tests {
         assert!(words.contains(MAY_STILL_RUN), "{words}");
     }
 
+    /// A server of talia, with what it says of how it was installed.
+    fn talia(version: &str, installation: &Value) -> Value {
+        let mut all = json!({"kind": "talia"});
+        for (key, value) in installation.as_object().expect("an object") {
+            all[key] = value.clone();
+        }
+        json!({"environment": {"serverVersion": version,
+            "capabilities": {"serverInstallation": all}}})
+    }
+
+    #[test]
+    fn a_server_of_talia_goes_to_the_apps_release() {
+        const GOAL: Option<&str> = Some("0.1.0-rehearsal.40");
+        let newest = |release: &str| json!({"release": release, "updatesTo": "newest"});
+        let runs = Way::Run {
+            method: Method::BootService,
+            progress: true,
+        };
+        let old = talia(APP_VERSION, &newest("0.1.0-rehearsal.9"));
+        let found = offer(&old, APP_VERSION, GOAL).expect("behind");
+        assert_eq!(found.way, runs);
+        assert_eq!(found.from, "talia 0.1.0-rehearsal.9");
+        assert_eq!(Some(found.to.as_str()), GOAL);
+        assert!(found.continues && found.talia);
+        // An app from source knows no release to go to.
+        assert_eq!(offer(&old, APP_VERSION, None), None);
+        for release in ["0.1.0-rehearsal.40", "0.1.0-rehearsal.41"] {
+            let as_new = talia(APP_VERSION, &newest(release));
+            assert_eq!(offer(&as_new, APP_VERSION, GOAL), None, "{release}");
+        }
+
+        // One waits there: a newer one is taken, an older one is passed over where that is known.
+        let mut waits = talia(
+            "talia 0.1.0-rehearsal.9 (0.1.0-rehearsal.50 is ready)",
+            &json!({}),
+        );
+        waits["environment"]["capabilities"]["serverSelfUpdate"] = json!("boot-service");
+        let to = |config: &Value| offer(config, APP_VERSION, GOAL).expect("behind").to;
+        assert_eq!(to(&waits), "0.1.0-rehearsal.50");
+        waits["environment"]["serverVersion"] =
+            json!("talia 0.1.0-rehearsal.9 (0.1.0-rehearsal.30 is ready)");
+        assert_eq!(
+            to(&waits),
+            "0.1.0-rehearsal.30",
+            "from before servers were told"
+        );
+        waits["environment"]["capabilities"]["serverInstallation"] =
+            json!({"kind": "talia", "release": "0.1.0-rehearsal.9", "updatesTo": "newest"});
+        assert_eq!(Some(to(&waits).as_str()), GOAL);
+    }
+
+    #[test]
+    fn a_server_of_talia_that_cannot_says_why() {
+        const GOAL: Option<&str> = Some("0.1.0-rehearsal.40");
+        let note = |installation: Value| {
+            let talia = talia(APP_VERSION, &installation);
+            match offer(&talia, APP_VERSION, GOAL).expect("behind").way {
+                Way::Note(why) => why,
+                way => panic!("{way:?}"),
+            }
+        };
+        let why = "This talia was built from source.";
+        assert_eq!(note(json!({"cannotUpdate": why})), why);
+        let by_hand = json!({"release": "0.1.0-rehearsal.9", "cannotUpdate": "By hand."});
+        assert_eq!(note(by_hand), "By hand.");
+        // From before it said anything of this.
+        assert!(note(json!({})).starts_with("An older talia runs there."));
+        let nightly = json!({"release": "0.1.0-nightly.20261201.1", "updatesTo": "newest"});
+        assert!(note(nightly).contains("talia update --channel stable"));
+    }
+
+    #[test]
+    fn a_talia_that_is_ready_says_its_release() {
+        let environment = &talia("0.1.17", &json!({"release": "0.2.0"}))["environment"];
+        let ready = json!({"type": "ready", "payload": {"at": "b", "environment": environment}});
+        let ready = Ready::read(&ready).expect("ready");
+        assert_eq!(ready.release.as_deref(), Some("0.2.0"));
+    }
+
+    #[test]
+    fn an_answer_lost_during_the_download_ends_with_the_word_on_that_update() {
+        let progress = json!({"stage": "downloading", "updateId": "this"});
+        let accepted = Accepted::unheard("0.1.0-rehearsal.40", &progress);
+        let ready = |status: &str| {
+            Ready::read(&json!({"type": "ready", "payload": {"at": "b",
+                "environment": {"serverVersion": "0.1.17"}, "updateOutcome": {"id": "this",
+                "status": status, "targetVersion": "0.1.17", "reason": "No."}}}))
+            .expect("ready")
+        };
+        assert!(ready("committed").ends(&accepted, None));
+        assert_eq!(ready("committed").check(&accepted), Ok(()));
+        assert_eq!(ready("rolled-back").check(&accepted), Err("No.".to_owned()));
+    }
+
+    #[test]
+    fn an_update_that_somebody_else_began_ends_with_that_version_or_without_it() {
+        let accepted = Accepted::joined("0.2.0", true);
+        let ready = |at: &str, release: &str, outcome: Value| {
+            let environment = &talia("0.1.17", &json!({"release": release}))["environment"];
+            let ready = json!({"type": "ready", "payload": {"at": at, "environment": environment,
+                "updateOutcome": outcome}});
+            Ready::read(&ready).expect("ready")
+        };
+        assert!(!ready("a", "0.1.0", Value::Null).ends(&accepted, Some("a")));
+        assert!(!ready("a", "0.1.0", Value::Null).ends(&accepted, None));
+        for release in ["0.2.0", "0.3.0"] {
+            let new = ready("b", release, Value::Null);
+            assert!(new.ends(&accepted, None));
+            assert_eq!(new.check(&accepted), Ok(()));
+        }
+        let failed = json!({"id": "x", "status": "rolled-back", "reason": "It did not start."});
+        let old = ready("b", "0.1.0", failed);
+        assert!(old.ends(&accepted, Some("a")));
+        assert_eq!(old.check(&accepted), Err("It did not start.".to_owned()));
+        // A talia from before `release` compares as newer than the release it is to go to.
+        for version in ["0.1.17", "talia 0.3.0 (0.4.0 is ready)"] {
+            let ready = |at: &str| {
+                let environment = json!({ "serverVersion": version });
+                let payload = json!({"at": at, "environment": environment});
+                Ready::read(&json!({"type": "ready", "payload": payload})).expect("ready")
+            };
+            let accepted = Accepted::joined("0.1.0-rehearsal.40", true);
+            assert!(!ready("a").ends(&accepted, Some("a")), "{version}");
+            assert!(ready("b").ends(&accepted, Some("a")), "{version}");
+            assert!(ready("b").check(&accepted).is_err(), "{version}");
+        }
+        // Upstream's says only that.
+        let upstream = json!({"at": "a", "environment": {"serverVersion": "0.1.18"}});
+        let upstream = Ready::read(&json!({"type": "ready", "payload": upstream})).expect("ready");
+        assert!(upstream.ends(&Accepted::joined("0.1.18", false), Some("a")));
+        assert!(!upstream.ends(&Accepted::joined("0.1.19", false), Some("a")));
+        let refusal = |reason: &str| Refusal {
+            tag: "ServerSelfUpdateError".to_owned(),
+            text: json!({ "reason": reason }).to_string(),
+        };
+        assert!(is_at_one(&refusal(
+            "A server update is already in progress."
+        )));
+        assert!(!is_at_one(&refusal("There is no room.")));
+    }
+
+    #[test]
+    fn a_server_that_says_nothing_yet_has_not_reached_anything() {
+        let at = |release: &str| {
+            talia(
+                "0.1.17",
+                &json!({"release": release, "updatesTo": "newest"}),
+            )
+        };
+        assert!(!reached(&Value::Null, "0.1.17", Some("0.2.0")));
+        assert!(!reached(&at("0.1.0"), "0.1.17", Some("0.2.0")));
+        assert!(reached(&at("0.2.0"), "0.1.17", Some("0.2.0")));
+        assert!(reached(&at("0.3.0"), "0.1.17", Some("0.2.0")));
+    }
+
     /// Review of 8c6c3a3f8: asserts what is right, and fails there. What talia's server says
     /// today: no `serverSelfUpdate`, no `serverInstallation`.
     #[test]
     fn review_an_old_talia_is_not_told_to_run_t3() {
         let talia = json!({"environment": {"serverVersion": "0.1.17", "capabilities": {
             "repositoryIdentity": true, "npmReleaseLookup": true}}});
-        let offer = offer(&talia, "0.1.18").expect("behind");
+        let offer = offer(&talia, "0.1.18", None).expect("behind");
         assert!(matches!(offer.way, Way::Note(_)), "{:?}", offer.way);
     }
 }
