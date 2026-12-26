@@ -1,16 +1,19 @@
 # Puts Talia Connect's account service up, or changes it, at Cloudflare, with its database (connect/service/README.md, "Putting it up").
 # Started by hand only, and only on `main`.
 #
-# SECURITY: the tokens and keys lie in the environment `connect`. A person has to allow each run there, and it is open to `main` alone.
-#   - That holds against a pull request, against a workflow and against others who may write here. It does NOT hold against whoever has a
-#     token with administration rights of this repository, or one of the person who allows the runs: with it a run can be allowed through
-#     GitHub's API, or the rule taken away. The owner accepts that.
-#   - The environment has to be there, with its protection, BEFORE the first run: a run that names a missing one makes it, without protection.
-#     `rehearse` looks at that first (connect/service/guard) and ends when a person would not be asked.
+# SECURITY: the tokens and keys lie in the environment `connect`, which is open to `main` alone. The owner does not want to be asked at each
+# run, so nobody is, as long as nothing changes but the service's program and its settings (the variables and secrets of `connect`).
+#   - `check`, `plan`: change nothing. `deploy`: makes the plan, reads it (connect/service/small) and goes on only when it is that small.
+#     Else it changes nothing and ends red.
+#   - `prepare`, `deploy-large`: wait first for a person, in the environment `connect-approve`, which has no secrets.
+#   - That holds against a pull request and against a mistake: a run that takes away more than it should. It does NOT hold against whoever
+#     may put something on `main`: that is what runs here, with the secrets. The owner accepts that.
+#   - Both environments have to be there, with their protection, BEFORE the first run: a run that names a missing one makes it, without
+#     protection. `rehearse` looks at that first (connect/service/guard) and ends when something is missing.
 #   - `rehearse` then plays the same deployment against made-up answers. It has no secret.
 #   - `account` is given secrets in one step alone, the last one. What is installed from npm is installed before it, without them.
 #   - No cache, only GitHub's own actions, each by its commit; the token of the run may read this repository and its rules, and nothing else.
-# To see before one allows: run `plan`, read it, then run `deploy`.
+# Before `deploy-large`: run `plan` and read it.
 name: Connect
 run-name: Connect ${{ inputs.what }}
 
@@ -18,11 +21,11 @@ on:
   workflow_dispatch:
     inputs:
       what:
-        description: "check: are the settings complete? prepare: once, at the very beginning. plan: what would change. deploy: change it."
+        description: "check: are the settings complete? plan: what would change. deploy: change it, if it is only the program and its settings. With a yes: prepare (once, at the very beginning), deploy-large."
         required: true
         type: choice
         default: plan
-        options: [check, prepare, plan, deploy]
+        options: [check, plan, deploy, prepare, deploy-large]
 
 permissions: {}
 
@@ -68,9 +71,23 @@ jobs:
           PNPM: ${{ steps.pin.outputs.pnpm }}
       - run: connect/service/test --orders
 
-  account:
+  approve:
     needs: rehearse
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (inputs.what == 'prepare' || inputs.what == 'deploy-large')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: connect-approve
+    permissions: {}
+    steps:
+      - run: echo "A person allowed this run."
+
+  account:
+    needs: [rehearse, approve]
+    # `approve` is left out for what needs no yes. Without `!cancelled()` this job would then be left out, too.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.rehearse.result == 'success' &&
+      (needs.approve.result == 'success' ||
+      (needs.approve.result == 'skipped' && contains(fromJSON('["check", "plan", "deploy"]'), inputs.what)))
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     environment: connect
@@ -94,7 +111,9 @@ jobs:
         run: |
           case "$WHAT" in
             check | prepare | plan) connect/service/deploy "$WHAT" ;;
-            deploy) connect/service/deploy deploy --yes ;;
+            deploy) connect/service/deploy deploy --small ;;
+            deploy-large) connect/service/deploy deploy --yes ;;
+            *) exit 2 ;;
           esac
         env:
           WHAT: ${{ inputs.what }}

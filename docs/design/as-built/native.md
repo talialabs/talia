@@ -3600,6 +3600,23 @@ words), `app/src/app/access.rs`, `access_view.rs`.
   lists in `directEndpoints`; a loopback address gets no QR code, as the web
   app. The code is made by `qrcodegen` (MIT), as the server's is; a test reads
   it back with `rqrr` (dev-dependency, MIT or Apache-2.0, and ISC).
+- Not upstream's: a link can also name the machine's Talia Connect address
+  (`tunnelHostname` of the link state, which the server says only while the
+  tunnel is open; asked every 30 seconds while the page is shown). It is offered
+  only while the last answer is of this connection and this opening of the page,
+  and while nothing is being switched. The person chooses it for each link anew;
+  a machine that the app reaches over the account has no other address by itself,
+  so there the link waits for the choice. Beside it stands that the link lets in
+  from anywhere and that "Require approval for new devices" does not ask for it.
+  A link with "Configure relay (admin)" is not offered it, as `talia pair
+  --connect`. The made-up address that a machine of an account is saved under
+  (`.connect.invalid`) is never in a link. If the tunnel closes, the link names
+  the address before it again, or none. An app that was itself paired at the
+  Connect address does not take it for an ordinary one either: it is known by
+  the last one the machine named, whatever became of it, and before anything was
+  heard by its form (`<stage>-<16 digits>.<zone>` over https). The zone is not
+  looked at, since only the service knows it. So on a machine linked with another
+  service (T3's) such a link has only its code.
 - Unlike the web app: revoking a device asks first. The web app has no button
   for this app's own access and the server refuses it; so there is none here.
   Neither has a way to rename a device.
@@ -5225,7 +5242,58 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   order this is so in upstream too, and here: where Talia Connect comes first and was away for a moment at the end of
   the last run, the app begins with the address behind it and stays there until that one breaks, the order is changed
   or a way is added.
-- Not built: learned routes. `checkHttpOrigin` is no
+- **Addresses a machine tells itself** ("found automatically", `routes/found.rs`, `client/found.rs`; upstream's
+  `mergeLearnedRoutes`). The configuration of a connected server names its home network and Tailscale. While it is
+  reached over the account these become ways, each behind the others of its kind and before what is farther. One that
+  is told no longer goes, also over a paired way; over SSH nothing is heard. They are no saved ways: the client alone
+  puts them between those the app tells of, the app only shows them, and they are in no question of who is trusted
+  with pull requests (upstream leaves them out there too).
+  - Each has a session of its own, bound to this device's key (`Machine::at`): first the address must say that it is
+    that machine, then the account is asked for a code, and the code is changed for a session at that address.
+    Upstream has one session for all addresses. So a renewal asks the account once more, and "Authorized clients" has
+    a row for each address that was used.
+  - An address with a paired token of its own goes before a found one. A paired token is sent to no address but its
+    own, so a machine without the way over the account learns nothing. Upstream sends it to learned addresses, over
+    plain HTTP only where it was paired so.
+  - They are in `found.json` beside `way.json`, with the saved address of the account's way. Without that way among the
+    ways they are not used, and they stay in the file: the app may tell of the account late, and an address that was
+    dropped for that would come back only after the next connection over the account.
+  - **Different from upstream on purpose: the person is asked before an address that nothing encrypts is used**, once
+    for each machine (`Found::asks`, `client/found.rs`, `store/unencrypted.rs`; `app/unencrypted.rs`). Until the yes it
+    is shown and not used: whoever is there is asked who it is, and no code, proof or session is sent. Asked are plain
+    HTTP addresses at home. HTTPS and Tailscale go unasked, and so does an address that the person paired by hand,
+    which is no yes for a found one.
+    - At home are the private numbers (RFC 1918, `fc00::/7`) and the link-local ones (`169.254.0.0/16`, `fe80::/10`).
+      Any other number over plain HTTP is never used by itself, never asked about and not in the list, `100.64.0.0/10`
+      included where the machine does not tell it as Tailscale's. A person can pair it by hand.
+    - What counts is where the connection really goes (`Trust::over` in `transport.rs`), not what a name says. A name is
+      resolved for each connection, and called only when all its numbers are at home, at just these numbers. One that
+      was at home and leads outside now is used no longer, whatever the yes says. The question stands at a name only
+      once the machine answered there at home.
+    - A plain address of Tailscale (`100.64.0.0/10` that the machine tells as Tailscale's, its own IPv6 numbers,
+      `*.ts.net`) is called only at a number of Tailscale's, and used only when the connection leaves by Tailscale's
+      own interface, which is looked at before anything is sent (`is_from_tailscale`). A number of these ranges at this
+      computer's end is no proof: any network can give one out, and WARP and providers do. The interface that has it
+      must lead to one other end alone, and be named `tailscale…` or have a number of `fd7a:115c:a1e0::/48` beside (on
+      a Mac it is some `utun`), and no other interface may have the same number. In doubt such an address is not used,
+      and there is no question: also where a router alone has Tailscale, or it runs without an interface.
+    - The yes is of the machine's id and this device, in `unencrypted.json`, for all such addresses that it tells later.
+      "Stop using it" takes it back: everything that goes there ends at once, also forwarded ports and pages, which
+      hold on to the address they began at, and nothing that waits is sent there any more (`Yes` in
+      `connect/machine.rs`, which each such address has). "Remove…" forgets it, as does the end of the
+      sign-in for a machine that goes with it. Another running copy of the app hears of an answer at its next start.
+    - One message for each machine leads to the question, ever, and only when the machine answers there and the address
+      would come before the way in use.
+  - What the yes means: over plain HTTP somebody in between can read everything, change it, and send commands with this
+    device's rights for as long as they are in between. Whoever only knows the machine's id, which is public, can
+    pretend to be the machine: the id is no proof of it. Somebody who can reach the machine passes the rest on to it.
+    The session is of no use to them afterwards, as each request is signed with the key. Upstream has the same gap, and
+    does not ask.
+  - A session that was opened at such an address may live up to 60 minutes after the machine was unlinked from the
+    account: the machine ends it by its time.
+  - At most 16 different addresses of a machine are taken (`MOST`).
+  - Not built: their place cannot be changed. They stand before Talia Connect also where that was put first.
+- `checkHttpOrigin` is no
   check of a pairing link: upstream asks by it whether the HTTP address still answers after an upload or a picture failed.
 
 ### Linking a machine (`connect/link.rs`)
@@ -5300,7 +5368,8 @@ link state says beforehand whether it would.
 - The command is what the server says it is (`connectCommand`), else the usual place with what to do when it is
   not there. While it stands on the page or in the setup, the machine is asked every 5 s and not every 30, so
   that the switch comes by itself once it was run.
-- "This computer" in the words is the server that the setup names so (`App::this_computer`).
+- The words say where to run it: "this computer" is the server that the setup names so (`App::this_computer`),
+  any other goes by the name it has in the app.
 
 ### The setup after a sign-in (`app/connect_setup.rs`, `connect_setup_view.rs`)
 
@@ -6346,3 +6415,11 @@ points on, else the list. The choice of the list is not kept over a start.
   wrote and the person changed is kept by the thread's id. A start that fails puts words and pictures back.
 - The button shows the reports of one server: where a report waits or is on its way, else the one with the keyboard. Words on a
   server that is too old for reports do not count.
+- **Which account writes** (`report_box::model`): the configured one if it is a Claude with room, else the first of the server's
+  list that has room. "Room" is the rule by which the server holds delegated work back (`exhausted_window` of
+  `talia-launch-slots`); load balancing ("Auto balance") chooses machines, not accounts, and has no part in it. "Try again" sends
+  the whole failed message once more (`retry::payload`), with another account if its own is at the limit. Where none has room
+  the box says when the first one resets.
+- **A server that takes no reports from this sign-in** (`ReportsForbiddenError`: a session that is not the desktop app's, as
+  `talia auth session issue` makes one) is answered with what to do (`fault_reports::refused`), here and in Settings,
+  Reports, and everything typed stays. The app renews no sign-in for it: pairing itself always gives a good one.

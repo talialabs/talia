@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use hyper::Method;
 use serde::Deserialize;
+use tokio::sync::watch;
 
 use super::World;
 use super::account::{Account, SignIn, account_read, lock};
@@ -17,8 +18,10 @@ use super::proof::{BadKey, Key, device_code};
 use super::refusal::{Kind, Refusal};
 use super::web::{By, NoAnswer, Sent, ask};
 use crate::keys::OTHER_SERVER;
+use crate::routes::Found;
 use crate::store::Token;
 use crate::time::Millis;
+use crate::transport::{Over, Trust};
 use crate::wire::Environment;
 
 /// A session this close to its end is had anew first (`DPOP_ACCESS_TOKEN_REFRESH_SKEW_MS`).
@@ -42,11 +45,56 @@ struct Of {
     /// The sign-in it is used under. Once that is over, so is this.
     turn: u64,
     environment_id: String,
+    /// The one address it is asked at, which it told itself. None: where the account says that it is.
+    at: Option<Found>,
+    /// The yes that this address needs. None: it needs none.
+    yes: Option<Yes>,
     /// Where it was last. Empty before that is known.
     origin: Mutex<String>,
     pass: Mutex<Option<Pass>>,
     /// Held while a session is asked for: once at a time.
     asking: tokio::sync::Mutex<()>,
+}
+
+/// What the person says to a machine's addresses at home that nothing encrypts. Every clone is the
+/// same one. A yes that was taken back stays so: the next is another one.
+#[derive(Clone)]
+pub(crate) struct Yes(Arc<Answer>);
+
+struct Answer {
+    given: bool,
+    taken_back: watch::Sender<bool>,
+}
+
+impl Yes {
+    pub(crate) fn new(given: bool) -> Self {
+        Self(Arc::new(Answer {
+            given,
+            taken_back: watch::Sender::new(false),
+        }))
+    }
+
+    /// Everything that goes by it ends, and nothing more is sent.
+    pub(crate) fn take_back(&self) {
+        self.0.taken_back.send_replace(true);
+    }
+
+    fn holds(&self) -> bool {
+        self.0.given && !*self.0.taken_back.borrow()
+    }
+
+    async fn taken_back(&self) {
+        let mut taken_back = self.0.taken_back.subscribe();
+        // The sender is held here.
+        let _ = taken_back.wait_for(|is| *is).await;
+    }
+}
+
+/// Nobody has said yes so far.
+impl Default for Yes {
+    fn default() -> Self {
+        Self::new(false)
+    }
 }
 
 /// What opens the machine now: an address, and what is good there and nowhere else.
@@ -85,6 +133,11 @@ impl std::fmt::Debug for Machine {
     }
 }
 
+fn not_let() -> Refusal {
+    let words = "This address is not encrypted, and you have not said that it may be used.";
+    Refusal::new(Kind::Blocked, words)
+}
+
 impl Account {
     /// A machine of the account, to connect to with [`crate::Client::start_over`]. None when
     /// nobody is signed in. While the files are read at the start there is one, which waits for that,
@@ -102,6 +155,8 @@ impl Account {
                 account: self.clone(),
                 turn,
                 environment_id: environment_id.to_owned(),
+                at: None,
+                yes: None,
                 origin: Mutex::new(listed.map_or_else(String::new, |one| one.origin.clone())),
                 pass: Mutex::default(),
                 asking: tokio::sync::Mutex::default(),
@@ -116,9 +171,56 @@ impl Machine {
         &self.0.environment_id
     }
 
-    /// Whether it is used under the same sign-in.
+    /// The same machine at an address that it told itself. The account opens it there with a session
+    /// of its own: what is good at one address is sent to no other. `yes` counts where the person is
+    /// asked about the address.
+    pub(crate) fn at(&self, found: &Found, yes: &Yes) -> Self {
+        Self(Arc::new(Of {
+            account: self.0.account.clone(),
+            turn: self.0.turn,
+            environment_id: self.0.environment_id.clone(),
+            at: Some(found.clone()),
+            yes: found.asks().then(|| yes.clone()),
+            origin: Mutex::new(found.origin.clone()),
+            pass: Mutex::default(),
+            asking: tokio::sync::Mutex::default(),
+        }))
+    }
+
+    /// Whether it is asked at an address that it told itself.
+    pub(crate) fn is_found(&self) -> bool {
+        self.0.at.is_some()
+    }
+
+    /// Over what alone it is asked at an address that it told itself ([`Found::over`]).
+    fn over_what(&self) -> Option<Over> {
+        self.0.at.as_ref().and_then(Found::over)
+    }
+
+    /// What is believed of a connection to it.
+    pub(crate) fn trust(&self, trust: &Trust) -> Trust {
+        match self.over_what() {
+            Some(over) => trust.over(over),
+            None => trust.clone(),
+        }
+    }
+
+    /// Whether it is used under the same sign-in: both end with that.
+    pub(crate) fn ends_with(&self, other: &Self) -> bool {
+        self.0.turn == other.0.turn
+    }
+
+    /// Whether it is used under the same sign-in, at the same address.
     pub(crate) fn is_same(&self, other: &Self) -> bool {
-        self.0.turn == other.0.turn && self.0.environment_id == other.0.environment_id
+        let at = |one: &Self| one.0.at.as_ref().map(|at| at.origin.clone());
+        self.ends_with(other)
+            && self.0.environment_id == other.0.environment_id
+            && at(self) == at(other)
+            && self.over_what() == other.over_what()
+            && match (&self.0.yes, &other.0.yes) {
+                (Some(one), Some(other)) => Arc::ptr_eq(&one.0, &other.0),
+                (one, other) => one.is_none() && other.is_none(),
+            }
     }
 
     /// Its address, which is no secret.
@@ -135,11 +237,29 @@ impl Machine {
         self.0.account.inner().same(self.0.turn)
     }
 
+    /// Whether what opens the machine may be sent to it: the person is signed in, and has said yes to
+    /// an address that needs it.
+    pub(crate) fn may_be_sent(&self) -> Result<(), Refusal> {
+        self.signed_in()?;
+        match &self.0.yes {
+            Some(yes) if !yes.holds() => Err(not_let()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Waits until the person takes the yes back that this address needs.
+    pub(crate) async fn taken_back(&self) {
+        match &self.0.yes {
+            Some(yes) => yes.taken_back().await,
+            None => std::future::pending().await,
+        }
+    }
+
     /// The session, if there is one that is good for a while. None is given once the person has
     /// signed out.
     fn held(&self) -> Result<Option<Pass>, Refusal> {
         let mut pass = lock(&self.0.pass);
-        self.signed_in().inspect_err(|_| *pass = None)?;
+        self.may_be_sent().inspect_err(|_| *pass = None)?;
         let now = self.now();
         Ok(pass.clone().filter(|pass| pass.expires_at - EARLY > now))
     }
@@ -154,11 +274,15 @@ impl Machine {
         if let Some(pass) = self.held()? {
             return Ok(pass);
         }
-        let asked = tokio::time::timeout(PATIENCE, self.ask()).await;
+        let asked = tokio::select! {
+            biased;
+            () = self.taken_back() => return Err(not_let()),
+            asked = tokio::time::timeout(PATIENCE, self.ask()) => asked,
+        };
         let silent = || Refusal::machine_away("Timed out renewing the environment credential.");
         let given = asked.unwrap_or_else(|_| Err(silent()));
         let mut pass = lock(&self.0.pass);
-        self.signed_in().inspect_err(|_| *pass = None)?;
+        self.may_be_sent().inspect_err(|_| *pass = None)?;
         let given = given?;
         lock(&self.0.origin).clone_from(&given.origin);
         *pass = Some(given.clone());
@@ -192,14 +316,21 @@ impl Machine {
     /// Asks the service for a way to the machine, and the machine for a session.
     async fn ask(&self) -> Result<Pass, Refusal> {
         let (inner, id) = (self.0.account.inner(), &self.0.environment_id);
-        let (trust, world) = (&inner.asker.trust, &inner.asker.world);
+        let world = &inner.asker.world;
+        let trust = &self.trust(&inner.asker.trust);
         // Before this device's key, which is in the same file and would be made anew.
         account_read(inner).await;
         if inner.is_unread() {
             inner.look(self.0.turn).await?;
         }
-        let way = inner.way(self.0.turn, id).await?;
-        let origin = way.origin;
+        let (origin, way) = match &self.0.at {
+            // The account is asked for nothing before it is known that the machine is there.
+            Some(found) => (found.origin.clone(), None),
+            None => {
+                let way = inner.way(self.0.turn, id).await?;
+                (way.origin, Some(way.credential))
+            }
+        };
         let address = format!("{origin}/.well-known/t3/environment");
         let answer = ask(trust, Method::GET, &address, By::Nobody, Sent::Nothing);
         let answer = answer.await.map_err(NoAnswer::of_machine)?;
@@ -215,6 +346,10 @@ impl Machine {
         if there.environment_id != *id {
             return Err(Refusal::new(Kind::Blocked, OTHER_SERVER));
         }
+        let credential = match way {
+            Some(credential) => credential,
+            None => inner.way(self.0.turn, id).await?.credential,
+        };
         let key = inner.key().await?;
         let address = format!("{origin}/oauth/token");
         let proof = key.prove("POST", &address, None, &world.once());
@@ -224,7 +359,7 @@ impl Machine {
                 "grant_type",
                 "urn:ietf:params:oauth:grant-type:token-exchange",
             ),
-            ("subject_token", way.credential.as_str()),
+            ("subject_token", credential.as_str()),
             (
                 "subject_token_type",
                 "urn:t3:params:oauth:token-type:environment-bootstrap",
@@ -236,7 +371,7 @@ impl Machine {
             ("client_label", "talia desktop"),
             ("client_device_type", "desktop"),
         ];
-        self.signed_in()?;
+        self.may_be_sent()?;
         let by = By::Key {
             proof: &proof,
             token: None,
@@ -273,8 +408,17 @@ impl Machine {
         })
     }
 
-    /// Waits until the person has signed out, or somebody else has signed in.
+    /// Waits until this address of the machine is not to be used any more: [`Machine::signed_out`],
+    /// or the yes to it is taken back.
     pub(crate) async fn over(&self) {
+        tokio::select! {
+            () = self.signed_out() => {}
+            () = self.taken_back() => {}
+        }
+    }
+
+    /// Waits until the person has signed out, or somebody else has signed in.
+    pub(crate) async fn signed_out(&self) {
         let mut turns = self.0.account.inner().turns();
         // The account is held here: its sender does not go.
         let _ = turns.wait_for(|turn| *turn != self.0.turn).await;
@@ -285,7 +429,7 @@ impl Machine {
     /// refusal that somebody has to do something about it only looks. Ends with the sign-in.
     pub(crate) async fn keep_fresh(&self) {
         let mut asks = true;
-        while self.signed_in().is_ok() {
+        while self.may_be_sent().is_ok() {
             let ends = lock(&self.0.pass).as_ref().map(|pass| pass.expires_at);
             let left = ends.map_or(0, |ends| ends - EARLY - self.now());
             let left = Duration::from_millis(u64::try_from(left).unwrap_or(0));

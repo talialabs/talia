@@ -9,10 +9,12 @@
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
+use url::{Host, Url};
 
 use super::account::SignIn;
 use super::link::{ELSEWHERE, Failure, Step};
 use super::place::origin;
+use super::saved::over_connect;
 
 /// What the machine says of its link (`EnvironmentCloudLinkStateResult`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -42,6 +44,9 @@ pub struct LinkState {
     /// Whether this session may do all of a link. Not said by an older server.
     #[serde(default)]
     linkable_here: Option<bool>,
+    /// The name its tunnel leads to it by. Said only while the tunnel is open.
+    #[serde(default)]
+    tunnel_hostname: Option<String>,
     /// How this session stands to the right to link the machine. Only talia's server says it.
     #[serde(default, rename = "connectRight", deserialize_with = "known")]
     right: Option<Right>,
@@ -83,11 +88,42 @@ fn known<'de, D: Deserializer<'de>, T: DeserializeOwned>(from: D) -> Result<Opti
     Ok(said.and_then(|said| serde_json::from_value(said).ok()))
 }
 
+/// Whether an address looks like one that an account service gives a machine:
+/// `https://<stage>-<16 digits>.<zone>` (`managedEndpointHostname`). The zone is the service's, and
+/// nobody tells the app.
+#[must_use]
+pub fn looks_like_a_tunnel(address: &str) -> bool {
+    let name = { address.strip_prefix("https://") }.and_then(|name| name.split_once('.'));
+    let key = name.and_then(|(label, _)| label.rsplit_once('-'));
+    let is_digit = |byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    key.is_some_and(|(stage, key)| {
+        !stage.is_empty() && key.len() == 16 && key.bytes().all(is_digit)
+    })
+}
+
 impl LinkState {
     /// `isManagedTunnelActive`, for somebody who has only the machine's word.
     #[must_use]
     pub fn is_on(&self) -> bool {
         !self.link_revoked && self.managed_tunnel_active.unwrap_or(self.linked)
+    }
+
+    /// Where the tunnel leads to the machine, without a slash at its end, for a pairing link. None
+    /// unless it is linked and the tunnel is open.
+    #[must_use]
+    pub fn address(&self) -> Option<String> {
+        self.tunnel().filter(|_| self.linked && self.is_on())
+    }
+
+    /// The same, however the link stands: only to know the address again.
+    #[must_use]
+    pub fn tunnel(&self) -> Option<String> {
+        let name = self.tunnel_hostname.as_deref()?;
+        let address = format!("https://{name}");
+        let url = Url::parse(&address).ok()?;
+        // A name and nothing else, and not the one that a machine of an account is saved under.
+        let is_name = url.host() == Some(Host::Domain(name));
+        (is_name && !over_connect(&address)).then_some(address)
     }
 
     /// `cloudChangeReplacesLink` for turning it on. Also of one whose link is gone and whose tunnel
@@ -219,6 +255,8 @@ pub struct Facts<'a> {
     pub own: bool,
     /// The machine is the one that the app runs on.
     pub this_computer: bool,
+    /// What the app calls it, where it has a name.
+    pub name: Option<&'a str>,
 }
 
 /// What to run on the machine, where it cannot be switched from here.
@@ -348,7 +386,7 @@ impl Row {
         let there = if facts.this_computer {
             "this computer"
         } else {
-            "that machine"
+            facts.name.unwrap_or("that machine")
         };
         let row = Self::new(&format!("{why} on {there}:"), Control::Nothing);
         Self {
@@ -518,6 +556,51 @@ pub(super) mod tests {
         serde_json::from_value(state).expect("a state")
     }
 
+    #[test]
+    fn a_link_gets_the_address_only_while_the_tunnel_is_open() {
+        let open = json!({"linked": true, "managedTunnelActive": true, "linkRevoked": false,
+            "tunnelHostname": "prod-0123456789.connect.example"});
+        let address = |key: &str, value: Value| {
+            let mut state = open.clone();
+            state[key] = value;
+            read(state).address()
+        };
+        let there = "https://prod-0123456789.connect.example";
+        assert_eq!(address("linked", json!(true)).as_deref(), Some(there));
+        assert_eq!(address("linked", json!(false)), None);
+        assert_eq!(address("managedTunnelActive", json!(false)), None);
+        assert_eq!(address("linkRevoked", json!(true)), None);
+        for name in [
+            Value::Null,
+            json!(""),
+            json!("0123456789abcdef.connect.invalid"),
+            json!("prod.example/x"),
+            json!("prod.example:8443"),
+            json!("someone@prod.example"),
+            json!("127.0.0.1"),
+        ] {
+            assert_eq!(address("tunnelHostname", name.clone()), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn the_address_of_a_tunnel_is_known_by_its_form() {
+        assert!(looks_like_a_tunnel(
+            "https://prod-0123456789abcdef.connect.example"
+        ));
+        for other in [
+            "http://prod-0123456789abcdef.connect.example",
+            "https://prod-0123456789.connect.example",
+            "https://prod-0123456789abcdeg.connect.example",
+            "https://0123456789abcdef.connect.example",
+            "https://box.tail1234.ts.net",
+            "https://box.example/prod-0123456789abcdef.x",
+            "",
+        ] {
+            assert!(!looks_like_a_tunnel(other), "{other}");
+        }
+    }
+
     const ALL: May = May {
         read: Some(true),
         write: Some(true),
@@ -542,6 +625,7 @@ pub(super) mod tests {
         away: bool,
         own: bool,
         this_computer: bool,
+        name: Option<&'static str>,
     }
 
     fn row(state: &Value, change: impl FnOnce(&mut Case)) -> Row {
@@ -554,6 +638,7 @@ pub(super) mod tests {
             away: false,
             own: true,
             this_computer: false,
+            name: None,
         };
         change(&mut case);
         Row::of(&Facts {
@@ -567,6 +652,7 @@ pub(super) mod tests {
             away: case.away,
             own: case.own,
             this_computer: case.this_computer,
+            name: case.name,
         })
     }
 
@@ -709,9 +795,16 @@ pub(super) mod tests {
             assert_eq!(command.otherwise, None);
         }
         assert_eq!(row(&never, |_| {}).note.as_deref(), Some(PAIR_AGAIN));
+        let named = row(&never, |case| case.name = Some("Workshop"));
+        assert!(
+            named.words.ends_with("in a terminal on Workshop:"),
+            "{named:?}"
+        );
         // Neither is of use over the account, and this computer's is looked after by itself.
         assert_eq!(row(&never, |case| case.own = false).note, None);
-        let here = row(&never, |case| case.this_computer = true);
+        let here = row(&never, |case| {
+            (case.this_computer, case.name) = (true, Some("Workshop"));
+        });
         assert!(here.words.ends_with("on this computer:"), "{here:?}");
         assert_eq!(here.note, None);
     }
@@ -762,6 +855,7 @@ pub(super) mod tests {
                 away: false,
                 own: true,
                 this_computer: false,
+                name: None,
             };
             change(&mut facts);
             Hold::of(&facts, wanted)

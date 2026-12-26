@@ -10,6 +10,7 @@ use talia_native_client::fault_reports::{LIST, SEND};
 use talia_native_client::{Action, Call, Event, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
+use crate::report_box::not_the_app;
 use crate::server::{now, until};
 use crate::window::{actions, main_of};
 use crate::{FRAME, enter, scene, settle};
@@ -221,6 +222,27 @@ fn a_server_without_reports_says_so() {
     click(&mut runtime, "reports-again");
     answer(&mut runtime, LIST, Ok(reports()));
     assert!(there(&runtime, "report-picture"));
+}
+
+#[test]
+fn a_sign_in_that_may_not_report_is_told_what_to_do() {
+    let mut runtime = scene("settings-reports-open");
+    runtime
+        .state
+        .main_mut()
+        .expect("the main screen")
+        .environment = "Desk".to_owned();
+    click(&mut runtime, "report-send");
+    answer(&mut runtime, SEND, Err(not_the_app()));
+    assert!(there(&runtime, "report-failure"));
+    assert!(said(&runtime).contains("Run “talia pair” there."));
+    answer(&mut runtime, LIST, Err(not_the_app()));
+    let words = said(&runtime);
+    assert!(
+        words.contains("The sign-in that this app has on Desk"),
+        "{words}"
+    );
+    assert!(there(&runtime, "reports-again"));
 }
 
 // ---- the real server ----

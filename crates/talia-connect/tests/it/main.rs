@@ -2,6 +2,7 @@
 //! against a stand-in for the account service.
 #![allow(clippy::unwrap_used)]
 
+mod address;
 mod apps;
 mod closing;
 mod commands;

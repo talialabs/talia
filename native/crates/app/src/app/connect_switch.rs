@@ -9,7 +9,7 @@ use rune::{Tx, WakeKey};
 use talia_native_client::Action;
 use talia_native_client::connect::{
     Account, Ask, Control, Facts, Failure, Heard, Hold, Known, LinkState, LinkStep, May, Roster,
-    Row, SignIn, Told, over_connect,
+    Row, SignIn, Told, looks_like_a_tunnel, over_connect,
 };
 use talia_native_client::connection::State as Connection;
 use talia_native_client::time::Millis;
@@ -31,6 +31,9 @@ const CONFIGURE: &str = "relay:configure";
 #[derive(Default)]
 pub struct State {
     known: Known,
+    /// The last address of its tunnel that was heard, whatever became of it: a link never names it
+    /// as if it were an ordinary one.
+    tunnel: Option<String>,
     /// The connection was away since then.
     stale: bool,
     /// The question under way how it stands.
@@ -39,6 +42,9 @@ pub struct State {
     due: Option<Millis>,
     /// The page was shown at the last look.
     shown: bool,
+    /// It was heard over the connection there is now, and the page was not closed since: an address
+    /// of the time before may lead nowhere.
+    fresh: bool,
     /// The setup after a sign-in needs it, whatever page is shown.
     wanted: bool,
     /// The press under way.
@@ -91,6 +97,7 @@ impl State {
             asking: None,
             due: None,
             shown: false,
+            fresh: false,
             wanted: false,
             // Its answer goes with the old connection. The machine is asked how it stands.
             holding: None,
@@ -150,7 +157,15 @@ impl Main {
                 None => !self.over_connect(),
             },
             this_computer: state.this_computer,
+            name: self.connect_name(),
         })
+    }
+
+    /// What the app calls the machine, as in [`Main::server_label`].
+    fn connect_name(&self) -> Option<&str> {
+        let said = self.server_config().value()["environment"]["label"].as_str();
+        let own = Some(self.environment.as_str()).filter(|name| !name.is_empty());
+        own.or(said).filter(|name| !name.trim().is_empty())
     }
 
     /// The switch "Hold webhooks while offline".
@@ -180,6 +195,7 @@ impl Main {
         let notice = match held {
             Ok(link) => {
                 state.holding = None;
+                state.tunnel = link.tunnel().or(state.tunnel.take());
                 state.known = Known::Read(link);
                 let (title, words) = if on {
                     (
@@ -210,6 +226,7 @@ impl Main {
     pub(super) fn connect_switch_lost(&mut self) {
         let state = &mut self.connect_switch;
         state.stale = true;
+        state.fresh = false;
         state.due = None;
         // Whatever comes of that is from before.
         state.asking = None;
@@ -272,6 +289,25 @@ impl Main {
         is_on(&self.connect_switch.known) == Some(true) && !self.connect_is_anothers()
     }
 
+    /// Where its tunnel leads to it, for a pairing link: only while it is linked with Talia Connect,
+    /// the tunnel is open, and nothing is being changed about that.
+    pub(crate) fn connect_address(&self) -> Option<String> {
+        let state = &self.connect_switch;
+        let Known::Read(link) = &state.known else {
+            return None;
+        };
+        let service = state.service.as_deref();
+        let elsewhere = service.is_some_and(|service| link.is_elsewhere(service));
+        let holds = state.fresh && !state.stale && state.switching.is_none() && !elsewhere;
+        link.address().filter(|_| holds)
+    }
+
+    /// Whether an address is that of its tunnel, also while it is not offered or nothing was heard
+    /// yet: the app may have been paired there.
+    pub(super) fn is_tunnel(&self, address: &str) -> bool {
+        self.connect_switch.tunnel.as_deref() == Some(address) || looks_like_a_tunnel(address)
+    }
+
     /// Whether it is on for another account than the one that is signed in here.
     pub(crate) fn connect_is_anothers(&self) -> bool {
         let user = match &self.connect_switch.sign_in {
@@ -316,6 +352,7 @@ impl Main {
                 }
                 state.asking = None;
                 state.stale = false;
+                state.fresh = true;
                 state.holding = None;
                 let ended = { state.switching.as_ref() }.is_some_and(|one| one.ended);
                 if ended {
@@ -325,6 +362,9 @@ impl Main {
                     // may still list the machine holds until it is linked again.
                     let on = is_on(&known) == Some(true);
                     state.failure = state.failure.take().filter(|why| why.listed && !on);
+                }
+                if let Known::Read(link) = &known {
+                    state.tunnel = link.tunnel().or(state.tunnel.take());
                 }
                 state.known = known;
             }
@@ -346,8 +386,8 @@ impl Main {
         }
     }
 
-    /// For a picture, which has no account to press with.
-    pub(crate) fn show_connect_step(&mut self, step: LinkStep) {
+    /// For a picture or a test, which has no account to press with.
+    pub fn show_connect_step(&mut self, step: LinkStep) {
         self.connect_switch.switching = Some(Switching {
             number: 0,
             on: true,
@@ -423,6 +463,9 @@ impl Main {
         let there = self.connect_there();
         let state = &mut self.connect_switch;
         state.sign_in.as_ref()?;
+        if !shown {
+            state.fresh = false;
+        }
         if opened {
             state.due = None;
         }

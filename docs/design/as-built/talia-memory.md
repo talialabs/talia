@@ -5,6 +5,33 @@ blocks from 256 KB on are the system's own (`large-home.md`). Because `main`
 sets them with `mallopt`, `MALLOC_ARENA_MAX`, `MALLOC_MMAP_THRESHOLD_` and
 `MALLOC_TRIM_THRESHOLD_` from outside change nothing.
 
+## The saved usage scan (Dec 26)
+
+A server in real use held 1.6 GB from the first look at usage on. The saved scan
+(`usage-scan-cache-v21.json`, 118 MB there) was parsed into one `Value` tree,
+twelve times its size, and the records that stay were made between its blocks,
+so glibc could give nothing back. Now each transcript's entry stays text until
+it is taken. Invented records (119 MB, 1,085,700 of them), other small requests
+going on, debug builds of the commit before and after, MB:
+
+| | before | after |
+| --- | ---: | ---: |
+| At rest | 44 | 44 |
+| After the first look at usage, and after five | 1,705 | 302 |
+| of that in use | 294 | 275 |
+| of that freed, held | 1,385 | 1 |
+| Resident at most | 2,032 | 629 |
+
+Loading alone, optimized: 1.5 to 1.9 s before, 1.0 to 1.1 s after. What stays is the
+records, about 250 bytes each.
+
+An agent's `t3_thread_read` built the whole thread too, and now reads only its
+page in full: six reads of three threads of 34 MB took the server from 68 to 225
+MB, now from 67 to 126.
+
+Lesson: a large `Value` tree of which small pieces are kept is what glibc holds.
+Borrow the text (`RawValue`) and parse piece by piece.
+
 ## Memory after many large threads (row 54, measured Dec 23, no code)
 
 Ten threads of 20 to 37 MB (as sent; invented text) were asked for whole, ten at
@@ -28,8 +55,9 @@ Release build of 8ca74d051, `/proc` and glibc's own counts (`mallinfo2`), MB:
 
 SQLite held 7 to 13 MB. So no cache, subscriber or socket buffer keeps anything.
 
-What else reads a whole thread: an agent's `t3_thread_read` and find in a
-thread (`talia_timeline::read::projection`). Measured as whole subscriptions,
+What else reads a whole thread: find in a thread and the context of a commit
+message (`talia_timeline::read::projection`); until Dec 26 an agent's
+`t3_thread_read` too. Measured as whole subscriptions,
 which read the same: the largest thread once leaves 237 MB resident (from 126),
 the ten one after another 365, and they stay there. `talia import` is a process
 of its own. A large diff and a search over all threads were not measured.
