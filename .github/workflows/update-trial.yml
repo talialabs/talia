@@ -56,13 +56,18 @@ jobs:
       - name: The server
         if: ${{ !inputs.server }}
         run: cargo build --locked -p talia-server --bins && cp target/debug/talia programs/server
+      # When it does not come, one is built here: a red trial stops the versions after this one too, and would say something about the app.
       - name: The server of the version
         if: inputs.server
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          native/scripts/cut/await server server "$RUNNER_TEMP/server"
-          cp "$RUNNER_TEMP/server/talia" programs/server && chmod +x programs/server
+          if native/scripts/cut/await server server "$RUNNER_TEMP/server"; then
+            cp "$RUNNER_TEMP/server/talia" programs/server
+          else
+            cargo build --locked -p talia-server --bins && cp target/debug/talia programs/server
+          fi
+          chmod +x programs/server
       - uses: actions/setup-node@v4
         with:
           node-version: 24

@@ -2,19 +2,28 @@
 # Waits for what another job of this run makes, and takes it. A job that `needs` the other one would begin only when that has ended,
 # and this one has its own work until then.
 #
-#   native/scripts/cut/await <job> <artifact> <folder>
+#   native/scripts/cut/await <job> <artifact> <folder>      exit code 1: it does not come
+#
+# GitHub answers a run's token a thousand times an hour, for the whole repository: this asks about 150 times.
 set -euo pipefail
 job=$1 name=$2 to=$3
-begin=$SECONDS
-for _ in $(seq 240); do
+here=$(cd "$(dirname "$0")" && pwd)
+begin=$SECONDS missed=0
+for round in $(seq 0 119); do
   # Whether it has ended is asked first: what it left is there then.
-  ended=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq ".jobs[] | select(.name == \"$job\") | .conclusion // \"\"") || ended=
+  ended=
+  if [ $((round % 4)) = 0 ]; then
+    ended=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq ".jobs[] | select(.name == \"$job\") | .conclusion // \"\"") || ended=
+  fi
   there=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100&name=$name" --jq '.artifacts | length') || there=0
   if [ "$there" != 0 ]; then
-    echo "$name was there after $((SECONDS - begin)) s"
-    exec "$(dirname "$0")/fetch" "$GITHUB_RUN_ID" "$name" "$to"
+    echo "$name is there after $((SECONDS - begin)) s"
+    if "$here/fetch" "$GITHUB_RUN_ID" "$name" "$to"; then exit; fi
+    missed=$((missed + 1))
+    [ "$missed" -lt 5 ] || { echo "$name could not be fetched"; exit 1; }
+  else
+    case $ended in "" | success) ;; *) echo "$name does not come: the job $job is $ended"; exit 1 ;; esac
   fi
-  case $ended in "" | success) ;; *) echo "::error::$name does not come: the job $job is $ended"; exit 1 ;; esac
-  sleep 15
+  sleep "${AWAIT_PAUSE:-30}"
 done
-echo "::error::$name did not come within an hour"; exit 1
+echo "$name did not come within an hour"; exit 1

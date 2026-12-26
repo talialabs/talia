@@ -81,7 +81,7 @@ P
     mv "$3.part" "$3"
     ls -l "$3" ;;
   unpack)
-    if zstd -q -dc "$3" | (cd / && tar -xpf -); then mark; else
+    if [ -e "$3" ] && zstd -q -dc "$3" | (cd / && tar -xpf -); then mark; else
       rm -rf "$target"
       echo "::warning::the build folder of the $area could not be unpacked: it is built from nothing"
     fi ;;

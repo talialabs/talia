@@ -99,13 +99,14 @@ jobs:
           retention-days: 14
       # For the next one that is built. `app` does not wait for it.
       - name: Its build folder
+        id: keep
         if: steps.server.outputs.built == 'yes'
         run: |
           mkdir -p "$RUNNER_TEMP/keep"
           cp target/cargo-timings/cargo-timing.html "$RUNNER_TEMP/keep/"
-          native/scripts/cut/warm pack server "$RUNNER_TEMP/keep/warm.tar.zst" || true
+          if native/scripts/cut/warm pack server "$RUNNER_TEMP/keep/warm.tar.zst"; then echo "kept=yes" >>"$GITHUB_OUTPUT"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: steps.server.outputs.built == 'yes'
+        if: steps.keep.outputs.kept == 'yes'
         continue-on-error: true
         with:
           name: warm-server
@@ -135,7 +136,7 @@ jobs:
           set -euo pipefail
           native/scripts/cut/fetch "$WARM" warm "$RUNNER_TEMP/warm" || { echo "::warning::without it: this takes longer"; exit 0; }
           native/scripts/cut/warm unpack app "$RUNNER_TEMP/warm/warm.tar.zst"
-          rm "$RUNNER_TEMP/warm/warm.tar.zst"
+          rm -f "$RUNNER_TEMP/warm/warm.tar.zst"
           echo "and unpacked at $SECONDS s"
       - name: The app
         env:

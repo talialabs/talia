@@ -24,7 +24,7 @@ if [ -n "$run" ] && "$here/fetch" "$run" server "$to"; then
 fi
 if [[ $warm =~ ^[1-9][0-9]*$ ]] && "$here/fetch" "$warm" warm-server "$RUNNER_TEMP/warm-server"; then
   "$here/warm" unpack server "$RUNNER_TEMP/warm-server/warm.tar.zst"
-  rm "$RUNNER_TEMP/warm-server/warm.tar.zst"
+  rm -f "$RUNNER_TEMP/warm-server/warm.tar.zst"
 else
   echo "without the build folder of an earlier one: this takes long"
 fi

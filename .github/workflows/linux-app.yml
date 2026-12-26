@@ -43,12 +43,16 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
           path: src
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: tools
+          sparse-checkout: native/web-linux
       - id: build
         working-directory: src/native
         run: |
           # A commit from before there was one is built without it.
           [ -x web-linux/build ] || exit 0
-          web-linux/library -dev
+          ../../tools/native/web-linux/library -dev
           web-linux/build "$RUNNER_TEMP/talia-web"
           strip "$RUNNER_TEMP/talia-web"
           echo "there=yes" >>"$GITHUB_OUTPUT"
@@ -70,11 +74,15 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
           path: src
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: tools
+          sparse-checkout: native/web-linux
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: web-engine
           path: ${{ runner.temp }}
-      - run: chmod +x "$RUNNER_TEMP/talia-web" && web-linux/library -dev
+      - run: chmod +x "$RUNNER_TEMP/talia-web" && ../../tools/native/web-linux/library -dev
         working-directory: src/native
       - run: web-linux/try "$RUNNER_TEMP/talia-web"
         working-directory: src/native
@@ -114,12 +122,15 @@ jobs:
         if: inputs.keep
         run: |
           set -euo pipefail
+          # A commit from before there was this cannot go on from one.
+          [ -e src/native/scripts/cut/fetch ] || exit 0
+          echo "KEEP=true" >>"$GITHUB_ENV"
           before=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/linux.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=20" \
             --jq ".workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\") | .id")
           for run in $before; do
             tools/native/scripts/cut/fetch "$run" warm-linux-app "$RUNNER_TEMP/warm" || continue
             src/native/scripts/cut/warm unpack app "$RUNNER_TEMP/warm/warm.tar.zst"
-            rm "$RUNNER_TEMP/warm/warm.tar.zst"
+            rm -f "$RUNNER_TEMP/warm/warm.tar.zst"
             exit
           done
           echo "there is none: this takes long"
@@ -127,11 +138,10 @@ jobs:
         env: # the version the app can know itself by; a build from source has none
           TALIA_RELEASE_VERSION: ${{ inputs.version }}
           ENGINE: ${{ needs.engine.outputs.there }}
-          KEEP: ${{ inputs.keep }}
         run: |
           set -euo pipefail
           [ "$ENGINE" != yes ] || export TALIA_WEB_ENGINE=$RUNNER_TEMP/talia-web
-          if [ "$KEEP" = true ]; then
+          if [ "${KEEP:-}" = true ]; then
             src/native/scripts/cut/warm build app -p talia-native
           else
             cd src/native && cargo build --release --locked -p talia-native
@@ -224,11 +234,11 @@ jobs:
       # Last: the app is there without it.
       - name: The build folder for the next one
         continue-on-error: true
-        if: inputs.keep
+        if: env.KEEP == 'true'
         run: src/native/scripts/cut/warm pack app "$RUNNER_TEMP/warm.tar.zst"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         continue-on-error: true
-        if: inputs.keep
+        if: env.KEEP == 'true'
         with:
           name: warm-linux-app
           path: ${{ runner.temp }}/warm.tar.zst
