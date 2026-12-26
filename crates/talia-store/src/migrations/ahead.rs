@@ -237,6 +237,9 @@ impl Store {
                         index = index.name,
                         "making an index of the database takes too long"
                     );
+                    // The others wait for the next start too: asked again, this
+                    // one would hold the writes up once more.
+                    return Ok(true);
                 }
                 Err(error) => {
                     tracing::warn!(%error, index = index.name, "could not make an index of the database");
