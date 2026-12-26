@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/upstream
-        with: { cache: "false", browser: "true" }
+        with: { cache: "false", browser: "false" }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with: { pattern: "built-*", path: built, merge-multiple: true, run-id: "51997244640", github-token: "${{ github.token }}" }
       - name: A large home on each program, in turns
@@ -29,6 +29,7 @@ jobs:
           export PATH=$TALIA_NODE_DIR/bin:$PATH TALIA_WEB_APP=$TALIA_WEB_DIR
           chmod +x built/talia-*
           sudo env "PATH=$PATH" node "$TALIA_UPSTREAM/apps/web/node_modules/playwright/cli.js" install-deps chromium | tail -3
+          node "$TALIA_UPSTREAM/apps/web/node_modules/playwright/cli.js" install --only-shell chromium | tail -2
           node crates/talia-server/tests/web/large/seed.mjs "$RUNNER_TEMP/large"
           node crates/talia-server/tests/web/large/grow.mjs "$RUNNER_TEMP/large"
           du -sm "$RUNNER_TEMP/large"
