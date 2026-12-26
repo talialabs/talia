@@ -4606,7 +4606,7 @@ not taken into account.
 ## Small pictures and signs (row 42, `favicons`)
 
 - A project's icon file (row 73's `project_setup/pictures.rs`) is kept on this device
-  (`client/src/favicons.rs`, `project-icons.json`: files up to 24 KiB, larger rasters as a
+  (`client/src/favicons.rs`, `project-icons.json`: files up to 24 KiB, larger ones as a
   thumbnail, at most 128 and 1 MiB), so it is there at the next start. It is asked for again after
   30 minutes, on a new connection and when a clone moves on; the answer's file name carries the
   version, so an unchanged file is not got again.
