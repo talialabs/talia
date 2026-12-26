@@ -4,6 +4,8 @@
 
 use std::time::Duration;
 
+use crate::failure::Failure;
+
 /// A connection that held this long starts the waiting times from the beginning.
 const STABLE_AFTER: Duration = Duration::from_secs(30);
 const FIRST_LOSS: Duration = Duration::from_millis(250);
@@ -39,11 +41,11 @@ pub enum State {
     /// A failed attempt; the next one starts by itself.
     Waiting {
         failures: u32,
-        reason: String,
+        reason: Failure,
     },
     /// Trying again would fail again: the user has to do something.
     Blocked {
-        reason: String,
+        reason: Failure,
         way_out: WayOut,
     },
 }
@@ -53,16 +55,16 @@ pub enum Event {
     Opened,
     /// The attempt failed, or the open socket ended. `held` is how long it was open.
     Failed {
-        reason: String,
+        reason: Failure,
         held: Option<Duration>,
     },
     Refused {
-        reason: String,
+        reason: Failure,
         way_out: WayOut,
     },
     /// The server's owner has not approved this device yet, for the `waits`th time in a row.
     Unapproved {
-        reason: String,
+        reason: Failure,
         waits: u32,
     },
     /// The waiting time is over.
@@ -71,7 +73,7 @@ pub enum Event {
     RetryNow,
     /// A failed attempt during which a wake came: it waits as the first one did, this once.
     FailedAfterWake {
-        reason: String,
+        reason: Failure,
     },
     /// A wake found the open socket dead: nothing is wrong that waiting would mend.
     Stale,

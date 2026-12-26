@@ -370,7 +370,7 @@ fn a_run_that_got_no_answer_is_still_said_when_its_machine_is_back() {
     let words = "Tower: No answer came; it may have been done";
     let waiting = talia_native_client::connection::State::Waiting {
         failures: 1,
-        reason: "Connection refused".to_owned(),
+        reason: "Connection refused".into(),
     };
     for connection in [waiting, connected] {
         let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
@@ -406,7 +406,7 @@ fn another_machine_is_followed_only_while_the_page_is_shown_and_it_is_connected(
     let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
     tower.view.connection = talia_native_client::connection::State::Waiting {
         failures: 2,
-        reason: "Connection refused".to_owned(),
+        reason: "Connection refused".into(),
     };
     click(&mut runtime, "nav-scheduled");
     assert!(following(&mut runtime).is_none());
@@ -430,7 +430,7 @@ fn only_a_new_task_can_be_given_to_another_machine_and_only_to_a_connected_one()
     let tower = runtime.state.scripted_aside("env-tower").expect("Tower");
     tower.view.connection = talia_native_client::connection::State::Waiting {
         failures: 2,
-        reason: "Connection refused".to_owned(),
+        reason: "Connection refused".into(),
     };
     click(&mut runtime, "new-task");
     assert!(runtime.find("task-form-machine").is_some());

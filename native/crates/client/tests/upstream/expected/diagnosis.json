@@ -1,0 +1,1925 @@
+{
+ "host": "Workshop",
+ "awaiting": "Workshop is waiting to approve this device",
+ "service": [
+  {
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "missing_bearer",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "T3 Connect did not accept this device's sign-in"
+  },
+  {
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_bearer",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "T3 Connect did not accept this device's sign-in"
+  },
+  {
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_dpop",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "T3 Connect did not accept this device's sign-in"
+  },
+  {
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "not_authorized",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "T3 Connect did not accept this device's sign-in"
+  },
+  {
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_dpop",
+    "traceId": "trace-1",
+    "dpopFailureReason": "time_window"
+   },
+   "hop": "relay",
+   "cause": "clock_skew",
+   "httpStatus": null,
+   "headline": "This device's clock is off"
+  },
+  {
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_dpop",
+    "traceId": "trace-1",
+    "dpopFailureReason": "key_mismatch"
+   },
+   "hop": "relay",
+   "cause": "dpop_proof_rejected",
+   "httpStatus": null,
+   "headline": "T3 Connect rejected this device's sign-in proof"
+  },
+  {
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_dpop",
+    "traceId": "trace-1",
+    "dpopFailureReason": "request_mismatch"
+   },
+   "hop": "relay",
+   "cause": "dpop_proof_rejected",
+   "httpStatus": null,
+   "headline": "T3 Connect rejected this device's sign-in proof"
+  },
+  {
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_dpop",
+    "traceId": "trace-1",
+    "dpopFailureReason": "token_mismatch"
+   },
+   "hop": "relay",
+   "cause": "dpop_proof_rejected",
+   "httpStatus": null,
+   "headline": "T3 Connect rejected this device's sign-in proof"
+  },
+  {
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_dpop",
+    "traceId": "trace-1",
+    "dpopFailureReason": "replay"
+   },
+   "hop": "relay",
+   "cause": "dpop_proof_rejected",
+   "httpStatus": null,
+   "headline": "T3 Connect rejected this device's sign-in proof"
+  },
+  {
+   "body": {
+    "_tag": "RelayAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "invalid_dpop",
+    "traceId": "trace-1",
+    "dpopFailureReason": "invalid_proof"
+   },
+   "hop": "relay",
+   "cause": "dpop_proof_rejected",
+   "httpStatus": null,
+   "headline": "T3 Connect rejected this device's sign-in proof"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "client_proof_key_thumbprint_missing",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "environment_link_not_found",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": "not_linked",
+   "httpStatus": null,
+   "headline": "Workshop is not linked to your T3 Connect account"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "endpoint_provider_not_managed",
+    "traceId": "trace-1"
+   },
+   "hop": "tunnel",
+   "cause": "tunnel_not_enabled",
+   "httpStatus": null,
+   "headline": "T3 Connect is not turned on for Workshop"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "managed_endpoint_allocation_not_found",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "managed_endpoint_base_domain_not_configured",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "managed_endpoint_allocation_not_ready",
+    "traceId": "trace-1"
+   },
+   "hop": "tunnel",
+   "cause": "tunnel_pending",
+   "httpStatus": null,
+   "headline": "Workshop's tunnel is still being set up"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "managed_endpoint_hostname_invalid",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentConnectNotAuthorizedError",
+    "code": "environment_connect_not_authorized",
+    "reason": "managed_endpoint_mismatch",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentEndpointUnavailableError",
+    "code": "environment_endpoint_unavailable",
+    "reason": "endpoint_request_failed",
+    "traceId": "trace-1"
+   },
+   "hop": "tunnel",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentEndpointUnavailableError",
+    "code": "environment_endpoint_unavailable",
+    "reason": "endpoint_response_invalid",
+    "traceId": "trace-1"
+   },
+   "hop": "server",
+   "cause": "invalid_response",
+   "httpStatus": null,
+   "headline": "T3 Code on Workshop sent an unexpected answer"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentEndpointUnavailableError",
+    "code": "environment_endpoint_unavailable",
+    "reason": "endpoint_request_failed",
+    "traceId": "trace-1",
+    "endpointFailure": "tunnel_down",
+    "endpointStatus": 530
+   },
+   "hop": "tunnel",
+   "cause": "tunnel_down",
+   "httpStatus": 530,
+   "headline": "Workshop's tunnel is offline"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentEndpointUnavailableError",
+    "code": "environment_endpoint_unavailable",
+    "reason": "endpoint_request_failed",
+    "traceId": "trace-1",
+    "endpointFailure": "origin_unreachable",
+    "endpointStatus": 530
+   },
+   "hop": "server",
+   "cause": "origin_unreachable",
+   "httpStatus": 530,
+   "headline": "Tunnel works, but T3 Code on Workshop did not answer"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentEndpointUnavailableError",
+    "code": "environment_endpoint_unavailable",
+    "reason": "endpoint_request_failed",
+    "traceId": "trace-1",
+    "endpointFailure": "dns",
+    "endpointStatus": 530
+   },
+   "hop": "tunnel",
+   "cause": "dns",
+   "httpStatus": 530,
+   "headline": "Workshop's tunnel address did not resolve"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentEndpointUnavailableError",
+    "code": "environment_endpoint_unavailable",
+    "reason": "endpoint_request_failed",
+    "traceId": "trace-1",
+    "endpointFailure": "tls",
+    "endpointStatus": 530
+   },
+   "hop": "tunnel",
+   "cause": "tls",
+   "httpStatus": 530,
+   "headline": "Secure connection to Workshop's tunnel failed"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentEndpointUnavailableError",
+    "code": "environment_endpoint_unavailable",
+    "reason": "endpoint_request_failed",
+    "traceId": "trace-1",
+    "endpointFailure": "refused",
+    "endpointStatus": 530
+   },
+   "hop": "tunnel",
+   "cause": "refused",
+   "httpStatus": 530,
+   "headline": "Workshop's tunnel refused the connection"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentEndpointUnavailableError",
+    "code": "environment_endpoint_unavailable",
+    "reason": "endpoint_request_failed",
+    "traceId": "trace-1",
+    "endpointFailure": "timeout",
+    "endpointStatus": 530
+   },
+   "hop": "tunnel",
+   "cause": "timeout",
+   "httpStatus": 530,
+   "headline": "Workshop did not answer in time"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentEndpointUnavailableError",
+    "code": "environment_endpoint_unavailable",
+    "reason": "endpoint_request_failed",
+    "traceId": "trace-1",
+    "endpointFailure": "invalid_response",
+    "endpointStatus": 530
+   },
+   "hop": "server",
+   "cause": "invalid_response",
+   "httpStatus": 530,
+   "headline": "T3 Code on Workshop sent an unexpected answer"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentEndpointUnavailableError",
+    "code": "environment_endpoint_unavailable",
+    "reason": "endpoint_request_failed",
+    "traceId": "trace-1",
+    "endpointFailure": "unknown",
+    "endpointStatus": 530
+   },
+   "hop": "tunnel",
+   "cause": "unknown",
+   "httpStatus": 530,
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "body": {
+    "_tag": "RelayEnvironmentEndpointTimedOutError",
+    "code": "environment_endpoint_timed_out",
+    "traceId": "trace-1"
+   },
+   "hop": "tunnel",
+   "cause": "timeout",
+   "httpStatus": null,
+   "headline": "Workshop did not answer in time"
+  },
+  {
+   "body": {
+    "_tag": "RelayInternalError",
+    "code": "internal_error",
+    "reason": "database_unavailable",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": "relay_error",
+   "httpStatus": null,
+   "headline": "T3 Connect returned an error"
+  },
+  {
+   "body": {
+    "_tag": "RelayInternalError",
+    "code": "internal_error",
+    "reason": "persistence_failed",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": "relay_error",
+   "httpStatus": null,
+   "headline": "T3 Connect returned an error"
+  },
+  {
+   "body": {
+    "_tag": "RelayInternalError",
+    "code": "internal_error",
+    "reason": "upstream_unavailable",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": "relay_error",
+   "httpStatus": null,
+   "headline": "T3 Connect returned an error"
+  },
+  {
+   "body": {
+    "_tag": "RelayInternalError",
+    "code": "internal_error",
+    "reason": "internal_error",
+    "traceId": "trace-1"
+   },
+   "hop": "relay",
+   "cause": "relay_error",
+   "httpStatus": null,
+   "headline": "T3 Connect returned an error"
+  }
+ ],
+ "statuses": [
+  {
+   "status": 404,
+   "hop": "relay",
+   "cause": "relay_error",
+   "httpStatus": 404,
+   "headline": "T3 Connect returned an error"
+  },
+  {
+   "status": 429,
+   "hop": "relay",
+   "cause": "relay_error",
+   "httpStatus": 429,
+   "headline": "T3 Connect returned an error"
+  },
+  {
+   "status": 500,
+   "hop": "relay",
+   "cause": "relay_error",
+   "httpStatus": 500,
+   "headline": "T3 Connect returned an error"
+  },
+  {
+   "status": 502,
+   "hop": "relay",
+   "cause": "relay_error",
+   "httpStatus": 502,
+   "headline": "T3 Connect returned an error"
+  },
+  {
+   "status": 504,
+   "hop": "relay",
+   "cause": "relay_error",
+   "httpStatus": 504,
+   "headline": "T3 Connect returned an error"
+  }
+ ],
+ "machine": [
+  {
+   "body": {
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "x",
+    "reason": "missing_credential",
+    "traceId": "trace-1"
+   },
+   "hop": "server",
+   "cause": "missing_credential",
+   "httpStatus": null,
+   "headline": "T3 Code on Workshop did not receive this device's sign-in"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "x",
+    "reason": "invalid_credential",
+    "traceId": "trace-1"
+   },
+   "hop": "server",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "T3 Code on Workshop did not accept this device"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "x",
+    "reason": "invalid_credential",
+    "traceId": "trace-1",
+    "credentialFailureReason": "session_expired"
+   },
+   "hop": "server",
+   "cause": "session_expired",
+   "httpStatus": null,
+   "headline": "This device's session on Workshop expired"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "x",
+    "reason": "invalid_credential",
+    "traceId": "trace-1",
+    "credentialFailureReason": "session_revoked"
+   },
+   "hop": "server",
+   "cause": "session_revoked",
+   "httpStatus": null,
+   "headline": "This device's access to Workshop was revoked"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "x",
+    "reason": "invalid_credential",
+    "traceId": "trace-1",
+    "dpopFailureReason": "time_window"
+   },
+   "hop": "server",
+   "cause": "clock_skew",
+   "httpStatus": null,
+   "headline": "This device's clock is off"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "x",
+    "reason": "invalid_credential",
+    "traceId": "trace-1",
+    "dpopFailureReason": "key_mismatch"
+   },
+   "hop": "server",
+   "cause": "dpop_proof_rejected",
+   "httpStatus": null,
+   "headline": "T3 Code on Workshop rejected this device's sign-in proof"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "x",
+    "reason": "invalid_credential",
+    "traceId": "trace-1",
+    "dpopFailureReason": "request_mismatch"
+   },
+   "hop": "server",
+   "cause": "dpop_proof_rejected",
+   "httpStatus": null,
+   "headline": "T3 Code on Workshop rejected this device's sign-in proof"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "x",
+    "reason": "invalid_credential",
+    "traceId": "trace-1",
+    "dpopFailureReason": "token_mismatch"
+   },
+   "hop": "server",
+   "cause": "dpop_proof_rejected",
+   "httpStatus": null,
+   "headline": "T3 Code on Workshop rejected this device's sign-in proof"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "x",
+    "reason": "invalid_credential",
+    "traceId": "trace-1",
+    "dpopFailureReason": "replay"
+   },
+   "hop": "server",
+   "cause": "dpop_proof_rejected",
+   "httpStatus": null,
+   "headline": "T3 Code on Workshop rejected this device's sign-in proof"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "x",
+    "reason": "invalid_credential",
+    "traceId": "trace-1",
+    "dpopFailureReason": "invalid_proof"
+   },
+   "hop": "server",
+   "cause": "dpop_proof_rejected",
+   "httpStatus": null,
+   "headline": "T3 Code on Workshop rejected this device's sign-in proof"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentScopeRequiredError",
+    "code": "x",
+    "traceId": "trace-1"
+   },
+   "hop": "server",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "This device does not have permission to access Workshop"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentOperationForbiddenError",
+    "code": "x",
+    "traceId": "trace-1"
+   },
+   "hop": "server",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "This device does not have permission to access Workshop"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentRequestInvalidError",
+    "code": "x",
+    "traceId": "trace-1"
+   },
+   "hop": "server",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentResourceNotFoundError",
+    "code": "x",
+    "traceId": "trace-1"
+   },
+   "hop": "server",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentConnectApprovalPendingError",
+    "code": "x",
+    "traceId": "trace-1"
+   },
+   "hop": "server",
+   "cause": "approval_pending",
+   "httpStatus": null,
+   "headline": "Workshop is waiting for someone to approve this device"
+  },
+  {
+   "body": {
+    "_tag": "EnvironmentInternalError",
+    "code": "x",
+    "traceId": "trace-1"
+   },
+   "hop": "server",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "T3 Code on Workshop did not answer"
+  }
+ ],
+ "unanswered": {
+  "service": {
+   "hop": "relay",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "This device can't reach T3 Connect"
+  },
+  "serviceInTime": {
+   "hop": "relay",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "This device can't reach T3 Connect"
+  },
+  "tunnel": {
+   "hop": "tunnel",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "This device can't reach Workshop's tunnel"
+  },
+  "tunnelInTime": {
+   "hop": "tunnel",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "This device can't reach Workshop's tunnel"
+  },
+  "machine": {
+   "hop": "server",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  "machineInTime": {
+   "hop": "server",
+   "cause": null,
+   "httpStatus": null,
+   "headline": "T3 Code on Workshop did not answer"
+  }
+ },
+ "headlines": [
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "network",
+   "via": "relay",
+   "headline": "This device can't reach Workshop's tunnel"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "network",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "timeout",
+   "via": "relay",
+   "headline": "This device can't reach Workshop's tunnel"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "timeout",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "transport",
+   "via": "relay",
+   "headline": "This device can't reach Workshop's tunnel"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "transport",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "endpoint-unavailable",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "relay-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "relay-unavailable",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "remote-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "remote-unavailable",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "authentication",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not accept this device"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "authentication",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not accept this device"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "configuration",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "configuration",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "permission",
+   "via": "relay",
+   "headline": "This device does not have permission to access Workshop"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "permission",
+   "via": "direct",
+   "headline": "This device does not have permission to access Workshop"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "unsupported",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": null,
+   "cause": null,
+   "reason": "unsupported",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "network",
+   "via": "relay",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "network",
+   "via": "direct",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "timeout",
+   "via": "relay",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "timeout",
+   "via": "direct",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "transport",
+   "via": "relay",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "transport",
+   "via": "direct",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "endpoint-unavailable",
+   "via": "direct",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "relay-unavailable",
+   "via": "relay",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "relay-unavailable",
+   "via": "direct",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "remote-unavailable",
+   "via": "relay",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "remote-unavailable",
+   "via": "direct",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "authentication",
+   "via": "relay",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "authentication",
+   "via": "direct",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "configuration",
+   "via": "relay",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "configuration",
+   "via": "direct",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "permission",
+   "via": "relay",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "permission",
+   "via": "direct",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "unsupported",
+   "via": "relay",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": null,
+   "reason": "unsupported",
+   "via": "direct",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "network",
+   "via": "relay",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "network",
+   "via": "direct",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "timeout",
+   "via": "relay",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "timeout",
+   "via": "direct",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "transport",
+   "via": "relay",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "transport",
+   "via": "direct",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "endpoint-unavailable",
+   "via": "direct",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "relay-unavailable",
+   "via": "relay",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "relay-unavailable",
+   "via": "direct",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "remote-unavailable",
+   "via": "relay",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "remote-unavailable",
+   "via": "direct",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "authentication",
+   "via": "relay",
+   "headline": "T3 Connect did not accept this device's sign-in"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "authentication",
+   "via": "direct",
+   "headline": "T3 Connect did not accept this device's sign-in"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "configuration",
+   "via": "relay",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "configuration",
+   "via": "direct",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "permission",
+   "via": "relay",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "permission",
+   "via": "direct",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "unsupported",
+   "via": "relay",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": null,
+   "reason": "unsupported",
+   "via": "direct",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "network",
+   "via": "relay",
+   "headline": "This device can't reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "network",
+   "via": "direct",
+   "headline": "This device can't reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "timeout",
+   "via": "relay",
+   "headline": "This device can't reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "timeout",
+   "via": "direct",
+   "headline": "This device can't reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "transport",
+   "via": "relay",
+   "headline": "This device can't reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "transport",
+   "via": "direct",
+   "headline": "This device can't reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "endpoint-unavailable",
+   "via": "direct",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "relay-unavailable",
+   "via": "relay",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "relay-unavailable",
+   "via": "direct",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "remote-unavailable",
+   "via": "relay",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "remote-unavailable",
+   "via": "direct",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "authentication",
+   "via": "relay",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "authentication",
+   "via": "direct",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "configuration",
+   "via": "relay",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "configuration",
+   "via": "direct",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "permission",
+   "via": "relay",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "permission",
+   "via": "direct",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "unsupported",
+   "via": "relay",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": null,
+   "reason": "unsupported",
+   "via": "direct",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "network",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "network",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "timeout",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "timeout",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "transport",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "transport",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "endpoint-unavailable",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "relay-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "relay-unavailable",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "remote-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "remote-unavailable",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "authentication",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not accept this device"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "authentication",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not accept this device"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "configuration",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "configuration",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "permission",
+   "via": "relay",
+   "headline": "This device does not have permission to access Workshop"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "permission",
+   "via": "direct",
+   "headline": "This device does not have permission to access Workshop"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "unsupported",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": null,
+   "reason": "unsupported",
+   "via": "direct",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "device",
+   "cause": "tunnel_down",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel is offline"
+  },
+  {
+   "hop": "device",
+   "cause": "origin_unreachable",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Tunnel works, but T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "device",
+   "cause": "dns",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel address did not resolve"
+  },
+  {
+   "hop": "device",
+   "cause": "tls",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Secure connection to Workshop's tunnel failed"
+  },
+  {
+   "hop": "device",
+   "cause": "refused",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel refused the connection"
+  },
+  {
+   "hop": "device",
+   "cause": "timeout",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop did not answer in time"
+  },
+  {
+   "hop": "device",
+   "cause": "invalid_response",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop sent an unexpected answer"
+  },
+  {
+   "hop": "device",
+   "cause": "unknown",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device could not prepare the connection"
+  },
+  {
+   "hop": "device",
+   "cause": "clock_skew",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device's clock is off"
+  },
+  {
+   "hop": "device",
+   "cause": "session_expired",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device's session on Workshop expired"
+  },
+  {
+   "hop": "device",
+   "cause": "session_revoked",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device's access to Workshop was revoked"
+  },
+  {
+   "hop": "device",
+   "cause": "missing_credential",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not receive this device's sign-in"
+  },
+  {
+   "hop": "device",
+   "cause": "dpop_proof_rejected",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop rejected this device's sign-in proof"
+  },
+  {
+   "hop": "device",
+   "cause": "not_linked",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop is not linked to your T3 Connect account"
+  },
+  {
+   "hop": "device",
+   "cause": "relay_error",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Connect returned an error"
+  },
+  {
+   "hop": "device",
+   "cause": "tunnel_pending",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel is still being set up"
+  },
+  {
+   "hop": "device",
+   "cause": "tunnel_not_enabled",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Connect is not turned on for Workshop"
+  },
+  {
+   "hop": "device",
+   "cause": "approval_pending",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop is waiting for someone to approve this device"
+  },
+  {
+   "hop": "relay",
+   "cause": "tunnel_down",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel is offline"
+  },
+  {
+   "hop": "relay",
+   "cause": "origin_unreachable",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Tunnel works, but T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "relay",
+   "cause": "dns",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel address did not resolve"
+  },
+  {
+   "hop": "relay",
+   "cause": "tls",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Secure connection to Workshop's tunnel failed"
+  },
+  {
+   "hop": "relay",
+   "cause": "refused",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel refused the connection"
+  },
+  {
+   "hop": "relay",
+   "cause": "timeout",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop did not answer in time"
+  },
+  {
+   "hop": "relay",
+   "cause": "invalid_response",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop sent an unexpected answer"
+  },
+  {
+   "hop": "relay",
+   "cause": "unknown",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device can't reach T3 Connect"
+  },
+  {
+   "hop": "relay",
+   "cause": "clock_skew",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device's clock is off"
+  },
+  {
+   "hop": "relay",
+   "cause": "session_expired",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device's session on Workshop expired"
+  },
+  {
+   "hop": "relay",
+   "cause": "session_revoked",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device's access to Workshop was revoked"
+  },
+  {
+   "hop": "relay",
+   "cause": "missing_credential",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not receive this device's sign-in"
+  },
+  {
+   "hop": "relay",
+   "cause": "dpop_proof_rejected",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Connect rejected this device's sign-in proof"
+  },
+  {
+   "hop": "relay",
+   "cause": "not_linked",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop is not linked to your T3 Connect account"
+  },
+  {
+   "hop": "relay",
+   "cause": "relay_error",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Connect returned an error"
+  },
+  {
+   "hop": "relay",
+   "cause": "tunnel_pending",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel is still being set up"
+  },
+  {
+   "hop": "relay",
+   "cause": "tunnel_not_enabled",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Connect is not turned on for Workshop"
+  },
+  {
+   "hop": "relay",
+   "cause": "approval_pending",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop is waiting for someone to approve this device"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "tunnel_down",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel is offline"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "origin_unreachable",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Tunnel works, but T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "dns",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel address did not resolve"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "tls",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Secure connection to Workshop's tunnel failed"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "refused",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel refused the connection"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "timeout",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop did not answer in time"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "invalid_response",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop sent an unexpected answer"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "unknown",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Connect could not reach Workshop's tunnel"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "clock_skew",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device's clock is off"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "session_expired",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device's session on Workshop expired"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "session_revoked",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device's access to Workshop was revoked"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "missing_credential",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not receive this device's sign-in"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "dpop_proof_rejected",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop rejected this device's sign-in proof"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "not_linked",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop is not linked to your T3 Connect account"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "relay_error",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Connect returned an error"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "tunnel_pending",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel is still being set up"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "tunnel_not_enabled",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Connect is not turned on for Workshop"
+  },
+  {
+   "hop": "tunnel",
+   "cause": "approval_pending",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop is waiting for someone to approve this device"
+  },
+  {
+   "hop": "server",
+   "cause": "tunnel_down",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel is offline"
+  },
+  {
+   "hop": "server",
+   "cause": "origin_unreachable",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Tunnel works, but T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": "dns",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel address did not resolve"
+  },
+  {
+   "hop": "server",
+   "cause": "tls",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Secure connection to Workshop's tunnel failed"
+  },
+  {
+   "hop": "server",
+   "cause": "refused",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel refused the connection"
+  },
+  {
+   "hop": "server",
+   "cause": "timeout",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop did not answer in time"
+  },
+  {
+   "hop": "server",
+   "cause": "invalid_response",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop sent an unexpected answer"
+  },
+  {
+   "hop": "server",
+   "cause": "unknown",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not answer"
+  },
+  {
+   "hop": "server",
+   "cause": "clock_skew",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device's clock is off"
+  },
+  {
+   "hop": "server",
+   "cause": "session_expired",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device's session on Workshop expired"
+  },
+  {
+   "hop": "server",
+   "cause": "session_revoked",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "This device's access to Workshop was revoked"
+  },
+  {
+   "hop": "server",
+   "cause": "missing_credential",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop did not receive this device's sign-in"
+  },
+  {
+   "hop": "server",
+   "cause": "dpop_proof_rejected",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Code on Workshop rejected this device's sign-in proof"
+  },
+  {
+   "hop": "server",
+   "cause": "not_linked",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop is not linked to your T3 Connect account"
+  },
+  {
+   "hop": "server",
+   "cause": "relay_error",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Connect returned an error"
+  },
+  {
+   "hop": "server",
+   "cause": "tunnel_pending",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop's tunnel is still being set up"
+  },
+  {
+   "hop": "server",
+   "cause": "tunnel_not_enabled",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "T3 Connect is not turned on for Workshop"
+  },
+  {
+   "hop": "server",
+   "cause": "approval_pending",
+   "reason": "endpoint-unavailable",
+   "via": "relay",
+   "headline": "Workshop is waiting for someone to approve this device"
+  },
+  {
+   "hop": "server",
+   "cause": "outdated",
+   "reason": "unsupported",
+   "via": "relay",
+   "headline": "Workshop runs an older T3 Code"
+  },
+  {
+   "hop": "server",
+   "cause": "outdated",
+   "reason": "unsupported",
+   "via": "direct",
+   "headline": "Workshop runs an older T3 Code"
+  }
+ ]
+}

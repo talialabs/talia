@@ -216,5 +216,17 @@ pub(crate) fn away(app: &mut App, dark: bool) {
     app.machines.hold_screen("env-attic", attic);
 }
 
+/// The list of machines, where "Tower" is not reached.
+pub(crate) fn not_reached(app: &mut App, connection: Connection) {
+    spread(app, false);
+    app.machines.map.as_list = true;
+    if let Some(tower) = app.screen_of_mut("env-tower") {
+        tower.view.connection = connection;
+    }
+    if let Some(main) = app.main_mut() {
+        main.open_settings(Page::Environments);
+    }
+}
+
 /// Sixty letters.
 const LONG_NAME: &str = "The lighthouse keeper's old workshop laptop up in the north ";

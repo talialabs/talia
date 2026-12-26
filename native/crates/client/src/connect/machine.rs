@@ -22,6 +22,7 @@ use super::proof::{BadKey, Key, device_code};
 use super::refusal::{Kind, Refusal};
 use super::web::{By, NoAnswer, Sent, ask};
 use crate::access::{self, Ask, Reply};
+use crate::failure::{Cause, Hop, Stop};
 use crate::http;
 use crate::keys::{Keys, OTHER_SERVER, Route};
 use crate::routes::Found;
@@ -355,7 +356,9 @@ impl Machine {
         };
         let silent = || match self.is_found() {
             true => NoAnswer::Silent.of_machine(true),
-            false => Refusal::machine_away("Timed out renewing the environment credential."),
+            // The service or the machine: the time was for both.
+            false => Refusal::machine_away("Timed out renewing the environment credential.")
+                .at(Stop::UNREACHABLE),
         };
         asked.unwrap_or_else(|_| Err(silent()))
     }
@@ -432,9 +435,10 @@ impl Machine {
                 Kind::Later,
                 "The machine gave an answer that cannot be read.",
             )
+            .at(Stop::default())
         })?;
         if there.environment_id != self.0.environment_id {
-            return Err(Refusal::new(Kind::Blocked, OTHER_SERVER));
+            return Err(Refusal::new(Kind::Blocked, OTHER_SERVER).at(Stop::default()));
         }
         Ok(there)
     }
@@ -654,6 +658,7 @@ impl Machine {
                     Kind::Blocked,
                     "The machine gave no session for this device's key.",
                 )
+                .at(Stop::at(Hop::Machine).cause(Cause::InvalidResponse))
             })?;
         let given_at = world.now();
         Ok(Pass {

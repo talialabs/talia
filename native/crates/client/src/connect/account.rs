@@ -835,7 +835,7 @@ impl Inner {
             }
             // Good for a few minutes more.
             Err(_) if good(tokens, SPENT) => Ok(tokens.access.clone()),
-            Err(failure) => Err(Refusal::new(Kind::Later, failure.to_string())),
+            Err(failure) => Err(Refusal::new(Kind::Later, failure.to_string()).at(failure.stop())),
         }
     }
 

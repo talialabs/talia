@@ -3120,6 +3120,17 @@ thread and the width of the list stay.
   web app.
 - It is only shown: no stream goes on from it, and if the server's list or a
   thread cannot be read, what came from the copy is emptied.
+- Why there is no connection is a `failure::Failure`: the sentence, and the part of the way and the
+  cause as far as somebody said them. `offline/diagnosis.rs` makes the web app's headline of it
+  (`tests/upstream/diagnosis.mjs`). Three things are other than there, on purpose:
+  - A cause such as `dns` or `tls` comes from Talia Connect alone. What this device meets itself at the
+    tunnel's address is "This device can't reach …'s tunnel".
+  - An answer over the tunnel that is not talia's own (a 502, a 530) names no part of the way: it may
+    be the tunnel's outer end. The web app takes it for the machine.
+  - Where Talia Connect answers no without a known cause, it "returned an error". The web app says that
+    it cannot be reached.
+- The code that a device shows while it waits for approval is a field of its own (`Failure::code`). It is
+  in no `Debug`, and does not belong into anything that is copied.
 - Written as seldom as the web app writes (list 10 s, open thread 2 min and at
   leaving it), and also at the end of a turn and when the app closes, which
   waits half a second for it.

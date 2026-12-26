@@ -686,7 +686,7 @@ fn a_sign_in_that_cannot_be_read_removes_nothing() {
     until(&mut runtime, "its reason", |runtime| {
         runtime.state.main().is_some_and(|main| {
             matches!(&main.view.connection, Connection::Waiting { reason, .. }
-                if reason.contains("sign-in could not be read"))
+                if reason.words.contains("sign-in could not be read"))
         })
     });
     let main = runtime.state.main_mut().expect("its screen");
