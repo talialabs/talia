@@ -551,9 +551,9 @@ fn details_of_a_machine_say_where_it_stopped_and_what_to_try_and_stay_while_it_t
 fn a_place_that_nobody_named_has_no_cross() {
     let runtime = scene("offline-row-details-banner");
     assert!(is_drawn(&runtime, "Probably failed"));
-    assert!(!is_drawn(&runtime, "✕"));
+    assert!(!is_drawn(&runtime, "×"));
     let runtime = scene("offline-row-details");
-    assert!(is_drawn(&runtime, "✕"));
+    assert!(is_drawn(&runtime, "×"));
 }
 
 #[test]

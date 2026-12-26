@@ -5,11 +5,12 @@
 use rune::{El, Tx, col, el, row, text};
 use talia_native_client::failure::Failure;
 use talia_native_client::offline::details::{Mark, facts, stages, steps};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::look::{Look, TINY, TINY_MEDIUM};
 use crate::pill_view::once_still;
-use crate::{rows, sidebar};
+use crate::{icons, sidebar};
 
 /// Where it stands.
 #[derive(Clone, Copy)]
@@ -54,26 +55,31 @@ pub(crate) fn toggle(look: &Look, main: &Main, at: At, when: Option<String>) -> 
     let press = at.press(App::toggle_connection_details);
     let quiet = |words: String| text(words).font(TINY).color(look.muted);
     let attempt = { main.around().attempt }.map(|count| format!("attempt {count}"));
-    let mut line = row().gap(4.0).items_center().flex_wrap();
+    // By its key it stays the same one when the words above it come and go.
+    let mut line = row()
+        .key(at.key("tries"))
+        .gap(4.0)
+        .items_center()
+        .flex_wrap();
     for words in when.into_iter().chain(attempt) {
         line = line.child(quiet(words)).child(quiet("·".to_owned()));
     }
+    let sign = if open {
+        &icons::CHEVRON_UP
+    } else {
+        &icons::CHEVRON_DOWN
+    };
     line.child(
-        row()
+        Button::new("Details")
+            .variant(Variant::GhostMuted)
+            .size(Size::Micro)
+            .trailing(sign)
+            .build(look.paint())
             .key(at.key("details"))
-            .role("button")
             .label(format!("Details of the connection to {}", main.environment))
             .expanded(open)
-            .focusable(true)
-            .press_on_return()
-            .keyboard_focus_only()
-            .gap(2.0)
-            .items_center()
-            .radius(4.0)
-            .hover_fill(look.hover)
             .on_press(move |app: &mut App, tx: &mut Tx| press(app, tx))
-            .child(quiet("Details".to_owned()))
-            .child(rows::chevron(look, open)),
+            .press_on_return(),
     )
 }
 
