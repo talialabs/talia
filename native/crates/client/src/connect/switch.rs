@@ -150,6 +150,8 @@ pub enum Control {
     Unknown,
     /// Pressing leads to the sign-in and turns it on after that.
     SignIn,
+    /// The sign-in is under way, and pressing gives it up.
+    Waits,
     Switch {
         on: bool,
         /// A press does something.
@@ -267,7 +269,7 @@ impl Row {
             SignIn::In { .. } if state.link_revoked => Self::new(REVOKED, switch(ready)),
             SignIn::In { .. } => Self::new(OFFER, switch(ready)),
             SignIn::Loading => Self::new(OFFER, switch(false)),
-            SignIn::Under(_) if facts.waits => Self::new(WAITS, switch(false)),
+            SignIn::Under(_) if facts.waits => Self::new(WAITS, Control::Waits),
             SignIn::Under(_) | SignIn::Out { .. } => Self::new(SIGN_IN, Control::SignIn),
         }
     }
@@ -420,7 +422,7 @@ pub(super) mod tests {
         let not_off = |shown: &Row, why: &str| {
             let off = matches!(
                 shown.control,
-                Control::Switch { on: false, .. } | Control::SignIn
+                Control::Switch { on: false, .. } | Control::SignIn | Control::Waits
             );
             assert!(!off, "{why}: {shown:?}");
         };
@@ -506,7 +508,10 @@ pub(super) mod tests {
             facts.sign_in = &under;
             facts.waits = true;
         });
-        assert_eq!(shown.words, WAITS);
+        assert_eq!(
+            (shown.words.as_str(), shown.control),
+            (WAITS, Control::Waits)
+        );
         let mut anothers = on();
         anothers["cloudUserId"] = json!("user_2");
         let shown = row(&anothers, |_| {});

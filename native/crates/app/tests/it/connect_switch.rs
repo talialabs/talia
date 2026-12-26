@@ -1,0 +1,231 @@
+//! The switch "Talia Connect" of a machine. The machine's answers are made up; the sign-in is that
+//! of a stand-in on this computer.
+
+use rune::Runtime;
+use serde_json::Value;
+use talia_native::app::App;
+use talia_native::app::settings::Page;
+use talia_native::connect_switch_scenes::{asked, linked, no_place, says, told, unlinked};
+use talia_native_client::connect::{Control, LinkStep, Told};
+use talia_native_client::connection::State;
+
+use crate::connect::Stage;
+use crate::server::until;
+use crate::window::main_of;
+use crate::{FRAME, goes_on, later, scene_timed, settle};
+
+const SWITCH: &str = "talia-connect";
+const APPROVAL: &str = "connect-device-approval";
+
+/// The page, with somebody signed in, and a machine that stands so.
+fn page(stage: &Stage, state: &Value) -> Runtime<App> {
+    let mut runtime = without(stage, state);
+    press(&mut runtime, "connect-sign-in");
+    stage.say_yes(&mut runtime);
+    until(&mut runtime, "the sign-in", |runtime| {
+        runtime.state.connect_who().is_some()
+    });
+    settle(&mut runtime);
+    // The press that led to the sign-in has gone on: it is answered, and nothing is under way.
+    end(&mut runtime, Told::Done(Ok(None)), state);
+    runtime
+}
+
+/// The same with nobody signed in.
+fn without(stage: &Stage, state: &Value) -> Runtime<App> {
+    let mut runtime = scene_timed("connect-switch-signed-out", goes_on);
+    stage.give_account(&mut runtime);
+    until(&mut runtime, "the files", |runtime| {
+        runtime.find("connect-sign-in").is_some()
+    });
+    state_is(&mut runtime, state);
+    runtime
+}
+
+fn state_is(runtime: &mut Runtime<App>, state: &Value) {
+    later(31.0);
+    settle(runtime);
+    says(runtime.state.main_mut().expect("the main screen"), state);
+    settle(runtime);
+}
+
+/// The press has ended, and the machine says how it stands since.
+fn end(runtime: &mut Runtime<App>, done: Told, state: &Value) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    told(main, done);
+    settle(runtime);
+    says(runtime.state.main_mut().expect("the main screen"), state);
+    settle(runtime);
+}
+
+fn presses(runtime: &mut Runtime<App>) -> Vec<bool> {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let asked = asked(main).into_iter();
+    asked.filter_map(|(_, switch)| switch).collect()
+}
+
+fn shows(runtime: &Runtime<App>, words: &str) -> bool {
+    let mut all = runtime.elements().into_iter().filter_map(|one| one.text);
+    all.any(|text| text.contains(words))
+}
+
+/// Whether it is on, and whether it can be pressed. None when there is no switch.
+fn switch(runtime: &Runtime<App>) -> Option<(bool, bool)> {
+    let all = runtime.elements().into_iter();
+    let mut drawn = all.filter(|one| one.key.as_deref() == Some(SWITCH));
+    let drawn = drawn.next().map(|one| !one.disabled);
+    let row = main_of(runtime).connect_row().expect("a row");
+    let Control::Switch { on, ready } = row.control else {
+        assert_eq!(drawn, None);
+        return None;
+    };
+    assert_eq!(drawn, Some(ready));
+    Some((on, ready))
+}
+
+fn press(runtime: &mut Runtime<App>, key: &str) {
+    let to = key.to_owned();
+    runtime.update(move |_, tx| tx.scroll_into_view(to));
+    settle(runtime);
+    runtime.click(key);
+    settle(runtime);
+}
+
+fn titles(runtime: &mut Runtime<App>) -> Vec<String> {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let said = main.notices_said().into_iter();
+    said.map(|(_, title, _)| title).collect()
+}
+
+const ON: Option<(bool, bool)> = Some((true, true));
+const OFF: Option<(bool, bool)> = Some((false, true));
+/// It may be open, and nothing can be pressed.
+const HELD: Option<(bool, bool)> = Some((true, false));
+
+#[test]
+fn the_switch_links_the_machine_and_says_what_happens() {
+    let stage = Stage::new();
+    let mut runtime = page(&stage, &unlinked());
+    let before = presses(&mut runtime).len();
+    assert_eq!(switch(&runtime), OFF);
+    // Devices only come in through a tunnel.
+    assert!(runtime.find(APPROVAL).is_none());
+
+    press(&mut runtime, SWITCH);
+    assert_eq!(switch(&runtime), HELD);
+    assert_eq!(presses(&mut runtime)[before..], [true]);
+    runtime.state.press_connect_switch(true);
+    runtime.state.press_connect_switch(false);
+    settle(&mut runtime);
+    assert_eq!(presses(&mut runtime).len(), before + 1, "a press too many");
+
+    let main = runtime.state.main_mut().expect("the main screen");
+    told(main, Told::Step(LinkStep::Opening));
+    settle(&mut runtime);
+    assert!(shows(&runtime, LinkStep::Opening.words()));
+
+    // The page is closed before the end, which is said all the same.
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::General);
+    settle(&mut runtime);
+    end(&mut runtime, Told::Done(Ok(None)), &linked());
+    assert_eq!(titles(&mut runtime)[0], "Talia Connect linked");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Access);
+    settle(&mut runtime);
+    assert_eq!(switch(&runtime), ON);
+    assert!(shows(&runtime, "Tunnel connected · 4 connections · QUIC"));
+    assert!(runtime.find(APPROVAL).is_some());
+
+    press(&mut runtime, SWITCH);
+    // It is open until the machine has said that it is not.
+    assert_eq!(switch(&runtime), HELD);
+    let main = runtime.state.main_mut().expect("the main screen");
+    told(main, Told::Done(Ok(None)));
+    settle(&mut runtime);
+    assert_eq!(switch(&runtime), HELD);
+    let main = runtime.state.main_mut().expect("the main screen");
+    says(main, &unlinked());
+    settle(&mut runtime);
+    assert_eq!(switch(&runtime), OFF);
+    assert_eq!(titles(&mut runtime)[0], "Talia Connect unlinked");
+}
+
+#[test]
+fn why_it_failed_stands_in_the_row() {
+    let stage = Stage::new();
+    let mut runtime = page(&stage, &unlinked());
+    press(&mut runtime, SWITCH);
+    end(&mut runtime, Told::Done(Err(no_place())), &unlinked());
+    assert_eq!(switch(&runtime), OFF);
+    assert_eq!(titles(&mut runtime)[0], "Could not update Talia Connect");
+    let note = runtime.find("talia-connect-note").expect("the reason");
+    assert!(
+        note.text
+            .is_some_and(|text| text.contains("its 3 machines"))
+    );
+    // It stays for as long as the machine stands so, and goes when somebody linked it elsewhere.
+    state_is(&mut runtime, &unlinked());
+    assert!(runtime.find("talia-connect-note").is_some());
+    state_is(&mut runtime, &linked());
+    assert!(!shows(&runtime, "its 3 machines, which"));
+}
+
+#[test]
+fn a_machine_that_is_away_is_not_said_to_be_off() {
+    let stage = Stage::new();
+    let mut runtime = page(&stage, &unlinked());
+    assert_eq!(switch(&runtime), OFF);
+    let connection = |runtime: &mut Runtime<App>, connection: State| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        let mut view = main.view.clone();
+        view.connection = connection;
+        main.show_at_once(view);
+        settle(runtime);
+    };
+    connection(&mut runtime, State::Connecting { failures: 3 });
+    assert_eq!(switch(&runtime), None);
+    assert!(shows(&runtime, "Not known"));
+    // It is asked at once when it is back.
+    connection(&mut runtime, State::Connected { failures: 0 });
+    let main = runtime.state.main_mut().expect("the main screen");
+    says(main, &linked());
+    settle(&mut runtime);
+    assert_eq!(switch(&runtime), ON);
+}
+
+#[test]
+fn without_a_sign_in_the_switch_leads_there_and_goes_on() {
+    let stage = Stage::new();
+    let mut runtime = without(&stage, &unlinked());
+    assert_eq!(switch(&runtime), None);
+    press(&mut runtime, "connect-sign-in");
+    until(&mut runtime, "the page", |runtime| {
+        !runtime.take_url_requests().is_empty()
+    });
+    settle(&mut runtime);
+    // Given up: nothing is linked, now or later.
+    press(&mut runtime, "connect-sign-in-cancel");
+    until(&mut runtime, "the end", |runtime| {
+        runtime.find("connect-sign-in").is_some()
+    });
+    assert_eq!(presses(&mut runtime), Vec::<bool>::new());
+
+    press(&mut runtime, "connect-sign-in");
+    stage.say_yes(&mut runtime);
+    until(&mut runtime, "the sign-in", |runtime| {
+        runtime.state.connect_who().is_some()
+    });
+    runtime.frame(FRAME);
+    // Once, although it was asked for twice.
+    assert_eq!(presses(&mut runtime), [true]);
+
+    // Whoever signs out can still close the tunnel.
+    end(&mut runtime, Told::Done(Ok(None)), &linked());
+    runtime.state.sign_out_of_connect();
+    settle(&mut runtime);
+    assert_eq!(switch(&runtime), ON);
+    assert!(shows(&runtime, "You are not signed in"));
+    press(&mut runtime, SWITCH);
+    assert_eq!(presses(&mut runtime), [true, false]);
+}

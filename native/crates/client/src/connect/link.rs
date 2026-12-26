@@ -7,7 +7,7 @@
 //! at this one machine ([`Keys`]) on the other.
 //!
 //! It runs on the account's own thread: the settings may be closed, the connection to the machine
-//! may go away, and an app that quits waits for it ([`Account::finish`]). What the service has given
+//! may go away, and an app that quits waits for it as long as it can ([`Account::finish`]). What the service has given
 //! is handed to the machine or taken back. That holds also when the person signs out in between:
 //! then with the token the link was made with.
 
@@ -411,7 +411,7 @@ impl Account {
             SignIn::In { user, .. } => user,
             _ => None,
         };
-        self.job(move |inner| async move {
+        self.aside(move |inner| async move {
             let tell: Box<Tell> = Box::new(tell);
             let done = if on {
                 let linked = inner.link(turn, user.as_deref(), &keys, &tell).await;

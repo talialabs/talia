@@ -84,6 +84,7 @@ pub mod composer;
 pub mod connect_devices_scenes;
 mod connect_scenes;
 mod connect_view;
+pub mod connect_switch_scenes;
 mod context_handoff_view;
 mod corner_view;
 mod delete_dialog;

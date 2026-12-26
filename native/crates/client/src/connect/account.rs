@@ -267,11 +267,27 @@ impl Account {
     }
 
     /// Runs on the account's own thread, whatever becomes of whoever asked.
-    pub(super) fn job<W: Future<Output = ()> + Send + 'static>(
+    fn job<W: Future<Output = ()> + Send + 'static>(
         &self,
         work: impl FnOnce(Arc<Inner>) -> W,
     ) -> Option<AbortHandle> {
-        let job = Job::new(&self.0, |inner| &inner.jobs);
+        self.run(|inner| &inner.jobs, work)
+    }
+
+    /// The same for what takes longer than an app that closes can wait: it is cut off then.
+    pub(super) fn aside<W: Future<Output = ()> + Send + 'static>(
+        &self,
+        work: impl FnOnce(Arc<Inner>) -> W,
+    ) {
+        self.run(|inner| &inner.asides, work);
+    }
+
+    fn run<W: Future<Output = ()> + Send + 'static>(
+        &self,
+        among: fn(&Inner) -> &watch::Sender<usize>,
+        work: impl FnOnce(Arc<Inner>) -> W,
+    ) -> Option<AbortHandle> {
+        let job = Job::new(&self.0, among);
         let work = work(Arc::clone(&self.0));
         let runtime = self.0.runtime.as_ref()?;
         let task = runtime.spawn(async move {
@@ -308,7 +324,8 @@ impl Account {
         let since = Instant::now();
         let kept = hears.recv_timeout(patience).unwrap_or(false);
         if kept {
-            // The service hears of a sign-out if it is in reach; what it says changes nothing.
+            // The service hears of a sign-out if it is in reach; what it says changes nothing. A
+            // machine that is being linked gets there if it is nearly done.
             let _ = hears.recv_timeout(patience.saturating_sub(since.elapsed()));
         }
         kept

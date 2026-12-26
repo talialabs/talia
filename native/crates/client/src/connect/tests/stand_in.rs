@@ -406,9 +406,13 @@ impl StandIn {
             return (200, json!({"challenge": challenge, "expiresAt": at}));
         }
         let proof = body["proof"].as_str().unwrap_or_default();
-        let fresh = { self.good.lock().expect("good") }
-            .proofs
-            .remove(&format!("link {proof}"));
+        let is_real = self.real.lock().expect("a server").is_some();
+        let fresh = if is_real {
+            self.is_of_real(proof)
+        } else {
+            let mut good = self.good.lock().expect("good");
+            good.proofs.remove(&format!("link {proof}"))
+        };
         if !fresh {
             let tag = "RelayEnvironmentLinkProofInvalidError";
             let reason = "challenge_invalid";
@@ -427,6 +431,18 @@ impl StandIn {
             "cloudMintPublicKey": "a key",
         });
         (200, link)
+    }
+
+    /// Whether a real server says in it that it is itself, for a challenge that was given.
+    fn is_of_real(&self, proof: &str) -> bool {
+        let says = proof.split('.').nth(1).unwrap_or_default();
+        let says = URL_SAFE_NO_PAD.decode(says).unwrap_or_default();
+        let says: Value = serde_json::from_slice(&says).unwrap_or_default();
+        let given = self.given.lock().expect("given").clone();
+        says["environmentId"] == self.id()
+            && says["aud"] == self.service
+            && says["endpoint"]["providerKind"] == "cloudflare_tunnel"
+            && given.iter().any(|one| says["challenge"] == one.as_str())
     }
 
     /// The machine's routes under `/api/connect/`, for a session that was paired.
