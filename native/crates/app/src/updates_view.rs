@@ -272,13 +272,15 @@ pub(crate) fn in_row(look: &Look, id: &str, main: &Main, offer: Option<&Offer>) 
     let press = of_row(look, format!("machine-update:{id}"), "Update", named);
     let press = match &why {
         Some(why) => press.aria_disabled(true).opacity(0.5).help(why.clone()),
-        None => press.on_press(|app: &mut App| {
-            let now = app.time();
-            if let Some(main) = app.main_mut() {
-                main.note_time(now);
-                main.update_server();
-            }
-        }),
+        None => press
+            .help(restarts(main.running_threads(), offer.continues))
+            .on_press(|app: &mut App| {
+                let now = app.time();
+                if let Some(main) = app.main_mut() {
+                    main.note_time(now);
+                    main.update_server();
+                }
+            }),
     };
     InRow {
         press: Some(own_machine(id, press)),

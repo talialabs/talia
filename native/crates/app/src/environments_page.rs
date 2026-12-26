@@ -360,6 +360,8 @@ fn entry(
     };
     let actions = row()
         .gap(6.0)
+        .min_w(0.0)
+        .flex_wrap()
         .items_center()
         .child(
             pin(look, format!("machine-pin:{id}"), id, label, pinned)
