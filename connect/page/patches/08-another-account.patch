@@ -1,0 +1,270 @@
+diff --git a/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx b/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx
+index 47391cb51d..cf9d7dbd0e 100644
+--- a/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx
++++ b/apps/web/src/components/cloud/ConnectCliAuthSurface.browser.test.tsx
+@@ -1,15 +1,26 @@
+ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+ import { userEvent } from "vite-plus/test/browser";
++import { useSyncExternalStore } from "react";
+ 
+ import { render } from "../../../test/render";
+ import { ConnectCliAuthorizeSurface } from "./ConnectCliAuthSurface";
+ 
+-const testState = vi.hoisted(() => ({ isSignedIn: true, openSignIn: vi.fn() }));
++const testState = vi.hoisted(() => ({
++  isSignedIn: true,
++  openSignIn: vi.fn(),
++  signOut: vi.fn(),
++  listeners: new Set<() => void>(),
++}));
+ 
+ vi.mock(import("@clerk/react"), async (original) => ({
+   ...(await original()),
+-  useAuth: (() => ({ isLoaded: true, isSignedIn: testState.isSignedIn })) as never,
+-  useClerk: (() => ({ openSignIn: testState.openSignIn })) as never,
++  useAuth: (() => ({ isLoaded: true, isSignedIn: useIsSignedIn() })) as never,
++  useUser: (() => ({
++    user: useIsSignedIn()
++      ? { primaryEmailAddress: { emailAddress: "robin@example.org" } }
++      : null,
++  })) as never,
++  useClerk: (() => ({ openSignIn: testState.openSignIn, signOut: testState.signOut })) as never,
+ }));
+ vi.mock(import("../clerk/clerkLoadFailure"), async (original) => ({
+   ...(await original()),
+@@ -21,6 +32,16 @@ vi.mock(import("../../cloud/connectCliAuth"), async (original) => ({
+   buildConnectCliClerkAuthorizeUrl: () => "#sent-on",
+ }));
+ 
++function useIsSignedIn() {
++  return useSyncExternalStore(
++    (listener) => {
++      testState.listeners.add(listener);
++      return () => testState.listeners.delete(listener);
++    },
++    () => testState.isSignedIn,
++  );
++}
++
+ const COMMAND = "#state=state-1&challenge=challenge-1&port=34338";
+ const ONLY_HERE = /only on the computer where you ran “t3 connect”.*type h and press Enter/;
+ 
+@@ -30,8 +51,16 @@ async function open(hash: string, isSignedIn: boolean) {
+   return await render(<ConnectCliAuthorizeSurface />, { router: false });
+ }
+ 
++// As Clerk does it: with a callback it calls that, goes nowhere, and tells the page.
++testState.signOut.mockImplementation(async (after: () => unknown) => {
++  await after();
++  testState.isSignedIn = false;
++  for (const listener of testState.listeners) listener();
++});
++
+ afterEach(() => {
+   testState.openSignIn.mockClear();
++  testState.signOut.mockClear();
+   window.location.hash = "";
+ });
+ 
+@@ -61,4 +90,38 @@ describe("ConnectCliAuthorizeSurface", () => {
+     await expect.poll(() => window.location.hash).toBe("#sent-on");
+     await expect.element(screen.getByText(ONLY_HERE)).not.toBeInTheDocument();
+   });
++
++  it.each([
++    ["the command", COMMAND, ONLY_HERE],
++    [
++      "the app that asked for it",
++      `${COMMAND}&client=app&choose=1`,
++      /just pressed “Use another account” in the T3 Code app/,
++    ],
++  ])("lets the person use another account for %s", async (_, hash, words) => {
++    await using screen = await open(hash, true);
++
++    await expect.element(screen.getByText(words)).toBeInTheDocument();
++    await expect.element(screen.getByText("robin@example.org")).toBeInTheDocument();
++    expect(testState.openSignIn).not.toHaveBeenCalled();
++
++    await userEvent.click(screen.getByRole("button", { name: "Use another account" }));
++    await expect.element(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
++    await expect.element(screen.getByText("robin@example.org")).not.toBeInTheDocument();
++    expect(testState.signOut).toHaveBeenCalledOnce();
++    // The sign-in leads on with the same request, which is still in the address too.
++    expect(testState.openSignIn).toHaveBeenCalledExactlyOnceWith({
++      forceRedirectUrl: "#sent-on",
++      signUpForceRedirectUrl: "#sent-on",
++    });
++    expect(window.location.hash).toBe(hash);
++  });
++
++  it("goes on with the same account for the app that asked for another", async () => {
++    await using screen = await open(`${COMMAND}&client=app&choose=1`, true);
++
++    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
++    await expect.poll(() => window.location.hash).toBe("#sent-on");
++    expect(testState.signOut).not.toHaveBeenCalled();
++  });
+ });
+diff --git a/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx b/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
+index 40da873108..59e4189926 100644
+--- a/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
++++ b/apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
+@@ -1,4 +1,4 @@
+-import { useAuth, useClerk } from "@clerk/react";
++import { useAuth, useClerk, useUser } from "@clerk/react";
+ import { isConnectAppAuthorizeUrl, readConnectAuthorizeRequest } from "@t3tools/shared/connectAuth";
+ import { msg, T, useGT, useMessages } from "gt-react";
+ import { useEffect, useEffectEvent, useRef, useState } from "react";
+@@ -27,12 +27,14 @@ export function ConnectCliAuthorizeSurface() {
+   const m = useMessages();
+   const clerk = useClerk();
+   const { isLoaded, isSignedIn } = useAuth();
++  const email = useUser().user?.primaryEmailAddress?.emailAddress;
+   const loadFailed = useClerkLoadFailed();
+   const signInOpened = useRef(false);
+   const redirecting = useRef(false);
+   // The command may run on another computer, where the way back would lead nowhere. Going on by
+-  // itself would leave nobody the time to read that. The app is always on this computer.
+-  const [goesOn, setGoesOn] = useState(request?.client === "app");
++  // itself would leave nobody the time to read that. The app is always on this computer, and waits
++  // only for somebody who asked it for another account.
++  const [goesOn, setGoesOn] = useState(request?.client === "app" && !request.choose);
+ 
+   const openSignIn = () => {
+     if (!request) {
+@@ -47,6 +49,13 @@ export function ConnectCliAuthorizeSurface() {
+   };
+   const openSignInOnLoad = useEffectEvent(openSignIn);
+ 
++  const signInAsSomebodyElse = () => {
++    signInOpened.current = false;
++    // With a callback Clerk stays on this page, which has the request, and the effect below opens
++    // the sign-in. An address to go to would be this one, and its fragment alone loads nothing.
++    void clerk.signOut(() => undefined);
++  };
++
+   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens Clerk sign-in or navigates the window to the authorize URL once Clerk has loaded
+   useEffect(() => {
+     if (!request || !isLoaded || redirecting.current) {
+@@ -86,6 +95,9 @@ export function ConnectCliAuthorizeSurface() {
+     );
+   }
+ 
++  const onlyIfAsked = request.choose
++    ? gt`Only go on if you have just pressed “Use another account” in the T3 Code app.`
++    : gt`Only go on if you have just pressed “Sign in” in the T3 Code app.`;
+   const onlyHere = gt`This works only on the computer where you ran “t3 connect”. If that is another one, type h and press Enter in that terminal instead.`;
+ 
+   return (
+@@ -95,11 +107,11 @@ export function ConnectCliAuthorizeSurface() {
+         title={request.client ? gt`Signing in the desktop app` : gt`Connecting your terminal`}
+         description={
+           request.client
+-            ? `${
+-                isSignedIn
+-                  ? gt`Redirecting to authorize T3 Connect for the desktop app…`
+-                  : gt`Sign in to continue authorizing T3 Connect for the desktop app.`
+-              } ${gt`Only go on if you have just pressed “Sign in” in the T3 Code app.`}`
++            ? !isSignedIn
++              ? `${gt`Sign in to continue authorizing T3 Connect for the desktop app.`} ${onlyIfAsked}`
++              : goesOn
++                ? `${gt`Redirecting to authorize T3 Connect for the desktop app…`} ${onlyIfAsked}`
++                : onlyIfAsked
+             : !isSignedIn
+               ? `${gt`Sign in to continue authorizing T3 Connect for your CLI.`} ${onlyHere}`
+               : goesOn
+@@ -120,10 +132,23 @@ export function ConnectCliAuthorizeSurface() {
+           </Button>
+         </div>
+       ) : isLoaded && !goesOn ? (
+-        <div className="mt-6">
+-          <Button type="button" onClick={() => setGoesOn(true)}>
+-            <T>Continue</T>
+-          </Button>
++        <div className="mt-6 space-y-4">
++          {email ? (
++            <p className="text-sm wrap-anywhere">
++              <span className="text-muted-foreground">
++                <T>Signed in as</T>
++              </span>{" "}
++              {email}
++            </p>
++          ) : null}
++          <div className="flex flex-wrap gap-2">
++            <Button type="button" onClick={() => setGoesOn(true)}>
++              <T>Continue</T>
++            </Button>
++            <Button type="button" variant="outline" onClick={signInAsSomebodyElse}>
++              <T>Use another account</T>
++            </Button>
++          </div>
+         </div>
+       ) : null}
+     </StandalonePage>
+diff --git a/packages/shared/src/connectAuth.test.ts b/packages/shared/src/connectAuth.test.ts
+index 2cb89b0741..a72c28f42f 100644
+--- a/packages/shared/src/connectAuth.test.ts
++++ b/packages/shared/src/connectAuth.test.ts
+@@ -63,6 +63,25 @@ describe("connectAuth", () => {
+     expect(read("port=4000")).not.toHaveProperty("client");
+   });
+ 
++  it("lets the app ask for a choice of the account, which changes no other check", () => {
++    const read = (rest: string) =>
++      readConnectAuthorizeRequest(
++        new URL(`https://app.t3.codes/connect#state=state-1&challenge=challenge-1&${rest}`),
++      );
++    const plain = read("port=34338&client=app");
++    expect(plain).not.toHaveProperty("choose");
++    for (const value of ["1", "", "0", "x"]) {
++      expect(read(`port=34338&client=app&choose=${value}`), value).toEqual({
++        ...plain,
++        choose: true,
++      });
++    }
++    expect(read("port=34341&client=app&choose=1")).toBeNull();
++    expect(read("port=34338&client=cli&choose=1")).toBeNull();
++    // The command's page waits anyway.
++    expect(read("port=4000&choose=1")).not.toHaveProperty("choose");
++  });
++
+   it("tells a wrong link of the app from one of the command", () => {
+     const isApp = (hash: string) =>
+       isConnectAppAuthorizeUrl(new URL(`https://app.t3.codes/connect${hash}`));
+diff --git a/packages/shared/src/connectAuth.ts b/packages/shared/src/connectAuth.ts
+index e04e32a363..15730cdacf 100644
+--- a/packages/shared/src/connectAuth.ts
++++ b/packages/shared/src/connectAuth.ts
+@@ -4,6 +4,7 @@ const CONNECT_AUTH_STATE_PARAM = "state";
+ const CONNECT_AUTH_CHALLENGE_PARAM = "challenge";
+ const CONNECT_AUTH_PORT_PARAM = "port";
+ const CONNECT_AUTH_CLIENT_PARAM = "client";
++const CONNECT_AUTH_CHOOSE_PARAM = "choose";
+ /** The ports whose addresses are registered for the desktop app's OAuth application at Clerk. */
+ const CONNECT_APP_LOOPBACK_PORTS: ReadonlyArray<number> = [34338, 34339, 34340];
+ const CONNECT_LOOPBACK_CALLBACK_PATH = "/callback";
+@@ -20,6 +21,8 @@ export interface ConnectAuthorizeRequest {
+   readonly loopbackPort: number;
+   /** The desktop app asks, not the command. It is a name, never a client id: a link must not choose one. */
+   readonly client?: "app";
++  /** The person asked the app for another account, so the page waits for their choice. */
++  readonly choose?: true;
+ }
+ 
+ /** Route through /connect because Clerk's signed-out redirect can lose OAuth query parameters. */
+@@ -51,7 +54,14 @@ export function readConnectAuthorizeRequest(url: URL): ConnectAuthorizeRequest |
+     return { state, challenge, loopbackPort };
+   }
+   return client === "app" && CONNECT_APP_LOOPBACK_PORTS.includes(loopbackPort)
+-    ? { state, challenge, loopbackPort, client }
++    ? {
++        state,
++        challenge,
++        loopbackPort,
++        client,
++        // Any value: it only ever makes the page wait, never go on.
++        ...(params.has(CONNECT_AUTH_CHOOSE_PARAM) ? { choose: true as const } : {}),
++      }
+     : null;
+ }
+ 
