@@ -264,7 +264,7 @@ pub fn remove(home: &Path, program: &Path) -> Result<(), CommandError> {
 #[cfg(all(test, unix))]
 mod tests {
     use std::fs;
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
 
     use super::*;
 
@@ -446,9 +446,7 @@ mod tests {
         let home = tempfile::tempdir().expect("a home");
         let home = home.path();
         let program = made(home, ".local/share/talia-app/talia");
-        fs::write(&program, "#!/bin/sh\necho it runs\n").expect("written");
-        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
-        fs::set_permissions(&program, mode).expect("a program");
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("a program");
         install(home, &program).expect("installed");
         let sh = |words: &str| {
             std::process::Command::new("/bin/sh")
@@ -460,8 +458,9 @@ mod tests {
                 .expect("ran")
         };
         assert!(sh(&line).status.success());
-        let said = sh(". ~/.bashrc; talia");
-        assert_eq!(String::from_utf8_lossy(&said.stdout), "it runs\n");
+        let found = sh(". ~/.bashrc; command -v talia");
+        let link = format!("{}\n", link_of(home).display());
+        assert_eq!(String::from_utf8_lossy(&found.stdout), link);
     }
 
     #[test]

@@ -5,7 +5,7 @@ use talia_native::app::App;
 use talia_native::app::about::Computer;
 
 use crate::window::toasted;
-use crate::{enter, scene, settle};
+use crate::{enter, enter_text, scene, settle};
 
 fn says(runtime: &Runtime<App>, words: &str) -> bool {
     runtime.elements().iter().any(|one| {
@@ -106,8 +106,7 @@ fn the_palette_leads_to_the_command() {
     settle(&mut runtime);
     assert!(!has(&runtime, "command-press"));
     crate::palette::chord(&mut runtime);
-    enter(&mut runtime, "talia command");
-    settle(&mut runtime);
+    enter_text(&mut runtime, "talia command");
     assert!(says(&runtime, "Install the talia command in your terminal"));
     runtime.key(rune::KeyEvent::from(rune::Key::Enter));
     settle(&mut runtime);
