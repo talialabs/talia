@@ -98,7 +98,7 @@ impl Asked {
         value.and_then(|value| value.to_str().ok()).unwrap_or("")
     }
 
-    fn token<'a>(&'a self, scheme: &str) -> &'a str {
+    fn token(&self, scheme: &str) -> &str {
         let value = self.header("authorization").strip_prefix(scheme);
         value.map_or("", str::trim)
     }
@@ -110,7 +110,7 @@ fn hashed(text: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(text))
 }
 
-/// Whether something listens; the callers' `now` begins here.
+/// The time at which `now` begins.
 pub const START: i64 = 1_798_027_200_000;
 
 impl StandIn {
@@ -370,9 +370,12 @@ impl StandIn {
                     }
                 }
                 "urn:ietf:params:oauth:grant-type:device_code" => {
-                    let left = self.pending.load(Ordering::SeqCst);
-                    if left > 0 {
-                        self.pending.store(left - 1, Ordering::SeqCst);
+                    // In one step: the test changes it meanwhile.
+                    let less = |left: usize| left.checked_sub(1);
+                    let waits = { &self.pending }
+                        .try_update(Ordering::SeqCst, Ordering::SeqCst, less)
+                        .is_ok();
+                    if waits {
                         return no("authorization_pending");
                     }
                     if field("device_code") == "device-1" {

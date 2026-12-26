@@ -24,7 +24,7 @@ use crate::wire::Environment;
 
 /// A session this close to its end is had anew first (`DPOP_ACCESS_TOKEN_REFRESH_SKEW_MS`).
 const EARLY: Millis = 60 * 1000;
-/// `DPOP_AUTHORIZATION_TIMEOUT_MS`.
+/// How long all of it may take, as upstream (`authorization/service.ts`).
 const PATIENCE: Duration = Duration::from_secs(30);
 /// Between two tries to renew, at least.
 const PAUSE: Duration = Duration::from_secs(5);

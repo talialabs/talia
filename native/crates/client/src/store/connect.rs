@@ -262,7 +262,8 @@ mod tests {
         }
 
         fn lock(&self, locked: bool) {
-            { &self.locked }.store(locked, std::sync::atomic::Ordering::SeqCst);
+            self.locked
+                .store(locked, std::sync::atomic::Ordering::SeqCst);
         }
     }
 

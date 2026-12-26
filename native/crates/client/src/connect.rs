@@ -31,11 +31,14 @@ pub use refusal::{Kind, Refusal};
 pub use service::{Linked, Status};
 pub use sign_in::Step;
 
+type Clock = dyn Fn() -> Millis + Send + Sync;
+type Dice = dyn Fn(&mut [u8]) + Send + Sync;
+
 /// Where the time and what nobody may guess come from.
 #[derive(Clone)]
 pub(crate) struct World {
-    now: Arc<dyn Fn() -> Millis + Send + Sync>,
-    random: Arc<dyn Fn(&mut [u8]) + Send + Sync>,
+    now: Arc<Clock>,
+    random: Arc<Dice>,
 }
 
 impl World {

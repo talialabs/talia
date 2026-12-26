@@ -1,6 +1,5 @@
 //! The whole way against a stand-in on this computer (`stand_in.rs`).
 
-use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -348,20 +347,13 @@ async fn a_token_is_renewed_once_ahead_of_its_end_and_the_next_one_is_kept() {
     assert_eq!(other.sign_in_state(), SignIn::Out { why: None });
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn a_renewal_that_cannot_be_written_is_written_later() {
-    use std::os::unix::fs::PermissionsExt as _;
-    let mode = |folder: &Path, mode| {
-        let mode = std::fs::Permissions::from_mode(mode);
-        std::fs::set_permissions(folder, mode).expect("a folder");
-    };
     let stage = Stage::new().await;
     let account = stage.signed_in().await;
-    // In the way of the new file: a folder with something in it cannot be removed as one.
+    // In the way of the new file: a folder is not removed as a file is.
     let blocked = stage.folder.path().join("app/connect.json.new");
     std::fs::create_dir(&blocked).expect("a folder");
-    mode(&blocked, 0o700);
     let before = stage.file();
     stage.there.later(56 * 60);
     account.machines().await.expect("the machines");
@@ -505,9 +497,8 @@ async fn post(gate: &Gate, body: &'static str) -> (u16, Value) {
     let request = Request::builder()
         .method(Method::POST)
         .uri("/api/x?after=3");
-    let sent = gate
-        .keys()
-        .transfer(PATIENCE, request, Bytes::from(body), true);
+    let keys = gate.keys();
+    let sent = keys.transfer(PATIENCE, request, Bytes::from(body), true);
     let (status, body) = sent.await.expect("an answer");
     let body = serde_json::from_slice(&body).unwrap_or_default();
     (status.as_u16(), body)
@@ -608,27 +599,14 @@ async fn a_client_is_connected_until_the_person_signs_out() {
         shown.contains(MACHINE) && !shown.contains("made-up"),
         "{shown}"
     );
-    let client = Client::start_over_connect(machine, || {}).expect("a thread");
-    let reached = |wanted: fn(&State) -> bool| {
-        let client = &client;
-        async move {
-            let waiting = async {
-                loop {
-                    let now = client.view().connection.clone();
-                    if wanted(&now) {
-                        return now;
-                    }
-                    tokio::time::sleep(Duration::from_millis(5)).await;
-                }
-            };
-            tokio::time::timeout(PATIENCE, waiting)
-                .await
-                .expect("in time")
-        }
-    };
-    reached(|now| matches!(now, State::Connected { .. })).await;
+    let mut client = Client::start_over_connect(machine, || {}).expect("a thread");
+    let connected = client.until(|view| matches!(view.connection, State::Connected { .. }));
+    let connected = tokio::time::timeout(PATIENCE, connected).await;
+    connected.expect("in time").expect("a connection");
     account.sign_out();
-    let blocked = reached(|now| matches!(now, State::Blocked { .. })).await;
+    let blocked = client.until(|view| matches!(view.connection, State::Blocked { .. }));
+    let blocked = tokio::time::timeout(PATIENCE, blocked).await;
+    let blocked = blocked.expect("in time").expect("the end of it").connection;
     let State::Blocked { reason, pair_again } = blocked else {
         panic!("{blocked:?}");
     };
@@ -648,7 +626,7 @@ async fn no_refusal_says_what_was_sent() {
     for (path, status) in [
         ("/v1/environments", 500),
         (connect.as_str(), 502),
-        (&connect, 200),
+        (connect.as_str(), 200),
     ] {
         let given = stage.there.given.lock().expect("given").join(" ");
         let odd = json!({"_tag": "RelayInternalError", "reason": given, "message": given});

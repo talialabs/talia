@@ -656,6 +656,11 @@ mod tests {
         "updater/fetch.rs",
     ];
 
+    /// Who may name the header that opens something. `connect/web.rs` asks the account service with
+    /// the account's own token, and opens no connection itself. The stand-in is a server of the
+    /// tests, which reads it.
+    const NAMES_IT: [&str; 3] = ["connect/stand_in.rs", "connect/web.rs", "store/keys.rs"];
+
     #[test]
     fn who_opens_a_connection_is_known() {
         fn walk(folder: &Path, root: &Path, found: &mut Vec<String>) {
@@ -672,9 +677,8 @@ mod tests {
                     .to_string();
                 let text = std::fs::read_to_string(&path).unwrap_or_default();
                 let header = text.contains("AUTHORIZATION") || text.contains("\"authorization\"");
-                // The second one is asked with the account's token, and opens nothing itself.
                 assert!(
-                    !header || name == "store/keys.rs" || name == "connect/web.rs",
+                    !header || NAMES_IT.contains(&name.as_str()),
                     "{name} writes the header itself"
                 );
                 if text.contains("transport::open(") {
