@@ -893,7 +893,7 @@ fn a_drawing_waits_while_the_other_server_has_the_keyboard() {
     let mut runtime = crate::scene("two-servers");
     runtime.update(|app, _| {
         let main = app.main_mut().expect("one");
-        let png = rune::image::encode_png_rgba8(200, 100, &[128; 80_000]).expect("a PNG");
+        let png = rune::image::encode_png_rgba8(200, 100, &vec![128; 80_000]).expect("a PNG");
         main.attach(Picture::new("own.png", png).expect("a picture"));
         let thread = main.thread_id().expect("a thread").to_owned();
         main.open_draft_picture(&thread, 0);
