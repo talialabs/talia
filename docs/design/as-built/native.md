@@ -3526,8 +3526,9 @@ rows and the question in `access_view.rs`, the switch in `access_extras_view.rs`
 - The question before "Revoke" says that a device has to be approved again only where the switch is
   drawn on. While the switch is being changed, or its last change was not confirmed, it says that
   the device may come back and has the tick; with the tick, "Revoke" waits for that answer.
-- The switch stands under "Talia Connect" and, as in the web app, only with an open tunnel; also
-  where the app cannot tell whether there is one. Unlike the web app: revoking asks first also while
+- The switch stands under "Talia Connect". Unlike the web app, which shows it only with an open
+  tunnel, it is there for every server that knows the setting: whoever wants approval turns it on
+  before the first device can come, and not after. Unlike there, too: revoking asks first also while
   approval is on. The message of new devices stays while a server is away. A request whose message
   was closed is not asked about again after a new connection (it stays on the page). An answer that
   came too late is said, in the words of the app for phones. The time of a request runs from when it
@@ -4939,18 +4940,33 @@ The service gives a challenge, the machine signs it, the service makes the tunne
 it. The requests to the machine go through the `Keys` of the server whose page was pressed, which
 check on every connection that it is that one.
 
-- It runs on the account's thread and not on the server's: closing the page, going to another machine
-  or losing the connection ends nothing. An app that closes waits for it only as long as for a word to
-  the sign-in service (`asides`), so that it never takes the time that a token's renewal needs. A link
-  cut off there may leave the machine in the list of the account; the next press replaces it.
+- It runs on the account's thread and not on the server's: closing the page or going to another
+  machine ends nothing. Requests to the machine need the server's connection (`Keys`), so one that
+  is lost is waited for, 30 seconds at most, before the link is handed over and before the machine
+  is asked whether it has it. After that the link is taken back, as it is at once when the server
+  was taken out of the app or paired anew: the old connection does not come back. The row goes over
+  to the new one (`State::take_over`) and hears the end. An app that closes waits for it only as
+  long as for a word to the sign-in service (`asides`), so that it never takes the time that a
+  token's renewal needs. A link cut off there may leave the machine in the list of the account; the
+  next press replaces it.
+- The proof has to name the machine that was pressed before the service gets it. Should the service
+  name another one all the same, the link of that one is taken back.
 - What the service has given is handed to the machine or taken back: also after signing out in between
   (with the token it was made with), and when the service did not say whether it made one. A machine
   that did not answer is asked whether it has the link; one that has it and reports a trouble keeps it.
 - One press for a machine at a time, by its id, over all windows (`Inner::switching`).
 - Off is the machine first, then the service, as upstream. It needs no sign-in; the account then goes
-  on listing the machine, and the notice says so. When the machine's answer is lost, the way there may
-  have been the tunnel that was closed: the service is told all the same, and the person that the
-  machine did not confirm it.
+  on listing the machine, and the notice says so. The machine answers when its tunnel is closed. If
+  that was the way there, the answer is lost, or Cloudflare gives a 502 or 530 instead. And its own 500
+  says that the tunnel does not close, where the service can cut it off. So after everything but a 4xx
+  the service is told. Then the machine is asked once more, and only if it says so is the tunnel said
+  to be closed; if it cannot be asked, the machine counts as unlinked, with that said.
+- A machine that is linked with another service (`relayUrl`; a server of T3 Code with T3's own) has no
+  switch, and the row says so: either way of it would end that link.
+- "Publish agent activity" ends with the link. Upstream makes a link without a tunnel instead when that
+  is on. Only T3's phone app shows it, and it does not know talia's service.
+- Where the account has to be tidied up by hand, the words name the page, as `talia connect unlink`
+  does (`Inner::on_page`).
 - The row never says "off" of a tunnel that may be open: not read yet, not readable, no connection and
   an older server are no switch that is off, and a change under way shows as on. After a press the row
   keeps the last step until the machine has said how it stands. Unlike upstream, somebody who is not
