@@ -200,16 +200,16 @@ pub(super) fn stepper(
     } else {
         "seconds"
     };
-    // The two buttons fade by themselves.
-    let faded = |one: El| if off { one.opacity(0.5) } else { one };
+    let unit = text(unit).font(SMALL).color(look.muted);
     row()
         .key("stepper")
         .gap(6.0)
         .items_center()
         .child(step(false))
-        .child(faded(input))
+        .child(input)
         .child(step(true))
-        .child(faded(text(unit).font(SMALL).color(look.muted)))
+        // The buttons and the field fade by themselves.
+        .child(if off { unit.opacity(0.5) } else { unit })
 }
 
 fn dialog(look: &Look, main: &Main, layer: &mut Vec<El>) {

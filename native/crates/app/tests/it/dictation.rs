@@ -2440,6 +2440,7 @@ fn every_look_for_microphones_says_what_came_of_it() {
         .find(|element| element.key.as_deref() == Some("microphone-refresh"))
         .expect("the button");
     assert!(button.disabled && button.help.is_some());
+    crate::dimmed_once(&runtime, "microphone-refresh");
 
     let found = Rc::new(RefCell::new(Vec::new()));
     let listed = found.clone();
