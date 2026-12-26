@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Makes the key that signs notices to phones (CONNECT_PUSH_KEY) and writes it to standard output, for
+# whatever keeps it. It is never shown and lies in no file: with a terminal at the other end this ends.
+#
+#   connect/service/push-key | gh secret set CONNECT_PUSH_KEY --env connect --repo talialabs/talia
+#
+# A second key replaces the first, and then every phone has to subscribe anew (README.md, "The key for
+# phone notices").
+set -euo pipefail
+if [ $# -gt 0 ] || [ -t 1 ]; then
+  sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' "$0" >&2
+  exit 2
+fi
+# Two steps, as some versions write another format when the first one is asked for DER.
+key=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve |
+  openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A)
+[ "${#key}" = 184 ] || { echo "push-key: openssl made something else than a P-256 key" >&2; exit 1; }
+printf %s "$key"

@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as RelayRuntime from "../src/runtime.ts";
 import * as TestKit from "../testkit/story/Crypto.ts";
 import { json, serve } from "./http.ts";
+import { openPushToken } from "./pushKey.ts";
 
 interface Ready {
   readonly relayUrl: string;
@@ -638,6 +639,34 @@ const main = async () => {
     );
   });
 
+  const askForPush = (credential: string, body: unknown) =>
+    relay("POST", `/v1/environments/${machine.id}/web-push-signature`, {
+      headers: { authorization: `Bearer ${credential}` },
+      body,
+    });
+  const apple = { audience: "https://web.push.apple.com" };
+  await step("the machine gets a signature for a push service, and nobody else does", async () => {
+    const answer = expect(await askForPush(linked.environmentCredential, apple), 200);
+    const { claims } = openPushToken(answer);
+    Assert.equal(claims.aud, apple.audience);
+    Assert.equal(claims.sub, service.pageOrigin);
+    Assert.ok(claims.exp > seconds() + 10 * 3_600 && claims.exp <= seconds() + 12 * 3_600);
+    Assert.deepEqual(expect(await askForPush(linked.environmentCredential, {}), 200), {
+      publicKey: answer.publicKey,
+    });
+    for (const stranger of [bearer, session, access, "t3env_made_up"]) {
+      expect(await askForPush(stranger, apple), 401);
+    }
+    const elsewhere = { audience: "https://example.test" };
+    expect(await askForPush(linked.environmentCredential, elsewhere), 400);
+    let last = await askForPush(linked.environmentCredential, apple);
+    // The limit is 10 a minute, and a new minute may begin in between.
+    for (let more = 0; more < 22 && last.status === 200; more++) {
+      last = await askForPush(linked.environmentCredential, apple);
+    }
+    Assert.equal(expect(last, 429).retryAfterSeconds, 60);
+  });
+
   await step("one account links three machines and not a fourth", async () => {
     for (const label of ["Second", "Third"]) {
       const next = await makeMachine(label);
@@ -675,6 +704,7 @@ const main = async () => {
         clientProofKeyThumbprint: page.thumbprint,
       }),
       await relay("POST", "/v1/host-requests", { body: "{}" }),
+      await askForPush(linked.environmentCredential, apple),
       await relay("POST", "/v1/something-new", { body: "{}" }),
       await relay("GET", "/v1/hooks/0123456789abcdef/hook/token"),
     ];

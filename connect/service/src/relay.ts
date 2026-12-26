@@ -35,6 +35,7 @@ import * as Upstream from "../src/hooks/upstream.ts";
 import { ConnectClosed } from "../src/http/ConnectClosed.ts";
 import * as MobileTelemetry from "../src/mobileTelemetry/MobileTelemetry.ts";
 import * as RelayRuntime from "../src/runtime.ts";
+import * as WebPushSigner from "../src/webPush/WebPushSigner.ts";
 import * as PGliteRelayDb from "../testkit/PGliteRelayDb.ts";
 import type { Cloudflare } from "./cloudflare.ts";
 import type { Handler } from "./http.ts";
@@ -48,6 +49,7 @@ export interface RelaySettings {
   readonly clerkClientId: string;
   readonly clerkAppClientId: string;
   readonly pageOrigin: string | undefined;
+  readonly pushKey: string;
   readonly domain: string;
   readonly namespace: string;
   /** Mutable, as the control address changes them while the service runs. */
@@ -145,6 +147,7 @@ export const makeRelay = Effect.fn("local.makeRelay")(function* (
     cliOAuthClientId: settings.clerkClientId,
     appOAuthClientId: settings.clerkAppClientId,
     pageOrigin: settings.pageOrigin,
+    webPushKey: Redacted.make(settings.pushKey),
     clerkWebhookSigningSecret: Redacted.make(settings.clerkWebhookSecret),
     cloudMintPrivateKey: Redacted.make(privateKey),
     cloudMintPublicKey: publicKey,
@@ -208,6 +211,9 @@ export const makeRelay = Effect.fn("local.makeRelay")(function* (
         }),
         Layer.succeed(AgentActivityPublisher.AgentActivityPublishRateLimiter, {
           allow: rateLimiter(AgentActivityPublisher.AGENT_ACTIVITY_PUBLISH_RATE_LIMIT),
+        }),
+        Layer.succeed(WebPushSigner.WebPushSignatureRateLimiter, {
+          allow: rateLimiter(WebPushSigner.WEB_PUSH_SIGNATURE_RATE_LIMIT),
         }),
         Layer.succeed(HookForwarder.HookRateLimiter, {
           allowHook: rateLimiter(HookForwarder.RELAY_HOOK_RATE_LIMIT),

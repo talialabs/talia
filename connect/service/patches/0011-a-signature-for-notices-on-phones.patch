@@ -1,0 +1,512 @@
+A signature for notices on phones, and nothing of the notices
+
+A page on a phone gets its notices from the push service of its browser (Apple, Google, Mozilla,
+Microsoft), and that one wants to know who sends: each request has a token signed with one key (VAPID, RFC
+8292), and a phone's push address is good for that key only. So the key has to be one for all machines
+of an account, and lies here: CONNECT_PUSH_KEY. A linked machine gets a token for one push service with
+its own credential, for 12 hours at most. It encrypts the text for the phone and sends it itself.
+
+So this service sees neither titles nor push addresses, unlike with T3's own push
+(src/agentActivity), which stays switched off. It sees which push service a machine wants to send to.
+
+ - Only for the push services of the browsers, a closed list (src/webPush/pushServices.ts). The
+   origin has to be written exactly; nothing is repaired.
+ - All that ask within one hour get the same token: Apple wants no new one more often than hourly.
+ - 10 times a minute for each machine. When Cloudflare's limiter is away the answer is no, unlike at
+   T3's addresses: what a machine has is good for hours.
+ - Without the key, or with something else in its place, the answer is 503 with a sentence, and
+   everything else works. The log says that it is no key, and never what it is.
+ - A closed service (patch 0007) refuses this as it refuses whatever is not on its list.
+
+A patch of T3 Code's source (MIT, see ../LICENSE-UPSTREAM).
+
+diff --git a/infra/relay/src/Config.ts b/infra/relay/src/Config.ts
+index cdbe1e1033..82e79f8fc6 100644
+--- a/infra/relay/src/Config.ts
++++ b/infra/relay/src/Config.ts
+@@ -89,6 +89,11 @@ export class RelayConfiguration extends Context.Service<
+     readonly appOAuthClientId?: string | undefined;
+     /** Verifies Clerk `user.deleted` webhooks; unset leaves the webhook route disabled. */
+     readonly clerkWebhookSigningSecret?: Redacted.Redacted<string>;
++    /**
++     * Signs for the browsers' push services (VAPID): a P-256 key, PKCS #8 in base64. Unset, no
++     * machine can send notices to phones, and everything else works.
++     */
++    readonly webPushKey?: Redacted.Redacted<string> | undefined;
+     readonly apnsDeliveryJobSigningSecret: Redacted.Redacted<string>;
+     readonly cloudMintPrivateKey: Redacted.Redacted<string>;
+     readonly cloudMintPublicKey: string;
+diff --git a/infra/relay/src/http/Api.ts b/infra/relay/src/http/Api.ts
+index 41f394570d..71518d7102 100644
+--- a/infra/relay/src/http/Api.ts
++++ b/infra/relay/src/http/Api.ts
+@@ -57,6 +57,9 @@ import {
+   RelayHostRequestNotFoundError,
+   RelayHostRequestRateLimitedError,
+   RelayMobileDeviceNotRegisteredError,
++  RelayWebPushAudienceInvalidError,
++  RelayWebPushNotConfiguredError,
++  RelayWebPushRateLimitedError,
+ } from "@t3tools/contracts/relay";
+ import {
+   normalizeRelayIssuer,
+@@ -90,6 +93,7 @@ import { withSpanAttributes } from "../observability.ts";
+ import { isRelayHookPath, redactRelayHookUrl } from "../hooks/HookForwarder.ts";
+ import * as RelayDb from "../db.ts";
+ import { refuseWhenClosed } from "./ConnectClosed.ts";
++import * as WebPushSigner from "../webPush/WebPushSigner.ts";
+ 
+ // Delegated IDs exceed the router's default 100-character limit; match the environment server.
+ export const RELAY_HTTP_ROUTER_CONFIG = {
+@@ -1453,6 +1457,8 @@ export const layerServerApi = HttpApiBuilder.group(
+     const publishRateLimiter = yield* AgentActivityPublisher.AgentActivityPublishRateLimiter;
+     const publishSignatures = yield* EnvironmentPublishSignatures.EnvironmentPublishSignatures;
+     const heldHooks = yield* HeldHooks.HeldHooks;
++    const webPushSigner = yield* WebPushSigner.WebPushSigner;
++    const webPushRateLimiter = yield* WebPushSigner.WebPushSignatureRateLimiter;
+     const requireOwnEnvironment =
+       /* Request instrumentation already owns the span; keep this helper in that context. */
+       Effect.fnUntraced(function* (environmentId: string) {
+@@ -1725,6 +1731,53 @@ export const layerServerApi = HttpApiBuilder.group(
+           });
+           return { pending };
+         }, mapRelayCommonApiErrors("not_authorized")),
++      )
++      .handle(
++        "signWebPush",
++        Effect.fn("relay.api.server.signWebPush")(
++          function* ({ params, payload }) {
++            yield* requireOwnEnvironment(params.environmentId);
++            if (!(yield* webPushRateLimiter.allow(params.environmentId))) {
++              yield* HttpEffect.appendPreResponseHandler((_request, response) =>
++                Effect.succeed(
++                  HttpServerResponse.setHeader(
++                    response,
++                    "retry-after",
++                    String(WebPushSigner.WEB_PUSH_SIGNATURE_RATE_LIMIT.periodSeconds),
++                  ),
++                ),
++              );
++              return yield* new WebPushSigner.WebPushSignatureRateLimited({});
++            }
++            yield* appendRelayCredentialResponseHeaders;
++            if (payload.audience === undefined) {
++              return { publicKey: yield* webPushSigner.publicKey };
++            }
++            return yield* webPushSigner.sign(payload.audience);
++          },
++          mapErrorTags({
++            WebPushSignatureRateLimited: (_error, traceId) =>
++              new RelayWebPushRateLimitedError({
++                code: "web_push_rate_limited",
++                retryAfterSeconds: WebPushSigner.WEB_PUSH_SIGNATURE_RATE_LIMIT.periodSeconds,
++                message: "This machine asked too often for a signature for phone notices.",
++                traceId,
++              }),
++            WebPushAudienceRefused: (_error, traceId) =>
++              new RelayWebPushAudienceInvalidError({
++                code: "web_push_audience_invalid",
++                message: "Phone notices go only to the push services of the browsers.",
++                traceId,
++              }),
++            WebPushNotConfigured: (_error, traceId) =>
++              new RelayWebPushNotConfiguredError({
++                code: "web_push_not_configured",
++                message: "This Talia Connect has no key for phone notices.",
++                traceId,
++              }),
++          }),
++          mapRelayCommonApiErrors("not_authorized"),
++        ),
+       );
+   }),
+ );
+diff --git a/infra/relay/src/runtime.ts b/infra/relay/src/runtime.ts
+index 89ccb5aaaf..3c9564d1af 100644
+--- a/infra/relay/src/runtime.ts
++++ b/infra/relay/src/runtime.ts
+@@ -50,6 +50,7 @@ import * as MobileTelemetry from "./mobileTelemetry/MobileTelemetry.ts";
+ import * as Observability from "./observability.ts";
+ import * as T3ChatAccounts from "./t3chat/T3ChatAccounts.ts";
+ import * as WebCrypto from "./WebCrypto.ts";
++import * as WebPushSigner from "./webPush/WebPushSigner.ts";
+ 
+ export const layerWebcrypto = Layer.mergeAll(
+   Digest.layerWebCrypto,
+@@ -105,6 +106,7 @@ export const layerRelayRuntime = Layer.empty.pipe(
+       EnvironmentPublishSignatures.layer,
+       ManagedEndpointReaper.layer,
+       HeldHooks.layer,
++      WebPushSigner.layer,
+       AccountDeletion.layer,
+     ),
+   ),
+diff --git a/infra/relay/src/webPush/WebPushSigner.ts b/infra/relay/src/webPush/WebPushSigner.ts
+new file mode 100644
+index 0000000000..4bdd224513
+--- /dev/null
++++ b/infra/relay/src/webPush/WebPushSigner.ts
+@@ -0,0 +1,138 @@
++import { p256 } from "@noble/curves/nist";
++import { sha256 } from "@noble/hashes/sha2";
++import * as Clock from "effect/Clock";
++import * as Context from "effect/Context";
++import * as Effect from "effect/Effect";
++import * as Base64 from "effect/encoding/Base64";
++import * as Base64Url from "effect/encoding/Base64Url";
++import * as Layer from "effect/Layer";
++import * as Redacted from "effect/Redacted";
++import * as Result from "effect/Result";
++import * as Schema from "effect/Schema";
++
++import * as RelayConfiguration from "../Config.ts";
++import { isPushServiceOrigin } from "./pushServices.ts";
++
++/** How often one machine may ask. It needs one signature for each push service in half a day. */
++export const WEB_PUSH_SIGNATURE_RATE_LIMIT = { limit: 10, periodSeconds: 60 } as const;
++
++export class WebPushSignatureRateLimiter extends Context.Service<
++  WebPushSignatureRateLimiter,
++  { readonly allow: (environmentId: string) => Effect.Effect<boolean> }
++>()("talia/webPush/WebPushSigner/WebPushSignatureRateLimiter") {}
++
++export class WebPushSignatureRateLimited extends Schema.TaggedError<WebPushSignatureRateLimited>()(
++  "WebPushSignatureRateLimited",
++  {},
++) {}
++
++/** The service has no key, or one that is none. It never says what stands there instead. */
++export class WebPushNotConfigured extends Schema.TaggedError<WebPushNotConfigured>()(
++  "WebPushNotConfigured",
++  {},
++) {}
++
++export class WebPushAudienceRefused extends Schema.TaggedError<WebPushAudienceRefused>()(
++  "WebPushAudienceRefused",
++  {},
++) {}
++
++const HOUR = 3_600;
++/** RFC 8292 allows 24 hours. */
++const LIFETIME_HOURS = 12;
++
++// A P-256 key in PKCS #8, as connect/service/push-key makes it: this beginning, the key's 32 bytes, this
++// middle, and the public key. Any other kind of key has another beginning.
++const KEY_BEGINS = "308187020100301306072a8648ce3d020106082a8648ce3d030107046d306b0201010420";
++const PUBLIC_KEY_FOLLOWS = "a144034200";
++const KEY_LENGTH = 138;
++
++const hex = (bytes: Uint8Array) =>
++  Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
++
++export interface WebPushKey {
++  /** As a browser wants it (`applicationServerKey`): the uncompressed point, base64url. */
++  readonly publicKey: string;
++  readonly sign: (text: string) => string;
++}
++
++/** Reads the setting CONNECT_PUSH_KEY; `null` when that is no such key. */
++export function readWebPushKey(setting: Redacted.Redacted<string>): WebPushKey | null {
++  const bytes = Result.getOrNull(Base64.decode(Redacted.value(setting).trim()));
++  if (bytes === null || bytes.length !== KEY_LENGTH) return null;
++  const begins = KEY_BEGINS.length / 2;
++  const follows = begins + 32;
++  const point = follows + PUBLIC_KEY_FOLLOWS.length / 2;
++  if (hex(bytes.subarray(0, begins)) !== KEY_BEGINS) return null;
++  if (hex(bytes.subarray(follows, point)) !== PUBLIC_KEY_FOLLOWS) return null;
++  const secret = bytes.slice(begins, follows);
++  if (!p256.utils.isValidPrivateKey(secret)) return null;
++  const publicKey = p256.getPublicKey(secret, false);
++  if (hex(publicKey) !== hex(bytes.subarray(point))) return null;
++  return {
++    publicKey: Base64Url.encode(publicKey),
++    // RFC 6979: the same text has the same signature, in every isolate.
++    sign: (text) =>
++      Base64Url.encode(
++        p256
++          .sign(sha256(new TextEncoder().encode(text)), secret, { prehash: false })
++          .toCompactRawBytes(),
++      ),
++  };
++}
++
++export class WebPushSigner extends Context.Service<
++  WebPushSigner,
++  {
++    /** What a phone subscribes with. */
++    readonly publicKey: Effect.Effect<string, WebPushNotConfigured>;
++    /** A token for one push service (VAPID, RFC 8292): "whoever has this may send for this key". */
++    readonly sign: (
++      audience: string,
++    ) => Effect.Effect<
++      { readonly publicKey: string; readonly signature: string },
++      WebPushNotConfigured | WebPushAudienceRefused
++    >;
++  }
++>()("talia/webPush/WebPushSigner") {}
++
++export const layer = Layer.effect(
++  WebPushSigner,
++  Effect.gen(function* () {
++    const config = yield* RelayConfiguration.RelayConfiguration;
++    const setting = config.webPushKey;
++    // Read at the first request and kept: a bad key must not keep the service from starting.
++    let read: WebPushKey | null | undefined;
++    const key = Effect.gen(function* () {
++      if (setting === undefined) return yield* new WebPushNotConfigured({});
++      if (read === undefined) {
++        read = readWebPushKey(setting);
++        if (read === null) yield* Effect.logError("CONNECT_PUSH_KEY is not a P-256 key in PKCS #8");
++      }
++      if (read === null) return yield* new WebPushNotConfigured({});
++      return read;
++    });
++
++    return WebPushSigner.of({
++      publicKey: Effect.map(key, ({ publicKey }) => publicKey),
++      sign: Effect.fn("WebPushSigner.sign")(function* (audience) {
++        if (!isPushServiceOrigin(audience)) return yield* new WebPushAudienceRefused({});
++        const { publicKey, sign } = yield* key;
++        // The end counts from the full hour, so all that ask within one get the same token: Apple
++        // wants no new one more often than hourly, and a push service checks a known one faster.
++        const hour = Math.floor((yield* Clock.currentTimeMillis) / 1_000 / HOUR);
++        const header = Base64Url.encode(JSON.stringify({ typ: "JWT", alg: "ES256" }));
++        const claims = Base64Url.encode(
++          JSON.stringify({
++            aud: audience,
++            exp: (hour + LIFETIME_HOURS) * HOUR,
++            // Whom a push service can turn to; Apple refuses a token without it.
++            sub: config.pageOrigin ?? config.relayIssuer,
++          }),
++        );
++        const text = `${header}.${claims}`;
++        return { publicKey, signature: `${text}.${sign(text)}` };
++      }),
++    });
++  }),
++);
+diff --git a/infra/relay/src/webPush/pushServices.ts b/infra/relay/src/webPush/pushServices.ts
+new file mode 100644
+index 0000000000..4b3531c011
+--- /dev/null
++++ b/infra/relay/src/webPush/pushServices.ts
+@@ -0,0 +1,32 @@
++/**
++ * The browsers' push services, the only addresses that a machine may send a notice to and the only
++ * ones that this service signs for. A closed list, by what each maker documents:
++ *
++ * - Apple (Safari, iPhone and iPad): "allow access for https://*.push.apple.com",
++ *   https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers
++ *   (today it is web.push.apple.com).
++ * - Google (Chrome): fcm.googleapis.com, `kPushMessagingWebpushEndpoint` in
++ *   https://chromium.googlesource.com/chromium/src/+/main/components/push_messaging/push_messaging_constants.cc
++ * - Mozilla (Firefox): updates.push.services.mozilla.com,
++ *   https://mozilla-services.github.io/autopush-rs/http.html
++ * - Microsoft (Edge): the domain notify.windows.com, "the subdomain is subject to change",
++ *   https://learn.microsoft.com/windows/apps/develop/notifications/push-notifications/wns-overview
++ */
++const HOSTS = new Set(["fcm.googleapis.com", "updates.push.services.mozilla.com"]);
++const DOMAINS = ["push.apple.com", "notify.windows.com"];
++
++const LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
++const ORIGIN = new RegExp(`^https://((?:${LABEL}\\.)+${LABEL})$`, "u");
++const MAX_ORIGIN_LENGTH = 200;
++
++/**
++ * Whether this is the origin of a push service, written as a browser writes an origin: small letters,
++ * https, and nothing after the name. A port, a user, a path or a dot at the end is another text and
++ * so refused; nothing is repaired.
++ */
++export function isPushServiceOrigin(audience: string): boolean {
++  if (audience.length > MAX_ORIGIN_LENGTH) return false;
++  const host = ORIGIN.exec(audience)?.[1];
++  if (host === undefined) return false;
++  return HOSTS.has(host) || DOMAINS.some((domain) => host.endsWith(`.${domain}`));
++}
+diff --git a/infra/relay/src/worker.ts b/infra/relay/src/worker.ts
+index cb0219524a..cfcb0f4306 100644
+--- a/infra/relay/src/worker.ts
++++ b/infra/relay/src/worker.ts
+@@ -27,6 +27,7 @@ import * as ManagedEndpointProvider from "./environments/ManagedEndpointProvider
+ import * as ManagedEndpointReleaseQueue from "./environments/ManagedEndpointReleaseQueue.ts";
+ import * as ManagedTunnelBinding from "./environments/ManagedTunnelBinding.ts";
+ import { ConnectClosed } from "./http/ConnectClosed.ts";
++import * as WebPushSigner from "./webPush/WebPushSigner.ts";
+ import * as HookForwarder from "./hooks/HookForwarder.ts";
+ import * as HookInbox from "./hooks/HookInbox.ts";
+ import * as HookInboxObject from "./hooks/HookInboxObject.ts";
+@@ -124,6 +125,12 @@ export const layer = Api.make(
+         (value) => Redacted.value(value).trim().length > 0,
+       ),
+     );
++    const webPushKey = Option.getOrUndefined(
++      Option.filter(
++        yield* Config.option(Config.Redacted("CONNECT_PUSH_KEY")),
++        (value) => Redacted.value(value).trim().length > 0,
++      ),
++    );
+     const t3ChatLinkSecret = Option.getOrUndefined(
+       Option.filter(
+         yield* Config.option(Config.Redacted("T3CHAT_LINK_SECRET")),
+@@ -205,6 +212,13 @@ export const layer = Api.make(
+         },
+       },
+     );
++    const webPushSignatureRateLimit = yield* Cloudflare.RateLimit("WEB_PUSH_SIGNATURE_RATE_LIMIT", {
++      namespaceId: 1006,
++      simple: {
++        limit: WebPushSigner.WEB_PUSH_SIGNATURE_RATE_LIMIT.limit,
++        period: WebPushSigner.WEB_PUSH_SIGNATURE_RATE_LIMIT.periodSeconds,
++      },
++    });
+ 
+     const alchemyRuntimeContext: Alchemy.BaseRuntimeContext = yield* Cloudflare.Worker;
+ 
+@@ -220,6 +234,7 @@ export const layer = Api.make(
+         pageOrigin,
+         cliOAuthClientId,
+         appOAuthClientId,
++        webPushKey,
+         ...(clerkWebhookSigningSecret ? { clerkWebhookSigningSecret } : {}),
+         cloudMintPrivateKey: yield* cloudMintPrivateKey,
+         cloudMintPublicKey: yield* cloudMintPublicKey,
+@@ -370,12 +385,30 @@ export const layer = Api.make(
+         ),
+       },
+     );
++    // Unlike the others it does not let everything through when the limiter is away: what a machine
++    // has is good for hours, so it can wait.
++    const layerWebPushSignatureRateLimiter = Layer.succeed(
++      WebPushSigner.WebPushSignatureRateLimiter,
++      {
++        allow: (key) =>
++          webPushSignatureRateLimit.limit({ key }).pipe(
++            Effect.map((result) => result.success),
++            Effect.provideService(Alchemy.RuntimeContext, alchemyRuntimeContext),
++            Effect.catch((error) =>
++              Effect.logWarning("Rate limiter unavailable", { error: error.message }).pipe(
++                Effect.as(false),
++              ),
++            ),
++          ),
++      },
++    );
+ 
+     const layerApp = RelayRuntime.layerRelayHttpApp.pipe(
+       Layer.provide(
+         Layer.mergeAll(
+           layerHostRequestRateLimiter,
+           layerAgentActivityPublishRateLimiter,
++          layerWebPushSignatureRateLimiter,
+           layerHookRateLimiter,
+           MobileTelemetry.layerOff,
+         ),
+diff --git a/infra/relay/testkit/story/Boundaries.ts b/infra/relay/testkit/story/Boundaries.ts
+index 896ad91cc2..49a2f9a054 100644
+--- a/infra/relay/testkit/story/Boundaries.ts
++++ b/infra/relay/testkit/story/Boundaries.ts
+@@ -45,6 +45,7 @@ import * as RelayConfiguration from "../../src/Config.ts";
+ import * as CloudflareApiPause from "../../src/environments/CloudflareApiPause.ts";
+ import * as EnvironmentCredentials from "../../src/environments/EnvironmentCredentials.ts";
+ import * as HostRequests from "../../src/environments/HostRequests.ts";
++import * as WebPushSigner from "../../src/webPush/WebPushSigner.ts";
+ import * as ManagedEndpointProvider from "../../src/environments/ManagedEndpointProvider.ts";
+ import * as ManagedEndpointReleaseQueue from "../../src/environments/ManagedEndpointReleaseQueue.ts";
+ import * as HookForwarder from "../../src/hooks/HookForwarder.ts";
+@@ -923,6 +924,7 @@ export const makeRelayTestContext = Effect.fn("RelayStory.makeContext")(function
+     allowHostRequestCreate: (_key: string) => true,
+     allowAgentActivityPublish: (_key: string) => true,
+     allowMobileTelemetry: (_key: string) => true,
++    allowWebPushSignature: (_key: string) => true,
+   };
+ 
+   const layerAccountEmails = AccountEmails.layer({
+@@ -1021,6 +1023,9 @@ export const makeRelayTestContext = Effect.fn("RelayStory.makeContext")(function
+     Layer.succeed(AgentActivityPublisher.AgentActivityPublishRateLimiter, {
+       allow: (key) => Effect.sync(() => rateLimits.allowAgentActivityPublish(key)),
+     }),
++    Layer.succeed(WebPushSigner.WebPushSignatureRateLimiter, {
++      allow: (key) => Effect.sync(() => rateLimits.allowWebPushSignature(key)),
++    }),
+     Layer.succeed(HookForwarder.HookRateLimiter, {
+       allowHook: (key) => Effect.sync(() => rateLimits.allowHook(key)),
+       allowEndpoint: (key) => Effect.sync(() => rateLimits.allowEndpoint(key)),
+diff --git a/packages/contracts/src/relay.ts b/packages/contracts/src/relay.ts
+index 5e7497f1ab..0924abe763 100644
+--- a/packages/contracts/src/relay.ts
++++ b/packages/contracts/src/relay.ts
+@@ -622,6 +622,36 @@ export class RelayAgentActivityPublishRateLimitedError extends Schema.TaggedErro
+   }
+ }
+ 
++const relayWebPushErrorFields = {
++  /** In words, for whoever reads the machine's log. */
++  message: Schema.String,
++  traceId: TrimmedNonEmptyString,
++};
++
++/** Asked for an address that is no browser's push service. */
++export class RelayWebPushAudienceInvalidError extends Schema.TaggedError<RelayWebPushAudienceInvalidError>()(
++  "RelayWebPushAudienceInvalidError",
++  { code: Schema.Literal("web_push_audience_invalid"), ...relayWebPushErrorFields },
++  { httpApiStatus: 400 },
++) {}
++
++export class RelayWebPushRateLimitedError extends Schema.TaggedError<RelayWebPushRateLimitedError>()(
++  "RelayWebPushRateLimitedError",
++  {
++    code: Schema.Literal("web_push_rate_limited"),
++    retryAfterSeconds: PositiveInt,
++    ...relayWebPushErrorFields,
++  },
++  { httpApiStatus: 429 },
++) {}
++
++/** The service has no key for phone notices. */
++export class RelayWebPushNotConfiguredError extends Schema.TaggedError<RelayWebPushNotConfiguredError>()(
++  "RelayWebPushNotConfiguredError",
++  { code: Schema.Literal("web_push_not_configured"), ...relayWebPushErrorFields },
++  { httpApiStatus: 503 },
++) {}
++
+ export class RelayMobileDeviceNotRegisteredError extends Schema.TaggedError<RelayMobileDeviceNotRegisteredError>()(
+   "RelayMobileDeviceNotRegisteredError",
+   {
+@@ -1296,6 +1326,19 @@ export const RelayWakeHeldHooksResponse = Schema.Struct({
+ });
+ export type RelayWakeHeldHooksResponse = typeof RelayWakeHeldHooksResponse.Type;
+ 
++/** The push service that a machine wants to send to, as an origin. Without it, the public key alone. */
++export const RelayWebPushSignatureRequest = Schema.Struct({
++  audience: Schema.optionalKey(Schema.String),
++});
++export type RelayWebPushSignatureRequest = typeof RelayWebPushSignatureRequest.Type;
++
++/** What `Authorization: vapid t=<signature>, k=<publicKey>` takes (RFC 8292), and nothing else. */
++export const RelayWebPushSignatureResponse = Schema.Struct({
++  publicKey: Schema.String,
++  signature: Schema.optionalKey(Schema.String),
++});
++export type RelayWebPushSignatureResponse = typeof RelayWebPushSignatureResponse.Type;
++
+ const RelayServerGroup = HttpApiGroup.make("server")
+   .add(
+     HttpApiEndpoint.post(
+@@ -1362,6 +1405,17 @@ const RelayServerGroup = HttpApiGroup.make("server")
+       OpenApi.Summary,
+       "Deliver webhook requests held while the environment was offline now",
+     ),
++    HttpApiEndpoint.post("signWebPush", "/v1/environments/:environmentId/web-push-signature", {
++      params: Schema.Struct({ environmentId: EnvironmentId }),
++      payload: RelayWebPushSignatureRequest,
++      success: RelayWebPushSignatureResponse,
++      error: [
++        RelayWebPushAudienceInvalidError,
++        RelayWebPushRateLimitedError,
++        RelayWebPushNotConfiguredError,
++        ...RelayAuthAndInternalErrors,
++      ],
++    }).annotate(OpenApi.Summary, "Sign for one browser's push service"),
+   )
+   .annotate(OpenApi.Description, "Environment-authenticated activity publication.")
+   .middleware(RelayEnvironmentAuth);
