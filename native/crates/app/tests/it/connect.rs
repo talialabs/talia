@@ -195,6 +195,16 @@ fn saved(stage: &Stage) -> Vec<(String, String)> {
         .collect()
 }
 
+/// After a sign-out the sign-in leaves the disk a moment later than the window. The app waits for
+/// that when it quits; a test that drops it does not, and the next app would find somebody there.
+fn until_forgotten(stage: &Stage, runtime: &mut Runtime<App>) {
+    let file = stage.folder.path().join("app/connect.json");
+    until(runtime, "the sign-in to leave the disk", |_| {
+        let kept = std::fs::read_to_string(&file).unwrap_or_default();
+        !kept.contains("\"signIn\"")
+    });
+}
+
 fn is_connected(runtime: &Runtime<App>, id: &str) -> bool {
     let app = &runtime.state;
     let main = if app.machines.current.as_deref() == Some(id) {
@@ -251,6 +261,7 @@ fn the_machines_of_the_account_come_connect_and_go_with_the_sign_in() {
     assert!(runtime.state.machines.known.is_empty());
 
     // Another copy of the app signed out while this one was closed.
+    until_forgotten(&stage, &mut runtime);
     drop(runtime);
     let runtime = signed_in(&stage);
     drop(runtime);
