@@ -256,6 +256,29 @@ impl Said {
         })
     }
 
+    /// What the service says of a machine that asks to join the account.
+    fn of_request(&self) -> Option<(Kind, String)> {
+        let words = match (self.tag.as_str(), self.reason.as_deref()) {
+            ("RelayHostRequestInvalidError", Some("key_mismatch")) => {
+                "This machine's key changed. Refresh and compare the code again.".to_owned()
+            }
+            ("RelayHostRequestInvalidError", Some(reason)) => {
+                format!("Relay rejected the machine request ({reason}).")
+            }
+            ("RelayHostRequestNotFoundError", _) => {
+                "This machine request no longer exists.".to_owned()
+            }
+            ("RelayHostRequestConflictError", _) => {
+                "This machine request was already handled.".to_owned()
+            }
+            ("RelayHostRequestRateLimitedError", _) => {
+                "Too many machines are waiting for this address.".to_owned()
+            }
+            _ => return None,
+        };
+        Some((Kind::Blocked, words))
+    }
+
     fn of_service(&self) -> Option<(Kind, String)> {
         let reason = self.reason.as_deref();
         Some(match (self.tag.as_str(), reason) {
@@ -305,7 +328,7 @@ impl Said {
                 Kind::Later,
                 format!("Relay encountered an internal error ({reason})."),
             ),
-            _ => return self.of_link(),
+            _ => return self.of_link().or_else(|| self.of_request()),
         })
     }
 

@@ -24,7 +24,7 @@ use super::proof::Key;
 use super::refusal::{Kind, Refusal};
 use super::service::Bound;
 use super::sign_in::{Asker, Browse, CALLBACK_PORTS, Failure, Step, Tokens, Who};
-use super::{Place, World, roster};
+use super::{Place, World, requests, roster};
 use crate::store::Store;
 use crate::store::connect::{Kept, Trouble};
 use crate::transport::Trust;
@@ -71,6 +71,7 @@ pub(super) struct Inner {
     view: watch::Sender<SignIn>,
     pub(super) wake: Box<dyn Fn() + Send + Sync>,
     pub(super) roster: Mutex<roster::Kept>,
+    pub(super) requests: Mutex<requests::Kept>,
     /// The files could not be read, so nobody knows whether somebody is signed in.
     unread: AtomicBool,
     turn: watch::Sender<u64>,
@@ -218,6 +219,7 @@ impl Account {
             view: watch::Sender::new(SignIn::Loading),
             wake: Box::new(wake),
             roster: Mutex::default(),
+            requests: Mutex::default(),
             unread: AtomicBool::new(false),
             turn: watch::Sender::new(0),
             live: tokio::sync::Mutex::default(),
@@ -431,6 +433,7 @@ impl Inner {
             // Before anybody sees the new state, and may ask for the new list.
             self.unread.store(false, Ordering::SeqCst);
             *lock(&self.roster) = roster::Kept::default();
+            *lock(&self.requests) = requests::Kept::default();
             self.put(state);
             true
         });

@@ -29,6 +29,10 @@ pub struct LinkState {
     managed_tunnel_active: Option<bool>,
     #[serde(default)]
     pub publish_agent_activity: bool,
+    /// Whether the service keeps webhook requests while the machine is away. Not said by a server
+    /// that knows nothing of it.
+    #[serde(default)]
+    pub hold_webhooks_while_offline: Option<bool>,
     /// The account has let go of it, and the machine knows.
     #[serde(default)]
     pub link_revoked: bool,
@@ -155,6 +159,17 @@ pub struct May {
     pub configure: Option<bool>,
 }
 
+/// The row "Hold webhooks while offline".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hold {
+    pub words: &'static str,
+    pub on: bool,
+    /// A press does something.
+    pub ready: bool,
+    /// Why it does not, where that is of the session.
+    pub why: Option<&'static str>,
+}
+
 /// All that the row depends on.
 pub struct Facts<'a> {
     pub known: &'a Known,
@@ -202,6 +217,12 @@ pub struct Row {
     pub control: Control,
 }
 
+const HOLD: &str = "Keep webhook requests for up to 24 hours while this environment is offline, \
+    then deliver them. Off: Talia Connect only forwards requests and stores nothing.";
+const HOLDING: &str = "Turning on. Until the machine answers, webhook requests are not held.";
+const HOLDS_NOT: &str =
+    "Turning off. Until the machine answers, webhook requests may still be held.";
+const HOLD_AWAY: &str = "No connection to the server: what it has now is not known.";
 const NO_READ: &str = "To edit these settings, pair this connection with both View relay and \
     Manage relay permissions.";
 const NO_WRITE: &str = "Your session does not have permission to manage Talia Connect access.";
@@ -231,6 +252,37 @@ const ANOTHERS: &str = "Talia Connect is on for another account than yours. Turn
     this environment to your account.";
 const SIGNED_OUT: &str = "You are not signed in to Talia Connect here. Turning it off closes the \
     tunnel, and the account goes on listing this machine.";
+
+impl Hold {
+    /// `wanted`: what a press that is not answered yet turns it to. None where there is nothing to
+    /// hold for: as upstream only with a tunnel and somebody signed in, and here also only for a
+    /// server that knows the setting.
+    #[must_use]
+    pub fn of(facts: &Facts<'_>, wanted: Option<bool>) -> Option<Self> {
+        let Known::Read(state) = facts.known else {
+            return None;
+        };
+        let holds = state.hold_webhooks_while_offline?;
+        let elsewhere = { facts.service }.is_some_and(|service| state.is_elsewhere(service));
+        let signed_in = matches!(facts.sign_in, SignIn::In { .. });
+        if !state.is_on() || elsewhere || !signed_in || facts.may.read == Some(false) {
+            return None;
+        }
+        let words = match wanted {
+            Some(true) => HOLDING,
+            Some(false) => HOLDS_NOT,
+            None if facts.away => HOLD_AWAY,
+            None => HOLD,
+        };
+        let busy = facts.doing.is_some() || wanted.is_some() || facts.away;
+        Some(Self {
+            words,
+            on: wanted.unwrap_or(holds),
+            ready: facts.may.write == Some(true) && !busy,
+            why: (facts.may.write == Some(false)).then_some(NO_WRITE),
+        })
+    }
+}
 
 impl Row {
     fn new(words: &str, control: Control) -> Self {
@@ -352,6 +404,8 @@ pub(super) mod tests {
     use super::super::sign_in;
     use super::*;
 
+    static OUT: SignIn = SignIn::Out { why: None };
+
     /// Against `expected/connect_switch.json`.
     pub(in crate::connect) fn compare(upstream: &Value) {
         let list = |name: &str| upstream[name].as_array().expect("a list").clone();
@@ -369,6 +423,7 @@ pub(super) mod tests {
             .filter_map(|one| Some(one.as_str()?.replace("T3 Connect", "Talia Connect")))
             .collect();
         for ours in [
+            HOLD,
             NO_READ,
             NO_WRITE,
             NO_CONFIGURE,
@@ -550,6 +605,45 @@ pub(super) mod tests {
             ready: false,
         };
         assert_eq!(shown.control, still);
+    }
+
+    #[test]
+    fn webhooks_are_held_only_for_a_machine_with_a_tunnel() {
+        let hold = |state: &Value, wanted: Option<bool>, change: fn(&mut Facts<'_>)| {
+            let (known, sign_in) = (Known::Read(read(state.clone())), signed_in());
+            let mut facts = Facts {
+                known: &known,
+                service: Some("https://relay.example.org"),
+                may: ALL,
+                sign_in: &sign_in,
+                waits: false,
+                doing: None,
+                failure: None,
+                away: false,
+            };
+            change(&mut facts);
+            Hold::of(&facts, wanted)
+        };
+        let mut state = on();
+        // An older server would say yes to a press and hold nothing.
+        assert_eq!(hold(&state, None, |_| {}), None);
+        state["holdWebhooksWhileOffline"] = json!(false);
+        let shown = hold(&state, None, |_| {}).expect("a row");
+        assert_eq!((shown.words, shown.on, shown.ready), (HOLD, false, true));
+        let shown = hold(&state, Some(true), |_| {}).expect("a row");
+        assert_eq!((shown.words, shown.on, shown.ready), (HOLDING, true, false));
+        let shown = hold(&state, None, |facts| facts.away = true).expect("a row");
+        assert_eq!((shown.words, shown.ready), (HOLD_AWAY, false));
+        let shown = hold(&state, None, |facts| facts.doing = Some(Step::Closing));
+        assert!(!shown.expect("a row").ready);
+        let shown = hold(&state, None, |facts| facts.may.write = Some(false)).expect("a row");
+        assert_eq!((shown.ready, shown.why), (false, Some(NO_WRITE)));
+        assert_eq!(hold(&state, None, |facts| facts.sign_in = &OUT), None);
+        state["relayUrl"] = json!("https://relay.example.com");
+        assert_eq!(hold(&state, None, |_| {}), None, "of another service");
+        let mut off = off();
+        off["holdWebhooksWhileOffline"] = json!(true);
+        assert_eq!(hold(&off, None, |_| {}), None);
     }
 
     #[test]

@@ -64,7 +64,7 @@ impl Stage {
     }
 
     /// The app as it starts.
-    fn app(&self) -> Runtime<App> {
+    pub(crate) fn app(&self) -> Runtime<App> {
         let host = host_with(self.store(), now);
         let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
         self.give_account(&mut runtime);
@@ -179,7 +179,7 @@ fn without_an_account_a_sign_in_ends_at_once() {
     assert_eq!(ended.get(), Some(false));
 }
 
-fn signed_in(stage: &Stage) -> Runtime<App> {
+pub(crate) fn signed_in(stage: &Stage) -> Runtime<App> {
     let mut runtime = stage.app();
     let ended = ask(&mut runtime);
     stage.say_yes(&mut runtime);
@@ -391,7 +391,7 @@ fn signed_out_elsewhere(stage: &Stage, runtime: &mut Runtime<App>) {
     some_frames(runtime);
 }
 
-fn some_frames(runtime: &mut Runtime<App>) {
+pub(crate) fn some_frames(runtime: &mut Runtime<App>) {
     for _ in 0..20 {
         runtime.frame(FRAME);
         std::thread::sleep(std::time::Duration::from_millis(5));
@@ -411,7 +411,7 @@ fn written_on_an_issue(runtime: &Runtime<App>) -> Option<String> {
 }
 
 /// The machine of the account, connected and shown.
-fn at_the_machine(stage: &Stage) -> Runtime<App> {
+pub(crate) fn at_the_machine(stage: &Stage) -> Runtime<App> {
     let mut runtime = signed_in(stage);
     until(&mut runtime, "the connection", |runtime| {
         is_connected(runtime, MACHINE)

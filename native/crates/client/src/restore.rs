@@ -156,6 +156,11 @@ pub fn changed(now: &Now) -> Vec<(&'static str, Put)> {
         Put::Alerts,
     );
     list.add(
+        now.alerts.join_requests != start.join_requests,
+        "Talia Connect join requests",
+        Put::Alerts,
+    );
+    list.add(
         now.alerts.in_app != start.in_app,
         "In-app notifications",
         Put::Alerts,
@@ -346,6 +351,7 @@ mod tests {
         let mut held = now(&device, &server);
         held.follows_system = false;
         held.alerts.in_app = true;
+        held.alerts.join_requests = false;
         assert_eq!(
             names(&held),
             [
@@ -353,6 +359,7 @@ mod tests {
                 "Theme mix",
                 "Black chrome",
                 "Contrast",
+                "Talia Connect join requests",
                 "In-app notifications",
                 "Code font",
                 "Font smoothing",
