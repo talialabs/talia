@@ -55,7 +55,6 @@ fn stage(environment: &str) -> Stage {
 }
 
 impl Stage {
-    #[expect(clippy::result_large_err, reason = "the library's own")]
     async fn takes_in(&mut self) -> Server {
         let (stream, _) = self.listener.accept().await.expect("it comes");
         let mut signed = None;

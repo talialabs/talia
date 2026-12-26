@@ -823,7 +823,7 @@ impl Trial {
         }
         let event = json!({"type": kind, "threadId": self.thread(), "tabId": id,
             "snapshot": snapshot});
-        self.hears(Said::Item(event));
+        self.hears(Said::Values(vec![event]));
     }
 
     fn thread(&self) -> String {
