@@ -14,7 +14,9 @@ use talia_prims::timeout;
 use super::act;
 use super::sign_in::DialogAnswer;
 use super::tab::{Navigated, Tab, dialog_status, net_error};
-use super::{ServerBrowser, control::Interrupted, text};
+use super::{
+    AGENT_TAB_IDLE_MS, AGENT_TAB_LIMIT, SERVER_TAB_LIMIT, ServerBrowser, control::Interrupted, text,
+};
 use crate::address;
 use crate::desktop::Drawn;
 use crate::model::{Adjustment, ColorScheme, NavStatus, Runtime, Viewport};
@@ -290,8 +292,11 @@ impl ServerBrowser {
         }
         .filter(|title| !title.is_empty());
         if tab.drawn().is_some() {
-            // Too late for this status, it is there for the next.
-            let _ = timeout(&*tab.clock, STATUS_READ, tab.read_size()).await;
+            // In a task of its own: too late for this status, it goes on and is
+            // there for the next.
+            let page = Arc::clone(tab);
+            let reading = tokio::spawn(async move { page.read_size().await });
+            let _ = timeout(&*tab.clock, STATUS_READ, reading).await;
         }
         put("visible", visible(tab).into());
         if !visible(tab) {
@@ -658,6 +663,29 @@ impl ServerBrowser {
             .map_err(interrupted)?
     }
 
+    /// Closes the agents' tabs in the app that were left longest, as many as
+    /// it takes for one more (`freeIdleAgentSlot`): nothing else closes them.
+    async fn free_idle_slot(&self, agent: &str) {
+        loop {
+            let owners = self.sessions.server_tab_owners();
+            let own = owners.iter().filter(|o| o.as_deref() == Some(agent));
+            if owners.len() < SERVER_TAB_LIMIT || own.count() >= AGENT_TAB_LIMIT {
+                return;
+            }
+            let before = self.clock.now_millis() - AGENT_TAB_IDLE_MS;
+            let left = self
+                .tabs()
+                .values()
+                .filter_map(|slot| slot.tab.get().map(|(tab, _)| Arc::clone(tab)))
+                .filter(|tab| {
+                    tab.control.agent_id().is_some() && !visible(tab) && tab.used_at() < before
+                })
+                .min_by_key(|tab| tab.used_at());
+            let Some(left) = left else { return };
+            self.drop_session(&left).await;
+        }
+    }
+
     async fn make(
         &self,
         thread_id: &str,
@@ -666,6 +694,7 @@ impl ServerBrowser {
         agent: &str,
     ) -> Result<Arc<Tab>, HostError> {
         self.close_idle(self.clock.now_millis()).await;
+        self.free_idle_slot(agent).await;
         let asked = Open {
             thread_id: thread_id.to_owned(),
             url,

@@ -9,8 +9,10 @@ use talia_preview::browser::{Config, ServerBrowser};
 use talia_preview::desktop::{Desktop, Line};
 use talia_preview::model::{EventBody, Runtime};
 use talia_preview::sessions::{Open, Sessions};
-use talia_preview::tools::broker::{Ask, Broker, Host, Operation, Scope};
+use talia_preview::tools::broker::{Ask, Broker, Failure, Host, Operation, Scope};
 use talia_prims::{ManualClock, SeededRandom, Uuids};
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::task::JoinHandle;
 
 use crate::support::{Offline, PATIENCE, app_page, environment, install, installed_browser};
 
@@ -49,42 +51,118 @@ fn be_the_app(desktop: &Arc<Desktop>) -> (Arc<Line>, Arc<Mutex<Told>>) {
     (line, told)
 }
 
+struct World {
+    clock: Arc<ManualClock>,
+    sessions: Arc<Sessions>,
+    desktop: Arc<Desktop>,
+    server: Arc<ServerBrowser>,
+    broker: Arc<Broker>,
+    _home: tempfile::TempDir,
+}
+
+impl World {
+    fn start(name: &str, browser: Option<&std::path::Path>) -> anyhow::Result<Self> {
+        let home = tempfile::tempdir()?;
+        if let Some(browser) = browser {
+            install(home.path(), browser)?;
+        }
+        let clock = Arc::new(ManualClock::at(0));
+        let uuids = Arc::new(Uuids::new(
+            Arc::new(SeededRandom::from_text(name)),
+            clock.clone(),
+        ));
+        let sessions = Arc::new(Sessions::new(clock.clone(), uuids.clone()));
+        let desktop = Desktop::new(clock.clone());
+        let config = Config {
+            base_dir: home.path().to_owned(),
+            state_dir: home.path().join("userdata"),
+            environment: environment(home.path()),
+            scopes: Default::default(),
+        };
+        let server = ServerBrowser::new(
+            config,
+            sessions.clone(),
+            desktop.clone(),
+            clock.clone(),
+            uuids,
+            Arc::new(Offline),
+        );
+        server.start();
+        let broker = Arc::new(Broker::new(
+            Arc::clone(&server) as Arc<dyn Host>,
+            clock.clone(),
+            "connection".to_owned(),
+        ));
+        Ok(Self {
+            clock,
+            sessions,
+            desktop,
+            server,
+            broker,
+            _home: home,
+        })
+    }
+
+    fn open(&self) -> anyhow::Result<String> {
+        let opened = self.sessions.open(Open {
+            thread_id: "thread-1".to_owned(),
+            runtime: Some(Runtime::Server),
+            ..Open::default()
+        })?;
+        Ok(opened.tab_id)
+    }
+
+    /// A status of a tab, or a call that needs its page.
+    fn ask(&self, status: bool, tab: String) -> JoinHandle<Result<Value, Failure>> {
+        let (operation, input) = if status {
+            (Operation::Status, json!({}))
+        } else {
+            (Operation::Open, json!({ "show": false }))
+        };
+        let ask = Ask {
+            timeout_ms: Some(60_000),
+            ..Ask::new(operation, input, Some(tab))
+        };
+        let scope = Scope {
+            environment_id: "environment-1".to_owned(),
+            thread_id: "thread-1".to_owned(),
+            provider_session_id: "agent".to_owned(),
+            provider_instance_id: "codex".to_owned(),
+        };
+        let broker = Arc::clone(&self.broker);
+        tokio::spawn(async move { broker.invoke(&scope, ask).await.result })
+    }
+
+    async fn settle(&self) {
+        self.clock.advance(Duration::ZERO).await;
+    }
+}
+
+/// Waits for what takes real time: a disk, a browser.
+async fn until(what: &str, mut done: impl FnMut() -> bool) -> anyhow::Result<()> {
+    let waiting = async {
+        while !done() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(PATIENCE, waiting)
+        .await
+        .map_err(|_| anyhow::anyhow!("never: {what}"))
+}
+
 async fn compare(scenario: &Value) -> anyhow::Result<()> {
     let name = scenario["name"].as_str().unwrap_or_default();
-    let home = tempfile::tempdir()?;
     // Without one the tabs the app did not take have no page to ask about.
     let browser = installed_browser();
-    if let Some(browser) = &browser {
-        install(home.path(), browser)?;
-    }
-    let clock = Arc::new(ManualClock::at(0));
-    let uuids = Arc::new(Uuids::new(
-        Arc::new(SeededRandom::from_text(name)),
-        clock.clone(),
-    ));
-    let sessions = Arc::new(Sessions::new(clock.clone(), uuids.clone()));
-    let desktop = Desktop::new(clock.clone());
-    let config = Config {
-        base_dir: home.path().to_owned(),
-        state_dir: home.path().join("userdata"),
-        environment: environment(home.path()),
-        scopes: Default::default(),
-    };
-    let server = ServerBrowser::new(
-        config,
-        sessions.clone(),
-        desktop.clone(),
-        clock.clone(),
-        uuids,
-        Arc::new(Offline),
-    );
-    server.start();
-    let broker = Arc::new(Broker::new(
-        Arc::clone(&server) as Arc<dyn Host>,
-        clock.clone(),
-        "connection".to_owned(),
-    ));
-    let app = (scenario["app"] == true).then(|| be_the_app(&desktop));
+    let world = World::start(name, browser.as_deref())?;
+    let World {
+        clock,
+        sessions,
+        desktop,
+        server,
+        ..
+    } = &world;
+    let app = (scenario["app"] == true).then(|| be_the_app(desktop));
     let mut events = sessions.subscribe();
     let mut tabs: Vec<String> = Vec::new();
     let mut asked = Vec::new();
@@ -100,12 +178,7 @@ async fn compare(scenario: &Value) -> anyhow::Result<()> {
         let tab = |tabs: &[String]| tabs[of].clone();
         match step["do"].as_str().unwrap_or_default() {
             "open" => {
-                let opened = sessions.open(Open {
-                    thread_id: "thread-1".to_owned(),
-                    runtime: Some(Runtime::Server),
-                    ..Open::default()
-                })?;
-                tabs.push(opened.tab_id);
+                tabs.push(world.open()?);
             }
             "advance" => {
                 let ms = step["ms"].as_u64().unwrap_or(0);
@@ -119,24 +192,7 @@ async fn compare(scenario: &Value) -> anyhow::Result<()> {
                 assert!(line.hear(&said.to_string()));
             }
             _ => {
-                let (operation, input) = if step["do"] == "status" {
-                    (Operation::Status, json!({}))
-                } else {
-                    (Operation::Open, json!({ "show": false }))
-                };
-                let ask = Ask {
-                    timeout_ms: Some(60_000),
-                    ..Ask::new(operation, input, Some(tab(&tabs)))
-                };
-                let scope = Scope {
-                    environment_id: "environment-1".to_owned(),
-                    thread_id: "thread-1".to_owned(),
-                    provider_session_id: "agent".to_owned(),
-                    provider_instance_id: "codex".to_owned(),
-                };
-                let broker = Arc::clone(&broker);
-                let asking = async move { broker.invoke(&scope, ask).await.result };
-                asked.push((index, tokio::spawn(asking)));
+                asked.push((index, world.ask(step["do"] == "status", tab(&tabs))));
             }
         }
         clock.advance(Duration::ZERO).await;
@@ -154,36 +210,30 @@ async fn compare(scenario: &Value) -> anyhow::Result<()> {
             }));
         }
         assert_eq!(json!(published), expected["events"], "{name}, step {index}");
-        let told = app.as_ref().map(|(_, told)| {
-            let mut told = told.lock().expect("told");
-            (
-                std::mem::take(&mut told.pages),
-                std::mem::take(&mut told.released),
-            )
-        });
-        let (pages, released) = told.unwrap_or_default();
         let wanted = expected["pages"].as_array().into_iter().flatten();
         let (ours, own_pages): (Vec<_>, Vec<_>) = wanted.partition(|page| **page == "app");
-        assert_eq!(pages, ours.len(), "{name}, step {index}");
+        let released: Vec<String> = (expected["released"].as_array().into_iter().flatten())
+            .filter_map(|tab| tabs.get(usize::try_from(tab.as_u64()?).ok()?).cloned())
+            .collect();
+        if let Some((_, told)) = &app {
+            // A tab that is let go of is tidied up on the disk first.
+            let done = || {
+                let told = told.lock().expect("told");
+                told.pages >= ours.len() && told.released.len() >= released.len()
+            };
+            until(&format!("{name}, step {index}"), done).await?;
+            world.settle().await;
+            let told = std::mem::take(&mut *told.lock().expect("told"));
+            assert_eq!(told.pages, ours.len(), "{name}, step {index}");
+            assert_eq!(told.released, released, "{name}, step {index}");
+        }
         if !own_pages.is_empty() {
             own = true;
-            // The browser takes a while of its own to make the page.
-            let made = async {
-                while browser.is_some() && server.existing("thread-1", &tab(&tabs)).is_none() {
-                    tokio::time::sleep(Duration::from_millis(20)).await;
-                }
-            };
-            tokio::time::timeout(PATIENCE, made).await?;
+            if browser.is_some() {
+                let made = || server.existing("thread-1", &tab(&tabs)).is_some();
+                until("the browser's page", made).await?;
+            }
         }
-        let released: Vec<_> = released
-            .iter()
-            .map(|released| tabs.iter().position(|tab| tab == released))
-            .collect();
-        assert_eq!(
-            json!(released),
-            expected["released"],
-            "{name}, step {index}"
-        );
         for status in expected["statuses"].as_array().into_iter().flatten() {
             let at = asked
                 .iter()
@@ -216,5 +266,174 @@ async fn the_app_gets_the_tabs_upstreams_gets() -> anyhow::Result<()> {
     for scenario in &recorded {
         compare(scenario).await?;
     }
+    Ok(())
+}
+
+fn attached(tab: &str) -> Value {
+    json!({ "type": "attached", "threadId": "thread-1", "tabId": tab })
+}
+
+/// Answers for the page up to where its size is asked for, and gives that.
+async fn up_to_the_size(line: &Line, messages: &mut UnboundedReceiver<String>) -> Value {
+    loop {
+        let text = messages.recv().await.expect("the server asks on");
+        let mut message: Value = serde_json::from_str(&text).expect("JSON");
+        let Some(asked) = message["message"].as_str().map(str::to_owned) else {
+            continue;
+        };
+        message["message"] = app_page(&asked).expect("an answer").1.into();
+        if asked.contains("innerWidth") {
+            return message;
+        }
+        assert!(line.hear(&message.to_string()));
+    }
+}
+
+/// How long the size is waited for while a tab is made.
+const SIZE_READ: Duration = Duration::from_secs(1);
+
+#[tokio::test]
+async fn a_size_that_comes_late_is_told_by_the_next_status() -> anyhow::Result<()> {
+    let world = World::start("late size", None)?;
+    let (line, mut messages) = world.desktop.connect().expect("the only app");
+    let tab = world.open()?;
+    world.settle().await;
+    assert!(line.hear(&attached(&tab).to_string()));
+    // Not said while the tab is made.
+    drop(up_to_the_size(&line, &mut messages).await);
+    world.clock.advance(SIZE_READ).await;
+    let made = || {
+        // The rest that is asked is answered.
+        while let Ok(text) = messages.try_recv() {
+            let mut message: Value = serde_json::from_str(&text).expect("JSON");
+            if let Some(asked) = message["message"].as_str().map(str::to_owned) {
+                assert!(!asked.contains("innerWidth"), "asked for the size again");
+                message["message"] = app_page(&asked).expect("an answer").1.into();
+                assert!(line.hear(&message.to_string()));
+            }
+        }
+        world.server.existing("thread-1", &tab).is_some()
+    };
+    until("the tab", made).await?;
+
+    let first = world.ask(true, tab.clone());
+    let size = up_to_the_size(&line, &mut messages).await;
+    // The title is waited for as long.
+    world.clock.advance(Duration::from_millis(250)).await;
+    let first = first.await?.map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    assert_eq!(first["viewport"], Value::Null);
+    assert!(line.hear(&size.to_string()));
+    world.settle().await;
+    let next = world.ask(true, tab.clone());
+    world.clock.advance(Duration::from_millis(250)).await;
+    let next = next.await?.map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    assert_eq!(next["viewport"], json!({ "width": 1000, "height": 600 }));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_tab_lost_as_it_is_made_is_taken_up_again() -> anyhow::Result<()> {
+    let world = World::start("lost", None)?;
+    let (line, mut messages) = world.desktop.connect().expect("the only app");
+    let tab = world.open()?;
+    world.settle().await;
+    assert!(line.hear(&attached(&tab).to_string()));
+    let last = up_to_the_size(&line, &mut messages).await;
+    // The last answer is read, and the page is gone already.
+    assert!(line.hear(&last.to_string()));
+    let mut lost = attached(&tab);
+    lost["type"] = "detached".into();
+    assert!(line.hear(&lost.to_string()));
+    let gone = || world.server.existing("thread-1", &tab).is_none();
+    world.settle().await;
+    until("the lost page is let go of", gone).await?;
+
+    assert!(line.hear(&attached(&tab).to_string()));
+    let asked = world.ask(false, tab.clone());
+    let size = up_to_the_size(&line, &mut messages).await;
+    assert!(line.hear(&size.to_string()));
+    let answering = async {
+        loop {
+            let size = up_to_the_size(&line, &mut messages).await;
+            assert!(line.hear(&size.to_string()));
+        }
+    };
+    let answer = tokio::select! {
+        answer = tokio::time::timeout(PATIENCE, asked) => answer??,
+        () = answering => unreachable!(),
+    };
+    let answer = answer.map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    assert_eq!(answer["visible"], true);
+    assert!(world.sessions.get("thread-1", &tab).is_some());
+    Ok(())
+}
+
+/// The server is full with 32. Of the agents' tabs left for half an hour, the
+/// one left longest goes, but none that is on screen.
+#[tokio::test]
+async fn a_tab_left_in_the_app_makes_room_for_an_agent() -> anyhow::Result<()> {
+    let world = World::start("full", None)?;
+    let (line, _told) = be_the_app(&world.desktop);
+    let mut tabs = Vec::new();
+    for number in 0..32 {
+        let tab = world.sessions.open(Open {
+            thread_id: "thread-1".to_owned(),
+            runtime: Some(Runtime::Server),
+            automation_owner: Some(format!("agent-{}", number / 8)),
+            ..Open::default()
+        })?;
+        let tab = tab.tab_id;
+        world.settle().await;
+        assert!(line.hear(&attached(&tab).to_string()));
+        let made = || world.server.existing("thread-1", &tab).is_some();
+        until("a tab", made).await?;
+        // The first one stays on screen.
+        let shown = json!({
+            "type": "shown", "threadId": "thread-1", "tabId": tab, "shown": number == 0,
+        });
+        assert!(line.hear(&shown.to_string()));
+        tabs.push(tab);
+        world.clock.advance(Duration::from_secs(1)).await;
+    }
+    let another = |world: &World| {
+        let input = json!({ "show": false, "reuseExistingTab": false });
+        let ask = Ask {
+            timeout_ms: Some(60_000),
+            ..Ask::new(Operation::Open, input, None)
+        };
+        let scope = Scope {
+            environment_id: "environment-1".to_owned(),
+            thread_id: "thread-1".to_owned(),
+            provider_session_id: "agent".to_owned(),
+            provider_instance_id: "codex".to_owned(),
+        };
+        let broker = Arc::clone(&world.broker);
+        tokio::spawn(async move { broker.invoke(&scope, ask).await.result })
+    };
+    let there = |tab: &String| world.sessions.get("thread-1", tab).is_some();
+
+    // None is left for long enough.
+    let refused = tokio::time::timeout(PATIENCE, another(&world)).await??;
+    assert!(refused.is_err());
+    assert!(tabs.iter().all(there));
+
+    world.clock.advance(Duration::from_secs(30 * 60)).await;
+    let opening = another(&world);
+    until("room", || !there(&tabs[1])).await?;
+    let mut newest = None;
+    until("the new session", || {
+        let list = world.sessions.list("thread-1").sessions;
+        newest =
+            (list.iter().map(|session| session.tab_id.clone())).find(|tab| !tabs.contains(tab));
+        newest.is_some()
+    })
+    .await?;
+    let newest = newest.expect("just found");
+    assert!(line.hear(&attached(&newest).to_string()));
+    let opened = tokio::time::timeout(PATIENCE, opening).await??;
+    let opened = opened.map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    assert_eq!(opened["tabId"], newest.as_str());
+    let gone: Vec<_> = tabs.iter().filter(|tab| !there(tab)).collect();
+    assert_eq!(gone, [&tabs[1]]);
     Ok(())
 }

@@ -1756,7 +1756,15 @@ impl Tab {
     }
 
     pub(crate) fn remove_viewer(&self, id: &str) {
-        self.lock().viewers.retain(|viewer| viewer.id != id);
+        let mut state = self.lock();
+        state.viewers.retain(|viewer| viewer.id != id);
+        // The page the app draws goes back to the app's size.
+        if let Some(drawn) = self.drawn()
+            && state.viewers.is_empty()
+            && state.fill.take().is_some()
+        {
+            drawn.viewer_size(None);
+        }
     }
 
     pub(crate) fn viewers(&self) -> Vec<Arc<Viewer>> {

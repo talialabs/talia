@@ -446,6 +446,14 @@ impl Drawn {
         self.desktop.load_failure(&self.key)
     }
 
+    /// Whether the app still has the page, and nobody else drives it.
+    #[must_use]
+    pub fn is_held(&self) -> bool {
+        let state = self.desktop.lock();
+        let held = state.inbound.get(&self.key);
+        held.is_some_and(|(number, _)| *number == self.number)
+    }
+
     /// Lets the page go, which stays with the app.
     pub fn release(&self) {
         if self.released.swap(true, Ordering::SeqCst) {

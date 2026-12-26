@@ -97,11 +97,15 @@ Differs from upstream, because the app is not there from start to end:
   the server started: the agent then lacks the sign-ins of the app's tabs all the same.
 - An app that leaves loses all its tabs at once. One app at a time; a second one gets 409.
 - A tab closed while the app is waited for starts no browser.
+- A viewer's size is taken back when the last viewer leaves, not already when it lets go.
 
 Not there yet, and coming with the app's side: `turn` and `pointer` are not sent, a file picker is
 held as in the server's browser, a page is not given time to unload when its tab closes, a resize
-does not wait until the app has drawn it, and downloads and recordings of such a tab are not looked
-at.
+does not wait until the app has drawn it, a window that a page opens becomes no tab by itself, and
+downloads and recordings of such a tab are not looked at.
+
+A message has no longest length, as upstream: one over a limit would end the connection for every
+tab, and a page decides how long what it logs is. The app has to keep a page's messages short.
 
 ## What an agent reads and does
 

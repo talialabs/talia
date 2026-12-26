@@ -653,8 +653,9 @@ impl ServerBrowser {
                 return Err(error);
             }
         };
-        // The app lost it while it was being made; its session stays.
-        if tab.drawn().is_some() && tab.browser.connection.is_closed() {
+        // The app lost it while it was being made; its session stays. The
+        // connection closes only when what the page said is read.
+        if tab.drawn().is_some_and(|drawn| !drawn.is_held()) {
             self.end(&key, &slot).await;
             return Err(failed(DETACHED));
         }
@@ -678,8 +679,9 @@ impl ServerBrowser {
         if adopted.is_none() && self.app_draws(snapshot, &key).await {
             return self.of_the_app(snapshot, &key).await;
         }
-        // Closed while the app was waited for: no browser starts for it.
-        if self.sessions.get(&key.0, &key.1).is_none() {
+        // Closed while the app was waited for: no browser starts for it. A
+        // pop-up has its page, which is closed once it is a tab.
+        if adopted.is_none() && self.sessions.get(&key.0, &key.1).is_none() {
             return Err(TabError::NotFound {
                 thread_id: key.0,
                 tab_id: key.1,

@@ -17,7 +17,7 @@
 
 use std::fs::Permissions;
 use std::io;
-use std::os::unix::fs::{FileTypeExt as _, PermissionsExt as _};
+use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -41,8 +41,6 @@ use crate::feature::{Services, Shared};
 pub(crate) const PATH: &str = "/api/preview/app";
 /// The socket, in the state directory.
 const NAME: &str = "preview-app.sock";
-/// The largest message of the app: a page's picture is one.
-const MAX_MESSAGE: usize = 100 * 1024 * 1024;
 /// Between two tries when no connection can be taken.
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
@@ -97,8 +95,10 @@ pub(crate) async fn serve(services: &Services, came: Came, request: Request) -> 
     };
     let stopping = services.stopping.clone();
     upgrade
-        .max_message_size(MAX_MESSAGE)
-        .max_frame_size(MAX_MESSAGE)
+        // As with the server's own browser: a page decides how long some
+        // messages are, and one over a limit would end this for all tabs.
+        .max_message_size(usize::MAX)
+        .max_frame_size(usize::MAX)
         .on_upgrade(move |socket| async move {
             tokio::select! {
                 () = carry(socket, line, messages) => {}
@@ -171,7 +171,7 @@ impl axum::serve::Listener for Own {
 
 /// Makes the socket. The state directory is this server's alone while it runs
 /// (its owner lock), so a socket that is there is one of a server that died.
-fn bind(state_dir: &Path) -> io::Result<UnixListener> {
+fn bind(state_dir: &Path) -> io::Result<(UnixListener, Named)> {
     let path = state_dir.join(NAME);
     match path.symlink_metadata() {
         Ok(about) if about.file_type().is_socket() => std::fs::remove_file(&path)?,
@@ -181,15 +181,25 @@ fn bind(state_dir: &Path) -> io::Result<UnixListener> {
     }
     let listener = UnixListener::bind(&path)?;
     std::fs::set_permissions(&path, Permissions::from_mode(0o600))?;
-    Ok(listener)
+    let about = path.symlink_metadata()?;
+    let made = (about.dev(), about.ino());
+    Ok((listener, Named { path, made }))
 }
 
 /// The socket's name, taken away with this.
-struct Named(PathBuf);
+struct Named {
+    path: PathBuf,
+    /// Which file it is: a server that lost the directory to another one must
+    /// leave that one's.
+    made: (u64, u64),
+}
 
 impl Drop for Named {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        let about = self.path.symlink_metadata();
+        if about.is_ok_and(|about| (about.dev(), about.ino()) == self.made) {
+            let _ = std::fs::remove_file(&self.path);
+        }
     }
 }
 
@@ -197,14 +207,13 @@ impl Drop for Named {
 /// draws every tab itself.
 pub(crate) fn listen(shared: &Shared) {
     let services = shared.get();
-    let listener = match bind(&services.state_dir) {
-        Ok(listener) => listener,
+    let (listener, named) = match bind(&services.state_dir) {
+        Ok(made) => made,
         Err(error) => {
             tracing::warn!(%error, "the app on this computer cannot draw browser tabs");
             return;
         }
     };
-    let named = Named(services.state_dir.join(NAME));
     let own = Own {
         listener,
         clock: Arc::clone(&services.clock),
