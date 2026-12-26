@@ -23,18 +23,19 @@ pub(super) struct Pairing {
 /// What came of one, and over which saved way.
 pub(super) type Paired = (String, Result<Direct, String>);
 
-impl ways::Ways {
-    /// Waits until this device was paired with an address, or was not. Never, while it is not being.
-    pub(super) async fn paired(&mut self) -> Paired {
-        let Some(pairing) = &mut self.pairing else {
-            return std::future::pending().await;
-        };
-        let done = (&mut pairing.task).await;
-        let account = std::mem::take(&mut pairing.account);
-        self.pairing = None;
-        (account, done.unwrap_or_else(|error| Err(error.to_string())))
-    }
+/// Waits until one that is under way is over, and lets go of it then. Never, while there is none.
+pub(super) async fn paired(pairing: &mut Option<Pairing>) -> Paired {
+    let Some(under_way) = pairing else {
+        return std::future::pending().await;
+    };
+    let done = (&mut under_way.task).await;
+    let account = std::mem::take(&mut under_way.account);
+    *pairing = None;
+    let done = done.unwrap_or_else(|error| Err(error.to_string()));
+    (account, done)
+}
 
+impl ways::Ways {
     pub(super) fn pairs_with(&self) -> Option<Arc<str>> {
         { self.pairing.as_ref() }.map(|pairing| Arc::clone(&pairing.origin))
     }

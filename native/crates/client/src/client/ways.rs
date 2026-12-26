@@ -54,6 +54,12 @@ type Looked = Vec<(String, Option<Result<Landed, Unopened>>)>;
 /// Whether the server is there at each of the addresses that wait for the person's yes.
 type There = Vec<(String, bool)>;
 
+/// What was waited for beside the connection.
+pub(super) enum Came {
+    Looked(Looked, There),
+    Paired(direct::Paired),
+}
+
 /// What is known of the ways, by the address they are saved under.
 #[derive(Default)]
 pub(super) struct Ways {
@@ -139,15 +145,26 @@ impl Ways {
         self.look_at
     }
 
-    /// Waits until the better ways were tried. Never, while none are.
-    pub(super) async fn looked(&mut self) -> (Looked, There) {
-        let Some(looking) = &mut self.looking else {
-            return std::future::pending().await;
-        };
-        let looked = (&mut looking.0).await;
-        self.looking = None;
-        looked.unwrap_or_default()
+    /// Waits until the better ways were tried, or an address was paired or not. Never, while neither
+    /// is under way. Dropped before that it loses nothing: each is let go of only once it is over.
+    pub(super) async fn came(&mut self) -> Came {
+        let Self {
+            looking, pairing, ..
+        } = self;
+        tokio::select! {
+            (looked, there) = looked(looking) => Came::Looked(looked, there),
+            paired = direct::paired(pairing) => Came::Paired(paired),
+        }
     }
+}
+
+async fn looked(looking: &mut Option<Looking>) -> (Looked, There) {
+    let Some(under_way) = looking else {
+        return std::future::pending().await;
+    };
+    let looked = (&mut under_way.0).await;
+    *looking = None;
+    looked.unwrap_or_default()
 }
 
 fn place_of(gate: &Gate, saved: &str) -> Option<usize> {

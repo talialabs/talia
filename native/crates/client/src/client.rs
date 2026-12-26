@@ -29,7 +29,7 @@ pub use run::{RunView, Script};
 pub use wake::Wake;
 use wake::{LOOK_EVERY, Wakes};
 pub use ways::InUse;
-use ways::Ways;
+use ways::{Came, Ways};
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -955,7 +955,7 @@ impl Worker {
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
                 },
-                paired = self.ways.paired() => if self.take_paired(paired) {
+                paired = direct::paired(&mut self.ways.pairing) => if self.take_paired(paired) {
                     return Ok(connection::Event::RetryNow);
                 },
                 () = at(until) => return Ok(connection::Event::Due),
@@ -1086,7 +1086,7 @@ impl Worker {
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
                 },
-                paired = self.ways.paired() => if self.take_paired(paired) {
+                paired = direct::paired(&mut self.ways.pairing) => if self.take_paired(paired) {
                     opened.set(self.dial());
                 },
                 () = at(settling) => self.publish_shell(),
@@ -1266,15 +1266,17 @@ impl Worker {
                 }
                 // The next try says so.
                 () = self.gate.over() => Err(Ended::Stale),
-                (looked, there) = self.ways.looked() => {
-                    self.take_looked(looked);
-                    self.take_there(there);
-                    Ok(())
-                }
-                paired = self.ways.paired() => {
-                    let changed = self.take_paired(paired);
-                    self.go_by_new_ways(changed)
-                }
+                came = self.ways.came() => match came {
+                    Came::Looked(looked, there) => {
+                        self.take_looked(looked);
+                        self.take_there(there);
+                        Ok(())
+                    }
+                    Came::Paired(paired) => {
+                        let changed = self.take_paired(paired);
+                        self.go_by_new_ways(changed)
+                    }
+                },
                 () = at(look_at) => self.switch_or_look(link),
                 () = at(deadline) => {
                     self.expire();

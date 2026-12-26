@@ -33,6 +33,7 @@ pub(in crate::client) fn worker() -> (
         retry_in: Default::default(),
         way: None,
         found: Arc::default(),
+        pairing: None,
         unencrypted: Default::default(),
         shell: Arc::default(),
         thread: None,
