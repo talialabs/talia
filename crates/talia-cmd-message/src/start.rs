@@ -521,6 +521,7 @@ fn preparation_item(
         description: None,
         output: None,
         output_omitted: None,
+        output_expired: None,
         output_indicates_failure: None,
         exit_code: None,
         monitor: None,

@@ -214,6 +214,7 @@ impl ClaudeEvents {
                         .map(|text| Some(text.to_owned())),
                     output: Some(text).filter(shown).map(Some),
                     output_omitted: None,
+                    output_expired: None,
                     output_indicates_failure: None,
                     exit_code: code.map(Some),
                     monitor: None,
@@ -278,6 +279,7 @@ impl ClaudeEvents {
                     input: call.input.clone(),
                     output: output.value().map(Some),
                     output_omitted: None,
+                    output_expired: None,
                 })
             }
         };

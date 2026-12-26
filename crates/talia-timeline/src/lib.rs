@@ -6,6 +6,7 @@ mod counts;
 pub mod dedupe;
 mod detail;
 mod error;
+mod expire;
 mod fold;
 pub mod history;
 pub mod item;
@@ -25,6 +26,7 @@ pub mod wire;
 
 pub use detail::{detail, turn_item};
 pub use error::{Error, Result};
+pub use expire::{is_expired, without_output};
 pub use fold::{DeferredWork, FOLDING, Fold, Work};
 pub use item::Item;
 pub use projection::{Projection, VisibleItem};

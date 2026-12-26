@@ -841,9 +841,8 @@ pub struct ServerSettings {
     /// Absent on the wire decodes to `false`.
     #[serde(rename = "fastWorktreeCheckout", default = "defaults::server_settings__fast_worktree_checkout", deserialize_with = "defaults::server_settings__fast_worktree_checkout_or_null")]
     pub fast_worktree_checkout: bool,
-    /// Absent on the wire decodes to `false`.
-    #[serde(rename = "deleteOldToolCalls", default = "defaults::server_settings__delete_old_tool_calls", deserialize_with = "defaults::server_settings__delete_old_tool_calls_or_null")]
-    pub delete_old_tool_calls: bool,
+    #[serde(rename = "deleteOldToolCalls", default, skip_serializing_if = "Option::is_none")]
+    pub delete_old_tool_calls: Option<bool>,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "previousWorktreesDirectories", default = "defaults::server_settings__previous_worktrees_directories", deserialize_with = "defaults::server_settings__previous_worktrees_directories_or_null")]
     pub previous_worktrees_directories: Vec<TrimmedString>,
@@ -1181,9 +1180,8 @@ pub struct ServerSettingsFullWire {
     /// Absent on the wire decodes to `false`.
     #[serde(rename = "fastWorktreeCheckout", default = "defaults::server_settings_full_wire__fast_worktree_checkout", deserialize_with = "defaults::server_settings_full_wire__fast_worktree_checkout_or_null")]
     pub fast_worktree_checkout: bool,
-    /// Absent on the wire decodes to `false`.
-    #[serde(rename = "deleteOldToolCalls", default = "defaults::server_settings_full_wire__delete_old_tool_calls", deserialize_with = "defaults::server_settings_full_wire__delete_old_tool_calls_or_null")]
-    pub delete_old_tool_calls: bool,
+    #[serde(rename = "deleteOldToolCalls", default, skip_serializing_if = "Option::is_none")]
+    pub delete_old_tool_calls: Option<bool>,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "previousWorktreesDirectories", default = "defaults::server_settings_full_wire__previous_worktrees_directories", deserialize_with = "defaults::server_settings_full_wire__previous_worktrees_directories_or_null")]
     pub previous_worktrees_directories: Vec<TrimmedString>,
@@ -1875,9 +1873,8 @@ pub struct ServerSettingsUpdateResult {
     /// Absent on the wire decodes to `false`.
     #[serde(rename = "fastWorktreeCheckout", default = "defaults::server_settings_update_result__fast_worktree_checkout", deserialize_with = "defaults::server_settings_update_result__fast_worktree_checkout_or_null")]
     pub fast_worktree_checkout: bool,
-    /// Absent on the wire decodes to `false`.
-    #[serde(rename = "deleteOldToolCalls", default = "defaults::server_settings_update_result__delete_old_tool_calls", deserialize_with = "defaults::server_settings_update_result__delete_old_tool_calls_or_null")]
-    pub delete_old_tool_calls: bool,
+    #[serde(rename = "deleteOldToolCalls", default, skip_serializing_if = "Option::is_none")]
+    pub delete_old_tool_calls: Option<bool>,
     /// Absent on the wire decodes to `[]`.
     #[serde(rename = "previousWorktreesDirectories", default = "defaults::server_settings_update_result__previous_worktrees_directories", deserialize_with = "defaults::server_settings_update_result__previous_worktrees_directories_or_null")]
     pub previous_worktrees_directories: Vec<TrimmedString>,

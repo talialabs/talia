@@ -62,17 +62,11 @@
     },
     {
       "key": "deleteOldToolCalls",
-      "schema": { "type": "boolean", "x-talia-undefined-or": true, "default": false, "x-talia-null-as-default": true },
+      "schema": { "type": "boolean" },
       "after": {
         "ServerSettings": "fastWorktreeCheckout",
         "ServerSettingsFullWire": "fastWorktreeCheckout",
-        "ServerSettingsUpdateResult": "fastWorktreeCheckout"
-      }
-    },
-    {
-      "key": "deleteOldToolCalls",
-      "schema": { "type": "boolean" },
-      "after": {
+        "ServerSettingsUpdateResult": "fastWorktreeCheckout",
         "ClientServerSettingsPatch": "fastWorktreeCheckout",
         "ExecutionEnvironmentCapabilities": "storageCleanupRun"
       }

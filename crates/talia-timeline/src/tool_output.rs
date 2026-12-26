@@ -536,7 +536,7 @@ const MAX_IMAGES: usize = 8;
 
 /// `readToolOutputImage`: the block's type in lower case, and whether it
 /// carries the image's bytes.
-fn output_image(block: &Value) -> Option<(String, bool)> {
+pub(crate) fn output_image(block: &Value) -> Option<(String, bool)> {
     let block = block.as_object()?;
     if block.get("type").and_then(Value::as_str) != Some("image") {
         return None;
