@@ -119,7 +119,6 @@ jobs:
     timeout-minutes: 100
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
-      CARGO_INCREMENTAL: "1"
       # As many as the machine has cores.
       CARGO_BUILD_JOBS: "3"
       GH_TOKEN: ${{ github.token }}

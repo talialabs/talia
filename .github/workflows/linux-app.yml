@@ -132,7 +132,7 @@ jobs:
           set -euo pipefail
           [ "$ENGINE" != yes ] || export TALIA_WEB_ENGINE=$RUNNER_TEMP/talia-web
           if [ "$KEEP" = true ]; then
-            CARGO_INCREMENTAL=1 src/native/scripts/cut/warm build app -p talia-native
+            src/native/scripts/cut/warm build app -p talia-native
           else
             cd src/native && cargo build --release --locked -p talia-native
           fi

@@ -147,6 +147,7 @@ jobs:
         env:
           PROGRAM: ${{ steps.kept.outputs.program }}
           TALIA_CARGO_SAYS: ${{ runner.temp }}/used.json
+          CARGO_INCREMENTAL: ${{ inputs.keep && '1' || '0' }} # what the version after goes on from
         run: scripts/package.sh ${PROGRAM:+--program "$PROGRAM"} "$PWD/target/package"
       - name: The program for the version after
         if: inputs.keep && steps.kept.outputs.program == ''

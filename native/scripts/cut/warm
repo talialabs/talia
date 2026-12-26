@@ -31,7 +31,7 @@ case $do in
   build)
     shift 2
     mkdir -p "$target"
-    (cd "$in" && cargo build --release --locked --message-format=json-render-diagnostics "$@") >"$target/used.json" ;;
+    (cd "$in" && CARGO_INCREMENTAL=1 cargo build --release --locked --message-format=json-render-diagnostics "$@") >"$target/used.json" ;;
   pack)
     [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "warm: the sources differ from git's" >&2; exit 1; }
     sources >"$target/sources"
