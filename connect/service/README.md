@@ -178,8 +178,8 @@ names that begin with `prod-` must be free, since the service makes those.
 
 | token | permissions | for |
 | --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | account: Workers Scripts Edit, Queues Edit, Hyperdrive Edit, Secrets Store Edit; zone, only the one: Zone Read | the deployment |
-| `RELAY_CLOUDFLARE_API_TOKEN` | account: Cloudflare Tunnel Edit; zone, only the one: DNS Edit | the running service |
+| `CLOUDFLARE_API_TOKEN` | account: Workers Scripts Edit, Queues Edit, Hyperdrive Edit, Secrets Store Edit; zone, only that of the service and that of the machines: Zone Read | the deployment |
+| `RELAY_CLOUDFLARE_API_TOKEN` | account: Cloudflare Tunnel Edit; zone, only that of the machines: DNS Edit | the running service |
 
   **Workers Scripts Edit covers every Worker of the account**, not only this one, and so do the others
   of the first token: whoever gets it can change or delete whatever else runs there. An account of its own
