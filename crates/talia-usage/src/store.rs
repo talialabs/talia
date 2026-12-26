@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use indexmap::IndexMap;
-use serde::de::IgnoredAny;
 use serde::ser::{SerializeSeq as _, Serializer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -404,9 +403,10 @@ fn take(read: Read<'_>, library: &mut Library) -> bool {
 /// What a file of an older version holds, or `None` when it is not JSON. One
 /// of a version that is not understood holds nothing.
 fn older(text: &[u8]) -> Option<Option<Read<'_>>> {
-    serde_json::from_slice::<IgnoredAny>(text).ok()?;
-    let read = serde_json::from_slice::<Read<'_>>(text).ok();
-    Some(read.filter(|read| (OLDEST..=VERSION).contains(&read.version)))
+    match serde_json::from_slice::<Read<'_>>(text) {
+        Ok(read) => Some(Some(read).filter(|read| (OLDEST..=VERSION).contains(&read.version))),
+        Err(_) => serde_json::from_slice::<Value>(text).ok().map(|_| None),
+    }
 }
 
 /// Takes what the file `name` of an older version holds, with what was saved
@@ -647,7 +647,7 @@ mod tests {
         let text = format!(
             r#"{{"files":{{"/a":{good},"/b":{bad},"/c":{good}}},"version":21,"models":["m"],"sessions":["s"]}}"#
         );
-        std::fs::write(folder.path().join(TRANSCRIPTS), text).expect("written");
+        std::fs::write(folder.path().join(TRANSCRIPTS), &text).expect("written");
         let mut library = Library::default();
         load(folder.path(), &mut library);
         let mut held: Vec<_> = library.files.iter().collect();
@@ -656,6 +656,8 @@ mod tests {
             .iter()
             .map(|((_, path), saved)| (path.to_str(), saved.read.records.len()));
         assert_eq!(held.collect::<Vec<_>>(), [(Some("/a"), 2), (Some("/c"), 2)]);
+        let aside = folder.path().join(format!("{TRANSCRIPTS}.unreadable"));
+        assert_eq!(std::fs::read_to_string(aside).ok(), Some(text));
     }
 
     #[test]
