@@ -206,6 +206,8 @@ pub(super) struct Kept {
     asking: bool,
     /// How often something was answered: a list that was asked for before it is of before it.
     answered: u64,
+    /// How many answers are on their way.
+    answering: usize,
     /// The machines that may be in the account soon, and how long that is waited for.
     follows: HashMap<String, Millis>,
 }
@@ -276,6 +278,11 @@ impl Account {
                     return false;
                 }
                 kept.asking = false;
+                // The service may have done what the answer says, or not yet: one that it turned
+                // away would pass for one that was let in. The list is asked for after the answer.
+                if kept.answering > 0 {
+                    return false;
+                }
                 match all {
                     Ok(all) => follows = kept.takes(all, &listed, now),
                     Err(problem) => Arc::make_mut(&mut kept.shown).problem = Some(problem),
@@ -321,10 +328,15 @@ impl Account {
         };
         let path = format!("{LIST}/{}/{verb}", path_part(&request.id));
         let inner = self.inner();
+        inner.tells_requests(turn, |kept| {
+            kept.answering += 1;
+            false
+        });
         let answer = { inner.as_account(turn, Method::POST, &path, body.as_ref()) }.await;
         // What came of it is not known when the answer was lost, so the list is asked for anew.
         inner.tells_requests(turn, |kept| {
             kept.answered += 1;
+            kept.answering -= 1;
             if answer.is_err() {
                 return false;
             }
