@@ -135,8 +135,9 @@ case "$what" in
     fi
     if [ -n "$small" ]; then
       planned=$(plan --detailed 2>&1) && failed= || failed=1
-      # Without what each part is declared with, which names more than has to be in a public log.
-      grep -vE '^(\S+ INFO: )?  ' <<<"$planned" || true
+      # Without what each part is declared with, which names more than has to be in a public log. The reason of a
+      # failure also stands behind spaces, but without alchemy's time before it, and stays.
+      grep -vE '^\S+ INFO:   ' <<<"$planned" || true
       [ -z "$failed" ] || exit 1
       "$here/small" <<<"$planned" || { echo "deploy: nothing was changed; a person has to allow this one" >&2; exit 3; }
     else

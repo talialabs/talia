@@ -96,7 +96,8 @@ done
 plan() {
   printf '%s\n' "[10:09:07.593] INFO: Computing plan" "[10:09:11.964] INFO: Plan ready (8.6s)" "[10:09:11.966] INFO: Plan: $1" \
     "[10:09:11.966] INFO: [Api] ${2:-update}" "[10:09:11.967] INFO: [Api/Cron(* * * * *)] noop" \
-    "[10:09:11.967] INFO: [Api/HOOK_RATE_LIMIT] noop" "[10:09:11.968] INFO: [RelayHyperdrive] noop" "${@:4}" \
+    "[10:09:11.967] INFO: [Api/HOOK_RATE_LIMIT] noop" "[10:09:11.968] INFO: [RelayHyperdrive] noop" \
+    "[10:09:11.968] INFO:   no declared property changes" "${@:4}" \
     "tables: 22 steps, missing: ${3:-none}" '(node:2632) [DEP0040] DeprecationWarning: made up' \
     '(Use `node --trace-deprecation ...` to show where the warning was created)'
 }
@@ -120,7 +121,7 @@ for wrong in "[RelayHyperdrive] update" "[Api/HookInboxObject] unbind" "[Api/HOO
   plan "1 to update" update none "[10:09:11.967] INFO: $wrong" | large "the line $wrong"
 done
 for wrong in "  -   domain: relay.example.test" "  +   domain: (redacted)x" "  +       Cloudflare_Zone_Zone_lookup_a_test__zoneId: 1" \
-  "  -     region: aws:eu-central-1" "  +         invocationLogs: true" "  +       kind: durableObject"; do
+  "  +     NEW_SETTING: (redacted)x" "  -     region: aws:eu-central-1" "  +         invocationLogs: true" "  +       kind: durableObject"; do
   plan "1 to update" update none "[10:09:11.967] INFO: $wrong" | large "the line $wrong"
 done
 said=$(plan "1 to update" update none "[10:09:11.967] INFO:   properties:" "[10:09:11.967] INFO:     domain: relay.example.test" \
@@ -130,6 +131,8 @@ said=$(plan "1 to update" update none "[10:09:11.967] INFO:   properties:" "[10:
 large "nothing at all" </dev/null
 plan "1 to update" | grep -v "^tables" | large "a plan without the tables"
 plan "1 to update" | grep -v "Plan: " | large "a plan without its first line"
+plan "1 to update" | grep -v "property changes" | large "a plan that does not say what the program is declared with"
+plan "no changes" noop | grep -v "property changes" | small || fail "a person was asked about nothing in a plan without details"
 
 # The key for phone notices is stored whole or not at all, and `gh` gets it where nobody can read it.
 cat >"$stand_in/gh" <<'GH'
