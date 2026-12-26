@@ -363,6 +363,14 @@ pub fn offer(config: &Value, app: &str, goal: Option<&str>) -> Option<Offer> {
     })
 }
 
+/// The server runs what a press of an app of version `app` with this `goal` would bring it to, or
+/// something newer. False also of a server that has not said yet what it is.
+#[must_use]
+pub fn reached(config: &Value, app: &str, goal: Option<&str>) -> bool {
+    let version = config["environment"]["serverVersion"].as_str();
+    version.is_some_and(|version| !version.is_empty()) && offer(config, app, goal).is_none()
+}
+
 fn denial(config: &Value) -> Option<String> {
     let policy = &config["managedPolicy"];
     (policy["limits"]["updates"]["mode"] == "off").then(|| {
@@ -422,6 +430,9 @@ pub struct Accepted {
     pub token: Option<String>,
     /// The connection broke before the answer, so whether the server took it on is not known.
     pub unheard: bool,
+    /// Somebody else began it, so its id is not known: it ends with this version or a newer one,
+    /// or when the server comes back without it.
+    pub joined: Option<String>,
 }
 
 impl Accepted {
@@ -434,6 +445,7 @@ impl Accepted {
             update_id: text("updateId"),
             token: text("desktopUpdateToken"),
             unheard: false,
+            joined: None,
         })
     }
 
@@ -453,6 +465,20 @@ impl Accepted {
             update_id: text("updateId"),
             token: None,
             unheard: true,
+            joined: None,
+        }
+    }
+
+    /// An update to `to`, or to a newer version, that the server was at already when it was asked.
+    #[must_use]
+    pub fn joined(to: &str) -> Self {
+        Self {
+            target: String::new(),
+            desktop: false,
+            update_id: None,
+            token: None,
+            unheard: true,
+            joined: Some(to.to_owned()),
         }
     }
 }
@@ -520,6 +546,9 @@ impl Ready {
     /// on this very update does.
     #[must_use]
     pub fn ends(&self, accepted: &Accepted, accepted_at: Option<&str>) -> bool {
+        if let Some(to) = &accepted.joined {
+            return self.is_at(to) || accepted_at.is_some_and(|at| at != self.at);
+        }
         if accepted.desktop && accepted.token.is_some() {
             return true;
         }
@@ -532,10 +561,22 @@ impl Ready {
         }
     }
 
+    /// It is `to` or newer.
+    fn is_at(&self, to: &str) -> bool {
+        let runs = self.release.as_deref().unwrap_or(&self.version);
+        compare(runs, to).is_ge()
+    }
+
     /// # Errors
     /// The sentence why the server is not on the new version
     /// (`validateServerUpdateReadyEvent`).
     pub fn check(&self, accepted: &Accepted) -> Result<(), String> {
+        if let Some(to) = &accepted.joined
+            && !self.is_at(to)
+        {
+            let reason = { self.outcome.as_ref() }.and_then(|one| one.reason.clone());
+            return Err(reason.unwrap_or_else(|| format!("The server came back without {to}.")));
+        }
         let Some(id) = &accepted.update_id else {
             return Ok(());
         };
@@ -587,6 +628,13 @@ const TIMED_OUT: &str = "The server did not confirm it in time.";
 
 /// What is said of an installer whose end was not heard.
 pub const MAY_STILL_RUN: &str = "Connection lost; the update may still be running.";
+
+/// The server is at an update already, which somebody else asked for or this app before it was
+/// closed. The words are the server's, upstream's and talia's.
+#[must_use]
+pub fn is_at_one(refusal: &Refusal) -> bool {
+    words(refusal).contains("A server update is already in progress")
+}
 
 /// What a refusal says, as the message of upstream's error class.
 #[must_use]
@@ -1679,6 +1727,50 @@ mod tests {
         assert!(ready("committed").ends(&accepted, None));
         assert_eq!(ready("committed").check(&accepted), Ok(()));
         assert_eq!(ready("rolled-back").check(&accepted), Err("No.".to_owned()));
+    }
+
+    #[test]
+    fn an_update_that_somebody_else_began_ends_with_that_version_or_without_it() {
+        let accepted = Accepted::joined("0.2.0");
+        let ready = |at: &str, release: &str, outcome: Value| {
+            let environment = &talia("0.1.17", &json!({"release": release}))["environment"];
+            let ready = json!({"type": "ready", "payload": {"at": at, "environment": environment,
+                "updateOutcome": outcome}});
+            Ready::read(&ready).expect("ready")
+        };
+        assert!(!ready("a", "0.1.0", Value::Null).ends(&accepted, Some("a")));
+        assert!(!ready("a", "0.1.0", Value::Null).ends(&accepted, None));
+        for release in ["0.2.0", "0.3.0"] {
+            let new = ready("b", release, Value::Null);
+            assert!(new.ends(&accepted, None));
+            assert_eq!(new.check(&accepted), Ok(()));
+        }
+        let failed = json!({"id": "x", "status": "rolled-back", "reason": "It did not start."});
+        let old = ready("b", "0.1.0", failed);
+        assert!(old.ends(&accepted, Some("a")));
+        assert_eq!(old.check(&accepted), Err("It did not start.".to_owned()));
+        let refusal = |reason: &str| Refusal {
+            tag: "ServerSelfUpdateError".to_owned(),
+            text: json!({ "reason": reason }).to_string(),
+        };
+        assert!(is_at_one(&refusal(
+            "A server update is already in progress."
+        )));
+        assert!(!is_at_one(&refusal("There is no room.")));
+    }
+
+    #[test]
+    fn a_server_that_says_nothing_yet_has_not_reached_anything() {
+        let at = |release: &str| {
+            talia(
+                "0.1.17",
+                &json!({"release": release, "updatesTo": "newest"}),
+            )
+        };
+        assert!(!reached(&Value::Null, "0.1.17", Some("0.2.0")));
+        assert!(!reached(&at("0.1.0"), "0.1.17", Some("0.2.0")));
+        assert!(reached(&at("0.2.0"), "0.1.17", Some("0.2.0")));
+        assert!(reached(&at("0.3.0"), "0.1.17", Some("0.2.0")));
     }
 
     /// Review of 8c6c3a3f8: asserts what is right, and fails there. What talia's server says

@@ -51,6 +51,10 @@ pub struct Run {
     /// `to` is a release of talia.
     talia: bool,
     pub stage: Stage,
+    /// What the server says that it waits for, or that it was at one already.
+    pub note: Option<String>,
+    /// When it was pressed.
+    begun: Millis,
     /// Why it did not work.
     pub failed: Option<String>,
     method: Method,
@@ -75,8 +79,24 @@ pub struct Run {
 }
 
 impl Run {
+    fn handed(&self, accepted: &Accepted, until: Millis) -> Handed {
+        Handed {
+            target: accepted.target.clone(),
+            update_id: accepted.update_id.clone(),
+            to: self.to.clone(),
+            talia: self.talia,
+            until,
+        }
+    }
+
     fn unheard(&self) -> Accepted {
         Accepted::unheard(&self.to, self.progress.as_ref().unwrap_or(&Value::Null))
+    }
+
+    /// How far it is, in words.
+    #[must_use]
+    pub fn says(&self) -> &str {
+        self.note.as_deref().unwrap_or(self.stage.words())
     }
 
     fn version(&self) -> String {
@@ -175,7 +195,7 @@ impl Main {
     }
 
     /// What the server says it is, or an empty text.
-    fn server_says(&self) -> String {
+    pub(super) fn server_says(&self) -> String {
         let environment = &self.server_config().value()["environment"];
         let release = &environment["capabilities"]["serverInstallation"]["release"];
         let version = release.as_str().or(environment["serverVersion"].as_str());
@@ -440,6 +460,8 @@ impl Main {
             to,
             talia,
             stage: Stage::Downloading,
+            note: None,
+            begun: self.updates.now,
             failed: None,
             method,
             reports,
@@ -463,17 +485,48 @@ impl Main {
     pub(super) fn handed_over(&self) -> Option<Handed> {
         let run = { self.updates.run.as_ref() }.filter(|run| run.failed.is_none())?;
         let accepted = { run.accepted.as_ref() }.filter(|one| !one.desktop)?;
-        Some(Handed {
-            target: accepted.target.clone(),
-            update_id: accepted.update_id.clone(),
-            to: run.to.clone(),
-            talia: run.talia,
-            until: run.deadline?,
-        })
+        Some(run.handed(accepted, run.deadline?))
+    }
+
+    /// The same where the server only said so far that it is at it: it goes on without this app, so
+    /// the next start can follow it.
+    pub(super) fn begun_there(&self) -> Option<Handed> {
+        let run = { self.updates.run.as_ref() }.filter(|run| run.failed.is_none())?;
+        if run.method == Method::Desktop || run.accepted.is_some() || run.progress.is_none() {
+            return None;
+        }
+        let begun = run.unheard();
+        // Only a server that says which update it is has a word on it later.
+        begun.update_id.as_ref()?;
+        Some(run.handed(&begun, run.begun + RESUME))
+    }
+
+    /// Its server runs the version of `goal`, or a newer one.
+    pub(super) fn has_reached(&self, goal: Option<&str>) -> bool {
+        matches!(self.view.connection, Connection::Connected { .. })
+            && update::reached(self.server_config().value(), update::APP_VERSION, goal)
+    }
+
+    /// It does, whatever an update of it said: that is through.
+    pub(super) fn update_is_there(&mut self) {
+        let Some(run) = &self.updates.run else {
+            return;
+        };
+        let (notice, goes) = (run.notice, run.failed.is_none());
+        let title = format!("{} updated", run.label);
+        let words = format!("{} runs there now.", run.version());
+        self.forget_update();
+        if let Some(notice) = notice {
+            self.dismiss_notice(notice);
+        }
+        if goes {
+            self.notify(Notice::success(title).text(words));
+        }
     }
 
     /// An update that the server took on before this app restarted is followed to its end.
     pub(super) fn follow_handed_over(&mut self, handed: Handed) {
+        let joined = { handed.update_id.is_none() && handed.talia }.then(|| handed.to.clone());
         let number = self.begin_run(handed.to, handed.talia, Method::BootService, true);
         let accepted = Accepted {
             target: handed.target,
@@ -482,6 +535,7 @@ impl Main {
             token: None,
             // Which process took it on is not known any more.
             unheard: true,
+            joined,
         };
         if let Some(run) = self.run_of(number) {
             run.stage = Stage::Resuming;
@@ -572,6 +626,7 @@ impl Main {
                         } else {
                             run.stage = Stage::Downloading;
                         }
+                        run.note = event["note"].as_str().map(str::to_owned);
                         run.progress = Some(event);
                     }
                 }
@@ -602,6 +657,11 @@ impl Main {
         if handed && gone && run.method != Method::Desktop {
             let accepted = run.unheard();
             self.accept(number, accepted);
+        } else if update::is_at_one(refusal) && run.method != Method::Desktop {
+            // Another window or person was quicker, or this app before it was closed.
+            run.note = Some("It is updating already…".to_owned());
+            let accepted = Accepted::joined(&run.to);
+            self.accept(number, accepted);
         } else {
             self.server_failed(number, update::words(refusal));
         }
@@ -622,11 +682,14 @@ impl Main {
             return;
         };
         run.stage = Stage::Resuming;
+        if accepted.joined.is_none() {
+            run.note = None;
+        }
         // From now, not from the next look at the clock: a server that is not shown has none.
         if now > 0 {
             run.deadline.get_or_insert(now + RESUME);
         }
-        if !run.talia {
+        if !run.talia && accepted.joined.is_none() {
             run.to.clone_from(&accepted.target);
         }
         run.accepted = Some(accepted.clone());
@@ -658,7 +721,8 @@ impl Main {
         let Some(run) = self.run_of(number) else {
             return;
         };
-        if run.accepted.is_none() && run.accepted_at.is_none() {
+        let knows = { run.accepted.as_ref() }.is_some_and(|one| one.joined.is_none());
+        if !knows && run.accepted_at.is_none() {
             run.accepted_at = Some(ready.at.clone());
         }
         run.ready = Some(ready);
@@ -693,9 +757,10 @@ impl Main {
             Ok(()) => {
                 let words = if accepted.desktop {
                     format!("Desktop app relaunched on {}.", accepted.target)
-                } else if run.talia {
+                } else if run.talia || accepted.joined.is_some() {
                     let runs = ready.release.as_ref().unwrap_or(&run.to);
-                    format!("talia {runs} runs there now.")
+                    let name = if run.talia { "talia " } else { "t3@" };
+                    format!("{name}{runs} runs there now.")
                 } else {
                     format!("Reconnected on t3@{}.", accepted.target)
                 };
@@ -980,6 +1045,8 @@ mod tests {
             to: "0.1.17".to_owned(),
             talia: false,
             stage: Stage::Downloading,
+            note: None,
+            begun: 0,
             failed: None,
             method,
             reports: true,

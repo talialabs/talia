@@ -6,7 +6,7 @@ use talia_native_client::updater::states::Update;
 use talia_native_client::updates::{self as update, install};
 use talia_native_client::{Action, Event, News, Refusal};
 
-use crate::app::everything::{Part, Run, Step};
+use crate::app::everything::{Own, OwnStep, Part, Run, Step};
 use crate::app::settings::Page;
 use crate::app::{App, Main, Server};
 use crate::beside_scenes;
@@ -50,7 +50,9 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         if let Some(main) = app.main_mut() {
             main.set_config(&talia("Lighthouse", &updates_to_newest(NEW)));
         }
-        app.go_on_with_run(kept);
+        if let Some(kept) = kept {
+            app.go_on_with_run(kept);
+        }
     }),
     ("updates-machines-done", |app| {
         // This app is new already.
@@ -63,7 +65,7 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
         offered_talia(app, false, (NEW, NEW), &[]);
         app.updater.show(Update::new(NEW, true, true), None);
         app.everything.open = true;
-        app.everything.unfolded = true;
+        app.everything.unfolded = Some(true);
     }),
     ("update-running", |app| {
         running(app, false);
@@ -223,7 +225,7 @@ fn machines(app: &mut App, dark: bool, this: &str) {
         }
     }
     app.everything.open = true;
-    app.everything.unfolded = true;
+    app.everything.unfolded = Some(true);
 }
 
 /// "Update" was pressed: one still downloads, one installs, and one restarts.
@@ -278,8 +280,7 @@ fn back(app: &mut App, id: &str) {
     main.set_config(&config);
 }
 
-/// One is done, one is not, and one still restarts. The window was closed for this app's restart,
-/// and the person has opened it again.
+/// One is done, one is not, and one still restarts: the person says when this app does.
 fn machines_end(app: &mut App) {
     machines_run(app, OLD);
     back(app, "lighthouse");
@@ -327,28 +328,25 @@ fn offered(app: &mut App, dark: bool, method: &str) {
 fn window(app: &mut App, dark: bool) {
     offered(app, dark, "respawn");
     app.everything.open = true;
-    app.everything.unfolded = true;
+    app.everything.unfolded = Some(true);
 }
 
 fn run(programs: &Part, itself: &Part) -> Run {
     let step = |label: &str, programs: &Part, itself: &Part| Step {
-        server: label.to_owned(),
-        label: label.to_owned(),
         programs: programs.clone(),
         itself: itself.clone(),
-        interrupts: false,
-        after: None,
-        stage: None,
-        handed: None,
-        left: false,
+        ..Step::of(label, label)
     };
     Run {
         steps: vec![
             step("Lighthouse", programs, itself),
             step("Harbour", &Part::Done, &Part::Done),
         ],
-        app: Some("0.2.0".to_owned()),
-        interrupts: false,
+        app: Some(OwnStep {
+            to: "0.2.0".to_owned(),
+            stands: Own::Asks,
+        }),
+        ..Run::default()
     }
 }
 

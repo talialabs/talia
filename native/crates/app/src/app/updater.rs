@@ -367,6 +367,16 @@ impl State {
         self.asking = true;
     }
 
+    /// The restart into the new version is asked about, waited for or under way.
+    pub(super) fn is_restarting(&self) -> bool {
+        self.asking || self.preparing || self.versions.waits() || self.watcher.is_some()
+    }
+
+    /// This app was installed, and it is the one that runs: its files are its own.
+    pub(super) fn is_ours(&self) -> bool {
+        self.installed.is_some()
+    }
+
     /// The app ends to be replaced by the version that lies ready.
     pub(super) fn is_replaced(&self) -> bool {
         self.watcher.is_some()
@@ -412,7 +422,6 @@ impl App {
         }
         if let Some(installed) = found.installed {
             self.is_installed(installed, found.proving);
-            self.take_up_run();
         }
     }
 
@@ -500,10 +509,10 @@ impl App {
     /// A look has answered.
     pub(super) fn update_looked(&mut self) {
         let now = self.time();
-        let state = &mut self.updater;
-        if state.is_busy() {
+        if self.looks_after_the_run() || self.updater.is_busy() {
             return;
         }
+        let state = &mut self.updater;
         let Some(update) = &mut state.update else {
             return;
         };
@@ -786,6 +795,7 @@ impl App {
                         state.ready = None;
                     }
                 }
+                self.own_update_failed(&words);
                 self.update_error("Could not install update", words);
             }
         }

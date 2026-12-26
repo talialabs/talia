@@ -35,6 +35,10 @@ const LARGEST_DOWNLOAD: u64 = 512 << 20;
 const MOST_HOPS: usize = 5;
 /// For a connection with the head of its answer, and then for every piece of it.
 const PATIENCE: Duration = Duration::from_secs(30);
+/// When files are added to a release, `SHA256SUMS` is replaced: GitHub deletes the old one before it
+/// has the new one, and for a moment there is none. It is asked for again so often, this far apart.
+const AGAIN: u32 = 4;
+const PAUSE: Duration = Duration::from_secs(3);
 
 /// Where releases are fetched from: [`Source::github`] in every build for a person, and
 /// [`Source::folder`] for what lies in a folder of versions.
@@ -50,6 +54,7 @@ pub struct Source {
     largest: u64,
     limits: Limits,
     patience: Duration,
+    pause: Duration,
 }
 
 impl Source {
@@ -67,6 +72,7 @@ impl Source {
             largest: LARGEST_DOWNLOAD,
             limits: LIMITS,
             patience: PATIENCE,
+            pause: PAUSE,
         }
     }
 
@@ -91,6 +97,7 @@ impl Source {
             largest,
             limits: LIMITS,
             patience: Duration::from_secs(5),
+            pause: Duration::from_millis(20),
         }
     }
 
@@ -219,6 +226,24 @@ pub(super) fn kept(path: &Path, wanted: &Sum) -> Option<File> {
     (unpack::sum(&mut file).ok()? == *wanted).then_some(file)
 }
 
+async fn checksums(source: &Source, at: &Url, given_up: &AtomicBool) -> Result<Vec<u8>, Failure> {
+    let mut again = AGAIN;
+    loop {
+        let mut sums = Vec::new();
+        let keep = |bytes: &[u8], _| {
+            sums.extend_from_slice(bytes);
+            Ok(())
+        };
+        match download(source, at.clone(), LARGEST_SUMS, given_up, keep).await {
+            Err(Failure::Status(404)) if again > 0 && !given_up.load(Ordering::SeqCst) => {
+                again -= 1;
+                tokio::time::sleep(source.pause).await;
+            }
+            done => return done.map(|()| sums),
+        }
+    }
+}
+
 async fn archive(
     source: &Source,
     package: Package,
@@ -232,12 +257,7 @@ async fn archive(
         .join(&format!("v{version}/"))
         .map_err(unreachable)?;
     let at = |name: &str| release.join(name).map_err(unreachable);
-    let mut sums = Vec::new();
-    let keep = |bytes: &[u8], _| {
-        sums.extend_from_slice(bytes);
-        Ok(())
-    };
-    download(source, at(CHECKSUMS)?, LARGEST_SUMS, given_up, keep).await?;
+    let sums = checksums(source, &at(CHECKSUMS)?, given_up).await?;
     let wanted = expected(&sums, package.archive)?;
 
     let path = folder.download();

@@ -4,27 +4,31 @@ use std::cell::Cell;
 
 use rune::{Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::everything::{Part, Sign, What};
+use talia_native::app::everything::{Own, Part, Sign, What};
+use talia_native::app::updater::Installed;
 use talia_native::app::{App, Server};
-use talia_native::scenes;
 use talia_native::updates_scenes::{NEW, config, session, talia, updates_to_newest};
+use talia_native::{SIZE, scenes};
 use talia_native_client::releases::Newer;
+use talia_native_client::updater::LINUX;
+use talia_native_client::updater::states::Update;
+use talia_native_client::updates::kept;
 use talia_native_client::updates::{LIFECYCLE, UPDATE_PROVIDER, UPDATE_SERVER_PROGRESS};
-use talia_native_client::{Action, Event, News, Refusal};
+use talia_native_client::{Action, Event, News, Refusal, Store};
 
 use crate::updater_folder::set_to_work;
 use crate::updates::{
     called, followed, hear, label, nothing_was_started, press, ready, says, says_to,
 };
 use crate::window::main_of;
-use crate::{scene, scene_timed, settle};
+use crate::{scene, scene_timed, scene_with, settle};
 
 fn has(runtime: &Runtime<App>, key: &str) -> bool {
     runtime.find(key).is_some()
 }
 
 /// The program's installer ends, and the server says so with its next configuration.
-fn program_ends(runtime: &mut Runtime<App>, state: &Value) {
+pub(crate) fn program_ends(runtime: &mut Runtime<App>, state: &Value) {
     let (number, _) = *called(runtime, UPDATE_PROVIDER).last().expect("asked for");
     let answer = json!({"providers": [{"instanceId": "claudeAgent", "driver": "claudeAgent",
         "updateState": state}]});
@@ -218,8 +222,12 @@ fn a_server_that_cannot_update_itself_is_skipped_and_says_why() {
     let plan = runtime.state.everything();
     assert_eq!(plan.rows[0].what, None);
     assert_eq!(plan.rows[0].skipped, ["needs a manual update"]);
-    assert!(!says(&runtime, "needs a manual update"));
+    // The person has to do it, so nothing hides it.
+    assert!(says(&runtime, "needs a manual update"));
     press(&mut runtime, "updates-skipped");
+    assert!(!says(&runtime, "needs a manual update"));
+    press(&mut runtime, "updates-close");
+    press(&mut runtime, "release");
     assert!(says(&runtime, "needs a manual update"));
 }
 
@@ -284,17 +292,177 @@ fn this_app_waits_until_every_server_has_its_update_and_not_for_its_end() {
     assert!(says(&runtime, "Installing its server…"));
     assert!(says(&runtime, "Its server restarts…"));
     let run = runtime.state.everything.run().expect("a run");
-    assert_eq!(run.app.as_deref(), Some(NEW));
+    let app = run.app.as_ref().expect("this app");
+    assert_eq!((app.to.as_str(), &app.stands), (NEW, &Own::Waits));
     assert!(!runtime.state.updater.versions.waits());
 
-    // One failed, and one still restarts: that keeps this app from nothing.
-    let runtime = scene("updates-machines-failed");
+    // One failed, and one still restarts: neither keeps this app from its version, but after a
+    // failure the person says when.
+    let mut runtime = scene("updates-machines-failed");
     let stand = steps(&runtime);
     assert_eq!(stand[0], ("Lighthouse".to_owned(), Part::Done));
     assert!(matches!(&stand[1], (_, Part::Failed(why)) if why.contains("212 MB free")));
     assert_eq!(stand[2], ("Attic".to_owned(), Part::Runs));
-    assert!(runtime.state.updater.versions.waits());
-    assert!(says(&runtime, "this app restarts then."));
+    assert!(!runtime.state.updater.versions.waits());
+    assert_eq!(own(&runtime), Some(Own::Asks));
+    assert!(says(&runtime, "is ready. Restart to update."));
+    press(&mut runtime, "updates-dismiss");
+    assert!(!runtime.state.updater.versions.waits());
+    assert_eq!(sign(&runtime), Some(Sign::Everything));
+}
+
+fn own(runtime: &Runtime<App>) -> Option<Own> {
+    let run = runtime.state.everything.run().expect("a run");
+    run.own().cloned()
+}
+
+/// `server` says this on the last stream of `method`.
+fn aside_says(runtime: &mut Runtime<App>, server: &str, method: &str, news: News) {
+    runtime.update(|app, _| {
+        let main = app.scripted_aside(server).expect("a screen");
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a made-up server");
+        };
+        let number = actions.iter().rev().find_map(|action| match action {
+            Action::Follow { number, follow } if follow.method == method => Some(*number),
+            _ => None,
+        });
+        let number = number.expect("followed");
+        main.heard(Event::Streamed { number, news });
+    });
+    settle(runtime);
+}
+
+/// `server` is of this release now.
+fn aside_is(runtime: &mut Runtime<App>, server: &str, label: &str, release: &str) {
+    runtime.update(|app, _| {
+        let main = app.scripted_aside(server).expect("a screen");
+        main.set_config(&talia(label, &updates_to_newest(release)));
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_machine_that_failed_is_done_once_it_is_up_to_date() {
+    let mut runtime = scene("updates-machines-failed");
+    assert!(matches!(steps(&runtime)[1].1, Part::Failed(_)));
+    // Another window, or `talia update` on that machine.
+    aside_is(&mut runtime, "harbour", "Harbour", NEW);
+    assert_eq!(steps(&runtime)[1].1, Part::Done);
+    let run = runtime.state.everything.run().expect("a run");
+    assert!(!run.has_failed());
+    // What the person was to say is still theirs to say.
+    assert!(!runtime.state.updater.versions.waits());
+}
+
+#[test]
+fn an_update_that_a_server_is_at_already_is_followed() {
+    let mut runtime = scene("updates-machines");
+    press(&mut runtime, "updates-go");
+    let refusal = Refusal {
+        tag: "ServerSelfUpdateError".to_owned(),
+        text: json!({"reason": "A server update is already in progress."}).to_string(),
+    };
+    let news = News::Ended(Some(refusal));
+    aside_says(&mut runtime, "attic", UPDATE_SERVER_PROGRESS, news);
+    assert_eq!(steps(&runtime)[2], ("Attic".to_owned(), Part::Runs));
+    assert!(says(&runtime, "It is updating already…"));
+    aside_is(&mut runtime, "attic", "Attic", NEW);
+    assert_eq!(steps(&runtime)[2].1, Part::Done);
+}
+
+#[test]
+fn a_server_that_waits_for_the_files_of_a_release_says_so() {
+    let mut runtime = scene("updates-machines-running");
+    let stage = json!({"type": "progress", "stage": "downloading", "updateId": "harbour",
+        "note": "Its files are being published…"});
+    let news = News::Values(vec![stage]);
+    aside_says(&mut runtime, "harbour", UPDATE_SERVER_PROGRESS, news);
+    assert!(says(&runtime, "Its files are being published…"));
+    let stage = json!({"type": "progress", "stage": "installing", "updateId": "harbour"});
+    let news = News::Values(vec![stage]);
+    aside_says(&mut runtime, "harbour", UPDATE_SERVER_PROGRESS, news);
+    assert!(!says(&runtime, "Its files are being published…"));
+}
+
+#[test]
+fn a_run_in_which_this_app_failed_says_so() {
+    let mut runtime = scene("updates-machines-running");
+    runtime.update(|app, _| {
+        let mut update = Update::new("0.1.0-rehearsal.34", true, true);
+        update.found(NEW);
+        update.download_failed("The network is down.");
+        app.updater.show(update, None);
+    });
+    for (id, label) in [("harbour", "Harbour"), ("attic", "Attic")] {
+        let complete = json!({"type": "complete", "result": {"targetVersion": "0.1.17",
+            "method": "boot-service", "updateId": id}});
+        let news = News::Values(vec![complete]);
+        aside_says(&mut runtime, id, UPDATE_SERVER_PROGRESS, news);
+        let ready = json!({"type": "ready", "payload": {"at": "new",
+            "environment": {"serverVersion": "0.1.17"}, "updateOutcome": {"id": id,
+            "status": "committed", "fromVersion": "0.1.17", "targetVersion": "0.1.17"}}});
+        aside_says(&mut runtime, id, LIFECYCLE, News::Values(vec![ready]));
+        aside_is(&mut runtime, id, label, NEW);
+    }
+    let complete = json!({"type": "complete", "result": {"targetVersion": "0.1.17",
+        "method": "boot-service", "updateId": "lighthouse"}});
+    says_to(&mut runtime, UPDATE_SERVER_PROGRESS, complete);
+    let ready = json!({"type": "ready", "payload": {"at": "new",
+        "environment": {"serverVersion": "0.1.17"}, "updateOutcome": {"id": "lighthouse",
+        "status": "committed", "fromVersion": "0.1.17", "targetVersion": "0.1.17"}}});
+    says_to(&mut runtime, LIFECYCLE, ready);
+    let all = steps(&runtime);
+    assert!(all.iter().all(|(_, part)| *part == Part::Done), "{all:?}");
+    assert_eq!(
+        label(&runtime, "updates-card").as_deref(),
+        Some("Not everything was updated")
+    );
+    assert!(says(&runtime, "The network is down."));
+    assert!(says(&runtime, "3 of 4 updated"));
+}
+
+/// The app that runs alone, whose files are in `folder`.
+fn is_ours(runtime: &mut Runtime<App>, home: &std::path::Path) {
+    let app = home.join(LINUX.app);
+    std::fs::write(&app, "an app").expect("a file");
+    let installed = Installed {
+        package: LINUX,
+        app,
+        this: "0.1.0-rehearsal.34".to_owned(),
+    };
+    runtime.update(|app, _| app.is_installed(installed, false));
+    settle(runtime);
+}
+
+#[test]
+fn a_run_outlives_a_crash_and_a_quit() {
+    let home = tempfile::tempdir().expect("a folder");
+    let own = home.path().join("own");
+    let store = Store::new(own.clone());
+    let clock = || scenes::NOW;
+    let mut runtime = scene_with(own.clone(), "updates-machines-running", SIZE, clock);
+    is_ours(&mut runtime, home.path());
+    // Nothing was ended in order: it is there already.
+    let kept = kept::take(&store).expect("a run");
+    assert_eq!(kept.goal.as_deref(), Some(NEW));
+    assert!(kept.app.as_ref().is_some_and(|app| !app.replaced));
+    // Each server said that it is at it, and goes on without this app.
+    assert_eq!(kept.steps.len(), 3);
+    for step in &kept.steps {
+        let handed = step.handed.as_ref().expect("followed");
+        assert_eq!(handed.update_id.as_deref(), Some(step.server.as_str()));
+        assert_eq!(step.failed, None);
+    }
+    let news = News::Ended(Some(Refusal {
+        tag: "ServerSelfUpdateError".to_owned(),
+        text: json!({"reason": "There is no room."}).to_string(),
+    }));
+    aside_says(&mut runtime, "harbour", UPDATE_SERVER_PROGRESS, news);
+    runtime.update(talia_native::app::quit);
+    let kept = kept::take(&store).expect("a run");
+    let why = kept.steps[1].failed.as_deref();
+    assert!(why.is_some_and(|why| why.contains("There is no room.")));
 }
 
 #[test]
@@ -304,26 +472,22 @@ fn the_app_that_starts_says_what_failed_and_follows_what_goes_on() {
     assert_eq!(stand[0].1, Part::Done);
     assert!(matches!(&stand[1].1, Part::Failed(why) if why.contains("212 MB free")));
     assert_eq!(stand[2].1, Part::Runs);
+    assert_eq!(own(&runtime), Some(Own::Done));
+    // The person is told, once.
+    let told: Vec<_> = { main_of(&runtime).notices_said().into_iter() }
+        .filter(|(_, title, _)| title == "Not everything was updated")
+        .collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    let words = told[0].2.as_deref().expect("why");
+    assert!(words.contains("Harbour: ") && words.contains("212 MB free"));
+    assert!(words.ends_with("Attic is still being updated."), "{words}");
     // It asks for nothing again, and hears of that very update.
     assert_eq!(asked_of(&mut runtime, "attic"), None);
     let told = json!({"type": "ready", "payload": {"at": "new",
         "environment": {"serverVersion": "0.1.17"},
         "updateOutcome": {"id": "attic", "status": "committed", "fromVersion": "0.1.17",
         "targetVersion": "0.1.17"}}});
-    runtime.update(|app, _| {
-        let main = app.scripted_aside("attic").expect("a screen");
-        let Server::Scripted(actions) = &main.server else {
-            panic!("a made-up server");
-        };
-        let number = actions.iter().rev().find_map(|action| match action {
-            Action::Follow { number, follow } if follow.method == LIFECYCLE => Some(*number),
-            _ => None,
-        });
-        let news = News::Values(vec![told]);
-        let number = number.expect("followed");
-        main.heard(Event::Streamed { number, news });
-    });
-    settle(&mut runtime);
+    aside_says(&mut runtime, "attic", LIFECYCLE, News::Values(vec![told]));
     assert_eq!(steps(&runtime)[2].1, Part::Done);
     assert_eq!(
         label(&runtime, "updates-card").as_deref(),
@@ -391,9 +555,10 @@ fn the_arrow_tells_an_update_of_talia_from_one_of_the_programs() {
         &mut runtime,
         &json!({"status": "succeeded", "message": null}),
     );
+    // The server is still to be updated by hand.
     assert_eq!(
         label(&runtime, "release").as_deref(),
-        Some("Everything is updated")
+        Some("Everything else is updated")
     );
     assert_eq!(sign(&runtime), Some(Sign::Programs));
     press(&mut runtime, "updates-close");

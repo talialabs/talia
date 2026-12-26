@@ -227,10 +227,10 @@ fn run_block(look: &Look, main: &Main, run: &Run, prefix: &str) -> El {
                     .child(text("Updating").font(SMALL_MEDIUM).color(look.text)),
             )
             .child(
-                line(run.stage.words(), look.muted)
+                line(run.says(), look.muted)
                     .key(format!("{prefix}update-stage"))
                     .role("status")
-                    .label(run.stage.words()),
+                    .label(run.says().to_owned()),
             )
             .child(line(format!("{} to {}", run.label, run.to), look.muted)),
     }

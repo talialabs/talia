@@ -164,6 +164,15 @@ impl App {
         }
     }
 
+    /// The person has just said that this app restarts: only agents that work are asked about.
+    pub(in crate::app) fn restart_as_told(&mut self) {
+        self.begin_restart();
+        if self.updater.asking && self.is_quiet() {
+            self.updater.versions.unasked = Some(false);
+            self.restart();
+        }
+    }
+
     /// The restart after everything else was updated. That took minutes: the person may be in the
     /// middle of something, or gone. `interrupts`: they agreed that agents are interrupted.
     pub fn restart_when_free(&mut self, interrupts: bool) {
