@@ -6,9 +6,10 @@ pub mod pull;
 pub mod repositories;
 
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog, TextArea};
+use rune_kit::{Dialog, TextArea};
 use talia_native_client::commits::{Item, Progress, Stacked, Status, elapsed};
 use talia_native_client::time::Millis;
+use talia_native_parts::button::{Button, Size, Variant};
 use talia_native_parts::checkbox::Checkbox;
 
 use crate::app::commits::Success;
@@ -641,24 +642,26 @@ pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
     layers
 }
 
-fn button(look: &Look, key: &str, words: &str, variant: ButtonVariant, run: fn(&mut Main)) -> El {
+fn button(look: &Look, key: &str, words: &str, variant: Variant, run: fn(&mut Main)) -> El {
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 run(main);
             }
         })
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
 /// A button that cannot be pressed now.
-fn off(look: &Look, key: &str, words: &str, variant: ButtonVariant) -> El {
+fn off(look: &Look, key: &str, words: &str, variant: Variant) -> El {
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
         .disabled(true)
-        .build(&look.kit)
+        .build(look.paint())
         .key(key.to_owned())
 }
 
@@ -822,16 +825,16 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
         "ctrl+enter"
     };
     let submit = Button::new(words)
-        .variant(ButtonVariant::Contrast)
+        .variant(Variant::Default)
+        .size(Size::Xs)
         .shortcut(keys)
-        .show_shortcut()
         .disabled(chosen == 0 || main.git_busy_in(&dialog.cwd))
+        .build(look.paint())
         .on_press(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.submit_commit();
             }
         })
-        .build(&look.kit)
         .key("commit-submit");
     let count = if all == 1 {
         format!("{chosen} of {all} file")
@@ -856,7 +859,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
             look,
             "commit-cancel",
             "Cancel",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             Main::close_commit_dialog,
         ))
         .child(submit);
@@ -1019,7 +1022,7 @@ fn question(look: &Look, main: &Main, layers: &mut Vec<El>) {
             look,
             "question-abort",
             "Abort",
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             |main| main.commits.question = None,
         ))
         .child(el().grow(1.0))
@@ -1027,7 +1030,7 @@ fn question(look: &Look, main: &Main, layers: &mut Vec<El>) {
             look,
             "question-continue",
             &question.words.go_on,
-            ButtonVariant::Neutral,
+            Variant::Secondary,
             |main| main.answer_question(false),
         ))
         .child(if question.no_branch.is_some() {
@@ -1035,14 +1038,14 @@ fn question(look: &Look, main: &Main, layers: &mut Vec<El>) {
                 look,
                 "question-branch",
                 "Check out feature branch & continue",
-                ButtonVariant::Contrast,
+                Variant::Default,
             )
         } else {
             button(
                 look,
                 "question-branch",
                 "Check out feature branch & continue",
-                ButtonVariant::Contrast,
+                Variant::Default,
                 |main| main.answer_question(true),
             )
         });

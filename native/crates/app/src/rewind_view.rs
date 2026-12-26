@@ -2,18 +2,19 @@
 //! away (`RevertConfirmHost`).
 
 use rune::{Color, El, col, el, row, text};
-use rune_kit::{Button, ButtonVariant};
 use talia_native_client::rewind::{self, Restore};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::{App, Main};
 use crate::keys::meant_for;
 use crate::look::{Look, SMALL, TITLE};
 
-fn button(look: &Look, key: &str, label: &str, variant: ButtonVariant, on: bool) -> El {
+fn button(look: &Look, key: &str, label: &str, variant: Variant, on: bool) -> El {
     Button::new(label)
         .variant(variant)
+        .size(Size::Xs)
         .disabled(!on)
-        .build(&look.kit)
+        .build(look.paint())
         .key(key.to_owned())
         // As a button of a web page: Return presses the one that has the keyboard.
         .press_on_return()
@@ -35,31 +36,25 @@ pub fn overlay(look: &Look, main: &Main) -> Option<El> {
         Some(Restore::Repositories) => (rewind::RESTORE_REPOSITORIES, rewind::ABOUT_REPOSITORIES),
         _ => (rewind::RESTORE, rewind::ABOUT),
     };
-    let cancel = button(
+    let cancel = button(look, "rewind-cancel", "Cancel", Variant::Secondary, true)
+        .on_press(answers(Main::cancel_rewind))
+        // It has the keyboard when the question opens, so that Return throws nothing away.
+        .autofocus();
+    let files = button(
         look,
-        "rewind-cancel",
-        "Cancel",
-        ButtonVariant::Neutral,
-        true,
-    )
-    .on_press(answers(Main::cancel_rewind))
-    // It has the keyboard when the question opens, so that Return throws nothing away.
-    .autofocus();
-    let files = button(look, "rewind-files", label, ButtonVariant::Danger, restores);
+        "rewind-files",
+        label,
+        Variant::DestructiveOutline,
+        restores,
+    );
     let files = if restores {
         // Not by the second press of a double one on what opened the question.
         files.on_press(meant_for(|main| main.confirm_rewind(true)))
     } else {
         files
     };
-    let keep = button(
-        look,
-        "rewind-keep",
-        rewind::KEEP,
-        ButtonVariant::Contrast,
-        true,
-    )
-    .on_press(meant_for(|main| main.confirm_rewind(false)));
+    let keep = button(look, "rewind-keep", rewind::KEEP, Variant::Default, true)
+        .on_press(meant_for(|main| main.confirm_rewind(false)));
     let card = col()
         .key("rewind-confirm")
         .role("alertdialog")

@@ -75,6 +75,7 @@ struct Page {
     variant: Variant,
     before: bool,
     after: bool,
+    keys: Option<&'static str>,
     on: bool,
     disabled: bool,
     unavailable: bool,
@@ -116,6 +117,9 @@ fn view(page: &Page, _: &mut Cx<Page>) -> El {
     }
     if page.after {
         words = words.trailing(&DOT);
+    }
+    if let Some(keys) = page.keys {
+        words = words.shortcut(keys);
     }
     let mut alone = IconButton::new(&DOT, "Send it now")
         .variant(page.variant)
@@ -170,6 +174,7 @@ fn window(theme: &str) -> Runtime<Page> {
             variant: Variant::Secondary,
             before: true,
             after: false,
+            keys: None,
             on: false,
             disabled: false,
             unavailable: false,
@@ -299,6 +304,41 @@ fn words_without_room_are_cut_inside_the_button() {
     assert_eq!(icon.rect[0] - button.rect[0], 8.0);
     assert_eq!(icon.rect[2], 16.0);
     assert!(right(&words) <= right(&button) - 9.9);
+}
+
+#[test]
+fn the_keys_are_seen_behind_the_words_and_fainter() {
+    let mut runtime = window("light");
+    let plain = found(&runtime, "words").rect[2];
+    change(&mut runtime, |page| page.keys = Some("ctrl+enter"));
+    let (button, keys) = (found(&runtime, "words"), found(&runtime, "shortcut"));
+    let all = runtime.elements();
+    let words = all
+        .iter()
+        .find(|one| one.text.as_deref() == Some("Send it"))
+        .expect("the words");
+    let right = |one: &ElementInfo| one.rect[0] + one.rect[2];
+    let said = keys.text.clone().expect("the keys");
+    assert!(!said.is_empty() && said != "ctrl+enter", "{said}");
+    assert!(button.rect[2] > plain);
+    assert!(right(words) < keys.rect[0] && right(&keys) <= right(&button) - 7.9);
+    let ink = |one: &ElementInfo| one.text_color.expect("a colour").a;
+    assert!(ink(&keys) < ink(words));
+
+    // Without room the words are cut, never the keys.
+    change(&mut runtime, |page| {
+        (page.words, page.room) = ("What it does takes more words than fit", 220.0);
+    });
+    let (button, keys) = (found(&runtime, "words"), found(&runtime, "shortcut"));
+    assert_eq!(right(&button), 220.0);
+    assert!(!keys.text_cut && right(&keys) <= right(&button) - 7.9);
+
+    // At work, with nothing but the words, neither is seen.
+    runtime.update(|page, _| (page.before, page.loading) = (false, true));
+    for _ in 0..12 {
+        runtime.frame(FRAME);
+    }
+    assert_eq!(ink(&found(&runtime, "shortcut")), 0.0);
 }
 
 #[test]

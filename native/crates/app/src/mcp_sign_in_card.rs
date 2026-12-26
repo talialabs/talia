@@ -2,10 +2,11 @@
 //! its dialog (`McpSignInDialog.tsx`). What is typed lives in `app/mcp_sign_in.rs`.
 
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::{Button as KitButton, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::browser;
 use talia_native_client::mcp_sign_in::Asked;
 use talia_native_client::thread::Item;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::mcp_sign_in::{Card, Dialog, Quiet};
 use crate::app::{App, Main, PaneId, Screen};
@@ -66,7 +67,7 @@ pub(crate) fn action(
         }
     };
     let small = |words: &str, variant| {
-        Button::new(words)
+        KitButton::new(words)
             .variant(variant)
             .control_size(ControlSize::Small)
             .build(&look.kit)
@@ -135,7 +136,7 @@ fn card(item: &str, name: &str, told: Option<&Card>, look: &Look) -> El {
                 .children(summary),
         )
         .child(
-            Button::new("Sign in")
+            KitButton::new("Sign in")
                 .variant(ButtonVariant::Contrast)
                 .control_size(ControlSize::Small)
                 .build(&look.kit)
@@ -204,18 +205,18 @@ fn page(look: &Look, open_dialog: &Dialog, link: &str) -> El {
                 .flex_wrap()
                 .child(
                     Button::new("Open sign-in page")
-                        .variant(ButtonVariant::Neutral)
-                        .control_size(ControlSize::Small)
-                        .build(&look.kit)
+                        .variant(Variant::Secondary)
+                        .size(Size::Micro)
+                        .build(look.paint())
                         .key("open")
                         .on_press(move |app: &mut App, tx: &mut Tx| open(app, tx, &opened)),
                 )
                 .child(
                     Button::new("Copy link")
-                        .variant(ButtonVariant::Ghost)
-                        .control_size(ControlSize::Small)
+                        .variant(Variant::Ghost)
+                        .size(Size::Micro)
                         .icon(copy)
-                        .build(&look.kit)
+                        .build(look.paint())
                         .key("copy")
                         .on_press(move |app: &mut App, tx: &mut Tx| {
                             tx.copy(copied.clone());

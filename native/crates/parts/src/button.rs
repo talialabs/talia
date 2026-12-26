@@ -11,11 +11,23 @@
 //! The web's press to 0.97 is not here: refurnish took it away.
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Icon, icon, row, text};
+use rune::{Color, Direction, El, Icon, Shortcut, icon, row, text};
 use rune_kit::{ButtonSkin, ButtonVariant, Spinner};
 
 use crate::Paint;
 use crate::values::{self, ButtonBox, ButtonSquare};
+
+/// How strong the keys behind the words are against the words: the kit's own share.
+const KEYS: f32 = 0.6;
+
+/// The keys as a menu of this system writes them.
+fn keycaps(keys: &str) -> String {
+    let between = if cfg!(target_os = "macos") { "" } else { "+" };
+    keys.parse::<Shortcut>().map_or_else(
+        |_| keys.to_owned(),
+        |keys| keys.menu_keycaps().join(between),
+    )
+}
 
 /// What a button is for.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -366,6 +378,7 @@ pub struct Button {
     size: Size,
     before: Option<&'static Icon>,
     after: Option<&'static Icon>,
+    keys: Option<&'static str>,
     look: Look,
 }
 
@@ -377,6 +390,7 @@ impl Button {
             size: Size::default(),
             before: None,
             after: None,
+            keys: None,
             look: Look::new(Variant::Default),
         }
     }
@@ -406,6 +420,16 @@ impl Button {
         }
     }
 
+    /// The keys that do the same, as "cmd+enter": they are seen behind the words, fainter. The place
+    /// listens for them itself.
+    #[must_use]
+    pub fn shortcut(self, keys: &'static str) -> Self {
+        Self {
+            keys: Some(keys),
+            ..self
+        }
+    }
+
     #[must_use]
     pub fn build(self, paint: Paint) -> El {
         let (bounds, look, kit) = (self.size.bounds(), self.look, paint.kit);
@@ -423,6 +447,23 @@ impl Button {
             words.color(Color::TRANSPARENT)
         } else {
             look.tinted(words.color(dress.skin.ink), &dress)
+        };
+        // The kit draws the keys only behind words of its own. At work without an icon they are not
+        // seen either, and keep their room.
+        let words = match self.keys {
+            Some(keys) => {
+                let ink = dress.skin.ink;
+                let faint = if instead { 0.0 } else { ink.a * KEYS };
+                let keys = text(keycaps(keys)).key("shortcut").font(font);
+                let keys = keys.color(ink.alpha(faint)).dir(Direction::Ltr);
+                row()
+                    .min_w(0.0)
+                    .shrink()
+                    .gap(bounds.gap)
+                    .child(words)
+                    .child(keys)
+            }
+            None => words,
         };
         let pulled = |sign: El| sign.mx(-values::ICON_PULL);
         let spinner = || look.spinner(paint, bounds.icon, &dress);
@@ -447,6 +488,9 @@ impl Button {
         }
         if let Some(sign) = before {
             button = button.leading(pulled(sign));
+        }
+        if let Some(keys) = self.keys {
+            button = button.shortcut(keys);
         }
         let built = button
             .build(kit)

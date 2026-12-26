@@ -1,8 +1,9 @@
 //! "Add environment" over SSH on the pairing screen, and what `ssh` asks, over whatever is shown.
 
 use rune::{Color, El, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::{Button as KitButton, ButtonVariant, TextInput};
 use talia_native_client::ssh::{From as Source, Kind};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::App;
 use crate::app::add_way::OVER_SSH;
@@ -24,7 +25,7 @@ pub fn form(app: &App, look: &Look) -> El {
             .key("ssh-known");
     }
     let Some(form) = &app.ssh.form else {
-        return Button::new("Connect over SSH…")
+        return KitButton::new("Connect over SSH…")
             .variant(ButtonVariant::Ghost)
             .on_press(|app: &mut App, tx: &mut Tx| app.ssh_form(true, tx))
             .build(&look.kit)
@@ -135,7 +136,7 @@ pub fn form(app: &App, look: &Look) -> El {
         }))
         .children(form.problem.as_deref().map(|problem| alert(look, problem)))
         .child(
-            Button::new(match (adding, route.is_some()) {
+            KitButton::new(match (adding, route.is_some()) {
                 (true, true) => "Adding…",
                 (true, false) => "Connecting…",
                 (false, true) => "Add route",
@@ -148,7 +149,7 @@ pub fn form(app: &App, look: &Look) -> El {
                 .key("ssh-add"),
         )
         .child(
-            Button::new("Close")
+            KitButton::new("Close")
                 .variant(ButtonVariant::Ghost)
                 .on_press(|app: &mut App, tx: &mut Tx| app.ssh_form(false, tx))
                 .build(&look.kit)
@@ -212,19 +213,19 @@ pub fn question(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
                 .justify_end()
                 .child(
                     Button::new("Cancel")
-                        .variant(ButtonVariant::Neutral)
-                        .control_size(ControlSize::Small)
+                        .variant(Variant::Secondary)
+                        .size(Size::Micro)
+                        .build(look.paint())
                         .on_press(move |app: &mut App| app.ssh_cancel(id))
-                        .build(&look.kit)
                         .key("ssh-cancel"),
                 )
                 .children(yes.map(|label| {
                     Button::new(label)
-                        .variant(ButtonVariant::Contrast)
-                        .control_size(ControlSize::Small)
+                        .variant(Variant::Default)
+                        .size(Size::Micro)
                         .disabled(nothing_typed)
+                        .build(look.paint())
                         .on_press(move |app: &mut App| app.ssh_press_yes(id))
-                        .build(&look.kit)
                         // Its own key for each question: a second click is not the next one's.
                         .key(format!("ssh-yes:{id}"))
                 })),

@@ -7,8 +7,9 @@ use rune::{
     Color, Cursor, Drag, El, Key, KeyEvent, Phase, PointerEvent, PointerPress, TextEdit, Tx,
     WakeKey, WheelEvent, col, el, icon, row, text,
 };
-use rune_kit::{Button, ButtonVariant, Dialog, Menu, MenuItem, TextInput};
+use rune_kit::{Dialog, Menu, MenuItem, TextInput};
 use talia_native_client::terminal::{Color as Ink, Row, Screen, Shape};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::terminal::Pressed;
 use crate::app::terminal::scroll;
@@ -734,17 +735,18 @@ fn button(
     look: &Look,
     key: &str,
     words: &'static str,
-    variant: ButtonVariant,
+    variant: Variant,
     press: fn(&mut Main),
 ) -> El {
     Button::new(words)
         .variant(variant)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 press(main);
             }
         })
-        .build(&look.kit)
         .key(key.to_owned())
 }
 
@@ -770,19 +772,20 @@ pub fn layers(app: &App, main: &Main, dark: bool) -> Vec<El> {
             look,
             "close-cancel",
             "Cancel",
-            ButtonVariant::Ghost,
+            Variant::Ghost,
             |main| main.terminal.closing.clear(),
         ))
         .child(
             Button::new("Confirm")
-                .variant(ButtonVariant::Danger)
+                .variant(Variant::DestructiveOutline)
+                .size(Size::Xs)
+                .build(look.paint())
                 .on_press(|app: &mut App, tx: &mut Tx| {
                     if let Some(main) = app.main_mut() {
                         main.confirm_close_terminal();
                         composer::focus(main, tx);
                     }
                 })
-                .build(&look.kit)
                 .key("close-confirm"),
         );
     Dialog::new("terminal-close", title)

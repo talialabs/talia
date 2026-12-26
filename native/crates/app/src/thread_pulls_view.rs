@@ -8,11 +8,12 @@ use rune::{
     Color, El, Icon, Key, KeyEvent, PointerPress, ScrollSpec, TextEdit, Tx, col, el, icon, row,
     text,
 };
-use rune_kit::{Button, ButtonVariant, Menu, MenuItem, TextInput};
+use rune_kit::{Button as KitButton, ButtonVariant, Menu, MenuItem, TextInput};
 use talia_native_client::issues;
 use talia_native_client::thread_pulls::input::Resolved;
 use talia_native_client::thread_pulls::{self, Line, Link, Snapshot, Sort};
 use talia_native_client::time::Millis;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::right::Surface;
 use crate::app::thread_pulls::Which;
@@ -411,7 +412,7 @@ fn repositories<'a>(links: impl Iterator<Item = &'a Link>) -> usize {
 }
 
 fn link_button(look: &Look, key: &str, variant: ButtonVariant) -> El {
-    Button::new("Link pull request")
+    KitButton::new("Link pull request")
         .variant(variant)
         .on_press(|app: &mut App, tx: &mut Tx| {
             act(app, Main::open_link_dialog);
@@ -663,15 +664,17 @@ pub fn dialog(app: &App, main: &Main, dark: bool) -> Option<El> {
         .on_key_preview(key);
     let said = |words: String, color: Color| text(words).font(TINY.lh(16.0)).color(color).wrap();
     let link = Button::new(if pending { "Linking..." } else { "Link" })
-        .variant(ButtonVariant::Submit)
+        .variant(Variant::Default)
+        .size(Size::Xs)
+        .disabled(pending || found.is_none())
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::submit_link))
-        .build(&look.kit)
-        .key("link-pull-submit")
-        .disabled(pending || found.is_none());
+        .key("link-pull-submit");
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_link_dialog))
-        .build(&look.kit)
         .key("link-pull-cancel");
     let card = col()
         .key("link-pull-dialog")

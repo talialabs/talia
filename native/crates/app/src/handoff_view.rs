@@ -3,9 +3,10 @@
 use std::sync::Arc;
 
 use rune::{Color, El, Tx, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, MenuItem, Select, SelectOption};
+use rune_kit::{Button as KitButton, ButtonVariant, MenuItem, Select, SelectOption};
 use talia_native_client::handoff::{Handoff, Known, Project, Target};
 use talia_native_client::shell::ThreadRow;
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::handoff::Dialog;
 use crate::app::second_machine::Then;
@@ -195,10 +196,13 @@ fn move_button(look: &Look, dialog: &Dialog, known: &Known) -> El {
         || "Move thread".to_owned(),
         |target| format!("Move to {}", target.label),
     );
-    let button = Button::new(&words).variant(ButtonVariant::Submit);
+    let button = Button::new(&words).variant(Variant::Default).size(Size::Xs);
     // The key names what the press sends, so that a list that changes under it loses the press.
     let Some((target, project)) = dialog.ready(known) else {
-        return button.disabled(true).build(&look.kit).key("handoff-move");
+        return button
+            .disabled(true)
+            .build(look.paint())
+            .key("handoff-move");
     };
     let thread = dialog.thread.clone();
     let environment = target.environment_id.clone();
@@ -208,10 +212,10 @@ fn move_button(look: &Look, dialog: &Dialog, known: &Known) -> El {
         project.as_deref().unwrap_or_default()
     );
     button
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             app.start_move(&thread, &environment, project.as_deref());
         })
-        .build(&look.kit)
         .key(key)
 }
 
@@ -227,11 +231,12 @@ fn add_button(look: &Look, dialog: &Dialog, project: &str, target: &str) -> El {
     };
     let (project, target) = (project.to_owned(), target.to_owned());
     Button::new("Add project and move")
-        .variant(ButtonVariant::Submit)
+        .variant(Variant::Default)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(move |app: &mut App| {
             app.ask_add_project(&project, Some(&target), Some(then.clone()));
         })
-        .build(&look.kit)
         .key(key)
 }
 
@@ -287,14 +292,15 @@ fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> Option<E
             .child(said("This machine has no linked machines.", look.muted))
             .children(main.may_link().then(|| {
                 Button::new("Link a machine")
-                    .variant(ButtonVariant::Neutral)
+                    .variant(Variant::Secondary)
+                    .size(Size::Xs)
+                    .build(look.paint())
                     .on_press(|app: &mut App| {
                         act(app, Main::close_move_question);
                         let server = app.shown_server().to_owned();
                         app.stop_lending();
                         app.open_settings_of(&server, Page::Links);
                     })
-                    .build(&look.kit)
                     .key("handoff-link")
             })),
         Some(Ok(targets)) => col()
@@ -319,9 +325,10 @@ fn question(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) -> Option<E
             .child(said(words, look.text))
     });
     let cancel = Button::new("Cancel")
-        .variant(ButtonVariant::Ghost)
+        .variant(Variant::Ghost)
+        .size(Size::Xs)
+        .build(look.paint())
         .on_press(|app: &mut App| act(app, Main::close_move_question))
-        .build(&look.kit)
         .key("handoff-cancel");
     let card = col()
         .key("handoff-dialog")
@@ -410,7 +417,7 @@ pub(crate) fn banner(app: &App, look: &Look, main: &Main) -> Option<Said> {
     let failed = handoff.state == "failed";
     let mut buttons = Vec::new();
     let button = |words: &str, key: String, off: bool, press: Pressed| {
-        Button::new(words)
+        KitButton::new(words)
             .variant(ButtonVariant::Ghost)
             .disabled(off)
             .on_press(once_still(move |app: &mut App, tx: &mut Tx| press(app, tx)))
@@ -504,7 +511,7 @@ fn adopt_banner(look: &Look, main: &Main) -> Option<Said> {
         "Its agent can change only what {origin} started here and cannot use this machine's \
          links, until you make it a normal thread."
     );
-    let button = Button::new("Make it a normal thread")
+    let button = KitButton::new("Make it a normal thread")
         .variant(ButtonVariant::Ghost)
         .disabled(main.adopting(&thread))
         .on_press({

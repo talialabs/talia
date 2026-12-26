@@ -14,10 +14,11 @@ mod run;
 use std::sync::Arc;
 
 use rune::{Color, El, Icon, ScrollSpec, Tx, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput};
+use rune_kit::{Button as KitButton, ButtonVariant, ControlSize, TextInput};
 use talia_native_client::time::{Millis, age};
 use talia_native_client::workflows::list::{self, Node, Row, Tone};
 use talia_native_client::workflows::{Reference, Snapshot};
+use talia_native_parts::button::{Button, Size, Variant};
 
 use crate::app::workflows::{Deciding, Scope};
 use crate::app::{App, Main, Parting, Screen};
@@ -147,12 +148,12 @@ pub fn parting(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
         "Not saved, and what was written is lost: {}.",
         app.parting_drafts().join(", ")
     );
-    let choice = |key: &str, label: &str, variant: ButtonVariant, yes: bool| {
+    let choice = |key: &str, label: &str, variant: Variant, yes: bool| {
         Button::new(label.to_owned())
             .variant(variant)
-            .control_size(ControlSize::Small)
+            .size(Size::Micro)
+            .build(look.paint())
             .on_press(move |app: &mut App, tx: &mut Tx| app.answer_parting(yes, tx))
-            .build(&look.kit)
             .key(key.to_owned())
     };
     let card = col()
@@ -175,16 +176,11 @@ pub fn parting(app: &App, look: &Look, window: (f32, f32)) -> Option<El> {
             row()
                 .gap(8.0)
                 .justify_end()
-                .child(choice(
-                    "parting-no",
-                    "Cancel",
-                    ButtonVariant::Neutral,
-                    false,
-                ))
+                .child(choice("parting-no", "Cancel", Variant::Secondary, false))
                 .child(choice(
                     "parting-yes",
                     "Confirm",
-                    ButtonVariant::Danger,
+                    Variant::DestructiveOutline,
                     true,
                 )),
         );
@@ -571,7 +567,7 @@ pub(crate) fn small_button(
     label: &str,
     press: impl Fn(&mut Main) + 'static,
 ) -> El {
-    Button::new(label.to_owned())
+    KitButton::new(label.to_owned())
         .variant(ButtonVariant::Neutral)
         .control_size(ControlSize::Small)
         .on_press(move |app: &mut App| {
@@ -799,7 +795,7 @@ fn detail(app: &App, main: &Main, dark: bool, snapshot: &Snapshot, none: bool) -
 /// On a narrow page the list's way back stands above what is read.
 fn back_to_list(look: &Look, main: &Main) -> Option<El> {
     main.workflows_narrow().then(|| {
-        let button = Button::new("Back to the list")
+        let button = KitButton::new("Back to the list")
             .variant(ButtonVariant::Neutral)
             .control_size(ControlSize::Small)
             .on_press(|app: &mut App, tx: &mut Tx| {
