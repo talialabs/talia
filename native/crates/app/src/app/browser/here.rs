@@ -20,7 +20,6 @@ use talia_native_client::browser_files::{self, Job, safe_name};
 use talia_native_client::browser_settings;
 use talia_native_client::time::Millis;
 use talia_native_client::{Action, Store};
-use url::Url;
 
 use super::{Live, PAGE, refused};
 use crate::app::browser_extras::{Offered, Saving};
@@ -936,7 +935,7 @@ impl Main {
         if !self.is_far(url) {
             return None;
         }
-        let port = Url::parse(url).ok()?.port_or_known_default()?;
+        let port = here::port(url)?;
         let doorway = self.browser.here.doors.get(&self.profile_here(key))?;
         let why = doorway.why.or_else(|| doorway.door.why(port))?;
         Some(why.words(port))

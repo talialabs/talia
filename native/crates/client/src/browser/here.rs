@@ -94,6 +94,12 @@ pub fn whole(address: &str) -> Option<String> {
     Some(url.into())
 }
 
+/// The port of an address of the web.
+#[must_use]
+pub fn port(address: &str) -> Option<u16> {
+    Url::parse(address).ok()?.port_or_known_default()
+}
+
 /// Whether the address is one of the machine that asks for it, which on another computer than the
 /// server's is another machine.
 #[must_use]

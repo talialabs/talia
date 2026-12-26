@@ -497,6 +497,7 @@ fn a_page_opens_another_tab_in_its_own_profile() {
         address: "https://a.example/new".to_owned(),
         profile: opened.opened.profile.clone(),
         downloads: trial.folder.path().to_owned(),
+        with_server: false,
         waker: None,
     });
     trial.says(0, vec![News::Popup(Rc::new(Rc::clone(&new)))]);
@@ -663,7 +664,7 @@ fn failed(begun: u32, url: &str) -> News {
 fn the_servers_localhost_opens_here_where_the_engine_takes_a_door() {
     let mut trial = on();
     trial.engine.4.set(true);
-    let asked = trial.opens(Some("localhost:5173"), "tab_5");
+    let asked = trial.opens(Some("http://localhost:5173/"), "tab_5");
     assert_eq!(asked["runtime"], "desktop");
     assert_eq!(trial.page(0).opened.address, "http://localhost:5173/");
     assert!(!trial.page(0).opened.with_server);
