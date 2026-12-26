@@ -14,6 +14,7 @@ use crate::check::SessionCheck;
 use crate::connect::ConnectCodes;
 use crate::core::{Core, Descriptor};
 use crate::links::LinkSessions;
+use crate::owners::SessionOwners;
 use crate::request::{CookieNames, is_remote_reachable};
 use crate::service::{Auth, Service, StartupPairing};
 use crate::token::Signer;
@@ -35,7 +36,8 @@ impl Setup {
     }
 }
 
-/// Provides [`SessionCheck`], [`StartupPairing`] and [`ConnectCodes`], the routes under
+/// Provides [`SessionCheck`], [`StartupPairing`], [`ConnectCodes`] and
+/// [`SessionOwners`], the routes under
 /// `/api/auth/` and `/oauth/token`, and `subscribeAuthAccess`. Needs a
 /// [`Store`], an [`Env`] and the [`ServerOptions`]; takes a [`DevWeb`] and a
 /// [`Desktop`] if there are.
@@ -74,6 +76,7 @@ impl Feature for AuthFeature {
         app.provides::<dyn StartupPairing>(service.clone());
         app.provides::<dyn LinkSessions>(service.clone());
         app.provides::<dyn ConnectCodes>(service.clone());
+        app.provides::<dyn SessionOwners>(service.clone());
         http::register(app, &service);
         access::register(app, &service);
         let part = Arc::clone(&service) as Arc<dyn ConfigPart>;

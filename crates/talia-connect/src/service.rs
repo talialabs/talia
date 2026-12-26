@@ -206,6 +206,33 @@ impl View {
     }
 }
 
+/// `RelayWebPushSignatureResponse` of patch 0011. No `Debug`: the signature is
+/// good for whoever has it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PushKey {
+    pub public_key: String,
+    #[serde(default)]
+    pub signature: Option<String>,
+}
+
+/// Why there is no signature for notices.
+pub(crate) enum NoSignature {
+    /// It does not know this machine, or not any more.
+    Unlinked,
+    /// It has no key, or does not know the question.
+    NoKey,
+    /// Nobody gets anything there now.
+    Closed,
+    Away(ServiceError),
+}
+
+#[derive(Deserialize)]
+struct Tagged {
+    #[serde(rename = "_tag")]
+    tag: String,
+}
+
 /// This server as the service knows it.
 pub(crate) struct Machine<'a> {
     pub environment_id: &'a str,
@@ -234,14 +261,15 @@ fn wants() -> Value {
 }
 
 impl Service<'_> {
-    async fn ask<'b, T: DeserializeOwned>(
+    /// Whatever it answers, a refusal too.
+    async fn answer(
         &self,
         method: Method,
         path: &[&str],
-        bearer: impl Into<Option<&'b str>>,
+        bearer: Option<&str>,
         body: Option<Value>,
         patience: Duration,
-    ) -> Result<T, ServiceError> {
+    ) -> Result<Answer, ServiceError> {
         let mut address =
             Url::parse(self.address).map_err(|_| ServiceError::from(NoAnswer::Request))?;
         if let Ok(mut segments) = address.path_segments_mut() {
@@ -253,7 +281,19 @@ impl Service<'_> {
         };
         let asked = self
             .web
-            .ask(method, address.as_str(), bearer.into(), sent, patience);
+            .ask(method, address.as_str(), bearer, sent, patience);
+        Ok(asked.await?)
+    }
+
+    async fn ask<'b, T: DeserializeOwned>(
+        &self,
+        method: Method,
+        path: &[&str],
+        bearer: impl Into<Option<&'b str>>,
+        body: Option<Value>,
+        patience: Duration,
+    ) -> Result<T, ServiceError> {
+        let asked = self.answer(method, path, bearer.into(), body, patience);
         let answer = asked.await?;
         if !answer.status.is_success() {
             return Err(refusal(&answer, self.web.now()));
@@ -393,6 +433,40 @@ impl Service<'_> {
         Ok(pending)
     }
 
+    /// The key that push services know this service by, and with `audience`, the
+    /// origin of one of them, a signature for it.
+    pub(crate) async fn push_signature(
+        &self,
+        machine: &Machine<'_>,
+        audience: Option<&str>,
+    ) -> Result<PushKey, NoSignature> {
+        let id = machine.environment_id;
+        let path = ["v1", "environments", id, "web-push-signature"];
+        let body = audience.map_or_else(|| json!({}), |audience| json!({"audience": audience}));
+        let asked = self.answer(
+            Method::POST,
+            &path,
+            Some(machine.credential),
+            Some(body),
+            PATIENCE,
+        );
+        let answer = asked.await.map_err(NoSignature::Away)?;
+        if answer.status.is_success() {
+            let key = answer.json();
+            return key.ok_or_else(|| NoSignature::Away(unreadable()));
+        }
+        let tagged: Option<Tagged> = answer.json();
+        Err(match tagged.as_ref().map(|said| said.tag.as_str()) {
+            Some("RelayWebPushNotConfiguredError") => NoSignature::NoKey,
+            Some(CLOSED) => NoSignature::Closed,
+            // It is older than this.
+            _ if answer.status == StatusCode::NOT_FOUND => NoSignature::NoKey,
+            // Nothing in the question has a time, so a wrong clock is no reason.
+            _ if answer.status == StatusCode::UNAUTHORIZED => NoSignature::Unlinked,
+            _ => NoSignature::Away(refusal(&answer, self.web.now())),
+        })
+    }
+
     /// Whether phones of the account show what agents do here as it happens;
     /// false if the service does not have the link.
     pub(crate) async fn live_activities(
@@ -426,6 +500,8 @@ struct Said {
     status: Option<Stands>,
     trace_id: String,
 }
+
+const CLOSED: &str = "RelayEnvironmentLinkUnavailableError";
 
 const EXPIRED: &str = "RelayEnvironmentLinkProofExpiredError";
 
@@ -471,7 +547,7 @@ impl Said {
                 "Remove one there, or run `talia connect unlink` on it, then link this one again.",
             ),
             "RelayEnvironmentLinkFailedError" => (format!("linking failed ({reason})"), LATER),
-            "RelayEnvironmentLinkUnavailableError" => {
+            CLOSED => {
                 (format!("no machine can be linked now ({reason})"), LATER)
             }
             "RelayEnvironmentConnectNotAuthorizedError" => {

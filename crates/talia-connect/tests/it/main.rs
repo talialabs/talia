@@ -12,5 +12,6 @@ mod questions;
 mod requests;
 mod routes;
 mod service;
+mod signatures;
 mod support;
 mod wake;
