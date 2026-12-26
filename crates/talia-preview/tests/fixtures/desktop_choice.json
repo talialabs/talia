@@ -1,0 +1,831 @@
+[
+ {
+  "name": "no app",
+  "app": false,
+  "steps": [
+   {
+    "step": {
+     "do": "open"
+    },
+    "events": [
+     {
+      "type": "opened",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": true
+     }
+    ],
+    "pages": [
+     "own browser"
+    ],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "status",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": [
+     {
+      "step": 1,
+      "visible": false,
+      "profileWarning": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "the app takes it at once",
+  "app": true,
+  "steps": [
+   {
+    "step": {
+     "do": "open"
+    },
+    "events": [
+     {
+      "type": "opened",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     }
+    ],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "say",
+     "type": "attached",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [
+     "app"
+    ],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "status",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": [
+     {
+      "step": 2,
+      "visible": true,
+      "profileWarning": null
+     }
+    ]
+   },
+   {
+    "step": {
+     "do": "advance",
+     "ms": 10000
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   }
+  ]
+ },
+ {
+  "name": "the app takes it late",
+  "app": true,
+  "steps": [
+   {
+    "step": {
+     "do": "open"
+    },
+    "events": [
+     {
+      "type": "opened",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     }
+    ],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "advance",
+     "ms": 999
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "advance",
+     "ms": 1
+    },
+    "events": [
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     }
+    ],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "advance",
+     "ms": 1500
+    },
+    "events": [
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     }
+    ],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "say",
+     "type": "attached",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [
+     "app"
+    ],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "advance",
+     "ms": 10000
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "status",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": [
+     {
+      "step": 6,
+      "visible": true,
+      "profileWarning": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "the app never takes it, and comes too late",
+  "app": true,
+  "steps": [
+   {
+    "step": {
+     "do": "open"
+    },
+    "events": [
+     {
+      "type": "opened",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     }
+    ],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "advance",
+     "ms": 9999
+    },
+    "events": [
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     }
+    ],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "advance",
+     "ms": 1
+    },
+    "events": [
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": true
+     }
+    ],
+    "pages": [
+     "own browser"
+    ],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "status",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": [
+     {
+      "step": 3,
+      "visible": false,
+      "profileWarning": "The desktop app did not take this tab, usually because no T3 Code window is open. It runs in T3's separate headless browser, which does not share the desktop app's sign-ins or cookies, and some sites refuse to sign in there. If the page needs the user's accounts, ask them to open the T3 Code window, then open the page again in a new tab (reuseExistingTab false)."
+     }
+    ]
+   },
+   {
+    "step": {
+     "do": "say",
+     "type": "attached",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "status",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": [
+     {
+      "step": 5,
+      "visible": false,
+      "profileWarning": "The desktop app did not take this tab, usually because no T3 Code window is open. It runs in T3's separate headless browser, which does not share the desktop app's sign-ins or cookies, and some sites refuse to sign in there. If the page needs the user's accounts, ask them to open the T3 Code window, then open the page again in a new tab (reuseExistingTab false)."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "the app loses it and has it again",
+  "app": true,
+  "steps": [
+   {
+    "step": {
+     "do": "open"
+    },
+    "events": [
+     {
+      "type": "opened",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     }
+    ],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "say",
+     "type": "attached",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [
+     "app"
+    ],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "say",
+     "type": "detached",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [],
+    "released": [
+     0
+    ],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "say",
+     "type": "attached",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [
+     "app"
+    ],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "status",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": [
+     {
+      "step": 4,
+      "visible": true,
+      "profileWarning": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "the app loses it for good",
+  "app": true,
+  "steps": [
+   {
+    "step": {
+     "do": "open"
+    },
+    "events": [
+     {
+      "type": "opened",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     }
+    ],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "say",
+     "type": "attached",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [
+     "app"
+    ],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "say",
+     "type": "detached",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [],
+    "released": [
+     0
+    ],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "status",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": [
+     {
+      "step": 3,
+      "visible": false,
+      "profileWarning": null
+     }
+    ]
+   },
+   {
+    "step": {
+     "do": "reuse",
+     "tab": 0
+    },
+    "events": [
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     }
+    ],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "advance",
+     "ms": 5000
+    },
+    "events": [
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     }
+    ],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "advance",
+     "ms": 5000
+    },
+    "events": [
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": true
+     }
+    ],
+    "pages": [
+     "own browser"
+    ],
+    "released": [],
+    "statuses": [
+     {
+      "step": 4,
+      "visible": false,
+      "profileWarning": "The desktop app did not take this tab, usually because no T3 Code window is open. It runs in T3's separate headless browser, which does not share the desktop app's sign-ins or cookies, and some sites refuse to sign in there. If the page needs the user's accounts, ask them to open the T3 Code window, then open the page again in a new tab (reuseExistingTab false)."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "on screen or not",
+  "app": true,
+  "steps": [
+   {
+    "step": {
+     "do": "open"
+    },
+    "events": [
+     {
+      "type": "opened",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     }
+    ],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "say",
+     "type": "attached",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [
+     "app"
+    ],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "say",
+     "type": "shown",
+     "tab": 0,
+     "shown": false
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "status",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": [
+     {
+      "step": 3,
+      "visible": false,
+      "profileWarning": null
+     }
+    ]
+   },
+   {
+    "step": {
+     "do": "say",
+     "type": "shown",
+     "tab": 0,
+     "shown": true
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "status",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": [
+     {
+      "step": 5,
+      "visible": true,
+      "profileWarning": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "two tabs, one after the other",
+  "app": true,
+  "steps": [
+   {
+    "step": {
+     "do": "open"
+    },
+    "events": [
+     {
+      "type": "opened",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     }
+    ],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "open"
+    },
+    "events": [
+     {
+      "type": "opened",
+      "tab": 1,
+      "headless": null
+     }
+    ],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "advance",
+     "ms": 2000
+    },
+    "events": [
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     },
+     {
+      "type": "resized",
+      "tab": 0,
+      "headless": null
+     }
+    ],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "say",
+     "type": "attached",
+     "tab": 1
+    },
+    "events": [],
+    "pages": [
+     "app"
+    ],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "say",
+     "type": "attached",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [
+     "app"
+    ],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "advance",
+     "ms": 2000
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": []
+   },
+   {
+    "step": {
+     "do": "status",
+     "tab": 0
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": [
+     {
+      "step": 6,
+      "visible": true,
+      "profileWarning": null
+     }
+    ]
+   },
+   {
+    "step": {
+     "do": "status",
+     "tab": 1
+    },
+    "events": [],
+    "pages": [],
+    "released": [],
+    "statuses": [
+     {
+      "step": 7,
+      "visible": true,
+      "profileWarning": null
+     }
+    ]
+   }
+  ]
+ }
+]

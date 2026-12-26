@@ -6,18 +6,25 @@ The preview: the browser tab beside a conversation that the person and the agent
 
 Two kinds of browser, chosen per tab by `runtime`:
 
-- **`desktop`**: a webview of the Electron app. The server reaches it through
-  file descriptors the desktop shell gave it (`DesktopBrowserChannel`), and agents' calls go to the
-  app over `previewAutomation.connect`. Only the desktop app can do this.
-- **`server`**: a headless Chromium on the server (`ServerBrowser`, driven by Playwright over the
-  DevTools protocol), whose tab is streamed as JPEG frames over the WebSocket
-  `/api/preview-stream/ws`; the viewer sends back mouse, key and navigation messages. It runs on
-  Linux, macOS and Windows. The browser is a pinned `chrome-headless-shell`, downloaded on first use.
+- **`desktop`**: a webview of the Electron app on another computer than the server's. The server
+  only knows that it is there; no agent can use it.
+- **`server`**: a tab the server drives (`ServerBrowser`, Playwright over the DevTools protocol), a
+  person's and an agent's alike. Its page is one of two:
+  - a webview of the Electron app that started the server, which is on the same computer. The server
+    drives it through file descriptors the app gave it (`DesktopBrowserChannel`).
+  - a headless Chromium on the server, where the app does not take the tab or there is none (the
+    session is then `headless`). It is streamed as JPEG frames over the WebSocket
+    `/api/preview-stream/ws`; the viewer sends back mouse, key and navigation messages. It runs on
+    Linux, macOS and Windows. The browser is a pinned `chrome-headless-shell`, downloaded on first
+    use.
+
+Agents' calls always end at the server's browser code. `PreviewAutomationBroker` can still choose
+among several hosts, but no client can become one: nothing on the wire leads there.
 
 A person using the web app (no desktop app) sees the **server** browser: the environment
 announces `capabilities.serverBrowser`, the app then opens tabs with `runtime: "server"`, and on
-the web there is no other preview. So that is what is built here. With no desktop app connected,
-upstream's server does nothing with desktop tabs (they are a session and no page).
+the web there is no other preview. So that is what was built here first. With desktop tabs
+upstream's server does nothing (they are a session and no page).
 
 The pieces of upstream and where they are here:
 
@@ -29,6 +36,7 @@ The pieces of upstream and where they are here:
 | Playwright | `cdp.rs`: our own client over `--remote-debugging-pipe` |
 | `preview/ServerBrowser.ts`, `ServerBrowserPage.ts`, `SessionControl.ts` | `browser/` |
 | `preview/ServerBrowserStream.ts` | `stream.rs` |
+| `preview/DesktopBrowserChannel.ts` | `desktop.rs`; who may be the app: `app_socket.rs` |
 | `publicProxy.ts`, and how `htmlRender/headlessChrome.ts` starts a browser | `render/`; the drawing is in talia-pages |
 | `mcp/toolkits/preview*`, `PreviewAutomationBroker.ts` | `tools/` |
 
@@ -48,9 +56,57 @@ runs over two pipes that only this process holds (fds 3 and 4 of the child). No 
 user or agent can connect to it.
 
 `POST /api/preview/open` (`open_route.rs`) lets a session with `preview:operate` open an http(s)
-address in a new, shown tab of a thread's browser, as upstream's does. talia has no desktop
-mode, so it always answers `{"target":"app"}`. Its caller in upstream, `browser open` with
+address in a new, shown tab of a thread's browser, as upstream's does. It always answers `{"target":"app"}`. Its caller in upstream, `browser open` with
 `BROWSER` set in a thread's terminal, is not built yet (T94).
+
+## Tabs the app on this computer draws
+
+The app can take over a `server` tab: the page is then in the app's own engine, and the server
+drives it there, for agents as well (`desktop.rs`). **No app does so yet**: talia's comes with the
+next step, and until then every tab is as it was.
+
+Upstream's app starts its server and hands it two file descriptors. talia's server runs on its own
+and the app comes and goes, so the app has to show two things (`app_socket.rs`):
+
+1. **It is a process of the server's user on the server's computer.** It comes through the socket
+   `<state>/preview-app.sock` (mode 0600, in a directory of mode 0700), and the system is asked
+   whose process it is. The address it comes from would prove nothing: a proxy and a tunnel come
+   from 127.0.0.1 too. The app has to look for the socket in the state directory it knows itself,
+   never at a path that a server names.
+2. **Its sign-in has `preview:operate`.** The request through the socket is an ordinary one,
+   `GET /api/preview/app` as a WebSocket, with the sign-in the app has with this server. So what
+   the socket proves is proved for that sign-in: another server the app talks to cannot pass it on.
+
+On the server's port the same route refuses with 403. That is the one line that would change for a
+server on another computer; the way itself would stay. Agents run as the same user, so the socket
+alone does not keep them out: the sign-in is asked for as everywhere, and one that takes the user's
+own is as strong here as at any other route.
+
+What goes over it are upstream's messages, one JSON text each: `attached`, `detached`, `shown`,
+`loadFailed` and `cdp` from the app; `cdp`, `release`, `pointer`, `viewerSize` and `turn` to it.
+
+Which tabs the app gets is upstream's choice: a `server` tab that is not `headless` is told to the
+app every second until it says `attached`, at most 10 s. Then it is `headless` for good and gets the
+server's Chromium, and `preview_status` has upstream's `profileWarning`. A tab the app loses keeps
+its session, and is taken up again when the app has it back or an agent needs it.
+`tests/upstream/desktop_channel.record.ts` and `desktop_choice.record.ts` have upstream's answers.
+
+Differs from upstream, because the app is not there from start to end:
+
+- With no app connected nothing is waited for. The warning is still given if one was connected since
+  the server started: the agent then lacks the sign-ins of the app's tabs all the same.
+- An app that leaves loses all its tabs at once. One app at a time; a second one gets 409.
+- A tab closed while the app is waited for starts no browser.
+- A viewer's size is taken back when the last viewer leaves, not already when it lets go. While
+  others stay, the size of the one that left stays too; upstream goes back to the newest of theirs.
+
+Not there yet, and coming with the app's side: `turn` and `pointer` are not sent, a file picker is
+held as in the server's browser, a page is not given time to unload when its tab closes, a resize
+does not wait until the app has drawn it, a window that a page opens becomes no tab by itself, and
+downloads and recordings of such a tab are not looked at.
+
+A message has no longest length, as upstream: one over a limit would end the connection for every
+tab, and a page decides how long what it logs is. The app has to keep a page's messages short.
 
 ## What an agent reads and does
 

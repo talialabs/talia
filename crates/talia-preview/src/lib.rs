@@ -2,9 +2,11 @@
 //! agent share. Upstream: `apps/server/src/preview`.
 
 pub mod address;
+mod app_socket;
 pub mod browser;
 pub mod cdp;
 pub mod chrome;
+pub mod desktop;
 mod feature;
 pub mod model;
 mod open_route;
