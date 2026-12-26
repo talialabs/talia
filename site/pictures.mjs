@@ -1,4 +1,4 @@
-// Draws the pictures that browsers and chat apps ask for: card.png, apple-touch-icon.png and favicon.ico.
+// Draws the pictures that browsers and chat apps ask for: card.png, apple-touch-icon.png, favicon.png and favicon.ico.
 // Run it after build.mjs, and only when the mark or the card changes. PLAYWRIGHT and CHROME as in check.mjs.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -27,10 +27,17 @@ const icon = async (file, size, square) => {
   return page.screenshot({ omitBackground: true });
 };
 writeFileSync(join(out, "apple-touch-icon.png"), await icon("icon.svg", 180, true));
-const png = await icon("icon-small.svg", 32, false);
-const head = Buffer.alloc(22);
-head.writeUInt16LE(1, 2); head.writeUInt16LE(1, 4); // one icon
-head[6] = 32; head[7] = 32; head.writeUInt16LE(1, 10); head.writeUInt16LE(32, 12);
-head.writeUInt32LE(png.length, 14); head.writeUInt32LE(22, 18);
-writeFileSync(join(out, "favicon.ico"), Buffer.concat([head, png]));
+writeFileSync(join(out, "favicon.png"), await icon("icon-small.svg", 96, false)); // for search engines: Google takes no SVG and wants more than 48
+const inIco = [];
+for (const size of [32, 48]) inIco.push([size, await icon("icon-small.svg", size, false)]);
+const head = Buffer.alloc(6 + 16 * inIco.length);
+head.writeUInt16LE(1, 2); head.writeUInt16LE(inIco.length, 4);
+let start = head.length;
+for (const [n, [size, png]] of inIco.entries()) {
+  const at = 6 + 16 * n;
+  head[at] = size; head[at + 1] = size; head.writeUInt16LE(1, at + 4); head.writeUInt16LE(32, at + 6);
+  head.writeUInt32LE(png.length, at + 8); head.writeUInt32LE(start, at + 12);
+  start += png.length;
+}
+writeFileSync(join(out, "favicon.ico"), Buffer.concat([head, ...inIco.map(([, png]) => png)]));
 await browser.close();
