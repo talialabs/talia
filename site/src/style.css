@@ -319,14 +319,13 @@ footer ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6
   /* The lid's own transform, not --open: a number that is handed down makes the browser look at all that is inside again
      in each frame. */
   .lid { transition: transform .13s ease-in-out; }
-  .opening .lid { transition: transform .75s cubic-bezier(.2, 1.3, .4, 1); }
+  .opening .lid:not(.blink *) { transition: transform .75s cubic-bezier(.2, 1.3, .4, 1); }
 }
 
-/* What is further down is laid out when the scroll comes near it, which halves the work before the first picture stands. The
-   heights are about the real ones (`--tall`), until the browser knows them. Not for who
-   comes back or reloads (page.js): the browser has to find the place where they were. */
+/* What is further down waits until somebody moves, scrolls or presses (page.js), so that the first picture comes sooner. Until then these
+   are about the heights, without the padding. */
 .fresh :is(.agents, .show, .fast, .get, footer) { content-visibility: auto; contain-intrinsic-size: auto var(--tall); }
-.agents, .other, footer { --tall: 65vw; }
-.wide, .fast { --tall: 104vw; }
-.get { --tall: 42vw; }
-@media (max-width: 899px) { .agents, .get, footer { --tall: 108vw; } .wide, .other { --tall: 180vw; } .fast { --tall: 230vw; } }
+.agents, .other, footer { --tall: 50vw; }
+.wide, .fast { --tall: 86vw; }
+.get { --tall: 34vw; }
+@media (max-width: 899px) { .agents, .get, footer { --tall: 70vw; } .wide, .other { --tall: 155vw; } .fast { --tall: 170vw; } }

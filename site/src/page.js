@@ -6,7 +6,8 @@
   const setCalm = () => root.classList.toggle("moves", !calm.matches);
   setCalm();
   if (!calm.matches) root.classList.add("closed", "opening");
-  // On a first visit only what is near is laid out (style.css).
+  // What is further down is laid out once somebody does something (style.css). Not for who comes back, reloads or wants a part of the
+  // page: the browser has to find that place.
   if (performance.getEntriesByType("navigation")[0]?.type === "navigate" && !location.hash) root.classList.add("fresh");
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -33,7 +34,8 @@
     let at = null; // where the pointer is, in the window
     const place = () => {
       const bolted = bolt.getBoundingClientRect();
-      big = { x: bolted.left + bolted.width * .65, y: bolted.top + bolted.height * .45, size: bolted.width };
+      const [right, down = 0] = getComputedStyle(bolt).translate.split(" ").map((n) => parseFloat(n) || 0); // by the scroll
+      big = { x: bolted.left - right + bolted.width * .65, y: bolted.top - down + bolted.height * .45, size: bolted.width };
     };
     // How far the iris goes along the cut and across it, in units of the drawing, to look from an eye at a point
     const cos = .8944, sin = -.4472;
@@ -90,6 +92,14 @@
     const all = () => { measure(); if (!calm.matches) part(); place(); see(); };
     new ResizeObserver(all).observe(document.body);
     calm.addEventListener("change", () => { setCalm(); root.classList.remove("closed"); all(); });
+
+    // At the first sign of somebody, one section at a time whenever the browser has nothing else to do. All at once for a
+    // key or a click, which may lead anywhere in the page.
+    const later = root.classList.contains("fresh") ? [...document.querySelectorAll(".agents, .show, .fast, .get, footer")] : [];
+    const idle = window.requestIdleCallback ?? setTimeout;
+    const one = () => { if (later.length) { later.shift().style.contentVisibility = "visible"; idle(one); } };
+    for (const sign of ["pointermove", "touchstart", "scroll"]) addEventListener(sign, () => idle(one), { once: true, passive: true });
+    for (const sign of ["keydown", "click"]) addEventListener(sign, () => { while (later.length) later.shift().style.contentVisibility = "visible"; }, { once: true, capture: true });
 
     // The tab
     const icon = document.getElementById("favicon");
