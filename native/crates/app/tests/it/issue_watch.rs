@@ -331,6 +331,31 @@ fn one_read_alone_that_failed_is_asked_again_after_the_wait() {
     assert_eq!(count(&runtime, ALONE), first + 2);
 }
 
+/// The open thread's details card reads its issue whole, which can fail where the state alone can
+/// still be had.
+#[test]
+fn a_whole_read_that_failed_does_not_hold_up_the_state() {
+    let mut runtime = scene_timed("issue-beside", || scenes::NOW + PASSED.get());
+    say(&mut runtime, &["gitHubIssueSummaries"]);
+    let id = "github github.com harbour/lighthouse 41";
+    change(&mut runtime, |main| main.load_issue(id, true));
+    let (whole, states) = (count(&runtime, ALONE), count(&runtime, TOGETHER));
+    pass(&mut runtime, MINUTE);
+    assert_eq!(count(&runtime, TOGETHER), states, "one read at a time");
+    answer(&mut runtime, ALONE, Err(refusal("", "Not now.")));
+    pass(&mut runtime, 0);
+    assert_eq!(count(&runtime, TOGETHER), states + 1);
+    // Changed no later than what the page has.
+    let mut closed = said(&[(41, false, 0)]);
+    closed[0]["updatedAt"] = json!("2026-12-21T09:30:00.000Z");
+    answer(&mut runtime, TOGETHER, Ok(closed));
+    let state = main_of(&runtime).issue_state(id);
+    assert_eq!(state.expect("said").category, "closed");
+    pass(&mut runtime, SECOND);
+    assert_eq!(count(&runtime, TOGETHER), states + 1);
+    assert_eq!(count(&runtime, ALONE), whole, "nor is it read whole again");
+}
+
 #[test]
 fn one_that_the_tracker_does_not_know_is_asked_for_as_seldom_as_a_closed_one() {
     let mut runtime = rows(&["gitHubIssueSummaries"]);
@@ -346,7 +371,8 @@ fn one_that_the_tracker_does_not_know_is_asked_for_as_seldom_as_a_closed_one() {
 
 #[test]
 fn only_rows_in_sight_are_read_and_others_when_they_are_scrolled_to() {
-    let mut runtime = scene_timed("tools", || scenes::NOW + PASSED.get());
+    // A scene whose server has not said yet what it can: nothing is read before the end of the way.
+    let mut runtime = scene_timed("marks", || scenes::NOW + PASSED.get());
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         let mut view = main.view.clone();

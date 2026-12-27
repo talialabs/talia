@@ -175,7 +175,7 @@ pub fn sign(look: &Look, main: &Main, tab: &Tab, name: &Name) -> El {
             let (sign, color) = state.map_or((&icons::CIRCLE_DOT, look.muted), |state| {
                 issues_view::state_sign(look, state)
             });
-            icon(sign, 14.0).color(color)
+            icon(sign, 14.0).color(color).key(sign.name)
         }
         _ if tab.content.is_launcher() => icon(&icons::SQUARE_DASHED, 14.0).color(look.muted),
         _ if held.is_some() => {

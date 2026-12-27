@@ -155,9 +155,32 @@ impl Main {
         self.issue_watch.asked(id);
     }
 
+    /// One read by itself came to nothing. Where the server reads many together, that read says the
+    /// state too and can go well when the other did not: it goes out at once and does not wait.
     pub(super) fn issue_unread(&mut self, of: &Reference, refusal: &Refusal) {
-        let ids = [issue_id(of)];
-        self.issue_watch.refused(of, &ids, refusal);
+        let id = issue_id(of);
+        if issues::rate_limited(refusal).is_none() && self.read_together(&of.tracker) != Some(false)
+        {
+            let one = self.issue_watch.issues.entry(id.clone()).or_default();
+            one.waiting = false;
+            one.asked = None;
+            self.issue_watch.shown.remove(&id);
+            return;
+        }
+        self.issue_watch.refused(of, &[id], refusal);
+    }
+
+    /// Whether the server reads many issues of this tracker in one request. `None`: it has not said
+    /// yet what it can.
+    fn read_together(&self, tracker: &str) -> Option<bool> {
+        let config = self.server_config().value();
+        let can = &config["environment"]["capabilities"];
+        let name = match tracker {
+            "gitlab" => "gitLabIssueSummaries",
+            "github" => "gitHubIssueSummaries",
+            _ => return Some(false),
+        };
+        (!config.is_null()).then(|| can[name] == true)
     }
 
     /// The tracker said where an issue stands: all that show it say the same from now on.
@@ -198,14 +221,6 @@ impl Main {
             self.issue_watch.shown.clear();
             return None;
         }
-        let config = self.server_config().value();
-        // Before the server has said what it can, these wait: else each would be read by itself.
-        let unsaid = config.is_null();
-        let can = &config["environment"]["capabilities"];
-        let many = [
-            ("gitlab", can["gitLabIssueSummaries"] == true),
-            ("github", can["gitHubIssueSummaries"] == true),
-        ];
         let seen = self.issue_watch.seen.borrow().clone();
         let mut next: Option<Millis> = None;
         let mut wake = |at: Millis| next = Some(next.map_or(at, |next| next.min(at)));
@@ -215,11 +230,10 @@ impl Main {
         let mut alone: Vec<(String, Reference)> = Vec::new();
         let mut changed: Vec<String> = Vec::new();
         for (id, Seen { issue, full }) in seen {
-            let grouped = many.iter().find(|(name, _)| *name == issue.tracker);
-            if grouped.is_some() && unsaid {
+            // Before the server has said what it can, it waits: else each would be read by itself.
+            let Some(grouped) = self.read_together(&issue.tracker) else {
                 continue;
-            }
-            let grouped = grouped.is_some_and(|(_, can)| *can);
+            };
             let watch = &mut self.issue_watch;
             let appears = !watch.shown.contains(&id);
             let of = (issue.tracker.clone(), issue.host.clone());
