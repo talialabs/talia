@@ -12,9 +12,10 @@ const middle = (all) => {
   const half = sorted.length >> 1;
   return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
 };
-const shown = (r) => r.shown_ms;
+// `null` is a value that is missing, and the round has failed; `undefined` is one that this setup does not tell.
+const shown = (r) => r.shown_ms ?? null;
 /** Until nothing changes any more, for what is written line by line. */
-const still = (r) => r.still_ms;
+const still = (r) => r.still_ms ?? null;
 const cpuShare = (r) => r.cpu_ms / (r.seconds * 10);
 const peak = (r) => r.mb_peak;
 const quantile = (all, part) => all.toSorted((a, b) => a - b)[Math.min(all.length - 1, Math.floor(all.length * part))];
@@ -38,8 +39,8 @@ export const TABLE = [
     ["Processor time, 30,000 items, first time", "open-30000", (r) => r.cpu_ms, second],
   ]],
   ["Scrolling 5 s in 30,000 items", [
-    ["Pauses longer than 50 ms", "scroll", (r) => r.stutters, count],
-    ["Longest pause", "scroll", (r) => r.gap_ms, second],
+    ["Pauses longer than 50 ms", "scroll", (r) => r.stutters ?? null, count],
+    ["Longest pause", "scroll", (r) => r.gap_ms ?? null, second],
     ["Processor time", "scroll", (r) => r.cpu_ms, second],
   ]],
   ["Typing in the thread of 30,000 items", [
@@ -87,7 +88,7 @@ const part = (of) => [
 ];
 TABLE.push(
   ["The server by itself", [
-    ["Started, until it answers", "server", (r) => r.ready_ms, second],
+    ["Started with an empty disk cache, until it answers", "server", (r) => r.ready_ms, second],
     ["Memory before anybody is connected", "server", (r) => r.mb_after, mb],
     ["Processor before anybody is connected", "server", cpuShare, percent],
     ...part(own),
@@ -115,9 +116,9 @@ export function report(machine, results) {
   const names = machine.apps.map(({ name }) => name);
   const lines = [
     `# ${machine.apps.map(({ name, version }) => `${name} ${version}`).join(" and ")}`, "",
-    `${machine.date}, ${machine.machine}, ${machine.chip}, ${machine.cores} cores, ${machine.memory_gb} GB, ${machine.system}, ${machine.screen}. ${machine.rounds} round${machine.rounds === 1 ? "" : "s"}; the middle value, and in brackets the smallest and largest. Less is better in every row.`, "",
+    `${machine.date}, ${machine.machine}, ${machine.chip}, ${machine.cores} cores, ${machine.memory_gb} GB, ${machine.system}, ${machine.screen}. ${machine.rounds} round${machine.rounds === 1 ? "" : "s"}; the middle value, and in brackets the smallest and largest. Less is better in every row. 100 % is one core.`, "",
   ];
-  if (machine.way) lines.push(`The server is behind a network of its own, as on another machine: ${machine.way}. Memory and processor are those of the app and the server together, but where it says otherwise.`, "");
+  if (machine.way) lines.push(`The server is behind a network of its own, as on another machine: ${machine.way}. Memory and processor are those of the app and the server together, but where it says otherwise. The app also has the server that it starts for its own machine, which counts for the app.`, "");
   const row = (cells) => lines.push(`| ${cells.join(" | ")} |`);
   const head = (title) => { row([title, ...names]); row(["---", ...names.map(() => "---:")]); };
   head("Size");

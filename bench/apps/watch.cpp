@@ -301,13 +301,22 @@ int main(int count, char** words) try {
       peak = std::max(peak, one.all.anon); serverPeak = std::max(serverPeak, one.server.anon);
     }
   });
-  for (auto& step : steps) perform(step);
+  // Here two threads run: an error has to be said before they are left.
+  for (auto& step : steps) try { perform(step); } catch (const std::exception& error) { std::cerr << error.what() << std::endl; _exit(1); }
   double done = now();
   rest(seconds * 1000 - (now() - start));
   looking = false; looks.join();
   double took = now() - start;
   tape.stop();
   Use after = use(true);
+  // For the words that have to be there: now, before an answer begins or the pictures are compared.
+  string shot;
+  if (!expect.empty()) {
+    Box window = whole;
+    ownWindow(hands, window);
+    shot = std::filesystem::temp_directory_path() / ("watch-" + std::to_string(getpid()) + ".png");
+    output("import -window root -crop " + std::to_string(window.w) + "x" + std::to_string(window.h) + "+" + std::to_string(window.x) + "+" + std::to_string(window.y) + " +repage " + shot);
+  }
 
   // The most at one time: its own pages then, and the shared ones as they are now.
   auto most = [](double anon, const Part& at) { return std::round(std::max(anon, at.anon) + std::max(0.0, at.whole - at.anon)); };
@@ -384,21 +393,18 @@ int main(int count, char** words) try {
   }
   // The words that have to be there: without them the time is that of something else, an error or an empty page.
   if (!expect.empty()) {
-    Box window = whole;
-    ownWindow(hands, window);
-    string file = std::filesystem::temp_directory_path() / ("watch-" + std::to_string(getpid()) + ".png"), seen;
-    output("import -window root -crop " + std::to_string(window.w) + "x" + std::to_string(window.h) + "+" + std::to_string(window.x) + "+" + std::to_string(window.y) + " +repage " + file);
+    string seen;
     json missing = expect;
     for (int size : {200, 300, 100}) {
       if (missing.empty()) break;
       // Line by line, so that words of two places are not taken for one text.
-      std::istringstream lines(output("convert " + file + " -colorspace Gray -resize " + std::to_string(size) + "% png:- | tesseract - - --psm 11 2>/dev/null"));
+      std::istringstream lines(output("convert " + shot + " -colorspace Gray -resize " + std::to_string(size) + "% png:- | tesseract - - --psm 11 2>/dev/null"));
       for (string line; std::getline(lines, line);) seen += plain(line) + "\n";
       json still = json::array();
       for (auto& one : missing) if (seen.find(plain(one)) == string::npos) still.push_back(one);
       missing = still;
     }
-    std::filesystem::remove(file);
+    std::filesystem::remove(shot);
     out["ok"] = missing.empty();
     if (!missing.empty()) { out["missing"] = missing; out["seen"] = seen; }
   }

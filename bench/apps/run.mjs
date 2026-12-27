@@ -64,6 +64,8 @@ const closed = [press("escape"), pause(700), press("escape"), pause(700)];
 const UNSEEN = new Set(["rest", "scroll", "stream", "many"]);
 /** Where the terminal stands in both windows: the default is the conversation. */
 const TERMINAL = [0.2, 0.72, 0.75, 0.25];
+/** Where a new thread's first message stands in both windows. All else that changes with it is larger. */
+const MESSAGE = [0.6, 0.07, 0.2, 0.09];
 
 /**
  * One round: every step has a group (what `--only` names), a name and what to do. The order is the same for both apps.
@@ -82,10 +84,10 @@ const STEPS = [
   { group: "files", name: "files", seconds: 5, before: [press("cmd+p"), pause(2500)], do: () => [type(NEEDLE.slice(0, 5))], expect: [NEEDLE], after: closed },
   { group: "find", name: "find", seconds: 15, before: [press("cmd+1"), pause(1000), press(longest), pause(2500), { scroll: 90, for: 2 }, pause(1000), press("cmd+f"), pause(1500)], do: () => [type("ends here")], expect: [at.unmarked ?? OPENED.at(-1).last], after: closed },
   { group: "diff", name: "diff", seconds: 8, do: () => [press("cmd+d")], after: [press("cmd+d"), pause(1500)] },
-  { group: "terminal", name: "terminal", seconds: 5, look: TERMINAL, do: () => [press("cmd+j")] },
+  { group: "terminal", name: "terminal", seconds: 5, look: TERMINAL, do: () => [press("cmd+j")], ...at.prompt },
   { group: "terminal", name: "terminal-flood", seconds: 15, look: TERMINAL, before: [type("seq 1 300000; echo everything is printed"), pause(500)], do: () => [press("return")], expect: ["everything is printed"], after: [press("cmd+j"), pause(1500)] },
   { group: "send", name: "new-thread", seconds: 4, before: [press("cmd+1"), pause(1500)], do: () => [press("cmd+n")] },
-  { group: "send", name: "send", seconds: 1.8, before: [type("hello there"), pause(600)], do: () => [press("return")], expect: ["hello there", "Working"] },
+  { group: "send", name: "send", seconds: 1.8, look: MESSAGE, before: [type("hello there"), pause(600)], do: () => [press("return")], expect: ["hello there", "Working"] },
   { group: "stream", name: "stream", seconds: 20, before: send("PARITY STREAM 4000").concat(pause(3000)), do: () => [] },
   { group: "many", name: "many", seconds: 20, before: [pause(22_000), ...[1, 2, 3, 4].flatMap(() => send("PARITY STREAM 4000").concat(pause(1500)))], do: () => [] },
   { group: "rest", name: "rest-after", seconds: 30, before: [pause(30_000), press("cmd+1"), pause(3000)] },

@@ -38,6 +38,8 @@ is exact to one picture of a 60 Hz display, 17 ms.
 - **Pauses in scrolling** count from the first to the last turn of the wheel.
 - **Processor time and memory** are those of the app's programs, everything they started, and WebKit's processes that
   work for them; memory is macOS's own "footprint", which Activity Monitor shows. The stand-in for the agent is left out.
+  It is looked twice a second: a program that comes and goes between two looks, a short `git`, is missed. 100 % is one core.
+- **A sent message** is timed where it stands, and not by the page around it, which changes before.
 - **Rounds** begin from the same copy of the data, with the apps in turn first. The table has the middle one and the range.
 
 ### On Linux
@@ -49,14 +51,16 @@ is exact to one picture of a 60 Hz display, 17 ms.
 - **Memory** is every page once, with shared ones divided among those that share them (PSS). While something is timed only
   the pages of a process' own are counted, because asking for more holds it up; the shared ones are added from the end.
 - **The server by itself** is the process of the app's server and all that it started; the rest is the app.
+- bash prints nothing before its prompt, so the terminal counts as open when that first line is there.
 - The wheel turns a notch at a time. How far a notch goes each app decides.
 
 ### Behind a network
 
 The server has a network of its own (`ip netns`), 20 ms there and back and 100 Mbit/s (`WAY` in `linux.mjs`), and a home of its
 own with the threads and the project. The app has an empty home, and is paired with the server once by the link that
-`pair` prints, before the rounds. "Started, until it answers" is asked over that network, and before anybody is connected the
+`pair` prints, before the rounds. That it answers is asked over that network, after a start with an empty disk cache; before anybody is connected the
 server is watched for 30 seconds. Both apps also start the server that they have for their own machine; it counts for the app.
+When the app starts with an empty disk cache the server runs already. Its network does not lead to the internet.
 
 ## The home
 

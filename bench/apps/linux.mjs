@@ -60,15 +60,18 @@ export function place({ given, out, here, tools, said, project }) {
     console.log(said("ping", ["-c", "5", "-i", "0.2", THERE]).split("\n").at(-1));
   }
 
-  const own = (app) => ({ ...environment, HOME: app.app, XDG_RUNTIME_DIR: join(app.home, "run") });
+  // GitHub's machine names folders of its own for these, outside the home that each round puts back.
+  const owned = (home) => ({ ...environment, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_CACHE_HOME: join(home, ".cache"), XDG_DATA_HOME: join(home, ".local/share"), XDG_STATE_HOME: join(home, ".local/state") });
+  const own = (app) => ({ ...owned(app.app), XDG_RUNTIME_DIR: join(app.home, "run") });
   const running = (parts) => said("sh", ["-c", "for p in /proc/[0-9]*; do e=$(readlink $p/exe 2>/dev/null) && echo \"${p#/proc/} $e\"; done; true"]).split("\n")
     .filter((line) => parts.some((part) => line.includes(part))).map((line) => Number(line.split(" ")[0]));
   const ofApp = (app) => running([`${dirname(app.path)}/`, `${app.app}/`]);
   const ofServer = (app) => (app.server ? running([`${dirname(app.server)}/`, `${app.there}/`]) : []);
-  const onServer = (app, words) => ["ip", "netns", "exec", "there", "sudo", "-u", "runner", "env", `PATH=${process.env.PATH}`, ...Object.entries({ ...environment, HOME: app.there, XDG_RUNTIME_DIR: "" }).map(([key, value]) => `${key}=${value}`), app.server, ...words];
+  const onServer = (app, words) => ["ip", "netns", "exec", "there", "sudo", "-u", "runner", "env", `PATH=${process.env.PATH}`, ...Object.entries({ ...owned(app.there), XDG_RUNTIME_DIR: "" }).map(([key, value]) => `${key}=${value}`), app.server, ...words];
   const answers = () => spawnSync("curl", ["-fsS", "-m", "2", "-o", "/dev/null", `http://${THERE}:${PORT}/.well-known/t3/environment`], { stdio: "ignore" }).status === 0;
   /** Starts the server and says how many ms it took until it answered over the slow way. */
   function serve(app) {
+    if (answers()) throw new Error("another server is still there");
     const log = openSync(join(out, `server-${FOLDER[app.name].slice(1)}.log`), "a", 0o600);
     const start = performance.now();
     spawn("sudo", onServer(app, ["serve", "--host", THERE, "--port", PORT]), { cwd: app.there, detached: true, stdio: ["ignore", log, log] }).unref();
@@ -89,8 +92,11 @@ export function place({ given, out, here, tools, said, project }) {
     kill(() => ofApp(app));
   };
   const copy = (from, to) => { rmSync(to, { recursive: true, force: true }); execFileSync("cp", ["-a", "--reflink=auto", from, to]); };
+  const purge = () => said("sudo", ["sh", "-c", "sync; echo 3 > /proc/sys/vm/drop_caches"]);
   return {
     apps, remote,
+    /** Where the first line of the terminal stands in both windows: bash prints nothing before its prompt. */
+    prompt: { look: [0.2, 0.63, 0.5, 0.1], expect: ["bench-home/project"] },
     /** What stands before the words that `find` marks: tesseract does not read them on their mark. */
     unmarked: "The thread of 30000",
     counted: (app) => (remote
@@ -117,12 +123,12 @@ export function place({ given, out, here, tools, said, project }) {
     pairs: { "T3 Code": [[0.632, 0.542], [0.5, 0.636], [0.73, 0.771]], talia: [[0.5, 0.593]] },
     stop(app) { quitApp(app); kill(() => ofServer(app)); },
     keep: (app) => copy(app.home, app.kept),
-    again: (app) => { copy(app.kept, app.home); return remote ? { ready_ms: Math.round(serve(app)) } : undefined; },
+    again: (app) => { copy(app.kept, app.home); if (remote) purge(); return remote ? { ready_ms: Math.round(serve(app)) } : undefined; },
     front: (app) => window(app, false),
     size: (app) => window(app, true),
     allow() {},
     snap: (file) => said("import", ["-window", "root", file]),
-    purge: () => said("sudo", ["sh", "-c", "sync; echo 3 > /proc/sys/vm/drop_caches"]),
+    purge,
     machine: () => ({
       machine: "a virtual machine of GitHub's", chip: cpus()[0].model.trim(), cores: cpus().length, memory_gb: Math.round(totalmem() / 2 ** 30),
       system: /PRETTY_NAME="(.*)"/.exec(readFileSync("/etc/os-release", "utf8"))[1], screen: "1920x1080",
