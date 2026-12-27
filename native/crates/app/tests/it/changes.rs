@@ -13,6 +13,7 @@ use talia_native::app::{App, Main};
 use talia_native::{SIZE, diff_scenes, host_with, issues_scenes};
 use talia_native_client::changes::{Totals, Turn};
 use talia_native_client::connection::State as Connection;
+use talia_native_client::preferences;
 use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
@@ -1127,6 +1128,70 @@ fn a_diff_that_git_refuses_says_why() {
     let phase = main_of(&runtime).diff_phase();
     let failed = Phase::Failed("This branch has no base.".to_owned());
     assert_eq!(phase, Some(&failed));
+}
+
+#[test]
+fn a_commit_is_linked_to_its_page_on_the_host() {
+    const SHA: &str = "4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0";
+    let identity = |app: &mut App, identity: Value| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        for one in &mut shell.projects {
+            let identity = serde_json::from_value(identity.clone()).expect("an identity");
+            Arc::make_mut(one).repository_identity = Some(identity);
+        }
+        main.view.shell = Arc::new(shell);
+    };
+    let link = "Open commit 4f1c2a9 on host";
+    let mut runtime = scene("panel");
+    runtime.update(|app, _| {
+        identity(
+            app,
+            json!({"provider": "github", "canonicalKey": "github.com/harbour/lamp",
+                "locator": {"remoteUrl": "git@github.com:harbour/lamp.git"}}),
+        );
+    });
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Commits");
+    answer(
+        &mut runtime,
+        "review.getBranchCommits",
+        json!({"truncated": false, "commits": [{"sha": SHA, "subject": "Sound the signal at once",
+            "committedAt": "2026-12-21T11:55:00Z"}]}),
+    );
+    assert_eq!(
+        main_of(&runtime).commit_address(SHA),
+        Some(format!("https://github.com/harbour/lamp/commit/{SHA}"))
+    );
+    assert!(says(&runtime, link), "in the list of commits");
+    press(&mut runtime, "Sound the signal at once");
+    assert!(says(&runtime, link), "beside the scope");
+
+    // Where links open in talia, so does this one.
+    let setting = preferences::setting("browserLinkTarget").expect("the setting");
+    runtime.state.set_setting(setting, json!("app"));
+    let config = json!({"environment": {"capabilities": {"serverBrowser": true}}});
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.configured(&json!({"version": 1, "type": "snapshot", "config": config.clone()}));
+    });
+    settle(&mut runtime);
+    press(&mut runtime, link);
+    assert_eq!(
+        asked(&runtime, "preview.open")["url"],
+        format!("https://github.com/harbour/lamp/commit/{SHA}")
+    );
+
+    // A repository on no forge has no page to open.
+    runtime.update(|app, _| {
+        identity(
+            app,
+            json!({"canonicalKey": "git.example.com/harbour/lamp",
+                "locator": {"remoteUrl": "git@git.example.com:harbour/lamp.git"}}),
+        );
+    });
+    settle(&mut runtime);
+    assert!(!says(&runtime, link));
 }
 
 #[test]

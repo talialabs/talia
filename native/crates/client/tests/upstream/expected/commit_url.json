@@ -1,0 +1,282 @@
+[
+  {
+    "identity": {
+      "provider": "github",
+      "canonicalKey": "github.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "git@github.com:harbour/lamp.git"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://github.com/harbour/lamp/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "github",
+      "canonicalKey": "github.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "https://github.com/harbour/lamp.git"
+      }
+    },
+    "sha": "4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d04f1c2a9b77d0e14f1c2a9b77",
+    "url": "https://github.com/harbour/lamp/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d04f1c2a9b77d0e14f1c2a9b77"
+  },
+  {
+    "identity": {
+      "provider": "github",
+      "canonicalKey": "github.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "git@github.com:harbour/lamp.git"
+      }
+    },
+    "sha": "4f1c2a9",
+    "url": null
+  },
+  {
+    "identity": {
+      "provider": "github",
+      "canonicalKey": "github.com/harbour/lamp/more",
+      "locator": {
+        "remoteUrl": "git@github.com:harbour/lamp/more.git"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": null
+  },
+  {
+    "identity": {
+      "provider": "github",
+      "canonicalKey": "github.com/harbour/%2e%2e",
+      "locator": {
+        "remoteUrl": "git@github.com:harbour/x.git"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": null
+  },
+  {
+    "identity": {
+      "provider": "github",
+      "canonicalKey": "code.example.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "http://code.example.com:8080/harbour/lamp.git"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "http://code.example.com:8080/harbour/lamp/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "github",
+      "canonicalKey": "github.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "git@github.com:harbour/lamp.git"
+      },
+      "webUrl": "https://github.com/harbour/lamp/"
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://github.com/harbour/lamp/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "github",
+      "canonicalKey": "github.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "git@github.com:harbour/lamp.git"
+      },
+      "webUrl": "ftp://github.com/harbour/lamp"
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": null
+  },
+  {
+    "identity": {
+      "provider": "github",
+      "canonicalKey": "github.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "git@github.com:harbour/lamp.git"
+      },
+      "webUrl": "https://who:pass@github.com/harbour/lamp?tab=1#top"
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://github.com/harbour/lamp/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "github",
+      "canonicalKey": "github.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "git@github.com:harbour/lamp.git"
+      },
+      "webUrl": ""
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://github.com/harbour/lamp/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "gitlab",
+      "canonicalKey": "gitlab.com/harbour/tides/lamp",
+      "locator": {
+        "remoteUrl": "git@gitlab.com:harbour/tides/lamp.git"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://gitlab.com/harbour/tides/lamp/-/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "gitlab",
+      "canonicalKey": "altssh.gitlab.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "ssh://git@altssh.gitlab.com:443/harbour/lamp.git"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://gitlab.com/harbour/lamp/-/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "bitbucket",
+      "canonicalKey": "bitbucket.org/harbour/lamp",
+      "locator": {
+        "remoteUrl": "git@bitbucket.org:harbour/lamp.git"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://bitbucket.org/harbour/lamp/commits/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "forgejo",
+      "canonicalKey": "forge.example.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "https://forge.example.com:3000/harbour/lamp.git"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://forge.example.com:3000/harbour/lamp/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "forgejo",
+      "canonicalKey": "forge.example.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "git@forge.example.com:harbour/lamp.git"
+      },
+      "webUrl": "https://forge.example.com/git/harbour/lamp"
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://forge.example.com/git/harbour/lamp/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "gitcafe",
+      "canonicalKey": "gitcafe.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "git@gitcafe.com:harbour/lamp.git"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://gitcafe.com/harbour/lamp/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "azure-devops",
+      "canonicalKey": "ssh.dev.azure.com/v3/harbour/tides/lamp",
+      "locator": {
+        "remoteUrl": "git@ssh.dev.azure.com:v3/harbour/tides/lamp"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://dev.azure.com/harbour/tides/_git/lamp/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "azure-devops",
+      "canonicalKey": "harbour.visualstudio.com/tides/_git/lamp",
+      "locator": {
+        "remoteUrl": "https://harbour.visualstudio.com/tides/_git/lamp"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://dev.azure.com/harbour/tides/_git/lamp/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "azure-devops",
+      "canonicalKey": "dev.azure.com/harbour/_git/lamp",
+      "locator": {
+        "remoteUrl": "https://dev.azure.com/harbour/_git/lamp"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://dev.azure.com/harbour/lamp/_git/lamp/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "tanstack-source",
+      "canonicalKey": "source.tanstack.com/~harbour/lamp",
+      "locator": {
+        "remoteUrl": "https://source.tanstack.com/~harbour/lamp.git"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://source.tanstack.com/@~harbour/lamp/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "tanstack-source",
+      "canonicalKey": "source.tanstack.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "https://source.tanstack.com/harbour/lamp.git"
+      },
+      "webUrl": "https://source.tanstack.com/@harbour/lamp"
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": "https://source.tanstack.com/@harbour/lamp/commit/4f1c2a9b77d0e14f1c2a9b77d0e14f1c2a9b77d0"
+  },
+  {
+    "identity": {
+      "provider": "cursor-origin",
+      "canonicalKey": "cursor.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "https://cursor.com/codebase/harbour/lamp"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": null
+  },
+  {
+    "identity": {
+      "provider": "unknown",
+      "canonicalKey": "git.example.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "git@git.example.com:harbour/lamp.git"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": null
+  },
+  {
+    "identity": {
+      "canonicalKey": "github.com/harbour/lamp",
+      "locator": {
+        "remoteUrl": "git@github.com:harbour/lamp.git"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": null
+  },
+  {
+    "identity": {
+      "provider": "github",
+      "canonicalKey": "",
+      "locator": {
+        "remoteUrl": "git@github.com:harbour/lamp.git"
+      }
+    },
+    "sha": "4F1C2A9B77D0E14F1C2A9B77D0E14F1C2A9B77D0",
+    "url": null
+  }
+]

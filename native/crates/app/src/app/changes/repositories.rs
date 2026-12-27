@@ -137,6 +137,18 @@ impl Main {
         Some(self.diff_repository().map_or(folder, |one| one.cwd))
     }
 
+    /// The page of a commit on the project's forge. Only the thread's folder is a checkout of that
+    /// repository: of another one's commits no address is known.
+    #[must_use]
+    pub fn commit_address(&self, sha: &str) -> Option<String> {
+        if self.diff_repository().is_some() || self.diff_resolving() {
+            return None;
+        }
+        let project = self.current_project()?;
+        let project = { self.view.shell.projects.iter() }.find(|one| one.id == project)?;
+        project.repository_identity.as_ref()?.commit_url(sha)
+    }
+
     /// There is a checkout whose changes can be read.
     #[must_use]
     pub fn diff_is_git(&self) -> bool {
