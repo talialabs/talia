@@ -46,6 +46,8 @@ void drive_leaves(Drive *drive);
 /* Whether it was for it. `with` has `count` fields. */
 gboolean drive_told(Drive *drive, const char *what, guint count, char **with);
 
-int tabs(int count, char **words, gboolean boxed);
+int tabs(int count, char **words);
+/* box.c */
+int box(void);
 
 #endif

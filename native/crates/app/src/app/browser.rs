@@ -639,8 +639,27 @@ impl Main {
         behind: bool,
         failed: fn(&Refusal) -> Notice,
     ) {
-        self.browser.opening += 1;
         let launcher = self.right.launcher.clone();
+        let profile = profile.map(str::to_owned);
+        let opens = move |main: &mut Self| {
+            main.opens_browser_tab(thread, url, profile.as_deref(), behind, failed, launcher);
+        };
+        if let Some(opens) = self.waits_for_engine(Box::new(opens)) {
+            opens(self);
+        }
+    }
+
+    fn opens_browser_tab(
+        &mut self,
+        thread: String,
+        url: Option<String>,
+        profile: Option<&str>,
+        behind: bool,
+        failed: fn(&Refusal) -> Notice,
+        launcher: Option<String>,
+    ) {
+        self.tells_why_not_here();
+        self.browser.opening += 1;
         let mut call = browser::open(&thread, url.as_deref());
         browser_settings::open_with(&mut call, self.device());
         if self.opens_here_at(url.as_deref()) && !self.draws_for_server() {

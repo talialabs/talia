@@ -10,7 +10,7 @@ use rune::{El, Pixels, SurfaceFit, Waker, el};
 use serde_json::Value;
 
 use super::mcp::{Opened, Said};
-use super::tab::{self, Clear, Does, News, Profile, Tab};
+use super::tab::{self, Clear, Does, News, Profile, Tab, Tabs};
 use super::{Engine, Lost, Web};
 
 /// One page of it.
@@ -84,6 +84,8 @@ pub struct Scripted(
     pub Rc<RefCell<Vec<PathBuf>>>,
     /// Whether it takes doors.
     pub Rc<Cell<bool>>,
+    /// Whether its tabs run, and how often that was tried. They do unless a test says otherwise.
+    pub Rc<RefCell<(Option<Tabs>, u32)>>,
 );
 
 impl Scripted {
@@ -105,6 +107,18 @@ impl Engine for Scripted {
 
     fn run(&self, app: Opened) -> Rc<dyn Web> {
         self.page(&app.address, app.ground)
+    }
+
+    fn tabs(&self) -> Tabs {
+        self.5.borrow().0.clone().unwrap_or(Tabs::Run)
+    }
+
+    fn tries_tabs(&self, again: bool, _: Option<Waker>) {
+        let mut tried = self.5.borrow_mut();
+        let is_not = matches!(tried.0, Some(Tabs::Not(_)));
+        if tried.0 == Some(Tabs::Untried) || again && is_not {
+            *tried = (Some(Tabs::Trying), tried.1 + 1);
+        }
     }
 
     fn browse(&self, opened: tab::Opened) -> Result<Rc<dyn Tab>, Lost> {

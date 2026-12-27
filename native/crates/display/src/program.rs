@@ -29,6 +29,8 @@ pub enum Does<'a> {
     /// A browser's tabs (`tabs.c`), whose profile is kept in this folder, or nowhere, and whose
     /// downloads come into the other one.
     Tabs(Option<&'a Path>, &'a Path),
+    /// To see whether a page has a sandbox here (`box.c`).
+    Box,
 }
 
 /// Starts it with a display of its own, the one `way` goes to. The stream takes and gives lines.
@@ -49,7 +51,13 @@ pub fn start(way: Way, does: Does<'_>) -> io::Result<(Child, UnixStream)> {
             .arg("tabs")
             .arg(folder.unwrap_or(Path::new("")))
             .arg(downloads),
+        Does::Box => command.arg("box"),
     };
+    // The engine leaves the sandbox out where this is set: a website is not run so.
+    if matches!(does, Does::Tabs(..) | Does::Box) {
+        command.env_remove("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS");
+        command.env_remove("WEBKIT_FORCE_SANDBOX");
+    }
     command
         .env("WAYLAND_SOCKET", "0")
         .env("GDK_BACKEND", "wayland")

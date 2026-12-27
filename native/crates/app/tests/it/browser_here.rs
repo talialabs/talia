@@ -23,6 +23,7 @@ use tempfile::TempDir;
 
 use crate::{enter, goes_on, later, scene_timed, settle};
 
+mod boxes;
 mod marks;
 
 struct Trial {

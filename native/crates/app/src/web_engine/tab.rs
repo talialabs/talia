@@ -139,6 +139,26 @@ pub(crate) fn remove(folder: &Path) -> io::Result<()> {
     }
 }
 
+/// Whether tabs can run on this computer.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Tabs {
+    /// Nobody has asked for it to be tried yet.
+    #[default]
+    Untried,
+    /// It is being tried.
+    Trying,
+    Run,
+    Not(Unfit),
+}
+
+/// Why they cannot, and what the person can do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unfit {
+    pub why: String,
+    /// What to run in a terminal once.
+    pub command: Option<String>,
+}
+
 /// What a new tab is.
 pub struct Opened {
     pub address: String,

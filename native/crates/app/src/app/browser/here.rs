@@ -33,7 +33,7 @@ use crate::app::notices::Notice;
 use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::web_engine::tab::{
-    self, Cannot, Clear, Does, Downloaded, Found, News, Opened, Profile, Tab, Way,
+    self, Cannot, Clear, Does, Downloaded, Found, News, Opened, Profile, Tab, Tabs, Way,
 };
 use crate::web_engine::{Lost, is_web};
 
@@ -57,6 +57,8 @@ const SOON_LOOKS: u32 = 20;
 const MOST_PAGES: usize = 60;
 
 type Key = (String, String);
+/// Opens a tab.
+type Opens = Box<dyn FnOnce(&mut Main)>;
 
 /// A tab's page.
 pub(super) struct Page {
@@ -66,6 +68,8 @@ pub(super) struct Page {
     waits: bool,
     /// None once it ended by itself.
     pub(super) web: Option<Rc<dyn Tab>>,
+    /// Where it starts once it is known that the engine runs tabs.
+    starts: Option<String>,
     /// The tab is the server's, which has agents work in it and says itself where the page is
     /// ([`super::driven`]).
     pub(super) is_servers: bool,
@@ -110,6 +114,7 @@ impl Page {
             epoch: String::new(),
             waits: false,
             web,
+            starts: None,
             is_servers: false,
             driver: None,
             is_killed: false,
@@ -248,6 +253,10 @@ pub(crate) struct State {
     pub(super) count: u64,
     /// Why the engine does not run, once it was tried.
     gone: Option<String>,
+    /// What was known of its tabs when it was looked at last.
+    runs: Tabs,
+    /// New tabs that wait until it is known where they open.
+    opens: Vec<Opens>,
     /// When the pages were heard last.
     pub(super) now: Millis,
     pub(super) downloads: Option<PathBuf>,
@@ -363,11 +372,97 @@ impl Main {
 
     /// Why no page runs in this computer's web engine.
     #[must_use]
-    pub fn why_not_here(&self) -> Option<&str> {
-        if self.web_engine().0.is_none() {
-            return Some("This computer has no web engine that talia can use.");
+    pub fn why_not_here(&self) -> Option<String> {
+        let Some(engine) = self.web_engine().0 else {
+            return Some("This computer has no web engine that talia can use.".to_owned());
+        };
+        let gone = self.browser.here.gone.clone();
+        gone.or_else(|| match engine.tabs() {
+            Tabs::Not(unfit) => Some(unfit.why),
+            _ => None,
+        })
+    }
+
+    /// What is known of whether this computer's web engine runs tabs.
+    pub(crate) fn tabs_run_here(&self) -> Tabs {
+        self.web_engine()
+            .0
+            .map_or(Tabs::Untried, |engine| engine.tabs())
+    }
+
+    /// Has that tried again, after the person installed something.
+    pub fn tries_tabs_again(&mut self) {
+        if let (Some(engine), waker) = self.web_engine() {
+            engine.tries_tabs(true, waker);
         }
-        self.browser.here.gone.as_deref()
+    }
+
+    /// Keeps a new tab until it is known whether it runs here, which takes a moment after the app has
+    /// started. Gives it back where that is known, or not asked for.
+    pub(super) fn waits_for_engine(&mut self, opens: Opens) -> Option<Opens> {
+        let is_known = !matches!(self.tabs_run_here(), Tabs::Untried | Tabs::Trying);
+        if is_known || !self.opens_here() {
+            return Some(opens);
+        }
+        self.browser.opening += 1;
+        self.browser.here.opens.push(opens);
+        self.tries_engine();
+        None
+    }
+
+    fn tries_engine(&self) {
+        if let (Some(engine), waker) = self.web_engine() {
+            engine.tries_tabs(false, waker);
+        }
+    }
+
+    /// Finds out whether tabs run here, once that is needed, and goes on with what waited for it.
+    /// Whether something is known now that was not.
+    fn tend_engine(&mut self) -> bool {
+        if browser_settings::on_this_computer(self.device()) {
+            self.tries_engine();
+        }
+        let runs = self.tabs_run_here();
+        if self.browser.here.runs == runs {
+            return false;
+        }
+        self.browser.here.runs = runs.clone();
+        if matches!(runs, Tabs::Untried | Tabs::Trying) {
+            return true;
+        }
+        let pages = self.browser.here.pages.iter_mut();
+        let starts = pages.filter(|_| runs == Tabs::Run);
+        let starts = starts.filter_map(|(key, page)| Some((key.clone(), page.starts.take()?)));
+        for (key, url) in starts.collect::<Vec<_>>() {
+            self.start_here(&key, &url);
+        }
+        for opens in std::mem::take(&mut self.browser.here.opens) {
+            self.browser.opening = self.browser.opening.saturating_sub(1);
+            opens(self);
+        }
+        true
+    }
+
+    /// A new tab opens in the server's browser though the person chose this computer: they are told
+    /// why, once for each reason.
+    pub(super) fn tells_why_not_here(&mut self) {
+        let Tabs::Not(unfit) = self.tabs_run_here() else {
+            return;
+        };
+        if !browser_settings::on_this_computer(self.device())
+            || self.device().value(browser_settings::TOLD_WHY_NOT) == unfit.why.as_str()
+        {
+            return;
+        }
+        self.keep_preference(browser_settings::TOLD_WHY_NOT, unfit.why.as_str().into());
+        self.notify(
+            Notice::warning("New tabs open in the server's browser")
+                .text(unfit.why)
+                .action_tx("Show", |main, tx| {
+                    main.open_setting("browser-on-this-computer", tx);
+                })
+                .stays(),
+        );
     }
 
     /// Whether a new tab at this address runs here. A server's own `localhost` is not this
@@ -446,6 +541,14 @@ impl Main {
             return;
         };
         if self.browser.here.gone.is_some() {
+            return;
+        }
+        // Where it does not run, that is said in its place.
+        if engine.tabs() != Tabs::Run {
+            let page = self.browser.here.pages.entry(key.clone());
+            let page = page.or_insert_with(|| Page::new(None, Place::default()));
+            page.starts = Some(url.to_owned());
+            engine.tries_tabs(false, waker);
             return;
         }
         let epoch = self.run_of_thread(&key.0);
@@ -1070,13 +1173,14 @@ impl Main {
     /// Hears what the pages said. Whether there is something to draw, and when to come again.
     pub(in crate::app) fn tick_here(&mut self, now: Millis) -> (bool, Option<Millis>) {
         self.browser.here.now = now;
+        let is_known = self.tend_engine();
         self.tend_doors();
         self.tend_hosting();
         if self.browser.here.pages.is_empty() {
-            return (false, None);
+            return (is_known, None);
         }
         self.every_pane(Self::fit_here);
-        let (mut changed, mut due) = (self.tend_driven(), None::<Millis>);
+        let (mut changed, mut due) = (self.tend_driven() || is_known, None::<Millis>);
         let mut again = |at: Millis| due = Some(due.map_or(at, |due| due.min(at)));
         if let Some(at) = self.tend_films(now) {
             again(at);

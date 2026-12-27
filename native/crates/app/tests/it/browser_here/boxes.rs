@@ -1,0 +1,156 @@
+//! A computer whose web engine has no sandbox for a page: no website runs there, and the person hears why.
+
+use rune::Runtime;
+use serde_json::json;
+use talia_native::app::App;
+use talia_native::app::settings::Page;
+use talia_native::web_engine::tab::{Tabs, Unfit};
+use talia_native_client::Action;
+
+use super::{Server, Trial, calls, on};
+use crate::settle;
+
+const AT: &str = "https://a.example/";
+const WHY: &str = "It needs bubblewrap. Install that, then check again.";
+const RUN: &str = "sudo make-a-sandbox";
+
+impl Trial {
+    fn is(&mut self, tabs: Tabs) {
+        self.engine.5.borrow_mut().0 = Some(tabs);
+        self.tick();
+    }
+
+    fn cannot(&mut self) {
+        self.is(Tabs::Not(Unfit {
+            why: WHY.to_owned(),
+            command: Some(RUN.to_owned()),
+        }));
+    }
+
+    fn asks_for(&mut self, url: &str) {
+        let url = Some(url.to_owned());
+        self.runtime.update(move |app, _| {
+            app.main_mut().expect("main").new_browser_tab(url);
+        });
+        settle(&mut self.runtime);
+    }
+
+    fn runs(&self) -> usize {
+        self.engine.1.borrow().len()
+    }
+
+    fn settings(&mut self) {
+        self.runtime.update(|app, _| {
+            app.main_mut().expect("main").open_settings(Page::Browser);
+        });
+        settle(&mut self.runtime);
+    }
+}
+
+fn asked(runtime: &Runtime<App>) -> usize {
+    calls(runtime, "preview.open").len()
+}
+
+#[test]
+fn a_tab_waits_until_it_is_known_where_it_opens() {
+    let mut trial = on();
+    trial.engine.5.take();
+    trial.is(Tabs::Untried);
+    assert_eq!(
+        trial.engine.5.borrow().1,
+        1,
+        "it is tried once it is needed"
+    );
+    let before = asked(&trial.runtime);
+    trial.asks_for(AT);
+    assert_eq!(asked(&trial.runtime), before);
+    trial.is(Tabs::Run);
+    assert_eq!(asked(&trial.runtime), before + 1);
+    assert_eq!(trial.names("tab_5")["runtime"], "desktop");
+    assert_eq!(trial.page(0).opened.address, AT);
+}
+
+#[test]
+fn with_the_setting_off_nothing_is_tried() {
+    let mut trial = on();
+    trial.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.keep_preference("browserOnThisComputer", json!(false));
+    });
+    trial.is(Tabs::Untried);
+    trial.asks_for(AT);
+    assert_eq!(trial.names("tab_5")["runtime"], "server");
+    assert_eq!((trial.engine.5.borrow().1, trial.runs()), (0, 0));
+}
+
+#[test]
+fn without_a_sandbox_tabs_open_in_the_servers_browser_and_it_is_said_once() {
+    let mut trial = on();
+    trial.is(Tabs::Trying);
+    trial.asks_for(AT);
+    trial.cannot();
+    assert_eq!(trial.names("tab_5")["runtime"], "server");
+    assert_eq!(trial.runs(), 0);
+    let title = "New tabs open in the server's browser";
+    assert!(trial.named(title) && trial.named(WHY));
+    // Once, also over a start of the app: it is kept.
+    let kept = trial.runtime.state.main().expect("main").device();
+    assert_eq!(kept.value("browserOnThisComputerTold"), WHY);
+    trial.runtime.click("notice-1/close");
+    crate::later(1.0);
+    trial.tick();
+    assert!(!trial.named(title));
+    let next = trial.opens(Some("https://b.example/"), "tab_6");
+    assert_eq!(next["runtime"], "server");
+    assert!(!trial.named(title));
+
+    // Beside the setting it stays, with what to do.
+    trial.settings();
+    assert!(trial.named(WHY) && trial.named(RUN) && trial.named("Copy command"));
+    trial.runtime.click("browser-check-again");
+    settle(&mut trial.runtime);
+    assert_eq!(trial.engine.5.borrow().1, 1);
+    assert!(trial.named("Checking") && !trial.named(WHY));
+    trial.is(Tabs::Run);
+    assert!(!trial.named("Checking") && !trial.named(WHY));
+}
+
+#[test]
+fn a_tab_from_before_says_why_it_does_not_run() {
+    let mut trial = on();
+    trial.asks_for(AT);
+    trial.is(Tabs::Trying);
+    trial.names("tab_5");
+    // Nothing false is said while it waits.
+    assert!(trial.runs() == 0 && !trial.named("on the server's computer"));
+    trial.cannot();
+    assert!(trial.named("This page can't run on this computer.") && trial.named(RUN));
+    assert_eq!(trial.runs(), 0);
+    trial.runtime.click("browser-check-again");
+    trial.is(Tabs::Run);
+    assert_eq!(trial.runs(), 1);
+    assert_eq!(trial.page(0).opened.address, AT);
+}
+
+#[test]
+fn an_agents_tab_does_not_come_before_there_is_a_sandbox() {
+    let mut trial = on();
+    trial.is(Tabs::Trying);
+    let folder = trial.folder.path().to_owned();
+    trial.runtime.update(move |app, _| {
+        app.main_mut().expect("main").note_server_here(Some(folder));
+    });
+    trial.tick();
+    let hosts = |trial: &Trial| {
+        let main = trial.runtime.state.main().expect("main");
+        let Server::Scripted(actions) = &main.server else {
+            panic!("a scripted server");
+        };
+        actions.iter().any(|one| matches!(one, Action::Host { .. }))
+    };
+    assert!(!hosts(&trial));
+    trial.cannot();
+    assert!(!hosts(&trial));
+    trial.is(Tabs::Run);
+    assert!(hosts(&trial));
+}

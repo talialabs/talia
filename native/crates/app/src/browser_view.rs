@@ -615,7 +615,13 @@ fn host(look: &Look, reason: &str, press: impl Fn(&mut App) + 'static) -> Vec<El
         "This server's host is missing libraries its browser needs. Run this once on the host, \
          then try again:"
     };
-    let command = row()
+    let command = command_row(look, &setup.command);
+    vec![line(look, words), command, again(look, "Try again", press)]
+}
+
+/// What to run in a terminal, with a button that copies it.
+pub(crate) fn command_row(look: &Look, command: &str) -> El {
+    row()
         .max_w(460.0)
         .gap(8.0)
         .items_center()
@@ -625,7 +631,7 @@ fn host(look: &Look, reason: &str, press: impl Fn(&mut App) + 'static) -> Vec<El
         .border(1.0, look.edge)
         .fill(look.raised)
         .child(
-            text(setup.command.clone())
+            text(command.to_owned())
                 .font(TINY.mono())
                 .color(look.text)
                 .wrap(),
@@ -635,9 +641,8 @@ fn host(look: &Look, reason: &str, press: impl Fn(&mut App) + 'static) -> Vec<El
             look.hover,
             "browser-setup-copy",
             "Copy command",
-            &setup.command,
-        ));
-    vec![line(look, words), command, again(look, "Try again", press)]
+            command,
+        ))
 }
 
 /// Why there is no page to see.

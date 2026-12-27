@@ -14,7 +14,8 @@
  *
  * What a page may do is what crates/app/src/web_engine.rs says.
  *
- * With "tabs" as its first argument it is a browser's tabs instead: see tabs.c. */
+ * With "tabs" as its first argument it is a browser's tabs instead: see tabs.c. With "box" it only says whether a page
+ * can be kept in a box here: see box.c. */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -227,7 +228,8 @@ static void crashed(WebKitWebView *of, WebKitWebProcessTerminationReason why, gp
   exit(3);
 }
 
-/* The engine keeps pages in a box where the system can make one. Where it cannot, it would end. */
+/* The engine keeps a page in a box where the system can make one. Where it cannot, it would end. For a file of the
+ * project and an MCP app, which run without one then; a browser's tab does not. */
 static gboolean has_box(void) {
   char *proxy = g_find_program_in_path("xdg-dbus-proxy");
   char *test[] = {"bwrap", "--unshare-all", "--ro-bind", "/", "/", "true", NULL};
@@ -309,16 +311,16 @@ int main(int count, char **words) {
   /* What a library prints is no message to the app. */
   out = dup(1);
   dup2(2, 1);
-  gboolean boxed = has_box();
   gtk_init(NULL, NULL);
   cut_kind(GTK_TYPE_WINDOW, &windows);
   cut_kind(GTK_TYPE_POPOVER, &bubbles);
   if (count < 2 || out < 0) return 2;
-  if (!strcmp(words[1], "tabs")) return tabs(count, words, boxed);
+  if (!strcmp(words[1], "box")) return box();
+  if (!strcmp(words[1], "tabs")) return tabs(count, words);
   is_app = count > 2 && !strcmp(words[2], "app");
 
   WebKitWebContext *context = webkit_web_context_new_ephemeral();
-  webkit_web_context_set_sandbox_enabled(context, boxed);
+  webkit_web_context_set_sandbox_enabled(context, has_box());
   g_signal_connect(context, "download-started", G_CALLBACK(no_download), NULL);
 
   WebKitUserContentManager *content = webkit_user_content_manager_new();

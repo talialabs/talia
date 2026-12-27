@@ -1,0 +1,120 @@
+//! Whether the web engine keeps a page in a sandbox on this system. Only a trial tells: the programs can be there and the
+//! system refuse them, and in some containers the engine leaves the sandbox out and says nothing. So the program runs a page
+//! of ours in one and looks at the process that has it (`native/web-linux/box.c`).
+
+use std::io::{self, BufRead as _, BufReader};
+use std::path::Path;
+use std::time::Duration;
+
+use crate::program::{Does, start};
+use crate::{Screen, Size, Tell};
+
+/// It takes half a second. A computer that has much to do gets more.
+const LONGEST: Duration = Duration::from_secs(20);
+/// What the shell and the system's loader end with where a program or a library is not there.
+const NOT_THERE: i32 = 127;
+/// What the engine makes a sandbox with. The packages have the same names.
+const NEEDS: [&str; 2] = ["bubblewrap", "xdg-dbus-proxy"];
+const PROGRAMS: [&str; 2] = ["bwrap", "xdg-dbus-proxy"];
+
+/// Why it does not.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Boxless {
+    /// The engine itself does not start.
+    NoEngine,
+    /// These packages are not installed.
+    Missing(Vec<&'static str>),
+    /// AppArmor lets no program make one that it has no profile for, as on Ubuntu since 24.04.
+    AppArmor,
+    /// The system lets no program make one, or the engine leaves it out here.
+    Refused,
+}
+
+/// Tries it. It takes a while, so not on a thread that draws.
+///
+/// # Errors
+/// When a page of the engine's has no sandbox.
+pub fn tried() -> Result<(), Boxless> {
+    match runs() {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(why(Path::new("/"), &folders())),
+        Err(_) => Err(Boxless::NoEngine),
+    }
+}
+
+/// Whether the page had one.
+fn runs() -> io::Result<bool> {
+    // What it shows is not looked at.
+    let (screen, theirs) = Screen::open(|_| {})?;
+    screen.tell(
+        0,
+        Tell::Size(Size {
+            width: 100,
+            height: 100,
+            scale: 1,
+        }),
+    );
+    let (mut child, line) = start(theirs, Does::Box)?;
+    line.set_read_timeout(Some(LONGEST))?;
+    let mut said = String::new();
+    // It ends by itself where it has nothing to say, and else is not needed any more.
+    if !matches!(BufReader::new(line).read_line(&mut said), Ok(0)) {
+        let _ = child.kill();
+    }
+    let ended = child.wait()?;
+    if ended.code() == Some(NOT_THERE) {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+    Ok(said.trim_end() == "box 1")
+}
+
+fn folders() -> Vec<std::path::PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut all: Vec<_> = std::env::split_paths(&path).collect();
+    all.push("/usr/bin".into());
+    all
+}
+
+/// Why it failed, by what is in the system at `top`, which looks for programs in `folders`.
+fn why(top: &Path, folders: &[std::path::PathBuf]) -> Boxless {
+    let is_there = |program: &str| folders.iter().any(|folder| folder.join(program).is_file());
+    let missing = NEEDS.into_iter().zip(PROGRAMS);
+    let missing: Vec<_> = missing
+        .filter(|(_, program)| !is_there(program))
+        .map(|(package, _)| package)
+        .collect();
+    if !missing.is_empty() {
+        return Boxless::Missing(missing);
+    }
+    let rule = top.join("proc/sys/kernel/apparmor_restrict_unprivileged_userns");
+    if std::fs::read_to_string(rule).is_ok_and(|is| is.trim() == "1") {
+        return Boxless::AppArmor;
+    }
+    Boxless::Refused
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_missing_is_named_and_else_what_refuses() {
+        let top = std::env::temp_dir().join(format!("talia-boxed-{}", std::process::id()));
+        let (bin, rules) = (top.join("bin"), top.join("proc/sys/kernel"));
+        std::fs::create_dir_all(&bin).expect("a folder");
+        std::fs::create_dir_all(&rules).expect("a folder");
+        let folders = [bin.clone()];
+        let rule = rules.join("apparmor_restrict_unprivileged_userns");
+        std::fs::write(&rule, "1\n").expect("a rule");
+        let both = vec!["bubblewrap", "xdg-dbus-proxy"];
+        assert_eq!(why(&top, &folders), Boxless::Missing(both));
+        std::fs::write(bin.join("bwrap"), "").expect("a program");
+        let one = vec!["xdg-dbus-proxy"];
+        assert_eq!(why(&top, &folders), Boxless::Missing(one));
+        std::fs::write(bin.join("xdg-dbus-proxy"), "").expect("a program");
+        assert_eq!(why(&top, &folders), Boxless::AppArmor);
+        std::fs::write(&rule, "0\n").expect("a rule");
+        assert_eq!(why(&top, &folders), Boxless::Refused);
+        std::fs::remove_dir_all(&top).expect("gone");
+    }
+}

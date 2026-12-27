@@ -4,15 +4,16 @@
 use rune::{El, Key, KeyEvent, Tx, col, el, row, text};
 use rune_kit::TextInput;
 use talia_native_client::browser::Tab;
+use talia_native_client::browser_settings::on_this_computer;
 use talia_native_parts::button::{IconButton, Square};
 
 use crate::app::browser::here::{ELSEWHERE, NO_WAY, STOPPED};
 use crate::app::browser::{Live, PAGE};
 use crate::app::{App, Main};
-use crate::browser_view::{again, cover, line, title};
+use crate::browser_view::{again, command_row, cover, line, title};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
-use crate::web_engine::tab::Found;
+use crate::web_engine::tab::{Found, Tabs, Unfit};
 
 /// The field of the find bar.
 pub const FIND: &str = "browser-find";
@@ -73,6 +74,48 @@ pub(crate) fn with_keys(place: El, main: &Main) -> El {
     })
 }
 
+/// The command that lets pages run here, where there is one, and a way to have that tried again.
+fn can_be_done(look: &Look, unfit: &Unfit) -> Vec<El> {
+    let command = unfit
+        .command
+        .as_deref()
+        .map(|command| command_row(look, command));
+    let tries = again(look, "Check again", |app: &mut App| {
+        if let Some(main) = app.main_mut() {
+            main.tries_tabs_again();
+        }
+    })
+    .key("browser-check-again");
+    command.into_iter().chain([tries]).collect()
+}
+
+/// Under the setting that has pages run here: why they do not, and what the person can do.
+pub(crate) fn under_setting(look: &Look, main: &Main) -> Option<El> {
+    if !on_this_computer(main.device()) {
+        return None;
+    }
+    let words = |words: String| text(words).font(SMALL).color(look.text).wrap();
+    let children = match main.tabs_run_here() {
+        Tabs::Not(unfit) => {
+            let why = format!("New tabs open in the server's browser. {}", unfit.why);
+            let mut all = vec![words(why)];
+            all.extend(can_be_done(look, &unfit));
+            all
+        }
+        Tabs::Trying => vec![words("Checking…".to_owned())],
+        Tabs::Untried | Tabs::Run => return None,
+    };
+    Some(
+        col()
+            .key("browser-why-not-here")
+            .role("status")
+            .gap(8.0)
+            .pt(4.0)
+            .items_start()
+            .children(children),
+    )
+}
+
 /// Why there is no page to see, or none but the engine's own error page.
 pub(crate) fn notice(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
     let instead = |mut children: Vec<El>| {
@@ -90,10 +133,14 @@ pub(crate) fn notice(look: &Look, main: &Main, tab: &Tab) -> Option<El> {
         cover(look, children).key("browser-elsewhere")
     };
     if let Some(why) = main.why_not_here() {
-        return Some(instead(vec![
+        let mut words = vec![
             title(look, "This page can't run on this computer."),
-            line(look, why.to_owned()),
-        ]));
+            line(look, why).max_w(460.0),
+        ];
+        if let Tabs::Not(unfit) = main.tabs_run_here() {
+            words.extend(can_be_done(look, &unfit));
+        }
+        return Some(instead(words));
     }
     if let Some(failure) = { tab.failure.as_ref() }.filter(|failure| failure.code == STOPPED) {
         let reload = again(look, "Reload", |app: &mut App| {
