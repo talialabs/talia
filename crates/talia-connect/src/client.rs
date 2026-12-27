@@ -27,7 +27,7 @@ use crate::files::{FileError, Files, Link, Preferences};
 use crate::http::{Told, json, malformed, object, unkept};
 use crate::jwt::PublicKey;
 use crate::link::{Endpoint, Linker, Provider};
-use crate::place::secure;
+use crate::place::{is_here, secure};
 use crate::reach::{Reach, Reached};
 use crate::service::{Kind, Service, ServiceError};
 
@@ -56,6 +56,9 @@ pub(crate) struct Clients {
     pub preferring: tokio::sync::Mutex<()>,
     /// The account service of a test is on this machine.
     pub here: bool,
+    /// The only account service that an app may link this machine with. None when the environment
+    /// names one that cannot be read: then there is none.
+    pub service: Option<String>,
 }
 
 /// `TrimmedNonEmptyString`.
@@ -215,6 +218,7 @@ fn unavailable(message: &str, status: &Value) -> Response {
     )
 }
 
+const NO_ISSUER: &str = "Relay issuer must be a secure absolute HTTPS URL.";
 const NOT_STARTED: &str = "Managed endpoint runtime could not be started.";
 const NOT_LINKED: &str = "Link this environment to T3 Connect first.";
 const NOT_WRITTEN: &str = "Could not persist environment relay configuration.";
@@ -328,8 +332,7 @@ impl Config {
         let service =
             service.ok_or_else(|| bad("Relay URL must be a secure absolute HTTPS URL."))?;
         let issuer = match &self.relay_issuer {
-            Some(issuer) => secure(issuer, here)
-                .ok_or_else(|| bad("Relay issuer must be a secure absolute HTTPS URL."))?,
+            Some(issuer) => secure(issuer, here).ok_or_else(|| bad(NO_ISSUER))?,
             None => service.clone(),
         };
         let is_blank = |text: &str| talia_prims::js::trim(text).is_empty();
@@ -425,8 +428,33 @@ impl Clients {
             .map_err(|error| failed(message, &error))
     }
 
+    /// Refuses a link with another account service than this talia's. Upstream takes any: an app of
+    /// upstream's that is signed in to its maker's service would link this machine there, in place
+    /// of Talia Connect. One that this machine is linked with already may renew its link.
+    async fn is_ours(&self, service: &str) -> Result<(), Response> {
+        if self.service.as_deref() == Some(service) || (self.here && is_here(service)) {
+            return Ok(());
+        }
+        let link = self.on_files(NOT_READ, |files, _| link_of(files)).await?;
+        if link.is_some_and(|link| link.service == service) {
+            return Ok(());
+        }
+        Err(bad(&match &self.service {
+            Some(own) => format!(
+                "An app can link this machine only with the account service {own}. For another \
+                 one, start its server with the TALIA_CONNECT_ variables of that service."
+            ),
+            None => "An app cannot link this machine: the TALIA_CONNECT_ variables of its server \
+                     are not complete."
+                .to_owned(),
+        }))
+    }
+
     async fn link_proof(&self, request: Request) -> Result<Response, Response> {
         let (wanted, _): (ProofWanted, _) = self.sent(request, CONFIGURE).await?;
+        // Before the service gets a proof with which it takes the machine in.
+        let service = secure(&wanted.relay_issuer, self.here).ok_or_else(|| bad(NO_ISSUER))?;
+        self.is_ours(&service).await?;
         let endpoint = Endpoint {
             http_base_url: wanted.endpoint.http_base_url.0,
             ws_base_url: wanted.endpoint.ws_base_url.0,
@@ -448,6 +476,7 @@ impl Clients {
     async fn relay_config(&self, request: Request) -> Result<Response, Response> {
         let (config, _): (Config, _) = self.sent(request, CONFIGURE).await?;
         let brought = config.checked(self.here)?;
+        self.is_ours(&brought.service).await?;
         let clock = self.asked.env.clock.as_ref();
         let times = [WAITS, LINKS].map(|long| clock.monotonic() + long);
         let pending = self.on_files(NOT_WRITTEN, move |files, desk| {

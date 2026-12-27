@@ -18,6 +18,7 @@ use crate::http;
 use crate::internet::Internet;
 use crate::keeper::Keeper;
 use crate::link::Linker;
+use crate::place::{NoPlace, Place};
 use crate::reach::{Outside, Reach};
 use crate::sign_in::SignIn;
 use crate::signatures::{PushSignatures, Signatures};
@@ -31,6 +32,8 @@ pub struct ConnectFeature {
     /// In place of the internet.
     outside: Option<Arc<dyn Outside>>,
     names: Option<Arc<Names>>,
+    /// The account service that an app may link this server with.
+    place: Result<Place, NoPlace>,
 }
 
 /// Gives a text with the commands of talia in it as they are called on this
@@ -38,8 +41,9 @@ pub struct ConnectFeature {
 pub type Names = dyn Fn(&str, &Path) -> String + Send + Sync;
 
 impl Default for ConnectFeature {
+    /// With the account service that the environment names, or talia's own.
     fn default() -> Self {
-        Self::new(Arc::new(SystemRandom))
+        Self::new(Arc::new(SystemRandom)).of(Place::read(|name| std::env::var(name).ok()))
     }
 }
 
@@ -51,7 +55,15 @@ impl ConnectFeature {
             random,
             outside: None,
             names: None,
+            place: Place::read(|_| None),
         }
+    }
+
+    /// An app may link this server with this account service, in place of talia's own.
+    #[must_use]
+    pub fn of(mut self, place: Result<Place, NoPlace>) -> Self {
+        self.place = place;
+        self
     }
 
     /// What a check says to do, and what an app shows for copying, names the commands by `names`.
@@ -121,6 +133,7 @@ fn clients(
     lent: Arc<Lent>,
     outside: Option<Arc<dyn Outside>>,
     name: Box<dyn Fn(&str) -> String + Send + Sync>,
+    service: Option<String>,
 ) -> Result<Clients, NoAnswer> {
     let web = Web::new(Arc::clone(&asked.env.clock))?;
     let here = outside.is_some();
@@ -143,6 +156,7 @@ fn clients(
         reach: Arc::new(reach),
         preferring: tokio::sync::Mutex::default(),
         here,
+        service,
     })
 }
 
@@ -182,6 +196,13 @@ impl Feature for ConnectFeature {
         let rights = app.wants::<dyn ConnectRights>();
         let (random, outside) = (Arc::clone(&self.random), self.outside.clone());
         let names = self.names.clone();
+        let service = match &self.place {
+            Ok(place) => Some(place.service.clone()),
+            Err(why) => {
+                tracing::warn!("Talia Connect: no app can link this machine: {why}");
+                None
+            }
+        };
         let shared = Shared::default();
         http::register(app, &shared);
         client::register(app, &shared);
@@ -195,6 +216,7 @@ impl Feature for ConnectFeature {
             let (auth, lent) = ((auth.clone(), rights.clone()), Arc::clone(to_lend.get()));
             let outside = outside.clone();
             let base_dir = started.get().base_dir.clone();
+            let service = service.clone();
             let name: Box<dyn Fn(&str) -> String + Send + Sync> = match names.clone() {
                 Some(names) => Box::new(move |text| names(text, &base_dir)),
                 None => Box::new(str::to_owned),
@@ -220,7 +242,7 @@ impl Feature for ConnectFeature {
                     pruned: Default::default(),
                 });
                 // Without it the server is as good as ever, but not linked.
-                let clients = clients(&asked, auth, port, lent, outside, name);
+                let clients = clients(&asked, auth, port, lent, outside, name, service);
                 let clients = clients.map(Arc::new);
                 let clients = clients.inspect_err(|error| {
                     tracing::error!(%error, "Talia Connect does not work");

@@ -143,8 +143,8 @@ async fn heard(client: &mut Client) -> Heard {
     }
 }
 
-/// The server signs that it is the one, takes no link of a service that is not reached over
-/// `https`, as this stand-in, and says so: then the service has to forget the link again.
+/// The server takes no link of a service that is not reached over `https`, as this stand-in, and says
+/// so before it signs anything: the service hears of no link.
 #[tokio::test]
 async fn a_server_answers_the_switch_of_the_app() {
     let _turn = ONE_AT_A_TIME.lock().await;
@@ -188,8 +188,7 @@ async fn a_server_answers_the_switch_of_the_app() {
         "{failure:?}"
     );
     let links = "/v1/client/environment-links";
-    assert_eq!(there.count(links), 1);
-    assert!(there.unlinked.load(std::sync::atomic::Ordering::SeqCst));
+    assert_eq!(there.count(links), 0);
     assert_eq!(press(3, false).await, Ok(None));
 }
 

@@ -17,7 +17,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
 use talia_app::{App, Feature, Phase, assemble};
-use talia_connect::{ConnectFeature, Files, Place, PushSignatures};
+use talia_connect::{ConnectFeature, Files, NoPlace, Place, PushSignatures};
 use talia_kernel::RelayHooks;
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, DateTimeUtc, ManualClock, SeededRandom};
@@ -261,6 +261,8 @@ pub struct Linked {
     /// Says what a session could be given, in place of talia-auth. With it the program is in the
     /// data folder.
     pub rights: Option<Rights>,
+    /// The account service that the environment names, if it names one.
+    pub place: Option<Result<Place, NoPlace>>,
     app: Option<App>,
     router: Router,
     /// Holds a lent tunnel open, in place of talia-tunnel.
@@ -293,6 +295,7 @@ impl Linked {
             hooks: None,
             signatures: None,
             rights: None,
+            place: None,
             app: None,
             router: Router::new(),
             holds: None,
@@ -355,6 +358,9 @@ impl Linked {
                     &format!("`{} ", base_dir.join("talia").display()),
                 )
             }));
+        }
+        if let Some(place) = self.place.take() {
+            connect = connect.of(place);
         }
         let webhooks = Webhooks::default();
         let notices = Notices::default();

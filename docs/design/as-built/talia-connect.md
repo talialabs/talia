@@ -11,7 +11,7 @@ the page, Clerk's public key and the id of Clerk's OAuth client. For another
 service, `TALIA_CONNECT_URL`, `TALIA_CONNECT_PAGE_URL`, `TALIA_CONNECT_CLERK_KEY`
 and `TALIA_CONNECT_CLI_CLIENT_ID` take their place, all four or none: a sign-in
 at one service must not go to another. A link keeps the values that it was made
-with, so a server never needs the variables.
+with, so a server needs the variables only for links that an app brings (below).
 
 **The commands** (`command.rs`): `talia connect`, `login`, `status [--json]`,
 `unlink`, `logout`, and for a machine that nobody signs in on (below) `--for
@@ -131,6 +131,11 @@ the app brings it here. So nobody is signed in on this machine.
 - The service's address may only be `https://` without a path, as upstream. The
   exception for a service on 127.0.0.1 is `ConnectFeature::on_this_machine`,
   which only tests call.
+- **Only with one service** (`Clients::is_ours`), which upstream does not ask: talia's own, or the one that the
+  `TALIA_CONNECT_` variables of the server name. T3's phone app, paired with full rights and signed in to T3 Connect,
+  links the machine to T3's service when Live Activities are switched on, and that would take the place of Talia
+  Connect. It is refused at the proof already, before that service takes the machine in, and again at the link itself.
+  A machine that is linked with another service since before keeps that link and may renew it.
 - `talia connect unlink` has no sign-in to tell the service with. It ends the
   link here, says that the account still lists the machine, and names the page,
   or `talia connect login` and `unlink` again.
