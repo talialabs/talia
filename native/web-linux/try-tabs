@@ -29,7 +29,7 @@ never() { ! grep -qE -- "$1" "$work/heard" || fail "heard: $1"; }
 
 cargo run --locked -q -p talia-native-display --example boxed >"$work/heard" 2>"$work/errors"
 heard 'Ok\(\(\)\)'
-# It holds also where the person has switched the engine's sandbox off, and one that cannot be is found out.
+# It holds also where the person has switched the engine's sandbox off.
 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 cargo run --locked -q -p talia-native-display --example boxed >"$work/heard"
 heard 'Ok\(\(\)\)'
 

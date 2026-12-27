@@ -214,9 +214,10 @@ fn unfit(why: &Boxless) -> Unfit {
     let (why, command) = match why {
         Boxless::NoEngine => (format!("{NOT_STARTED}."), None),
         Boxless::Missing(packages) => {
+            let them = if packages.len() == 1 { "it" } else { "them" };
             let packages = packages.join(" and ");
             (
-                format!("{FOR} It needs {packages}. Install that, then check again."),
+                format!("{FOR} It needs {packages}. Install {them}, then check again."),
                 None,
             )
         }
@@ -228,6 +229,10 @@ fn unfit(why: &Boxless) -> Unfit {
             format!(
                 "{FOR} This system does not let it start: programs may not use user namespaces here."
             ),
+            None,
+        ),
+        Boxless::Unknown => (
+            format!("{FOR} It did not start, and talia could not find out why. Check again."),
             None,
         ),
     };

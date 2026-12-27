@@ -5,10 +5,10 @@ use serde_json::json;
 use talia_native::app::App;
 use talia_native::app::settings::Page;
 use talia_native::web_engine::tab::{Tabs, Unfit};
-use talia_native_client::Action;
+use talia_native_client::{Action, Event};
 
-use super::{Server, Trial, calls, on};
-use crate::settle;
+use super::{Said, Server, Trial, calls, on};
+use crate::{enter, settle};
 
 const AT: &str = "https://a.example/";
 const WHY: &str = "It needs bubblewrap. Install that, then check again.";
@@ -129,9 +129,71 @@ fn a_tab_from_before_says_why_it_does_not_run() {
     trial.cannot();
     assert!(trial.named("This page can't run on this computer.") && trial.named(RUN));
     assert_eq!(trial.runs(), 0);
+    // "Refresh" tries it too.
+    trial.runtime.click("browser:Refresh");
+    settle(&mut trial.runtime);
+    assert_eq!(trial.engine.5.borrow().1, 1);
+    trial.cannot();
     trial.runtime.click("browser-check-again");
     trial.is(Tabs::Run);
     assert_eq!(trial.runs(), 1);
+    assert_eq!(trial.page(0).opened.address, AT);
+}
+
+impl Trial {
+    /// The line came back to the same run of the server, which lists the tab as it knows it.
+    fn comes_back_to(&mut self, url: &str) {
+        self.hears(Said::Again);
+        let lists = calls(&self.runtime, "preview.list");
+        let (number, asked) = lists.into_iter().next_back().expect("a list");
+        let answer = Ok(json!({"serverEpoch": "one", "revision": 9, "sessions": [{
+            "tabId": "tab_5", "threadId": asked["threadId"], "runtime": "desktop",
+            "navStatus": {"_tag": "Success", "url": url, "title": "A lamp"},
+            "canGoBack": false, "canGoForward": false}]}));
+        self.runtime.update(move |app, _| {
+            let main = app.main_mut().expect("main");
+            main.heard(Event::Answered { number, answer });
+        });
+        crate::later(1.0);
+        self.tick();
+    }
+}
+
+#[test]
+fn a_tab_that_can_not_run_keeps_its_address_over_a_new_connection() {
+    let mut trial = on();
+    trial.asks_for(AT);
+    trial.is(Tabs::Trying);
+    trial.names("tab_5");
+    trial.cannot();
+    trial.comes_back_to(AT);
+    assert!(trial.named("This page can't run on this computer.") && trial.named(RUN));
+    let told = trial.told();
+    assert!(!told.is_empty());
+    assert!(
+        told.iter().all(|one| one["navStatus"]["url"] == AT),
+        "{told:?}"
+    );
+    trial.runtime.click("browser-check-again");
+    trial.is(Tabs::Run);
+    assert_eq!(trial.page(0).opened.address, AT);
+}
+
+#[test]
+fn an_address_typed_in_an_empty_tab_that_can_not_run_is_answered() {
+    let mut trial = on();
+    trial.runtime.update(|app, _| {
+        app.main_mut().expect("main").new_browser_tab(None);
+    });
+    trial.is(Tabs::Trying);
+    trial.names("tab_5");
+    trial.cannot();
+    trial.runtime.click("browser-address");
+    enter(&mut trial.runtime, "a.example");
+    settle(&mut trial.runtime);
+    assert!(trial.named("This page can't run on this computer.") && trial.named(RUN));
+    trial.runtime.click("browser-check-again");
+    trial.is(Tabs::Run);
     assert_eq!(trial.page(0).opened.address, AT);
 }
 

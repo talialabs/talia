@@ -3,7 +3,8 @@
 //! of ours in one and looks at the process that has it (`native/web-linux/box.c`).
 
 use std::io::{self, BufRead as _, BufReader};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use crate::program::{Does, start};
@@ -26,8 +27,10 @@ pub enum Boxless {
     Missing(Vec<&'static str>),
     /// AppArmor lets no program make one that it has no profile for, as on Ubuntu since 24.04.
     AppArmor,
-    /// The system lets no program make one, or the engine leaves it out here.
+    /// The system lets no program make one.
     Refused,
+    /// The system would let it. The engine was too slow or ended, or leaves the sandbox out here.
+    Unknown,
 }
 
 /// Tries it. It takes a while, so not on a thread that draws.
@@ -37,7 +40,7 @@ pub enum Boxless {
 pub fn tried() -> Result<(), Boxless> {
     match runs() {
         Ok(true) => Ok(()),
-        Ok(false) => Err(why(Path::new("/"), &folders())),
+        Ok(false) => Err(why(Path::new("/"), &folders(), makes_one)),
         Err(_) => Err(Boxless::NoEngine),
     }
 }
@@ -68,16 +71,30 @@ fn runs() -> io::Result<bool> {
     Ok(said.trim_end() == "box 1")
 }
 
-fn folders() -> Vec<std::path::PathBuf> {
+fn folders() -> Vec<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let mut all: Vec<_> = std::env::split_paths(&path).collect();
     all.push("/usr/bin".into());
     all
 }
 
+/// Whether the system lets this `bwrap` shut something in, here itself: it says its version and ends.
+fn makes_one(bwrap: &Path) -> bool {
+    let mut tries = Command::new(bwrap);
+    tries.args(["--unshare-user", "--unshare-pid", "--unshare-net"]);
+    tries.args(["--ro-bind", "/", "/"]).arg(bwrap);
+    let tries = tries.arg("--version").stdin(Stdio::null());
+    let ended = tries.stdout(Stdio::null()).stderr(Stdio::null()).status();
+    ended.is_ok_and(|ended| ended.success())
+}
+
 /// Why it failed, by what is in the system at `top`, which looks for programs in `folders`.
-fn why(top: &Path, folders: &[std::path::PathBuf]) -> Boxless {
-    let is_there = |program: &str| folders.iter().any(|folder| folder.join(program).is_file());
+fn why(top: &Path, folders: &[PathBuf], makes_one: impl Fn(&Path) -> bool) -> Boxless {
+    let place = |program: &str| {
+        let mut all = folders.iter().map(|folder| folder.join(program));
+        all.find(|place| place.is_file())
+    };
+    let is_there = |program: &str| place(program).is_some();
     let missing = NEEDS.into_iter().zip(PROGRAMS);
     let missing: Vec<_> = missing
         .filter(|(_, program)| !is_there(program))
@@ -85,6 +102,9 @@ fn why(top: &Path, folders: &[std::path::PathBuf]) -> Boxless {
         .collect();
     if !missing.is_empty() {
         return Boxless::Missing(missing);
+    }
+    if place(PROGRAMS[0]).is_some_and(|bwrap| makes_one(&bwrap)) {
+        return Boxless::Unknown;
     }
     let rule = top.join("proc/sys/kernel/apparmor_restrict_unprivileged_userns");
     if std::fs::read_to_string(rule).is_ok_and(|is| is.trim() == "1") {
@@ -107,14 +127,19 @@ mod tests {
         let rule = rules.join("apparmor_restrict_unprivileged_userns");
         std::fs::write(&rule, "1\n").expect("a rule");
         let both = vec!["bubblewrap", "xdg-dbus-proxy"];
-        assert_eq!(why(&top, &folders), Boxless::Missing(both));
+        let refused = |_: &Path| false;
+        assert_eq!(why(&top, &folders, refused), Boxless::Missing(both));
         std::fs::write(bin.join("bwrap"), "").expect("a program");
         let one = vec!["xdg-dbus-proxy"];
-        assert_eq!(why(&top, &folders), Boxless::Missing(one));
+        assert_eq!(why(&top, &folders, refused), Boxless::Missing(one));
         std::fs::write(bin.join("xdg-dbus-proxy"), "").expect("a program");
-        assert_eq!(why(&top, &folders), Boxless::AppArmor);
+        assert_eq!(why(&top, &folders, refused), Boxless::AppArmor);
+        // The rule holds, and this program has its profile.
+        let mine = bin.join("bwrap");
+        let lets = |bwrap: &Path| bwrap == mine;
+        assert_eq!(why(&top, &folders, lets), Boxless::Unknown);
         std::fs::write(&rule, "0\n").expect("a rule");
-        assert_eq!(why(&top, &folders), Boxless::Refused);
+        assert_eq!(why(&top, &folders, refused), Boxless::Refused);
         std::fs::remove_dir_all(&top).expect("gone");
     }
 }

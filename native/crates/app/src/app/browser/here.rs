@@ -423,12 +423,14 @@ impl Main {
             self.tries_engine();
         }
         let runs = self.tabs_run_here();
-        if self.browser.here.runs == runs {
-            return false;
-        }
+        let is_new = self.browser.here.runs != runs;
         self.browser.here.runs = runs.clone();
         if matches!(runs, Tabs::Untried | Tabs::Trying) {
-            return true;
+            return is_new;
+        }
+        // Another server's screen can have had it tried again, with the same answer.
+        if !is_new && self.browser.here.opens.is_empty() {
+            return false;
         }
         let pages = self.browser.here.pages.iter_mut();
         let starts = pages.filter(|_| runs == Tabs::Run);
@@ -548,22 +550,26 @@ impl Main {
         if self.browser.here.gone.is_some() {
             return;
         }
-        // Where it does not run, that is said in its place.
-        if engine.tabs() != Tabs::Run {
-            let page = self.browser.here.pages.entry(key.clone());
-            let page = page.or_insert_with(|| Page::new(None, Place::default()));
-            page.starts = Some(url.to_owned());
-            engine.tries_tabs(false, waker);
-            return;
-        }
+        let runs = engine.tabs() == Tabs::Run;
         let epoch = self.run_of_thread(&key.0);
         let is_servers = known.is_servers;
         let place = Place {
             url: url.to_owned(),
             title: known.title.clone(),
-            loading: !url.is_empty(),
+            loading: runs && !url.is_empty(),
             ..Place::default()
         };
+        // Where it does not run, that is said in its place, and the tab keeps its address.
+        if !runs {
+            let page = self.browser.here.pages.entry(key.clone());
+            let page = page.or_insert_with(|| Page::new(None, Place::default()));
+            page.starts = Some(url.to_owned());
+            page.place = place;
+            page.epoch = epoch;
+            page.is_servers = is_servers;
+            engine.tries_tabs(false, waker);
+            return self.is_at(key);
+        }
         let folder = store.browser_folder();
         let profile = self.profile_here(key);
         let downloads = match &self.browser.here.downloads {
@@ -940,7 +946,11 @@ impl Main {
             Input::Navigate(url) => return self.goes_here(&key, url),
             // The engine is still at the page before the one that failed.
             Input::Reload if let Some(url) = failed => return self.goes_here(&key, &url),
-            Input::Reload if !runs => return self.reconnect_browser(),
+            // Where none can run, that is tried anew first.
+            Input::Reload if !runs => {
+                self.tries_tabs_again();
+                return self.reconnect_browser();
+            }
             Input::Reload => Does::Reload,
             Input::Back if self.back_from_failure(&key) => return,
             Input::Back => Does::Back,
