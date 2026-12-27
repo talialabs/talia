@@ -126,11 +126,16 @@ fn history() -> Value {
 }
 
 fn listed(app: &mut App) {
+    listed_of(app, &history());
+}
+
+/// The sessions of this history, to choose from.
+pub(crate) fn listed_of(app: &mut App, history: &Value) {
     let mut welcome = Welcome::default();
     welcome.review = true;
     shown(app, welcome);
     if let Some(main) = app.main_mut() {
-        main.sessions_listed(&history());
+        main.sessions_listed(history);
     }
 }
 

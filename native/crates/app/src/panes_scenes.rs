@@ -1,4 +1,4 @@
-//! Four agents at work side by side on a shop and its API: made-up data for the website's picture.
+//! Agents at work side by side on a shop and its API: made-up data for the website's pictures.
 //! The tasks are ones that a visitor of the page knows from their own work.
 
 use std::collections::HashMap;
@@ -7,17 +7,25 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_native_client::Beside;
 use talia_native_client::catalog::Catalog;
+use talia_native_client::requests::Reply;
 use talia_native_client::shell::{Section, ThreadRow, ThreadState};
 use talia_native_client::tabs::Direction;
 use talia_native_client::thread::{Item, Kind, RunStatus, Status, ThreadView, Tool, ToolKind};
 use talia_native_client::time::Millis;
 
-use crate::app::App;
+use crate::app::{App, Main};
+use crate::first_run_scenes;
 use crate::scenes::{self, NOW, Scene, answer, item, thread_of, tool, user};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("four-agents", |app| four(app, false)),
     ("four-agents-dark", |app| four(app, true)),
+    ("claude-agents", |app| claude(app, false)),
+    ("claude-agents-dark", |app| claude(app, true)),
+    ("two-agents", |app| two(app, false)),
+    ("two-agents-dark", |app| two(app, true)),
+    ("shop-sessions", |app| sessions(app, false)),
+    ("shop-sessions-dark", |app| sessions(app, true)),
 ];
 
 const SECOND: Millis = 1_000;
@@ -37,6 +45,7 @@ struct Work {
     model: &'static str,
     model_called: &'static str,
     seconds: Millis,
+    state: ThreadState,
     items: fn() -> Vec<Arc<Item>>,
 }
 
@@ -51,6 +60,7 @@ const WORK: [Work; 4] = [
         model: "claude-opus-5-5",
         model_called: "Claude Opus 5.5",
         seconds: 134,
+        state: ThreadState::Working,
         items: charge,
     },
     Work {
@@ -63,6 +73,7 @@ const WORK: [Work; 4] = [
         model: "gpt-6-sol",
         model_called: "GPT-6 Sol",
         seconds: 201,
+        state: ThreadState::Working,
         items: search,
     },
     Work {
@@ -75,6 +86,7 @@ const WORK: [Work; 4] = [
         model: "glm-5",
         model_called: "GLM-5",
         seconds: 372,
+        state: ThreadState::Working,
         items: vitest,
     },
     Work {
@@ -87,9 +99,101 @@ const WORK: [Work; 4] = [
         model: "auto",
         model_called: "Auto",
         seconds: 48,
+        state: ThreadState::Working,
         items: dark_mode,
     },
 ];
+
+const CLAUDE: Work = Work {
+    id: "t1",
+    title: "",
+    project: 0,
+    branch: "",
+    agent: "claudeAgent",
+    called: "Claude",
+    model: "claude-opus-5-5",
+    model_called: "Claude Opus 5.5",
+    seconds: 0,
+    state: ThreadState::Working,
+    items: charge,
+};
+
+/// Three sessions of Claude Code; the second one asks before it runs a command.
+const SESSIONS: [Work; 3] = [
+    Work {
+        title: "Customers are charged twice",
+        branch: "fix/double-charge",
+        seconds: 134,
+        ..CLAUDE
+    },
+    Work {
+        id: "release",
+        title: "Release 2.4 to production",
+        branch: "release/2.4",
+        seconds: 95,
+        state: ThreadState::NeedsApproval,
+        items: release,
+        ..CLAUDE
+    },
+    Work {
+        id: "safari",
+        title: "Fix the login on Safari",
+        branch: "fix/safari-login",
+        seconds: 51,
+        items: safari,
+        ..CLAUDE
+    },
+];
+
+/// One task, given to two agents. Each has a worktree of its own.
+const SAME: [Work; 2] = [
+    Work {
+        title: "Make product search faster",
+        project: 1,
+        branch: "perf/search-codex",
+        agent: "codex",
+        called: "Codex",
+        model: "gpt-6-sol",
+        model_called: "GPT-6 Sol",
+        seconds: 201,
+        items: search,
+        ..CLAUDE
+    },
+    Work {
+        id: "same",
+        title: "Make product search faster",
+        project: 1,
+        branch: "perf/search-claude",
+        seconds: 188,
+        items: search_too,
+        ..CLAUDE
+    },
+];
+
+/// A thread that is not open, only in the list: its id, title, project, state and age in minutes.
+type Listed = (&'static str, &'static str, usize, ThreadState, Millis);
+
+const SAFARI: Listed = (
+    "safari",
+    "Fix the login on Safari",
+    0,
+    ThreadState::Completed,
+    11,
+);
+const LIMITS: Listed = (
+    "limits",
+    "Rate limits for the public API",
+    1,
+    ThreadState::Completed,
+    26,
+);
+const RELEASE: Listed = (
+    "release",
+    "Release 2.4 to production",
+    0,
+    ThreadState::NeedsApproval,
+    3,
+);
 
 /// A thread in each quarter of the window, all of them at work, and in the list one that waits for
 /// the person and two that are done.
@@ -103,12 +207,81 @@ fn four(app: &mut App, dark: bool) {
     main.focus_pane(left);
     main.open_beside("dark", Direction::Down);
     main.focus_pane(left);
-    main.turn_shelf(Section::Working, true);
+    fill(main, &WORK, &[RELEASE, SAFARI, LIMITS]);
+}
 
+/// One session on the left, and two on the right, of which the upper one asks.
+fn claude(app: &mut App, dark: bool) {
+    scenes::streaming(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.set_config(&config());
+    let left = main.pane();
+    main.open_beside("release", Direction::Right);
+    main.open_beside("safari", Direction::Down);
+    main.focus_pane(left);
+    fill(main, &SESSIONS, &[LIMITS]);
+}
+
+/// Two agents beside each other, at the same task.
+fn two(app: &mut App, dark: bool) {
+    scenes::streaming(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    main.set_config(&config());
+    let left = main.pane();
+    main.open_beside("same", Direction::Right);
+    main.focus_pane(left);
+    fill(main, &SAME, &[RELEASE, SAFARI, LIMITS]);
+}
+
+/// Earlier sessions of Claude Code and Codex, to choose which ones come.
+fn sessions(app: &mut App, dark: bool) {
+    let session = |id: &str, source: &str, title: &str, first: &str, at: &str, state: &str| {
+        json!({"id": id, "source": source, "providerInstanceId": source, "title": title,
+            "firstMessage": first, "lastActiveAt": at, "bytes": 20_000, "state": state})
+    };
+    let (claude, codex) = ("claudeAgent", "codex");
+    let folder = |name: &str, sessions: Value| {
+        json!({"path": format!("/home/dev/{name}"), "title": name, "projectId": null,
+            "git": {"remoteKey": format!("example.com/{name}"),
+                "repository": format!("example/{name}")},
+            "sessions": sessions})
+    };
+    let history = json!({
+        "projects": [
+            folder("storefront", json!([
+                session("1", claude, "Checkout with one page",
+                    "Put the address, the delivery and the payment on one page.",
+                    "2026-12-21T07:10:00Z", "new"),
+                session("2", codex, "Pictures load slowly",
+                    "The product pictures take seconds on a phone. Find out why.",
+                    "2026-12-20T16:00:00Z", "new"),
+                session("3", claude, "Translate the shop into Spanish",
+                    "Move all texts into files, then translate them.",
+                    "2026-12-18T09:30:00Z", "changed"),
+            ])),
+            folder("api", json!([
+                session("4", codex, "Upgrade to Postgres 18",
+                    "Write down what breaks before you change anything.",
+                    "2026-12-19T21:00:00Z", "new"),
+                session("5", claude, "Orders without a customer",
+                    "Eleven orders have no customer. Where do they come from?",
+                    "2026-12-17T12:00:00Z", "new"),
+            ])),
+        ],
+        "folderGone": 0, "noProject": 0, "truncated": false,
+        "scannedAt": "2026-12-21T12:00:00Z",
+    });
+    first_run_scenes::listed_of(app, &history);
+    app.dark = Some(dark);
+}
+
+/// Puts these threads into the panes that are open, and the others into the list only.
+fn fill(main: &mut Main, works: &[Work], others: &[Listed]) {
+    main.turn_shelf(Section::Working, true);
     let mut view = main.view.clone();
     view.catalog = Arc::new(Catalog::read(&config()));
     if let Some(changes) = &mut view.changes {
-        changes.branch = Some(WORK[0].branch.into());
+        changes.branch = works.first().map(|work| work.branch.into());
     }
     let shell = Arc::make_mut(&mut view.shell);
     for project in &mut shell.projects {
@@ -116,37 +289,15 @@ fn four(app: &mut App, dark: bool) {
             Arc::make_mut(project).title = (*title).into();
         }
     }
-    shell.threads = { WORK.iter() }.map(|work| Arc::new(row(work))).collect();
-    for (id, title, project, state, minutes) in [
-        (
-            "release",
-            "Release 2.4 to production",
-            0,
-            ThreadState::NeedsApproval,
-            3,
-        ),
-        (
-            "safari",
-            "Fix the login on Safari",
-            0,
-            ThreadState::Completed,
-            11,
-        ),
-        (
-            "limits",
-            "Rate limits for the public API",
-            1,
-            ThreadState::Completed,
-            26,
-        ),
-    ] {
+    shell.threads = { works.iter() }.map(|work| Arc::new(row(work))).collect();
+    for &(id, title, project, state, minutes) in others {
         let (project_id, project) = PROJECTS[project];
         let mut row = ThreadRow::sample(id, title, project, state, NOW - minutes * MINUTE);
         row.project_id = project_id.into();
         shell.threads.push(Arc::new(row));
     }
     let mut shown = HashMap::new();
-    for work in &WORK {
+    for work in works {
         let thread = Arc::new(thread(work));
         if work.id == "t1" {
             view.thread = Some(thread);
@@ -167,7 +318,7 @@ fn four(app: &mut App, dark: bool) {
 fn row(work: &Work) -> ThreadRow {
     let (project_id, project) = PROJECTS[work.project];
     let at = NOW - work.seconds * SECOND;
-    let mut row = ThreadRow::sample(work.id, work.title, project, ThreadState::Working, at);
+    let mut row = ThreadRow::sample(work.id, work.title, project, work.state, at);
     row.provider = work.agent.into();
     row.model = work.model_called.into();
     row.selection.instance_id = work.agent.into();
@@ -257,6 +408,74 @@ reads only the matches:
 | gift card | 1,790 ms | 12 ms |
 
 All three are under 100 ms. Next I check",
+        ),
+    ]
+}
+
+fn search_too() -> Vec<Arc<Item>> {
+    vec![
+        user(
+            "ask",
+            "r1",
+            "Product search takes almost two seconds. Get it under 100 ms.",
+        ),
+        ran("plan", "psql -f explain-search.sql", Status::Done),
+        edited("column", "src/search/query.ts", (38, 52)),
+        writes(
+            "The slow part is not the database but what comes after it: the code sorts all matches \
+itself, and asks for each price one by one. Now one query does both:
+
+```sql
+select p.id, p.name, min(v.price) as price
+from products p
+join variants v on v.product_id = p.id
+where p.search @@ plainto_tsquery($1)
+group by p.id
+order by ts_rank(p.search, plainto_tsquery($1)) desc
+limit 24;
+```
+
+- shoes: 1,840 ms before, 58 ms now
+- red shoes 42: 1,910 ms before, 63 ms now
+
+No migration is needed. I'm running",
+        ),
+    ]
+}
+
+fn release() -> Vec<Arc<Item>> {
+    let deploy = scenes::asks_to(
+        "deploy",
+        "command",
+        "./deploy production --version 2.4.0",
+        scenes::waiting(Reply::LiveFeedback),
+    );
+    vec![
+        user(
+            "ask",
+            "r1",
+            "Release 2.4. Ask me before anything goes live.",
+        ),
+        answer(
+            "ready",
+            "r1",
+            "All 412 tests pass, and version 2.4.0 is on staging.",
+        ),
+        item("deploys", "r1", Status::Running, deploy),
+    ]
+}
+
+fn safari() -> Vec<Arc<Item>> {
+    vec![
+        user(
+            "ask",
+            "r1",
+            "On Safari, people are signed out after a week.",
+        ),
+        edited("cookie", "src/auth/session.ts", (6, 2)),
+        writes(
+            "Safari keeps a cookie that a script has set for seven days at most. The server sets \
+it now, so it lasts for the 30 days that you want. I'm checking",
         ),
     ]
 }
