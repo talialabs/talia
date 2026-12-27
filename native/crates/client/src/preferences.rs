@@ -28,6 +28,7 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use crate::navigation_entries;
 use crate::settings;
 use crate::shell::groups;
 use crate::short_list;
@@ -74,6 +75,7 @@ pub const BUILT: &[&str] = &[
     // General
     "thread-notifications",
     "notifications-only-when-needed",
+    navigation_entries::ID,
     "project-grouping",
     "project-order",
     "working-shelf",
@@ -416,6 +418,7 @@ fn also(id: &str) -> &'static [&'static str] {
     match id {
         "connect-device-approval" => &["talia connect devices"],
         "hold-webhooks-while-offline" => &["talia connect"],
+        navigation_entries::ID => &["workflows"],
         _ => &[],
     }
 }
@@ -2225,6 +2228,8 @@ mod tests {
         for words in ["thread list", "cards", "short"] {
             assert!(search(words).iter().any(|item| item.id == THREAD_LIST));
         }
+        let found = search("workflows");
+        assert!(found.iter().any(|item| item.id == navigation_entries::ID));
     }
 
     #[test]

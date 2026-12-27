@@ -155,6 +155,7 @@ mod moving;
 mod names;
 mod narrow;
 mod navigate;
+mod navigation_entries;
 mod no_second_approve;
 mod no_skip;
 mod notes_kept;

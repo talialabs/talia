@@ -779,7 +779,7 @@ fn edge(runtime: &Runtime<App>) -> (f32, f32) {
     (x + w / 2.0, y + h / 2.0)
 }
 
-fn drag_edge(runtime: &mut Runtime<App>, by: f32) {
+pub(crate) fn drag_edge(runtime: &mut Runtime<App>, by: f32) {
     let (x, y) = edge(runtime);
     runtime.pointer_down(x, y);
     runtime.pointer_move(x + by / 2.0, y);

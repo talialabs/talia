@@ -52,6 +52,7 @@ fn every_row_drawn_here_is_found_and_gone_to() {
         (
             "settings-general",
             &[
+                "navigation-entries",
                 "sidebar-row-layout",
                 "open-source-licenses",
                 "git-fetch-interval",

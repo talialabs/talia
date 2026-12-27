@@ -2,15 +2,37 @@
 //! for its pictures.
 
 use serde_json::json;
+use talia_native_client::navigation_entries::ID;
 
 use crate::alerts_scenes;
 use crate::app::App;
-use crate::app::settings::Page;
+use crate::app::pages;
+use crate::app::settings::{Choice, Page};
 use crate::scenes::Scene;
 use crate::settings_scenes;
+use crate::workflows_scenes;
 
 fn general_dark(app: &mut App) {
     alerts_scenes::settings(app, true);
+}
+
+/// "Navigation entries" with its menu open, two of the four hidden.
+fn navigation_entries(app: &mut App, dark: bool) {
+    settings_scenes::page(app, dark, Page::General);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&workflows_scenes::config());
+        main.hide_entry(pages::Page::Issues, true);
+        main.hide_entry(pages::Page::Workflows, true);
+        main.toggle_choice(Choice::Setting(ID));
+    }
+}
+
+fn navigation(app: &mut App) {
+    navigation_entries(app, false);
+}
+
+fn navigation_dark(app: &mut App) {
+    navigation_entries(app, true);
 }
 
 fn chat(app: &mut App) {
@@ -76,6 +98,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("settings-home", home),
     ("settings-home-dark", home_dark),
     ("settings-general-dark", general_dark),
+    ("settings-navigation", navigation),
+    ("settings-navigation-dark", navigation_dark),
     ("settings-chat", chat),
     ("settings-chat-dark", chat_dark),
     ("settings-layout", layout),

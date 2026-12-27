@@ -16,6 +16,7 @@ use crate::app::settings::Choice;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL, TINY};
+use crate::navigation_entries_view;
 use crate::prose::Prose as _;
 use crate::settings_page::{card, heading, setting_noted, switch};
 use crate::window_frame_view;
@@ -24,7 +25,8 @@ use crate::{browser_here_view, browser_settings_view};
 /// Notifications, then the sidebar's and the questions' settings, as the web app's General.
 pub(crate) fn general(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> El {
     let notifications = alerts_view::settings(look, app, main, layer);
-    let sidebar = section(look, main, layer, "general", "Sidebar", Vec::new());
+    let entries = navigation_entries_view::row(look, main, layer);
+    let sidebar = section(look, main, layer, "general", "Sidebar", vec![entries]);
     // The question about quitting stands last, as in the web app.
     let quit = window_frame_view::confirmation(look, app, main, layer);
     let asked = section_then(look, main, layer, "general", "Confirmations", vec![quit]);

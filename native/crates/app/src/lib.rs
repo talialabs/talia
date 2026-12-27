@@ -212,6 +212,7 @@ pub mod model_picker_view;
 mod motion_preview;
 pub mod navigate_scenes;
 pub mod navigate_view;
+mod navigation_entries_view;
 mod network_view;
 pub mod new_thread;
 mod no_preview_view;

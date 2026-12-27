@@ -1,6 +1,6 @@
 //! The pages, each in the pane of its tab, and their entries at the bottom of the sidebar
 //! (`SidebarUtilityMenu`): after the settings' gear, one for each page that works, and on a page
-//! only the way back.
+//! only the way back. A person can hide them (`navigation_entries_view.rs`).
 
 use rune::{El, Icon, Tx, col, el, icon, row, text};
 
@@ -169,6 +169,12 @@ pub fn available(main: &Main, page: Page) -> bool {
     }
 }
 
+/// The pages of this server that can have a button, those that the person has hidden too.
+pub(crate) fn entries(main: &Main) -> impl Iterator<Item = Page> {
+    let all = ENTRIES.iter().copied();
+    all.filter(|&page| available(main, page))
+}
+
 /// Whether the foot of the sidebar is only the way back from a page.
 pub(crate) fn covered(main: &Main) -> bool {
     // What takes the place of the panes leaves the sidebar as it is, and so does a new tab.
@@ -180,9 +186,9 @@ pub fn footer(app: &App, look: &Look, main: &Main) -> El {
     if covered(main) {
         return back(look).children(notices_view::undo(app, look, main));
     }
-    let pages = ENTRIES.iter().filter(|&&page| available(main, page));
+    let pages = entries(main).filter(|&page| !main.hides_entry(page));
     settings_page::footer(look, main.mcp_failing() > 0)
-        .children(pages.map(|&page| entry(look, main, page)))
+        .children(pages.map(|page| entry(look, main, page)))
         .children(notices_view::undo(app, look, main))
 }
 

@@ -1,7 +1,7 @@
 # Native app: workflows
 
 The page of `_chat.workflows.tsx`, entered from the sidebar's foot while the server has workflows
-switched on.
+switched on, unless hidden under "Navigation entries".
 
 ## What exists
 

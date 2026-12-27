@@ -182,6 +182,11 @@ fn pick(runtime: &mut Runtime<App>, title: &str) {
     press(runtime, Key::Enter);
 }
 
+pub(crate) fn open_and_pick(runtime: &mut Runtime<App>, title: &str) {
+    chord(runtime, 'k', false);
+    pick(runtime, title);
+}
+
 #[test]
 fn every_entry_of_the_web_app_is_here_or_named_as_absent() {
     let all = expected();
