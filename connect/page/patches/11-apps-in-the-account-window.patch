@@ -1,5 +1,5 @@
 diff --git a/apps/web/src/cloud/appSignIn.test.ts b/apps/web/src/cloud/appSignIn.test.ts
-index 71cc4a5680..1286937bca 100644
+index 71cc4a5680..f4f5585094 100644
 --- a/apps/web/src/cloud/appSignIn.test.ts
 +++ b/apps/web/src/cloud/appSignIn.test.ts
 @@ -1,6 +1,6 @@
@@ -10,7 +10,7 @@ index 71cc4a5680..1286937bca 100644
  
  const KEY = "k".repeat(43);
  const CODE = "c".repeat(43);
-@@ -56,6 +56,22 @@ describe("requestAppSignInCode", () => {
+@@ -56,6 +56,43 @@ describe("requestAppSignInCode", () => {
      expect(fetched).not.toHaveBeenCalled();
    });
  
@@ -25,20 +25,46 @@ index 71cc4a5680..1286937bca 100644
 +      ["GET", "https://relay.example.org/v1/client/app-sign-ins"],
 +      ["DELETE", `https://relay.example.org/v1/client/app-sign-ins/${KEY}`],
 +    ]);
-+    fetched.mockResolvedValue(new Response(null, { status: 403 }));
++    fetched.mockImplementation(async () => new Response(null, { status: 403 }));
 +    await expect(listAppSignIns(readToken)).rejects.toThrow("403");
 +    await expect(endAppSignIn(KEY, readToken)).rejects.toThrow("403");
++  });
++
++  it("takes only a list, and only keys", async () => {
++    const readToken = async () => "session-token";
++    for (const answer of [{}, { apps: {} }, { apps: null }]) {
++      fetched.mockResolvedValueOnce(Response.json(answer));
++      await expect(listAppSignIns(readToken)).rejects.toThrow("no list");
++    }
++    const keys = ["../environment-links/one", `${KEY}\n`, ` ${KEY}`, KEY.slice(1), "", 43, KEY];
++    const apps = [null, {}, ...keys.map((key) => ({ key }))];
++    fetched.mockResolvedValueOnce(Response.json({ apps }));
++    expect(await listAppSignIns(readToken)).toEqual([{ key: KEY }]);
++
++    fetched.mockClear();
++    await expect(endAppSignIn("../environment-links/one", readToken)).rejects.toThrow("no key");
++    expect(fetched).not.toHaveBeenCalled();
++  });
++
++  it("does not take it for done when the service knows no such app", async () => {
++    fetched.mockResolvedValueOnce(Response.json({ ok: false }));
++    await expect(endAppSignIn(KEY, async () => "session-token")).rejects.toThrow("no such app");
 +  });
 +
    it("asks for nothing inside another page", async () => {
      vi.stubGlobal("window", { self: {}, top: {} });
      expect(await ask()).toBeNull();
 diff --git a/apps/web/src/cloud/appSignIn.ts b/apps/web/src/cloud/appSignIn.ts
-index 6a64f866b2..19e6efa201 100644
+index 6a64f866b2..6aec9a39ac 100644
 --- a/apps/web/src/cloud/appSignIn.ts
 +++ b/apps/web/src/cloud/appSignIn.ts
-@@ -4,6 +4,57 @@ const APP_SIGN_INS_PATH = "/v1/client/app-sign-ins";
- const APP_SIGN_IN_CODE = /^[A-Za-z0-9_-]{43}$/;
+@@ -1,9 +1,69 @@
+ import { resolveCloudPublicConfig } from "./publicConfig";
+ 
+ const APP_SIGN_INS_PATH = "/v1/client/app-sign-ins";
+-const APP_SIGN_IN_CODE = /^[A-Za-z0-9_-]{43}$/;
++/** A key's thumbprint, and a code: 32 bytes in base64url. */
++const BYTES_32 = /^[A-Za-z0-9_-]{43}$/;
  const TIMEOUT_MS = 15_000;
  
 +export type ReadToken = () => Promise<string | null>;
@@ -83,19 +109,27 @@ index 6a64f866b2..19e6efa201 100644
 +export async function listAppSignIns(readToken: ReadToken): Promise<ReadonlyArray<AppSignIn>> {
 +  const response = await askForApps("GET", null, readToken);
 +  if (!response.ok) return refuse(response);
-+  return ((await response.json()) as { readonly apps: ReadonlyArray<AppSignIn> }).apps;
++  const { apps } = (await response.json()) as { readonly apps?: unknown };
++  if (!Array.isArray(apps)) throw new Error("The account's service gave no list.");
++  // The key goes into an address and to the machines.
++  return (apps as ReadonlyArray<AppSignIn | null>).filter(
++    (app): app is AppSignIn => typeof app?.key === "string" && BYTES_32.test(app.key),
++  );
 +}
 +
 +/** For good: the app there makes another key when somebody signs in again. */
 +export async function endAppSignIn(key: string, readToken: ReadToken): Promise<void> {
++  if (!BYTES_32.test(key)) throw new Error("This is no key of an app.");
 +  const response = await askForApps("DELETE", key, readToken);
 +  if (!response.ok) refuse(response);
++  const { ok } = (await response.json()) as { readonly ok?: unknown };
++  if (ok !== true) throw new Error("The account's service knows no such app.");
 +}
 +
  /**
   * Tells the account's service that the person signs in the app with this key here, in their
   * browser. The code that it answers proves that to it when the app shows it: one use, for this key
-@@ -12,21 +63,13 @@ const TIMEOUT_MS = 15_000;
+@@ -12,24 +72,16 @@ const TIMEOUT_MS = 15_000;
   */
  export async function requestAppSignInCode(
    key: string,
@@ -119,47 +153,103 @@ index 6a64f866b2..19e6efa201 100644
 +  if (!response.ok) refuse(response);
    const { code } = (await response.json()) as { readonly code?: unknown };
    if (code === null) return null;
-   if (typeof code !== "string" || !APP_SIGN_IN_CODE.test(code)) {
+-  if (typeof code !== "string" || !APP_SIGN_IN_CODE.test(code)) {
++  if (typeof code !== "string" || !BYTES_32.test(code)) {
+     throw new Error("The account's service gave no code.");
+   }
+   return code;
+diff --git a/apps/web/src/cloud/dpop.ts b/apps/web/src/cloud/dpop.ts
+index 2c804b3b13..6dc4c10457 100644
+--- a/apps/web/src/cloud/dpop.ts
++++ b/apps/web/src/cloud/dpop.ts
+@@ -82,6 +82,10 @@ function readStoredBrowserDpopKey(): Effect.Effect<BrowserDpopKey | null, Browse
+   );
+ }
+ 
++/** What this browser's own key is known by. Null: it has none yet. */
++export const readOwnKeyThumbprint = (): Promise<string | null> =>
++  Effect.runPromise(readStoredBrowserDpopKey().pipe(Effect.map((key) => key?.thumbprint ?? null)));
++
+ function writeStoredBrowserDpopKey(key: BrowserDpopKey): Effect.Effect<void, BrowserDpopError> {
+   if (typeof indexedDB === "undefined") {
+     return Effect.void;
 diff --git a/apps/web/src/components/clerk/AppsUserProfilePage.browser.test.tsx b/apps/web/src/components/clerk/AppsUserProfilePage.browser.test.tsx
 new file mode 100644
-index 0000000000..0e7b89a3c9
+index 0000000000..cc4219be75
 --- /dev/null
 +++ b/apps/web/src/components/clerk/AppsUserProfilePage.browser.test.tsx
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,289 @@
 +import { AuthAccessWriteScope, EnvironmentId } from "@t3tools/contracts";
-+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
++import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 +import { userEvent } from "vite-plus/test/browser";
 +
 +import { render } from "../../../test/render";
 +import type { AppSignIn } from "../../cloud/appSignIn";
 +import { AppsUserProfilePage } from "./AppsUserProfilePage";
 +
-+const testState = vi.hoisted(() => ({
-+  apps: vi.fn<() => Promise<ReadonlyArray<unknown>>>(),
-+  end: vi.fn<(key: string) => Promise<void>>(),
-+  revoke: vi.fn(),
-+  managed: [] as ReadonlyArray<string>,
-+}));
++const testState = vi.hoisted(() => {
++  // Who is signed in, and which machines are away. A change is seen by the page at once.
++  const start = { userId: "user_1", away: ["away"] as ReadonlyArray<string> };
++  let world = start;
++  const listeners = new Set<() => void>();
++  const becomes = (next: Partial<typeof start>) => {
++    world = { ...world, ...next };
++    for (const listener of listeners) listener();
++  };
++  return {
++    apps: vi.fn<() => Promise<ReadonlyArray<unknown>>>(),
++    end: vi.fn<(key: string) => Promise<void>>(),
++    revoke: vi.fn(),
++    own: vi.fn<() => Promise<string | null>>(),
++    managed: [] as ReadonlyArray<string>,
++    becomes,
++    begins: () => becomes(start),
++    useWorld: async () => {
++      const { useSyncExternalStore } = await import("react");
++      const listen = (listener: () => void) => {
++        listeners.add(listener);
++        return () => void listeners.delete(listener);
++      };
++      return () => useSyncExternalStore(listen, () => world);
++    },
++  };
++});
 +
-+vi.mock(import("@clerk/react"), async (original) => ({
-+  ...(await original()),
-+  useAuth: (() => ({ userId: "user_1", getToken: async () => "session-token" })) as never,
-+}));
++vi.mock(import("@clerk/react"), async (original) => {
++  const useWorld = await testState.useWorld();
++  return {
++    ...(await original()),
++    useAuth: (() => ({ ...useWorld(), getToken: async () => "session-token" })) as never,
++  };
++});
 +vi.mock(import("../../cloud/appSignIn"), () => ({
 +  listAppSignIns: testState.apps as never,
 +  endAppSignIn: testState.end,
 +}));
-+vi.mock(import("../../state/environments"), async (original) => ({
++vi.mock(import("../../cloud/dpop"), async (original) => ({
 +  ...(await original()),
-+  useEnvironments: (() => ({
-+    isReady: true,
-+    environments: [
-+      { environmentId: "here", label: "Workshop", connection: { phase: "connected" } },
-+      { environmentId: "read-only", label: "Library", connection: { phase: "connected" } },
-+      { environmentId: "away", label: "Attic", connection: { phase: "offline" } },
-+    ],
-+  })) as never,
++  readOwnKeyThumbprint: testState.own,
 +}));
++vi.mock(import("../../state/environments"), async (original) => {
++  const useWorld = await testState.useWorld();
++  const machines = [
++    ["here", "Workshop"],
++    ["read-only", "Library"],
++    ["away", "Attic"],
++  ] as const;
++  return {
++    ...(await original()),
++    useEnvironments: (() => {
++      const { away } = useWorld();
++      const environments = machines.map(([environmentId, label]) => ({
++        environmentId,
++        label,
++        connection: { phase: away.includes(environmentId) ? "offline" : "connected" },
++      }));
++      return { isReady: true, environments };
++    }) as never,
++  };
++});
 +vi.mock(import("../../state/session"), async (original) => ({
 +  ...(await original()),
 +  useEnvironmentsWithScope: ((
@@ -192,16 +282,32 @@ index 0000000000..0e7b89a3c9
 +const lost = app("Travel");
 +const old = app("Kitchen", { confirmed: false });
 +
++const show = () => render(<AppsUserProfilePage />, { router: false });
 +function setup(...lists: ReadonlyArray<ReadonlyArray<AppSignIn>>) {
 +  for (const list of lists) testState.apps.mockResolvedValueOnce(list);
-+  testState.managed = ["here"];
-+  testState.end.mockResolvedValue();
-+  testState.revoke.mockResolvedValue({ _tag: "Success", value: undefined });
-+  return render(<AppsUserProfilePage />, { router: false });
++  return show();
 +}
++/** An answer that comes when the test says so. */
++function later() {
++  const answer = Promise.withResolvers<ReadonlyArray<AppSignIn>>();
++  testState.apps.mockReturnValueOnce(answer.promise);
++  return answer;
++}
++const asksOf = (environmentId: string, ...keys: ReadonlyArray<string>) =>
++  keys.map((key) => [
++    { environmentId: EnvironmentId.make(environmentId), input: { proofKeyThumbprint: key } },
++  ]);
 +
-+const QUESTION = /^It can open none of your machines any more\./;
++const QUESTION = /^Over T3 Connect it can open no more machines/;
 +
++beforeEach(() => {
++  testState.begins();
++  // One of them is away, and one lets this page change nothing.
++  testState.managed = ["here", "away"];
++  testState.end.mockResolvedValue();
++  testState.own.mockResolvedValue("o".repeat(43));
++  testState.revoke.mockResolvedValue({ _tag: "Success", value: undefined });
++});
 +afterEach(() => {
 +  vi.resetAllMocks();
 +});
@@ -216,15 +322,62 @@ index 0000000000..0e7b89a3c9
 +
 +    await userEvent.click(row.getByRole("button", { name: "Sign out this app: Travel" }));
 +    await expect.element(row.getByText(QUESTION)).toBeVisible();
-+    await expect.element(row.getByText(/signed in again: Kitchen$/)).toBeVisible();
++    await expect.element(row.getByText(/older versions after an update\): Kitchen$/)).toBeVisible();
 +    expect(testState.end).not.toHaveBeenCalled();
 +
 +    await userEvent.click(row.getByRole("button", { name: "Sign out", exact: true }));
 +    await expect.element(row.getByText("Signed out", { exact: true })).toBeVisible();
-+    expect(testState.end.mock.calls.map(([key]) => key)).toEqual([lost.key]);
++    // What was pressed is gone: the keyboard is on the row, and a reader hears what became of it.
 +    await expect
-+      .element(screen.getByText("Has to be updated and signed in again."))
-+      .toBeInTheDocument();
++      .element(row.getByRole("group", { name: "Travel Signed out", exact: true }))
++      .toHaveFocus();
++    expect(testState.end.mock.calls.map(([key]) => key)).toEqual([lost.key]);
++    await expect.element(screen.getByText(/^Has to be signed in again\./)).toBeInTheDocument();
++  });
++
++  it("shows an app as signed out although the list does not come", async () => {
++    testState.apps.mockResolvedValueOnce([lost]).mockRejectedValue(new Error("503"));
++    await using screen = await show();
++
++    await userEvent.click(screen.getByRole("button", { name: "Sign out this app: Travel" }));
++    await userEvent.click(screen.getByRole("button", { name: "Sign out", exact: true }));
++    await expect.element(screen.getByText("Signed out", { exact: true })).toBeVisible();
++    await expect.element(screen.getByText("Its app was removed on: Workshop")).toBeVisible();
++    await expect.element(screen.getByRole("button", { name: /^Sign out/ })).not.toBeInTheDocument();
++  });
++
++  it("does not go back to a list that was asked for before", async () => {
++    await using screen = await setup([study, lost, old]);
++    await expect.element(screen.getByText("Kitchen")).toBeVisible();
++    const before = later();
++    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
++    testState.apps.mockResolvedValueOnce([study, { ...lost, endedAt: ago(0) }]);
++
++    await userEvent.click(screen.getByRole("button", { name: "Sign out this app: Travel" }));
++    await userEvent.click(screen.getByRole("button", { name: "Sign out", exact: true }));
++    await expect.element(screen.getByText("Kitchen")).not.toBeInTheDocument();
++    before.resolve([study, lost, old]);
++    await new Promise((done) => setTimeout(done, 100));
++    await expect.element(screen.getByText("Signed out", { exact: true })).toBeVisible();
++    await expect.element(screen.getByText("Kitchen")).not.toBeInTheDocument();
++  });
++
++  it("shows nothing of one account to the next", async () => {
++    const [first, second] = [later(), later()];
++    await using screen = await show();
++    await vi.waitFor(() => expect(testState.apps).toHaveBeenCalledOnce());
++    testState.becomes({ userId: "user_2" });
++    await vi.waitFor(() => expect(testState.apps).toHaveBeenCalledTimes(2));
++    second.resolve([study]);
++    await expect.element(screen.getByText("Study")).toBeVisible();
++    first.resolve([{ ...lost, endedAt: ago(1) }]);
++    await new Promise((done) => setTimeout(done, 100));
++    await expect.element(screen.getByText("Travel")).not.toBeInTheDocument();
++    expect(testState.revoke).not.toHaveBeenCalled();
++
++    later();
++    testState.becomes({ userId: "user_3" });
++    await expect.element(screen.getByText("Study")).not.toBeInTheDocument();
 +  });
 +
 +  it("goes back on “Cancel”", async () => {
@@ -237,32 +390,57 @@ index 0000000000..0e7b89a3c9
 +  });
 +
 +  it("ends a signed-out app once at the machines where it may, and names the others", async () => {
-+    await using screen = await setup([
-+      study,
-+      { ...lost, endedAt: ago(1) },
-+      app("Barn", { endedAt: ago(31) }),
-+    ]);
++    const barn = app("Barn", { endedAt: ago(400) });
++    await using screen = await setup([study, { ...lost, endedAt: ago(1) }, barn]);
++    const row = screen.getByRole("listitem").filter({ hasText: "Travel" });
 +
-+    await expect.element(screen.getByText("Ended on: Workshop")).toBeVisible();
-+    await expect.element(screen.getByText(/connects to: Library, Attic$/)).toBeVisible();
-+    expect(testState.revoke.mock.calls).toEqual([
-+      [
-+        {
-+          environmentId: EnvironmentId.make("here"),
-+          input: { proofKeyThumbprint: lost.key },
-+        },
-+      ],
-+    ]);
++    await expect.element(row.getByText("Its app was removed on: Workshop")).toBeVisible();
++    await expect.element(row.getByText(/access there: Library, Attic$/)).toBeVisible();
++    await vi.waitFor(() =>
++      expect(testState.revoke.mock.calls).toEqual(asksOf("here", lost.key, barn.key)),
++    );
 +  });
 +
-+  it("does not say that a machine ended what it did not", async () => {
++  it("asks a machine that failed again with “Refresh” and when it connects anew, and not else", async () => {
++    testState.apps.mockResolvedValue([{ ...lost, endedAt: ago(1) }]);
 +    testState.revoke.mockResolvedValue({ _tag: "Failure" });
-+    testState.apps.mockResolvedValueOnce([{ ...lost, endedAt: ago(1) }]);
-+    testState.managed = ["here"];
-+    await using screen = await render(<AppsUserProfilePage />, { router: false });
++    await using screen = await show();
++    const isAsked = async (times: number) => {
++      await vi.waitFor(() => expect(testState.revoke).toHaveBeenCalledTimes(times));
++      await new Promise((done) => setTimeout(done, 100));
++      expect(testState.revoke).toHaveBeenCalledTimes(times);
++    };
 +
-+    await expect.element(screen.getByText(/to: Workshop, Library, Attic$/)).toBeVisible();
-+    expect(testState.revoke).toHaveBeenCalledOnce();
++    await expect.element(screen.getByText(/there: Workshop, Library, Attic$/)).toBeVisible();
++    await isAsked(1);
++    testState.becomes({ away: ["away", "here"] });
++    await isAsked(1);
++    testState.becomes({ away: ["away"] });
++    await isAsked(2);
++    testState.revoke.mockResolvedValue({ _tag: "Success", value: undefined });
++    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
++    await isAsked(3);
++    await expect.element(screen.getByText("Its app was removed on: Workshop")).toBeVisible();
++
++    // What is done is not done again, and one that was away is asked when it is there.
++    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
++    testState.becomes({ away: [] });
++    await isAsked(4);
++    expect(testState.revoke.mock.calls.slice(3)).toEqual(asksOf("away", lost.key));
++  });
++
++  it("never takes a machine away from this browser", async () => {
++    testState.own.mockResolvedValue(lost.key);
++    const barn = app("Barn", { endedAt: ago(2) });
++    await using screen = await setup([{ ...lost, endedAt: ago(1) }, barn]);
++    await expect.element(screen.getByText("Its app was removed on: Workshop")).toBeVisible();
++    expect(testState.revoke.mock.calls).toEqual(asksOf("here", barn.key));
++  });
++
++  it("says that an app may be missing in the list", async () => {
++    await using screen = await setup([]);
++    await expect.element(screen.getByText("No app is in this list yet.")).toBeVisible();
++    await expect.element(screen.getByText(/^An app that was not used since/)).toBeVisible();
 +  });
 +
 +  it("says that a “Sign out” was not heard, and keeps the question", async () => {
@@ -280,7 +458,7 @@ index 0000000000..0e7b89a3c9
 +
 +  it("asks again with “Refresh” when the account was not reached", async () => {
 +    testState.apps.mockRejectedValueOnce(new Error("503")).mockResolvedValueOnce([study]);
-+    await using screen = await render(<AppsUserProfilePage />, { router: false });
++    await using screen = await show();
 +
 +    await expect
 +      .element(screen.getByRole("alert").filter({ hasText: /^Could not reach/ }))
@@ -292,18 +470,19 @@ index 0000000000..0e7b89a3c9
 +});
 diff --git a/apps/web/src/components/clerk/AppsUserProfilePage.tsx b/apps/web/src/components/clerk/AppsUserProfilePage.tsx
 new file mode 100644
-index 0000000000..1d0c2f1c12
+index 0000000000..4b9e12aa30
 --- /dev/null
 +++ b/apps/web/src/components/clerk/AppsUserProfilePage.tsx
-@@ -0,0 +1,356 @@
+@@ -0,0 +1,442 @@
 +import { useAuth } from "@clerk/react";
 +import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 +import { AuthAccessWriteScope, type EnvironmentId } from "@t3tools/contracts";
 +import { T, useGT, useMessages } from "gt-react";
 +import { LaptopIcon } from "lucide-react";
-+import { useEffect, useEffectEvent, useState } from "react";
++import { Fragment, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 +
 +import { type AppSignIn, endAppSignIn, listAppSignIns } from "../../cloud/appSignIn";
++import { readOwnKeyThumbprint } from "../../cloud/dpop";
 +import { resolveRelayClerkTokenOptions } from "../../cloud/publicConfig";
 +import { useNowMinute } from "../../hooks/useNowMinute";
 +import { authEnvironment } from "../../state/auth";
@@ -320,8 +499,6 @@ index 0000000000..1d0c2f1c12
 +} from "./ClerkUserProfilePage";
 +
 +const DAY_MS = 86_400_000;
-+/** A session that a machine gave by a link lasts this long after its last use. */
-+const PAIRED_FOR_DAYS = 30;
 +
 +/** The account's apps, asked for when the page opens, after a "Sign out" and with "Refresh". */
 +function useAppSignIns() {
@@ -329,30 +506,54 @@ index 0000000000..1d0c2f1c12
 +  const [apps, setApps] = useState<ReadonlyArray<AppSignIn> | null>(null);
 +  const [failed, setFailed] = useState(false);
 +  const [isPending, setIsPending] = useState(false);
++  const newest = useRef(0);
++  /** Signed out here, and when: for good, whatever a list says that was on its way. */
++  const endedHere = useRef(new Map<string, string>());
 +  const readToken = () => getToken(resolveRelayClerkTokenOptions());
++  const withEnded = (list: ReadonlyArray<AppSignIn>) =>
++    list.map((app) => ({ ...app, endedAt: app.endedAt ?? endedHere.current.get(app.key) ?? null }));
 +
 +  const refresh = async () => {
++    const turn = ++newest.current;
 +    setIsPending(true);
-+    try {
-+      setApps(await listAppSignIns(readToken));
-+      setFailed(false);
-+    } catch {
-+      setFailed(true);
-+    }
++    const list = await listAppSignIns(readToken).catch(() => null);
++    // A later one was asked for since, and knows more.
++    if (turn !== newest.current) return;
++    if (list !== null) setApps(withEnded(list));
++    setFailed(list === null);
 +    setIsPending(false);
 +  };
 +  /** False when it was not heard that the app is out. It may be, so the list says. */
 +  const end = async (key: string) => {
 +    try {
 +      await endAppSignIn(key, readToken);
-+      return true;
 +    } catch {
-+      return false;
-+    } finally {
 +      await refresh();
++      return false;
 +    }
++    endedHere.current.set(key, new Date().toISOString());
++    setApps((list) => list && withEnded(list));
++    void refresh();
++    return true;
 +  };
 +  return { apps, failed, isPending, refresh, end };
++}
++
++/** How often each machine has connected since the page was opened. */
++function useTimesConnected(connected: ReadonlyArray<EnvironmentPresentation>) {
++  const [seen, setSeen] = useState({ now: "", times: new Map<string, number>() });
++  const now = connected.map(({ environmentId }) => environmentId).join("\n");
++  if (now !== seen.now) {
++    const before = seen.now.split("\n");
++    const times = new Map(seen.times);
++    for (const { environmentId } of connected) {
++      if (!before.includes(environmentId)) {
++        times.set(environmentId, (times.get(environmentId) ?? 0) + 1);
++      }
++    }
++    setSeen({ now, times });
++  }
++  return seen.times;
 +}
 +
 +const told = (environmentId: EnvironmentId, key: string) => `${environmentId} ${key}`;
@@ -365,54 +566,93 @@ index 0000000000..1d0c2f1c12
 +function useEndedAtMachines(
 +  keys: ReadonlyArray<string>,
 +  environments: ReadonlyArray<EnvironmentPresentation>,
++  /** Counts the presses on "Refresh". */
++  round: number,
 +) {
-+  const [state, setState] = useState<ReadonlyMap<string, "asked" | "ended">>(new Map());
++  const [asked, setAsked] = useState<
++    ReadonlyMap<string, { readonly is: "pending" | "ended" | "failed"; readonly turn: string }>
++  >(new Map());
 +  const revoke = useAtomCommand(authEnvironment.revokeConnectDevice, { reportFailure: false });
 +  const connected = environments.filter(({ connection }) => connection.phase === "connected");
 +  const managed = useEnvironmentsWithScope(connected, AuthAccessWriteScope);
++  const times = useTimesConnected(connected);
++  // Each once. One that failed is asked again with "Refresh" and when the machine connects anew.
 +  const missing = connected
 +    .filter(({ environmentId }) => managed.has(environmentId))
-+    .flatMap(({ environmentId }) => keys.map((key) => ({ environmentId, key })))
-+    .filter(({ environmentId, key }) => !state.has(told(environmentId, key)));
++    .map(({ environmentId }) => {
++      const turn = `${round} ${times.get(environmentId) ?? 0}`;
++      const isMissing = (key: string) => {
++        const ask = asked.get(told(environmentId, key));
++        return ask === undefined || (ask.is === "failed" && ask.turn !== turn);
++      };
++      return { environmentId, turn, keys: keys.filter(isMissing) };
++    })
++    .filter((one) => one.keys.length > 0);
 +
-+  const endMissing = useEffectEvent(() => {
-+    if (missing.length === 0) return;
-+    const keep = (one: (typeof missing)[number], now: "asked" | "ended") =>
-+      setState((before) => new Map(before).set(told(one.environmentId, one.key), now));
-+    for (const one of missing) {
-+      keep(one, "asked");
-+      void revoke({
-+        environmentId: one.environmentId,
-+        input: { proofKeyThumbprint: one.key },
-+      }).then((result) => {
-+        // One that failed stays as it is, and is asked again when the page is opened again.
-+        if (result._tag === "Success") keep(one, "ended");
++  const endAt = async ({ environmentId, turn, keys }: (typeof missing)[number]) => {
++    const keep = (some: ReadonlyArray<string>, is: "pending" | "ended" | "failed") =>
++      setAsked((before) => {
++        const after = new Map(before);
++        for (const key of some) after.set(told(environmentId, key), { is, turn });
++        return after;
 +      });
++    keep(keys, "pending");
++    const own = await readOwnKeyThumbprint().catch(() => undefined);
++    // One after the other, so that many of them are no burden to the machine.
++    for (const key of keys) {
++      // This browser's own would take the machine away from the page.
++      const mayAsk = own !== undefined && key !== own;
++      const isEnded =
++        mayAsk &&
++        (await revoke({ environmentId, input: { proofKeyThumbprint: key } }))._tag === "Success";
++      keep([key], isEnded ? "ended" : "failed");
 +    }
++  };
++  const endMissing = useEffectEvent(() => {
++    for (const one of missing) void endAt(one);
 +  });
-+  const next = missing.map(({ environmentId, key }) => told(environmentId, key)).join("\n");
++  const next = missing
++    .map((one) => [one.environmentId, one.turn, ...one.keys].join(" "))
++    .join("\n");
 +  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells each machine once, when it is reached
 +  useEffect(() => endMissing(), [next]);
 +
 +  return (key: string) => {
 +    const isEnded = ({ environmentId }: EnvironmentPresentation) =>
-+      state.get(told(environmentId, key)) === "ended";
-+    const names = (all: ReadonlyArray<EnvironmentPresentation>) =>
-+      all.map(({ label }) => label).join(", ");
++      asked.get(told(environmentId, key))?.is === "ended";
 +    return {
-+      ended: names(environments.filter(isEnded)),
++      ended: environments.filter(isEnded).map(({ label }) => label),
 +      /** One of the person's apps may have been there already: this page cannot tell. */
-+      unseen: names(environments.filter((environment) => !isEnded(environment))),
++      unseen: environments.filter((one) => !isEnded(one)).map(({ label }) => label),
 +    };
 +  };
 +}
 +
++/** Each by itself: one that is written from right to left leaves the others where they are. */
++function Names(props: { readonly of: ReadonlyArray<string> }) {
++  return props.of.map((name, index) => (
++    // oxlint-disable-next-line react/no-array-index-key -- two may have the same name
++    <Fragment key={index}>
++      {index > 0 ? ", " : ""}
++      <bdi>{name}</bdi>
++    </Fragment>
++  ));
++}
++
++/** What had the keyboard is gone with the "Sign out": the row has it, and says so to a reader. */
++const focusRow = (row: HTMLDivElement | null) => row?.focus();
++
 +function AppRow(props: {
 +  readonly app: AppSignIn;
 +  /** Apps that are out as well once this one is, until they have signed in anew. */
-+  readonly alsoOut: string;
-+  readonly machines: { readonly ended: string; readonly unseen: string } | null;
++  readonly alsoOut: ReadonlyArray<string>;
++  readonly machines: {
++    readonly ended: ReadonlyArray<string>;
++    readonly unseen: ReadonlyArray<string>;
++  } | null;
 +  readonly isOut: boolean;
++  /** Signed out here a moment ago. */
++  readonly isJustOut: boolean;
 +  readonly now: number;
 +  readonly asked: boolean;
 +  readonly pending: boolean;
@@ -425,37 +665,46 @@ index 0000000000..1d0c2f1c12
 +  const m = useMessages();
 +  const name = app.name ?? gt`Unknown device`;
 +  const used = `${gt`Last used:`} ${formatRelativeTimeLabel(app.lastUsedAt, m, props.now)}`;
++  const id = useId();
++  const signedOut =
++    app.endedAt === null
++      ? {}
++      : { role: "group", tabIndex: -1, "aria-labelledby": `${id}-name ${id}-out` };
 +  const isNew = app.endedAt === null && props.now - Date.parse(app.firstUsedAt) < DAY_MS;
 +  return (
 +    <ClerkUserProfileRow icon={<LaptopIcon className="size-4" />}>
-+      <Collapsible open={props.asked} onOpenChange={props.onAsk}>
++      <Collapsible
++        open={props.asked}
++        onOpenChange={props.onAsk}
++        className="outline-none"
++        ref={props.isJustOut ? focusRow : undefined}
++        {...signedOut}
++      >
 +        <div className="flex items-start gap-4">
 +          <div className="min-w-0 flex-1">
 +            <h3 className="flex min-w-0 items-center gap-2 text-sm leading-4.5 font-medium text-foreground">
-+              <bdi className="truncate">{name}</bdi>
-+              {isNew ? (
-+                <Badge variant="info">
-+                  <T>New</T>
-+                </Badge>
-+              ) : null}
++              <bdi id={`${id}-name`} className="truncate" title={name}>
++                {name}
++              </bdi>
++              {isNew ? <Badge variant="info">{gt`New`}</Badge> : null}
 +            </h3>
 +            <p className="mt-1 text-xs leading-4.5 text-muted-foreground">
 +              {[app.system, used].filter(Boolean).join(" · ")}
 +            </p>
 +            {props.isOut ? (
 +              <p className="mt-1 text-xs leading-4.5 text-muted-foreground">
-+                {gt`Has to be updated and signed in again.`}
++                {gt`Has to be signed in again. An older version has to be updated first.`}
 +              </p>
 +            ) : null}
-+            {machines?.ended ? (
++            {machines?.ended.length ? (
 +              <p className="mt-1 text-xs leading-4.5 wrap-anywhere text-muted-foreground">
-+                {gt`Ended on:`} {machines.ended}
++                {gt`Its app was removed on:`} <Names of={machines.ended} />
 +              </p>
 +            ) : null}
-+            {machines?.unseen ? (
++            {machines?.unseen.length ? (
 +              <p className="mt-1 text-xs leading-4.5 wrap-anywhere text-muted-foreground">
-+                {gt`Not seen from here. One of your apps ends it when it connects to:`}{" "}
-+                {machines.unseen}
++                {gt`Not removed yet, as far as this page can see. This page or an updated app of yours does it on connecting, if it may change access there:`}{" "}
++                <Names of={machines.unseen} />
 +              </p>
 +            ) : null}
 +          </div>
@@ -473,7 +722,9 @@ index 0000000000..1d0c2f1c12
 +              }
 +            />
 +          ) : (
-+            <Badge variant="outline">{gt`Signed out`}</Badge>
++            <Badge id={`${id}-out`} variant="outline">
++              {gt`Signed out`}
++            </Badge>
 +          )}
 +        </div>
 +
@@ -484,13 +735,14 @@ index 0000000000..1d0c2f1c12
 +              role="group"
 +              aria-label={gt`Sign out this app`}
 +            >
-+              <p>{gt`It can open none of your machines any more. To come back, somebody has to sign in there again.`}</p>
-+              <p>{gt`If that computer is lost, first end its browser under “Security”.`}</p>
-+              <p>{gt`Machines that still wait to join your account have to ask again.`}</p>
-+              {props.alsoOut ? (
++              <p>{gt`Over T3 Connect it can open no more machines, until somebody signs in there again.`}</p>
++              <p>{gt`What it has open at a machine can go on until its app is removed there. The list will name the machines.`}</p>
++              <p>{gt`If that computer is lost, begin with the first step below.`}</p>
++              <p>{gt`Machines that were approved but have not joined yet have to ask again.`}</p>
++              {props.alsoOut.length > 0 ? (
 +                <p className="wrap-anywhere text-warning-foreground">
-+                  {gt`Signed out as well, until they are updated and signed in again:`}{" "}
-+                  {props.alsoOut}
++                  {gt`Signed out as well, until somebody signs in there again (older versions after an update):`}{" "}
++                  <Names of={props.alsoOut} />
 +                </p>
 +              ) : null}
 +              {props.failed ? (
@@ -528,11 +780,11 @@ index 0000000000..1d0c2f1c12
 +function LostComputer() {
 +  const gt = useGT();
 +  const steps = [
-+    gt`End its browser first, under “Security”. For up to 30 minutes after that it may still open machines.`,
++    gt`End its browser first, under “Security”. For up to an hour and a half after that it may still use your machines.`,
 +    gt`Sign out its app here.`,
-+    gt`Look under “T3 Connect” for a machine that you do not know, and again after a minute: one that was just being added may still appear.`,
-+    gt`Look at “Sharing & access” in the settings of each machine. A pairing link that was made there, a session over SSH and what was done in a terminal are not undone by any sign-out.`,
-+    gt`Remove that computer’s SSH keys from your machines.`,
++    gt`Under “T3 Connect”, remove that computer and unknown machines. Look again after a minute, and now and then: its talia command, if signed in, can still add machines, but open none.`,
++    gt`In each machine’s settings, under “Sharing & access”, revoke what is unknown or that computer’s: direct pairings may stay otherwise. Look again after an hour and a half.`,
++    gt`Remove that computer’s SSH keys from your machines. No sign-out undoes what was done over SSH or in a terminal.`,
 +  ];
 +  return (
 +    <section className="border-t py-4 text-xs leading-4.5" aria-labelledby="lost-computer">
@@ -563,18 +815,20 @@ index 0000000000..1d0c2f1c12
 +  const [asked, setAsked] = useState<string | null>(null);
 +  const [ending, setEnding] = useState(false);
 +  const [notEnded, setNotEnded] = useState(false);
++  const [justOut, setJustOut] = useState<string | null>(null);
++  const [round, setRound] = useState(0);
 +
 +  const all = apps ?? [];
 +  const isStrict = all.some((app) => app.endedAt !== null);
-+  const recentlyEnded = all.filter(
-+    (app) => app.endedAt !== null && now - Date.parse(app.endedAt) < PAIRED_FOR_DAYS * DAY_MS,
-+  );
-+  const machines = useEndedAtMachines(
-+    recentlyEnded.map((app) => app.key),
-+    environments,
-+  );
 +  const signedIn = all.filter((app) => app.endedAt === null);
-+  const shown = [...signedIn, ...all.filter((app) => app.endedAt !== null)];
++  // However long ago: a pairing there lasts as long as it is used.
++  const signedOut = all.filter((app) => app.endedAt !== null);
++  const machines = useEndedAtMachines(
++    signedOut.map((app) => app.key),
++    environments,
++    round,
++  );
++  const shown = [...signedIn, ...signedOut];
 +
 +  const load = useEffectEvent(refresh);
 +  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the account's service once when the page is opened
@@ -586,7 +840,9 @@ index 0000000000..1d0c2f1c12
 +    const isEnded = await end(key);
 +    setEnding(false);
 +    setNotEnded(!isEnded);
-+    if (isEnded) setAsked(null);
++    if (!isEnded) return;
++    setAsked(null);
++    setJustOut(key);
 +  };
 +
 +  return (
@@ -597,7 +853,10 @@ index 0000000000..1d0c2f1c12
 +        <ClerkUserProfileRefreshButton
 +          disabled={ending}
 +          isPending={isPending}
-+          onClick={() => void refresh()}
++          onClick={() => {
++            setRound((before) => before + 1);
++            void refresh();
++          }}
 +        />
 +      }
 +    >
@@ -617,7 +876,7 @@ index 0000000000..1d0c2f1c12
 +        )
 +      ) : shown.length === 0 ? (
 +        <p className="border-t py-4 text-xs text-muted-foreground">
-+          {gt`The app is signed in on no computer.`}
++          {gt`No app is in this list yet.`}
 +        </p>
 +      ) : (
 +        <ul className="border-t">
@@ -627,13 +886,13 @@ index 0000000000..1d0c2f1c12
 +              app={app}
 +              alsoOut={
 +                isStrict
-+                  ? ""
++                  ? []
 +                  : signedIn
 +                      .filter((other) => other.key !== app.key && !other.confirmed)
 +                      .map((other) => other.name ?? gt`Unknown device`)
-+                      .join(", ")
 +              }
-+              machines={recentlyEnded.includes(app) ? machines(app.key) : null}
++              machines={app.endedAt === null ? null : machines(app.key)}
++              isJustOut={justOut === app.key && app.endedAt !== null}
 +              isOut={isStrict && app.endedAt === null && !app.confirmed}
 +              now={now}
 +              asked={asked === app.key && app.endedAt === null}
@@ -647,6 +906,11 @@ index 0000000000..1d0c2f1c12
 +            />
 +          ))}
 +        </ul>
++      )}
++      {apps === null ? null : (
++        <p className="border-t py-4 text-xs leading-4.5 text-muted-foreground">
++          {gt`An app that was not used since 27 December 2026 is not in this list. Once any app was signed out here, T3 Connect refuses it too, until somebody signs in there again.`}
++        </p>
 +      )}
 +      <LostComputer />
 +    </ClerkUserProfilePage>

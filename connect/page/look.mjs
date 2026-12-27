@@ -277,9 +277,9 @@ const ago = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
 const signIn = (key, name, system, more) => (
   { key: key.repeat(43), name, system, firstUsedAt: ago(60), lastUsedAt: ago(0.1), confirmed: true, endedAt: null, ...more });
 for (const [size, language, sees, press, asks, out] of [
-  ["laptop", "en", "If a computer is lost", "Sign out", "Signed out as well, until they are updated and signed in again: Workshop", "Has to be updated and signed in again."],
-  ["phone-dark", "en", "is signed in to your account", "Sign out", "It can open none of your machines any more.", "Signed out"],
-  ["phone", "de", "Computer, auf denen die Talia-App in deinem Konto angemeldet ist.", "Abmelden", "Sie kann keinen deiner Rechner mehr öffnen.", "Muss aktualisiert und neu angemeldet werden."],
+  ["laptop", "en", "If a computer is lost", "Sign out", "until somebody signs in there again (older versions after an update): Workshop", "Has to be signed in again. An older version has to be updated first."],
+  ["phone-dark", "en", "is signed in to your account", "Sign out", "it can open no more machines, until somebody signs in there again.", "Signed out"],
+  ["phone", "de", "Computer, auf denen die Talia-App in deinem Konto angemeldet ist.", "Abmelden", "kann sie keine Rechner mehr öffnen, bis sich dort jemand neu anmeldet.", "Muss neu angemeldet werden. Eine ältere Version muss vorher aktualisiert werden."],
 ]) {
   const apps = [
     signIn("a", "Study", "macOS 15.6"),
@@ -305,6 +305,7 @@ for (const [size, language, sees, press, asks, out] of [
     await opened.getByText(sees).first().waitFor();
     await picture("list");
     const row = opened.locator("li", { hasText: "Travel laptop" });
+    await row.getByText(language === "de" ? "Neu" : "New", { exact: true }).waitFor();
     await row.locator("button").first().click();
     await row.getByText(asks).waitFor();
     await page.waitForTimeout(500);

@@ -81,9 +81,11 @@ The long line at the top of `scripts/get` has `--proto '=https' --tlsv1.2`, and 
 
 "Apps" in the account window (`patches/11`, `AppsUserProfilePage.tsx`) lists the computers on which the desktop app is signed in, and signs one out. Only this page can: the service takes a "Sign out" from the page's own session and from no app (`connect/service/README.md`). The question before it names the apps that are out as well, because the service has not seen them confirm their key: once one app of the account was signed out, only confirmed ones are let in.
 
-A machine asks nobody about a session it has already given. So the page also has the machines it is connected to forget the ended key, once each time the page is opened, for 30 days, and only where it may change who has access. It says for which machines it did; the person's apps do the others when they connect to them, which this page cannot see.
+A machine asks nobody about a session it has already given. So the page also has the machines it is connected to forget the ended keys, however long ago that was: a pairing there is renewed for as long as it is used. Each machine is asked once for each key while "Apps" is open, one key after the other. One that failed is asked again with "Refresh" and when the machine connects anew. This happens only where the page may change who has access, and never with this browser's own key. The page names the machines that did it. The person's apps do the others when they connect to them, which this page cannot see.
 
-What no press undoes is written below the list: the browser of that computer (Clerk's "Security"), SSH keys, links that were made on a machine.
+What a machine forgets is the app's key and what hangs on it. A session without a key (paired with a starting server's code, or over SSH) stays, so the steps below the list lead to "Sharing & access" of each machine. They also name the other things that no press undoes. A browser that was ended at Clerk can open machines for 30 minutes more (the service's token) and use one for an hour after that (the machine's session): hence the hour and a half. The sign-in of the `talia` command on that computer can still change the account's list of machines, but opens none.
+
+An app is in the list from its first use after 27 December 2026, when the service began to write them down. One that is missing is not confirmed either, so it is refused as well once any app was signed out.
 
 ## Put it online
 
