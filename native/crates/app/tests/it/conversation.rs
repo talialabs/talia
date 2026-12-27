@@ -462,15 +462,14 @@ fn a_picture_is_got_when_it_is_seen_and_a_thread_opened_again_asks_for_none() {
     assert_eq!(near.len(), 8.min(12 - first.len()), "{near:?}");
 
     // Each once, as somebody scrolls to it.
-    let to_the_top = |runtime: &mut Runtime<App>| {
-        // Pictures that came above the window are part of the way.
-        for _ in 0..40 {
-            runtime.wheel(800.0, 450.0, 200.0);
+    let scroll = |runtime: &mut Runtime<App>, by: f32| {
+        for _ in 0..20 {
+            runtime.wheel(800.0, 450.0, by);
             settle(runtime);
             served(runtime);
         }
     };
-    to_the_top(&mut runtime);
+    scroll(&mut runtime, 200.0);
     let mut all = pictures_asked(&runtime).split_off(before);
     assert_eq!(all.len(), 12, "{all:?}");
     all.sort_unstable();
@@ -481,15 +480,22 @@ fn a_picture_is_got_when_it_is_seen_and_a_thread_opened_again_asks_for_none() {
     show_pictures(&mut runtime, &sent, false);
     assert!(main_of(&runtime).sent_pictures().is_empty());
     show_pictures(&mut runtime, &sent, true);
-    served(&mut runtime);
-    to_the_top(&mut runtime);
-    let here = main_of(&runtime).sent_pictures().values();
-    assert_eq!(
-        { here }
-            .filter(|one| matches!(one, Loaded::Ready(_)))
-            .count(),
-        12
-    );
+    // It opens where it was left, at its start: what is there is here, and the eight below.
+    for _ in 0..12 {
+        served(&mut runtime);
+    }
+    let here = |runtime: &Runtime<App>| {
+        let all = main_of(runtime).sent_pictures().iter();
+        let ready = all.filter(|(_, one)| matches!(one, Loaded::Ready(_)));
+        let mut here: Vec<usize> = ready.map(|(id, _)| place(id)).collect();
+        here.sort_unstable();
+        here
+    };
+    let near = here(&runtime);
+    assert_eq!(near, (0..near.len()).collect::<Vec<_>>());
+    assert!((9..12).contains(&near.len()), "{near:?}");
+    scroll(&mut runtime, -200.0);
+    assert_eq!(here(&runtime), (0..12).collect::<Vec<_>>());
     assert_eq!(pictures_asked(&runtime).len(), asked);
 }
 
