@@ -441,7 +441,11 @@ fn a_picture_is_got_when_it_is_seen_and_a_thread_opened_again_asks_for_none() {
 
     // When those are here, the next ones above follow, which are near the window, and no others.
     let served = |runtime: &mut Runtime<App>| {
-        runtime.update(|app, _| serve(app.main_mut().expect("the main screen")));
+        runtime.update(|app, tx| {
+            serve(app.main_mut().expect("the main screen"));
+            // What came wakes the app.
+            talia_native::app::poll(app, 0.0, tx);
+        });
         settle(runtime);
     };
     served(&mut runtime);
