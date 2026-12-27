@@ -86,7 +86,7 @@ mod tests {
 
     #[test]
     fn a_computer_has_a_short_name_or_none() {
-        let name = |name: &str| shown(name);
+        let name = shown;
         assert_eq!(name("study.example.org\n").as_deref(), Some("study"));
         assert_eq!(name("The Dr. Book").as_deref(), Some("The Dr. Book"));
         assert_eq!(name(" \n"), None);

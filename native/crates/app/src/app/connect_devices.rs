@@ -528,7 +528,10 @@ impl App {
         let now = self.time();
         let (mut changed, mut due, mut review) = (false, None, None);
         let roster = Arc::clone(&self.connect.roster);
-        let ended = roster.apps.as_ref().map_or(&[][..], |apps| &apps.ended);
+        let ended = roster
+            .apps
+            .as_ref()
+            .map_or(&[][..], |apps| apps.ended.as_slice());
         for server in self.all_servers() {
             let on_window = self.on_window(&server);
             let Some(main) = self.server_mut(&server) else {

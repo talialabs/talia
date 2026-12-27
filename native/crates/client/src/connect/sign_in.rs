@@ -448,13 +448,14 @@ mod tests {
 
     #[test]
     fn the_app_s_own_part_of_the_state_has_to_be_there_whole() {
+        let long = format!("own-1.{}", "x".repeat(129));
         let code = |state| behind(state, "own-1");
         assert_eq!(code("own-1"), Some(None));
         assert_eq!(code("own-1.Code_2-x"), Some(Some("Code_2-x".to_owned())));
         for odd in ["own-1.", "own-1.a b", "own-1.a.b", "own-1.%"] {
             assert_eq!(code(odd), Some(None), "{odd}");
         }
-        assert_eq!(code(&format!("own-1.{}", "x".repeat(129))), Some(None));
+        assert_eq!(code(&long), Some(None));
         for wrong in [
             "",
             "own-",
