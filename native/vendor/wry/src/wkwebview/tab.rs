@@ -37,7 +37,7 @@ use objc2_web_kit::{
   WKAudiovisualMediaTypes, WKContentWorld, WKDownload, WKDownloadDelegate, WKDownloadRedirectPolicy, WKFindConfiguration,
   WKFindResult, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction,
   WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse, WKNavigationResponsePolicy,
-  WKNavigationType, WKOpenPanelParameters, WKPermissionDecision, WKSecurityOrigin, WKUIDelegate,
+  WKNavigationType, WKOpenPanelParameters, WKPermissionDecision, WKSecurityOrigin, WKUIDelegate, WKUserContentController,
   WKWebView, WKWebViewConfiguration, WKWebsiteDataStore, WKWebsiteDataTypeDiskCache,
   WKWebsiteDataTypeFetchCache, WKWebsiteDataTypeMemoryCache, WKWindowFeatures,
 };
@@ -312,8 +312,14 @@ pub enum Said {
     words: String,
   },
   Crashed(u32),
-  Popup(Tab),
-  Opens(String),
+  Popup {
+    tab: Tab,
+    /// It asked for a window of its own, as one to sign in is.
+    is_window: bool,
+    by_agent: bool,
+  },
+  /// The address, and whether an agent pressed there.
+  Opens(String, bool),
   Closed,
   Asks {
     kind: &'static str,
@@ -380,8 +386,8 @@ impl Said {
       Self::Local { .. } => 8,
       Self::Free(_) => 9,
       Self::At { .. }
-      | Self::Popup(_)
-      | Self::Opens(_)
+      | Self::Popup { .. }
+      | Self::Opens(..)
       | Self::Downloaded { .. }
       | Self::Words(..)
       | Self::Ran(..)
@@ -551,7 +557,7 @@ impl State {
         *said = rest;
         old = same;
       }
-      if matches!(news, Said::Opens(_)) && said.len() >= MOST_NEWS {
+      if matches!(news, Said::Opens(..)) && said.len() >= MOST_NEWS {
         return;
       }
       said.push(news);
@@ -648,6 +654,11 @@ impl State {
     };
     self.opened.set((Some(since), count + 1));
     count < MOST_OPENED
+  }
+
+  /// Whether an agent, and not the person, did the last thing here.
+  fn is_agents(&self) -> bool {
+    self.drive.get().is_some_and(|drive| drive.is_agents())
   }
 
   /// One press of the person's, once.
@@ -1277,7 +1288,7 @@ define_class!(
       if !is_download && is_web(&to) && beside(action) {
         // The wheel's button, or ⌘ with the click.
         if to.len() <= LONGEST_ADDRESS && state.takes_press() && state.may_open() {
-          state.say(Said::Opens(state.shown(&to)));
+          state.say(Said::Opens(state.shown(&to), state.is_agents()));
         }
         return done.call((WKNavigationActionPolicy::Cancel,));
       }
@@ -1467,9 +1478,9 @@ define_class!(
       _view: &WKWebView,
       configuration: &WKWebViewConfiguration,
       action: &WKNavigationAction,
-      _features: &WKWindowFeatures,
+      features: &WKWindowFeatures,
     ) -> Option<Retained<WKWebView>> {
-      popup(self.ivars(), self.mtm(), configuration, action)
+      popup(self.ivars(), self.mtm(), configuration, action, is_window(features))
     }
 
     #[unsafe(method(webViewDidClose:))]
@@ -1542,11 +1553,22 @@ define_class!(
   }
 );
 
+/// Whether the page asked for more than a tab.
+fn is_window(features: &WKWindowFeatures) -> bool {
+  // SAFETY: only read, on the main thread.
+  unsafe {
+    let place = [features.x(), features.y(), features.width(), features.height()];
+    place.iter().any(Option::is_some)
+      || features.toolbarsVisibility().is_some_and(|are| !are.as_bool())
+  }
+}
+
 fn popup(
   state: &State,
   mtm: MainThreadMarker,
   configuration: &WKWebViewConfiguration,
   action: &WKNavigationAction,
+  is_window: bool,
 ) -> Option<Retained<WKWebView>> {
   let to = address(unsafe { action.request() }.URL());
   // WebKit asks only after a press, since scripts may not open windows by themselves.
@@ -1554,14 +1576,33 @@ fn popup(
     return None;
   }
   let new = New::one_more()?;
+  let drive = state.drive.get();
+  if drive.is_some() {
+    // Else its scripts and its rules would be those of the page that opens it, and end with that.
+    // SAFETY: a new one, on the main thread, before there is a view with it.
+    unsafe { configuration.setUserContentController(&WKUserContentController::new(mtm)) };
+  }
   let tab = Tab::with(
     mtm,
     State::new(&state.store, &state.downloads, &state.wakes),
     configuration,
   );
+  if let Some(drive) = drive {
+    // Nothing loads without them.
+    if tab.state.far().is_some_and(|far| !far.rules_hold(&tab.view)) {
+      return None;
+    }
+    let own = Drive::new(drive.scripts());
+    own.listens(&tab.state, &tab.view);
+    let _ = tab.state.drive.set(own);
+  }
   tab.state.new.set(Some(new));
   let view = tab.view.clone();
-  state.say(Said::Popup(tab));
+  state.say(Said::Popup {
+    tab,
+    is_window,
+    by_agent: state.is_agents(),
+  });
   Some(Retained::into_super(view))
 }
 
@@ -1938,7 +1979,7 @@ impl Tab {
   pub fn news(&self) -> Vec<Said> {
     let mut news = self.state.said.take();
     for one in &news {
-      if let Said::Popup(tab) = one {
+      if let Said::Popup { tab, .. } = one {
         // It is known now.
         drop(tab.state.new.take());
         tab.state.moves();

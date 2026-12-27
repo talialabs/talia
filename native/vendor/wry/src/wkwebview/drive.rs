@@ -250,7 +250,7 @@ impl Drive {
     // The list holds the whole app until the person closes it, wherever the tab is.
     let weak = Rc::downgrade(self);
     let opens = RcBlock::new(move |news: std::ptr::NonNull<NSNotification>| {
-      let is_ours = weak.upgrade().is_some_and(|drive| LAST.get() == drive.address());
+      let is_ours = weak.upgrade().is_some_and(|drive| drive.is_agents());
       // SAFETY: AppKit gives one that is there while the block runs.
       let of = unsafe { news.as_ref() }.object();
       let menu = of.and_then(|of| of.downcast::<NSMenu>().ok());
@@ -275,6 +275,14 @@ impl Drive {
 
   fn address(&self) -> usize {
     std::ptr::from_ref(self).addr()
+  }
+
+  pub(super) fn is_agents(&self) -> bool {
+    LAST.get() == self.address()
+  }
+
+  pub(super) fn scripts(&self) -> Scripts {
+    self.scripts
   }
 
   fn acts(&self) {
@@ -603,7 +611,7 @@ define_class!(
       let (Some(state), Some(drive)) = (ivars.state.upgrade(), ivars.drive.upgrade()) else {
         return;
       };
-      // A window that the page opened has its scripts too, and is a tab of its own.
+      // A page's new tab has a way of its own.
       let of = unsafe { message.webView() };
       let is_its = of.zip(drive.view()).is_some_and(|(of, view)| std::ptr::addr_eq(&*of, &*view));
       let words = unsafe { message.body() };
