@@ -122,6 +122,13 @@ impl LinkState {
         !self.link_revoked && self.managed_tunnel_active.unwrap_or(self.linked)
     }
 
+    /// What becomes of a webhook request while the machine is away: whether the service keeps it.
+    /// None where requests do not come through the service, or the machine does not say it.
+    #[must_use]
+    pub fn holds_webhooks(&self) -> Option<bool> {
+        self.hold_webhooks_while_offline.filter(|_| self.is_on())
+    }
+
     /// Where the tunnel leads to the machine, without a slash at its end, for a pairing link. None
     /// unless it is linked and the tunnel is open, and the machine's word for it counts or it is
     /// where the account has the machine (`listed`).

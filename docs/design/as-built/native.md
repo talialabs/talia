@@ -1945,8 +1945,9 @@ move is sent only after the link was confirmed. A lost answer ends it with the w
 and asks the lists again; nothing is sent twice. The window carries the code between the two
 screens (`relay_handoff_links`), and the move goes on if the user looks at something else.
 
-Not built, so hidden: "Add project and move", synced projects of a linked machine, and the
-machines' own icons. A connected server that offers no links itself is not listed to be linked
+"Add project and move" (`app/second_machine.rs`) stands where the chosen machine has no such project
+and can clone it. Not built, so hidden: the same for a machine that has to be linked first, synced
+projects of a linked machine, and the machines' own icons. A connected server that offers no links itself is not listed to be linked
 (the web app lists it).
 
 ### The card of a link to a machine
@@ -1960,8 +1961,17 @@ The machine the agent named is shown and goes back with the answer. The dialog, 
 it, goes on "Cancel", on a link made, when its card goes and when another thread or server is shown.
 A session without `access:write` gets a line.
 
-Not built: picking a machine that is already known, a code minted on a connected machine, and "use
-the existing link". The address and the code are typed by hand.
+Machines this app knows (`app/link_ask.rs`, `Shown`): where the agent named neither a machine nor an
+address, the dialog lists them, the best match for its words first. That one is picked once, when the dialog opens
+or the first machines are there (`App::settle_link_pick`), and not where two fit equally well. The
+list of links is asked for with every dialog, and before it is there nothing is linked (`lists`). An address the agent
+gave is a machine only where the app reaches exactly one there; the code then goes to the app's own
+addresses of it. For a machine the app is connected to it makes the code after "Link", as the dialog
+"Link a machine" does (`app/link_one.rs`), and ends it whatever the answer is: the server also says
+yes to a link that failed. One that is linked is answered with "Use this link", which says its access;
+where an address is linked already the dialog says what it replaces. The web app asks machine and
+access in two steps, here both are in one dialog. So more access than Supervised is not picked because
+the agent asked for it: that stands beside the list. Another machine begins with the first access again.
 
 ## The row of tabs
 
@@ -3468,7 +3478,9 @@ and no session (`native-html.md`). `tests/it/file_page.rs` shows it with the rea
   row's menu (`client/deliveries.rs`, `app/deliveries.rs`, `deliveries_view.rs`). What the form saves, the address,
   and an outcome's name and colour are compared with the web app's code (`tests/upstream/webhook.mjs`). The address
   and a signing secret are in no log; a delivery is plain text and in no `Debug`. Left out: the hosted service's
-  address setting and its notes, and an administrator's ban of webhooks.
+  address setting and its notes, and an administrator's ban of webhooks. Under an address that comes by Talia
+  Connect stands whether requests are held while the machine is off (`Main::webhook_delivery`); the machine is asked
+  for that as long as the dialog is open. Upstream's link to the switch is words here: it would lose what is typed.
 - A session without `orchestration:operate` (or one not heard of yet) finds New, the switch, the row's menu, Save
   and "Rotate" locked.
 - Open from row 25: adding, renaming and removing a provider's account. `app/providers.rs` and `providers_view.rs` are
@@ -5321,7 +5333,7 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   for it at a new sign-in, when Environments or the account's page opens, and by their button. It is
   of one sign-in and empty after it. How many tunnels the account may have comes with it, from
   `GET /v1/client/t3chat-link`: only for "2 of 5 tunnels in use", which is not there until the service has
-  answered. Nothing here refuses a machine by that number; the service does, and its refusal names its own.
+  answered. It stands on the account's page and, for whoever is signed in, at the switch in Sharing & access. Nothing here refuses a machine by that number; the service does, and its refusal names its own.
 
 ### What is seen of it
 
@@ -6743,11 +6755,19 @@ points on, else the list. The choice of the list is not kept over a start.
 - **Links from the map** (`app/map_links.rs`): a plus drawn to a machine, "Link", "Link back…" and
   "Forget" only open the dialog and the question of the page "Linked machines", on the server that
   links (`linking::State::on_map`), which name both machines. The address is in the dialog to be
-  read, the code is typed there, and the request names the machine that must answer
-  (`expectedEnvironmentId`) as long as its address is not replaced by another. The web app makes the
-  code itself where its session on the other machine may, and gets one through a third machine:
-  here the person brings it, as on that page. Of several addresses the first is taken, as only that
-  one is shown.
+  read, and the request names the machine that must answer (`expectedEnvironmentId`) as long as its
+  address is not replaced by another.
+- **One machine, by picking it** (`app/link_one.rs`): the dialog lists the saved machines, those that
+  only the account has, and "Another address…". Where this app is connected to the picked one and
+  may make codes there, it makes the code after "Link", for the machine as it was drawn; a machine
+  with another name or address since gets none. The steps are errands of `app/link_several.rs`, so a
+  code whose link fails, or whose dialog is gone, is ended. Else the dialog says why, and takes a
+  code that is typed. A code that is typed is used, whatever the app could do by then. A machine
+  that is switched off is not switched on from here: that shows the machine, and the dialog would
+  go. A link that is there is replaced by another one, so every dialog asks for the list of links
+  and makes nothing before it is there (`Main::links_since`), the dialog says which link and access it replaces, and one that came or changed since the
+  press is left alone (`Held`). Not built: a code through a third machine (`peerLinks.pairLink`), and "Also link back" (a
+  link to several has it).
 - **Several machines at once** (`app/link_several.rs`): here the app makes the codes itself, after one
   dialog that lists every machine, the direction and the access. "Link" takes the plan that was
   drawn with it; each link is held against that plan before its code is asked for and again before

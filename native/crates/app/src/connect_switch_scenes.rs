@@ -15,7 +15,7 @@ use crate::app::{App, Main, Server};
 use crate::connect_devices_scenes::{requires, snapshot};
 use crate::connect_scenes::machine;
 use crate::scenes::Scene;
-use crate::{access_scenes, settings_scenes};
+use crate::{access_scenes, connect_scenes, settings_scenes};
 
 pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-switch-off", |app| off(app, false)),
@@ -32,6 +32,8 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     ("connect-switch-away-dark", |app| away(app, true)),
     ("connect-switch-full", |app| full(app, false)),
     ("connect-switch-full-dark", |app| full(app, true)),
+    ("connect-switch-no-room", |app| no_room(app, false)),
+    ("connect-switch-no-room-dark", |app| no_room(app, true)),
     ("connect-switch-there", |app| there(app, false, "press")),
     ("connect-switch-there-dark", |app| {
         there(app, true, "press");
@@ -256,6 +258,13 @@ fn signed_out(app: &mut App, dark: bool) {
 
 fn on(app: &mut App, dark: bool) {
     page(app, dark, signed_in(), &linked());
+    connect_scenes::has_tunnels(app, 2, 5);
+}
+
+/// The account has all the machines that it may have, and nobody has pressed yet.
+fn no_room(app: &mut App, dark: bool) {
+    page(app, dark, signed_in(), &unlinked());
+    connect_scenes::has_tunnels(app, 5, 5);
 }
 
 /// The same as [`linked_open`], but nobody gets there.
@@ -289,7 +298,7 @@ fn unencrypted(app: &mut App, dark: bool) {
 }
 
 fn full(app: &mut App, dark: bool) {
-    page(app, dark, signed_in(), &unlinked());
+    no_room(app, dark);
     if let Some(main) = app.main_mut() {
         main.show_connect_failure(no_place());
     }

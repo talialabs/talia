@@ -2141,6 +2141,929 @@
    null
   ]
  ],
+ "machines": [
+  {
+   "environmentId": "desk",
+   "label": "Desk",
+   "urls": [
+    "http://10.0.0.2:3773",
+    "https://desk.example"
+   ]
+  },
+  {
+   "environmentId": "loft",
+   "label": "Loft",
+   "urls": [
+    "http://10.0.0.2:3773/"
+   ]
+  },
+  {
+   "environmentId": "build",
+   "label": "Build box (big)",
+   "urls": [
+    "https://build.example:8443/x"
+   ]
+  },
+  {
+   "environmentId": "my-box",
+   "label": "Old box",
+   "urls": []
+  },
+  {
+   "environmentId": "box",
+   "label": "box",
+   "urls": [
+    "https://box.example"
+   ]
+  }
+ ],
+ "hints": [
+  [
+   null,
+   [
+    "desk",
+    "loft",
+    "build",
+    "my-box",
+    "box"
+   ],
+   null
+  ],
+  [
+   "box",
+   [
+    "box",
+    "build",
+    "my-box",
+    "desk",
+    "loft"
+   ],
+   "box"
+  ],
+  [
+   "Box",
+   [
+    "box",
+    "build",
+    "my-box",
+    "desk",
+    "loft"
+   ],
+   "box"
+  ],
+  [
+   "my box",
+   [
+    "box",
+    "build",
+    "my-box",
+    "desk",
+    "loft"
+   ],
+   "box"
+  ],
+  [
+   "our  build",
+   [
+    "build",
+    "desk",
+    "loft",
+    "my-box",
+    "box"
+   ],
+   "build"
+  ],
+  [
+   "the box on the shelf",
+   [
+    "box",
+    "desk",
+    "loft",
+    "build",
+    "my-box"
+   ],
+   "box"
+  ],
+  [
+   "BIG",
+   [
+    "build",
+    "desk",
+    "loft",
+    "my-box",
+    "box"
+   ],
+   "build"
+  ],
+  [
+   "desk",
+   [
+    "desk",
+    "loft",
+    "build",
+    "my-box",
+    "box"
+   ],
+   "desk"
+  ],
+  [
+   "des",
+   [
+    "desk",
+    "loft",
+    "build",
+    "my-box",
+    "box"
+   ],
+   "desk"
+  ],
+  [
+   "the desk, please",
+   [
+    "desk",
+    "loft",
+    "build",
+    "my-box",
+    "box"
+   ],
+   "desk"
+  ],
+  [
+   "mybox",
+   [
+    "desk",
+    "loft",
+    "build",
+    "my-box",
+    "box"
+   ],
+   null
+  ],
+  [
+   "my",
+   [
+    "desk",
+    "loft",
+    "build",
+    "my-box",
+    "box"
+   ],
+   null
+  ],
+  [
+   "nothing like it",
+   [
+    "desk",
+    "loft",
+    "build",
+    "my-box",
+    "box"
+   ],
+   null
+  ],
+  [
+   "loft-2",
+   [
+    "loft",
+    "desk",
+    "build",
+    "my-box",
+    "box"
+   ],
+   "loft"
+  ],
+  [
+   "the",
+   [
+    "desk",
+    "loft",
+    "build",
+    "my-box",
+    "box"
+   ],
+   null
+  ]
+ ],
+ "targets": [
+  {
+   "choice": null,
+   "target": [
+    "none",
+    null
+   ]
+  },
+  {
+   "choice": "my-box",
+   "target": [
+    "machine",
+    "my-box"
+   ]
+  },
+  {
+   "choice": "another-address",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "environmentId": "loft",
+   "choice": null,
+   "target": [
+    "machine",
+    "loft"
+   ]
+  },
+  {
+   "environmentId": "loft",
+   "choice": "my-box",
+   "target": [
+    "machine",
+    "loft"
+   ]
+  },
+  {
+   "environmentId": "loft",
+   "choice": "another-address",
+   "target": [
+    "machine",
+    "loft"
+   ]
+  },
+  {
+   "environmentId": "gone",
+   "choice": null,
+   "target": [
+    "machine",
+    "gone"
+   ]
+  },
+  {
+   "environmentId": "gone",
+   "choice": "my-box",
+   "target": [
+    "machine",
+    "gone"
+   ]
+  },
+  {
+   "environmentId": "gone",
+   "choice": "another-address",
+   "target": [
+    "machine",
+    "gone"
+   ]
+  },
+  {
+   "url": "https://desk.example/pair#token=x",
+   "choice": null,
+   "target": [
+    "machine",
+    "desk"
+   ]
+  },
+  {
+   "url": "https://desk.example/pair#token=x",
+   "choice": "my-box",
+   "target": [
+    "machine",
+    "desk"
+   ]
+  },
+  {
+   "url": "https://desk.example/pair#token=x",
+   "choice": "another-address",
+   "target": [
+    "machine",
+    "desk"
+   ]
+  },
+  {
+   "url": "https://desk.example/pair#token=x",
+   "environmentId": "loft",
+   "choice": null,
+   "target": [
+    "machine",
+    "desk"
+   ]
+  },
+  {
+   "url": "https://desk.example/pair#token=x",
+   "environmentId": "loft",
+   "choice": "my-box",
+   "target": [
+    "machine",
+    "desk"
+   ]
+  },
+  {
+   "url": "https://desk.example/pair#token=x",
+   "environmentId": "loft",
+   "choice": "another-address",
+   "target": [
+    "machine",
+    "desk"
+   ]
+  },
+  {
+   "url": "https://desk.example/pair#token=x",
+   "environmentId": "gone",
+   "choice": null,
+   "target": [
+    "machine",
+    "desk"
+   ]
+  },
+  {
+   "url": "https://desk.example/pair#token=x",
+   "environmentId": "gone",
+   "choice": "my-box",
+   "target": [
+    "machine",
+    "desk"
+   ]
+  },
+  {
+   "url": "https://desk.example/pair#token=x",
+   "environmentId": "gone",
+   "choice": "another-address",
+   "target": [
+    "machine",
+    "desk"
+   ]
+  },
+  {
+   "url": "http://10.0.0.2:3773",
+   "choice": null,
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "http://10.0.0.2:3773",
+   "choice": "my-box",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "http://10.0.0.2:3773",
+   "choice": "another-address",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "http://10.0.0.2:3773",
+   "environmentId": "loft",
+   "choice": null,
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "http://10.0.0.2:3773",
+   "environmentId": "loft",
+   "choice": "my-box",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "http://10.0.0.2:3773",
+   "environmentId": "loft",
+   "choice": "another-address",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "http://10.0.0.2:3773",
+   "environmentId": "gone",
+   "choice": null,
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "http://10.0.0.2:3773",
+   "environmentId": "gone",
+   "choice": "my-box",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "http://10.0.0.2:3773",
+   "environmentId": "gone",
+   "choice": "another-address",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "https://build.example:8443",
+   "choice": null,
+   "target": [
+    "machine",
+    "build"
+   ]
+  },
+  {
+   "url": "https://build.example:8443",
+   "choice": "my-box",
+   "target": [
+    "machine",
+    "build"
+   ]
+  },
+  {
+   "url": "https://build.example:8443",
+   "choice": "another-address",
+   "target": [
+    "machine",
+    "build"
+   ]
+  },
+  {
+   "url": "https://build.example:8443",
+   "environmentId": "loft",
+   "choice": null,
+   "target": [
+    "machine",
+    "build"
+   ]
+  },
+  {
+   "url": "https://build.example:8443",
+   "environmentId": "loft",
+   "choice": "my-box",
+   "target": [
+    "machine",
+    "build"
+   ]
+  },
+  {
+   "url": "https://build.example:8443",
+   "environmentId": "loft",
+   "choice": "another-address",
+   "target": [
+    "machine",
+    "build"
+   ]
+  },
+  {
+   "url": "https://build.example:8443",
+   "environmentId": "gone",
+   "choice": null,
+   "target": [
+    "machine",
+    "build"
+   ]
+  },
+  {
+   "url": "https://build.example:8443",
+   "environmentId": "gone",
+   "choice": "my-box",
+   "target": [
+    "machine",
+    "build"
+   ]
+  },
+  {
+   "url": "https://build.example:8443",
+   "environmentId": "gone",
+   "choice": "another-address",
+   "target": [
+    "machine",
+    "build"
+   ]
+  },
+  {
+   "url": "https://build.example",
+   "choice": null,
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "https://build.example",
+   "choice": "my-box",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "https://build.example",
+   "choice": "another-address",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "https://build.example",
+   "environmentId": "loft",
+   "choice": null,
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "https://build.example",
+   "environmentId": "loft",
+   "choice": "my-box",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "https://build.example",
+   "environmentId": "loft",
+   "choice": "another-address",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "https://build.example",
+   "environmentId": "gone",
+   "choice": null,
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "https://build.example",
+   "environmentId": "gone",
+   "choice": "my-box",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "https://build.example",
+   "environmentId": "gone",
+   "choice": "another-address",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "ftp://box.example",
+   "choice": null,
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "ftp://box.example",
+   "choice": "my-box",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "ftp://box.example",
+   "choice": "another-address",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "ftp://box.example",
+   "environmentId": "loft",
+   "choice": null,
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "ftp://box.example",
+   "environmentId": "loft",
+   "choice": "my-box",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "ftp://box.example",
+   "environmentId": "loft",
+   "choice": "another-address",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "ftp://box.example",
+   "environmentId": "gone",
+   "choice": null,
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "ftp://box.example",
+   "environmentId": "gone",
+   "choice": "my-box",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "ftp://box.example",
+   "environmentId": "gone",
+   "choice": "another-address",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "HTTPS://Box.Example:443/",
+   "choice": null,
+   "target": [
+    "machine",
+    "box"
+   ]
+  },
+  {
+   "url": "HTTPS://Box.Example:443/",
+   "choice": "my-box",
+   "target": [
+    "machine",
+    "box"
+   ]
+  },
+  {
+   "url": "HTTPS://Box.Example:443/",
+   "choice": "another-address",
+   "target": [
+    "machine",
+    "box"
+   ]
+  },
+  {
+   "url": "HTTPS://Box.Example:443/",
+   "environmentId": "loft",
+   "choice": null,
+   "target": [
+    "machine",
+    "box"
+   ]
+  },
+  {
+   "url": "HTTPS://Box.Example:443/",
+   "environmentId": "loft",
+   "choice": "my-box",
+   "target": [
+    "machine",
+    "box"
+   ]
+  },
+  {
+   "url": "HTTPS://Box.Example:443/",
+   "environmentId": "loft",
+   "choice": "another-address",
+   "target": [
+    "machine",
+    "box"
+   ]
+  },
+  {
+   "url": "HTTPS://Box.Example:443/",
+   "environmentId": "gone",
+   "choice": null,
+   "target": [
+    "machine",
+    "box"
+   ]
+  },
+  {
+   "url": "HTTPS://Box.Example:443/",
+   "environmentId": "gone",
+   "choice": "my-box",
+   "target": [
+    "machine",
+    "box"
+   ]
+  },
+  {
+   "url": "HTTPS://Box.Example:443/",
+   "environmentId": "gone",
+   "choice": "another-address",
+   "target": [
+    "machine",
+    "box"
+   ]
+  },
+  {
+   "url": "box.example",
+   "choice": null,
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "box.example",
+   "choice": "my-box",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "box.example",
+   "choice": "another-address",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "box.example",
+   "environmentId": "loft",
+   "choice": null,
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "box.example",
+   "environmentId": "loft",
+   "choice": "my-box",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "box.example",
+   "environmentId": "loft",
+   "choice": "another-address",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "box.example",
+   "environmentId": "gone",
+   "choice": null,
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "box.example",
+   "environmentId": "gone",
+   "choice": "my-box",
+   "target": [
+    "address",
+    null
+   ]
+  },
+  {
+   "url": "box.example",
+   "environmentId": "gone",
+   "choice": "another-address",
+   "target": [
+    "address",
+    null
+   ]
+  }
+ ],
+ "knownAnswers": [
+  [
+   {
+    "type": "link",
+    "target": {
+     "environmentId": "desk",
+     "label": "Desk",
+     "urls": [
+      "http://10.0.0.2:3773",
+      "https://desk.example"
+     ]
+    },
+    "access": "auto",
+    "pairingCode": " CODE "
+   },
+   {
+    "threadId": "thread",
+    "turnItemId": "item",
+    "answer": {
+     "type": "link",
+     "environmentId": "desk",
+     "label": "Desk",
+     "urls": [
+      "http://10.0.0.2:3773",
+      "https://desk.example"
+     ],
+     "access": "auto",
+     "pairingCode": "CODE"
+    }
+   }
+  ],
+  [
+   {
+    "type": "link",
+    "target": {
+     "environmentId": "box",
+     "label": "box",
+     "urls": [
+      "https://box.example"
+     ]
+    },
+    "access": "read-only",
+    "pairingCode": "CODE"
+   },
+   {
+    "threadId": "thread",
+    "turnItemId": "item",
+    "answer": {
+     "type": "link",
+     "environmentId": "box",
+     "label": "box",
+     "urls": [
+      "https://box.example"
+     ],
+     "access": "read-only",
+     "pairingCode": "CODE"
+    }
+   }
+  ],
+  [
+   {
+    "type": "link",
+    "target": {
+     "environmentId": "my-box",
+     "label": "Old box",
+     "urls": []
+    },
+    "access": "auto",
+    "pairingCode": "CODE"
+   },
+   null
+  ],
+  [
+   {
+    "type": "link",
+    "target": {
+     "environmentId": "desk",
+     "label": "Desk",
+     "urls": [
+      "http://10.0.0.2:3773",
+      "https://desk.example"
+     ]
+    },
+    "access": "auto",
+    "pairingCode": "  "
+   },
+   null
+  ],
+  [
+   {
+    "type": "use-existing",
+    "environmentId": "loft"
+   },
+   {
+    "threadId": "thread",
+    "turnItemId": "item",
+    "answer": {
+     "type": "use-existing",
+     "environmentId": "loft"
+    }
+   }
+  ]
+ ],
  "failures": [
   [
    {
