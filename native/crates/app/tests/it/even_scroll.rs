@@ -258,8 +258,12 @@ fn a_slower_screen_glides_evenly_too() {
 #[test]
 fn a_screen_that_does_not_fit_is_left_alone() {
     let suits = |hertz: f64| EvenScroll::<()>::suits(Duration::from_secs_f64(1.0 / hertz));
-    assert!([59.94, 60.0, 119.88, 120.0, 240.0].into_iter().all(suits));
-    assert!(![50.0, 75.0, 100.0, 144.0, 165.0].into_iter().any(suits));
+    assert!([59.94, 60.0, 119.88, 120.0].into_iter().all(suits));
+    assert!(
+        ![50.0, 75.0, 100.0, 144.0, 165.0, 240.0]
+            .into_iter()
+            .any(suits)
+    );
 
     let start = Instant::now() + Duration::from_secs(1);
     let mut scroll = EvenScroll::default();

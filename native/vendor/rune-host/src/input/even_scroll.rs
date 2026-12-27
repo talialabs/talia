@@ -75,11 +75,10 @@ impl<T: Copy + PartialEq> EvenScroll<T> {
     }
 
     /// Whether a screen with this time between two frames can be glided on evenly: macOS's reports
-    /// go into it a whole number of times, or it into them. On others the steps would not fit.
+    /// go into it a whole number of times (60 and 120 a second). On others the steps would not fit.
     pub fn suits(period: Duration) -> bool {
         let reports = period.as_secs_f64() / REPORT.as_secs_f64();
-        let whole = if reports < 1.0 { 1.0 / reports } else { reports };
-        (whole - whole.round()).abs() < 0.03
+        reports > 0.97 && (reports - reports.round()).abs() < 0.03
     }
 
     /// The fingers scroll: whatever glided has ended, also when its end was not told.

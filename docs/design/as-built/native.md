@@ -124,8 +124,9 @@ What `native/` does with a thread. The layout of the workspace is in
   glide are even, the times written on them are up to 5 ms off, so the times are straightened first; used as
   they are, they make every frame shake a little, which a person felt as worse than before. While the fingers
   are on the trackpad nothing waits, and the 14 ms begin little by little, or the page would stand still for a
-  frame when they leave. After a slow frame Rune leaves out a frame to be 8 ms nearer again: not in a glide. A wheel with notches, screens of another rhythm than 60, 120 or 240 Hz, Linux, and menus in a window of their own are as
-  they were. Checked by `tests/it/even_scroll.rs` without a window.
+  frame when they leave. After a slow frame Rune leaves out a frame to be 8 ms nearer again: not in a glide. A
+  wheel with notches, screens of another rhythm than 60 or 120 Hz, Linux, and menus in a window of their own are
+  as they were. Checked by `tests/it/even_scroll.rs` without a window.
 
 ## Keys and the menu bar
 
