@@ -591,7 +591,9 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - Against the server's tab it lacks touch for the sizes of phones. On Linux a person drags a thing of the page (`draggable`, a word, a link)
   within that page only (`display/src/drag.rs`): nothing goes to another tab or another program, and nothing comes from one. The display
   sends "entered" and the first motion together: after a drop WebKitGTK takes the next drag for the last one when it hears of the first
-  alone, and asks the page nothing. It has a find bar, sound and the system's scrolling.
+  alone, and asks the page nothing. The other place is told only of words, HTML and what a page set itself (`CARRIED`): WebKitGTK before
+  2.50.3 gives a page the real file that a dragged list of links names (CVE-2025-13947). So a dropped link has its words and no `text/uri-list`.
+  The request to begin a drag names no tab, so `tabs.c` calls off one whose page answered after the person let go. It has a find bar, sound and the system's scrolling.
 
 **An agent in a tab on this computer.** With the server on this computer the app is to it what
 upstream's desktop app is to its server, and new tabs are the server's own (`runtime: "server"`): the person

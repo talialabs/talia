@@ -81,6 +81,8 @@ pub enum Tell {
         down: bool,
         held: Held,
     },
+    /// What is dragged in it goes back, though the button is still down.
+    DragOff,
     /// Whether the window has the keys. One at a time has them.
     Focus(bool),
     /// What there is to paste from now on, in every window.

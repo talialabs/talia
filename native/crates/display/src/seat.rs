@@ -51,12 +51,13 @@ pub(crate) struct Seat {
     copied: Arc<Mutex<Option<String>>>,
     /// What the person drags, and what they dropped and its place has not taken yet.
     pub(crate) drag: Option<Drag>,
-    pub(crate) dropped: Option<wl_data_offer::WlDataOffer>,
+    pub(crate) dropped: Option<(wl_data_offer::WlDataOffer, wl_data_source::WlDataSource)>,
 }
 
 impl Seat {
-    pub(crate) fn holds(&self) -> bool {
-        !self.pressed.is_empty()
+    /// The button that things are dragged with is down.
+    pub(crate) fn holds_first(&self) -> bool {
+        self.pressed.contains(&code(Button::Left))
     }
 }
 
@@ -147,6 +148,14 @@ impl State {
         self.tell_focus();
     }
 
+    /// The window under the pointer is closed: a button that is let go now is let go elsewhere.
+    pub(crate) fn window_gone(&mut self, window: u32) {
+        if { self.seat.pointer }.is_some_and(|(over, ..)| over == window) {
+            self.seat.pointer = None;
+            self.seat.pressed.clear();
+        }
+    }
+
     pub(crate) fn surface_gone(&mut self, id: &ObjectId) {
         self.dragged_over_gone(id);
         if self.seat.entered.as_ref() == Some(id) {
@@ -171,12 +180,16 @@ impl State {
             self.seat.pressed.remove(&button)
         };
         if self.seat.drag.is_some() {
-            if !self.seat.holds() {
+            if !self.seat.holds_first() {
                 self.end_drag(true);
             }
             return;
         }
         if !known || self.seat.entered.is_none() {
+            // A drag that was called off left the button down, and the pointer nowhere.
+            if !down {
+                self.surface_changed();
+            }
             return;
         }
         let (serial, time) = (self.serial(), self.time());

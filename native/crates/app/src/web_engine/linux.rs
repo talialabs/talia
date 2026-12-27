@@ -448,7 +448,13 @@ fn takes_input(place: El, says: Says, element: Focus) -> El {
                     drag(Tell::Button(button, true, mods));
                 }
                 Phase::Move => {}
-                Phase::Up => drag(Tell::Button(button, false, mods)),
+                Phase::Up => {
+                    // Escape, or the app is left: what is dragged is not dropped where the pointer is.
+                    if event.cancelled() {
+                        drag(Tell::DragOff);
+                    }
+                    drag(Tell::Button(button, false, mods));
+                }
             }
         })
         .on_pointer_move_local(move |_: &mut App, event: PointerEvent, tx: &mut Tx| {

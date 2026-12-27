@@ -11,11 +11,34 @@ use wayland_server::protocol::{wl_data_device, wl_data_offer, wl_data_source, wl
 
 use crate::state::{Role, State};
 
+/// What may be told of a thing that is dragged. A page chooses what stands behind each name, and WebKitGTK before
+/// 2.50.3 gives a page the file itself that a list of links names. So nothing goes along that can name a file: no
+/// list of links, no link of Netscape's, no files of a file manager or a portal.
+const CARRIED: [&str; 9] = [
+    "text/plain;charset=utf-8",
+    "text/plain",
+    "UTF8_STRING",
+    "STRING",
+    "TEXT",
+    "COMPOUND_TEXT",
+    "text/html",
+    "application/vnd.webkitgtk.smartpaste",
+    // What a page set itself, which the engine gives back as words only.
+    "org.webkitgtk.WebKit.custom-pasteboard-data",
+];
+
 /// What a source of the program says that it has.
 #[derive(Debug)]
 pub(crate) struct Has {
     pub(crate) names: Vec<String>,
     pub(crate) actions: DndAction,
+}
+
+impl Has {
+    /// Those of its names that its place hears of.
+    fn carried(&self) -> impl Iterator<Item = &String> {
+        { self.names.iter() }.filter(|name| CARRIED.contains(&name.as_str()))
+    }
 }
 
 impl Default for Has {
@@ -57,20 +80,25 @@ fn leaves(over: &Over, source: &wl_data_source::WlDataSource) {
 }
 
 impl State {
-    /// Begins with a press that is held; else it is called off.
+    /// Begins with a press that is held; else it is called off. The request names no window but the pointer's, so
+    /// `tabs.c` calls off that of another tab, and nothing is told of it until the pointer goes on.
     pub(crate) fn drag(
         &mut self,
         source: wl_data_source::WlDataSource,
         icon: Option<&wl_surface::WlSurface>,
     ) {
         let place = self.seat.pointer;
-        let (Some((window, ..)), true) = (place, self.shows && self.seat.holds()) else {
+        let (Some((window, ..)), true) = (place, self.shows && self.seat.holds_first()) else {
             return source.cancelled();
         };
         if self.seat.drag.is_some() {
             return source.cancelled();
         }
         self.leave_surface();
+        // GTK takes the first thing that the page allows for done until it hears otherwise.
+        if source.version() >= 3 {
+            source.action(DndAction::empty());
+        }
         // What is a window or a menu stays one.
         let icon = icon.filter(|icon| {
             let surface = self.surfaces.get(&icon.id());
@@ -86,7 +114,7 @@ impl State {
             over: None,
             icon: icon.map(|icon| (icon.id(), [0, 0])),
         });
-        self.drags();
+        self.put_icon();
     }
 
     /// Whether this is only the picture of what is dragged.
@@ -171,7 +199,7 @@ impl State {
         device.data_offer(&offer);
         if let Some(has) = drag.source.data::<Mutex<Has>>() {
             let has = has.lock().unwrap_or_else(PoisonError::into_inner);
-            for name in &has.names {
+            for name in has.carried() {
                 offer.offer(name.clone());
             }
             if offer.version() >= 3 {
@@ -201,14 +229,21 @@ impl State {
         use wl_data_offer::Request;
         let drag = self.seat.drag.as_mut();
         let over = { drag.and_then(|drag| drag.over.as_mut()) }.filter(|over| over.offer == *offer);
+        let is_carried = |name: &String| {
+            source.data::<Mutex<Has>>().is_some_and(|has| {
+                let has = has.lock().unwrap_or_else(PoisonError::into_inner);
+                has.carried().any(|one| one == name)
+            })
+        };
         match request {
             Request::Accept { mime_type, .. } => {
                 if let Some(over) = over {
+                    let mime_type = mime_type.filter(is_carried);
                     over.takes = mime_type.is_some();
                     source.target(mime_type);
                 }
             }
-            Request::Receive { mime_type, fd } => {
+            Request::Receive { mime_type, fd } if is_carried(&mime_type) => {
                 use std::os::fd::AsFd as _;
                 source.send(mime_type, fd.as_fd());
             }
@@ -245,8 +280,8 @@ impl State {
                 }
             }
             Request::Finish => {
-                if self.seat.dropped.take_if(|one| one == offer).is_some() && source.version() >= 3
-                {
+                let dropped = self.seat.dropped.take_if(|(one, _)| one == offer);
+                if dropped.is_some() && source.version() >= 3 {
                     source.dnd_finished();
                 }
             }
@@ -260,7 +295,7 @@ impl State {
         offer: &wl_data_offer::WlDataOffer,
         source: &wl_data_source::WlDataSource,
     ) {
-        if self.seat.dropped.take_if(|one| one == offer).is_some() {
+        if { self.seat.dropped.take_if(|(one, _)| one == offer) }.is_some() {
             source.cancelled();
         }
         if let Some(drag) = &mut self.seat.drag {
@@ -282,7 +317,10 @@ impl State {
                 if drag.source.version() >= 3 {
                     drag.source.dnd_drop_performed();
                 }
-                self.seat.dropped = Some(over.offer);
+                // A place that never said what became of the last one did not take it.
+                if let Some((_, last)) = self.seat.dropped.replace((over.offer, drag.source)) {
+                    last.cancelled();
+                }
             }
             over => {
                 if let Some(over) = over {
@@ -311,8 +349,10 @@ impl State {
 
     /// The window is closed, or what the pointer was over.
     pub(crate) fn dragged_over_gone(&mut self, id: &ObjectId) {
-        if let Some(drag) = &mut self.seat.drag {
-            drag.over.take_if(|over| over.surface == *id);
+        if let Some(drag) = &mut self.seat.drag
+            && let Some(over) = drag.over.take_if(|over| over.surface == *id)
+        {
+            leaves(&over, &drag.source);
         }
     }
 

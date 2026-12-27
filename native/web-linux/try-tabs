@@ -135,12 +135,20 @@ heard 'at\|2\|1\|BASE/sly\|soon 3\|.*'
 sed "s#KEPT#$work/drag.ppm#" "$here/drag-steps" >"$work/steps"
 run "" "$work/steps"
 for one in 'takes crate 7 text\/plain\+x\/cargo 0 files, ends move' 'left, ends none' 'ends none(, left)?'; do heard "at\|1\|1\|BASE/drags\|begins true, reached, $one\|.*"; done
-heard 'at\|1\|1\|BASE/drags\|begins true, reached, left, reached, left, ends none\|.*'
+[ "$(grep -cE '^at\|1\|1\|BASE/drags\|begins true, reached, (left, reached, )?left, ends none\|' "$work/heard")" -ge 2 ] ||
+  fail 'a thing that is let go beside its place, or outside of the page, does not go back'
 heard 'at\|1\|1\|BASE/drags\|begins true, reached, left, reached, takes crate 7 .*, ends move\|.*'
 heard 'at\|1\|1\|BASE/drags\|thief, .*takes [^|]* 0 files, ends move\|.*'
 heard 'at\|1\|1\|BASE/drags\|link, ends none\|.*'
 heard 'at\|1\|1\|BASE/drags\|link, .*, hull green ?, bell\|.*'
 never 'BASE/drags\|.*(file |root)'
+# What did not get anywhere is not said to be moved, and what is called off is not dropped.
+heard 'at\|1\|1\|BASE/drags\|begins true, ends none\|.*'
+heard 'at\|1\|1\|BASE/drags\|begins true, reached, (left, ends none|ends none, left), pressed\|.*'
+# Nor does it come into the tab where the person holds something by then.
+heard 'at\|1\|1\|BASE/drags\|slow, ends none\|.*'
+heard 'at\|2\|1\|BASE/drags\|bell\|.*'
+never '^at\|2\|.*(reached|takes)'
 # Whatever a page asks for, and however: an agent has only what Chromium opens as a tab.
 parts=()
 for part in 0 1 2 3; do
