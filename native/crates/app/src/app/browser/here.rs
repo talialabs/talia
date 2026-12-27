@@ -1177,10 +1177,17 @@ impl Main {
             }
             News::Crashed(begun) => {
                 page.failed = Some(begun);
-                self.stopped(key, "The page used up its memory or crashed.".into());
+                // Pages that opened one another share a process, and the engine does not say which of them it was.
+                let why =
+                    "It crashed or used up its memory, or a page that it is connected with did.";
+                self.stopped(key, why.into());
             }
-            News::Popup(web) => self.opened_by_page(key, web),
-            News::Opens(url) => self.opened_from(key, url),
+            News::Popup {
+                tab,
+                is_window,
+                by_agent,
+            } => self.opened_by_page(key, tab, is_window, by_agent),
+            News::Opens { url, by_agent } => self.opened_from(key, url, by_agent),
             News::Closed => {
                 let id = Surface::Browser(key.1.clone()).id();
                 self.close_surface_of(&key.0, &id);
@@ -1371,13 +1378,13 @@ impl Main {
         }
     }
 
-    /// The person had a link opened in a tab of its own.
-    fn opened_from(&mut self, key: &Key, url: String) {
+    /// A link was opened in a tab of its own: before the person, if they did it.
+    fn opened_from(&mut self, key: &Key, url: String, by_agent: bool) {
         if self.is_full_here() {
             return;
         }
         let profile = self.browser_profile_of(&key.0, &key.1);
-        self.reopen_browser_tab(key.0.clone(), Some(url), profile.as_deref());
+        self.new_tab_beside(key.0.clone(), url, profile.as_deref(), by_agent);
     }
 
     /// With those the server was asked for and has not named yet.
@@ -1386,17 +1393,36 @@ impl Main {
     }
 
     /// A page opened a tab, which runs already: the server gives it a name, in the profile of the
-    /// page.
-    fn opened_by_page(&mut self, key: &Key, web: Rc<dyn Tab>) {
+    /// page. As in upstream's desktop app a tab that a page of the server's opens is one of the
+    /// server's too, of no agent, in which any can work; it stays behind if an agent had it opened.
+    /// A window of its own, as one to sign in is, stays the person's.
+    fn opened_by_page(&mut self, key: &Key, web: Rc<dyn Tab>, is_window: bool, by_agent: bool) {
         if self.is_full_here() {
             return;
         }
-        let mut call = browser::open(&key.0, None);
-        browser_settings::open_with(&mut call, self.device());
-        here::runs(&mut call);
+        let page = self.browser.here.pages.get(key);
+        let is_driven = page.is_some_and(|page| page.driver.is_some());
+        let is_servers = is_driven && !is_window && self.draws_for_server();
         let profile = self.browser_profile_of(&key.0, &key.1);
-        call.payload["profileId"] = profile.unwrap_or_else(|| "default".to_owned()).into();
-        let opener = key.clone();
+        let profile = profile.unwrap_or_else(|| "default".to_owned());
+        let stays_behind = is_servers && by_agent;
+        self.names_opened(key.clone(), web, profile, is_servers, stays_behind);
+    }
+
+    fn names_opened(
+        &mut self,
+        opener: Key,
+        web: Rc<dyn Tab>,
+        profile: String,
+        is_servers: bool,
+        stays_behind: bool,
+    ) {
+        let mut call = browser::open(&opener.0, None);
+        browser_settings::open_with(&mut call, self.device());
+        if !is_servers {
+            here::runs(&mut call);
+        }
+        call.payload["profileId"] = profile.as_str().into();
         self.browser.opening += 1;
         self.call(call, move |main, answer| {
             main.browser.opening = main.browser.opening.saturating_sub(1);
@@ -1411,11 +1437,24 @@ impl Main {
                 return;
             };
             let key = (opener.0.clone(), tab.clone());
+            let known = { main.browser.threads.get(&key.0) }.and_then(|tabs| tabs.get(&tab));
+            if is_servers && !known.is_some_and(|tab| tab.here) {
+                // The server's tabs are not here any more: the page goes on as one of the person's.
+                main.drop_surface(&key.0, &Surface::Browser(tab).id());
+                main.closed_browser(&key.0, &key.1);
+                main.names_opened(opener, web, profile, false, stays_behind);
+                return;
+            }
             let mut page = Page::new(Some(web), Place::default());
             page.epoch = main.run_of_thread(&opener.0);
-            main.browser.here.pages.insert(key, page);
+            page.is_servers = is_servers;
+            page.does(Does::Seen(false));
+            main.browser.here.pages.insert(key.clone(), page);
+            main.gives_page(&key);
             main.add_surface(&opener.0, &Surface::Browser(tab.clone()));
-            main.says_here(&opener, json!({"type": "popup", "tabId": tab}));
+            if !stays_behind {
+                main.says_here(&opener, json!({"type": "popup", "tabId": tab}));
+            }
             main.sync_browser();
         });
     }

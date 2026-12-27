@@ -9,6 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ptr::null_mut;
 use std::rc::{Rc, Weak};
+use std::time::{Duration, Instant};
 
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
@@ -127,6 +128,10 @@ pub(super) struct Drive {
   pub(super) presses: Cell<bool>,
   /// This key is an agent's, and the page has it now.
   pub(super) types: Cell<bool>,
+  /// What the script in the page says that it opens now.
+  pub(super) opens: Cell<Opens>,
+  /// When the last press was, if with Shift, in whichever frame.
+  shifted: Cell<Option<Instant>>,
   /// The app was told of the end that [`Drive::kill`] made.
   is_killed: Cell<bool>,
   strokes: RefCell<Vec<(Retained<NSEvent>, Option<MenuEdit>)>>,
@@ -134,6 +139,26 @@ pub(super) struct Drive {
   lists: RefCell<Option<Retained<ProtocolObject<dyn NSObjectProtocol>>>>,
   room: RefCell<Option<Retained<Room>>>,
   view: RefCell<objc2::rc::Weak<View>>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Opens {
+  #[default]
+  Unsaid,
+  Tab,
+  Window,
+}
+
+/// `{"of":"<name>","opens":"tab"}` of a frame before the page's script opens one, and "none" after that;
+/// "window" where Shift makes one of whatever is opened.
+fn is_opening(words: &str) -> Option<Opens> {
+  let (frame, what) = words.strip_prefix(r#"{"of":""#)?.split_once(r#"","opens":""#)?;
+  let is_name = frame.bytes().all(|sign| sign.is_ascii_alphanumeric());
+  is_name.then_some(match what {
+    r#"tab"}"# => Opens::Tab,
+    r#"window"}"# => Opens::Window,
+    _ => Opens::Unsaid,
+  })
 }
 
 /// Keys of an agent that WebKit may still give back.
@@ -180,6 +205,8 @@ impl Drive {
       status: Cell::new(None),
       presses: Cell::new(false),
       types: Cell::new(false),
+      opens: Cell::default(),
+      shifted: Cell::new(None),
       is_killed: Cell::new(false),
       strokes: RefCell::default(),
       monitor: RefCell::default(),
@@ -250,7 +277,7 @@ impl Drive {
     // The list holds the whole app until the person closes it, wherever the tab is.
     let weak = Rc::downgrade(self);
     let opens = RcBlock::new(move |news: std::ptr::NonNull<NSNotification>| {
-      let is_ours = weak.upgrade().is_some_and(|drive| LAST.get() == drive.address());
+      let is_ours = weak.upgrade().is_some_and(|drive| drive.is_agents());
       // SAFETY: AppKit gives one that is there while the block runs.
       let of = unsafe { news.as_ref() }.object();
       let menu = of.and_then(|of| of.downcast::<NSMenu>().ok());
@@ -275,6 +302,33 @@ impl Drive {
 
   fn address(&self) -> usize {
     std::ptr::from_ref(self).addr()
+  }
+
+  pub(super) fn is_agents(&self) -> bool {
+    LAST.get() == self.address()
+  }
+
+  pub(super) fn scripts(&self) -> Scripts {
+    self.scripts
+  }
+
+  /// The page gets this event. A press says it anew, and the end of one only that Shift is held by now:
+  /// Chromium goes by that.
+  pub(super) fn shifts(&self, event: &NSEvent) {
+    if event.modifierFlags().contains(NSEventModifierFlags::Shift) {
+      self.shifted.set(Some(Instant::now()));
+    } else if event.r#type() != NSEventType::LeftMouseUp {
+      self.shifted.set(None);
+    }
+  }
+
+  /// What the page opens now, by its script and by Shift. That it is a tab counts once.
+  pub(super) fn opens(&self) -> Opens {
+    let what = self.opens.get();
+    if what == Opens::Tab {
+      self.opens.set(Opens::Unsaid);
+    }
+    if self.shifted.get().is_some() { Opens::Window } else { what }
   }
 
   fn acts(&self) {
@@ -327,6 +381,10 @@ impl Drive {
   pub(super) fn runs(&self, state: &Rc<State>, number: u64, body: &str) {
     let Some(view) = self.view() else { return };
     self.acts();
+    // It is of no press, unless there was one right now that the page still has to do with.
+    if self.shifted.get().is_some_and(|at| at.elapsed() > Duration::from_secs(1)) {
+      self.shifted.set(None);
+    }
     let state = Rc::downgrade(state);
     let done = RcBlock::new(move |value: *mut AnyObject, error: *mut NSError| {
       let Some(state) = state.upgrade() else { return };
@@ -603,12 +661,18 @@ define_class!(
       let (Some(state), Some(drive)) = (ivars.state.upgrade(), ivars.drive.upgrade()) else {
         return;
       };
-      // A window that the page opened has its scripts too, and is a tab of its own.
+      // A page's new tab has a way of its own.
       let of = unsafe { message.webView() };
       let is_its = of.zip(drive.view()).is_some_and(|(of, view)| std::ptr::addr_eq(&*of, &*view));
       let words = unsafe { message.body() };
       let words = words.downcast_ref::<NSString>().filter(|_| is_its);
-      if let Some(news) = words.and_then(|words| drive.hears(words.to_string(), reply)) {
+      let Some(words) = words.map(ToString::to_string) else {
+        return;
+      };
+      if let Some(what) = is_opening(&words) {
+        drive.opens.set(what);
+        reply.call((Retained::as_ptr(&NSString::new()).cast_mut().cast(), null_mut()));
+      } else if let Some(news) = drive.hears(words, reply) {
         state.say(news);
       }
     }

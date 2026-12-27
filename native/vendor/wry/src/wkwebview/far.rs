@@ -425,7 +425,8 @@ impl Far {
     the_rules().elsewhere.is_some() && !self.is_open_to_workers.get()
   }
 
-  fn rules_hold(&self, view: &WKWebView) {
+  /// False when there are none that could.
+  pub(super) fn rules_hold(&self, view: &WKWebView) -> bool {
     let lists = the_rules();
     // SAFETY: of a view, on the main thread.
     unsafe {
@@ -448,6 +449,7 @@ impl Far {
       {
         eprintln!("talia: no way to localhost: WebKit {} does not say how to have no service workers", webkit());
       }
+      holds.is_some()
     }
   }
 

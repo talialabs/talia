@@ -607,8 +607,26 @@ never an agent's; its agents have that server's Chromium, as upstream.
   nobody drives share one set of rules, and the set of each driven one stays and is kept up to date (`contents`).
 - Still the server's Chromium: a tab while no app is connected, or with the switch off; the tabs of another computer's
   server; a tab the app did not take within ten seconds.
-- Not there yet: a window that a page opens while an agent works is the person's and not the agent's; downloads, files for a page and
-  recordings; a viewer in a web browser or on a phone sees no picture of such a tab.
+- A tab that such a page opens is one of the server's too, with the page that already runs. As in upstream's desktop app it
+  is of no agent: the list of tabs names it, and any agent works in it. It stays behind what is shown when an agent's press or script
+  opened it. A window of its own, as one to sign in is, is the person's alone, as there. It comes to
+  the front of the page that opened it, whoever pressed: upstream's is a window of the system, which Electron opens before all others.
+- Whether it is one Chromium tells by the words given to `window.open`, and WebKit tells the app only a part of them (not `popup`, not
+  `scrollbars=yes`). So `console.js` stands before the page's `window.open` and `page.js` says "tab" to the engine right before the call where
+  Chromium would open one. Without that word, or with WebKit's own for a window, it is the person's; links and forms need no word.
+  With Shift it is a window whatever is opened: the engine remembers it of the last press, in any frame, until the next without (an
+  agent's script is of no press once a second has gone by). The page has no way to say "tab": the two scripts share a node that stands in no document. The `open` of a frame made a moment ago is not
+  known, so what it opens is the person's. `web-linux/windows.mjs` asks Chromium what it makes of 122
+  texts, and `try-tabs` compares: the same, but for five that WebKit calls a window and Chromium a tab (`popup=0,width=300,height=200`).
+- A frame of the same site that got hold of a new document before the scripts did could say "tab" for its own window. It gains
+  nothing by it: it could have opened a tab. The same for a click with Shift that a page makes itself on a link in a shadow tree.
+- On Linux a page's new tab has the scripts and the ways to the app of the page that opened it, whatever it is made with (since
+  WebKitGTK 2.46), and a message does not say of which tab it is. So a frame that is not known is asked to load
+  `talia-driver:<its name>`, which nobody else can guess, and WebKit says of a load which tab asks (`web-linux/drive.c`).
+- A page that another opened and that can still reach it (`window.open`, not a plain link) shares a process with it, on Linux every such
+  page. A script without an end in one stops them all. When an agent leaves that page its process is ended, and the others say "This page
+  stopped." with a button that loads them again. In upstream's desktop app they go on: Chromium can end the script alone, WebKit cannot.
+- Not there yet: downloads, files for a page and recordings; a viewer in a web browser or on a phone sees no picture of such a tab.
 
 **The page over the chat** (`browser_float*`). A button beside the address, or
 putting the panel away with a page in front, leaves it as a small player in the

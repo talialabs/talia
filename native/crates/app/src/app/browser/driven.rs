@@ -225,6 +225,15 @@ impl Main {
         }
     }
 
+    /// A tab that this app had opened and nobody looks at yet.
+    pub(super) fn starts_behind(&mut self, key: &Key) {
+        let known = { self.browser.threads.get(&key.0) }.and_then(|tabs| tabs.get(&key.1));
+        let url = { known.filter(|tab| tab.is_servers && tab.here) }.map(|tab| tab.url.clone());
+        if let Some(url) = url.filter(|_| !self.browser.here.pages.contains_key(key)) {
+            self.start_here(key, &url);
+        }
+    }
+
     fn loads_again(&mut self, key: &Key) {
         if let Some(page) = self.browser.here.pages.get_mut(key) {
             let url = page.place.url.clone();

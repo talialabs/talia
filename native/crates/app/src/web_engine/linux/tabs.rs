@@ -166,7 +166,11 @@ struct Said {
 #[derive(Debug)]
 enum Line {
     News(Words),
-    Popup(u32),
+    Popup {
+        number: u32,
+        is_window: bool,
+        by_agent: bool,
+    },
 }
 
 /// News of words alone, which goes from thread to thread.
@@ -174,7 +178,7 @@ enum Line {
 enum Words {
     Failed(Failed),
     Crashed(u32),
-    Opens(String),
+    Opens(String, bool),
     Closed,
     Asks(Question),
     Asked,
@@ -202,7 +206,7 @@ impl Words {
             Self::Broken(_) => 6,
             Self::Found(_) => 7,
             Self::Local(..) => 8,
-            Self::Opens(_) | Self::Downloaded(..) | Self::Driven(_) => return None,
+            Self::Opens(..) | Self::Downloaded(..) | Self::Driven(_) => return None,
         })
     }
 }
@@ -438,7 +442,12 @@ impl Told {
             }
             if self.tabs.contains_key(&tab) {
                 self.tabs.insert(new, Said::default());
-                self.say(tab, Line::Popup(new));
+                let line = Line::Popup {
+                    number: new,
+                    is_window: yes(field()),
+                    by_agent: yes(field()),
+                };
+                self.say(tab, line);
             } else {
                 self.unwanted.push(format!("close {new}"));
             }
@@ -490,7 +499,7 @@ impl Told {
                 if !is_web(&address) {
                     return;
                 }
-                Words::Opens(address)
+                Words::Opens(address, yes(field()))
             }
             "closed" => Words::Closed,
             "ask" => {
@@ -555,13 +564,13 @@ impl Told {
         };
         let kind = |line: &Line| match line {
             Line::News(words) => words.kind(),
-            Line::Popup(_) => None,
+            Line::Popup { .. } => None,
         };
         if let Some(new) = kind(&line) {
             said.news.retain(|one| kind(one) != Some(new));
         }
         // The program holds back new tabs and downloads by itself, and only it can take them back.
-        if matches!(line, Line::News(Words::Opens(_))) && said.news.len() >= MOST_NEWS {
+        if matches!(line, Line::News(Words::Opens(..))) && said.news.len() >= MOST_NEWS {
             return;
         }
         said.news.push(line);
@@ -692,14 +701,22 @@ impl Inner {
 
     fn news(&self, line: Line) -> News {
         match line {
-            Line::Popup(number) => {
+            Line::Popup {
+                number,
+                is_window,
+                by_agent,
+            } => {
                 self.browser.say("take", number, []);
-                News::Popup(self.browser.tab(number))
+                News::Popup {
+                    tab: self.browser.tab(number),
+                    is_window,
+                    by_agent,
+                }
             }
             Line::News(words) => match words {
                 Words::Failed(failed) => News::Failed(failed),
                 Words::Crashed(begun) => News::Crashed(begun),
-                Words::Opens(address) => News::Opens(address),
+                Words::Opens(url, by_agent) => News::Opens { url, by_agent },
                 Words::Closed => News::Closed,
                 Words::Asks(question) => News::Asks(question),
                 Words::Asked => News::Asked,
@@ -745,7 +762,7 @@ impl Drop for Inner {
                         told.unwanted.push(format!("drop 0 {number}"));
                     }
                     // One that nobody heard of has no tab to close it.
-                    Line::Popup(number) => {
+                    Line::Popup { number, .. } => {
                         told.tabs.remove(&number);
                         told.unwanted.push(format!("close {number}"));
                     }
@@ -903,7 +920,7 @@ mod tests {
             "at 1 2 https%3A%2F%2Fa.example%2F A%20title%20%D0%B6 1 0 1",
             "at 1 3 https%3A%2F%2Fa.example%2Fb  0 1 0",
             "at 9 3 https%3A%2F%2Fnobody.example%2F  0 1 0",
-            "popup 1 1073741824",
+            "popup 1 1073741824 1 1",
             "popup 1 5",
             "opens 1 file%3A%2F%2F%2Fetc%2Fpasswd",
             "ask 1 prompt Your%0Aname%3F lamp",
@@ -929,7 +946,11 @@ mod tests {
         assert_eq!((at.begun, at.url.as_str()), (3, "https://a.example/b"));
         assert!(at.back && !at.loading && !at.forward);
         let [
-            Line::Popup(1_073_741_824),
+            Line::Popup {
+                number: 1_073_741_824,
+                is_window: true,
+                by_agent: true,
+            },
             Line::News(asks),
             Line::News(file),
             Line::News(local),
@@ -991,7 +1012,7 @@ mod tests {
             &news[news.len() - 3..],
             [
                 Line::News(Words::Downloaded(7, ..)),
-                Line::Popup(_),
+                Line::Popup { .. },
                 Line::News(Words::Asked)
             ]
         ));

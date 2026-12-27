@@ -15,8 +15,8 @@
  *      here 0 <0|1>, door 0 <wish> [<proxy>], drives 0 <script of a world of its own> <script>,
  *      kept <n> <0|1>, and those of drive.c
  * Out: at <n> <loads begun> <address> <title> <loading> <back> <forward>,
- *      failed <n> <loads begun> <address> <kind> <code> <words>, crashed <n>, popup <n> <new n>,
- *      opens <n> <address>, closed <n>, ask <n> <kind> <words> <default>, asked <n>,
+ *      failed <n> <loads begun> <address> <kind> <code> <words>, crashed <n>,
+ *      popup <n> <new n> <a window of its own> <by an agent>, opens <n> <address> <by an agent>, closed <n>, ask <n> <kind> <words> <default>, asked <n>,
  *      auth <n> <host> <realm> <again>, authed <n>, files <n> <several> <kinds>, filed <n>,
  *      downloaded <n> <id> <name> <bytes>, broken <n> <name>, found <n> <count>, cursor <n> <name>,
  *      local <n> <wish> <|proxy|rules>, free 0 <wish>, begun <n> <loads begun> <address>,
@@ -233,6 +233,7 @@ static void tell_load(Tab *tab, WebKitLoadEvent event) {
   if (event == WEBKIT_LOAD_STARTED) {
     tell("begun", tab->number, begun, address, NULL);
   } else {
+    drive_leaves(tab->drive);
     WebKitWebResource *page = webkit_web_view_get_main_resource(tab->view);
     WebKitURIResponse *response = page ? webkit_web_resource_get_response(page) : NULL;
     char *status = g_strdup_printf("%u", response ? webkit_uri_response_get_status_code(response) : 0);
@@ -766,7 +767,7 @@ static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
        webkit_navigation_action_get_modifiers(action) & GDK_CONTROL_MASK)) {
     if (may_open(tab)) {
       char *whole = cut(address, LONGEST_ADDRESS);
-      tell("opens", tab->number, whole, NULL);
+      tell("opens", tab->number, whole, yes(drive_is_agents(tab->drive)), NULL);
       g_free(whole);
     }
     webkit_policy_decision_ignore(decision);
@@ -788,6 +789,47 @@ static gboolean decide(WebKitWebView *of, WebKitPolicyDecision *decision,
   return FALSE;
 }
 
+typedef struct {
+  guint opener, number;
+  gboolean is_agents, is_tab;
+} New;
+
+/* Whether the page asked for more than a tab, by what WebKit tells: a size, a place, and what it wants to
+ * be without. It does not tell of `popup`, of what the page wants to have, nor of a size or a place of
+ * nothing. */
+static gboolean is_window(WebKitWindowProperties *of) {
+  GdkRectangle at;
+  webkit_window_properties_get_geometry(of, &at);
+  return at.x || at.y || at.width || at.height || !webkit_window_properties_get_toolbar_visible(of) ||
+         !webkit_window_properties_get_menubar_visible(of) ||
+         !webkit_window_properties_get_locationbar_visible(of) ||
+         !webkit_window_properties_get_statusbar_visible(of) ||
+         !webkit_window_properties_get_scrollbars_visible(of) ||
+         !webkit_window_properties_get_resizable(of);
+}
+
+/* WebKit knows what was asked for once it has the view. */
+static gboolean tells_new(gpointer data) {
+  New *new = data;
+  Tab *tab = g_hash_table_lookup(all, GUINT_TO_POINTER(new->number));
+  if (!tab) return G_SOURCE_REMOVE;
+  char *number = g_strdup_printf("%u", new->number);
+  gboolean is_tab = new->is_tab && !is_window(webkit_web_view_get_window_properties(tab->view));
+  tell("popup", new->opener, number, yes(!is_tab), yes(new->is_agents), NULL);
+  g_free(number);
+  return G_SOURCE_REMOVE;
+}
+
+/* Whether nothing but a tab can be meant: a link or a form asks for no more, and what a script asked for
+ * page.js knows. Whatever is not known to be a tab is a window, which no agent has. */
+static gboolean is_tabs(Tab *tab, WebKitNavigationAction *action) {
+  Opens said = drive_opens(tab->drive);
+  WebKitNavigationType type = webkit_navigation_action_get_navigation_type(action);
+  return said != OPENS_WINDOW && !(webkit_navigation_action_get_modifiers(action) & GDK_SHIFT_MASK) &&
+         (said == OPENS_TAB || type == WEBKIT_NAVIGATION_TYPE_LINK_CLICKED ||
+          type == WEBKIT_NAVIGATION_TYPE_FORM_SUBMITTED);
+}
+
 static GtkWidget *opens(WebKitWebView *of, WebKitNavigationAction *action, gpointer data) {
   Tab *tab = data;
   guint unknown = 0;
@@ -797,14 +839,26 @@ static GtkWidget *opens(WebKitWebView *of, WebKitNavigationAction *action, gpoin
   while (g_hash_table_iter_next(&each, NULL, &one)) unknown += ((Tab *)one)->is_new;
   if (!webkit_navigation_action_is_user_gesture(action) || unknown >= MOST_NEW || !may_open(tab))
     return NULL;
+  gboolean is_tab = !tab->drive || is_tabs(tab, action);
   Tab *new = g_new0(Tab, 1);
   new->number = next_new++;
   new->is_new = TRUE;
   WebKitWebView *view = made(new, of, FALSE);
-  char *number = g_strdup_printf("%u", new->number);
-  tell("popup", tab->number, number, NULL);
-  g_free(number);
+  New *news = g_new(New, 1);
+  *news = (New){tab->number, new->number, drive_is_agents(tab->drive), is_tab};
+  /* Before anything that the new page says. */
+  g_idle_add_full(G_PRIORITY_HIGH, tells_new, news, g_free);
   return GTK_WIDGET(view);
+}
+
+/* Which tab a frame is in (drive.c). Nothing is there. */
+static void named(WebKitURISchemeRequest *request, gpointer data) {
+  WebKitWebView *view = webkit_uri_scheme_request_get_web_view(request);
+  Tab *tab = view ? g_object_get_data(G_OBJECT(view), "tab") : NULL;
+  if (tab) drive_named(tab->drive, webkit_uri_scheme_request_get_path(request));
+  GError *error = g_error_new_literal(G_IO_ERROR, G_IO_ERROR_NOT_FOUND, "Nothing is there");
+  webkit_uri_scheme_request_finish_error(request, error);
+  g_error_free(error);
 }
 
 static void closes(WebKitWebView *of, gpointer data) { tell("closed", ((Tab *)data)->number, NULL); }
@@ -893,14 +947,14 @@ static gboolean chooses(WebKitWebView *of, WebKitFileChooserRequest *request, gp
 
 static void opens_link(GSimpleAction *action, GVariant *none, gpointer data) {
   guint number = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(action), "of"));
-  tell("opens", number, (const char *)data, NULL);
+  tell("opens", number, (const char *)data, yes(FALSE), NULL);
 }
 
 /* The engine's own way to a new window from here is one without a press, which is refused. */
 static gboolean shows_menu(WebKitWebView *of, WebKitContextMenu *menu, GdkEvent *event,
                            WebKitHitTestResult *on, gpointer data) {
   gboolean has_none = only_known(menu, TRUE);
-  if (drive_hides_menu(((Tab *)data)->drive)) return TRUE;
+  if (drive_is_agents(((Tab *)data)->drive)) return TRUE;
   const char *link = webkit_hit_test_result_context_is_link(on)
                          ? webkit_hit_test_result_get_link_uri(on)
                          : NULL;
@@ -1041,16 +1095,19 @@ static void realized(GtkWidget *widget, gpointer data) {
 static gboolean stays(GtkWidget *window, GdkEvent *event, gpointer data) { return TRUE; }
 
 static WebKitWebView *made(Tab *tab, WebKitWebView *opener, gboolean drives) {
+  Tab *from = opener ? g_object_get_data(G_OBJECT(opener), "tab") : NULL;
+  const Drive *drive = from ? from->drive : NULL;
   /* The server's own computer alone: another one's agents do not work here. */
-  drives = drives && driver && is_here;
-  WebKitUserContentManager *content = drives ? new_content() : contents->pdata[0];
+  drives = drive || (drives && driver && is_here);
+  WebKitUserContentManager *content =
+      drive ? drive_content(drive) : drives ? new_content() : contents->pdata[0];
   WebKitWebView *view =
       opener ? g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", opener, "user-content-manager",
                             content, "settings", settings, NULL)
              : g_object_new(WEBKIT_TYPE_WEB_VIEW, "web-context", context, "user-content-manager",
                             content, "settings", settings, NULL);
   tab->view = view;
-  if (drives) tab->drive = drive_new(tab->number, view, content, driver, console);
+  if (drives) tab->drive = drive_new(tab->number, view, content, driver, console, drive);
   g_object_set_data(G_OBJECT(view), "tab", tab);
   g_signal_connect(view, "notify::uri", G_CALLBACK(changed), tab);
   g_signal_connect(view, "notify::title", G_CALLBACK(changed), tab);
@@ -1254,6 +1311,10 @@ int tabs(int count, char **words, gboolean boxed) {
   }
   webkit_website_data_manager_set_itp_enabled(manager, TRUE);
   context = webkit_web_context_new_with_website_data_manager(manager);
+  /* From a page with TLS too. */
+  webkit_web_context_register_uri_scheme(context, TELLS, named, NULL, NULL);
+  webkit_security_manager_register_uri_scheme_as_secure(
+      webkit_web_context_get_security_manager(context), TELLS);
   webkit_web_context_set_sandbox_enabled(context, boxed);
   g_signal_connect(context, "download-started", G_CALLBACK(downloads_it), NULL);
 

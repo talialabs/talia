@@ -516,7 +516,7 @@ impl Main {
             return;
         };
         let said = |refusal: &Refusal| Notice::error(refused(refusal));
-        self.new_browser_tab_with(thread, None, Some(profile), said);
+        self.new_browser_tab_with(thread, None, Some(profile), false, said);
     }
 
     /// A new tab at the page another one shows, in its profile.
@@ -601,7 +601,20 @@ impl Main {
         profile: Option<&str>,
     ) {
         let said = |refusal: &Refusal| Notice::error(refused(refusal));
-        self.new_browser_tab_with(thread, url, profile, said);
+        self.new_browser_tab_with(thread, url, profile, false, said);
+    }
+
+    /// A link of a page opens in a tab of its own, in the page's profile: `behind` what is shown, or
+    /// before the person.
+    pub(super) fn new_tab_beside(
+        &mut self,
+        thread: String,
+        url: String,
+        profile: Option<&str>,
+        behind: bool,
+    ) {
+        let said = |refusal: &Refusal| Notice::error(refused(refusal));
+        self.new_browser_tab_with(thread, Some(url), profile, behind, said);
     }
 
     /// [`Main::new_browser_tab`] for a thread that need not be the open one, saying `failed` where
@@ -612,7 +625,7 @@ impl Main {
         url: Option<String>,
         failed: fn(&Refusal) -> Notice,
     ) {
-        self.new_browser_tab_with(thread, url, None, failed);
+        self.new_browser_tab_with(thread, url, None, false, failed);
     }
 
     /// The same, in a profile that need not be the default one.
@@ -621,6 +634,7 @@ impl Main {
         thread: String,
         url: Option<String>,
         profile: Option<&str>,
+        behind: bool,
         failed: fn(&Refusal) -> Notice,
     ) {
         self.browser.opening += 1;
@@ -636,6 +650,12 @@ impl Main {
         self.call(call, move |main, answer| {
             main.browser.opening = main.browser.opening.saturating_sub(1);
             match answer {
+                Ok(snapshot) if behind => {
+                    if let Some(tab) = main.knows_browser_tab(&thread, &snapshot) {
+                        main.add_surface(&thread, &Surface::Browser(tab.clone()));
+                        main.starts_behind(&(thread, tab));
+                    }
+                }
                 Ok(snapshot) => main.browser_opened(&thread, &snapshot, launcher.as_deref()),
                 Err(refusal) => {
                     main.notify(failed(&refusal));

@@ -219,6 +219,8 @@ ${valued(Function, script)}`;
   };
 
   const act = async (order) => {
+    // The program on Linux asks this, and hears of which tab the load is. Nothing is there.
+    if (order.do === "name") return void fetch(`talia-driver:${me}`, { mode: "no-cors" }).catch(() => {});
     let answer;
     try {
       answer = { did: (await does[order.do](order)) ?? null };
@@ -260,6 +262,60 @@ ${valued(Function, script)}`;
   });
   // Back from where the engine keeps pages that were left.
   addEventListener("pageshow", (event) => event.isTrusted && event.persisted && comes());
+
+  // A window of its own is the person's alone, as in upstream's desktop app, and WebKit does not say
+  // all that a page asked for. So the engine takes what `window.open` opens for one, unless this says
+  // that Chromium would make a tab of it (its `ParseWindowFeatures`; `web-linux/windows.tsv`).
+  const isTab = (features) => {
+    let [isGiven, menu, status, tool, scroll, resizable, popup] = [false, true, true, true, true, true, null];
+    const text = features.replace(/[A-Z]/g, (sign) => sign.toLowerCase());
+    for (const [, key, words = ""] of text.matchAll(
+      /[ \t\n\r\f=,]*([^ \t\n\r\f=,]+)[ \t\n\r\f]*(?:=[ \t\n\r\f=]*([^ \t\n\r\f=,]*))?/g,
+    )) {
+      // Chromium leaves out these spaces before a number, and no others.
+      const digits = /^[\v\u1680\u2000-\u200a\u2028\u205f\u3000]*([+-]?\d+)/.exec(words)?.[1];
+      const number = Number(digits ?? 0);
+      const is = /^(yes|true)?$/.test(words) || (number !== 0 && number === (number | 0));
+      if (!isGiven && !["noopener", "noreferrer", "attributionsrc"].includes(key))
+        [isGiven, menu, status, tool, scroll] = [true, false, false, false, false];
+      if (key === "popup") popup = is;
+      else if (key === "menubar") menu = is;
+      else if (key === "status") status = is;
+      else if (key === "toolbar" || key === "location") tool ||= is;
+      else if (key === "scrollbars") scroll = is;
+      else if (key === "resizable") resizable = is;
+    }
+    return resizable && (popup === null ? menu && status && tool && scroll : !popup);
+  };
+  // With Shift a new window is wanted, whatever the page asks. The engine sees the real one as well, in
+  // whichever frame it is. Of a click that the page makes itself only this knows, and not when the link
+  // opens: so it holds until the next real press begins.
+  let [isHeld, isMade] = [false, false];
+  const opens = (what) => say({ opens: isMade ? "window" : what });
+  for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "keydown", "keyup"])
+    addEventListener(
+      kind,
+      ({ isTrusted, shiftKey }) => {
+        const before = isMade;
+        if (!isTrusted) isMade ||= kind === "click" && shiftKey;
+        else {
+          if (kind === "pointerdown" || kind === "keydown") isMade = false;
+          isHeld = shiftKey;
+          // What runs later is of no press any more.
+          if (isHeld) setTimeout(() => (isHeld = false));
+        }
+        if (before !== isMade) opens("none");
+      },
+      true,
+    );
+  // `console.js` has the other end of it.
+  const MARK = "talia-opens";
+  let line = document.lastChild;
+  if (line?.nodeType === 8 && line.data === MARK) line.remove();
+  else line = document.appendChild(document.createComment(MARK));
+  line.addEventListener(MARK, ({ detail }) =>
+    opens(detail === null ? "none" : isHeld ? "window" : isTab(detail) ? "tab" : "none"),
+  );
 
   if (window === window.parent)
     addEventListener("resize", (event) => event.isTrusted && say({ sized: true }));

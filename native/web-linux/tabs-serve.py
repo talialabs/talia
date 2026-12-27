@@ -57,7 +57,8 @@ AGENT = """<!doctype html><title>Harbour desk</title><meta name=color-scheme con
 <h1>Harbour desk</h1>
 <label>Ship <input id=ship></label> <label>Password <input type=password id=secret value="lamp oil"></label><br>
 <select id=berth aria-label=Berth><option>North<option>South<option>East</select>
-<button id=log>Log it</button> <button id=ask>Ask</button> <button id=stuck>Never end</button><br>
+<button id=log>Log it</button> <button id=ask>Ask</button> <button id=stuck>Never end</button>
+<a id=beside href="/quay" target=_blank>Quay</a> <button id=apart>Gate</button><br>
 <button id=hover>Tide</button> <span id=tip>High water at noon</span>
 <div id=box><div style="height:400px">Notes</div></div>
 <iframe src="/agent-frame" width=300 height=60 title="Signals"></iframe>
@@ -70,6 +71,7 @@ document.addEventListener('keydown', (e) => { if (e.target !== ship) say('key ' 
 berth.onchange = () => say('berth ' + berth.value);
 box.onscroll = () => { box.onscroll = null; say('scrolled'); };
 ask.onclick = () => say('answered ' + confirm('Light the lamp?'));
+apart.addEventListener("click", () => window.open('/gate', 'gate', 'width=420,height=300'));
 stuck.onclick = () => setTimeout(() => { for (;;); });
 addEventListener('message', (e) => say('frame ' + e.data));
 console.log('the desk is open');
@@ -145,6 +147,28 @@ class Site(http.server.BaseHTTPRequestHandler):
             at = "style='position:absolute;left:10px;top:"
             self.answer(200, f"<title>leads</title><a {at}10px' href='http://{to}'>there</a><a {at}50px' href='https://{to}'>"
                              f"with TLS</a><a {at}90px' download href='/led'>file</a>".encode())
+        elif self.path in ("/quay", "/gate"):
+            # As strict as a page can be, with a frame that belongs to nobody.
+            self.answer(200, b"<!doctype html><title>Quay</title><h1>Quay</h1><button onclick='1'>Moor</button>"
+                             b"<iframe sandbox=allow-scripts src=/quay-frame title=Crane></iframe>",
+                        Content_Security_Policy="default-src 'none'; frame-src 'self'",
+                        Cross_Origin_Embedder_Policy="require-corp", Cross_Origin_Resource_Policy="same-origin")
+        elif self.path == "/windows":
+            self.answer(200, b"<!doctype html><title>Windows</title>"
+                             b"<button id=asks style='position:absolute;left:0;top:0;width:200px;height:60px' onclick='window.open(\"/two\")'>Ask</button>"
+                             b"<button id=early style='position:absolute;left:240px;top:0;width:200px;height:60px' onpointerdown='window.open(\"/two\")'>Early</button>"
+                             b"<button style='position:absolute;left:480px;top:0;width:140px;height:60px' onclick='link.click();link.click()'>Twice</button>"
+                             b"<button style='position:absolute;left:340px;top:200px;width:200px;height:60px' onpointerdown='link.dispatchEvent("
+                             b"new MouseEvent(\"click\",{shiftKey:true,bubbles:true,cancelable:true}))'>Makes Shift</button>"
+                             b"<iframe src=/asks-above style='position:absolute;left:0;top:200px;width:300px;height:80px'></iframe>"
+                             b"<a id=link href=/two target=_blank style='position:absolute;left:0;top:80px'>Two</a>"
+                             b"<a id=apart href=/two target=_blank rel=noopener></a><form id=form action=/two target=_blank></form>"
+                             b"<iframe name=inner src=/two></iframe>")
+        elif self.path == "/asks-above":
+            self.answer(200, b"<!doctype html><button style='position:absolute;left:0;top:0;width:200px;height:60px' onclick='parent.open(\"/two\")'>Ask</button>")
+        elif self.path == "/quay-frame":
+            self.answer(200, b"<!doctype html><title>Crane</title><p>Crane", Cross_Origin_Resource_Policy="cross-origin",
+                        Cross_Origin_Embedder_Policy="require-corp", Content_Security_Policy="default-src 'none'")
         elif self.path == "/led":
             print("led", flush=True)
             self.answer(302, b"", Location=f"http://localhost:{self.server.server_port}/own")

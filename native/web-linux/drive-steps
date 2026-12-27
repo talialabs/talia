@@ -1,5 +1,5 @@
 > here 0 1
-> drives 0 webkit.messageHandlers.taliaDriver.postMessage(window===parent?'top':'frame').then(a=%3E%7Bdocument.documentElement.dataset.answer=a%7D) window.own=1
+> drives 0 webkit.messageHandlers.taliaDriver.postMessage(JSON.stringify(%7Bof:Math.random().toString(36).slice(2)%2Cis:window%3D%3D%3Dparent%3F'top':'frame'%7D)).then(a%3D%3E%7Bdocument.documentElement.dataset.answer%3Da%7D) window.own=1
 size 1 640 480 1
 > open 1 BASE/agent 1
 > open 2 BASE/agent

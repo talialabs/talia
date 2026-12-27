@@ -25,11 +25,22 @@ void tell(const char *what, guint of, ...);
 
 /* What drives a tab (drive.c). */
 typedef struct Drive Drive;
+/* `opener` is what drives the tab whose page opened this one, or none. */
 Drive *drive_new(guint number, WebKitWebView *view, WebKitUserContentManager *content,
-                 const char *page, const char *console);
+                 const char *page, const char *console, const Drive *opener);
+/* What a tab that its page opens is made with. */
+WebKitUserContentManager *drive_content(const Drive *drive);
+/* A frame of this name is in the tab: it loaded TELLS with it. */
+#define TELLS "talia-driver"
+void drive_named(Drive *drive, const char *frame);
 void drive_free(Drive *drive);
-/* Whether the page's menu is one that the person did not ask for. */
-gboolean drive_hides_menu(const Drive *drive);
+/* Whether what the page does now is the agent's doing and not the person's. */
+gboolean drive_is_agents(const Drive *drive);
+/* What the page opens now, by its script and by Shift. That it is a tab counts once. */
+typedef enum { OPENS_UNSAID, OPENS_TAB, OPENS_WINDOW } Opens;
+Opens drive_opens(Drive *drive);
+/* Another page comes, of which nothing is said yet. */
+void drive_leaves(Drive *drive);
 /* Whether it was for it. `with` has `count` fields. */
 gboolean drive_told(Drive *drive, const char *what, guint count, char **with);
 
