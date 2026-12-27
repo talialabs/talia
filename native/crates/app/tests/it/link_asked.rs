@@ -179,7 +179,7 @@ fn a_code_is_for_the_machine_it_was_typed_for() {
     press(&mut runtime, "link-by-hand");
     typed(&mut runtime, "code", "FOR-PORCH");
     assert!(!off(&runtime, "answer-link"));
-    press(&mut runtime, "link-machine");
+    press(&mut runtime, "link-machine-trigger");
     press(&mut runtime, "link-machine-option-another-address");
     let main = runtime.state.main().expect("the main screen");
     let open = main.link_cards.dialog().expect("a dialog");

@@ -197,14 +197,12 @@ pub(crate) fn machines(look: &Look, all: &Machines, over: &mut Vec<El>) -> El {
         _ => None,
     };
     let options = { all.choices.iter() }.map(|one| {
-        let option = SelectOption::new(
-            one.machine.environment_id.clone(),
-            one.machine.label.clone(),
-        );
-        match about(one) {
-            Some(about) => option.detail(about),
-            None => option,
-        }
+        // The list draws no second text, so it is said with the name.
+        let label = match about(one) {
+            Some(about) => format!("{} · {about}", one.machine.label),
+            None => one.machine.label.clone(),
+        };
+        SelectOption::new(one.machine.environment_id.clone(), label)
     });
     let options: Vec<SelectOption> = options
         .chain([SelectOption::new(ANOTHER, "Another address…")])

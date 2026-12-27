@@ -16,7 +16,7 @@ fn nothing_sent(runtime: &mut Runtime<App>) {
 }
 
 fn pick(runtime: &mut Runtime<App>, id: &str) {
-    press(runtime, "link-machine");
+    press(runtime, "link-machine-trigger");
     press(runtime, &format!("link-machine-option-{id}"));
 }
 
@@ -41,6 +41,8 @@ fn a_machine_that_is_picked_is_linked_with_a_code_that_nobody_types() {
         let rows = named(&runtime, &format!("link-machine-option-{id}"));
         assert_eq!(!rows.is_empty(), there, "{id}");
     }
+    assert!(says(&runtime, "Tower · Linked"));
+    assert!(says(&runtime, "Porch · Not connected"));
     assert!(off(&runtime, "link-send"), "nothing is picked");
     press(&mut runtime, "link-machine-option-env-attic");
     assert_eq!(title(&runtime, "link-dialog"), "Link Desk to Attic");
@@ -209,7 +211,7 @@ fn a_machine_that_is_linked_says_that_another_link_renews_it() {
     pick(&mut runtime, "env-tower");
     assert!(says(&runtime, "Already linked. Linking again renews it"));
     // The list closes with Escape and leaves the dialog.
-    press(&mut runtime, "link-machine");
+    press(&mut runtime, "link-machine-trigger");
     runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut runtime);
     assert!(!named(&runtime, "link-dialog").is_empty());
