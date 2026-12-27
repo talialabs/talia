@@ -615,7 +615,7 @@ async fn a_turn_leaves_out_what_is_refused() {
         let context = params["additionalContext"].as_object().unwrap();
         let sections = context
             .iter()
-            .filter(|(key, _)| key.starts_with("t3_code_orchestration"));
+            .filter(|(key, _)| key.starts_with("talia_orchestration"));
         let texts = sections.map(|(_, entry)| entry["value"].as_str().unwrap().to_owned());
         texts.collect::<Vec<_>>()
     };

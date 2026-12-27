@@ -16,8 +16,9 @@ use crate::approvals::ApprovalRequests;
 use crate::input::Secret;
 use crate::tool_results::Kept;
 
-/// The name every adapter registers the server under.
-pub const MCP_SERVER: &str = "t3-code";
+/// The name every adapter registers the server under. What is stored and
+/// shown says upstream's (`talia_agent_names::STORED_SERVER`).
+pub const MCP_SERVER: &str = talia_agent_names::SERVER;
 
 /// What agents are told about work that only the user can finish, beside
 /// upstream's own words on `t3_background_wait`, which stay as they are: the

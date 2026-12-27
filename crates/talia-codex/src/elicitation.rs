@@ -4,16 +4,17 @@
 //! defaults, and one that needs more is cancelled.
 
 use serde_json::{Map, Value, json};
+use talia_agent_names::{STORED_DIRECT_SERVER, STORED_SERVER};
 use talia_model::ProviderApprovalDecision as Decision;
 use talia_prims::js;
 
 use crate::adapter::DRIVER;
 
-/// The app's own MCP servers, as Codex knows them.
-const OWN_SERVERS: [&str; 2] = ["t3-code", "t3-code-direct"];
-
+/// Whether a server has a name of the app's own MCP servers, one of now or one
+/// of the wire, which they keep beside a server of the user's with the new one.
 pub(crate) fn is_own(server: &str) -> bool {
-    OWN_SERVERS.contains(&server)
+    let stored = talia_agent_names::stored_server(server);
+    [STORED_SERVER, STORED_DIRECT_SERVER].contains(&stored)
 }
 
 fn is_text(value: Option<&Value>) -> bool {

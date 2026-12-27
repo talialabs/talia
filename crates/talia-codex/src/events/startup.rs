@@ -11,9 +11,6 @@ use talia_provider::AdapterEvent;
 use super::{Action, Events, Phase, Step};
 use crate::adapter::driver;
 
-/// The servers of this program, whose start nobody needs to hear about.
-const OWN_SERVERS: [&str; 2] = ["t3-code", "t3-code-direct"];
-
 pub(crate) struct Startup {
     session: ProviderSession,
     shown: Option<(&'static str, ThreadId)>,
@@ -186,7 +183,8 @@ impl Events {
             startup.starting.insert(thread.to_owned(), starting);
         }
         startup.update(now, step);
-        if OWN_SERVERS.contains(&name) {
+        // Nobody needs to hear about the start of this program's own.
+        if crate::elicitation::is_own(name) {
             return;
         }
         let outcome = match status {

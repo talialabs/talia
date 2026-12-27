@@ -42,6 +42,7 @@ use crate::catalog::Catalog;
 use crate::catalog::Selection;
 use crate::exit::{Exit, is_conversation_not_found};
 use crate::lookup::Files;
+use crate::old_names::Told;
 use crate::policy::{PolicyKey, QueryPolicy};
 use crate::settings::Availability;
 
@@ -112,6 +113,10 @@ struct State {
     moving: HashSet<String>,
     /// What running commands print, by the node of the call.
     tails: HashMap<NodeId, Arc<tails::Running>>,
+    /// What the person is told of old tool names once a turn runs.
+    to_tell: Told,
+    /// What this session said of settings it could not read.
+    warned: HashSet<String>,
     /// The models the latest turn began with (`currentTurn.modelCatalog`),
     /// which a steer of it goes by although the manifest changed since.
     turn_models: Option<(ProviderTurnId, Arc<Catalog>)>,
@@ -202,6 +207,8 @@ pub(crate) fn open(
             allowed_servers: HashSet::new(),
             moving: HashSet::new(),
             tails: HashMap::new(),
+            to_tell: Told::default(),
+            warned: HashSet::new(),
             turn_models: None,
         }),
         turns: tokio::sync::Mutex::new(()),

@@ -5,6 +5,7 @@ use std::sync::{Arc, Weak};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
+use talia_agent_names::stored_call;
 use talia_claude_cli::{
     CanUseTool, ElicitationAction, ElicitationHandler, ElicitationRequest, ElicitationResult,
     HandlerError, HookCallback, HookInput, PermissionResult, ToolPermissionRequest,
@@ -132,6 +133,12 @@ impl Shared {
         request: &ToolPermissionRequest,
         is_call: bool,
     ) -> Result<Verdict, AdapterError> {
+        // Claude's answer keeps the name it knows; the card has the stored one.
+        let stored = ToolPermissionRequest {
+            tool_name: stored_call(&request.tool_name).into_owned(),
+            ..request.clone()
+        };
+        let request = &stored;
         let tool = request.tool_name.as_str();
         let (id, input) = (request.tool_use_id.as_str(), &request.input);
         if self.lock().events.active_turn().is_none() {

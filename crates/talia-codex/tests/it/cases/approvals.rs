@@ -46,7 +46,7 @@ async fn shown(play: &mut Play) -> (Value, Value) {
 // 1064
 #[tokio::test]
 async fn a_lasting_yes_is_offered_where_it_can_be_kept() {
-    for (server, is_offered) in [("t3-code-direct", false), ("deploys", true)] {
+    for (server, is_offered) in [("talia-direct", false), ("deploys", true)] {
         let mut play = at_work(RuntimeMode::ApprovalRequired).await;
         let params = json!({
             "threadId": ROOT.0, "turnId": ROOT.1, "serverName": server, "mode": "form",

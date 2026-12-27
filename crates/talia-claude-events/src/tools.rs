@@ -1,9 +1,11 @@
 //! Tool calls: the rows shown for them, from the first streamed name to the
 //! result.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use serde_json::{Value, json};
+use talia_agent_names::stored_call;
 use talia_contracts::{OrchestrationV2ExecutionNodeKind, OrchestrationV2WebSearchResult};
 use talia_model::*;
 use talia_prims::js;
@@ -127,8 +129,8 @@ fn search_output(value: Option<&Value>) -> Option<(&str, Vec<OrchestrationV2WebS
     Some((query, hits))
 }
 
-/// The tool calls in a whole message: id, name and input.
-pub(crate) fn tool_uses(message: &talia_claude_cli::Message) -> Vec<(&str, &str, &Value)> {
+/// The tool calls in a whole message: id, name as it is stored, and input.
+pub(crate) fn tool_uses(message: &talia_claude_cli::Message) -> Vec<(&str, Cow<'_, str>, &Value)> {
     if message.kind() != "assistant" {
         return Vec::new();
     }
@@ -137,7 +139,7 @@ pub(crate) fn tool_uses(message: &talia_claude_cli::Message) -> Vec<(&str, &str,
         .filter_map(|block| {
             Some((
                 str_of(block, "id")?,
-                str_of(block, "name")?,
+                stored_call(str_of(block, "name")?),
                 block.get("input")?,
             ))
         })

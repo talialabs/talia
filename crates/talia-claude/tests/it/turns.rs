@@ -186,6 +186,56 @@ impl Stable {
     }
 }
 
+/// The recording, with what upstream tells its agent in talia's names. What
+/// is shown and stored stays as it is.
+fn recorded_turns() -> Vec<Value> {
+    let turns = include_str!("../fixtures/turns.json");
+    let mut cases: Vec<Value> = serde_json::from_str(turns).unwrap();
+    for run in cases
+        .iter_mut()
+        .flat_map(|case| case["runs"].as_array_mut().unwrap())
+    {
+        talia_agent_names::texts(&mut run["argv"]);
+        for line in run["lines"].as_array_mut().unwrap() {
+            if let Some(prompt) = line.pointer_mut("/request/appendSystemPrompt") {
+                talia_agent_names::texts(prompt);
+            }
+            if let Some(Value::Object(servers)) = line.pointer_mut("/request/servers")
+                && let Some(own) = servers.shift_remove("t3-code")
+            {
+                servers.insert("talia".to_owned(), own);
+            }
+        }
+    }
+    cases
+}
+
+/// The arguments without what talia forbids beside upstream: whoever took the
+/// old name of its server.
+fn without_own_settings<A: AsRef<std::ffi::OsStr>>(args: &[A]) -> Vec<String> {
+    let own = json!({ "serverName": "t3-code" });
+    let mut kept: Vec<String> = Vec::new();
+    for arg in args {
+        let arg = arg.as_ref().to_str().unwrap();
+        if kept.last().is_none_or(|flag| flag != "--settings") {
+            kept.push(arg.to_owned());
+            continue;
+        }
+        let mut settings: Map<String, Value> = serde_json::from_str(arg).unwrap();
+        if let Some(Value::Array(denied)) = settings.get_mut("deniedMcpServers") {
+            denied.retain(|server| *server != own);
+            if denied.is_empty() {
+                settings.shift_remove("deniedMcpServers");
+            }
+        }
+        match settings.is_empty() {
+            true => drop(kept.pop()),
+            false => kept.push(talia_json::stringify(&Value::Object(settings))),
+        }
+    }
+    kept
+}
+
 /// The lines as text, because the order of the keys counts too.
 fn readable(run: &Value) -> String {
     let mut text = String::new();
@@ -651,7 +701,8 @@ async fn turn_of(
 fn upstreams(lines: Vec<String>, runs: &[Value]) -> Vec<String> {
     let asks = |line: &Value| line["request"]["subtype"] == "get_context_usage";
     let mut wanted = runs.iter().flat_map(sent_lines).peekable();
-    let own = serde_json::to_string(&format!("\n{USER_ACTION_INSTRUCTIONS}\n")).unwrap();
+    let own = talia_agent_names::text(USER_ACTION_INSTRUCTIONS);
+    let own = serde_json::to_string(&format!("\n{own}\n")).unwrap();
     let own = own.trim_matches('"');
     let mut kept: Vec<String> = { lines.into_iter() }
         .map(|line| line.replace(own, ""))
@@ -701,7 +752,7 @@ fn compare(case: &Value, dir: &Path, scripts: &Scripts, outcome: &[Value]) -> Re
             .filter(|(name, _)| !(cfg!(target_os = "macos") && *name == "CLAUDE_CODE_TMPDIR"))
             .collect();
         // In the order in which the oracle numbered the ids.
-        let argv = stable.walk(&json!(command.args));
+        let argv = stable.walk(&json!(without_own_settings(&command.args)));
         let cwd = stable.walk(&json!(command.cwd));
         let sent = stable.walk(&json!(sent));
         let env = stable.walk(&json!(env));
@@ -742,7 +793,7 @@ fn compare(case: &Value, dir: &Path, scripts: &Scripts, outcome: &[Value]) -> Re
 
 #[tokio::test]
 async fn turns_as_upstream() {
-    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let cases: Vec<Value> = recorded_turns();
     assert!(!cases.is_empty());
     let only = std::env::var("CASE").ok();
     let mut found = Vec::new();
@@ -841,7 +892,7 @@ echo bye > ../bye
 /// used (`compaction.exited` upstream).
 #[tokio::test]
 async fn a_copy_whose_cli_does_not_exit_is_not_used() {
-    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let cases: Vec<Value> = recorded_turns();
     let case = cases
         .iter()
         .find(|case| case["name"] == "a copy that is not used")
@@ -897,7 +948,7 @@ async fn a_copy_whose_cli_does_not_exit_is_not_used() {
 /// A copy is applied between turns only (`applyPreparedCompaction`).
 #[tokio::test]
 async fn a_copy_is_not_applied_while_a_turn_runs() {
-    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let cases: Vec<Value> = recorded_turns();
     let case = cases
         .iter()
         .find(|case| case["name"] == "a copy that is not used")
@@ -934,7 +985,7 @@ async fn a_copy_is_not_applied_while_a_turn_runs() {
 /// stays the one that a force stop ends.
 #[tokio::test]
 async fn a_copy_of_the_session_does_not_take_the_threads_scope() {
-    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let cases: Vec<Value> = recorded_turns();
     let case = cases
         .iter()
         .find(|case| case["name"] == "a copy that is not used")
@@ -1006,7 +1057,7 @@ async fn a_copy_of_the_session_does_not_take_the_threads_scope() {
 /// compaction, however far the context has grown.
 #[tokio::test]
 async fn with_compaction_in_the_background_off_nothing_more_happens() {
-    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let cases: Vec<Value> = recorded_turns();
     let case = cases.iter().find(|case| case["name"] == "text").unwrap();
     let temp = tempfile::tempdir().unwrap();
     let scripts = Scripts::default();
@@ -1060,7 +1111,7 @@ async fn a_message_with_a_skill_needs_a_turn_of_its_own() {
 
 #[tokio::test]
 async fn a_tool_call_shows_its_command_and_output() {
-    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let cases: Vec<Value> = recorded_turns();
     let case = cases.iter().find(|case| case["name"] == "tool").unwrap();
     let temp = tempfile::tempdir().unwrap();
     let scripts = Scripts::default();
@@ -1161,7 +1212,7 @@ async fn a_question_between_turns_is_dismissed() {
 /// needs the user was gone. It does not bring the mark back.
 #[tokio::test]
 async fn an_older_copy_of_the_thread_does_not_mark_again() {
-    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let cases: Vec<Value> = recorded_turns();
     let name = "a command that ends after the turn wakes the thread";
     let case = cases.iter().find(|case| case["name"] == name).unwrap();
     let temp = tempfile::tempdir().unwrap();
@@ -1216,7 +1267,7 @@ async fn an_older_copy_of_the_thread_does_not_mark_again() {
 /// ends is dropped when nobody takes it.
 #[tokio::test]
 async fn a_wake_that_nobody_takes() {
-    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let cases: Vec<Value> = recorded_turns();
     let name = "a command that ends after the turn wakes the thread";
     let case = cases.iter().find(|case| case["name"] == name).unwrap();
     let temp = tempfile::tempdir().unwrap();
@@ -1438,8 +1489,8 @@ async fn servers_that_do_not_register() {
     // The user reads this, not that some turn could not start.
     let shown = talia_provider::failure::known_message(&failed);
     assert_eq!(shown, Some(reason(&failed)));
-    let both = vec!["slow".to_owned(), "t3-code".to_owned()];
-    let own = vec!["t3-code".to_owned()];
+    let both = vec!["slow".to_owned(), "talia".to_owned()];
+    let own = vec!["talia".to_owned()];
     assert_eq!(registered(&scripts), [both.clone(), both, own]);
     // Each under an id of its own.
     let commands = scripts.played.commands();
@@ -1468,7 +1519,7 @@ async fn servers_it_was_started_without_are_shown() {
     };
     scripts.push(asks());
     scripts.push(asks());
-    let answer = json!({"added": ["t3-code"], "removed": [], "errors": {}});
+    let answer = json!({"added": ["talia"], "removed": [], "errors": {}});
     scripts.push(asks().reply("servers", answer).expect_user());
     let users = json!([
         { "name": "slow", "transport": { "type": "stdio", "command": "slow" } },

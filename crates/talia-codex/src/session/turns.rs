@@ -15,7 +15,10 @@ use super::{DEADLINE, Failed, Shared, required_native_id};
 use crate::adapter::{driver, protocol};
 use crate::audio::Clips;
 use crate::events::{PendingSteer, Permit};
-use crate::params::{turn_params, turn_trigger};
+use crate::params::{is_name_taken, turn_params, turn_trigger};
+
+const TITLE_TAKEN: &str = "An MCP server has talia's name";
+const NAME_TAKEN: &str = "Your Codex configuration has an MCP server called `talia` or `talia-direct`, which are the names of talia's own. Yours is switched off in talia's threads. Give it another name in Codex's `config.toml` to use it here.";
 
 impl Shared {
     /// `toCodexInput`. `model`: whether it hears audio decides what it is given.
@@ -170,6 +173,8 @@ impl Shared {
         let mcp = self.mcp(Some(&turn.thread_id));
         let models = self.adapter.models();
         let shares = self.adapter.shares();
+        let name_taken = mcp.is_some() && is_name_taken(config.as_ref());
+        let knows_old_names = self.lock().old_names.contains(native);
         let mut params = turn_params(
             native,
             turn,
@@ -177,6 +182,7 @@ impl Shared {
             mcp.as_deref(),
             config.as_ref(),
             shares,
+            knows_old_names,
         );
         let earlier = {
             let mut state = self.lock();
@@ -248,7 +254,17 @@ impl Shared {
             )
             .into());
         }
-        self.update(|state, now| state.events.turn_accepted(native, started, now));
+        self.update(|state, now| {
+            let mut step = state.events.turn_accepted(native, started, now);
+            if name_taken && !std::mem::replace(&mut state.told_name_taken, true) {
+                let told = state
+                    .events
+                    .warn(id, "mcp-name-taken", TITLE_TAKEN, NAME_TAKEN, now);
+                step.events.extend(told.events);
+                step.actions.extend(told.actions);
+            }
+            step
+        });
         Ok(())
     }
 

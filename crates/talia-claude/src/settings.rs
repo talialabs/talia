@@ -248,6 +248,25 @@ impl Instance {
         }
     }
 
+    /// The person's settings files for a folder.
+    pub(crate) fn settings_files(&self, cwd: Option<&str>) -> Vec<PathBuf> {
+        self.files(cwd)
+    }
+
+    /// What an administrator put on the machine or the account.
+    pub(crate) fn managed_files(&self) -> Vec<PathBuf> {
+        let managed = &self.places.managed;
+        let more = std::fs::read_dir(managed.join("managed-settings.d"));
+        let more = more.into_iter().flatten().flatten();
+        let more = more.map(|entry| entry.path());
+        let mut files: Vec<_> = more
+            .filter(|path| path.extension().is_some_and(|end| end == "json"))
+            .collect();
+        files.push(managed.join("managed-settings.json"));
+        files.push(self.config_dir.join("remote-settings.json"));
+        files
+    }
+
     /// Claude's settings files, the strongest first (`settingsFilesByPrecedence`).
     fn files(&self, cwd: Option<&str>) -> Vec<PathBuf> {
         let mut files = Vec::new();

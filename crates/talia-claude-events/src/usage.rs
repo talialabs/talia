@@ -395,7 +395,7 @@ pub fn breakdown(reply: &Value) -> Option<Vec<ContextBreakdownEntry>> {
         .into_iter()
         .flatten()
         .filter(|tool| {
-            tool.get("serverName").and_then(Value::as_str) == Some("t3-code")
+            tool.get("serverName").and_then(Value::as_str) == Some(talia_agent_names::SERVER)
                 && tool.get("isLoaded") != Some(&Value::Bool(false))
         })
         .map(number)

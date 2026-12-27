@@ -523,8 +523,8 @@ impl ClaudeEvents {
         for (id, name, input) in tool_uses(&message) {
             if !target.calls.contains_key(id) {
                 let meta = tool_use_meta(&message.raw, id);
-                let presentation = Some(mcp_presentation(Some(name), meta));
-                self.start_in(target, id, name, input.clone(), presentation);
+                let presentation = Some(mcp_presentation(Some(&name), meta));
+                self.start_in(target, id, &name, input.clone(), presentation);
             }
         }
         for result in tool_results(&message) {

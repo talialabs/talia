@@ -199,6 +199,10 @@ pub fn recorded(json: &str) -> serde_json::Result<Value> {
     Ok(value)
 }
 
+/// For the agent of a thread that called tools by their old names: they are in
+/// what it remembers, and it would call them again.
+pub const OLD_NAMES_NOTE: &str = "<renamed_tools>Earlier in this thread talia's tools had other names, which no longer exist. The MCP server `t3-code` is now `talia`, and the tools lost the prefix `t3_`: `mcp__t3-code__t3_thread_send` is now `mcp__talia__thread_send`, `mcp__t3-code__preview_open` is now `mcp__talia__preview_open`. Three got another name: `t3_queue` is `thread_queue`, `t3_workflow` is `workflow_runs`, `t3_feedback` is `send_feedback`. Call the new names only.</renamed_tools>";
+
 /// What may still say `T3 Code`, `t3-code` or `t3_` to an agent, and why.
 pub const ALLOWED: &[(&str, &str)] = &[
     ("T3 Code for GitHub", "the GitHub app has this name"),
