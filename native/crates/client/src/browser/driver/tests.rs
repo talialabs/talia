@@ -1135,3 +1135,35 @@ async fn who_goes_to_a_file_is_told_that_it_is_one() {
         assert_eq!(answer["result"]["isDownload"], id == 1, "{answer}");
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_recording_is_the_apps_to_make_and_is_dropped_with_the_server() {
+    let mut stage = Stage::on_a_page();
+    let film = |orders: Vec<Order>| {
+        let is = |order: &Order| matches!(order, Order::Film(..));
+        orders.into_iter().filter(is).collect::<Vec<_>>()
+    };
+    let how = json!({"frameRate": 30, "maxBytes": 1000});
+    stage.asks(1, "Talia.startRecording", how);
+    Stage::rest().await;
+    let began = film(stage.driver.orders());
+    let [Order::Film(number, Film::Start { rate, most })] = began[..] else {
+        panic!("{began:?}")
+    };
+    assert_eq!((rate, most), (30, 1000));
+    stage.driver.hears(Heard::Filmed(number, Ok(())));
+    let answer = stage.answer(1, |_, _| Value::Null).await;
+    assert_eq!(answer["result"], json!({}));
+
+    // Nowhere but where the server says, and it says a whole path.
+    stage.asks(2, "Talia.stopRecording", json!({"path": "a.mp4"}));
+    let answer = stage.answer(2, |_, _| Value::Null).await;
+    assert!(answer["error"].is_object(), "{answer}");
+    assert!(film(stage.driver.orders()).is_empty());
+
+    // The server is gone, and nobody would end it.
+    let (to_page, _) = mpsc::unbounded_channel();
+    stage.to_page = to_page;
+    Stage::rest().await;
+    assert_eq!(film(stage.driver.orders()), [Order::Film(0, Film::Drop)]);
+}

@@ -1839,6 +1839,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     app.hold_pictures(tx);
     let still = app.still.get() || app.away;
     changed |= app.each_on_window(|app| {
+        app.lends_films();
         { app.main_mut() }.is_some_and(|main| main.tick(now, still, &mut wakes, tx))
     });
     changed |= app.about_tick();

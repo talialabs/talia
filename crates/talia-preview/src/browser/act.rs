@@ -743,13 +743,14 @@ impl Tab {
 
     /// Shows those who watch, and a recording, where the agent points.
     async fn show_pointer(&self, (x, y): (f64, f64), click: bool) {
-        let encoder = self
-            .recording()
-            .as_ref()
-            .map(|recording| recording.encoder.clone());
+        let (is_recorded, encoder) = {
+            let recording = self.recording();
+            let encoder = recording.as_ref().and_then(|one| one.encoder());
+            (recording.is_some(), encoder.map(str::to_owned))
+        };
         let drawn = self.drawn();
         let is_watched = drawn.is_some() || self.viewers().iter().any(|viewer| viewer.watching());
-        if encoder.is_none() && !is_watched {
+        if !is_recorded && !is_watched {
             return;
         }
         let show = |phase: &str| {
@@ -774,7 +775,7 @@ impl Tab {
         show("move");
         // A recording acts once its cursor got there, so that the video and
         // the page agree.
-        let glide = if encoder.is_some() {
+        let glide = if is_recorded {
             recording::GLIDE
         } else {
             CURSOR_MOVE

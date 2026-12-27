@@ -167,6 +167,7 @@ features = [
     "NSBitmapImageRep",
     "NSGraphicsContext",
     "NSColor",
+    "NSColorSpace",
     "NSImage",
     "NSImageRep",
     "NSTrackingArea",

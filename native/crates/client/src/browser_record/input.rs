@@ -23,6 +23,8 @@ pub const LETTERS: f64 = 26.0;
 pub struct Options {
     pub keys: bool,
     pub mouse: bool,
+    /// The agent's pointer does not fade while it rests: the movie is the agent's own.
+    pub stays: bool,
 }
 
 /// Who moves the page.
@@ -352,7 +354,9 @@ impl Overlay {
     }
 
     fn rest(&self) -> f64 {
-        if self.controller == Controller::Human {
+        if self.options.stays {
+            1.0
+        } else if self.controller == Controller::Human {
             0.18
         } else {
             0.35
@@ -650,6 +654,7 @@ mod tests {
             let mut overlay = Overlay::new(Options {
                 keys: scenario["options"]["showKeyPresses"] == true,
                 mouse: scenario["options"]["showMousePresses"] == true,
+                stays: false,
             });
             overlay.apply(&Input::Page(wide, high), 0);
             let mut events = scenario["events"].as_array().unwrap().iter().peekable();
@@ -670,6 +675,7 @@ mod tests {
         let mut overlay = Overlay::new(Options {
             keys: true,
             mouse: true,
+            stays: false,
         });
         overlay.apply(&Input::Page(100.0, 100.0), 0);
         assert_eq!(overlay.next_change(0, 33), None);

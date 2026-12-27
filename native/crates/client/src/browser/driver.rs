@@ -20,11 +20,13 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
 mod files;
+mod films;
 mod keys;
 #[cfg(test)]
 mod tests;
 
 pub use files::Came;
+pub use films::Film;
 pub use keys::{Key, MacEdit};
 
 /// For every frame, in the world [`WORLD`], when its document begins.
@@ -101,6 +103,8 @@ pub enum Order {
     NoFiles,
     /// Ends the page's process, which holds on to a script.
     Kill,
+    /// Something with the recording of the page, which the app makes ([`Driver::filmed`]).
+    Film(u64, Film),
 }
 
 /// What the engine says.
@@ -111,6 +115,8 @@ pub enum Heard {
     Ran(u64, Result<String, String>),
     /// A PNG, in base64.
     Pictured(u64, Result<String, String>),
+    /// What came of an [`Order::Film`].
+    Filmed(u64, Result<(), String>),
     /// The page begins to load: how many loads were begun until now, and where it goes.
     Begun {
         begun: u32,
@@ -543,6 +549,8 @@ impl Driver {
                 true => refused("Dragging is not possible in this tab yet"),
                 false => done(),
             },
+            "Talia.startRecording" => self.films(given).await,
+            "Talia.stopRecording" => self.ends_film(given).await,
             "Page.captureScreenshot" => {
                 let png = self.engine(false, Order::Picture).await?;
                 Ok(json!({ "data": png }))
@@ -1163,6 +1171,9 @@ impl Driver {
             Heard::Ran(number, answer) => self.engine_did(number, answer.map(Value::from)),
             Heard::Pictured(number, picture) => {
                 self.engine_did(number, picture.map(Value::from));
+            }
+            Heard::Filmed(number, filmed) => {
+                self.engine_did(number, filmed.map(|()| json!({})));
             }
             Heard::Begun { begun, url } => self.begins(begun, &url),
             Heard::Came {

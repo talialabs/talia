@@ -204,6 +204,8 @@ pub enum Does {
     Kept(bool),
     /// How large it is for as long as nobody has looked at it.
     Size(u16, u16),
+    /// Has it say [`News::Frame`]; with true also when nothing has changed.
+    Frame(bool),
 }
 
 impl From<Order> for Does {
@@ -354,9 +356,34 @@ pub enum News {
     },
     /// No tab of the profile is there any more, and the door of this wish is not used.
     Free(u64),
+    /// What the page shows, or that it shows what it did the last time. Only the page: what the app or
+    /// the system draws over it is not in it, nor an agent's pointer.
+    Frame(Option<Frame>),
     /// Of a tab that agents work in: what its page's script says, what came of an order, and when a
     /// load begins and its page comes, all in the order in which they were.
     Driven(driver::Heard),
+}
+
+/// A picture of what a page shows, for a recording.
+#[derive(Clone, PartialEq)]
+pub struct Frame {
+    pub rgba: Vec<u8>,
+    pub size: (u32, u32),
+    /// How large the page is drawn, in points.
+    pub points: (f64, f64),
+}
+
+/// More pixels than this are too many to encode as they come. An engine that can make the picture
+/// smaller itself does so.
+pub const MOST_PIXELS: u32 = 1920 * 1080;
+
+impl fmt::Debug for Frame {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Frame")
+            .field("size", &self.size)
+            .field("points", &self.points)
+            .finish_non_exhaustive()
+    }
 }
 
 /// An agent's pointer on a page.

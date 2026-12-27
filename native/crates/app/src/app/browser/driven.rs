@@ -55,6 +55,7 @@ impl Hosting {
             if page.is_servers && page.driver.is_some() {
                 host.moves(old, new);
             } else if page.driver.take().is_some() {
+                page.film = None;
                 host.detach(old);
             }
         }
@@ -268,7 +269,10 @@ impl Main {
     pub(super) fn takes_page(&mut self, key: &Key) {
         let here = &mut self.browser.here;
         here.hosting.sizes.remove(key);
-        let driver = { here.pages.get_mut(key) }.and_then(|page| page.driver.take());
+        let driver = { here.pages.get_mut(key) }.and_then(|page| {
+            page.film = None;
+            page.driver.take()
+        });
         if let (Some(_), Some(host)) = (driver, &here.hosting.host) {
             host.detach(key);
         }
@@ -284,6 +288,7 @@ impl Main {
             match said {
                 Said::Pointer { key, x, y, presses } => {
                     let phase = if presses { "click" } else { "move" };
+                    self.points_in_film(&key, (x, y), presses);
                     self.browser.here.pointed += 1;
                     let sequence = self.browser.here.pointed;
                     let at = json!({"type": "pointer", "phase": phase, "x": x, "y": y, "sequence": sequence});
@@ -308,7 +313,7 @@ impl Main {
             let is_seen = page.watcher.is_some();
             host.shown(&key, is_seen);
             // Before what is done in it: a page that is not drawn takes no press.
-            let is_used = host.is_used(&key);
+            let is_used = host.is_used(&key) || page.film.is_some();
             if std::mem::replace(&mut page.is_kept, is_used) != is_used {
                 page.does(Does::Kept(is_used));
             }
@@ -366,6 +371,7 @@ impl Main {
             return;
         };
         match order {
+            Order::Film(number, film) => return self.films(key, number, film),
             // The engine may still be at the page before one that failed.
             Order::Go(url) => page.goes(url),
             Order::Reload { .. } if page.place.failure.is_some() => {

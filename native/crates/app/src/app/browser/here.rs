@@ -24,6 +24,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Action, Store};
 
 use super::driven::Hosting;
+use super::films::{Filming, Lent};
 use super::{Live, PAGE, refused};
 use crate::app::browser_extras::{Offered, Saving};
 use crate::app::notices::Notice;
@@ -92,6 +93,8 @@ pub(super) struct Page {
     report: Option<Millis>,
     reporting: bool,
     looks: u32,
+    /// Its recording for an agent, while there is one.
+    pub(super) film: Option<Filming>,
 }
 
 impl Page {
@@ -119,6 +122,7 @@ impl Page {
             report: None,
             reporting: false,
             looks: 0,
+            film: None,
         }
     }
 
@@ -214,6 +218,8 @@ pub(crate) struct State {
     pub(super) pages: HashMap<Key, Page>,
     /// This app as the one that draws the server's tabs.
     pub(in crate::app) hosting: Hosting,
+    /// What recordings of pages take from the app.
+    pub(in crate::app) films: Option<Lent>,
     /// Counts what is said of agents' pointers.
     pub(super) pointed: u64,
     doors: HashMap<Profile, Doorway>,
@@ -227,7 +233,7 @@ pub(crate) struct State {
     gone: Option<String>,
     /// When the pages were heard last.
     now: Millis,
-    downloads: Option<PathBuf>,
+    pub(super) downloads: Option<PathBuf>,
     /// The server is on this computer: its `localhost` is this one's.
     pub(super) with_server: bool,
     /// A question's field that takes the keyboard from its page, by the pane and its key.
@@ -1031,6 +1037,9 @@ impl Main {
         self.every_pane(Self::fit_here);
         let (mut changed, mut due) = (self.tend_driven(), None::<Millis>);
         let mut again = |at: Millis| due = Some(due.map_or(at, |due| due.min(at)));
+        if let Some(at) = self.tend_films(now) {
+            again(at);
+        }
         let keys: Vec<Key> = self.browser.here.pages.keys().cloned().collect();
         for key in keys {
             let Some(page) = self.browser.here.pages.get_mut(&key) else {
@@ -1065,8 +1074,10 @@ impl Main {
             }
             let mut broken = None;
             for news in web.news() {
-                changed = true;
+                // It is for a recording, and nothing of the app's own looks different.
+                changed |= !matches!(news, News::Frame(_));
                 match news {
+                    News::Frame(frame) => self.is_filmed(&key, frame),
                     News::Broken(what) => {
                         let driver = self.browser.here.pages.get(&key);
                         let driver = driver.and_then(|page| page.driver.clone());
@@ -1091,6 +1102,9 @@ impl Main {
         }
         // What was just heard is often answered at once.
         changed |= self.tend_driven();
+        if let Some(at) = self.tend_films(now) {
+            again(at);
+        }
         if self.browser.here.pages.values().any(|page| page.is_kept) {
             again(now + LATER);
         }
@@ -1185,7 +1199,7 @@ impl Main {
                     self.shuts_door(&profile);
                 }
             }
-            News::Driven(_) => {}
+            News::Driven(_) | News::Frame(_) => {}
             News::Crashed(_) if page.is_killed => {
                 page.is_killed = false;
             }

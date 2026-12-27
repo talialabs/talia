@@ -22,7 +22,7 @@ use talia_native_display::program::{self, Does as Runs};
 use talia_native_display::{Heard, Screen, Size, Tell};
 
 use super::super::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, News, Opened, Place, Profile,
+    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, News, Opened, Place, Profile,
     Question, Tab, Way, all_gone, failure, is_gone, mark_gone, remove_profile,
 };
 use super::super::{Lost, Web, is_web};
@@ -161,6 +161,8 @@ struct Said {
     asks: bool,
     signs_in: bool,
     picture: Pixels,
+    /// How many pictures there were.
+    drawn: u64,
 }
 
 /// A piece of [`News`] as the thread that reads has it.
@@ -355,6 +357,8 @@ impl Browser {
             key: format!("page-{}", PAGES.fetch_add(1, Ordering::Relaxed)),
             size: Cell::new(None),
             seen: Cell::new(false),
+            framed: Cell::new(0),
+            frames: RefCell::default(),
         })))
     }
 }
@@ -398,8 +402,8 @@ fn percent(mut rest: &[u8]) -> Vec<u8> {
 }
 
 /// From the display: pictures, what was copied, and the program's end.
-fn hear(told: &Mutex<Told>, heard: Heard, waker: Option<&Waker>) {
-    let mut told = lock(told);
+fn hear(all: &Mutex<Told>, heard: Heard, waker: Option<&Waker>) {
+    let mut told = lock(all);
     match heard {
         Heard::Shown(tab, shown) => {
             told.was_seen = true;
@@ -412,6 +416,10 @@ fn hear(told: &Mutex<Told>, heard: Heard, waker: Option<&Waker>) {
             drop(told);
             let (width, height) = (shown.width, shown.height);
             picture.set(width, height, shown.into_rgba());
+            // Once it is there: whoever counts them finds it.
+            if let Some(said) = lock(all).tabs.get_mut(&tab) {
+                said.drawn += 1;
+            }
             // It draws itself anew; only the first is news to the app.
             if !first {
                 return;
@@ -623,6 +631,9 @@ struct Inner {
     key: String,
     size: Cell<Option<Size>>,
     seen: Cell<bool>,
+    /// Which of its pictures was the last [`News::Frame`], and those that nobody heard yet.
+    framed: Cell<u64>,
+    frames: RefCell<Vec<News>>,
 }
 
 struct Page(Rc<Inner>);
@@ -696,7 +707,31 @@ impl Inner {
             | Order::Reload { .. }
             | Order::Answer(..)
             | Order::NoFiles => {}
+            // The app's own.
+            Order::Film(..) => {}
         }
+    }
+
+    /// What was drawn last. Nothing of it is asked of the program, which draws each change as it comes,
+    /// also of a page that is worked in and not looked at.
+    fn frame(&self, anew: bool) {
+        let (picture, drawn) = {
+            let told = lock(&self.browser.told);
+            let Some(said) = told.tabs.get(&self.number) else {
+                return;
+            };
+            (said.picture.clone(), said.drawn)
+        };
+        let is_other = self.framed.replace(drawn) != drawn;
+        let scale = self.size.get().map_or(1.0, |size| f64::from(size.scale));
+        let frame = { (is_other || anew).then(|| picture.to_rgba()).flatten() }.map(
+            |(width, height, rgba)| Frame {
+                rgba,
+                size: (width, height),
+                points: (f64::from(width) / scale, f64::from(height) / scale),
+            },
+        );
+        self.frames.borrow_mut().push(News::Frame(frame));
     }
 
     fn laid_out(&self, [_, _, width, height]: [f32; 4], scale: f32) {
@@ -894,6 +929,7 @@ impl Tab for Page {
             }
             Does::Driven(order) => tab.drive(order),
             Does::Kept(is) => tab.say("kept", [yes(is)]),
+            Does::Frame(anew) => tab.frame(anew),
             Does::Size(width, height) => {
                 tab.laid_out([0.0, 0.0, width.into(), height.into()], 1.0);
             }
@@ -911,6 +947,7 @@ impl Tab for Page {
         };
         let news = lines.into_iter().map(|line| self.0.news(line));
         let news = free.map(News::Free).into_iter().chain(news);
+        let news = news.chain(self.0.frames.take());
         // Where it is comes last: it is newer than all else that was said.
         news.chain(at.map(News::At)).collect()
     }

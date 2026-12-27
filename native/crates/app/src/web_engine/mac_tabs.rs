@@ -21,8 +21,8 @@ use wry::tab::{
 
 use super::system::has_corners;
 use super::tab::{
-    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Mark, News, Opened, Place, Profile,
-    Question, Tab, all_gone, failure, is_gone, mark_gone, remove_profile,
+    Cannot, Clear, Does, Downloaded, Failed, Fetched, Found, Frame, MOST_PIXELS, Mark, News,
+    Opened, Place, Profile, Question, Tab, all_gone, failure, is_gone, mark_gone, remove_profile,
 };
 use super::{Lost, Web};
 use crate::app::App;
@@ -361,6 +361,8 @@ impl Tab for Page {
                     view.goes_away(width.into(), height.into());
                 }
             }
+            // Whether it is another one it does not say.
+            Does::Frame(_) => view.frame(MOST_PIXELS),
             Does::Driven(order) => self.drive(order),
             Does::Answer(accepts, words) => view.answers(accepts, &words),
             Does::SignIn(with) => {
@@ -436,6 +438,8 @@ impl Page {
             | Order::Reload { .. }
             | Order::Answer(..)
             | Order::NoFiles => {}
+            // The app's own.
+            Order::Film(..) => {}
         }
     }
 
@@ -529,6 +533,11 @@ impl Page {
                 cannot: (!is_guarded).then_some(Cannot::Guard),
             },
             Said::Free(wish) => News::Free(wish),
+            Said::Frame(frame) => News::Frame(frame.map(|frame| Frame {
+                rgba: frame.rgba,
+                size: frame.size,
+                points: frame.points,
+            })),
         }
     }
 }

@@ -366,6 +366,8 @@ pub enum Said {
   Ran(u64, Result<String, String>),
   /// A PNG in base64, of [`Tab::pictures`].
   Pictured(u64, Result<String, String>),
+  /// What [`Tab::frame`] got.
+  Frame(Option<Frame>),
   /// A page begins to load in a tab that is driven, and is there.
   Begun {
     begun: u32,
@@ -403,6 +405,7 @@ impl Said {
       | Self::Words(..)
       | Self::Ran(..)
       | Self::Pictured(..)
+      | Self::Frame(_)
       | Self::Begun { .. }
       | Self::Fetches(_)
       | Self::Came { .. } => return None,
@@ -1935,6 +1938,11 @@ impl Tab {
     if let Some(drive) = self.state.drive.get() {
       drive.pictures(&self.state, number);
     }
+  }
+
+  /// What the page shows, of at most so many pixels: see [`Said::Frame`].
+  pub fn frame(&self, most: u32) {
+    super::frame::takes(&self.view, &self.state, most);
   }
 
   /// Shows where an agent's pointer is, or takes it away. No picture of the page has it.
