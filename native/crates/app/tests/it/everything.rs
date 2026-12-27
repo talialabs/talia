@@ -165,7 +165,7 @@ fn no_server_restarts_under_an_agent_that_the_window_did_not_show() {
 }
 
 /// The connection to a machine whose agents are waited for is gone, `back` says for how long.
-fn away_while_its_agents_work(back: Option<i64>) -> Runtime<App> {
+fn away_while_its_agents_work(back: Option<i64>, installs: bool) -> Runtime<App> {
     thread_local!(static PASSED: Cell<i64> = const { Cell::new(0) });
     PASSED.set(0);
     let mut runtime = scene_timed("update-server", || scenes::NOW + PASSED.get());
@@ -178,6 +178,13 @@ fn away_while_its_agents_work(back: Option<i64>) -> Runtime<App> {
     assert!(says(&runtime, "Waits for its agents…"));
 
     let connected = main_of(&runtime).view.connection.clone();
+    if installs {
+        let mut busy = config("respawn");
+        busy["providers"][0]["updateState"] = json!({"status": "running",
+            "startedAt": "2026-12-21T12:00:00.000Z", "finishedAt": null, "message": null,
+            "output": null});
+        runtime.update(|app, _| app.main_mut().expect("main").set_config(&busy));
+    }
     runtime.update(|app, _| {
         app.main_mut().expect("main").view.connection = State::Waiting {
             failures: 1,
@@ -186,6 +193,11 @@ fn away_while_its_agents_work(back: Option<i64>) -> Runtime<App> {
     });
     settle(&mut runtime);
     assert!(says(&runtime, "Waits for its connection…"));
+    // The window wakes by itself then, and not once more for a machine that is through.
+    let mut run = runtime.state.everything.run().expect("a run").clone();
+    assert_eq!(run.waits_until(), Some(scenes::NOW + 60_000));
+    run.steps[0].itself = Part::Failed("The machine was removed.".to_owned());
+    assert_eq!(run.waits_until(), None);
     PASSED.set(back.unwrap_or(61_000));
     if back.is_some() {
         runtime.update(|app, _| app.main_mut().expect("main").view.connection = connected);
@@ -197,7 +209,7 @@ fn away_while_its_agents_work(back: Option<i64>) -> Runtime<App> {
 
 #[test]
 fn a_connection_that_is_gone_for_a_moment_ends_no_wait_for_agents() {
-    let mut runtime = away_while_its_agents_work(Some(50_000));
+    let mut runtime = away_while_its_agents_work(Some(50_000), false);
     assert!(says(&runtime, "Waits for its agents…"));
     runtime.update(|app, _| set_to_work(app, false));
     settle(&mut runtime);
@@ -206,10 +218,13 @@ fn a_connection_that_is_gone_for_a_moment_ends_no_wait_for_agents() {
 
 #[test]
 fn a_machine_that_does_not_come_back_is_not_waited_for_without_end() {
-    let runtime = away_while_its_agents_work(None);
-    let run = runtime.state.everything.run().expect("a run");
-    assert!(!run.is_open(), "{run:?}");
-    assert!(says(&runtime, "Not connected to the server."));
+    // Also where the last that was heard of it is that a program is being installed there.
+    for installs in [false, true] {
+        let runtime = away_while_its_agents_work(None, installs);
+        let run = runtime.state.everything.run().expect("a run");
+        assert!(!run.is_open() && run.waits_until().is_none(), "{run:?}");
+        assert!(says(&runtime, "Not connected to the server."));
+    }
 }
 
 #[test]

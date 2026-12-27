@@ -332,6 +332,14 @@ pub struct Run {
 }
 
 impl Run {
+    /// Until when a connection is waited for. One of a machine that is through is not: its time would
+    /// be over, and wake the window again and again.
+    #[must_use]
+    pub fn waits_until(&self) -> Option<Millis> {
+        let open = self.steps.iter().filter(|step| step.is_open());
+        open.filter_map(|step| step.away).min()
+    }
+
     /// Something of it still goes on by itself.
     #[must_use]
     pub fn is_open(&self) -> bool {
@@ -933,10 +941,7 @@ impl App {
             changed = true;
         }
         let quiet = self.everything.waits.flatten().map(|since| since + QUIET);
-        let back = { self.everything.run.iter() }
-            .flat_map(|run| &run.steps)
-            .filter_map(|step| step.away)
-            .min();
+        let back = self.everything.run.as_ref().and_then(Run::waits_until);
         let due = [
             self.everything.looks,
             quiet,
@@ -1368,10 +1373,15 @@ impl Main {
             return;
         }
         step.after = self.what_installs();
-        let gone = step.itself == Part::Waits && !is_connected(self);
-        step.away = gone.then(|| step.away.unwrap_or(now + BACK));
-        if step.away.is_some_and(|until| now < until) {
-            step.after = Some("its connection".to_owned());
+        if step.itself == Part::Waits && !is_connected(self) {
+            if now < *step.away.get_or_insert(now + BACK) {
+                step.after = Some("its connection".to_owned());
+                return;
+            }
+            // Also where its programs are still said to be installed: nobody hears the end of that.
+            step.away = None;
+            step.after = None;
+            step.itself = Part::Failed(self.why_not_update_server().unwrap_or_default());
             return;
         }
         step.away = None;
