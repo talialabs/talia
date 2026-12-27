@@ -5444,11 +5444,11 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
     account's own way, HTTPS, and a found plain address of Tailscale's, which is held to its interface. Over any other
     plain HTTP, a found one at home or one that was paired by hand (also with a number of Tailscale's, as that one is
     not held to the interface), no address comes and none goes.
-  - The `found.json` of an app from before has no `sure`: the first start forgets the HTTPS ones in
-    it, and the machine tells them again over the account; the plain ones, the order and the yes stay. In `direct.json`
-    each entry has `sure`. An HTTPS one without it is not used any more, and `Store::settle` takes it off the disk:
-    the person pairs it once more. An app from before that writes these files drops the mark, so after going back and
-    forth the same happens again.
+  - The `found.json` of an app from before has no `sure`. Of what is in it only the plain addresses at home stay, with the
+    order and the yes; the first start takes the others off the disk, and the machine tells them again over the account.
+    In `direct.json` each entry has `sure`, and the same holds for one without it (`Store::settle`): the person pairs
+    the others once more. An app from before that writes these files drops the mark, so after going back and forth the
+    same happens again.
   - Each has a session of its own, bound to this device's key (`Machine::at`): first the address must say that it is
     that machine, then the account is asked for a code, and the code is changed for a session at that address.
     Upstream has one session for all addresses. So a renewal asks the account once more, and "Authorized clients" has

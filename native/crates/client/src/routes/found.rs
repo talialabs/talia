@@ -40,8 +40,7 @@ impl Found {
         }
     }
 
-    /// Whether nothing encrypts what goes there.
-    pub(crate) fn is_plain(&self) -> bool {
+    fn is_plain(&self) -> bool {
         !self.origin.starts_with("https:")
     }
 
@@ -83,6 +82,12 @@ impl Found {
     /// and Tailscale, and the person is not asked either. They can pair it by hand.
     pub(crate) fn is_used(&self) -> bool {
         !self.is_plain() || self.lies().is_some()
+    }
+
+    /// Whether it is one at home that nothing encrypts. An app from before did not write down how an
+    /// address was told, and of what it kept only these are used further: the others are told again.
+    pub(crate) fn stays_from_before(&self) -> bool {
+        self.over() == Some(Over::Home)
     }
 
     /// Over what alone the connection may really go: another network may answer for the name or have

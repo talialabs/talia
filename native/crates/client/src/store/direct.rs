@@ -32,10 +32,10 @@ pub(crate) struct Direct {
 }
 
 impl Direct {
-    /// Whether it is still used. What an app from before paired is, but for the encrypted addresses:
-    /// the person pairs those once more.
+    /// Whether it is still used. Of what an app from before paired only the plain ones at home are:
+    /// the person pairs the others once more.
     fn is_used(&self) -> bool {
-        self.sure || self.found.is_plain()
+        self.sure || self.found.stays_from_before()
     }
 }
 
@@ -409,7 +409,7 @@ mod tests {
 
     /// The first start after an app from before, which did not write how an address was told.
     #[test]
-    fn of_those_from_before_the_encrypted_ones_are_paired_once_more() {
+    fn of_those_from_before_only_the_plain_ones_at_home_stay() {
         const OWN: &str = "https://mine.example";
         let folder = tempfile::tempdir().expect("a folder");
         let store = Store::new(folder.path().join("app"));
@@ -417,9 +417,15 @@ mod tests {
             "https://studio.example",
             "https://desk.tail1234.ts.net",
             "https://192.168.7.2",
+            "http://100.80.1.2:3773",
+            "http://desk.tail1234.ts.net:3773",
         ];
-        let others = others.map(|origin| way(origin, "other", 1));
-        let stay = ["http://192.168.7.2:3773", "http://100.80.1.2:3773"];
+        let others = others.map(|origin| {
+            let mut other = way(origin, "other", 1);
+            other.found.tailscale = !origin.contains("studio");
+            other
+        });
+        let stay = ["http://192.168.7.2:3773", "http://desk.lan:3773"];
         let stay = stay.map(|origin| Direct {
             sure: false,
             ..way(origin, "one", 1)
