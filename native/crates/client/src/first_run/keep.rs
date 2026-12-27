@@ -17,6 +17,9 @@ pub struct Record {
     pub port: u16,
     pub origin: String,
     pub started_at: String,
+    /// The https port it was started to be published at on the tailnet.
+    #[serde(default)]
+    pub tailscale_serve_port: Option<u16>,
 }
 
 /// The record of the server of this data folder. One that was killed leaves it: only asking the
@@ -35,6 +38,10 @@ pub struct Marker {
     pub environment_id: Option<String>,
     /// Kept, so that the address stays the same.
     pub port: Option<u16>,
+    /// The person had the server published on the tailnet at this https port: each one that the
+    /// app starts is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub serve_port: Option<u16>,
     /// The process this app started, so that one that outlived an app that was killed is still
     /// the app's to stop.
     pub pid: Option<u32>,

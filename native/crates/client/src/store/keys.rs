@@ -595,10 +595,7 @@ pub(crate) fn silent() -> Failure {
 /// `theirs`: the version that the server speaks, which one from before there were versions does not
 /// say.
 fn other_version(theirs: Option<i64>, ours: i64) -> Failure {
-    let cause = match theirs.unwrap_or(1) < ours {
-        true => Cause::Outdated,
-        false => Cause::Newer,
-    };
+    let cause = Cause::between(theirs.unwrap_or(1), ours);
     let stop = Stop::at(Hop::Machine).cause(cause);
     Failure::new("This server speaks another version.", stop)
 }

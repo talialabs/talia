@@ -435,6 +435,16 @@ fn said(setup: &Setup, found: &Found<'_>, base_dir: &Path, around: &Around) -> S
     let connect = connect.map_or_else(String::new, |is| format!("  Talia Connect  {is}\n"));
     let mut said =
         format!("This machine\n  Service        {is}\n{connect}  Local network  {lan}\n");
+    // talia's own line: upstream's service has no such way.
+    let served = match &found.running {
+        Some((running, _)) => running.tailscale_serve_port,
+        None => found.installed.and_then(|it| it.tailscale_serve),
+    };
+    if let Some(port) = served {
+        said.push_str(&format!(
+            "  Tailscale      on · https port {port}, for everyone on your tailnet\n"
+        ));
+    }
     if setup.lan.enabled {
         said.push_str(
             "\nAnyone on your LAN or tailnet can reach the port. A pairing code is the only lock.\n",

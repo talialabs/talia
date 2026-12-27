@@ -2,8 +2,7 @@
 //! `buildThreadActionMenuItems`), and what it adds to the menu of a row ("Move to project…",
 //! "Turn into project"). Which entries stand there, in what order and when; the commands they send.
 //!
-//! Left out, as this app has no such thing yet: popping the thread out into a window of its own
-//! and a guest's link.
+//! Left out, as this app has no such thing yet: popping the thread out into a window of its own.
 
 use std::sync::Arc;
 
@@ -109,6 +108,8 @@ pub struct Support {
     pub find: bool,
     /// The server has groups on.
     pub groups: bool,
+    /// This session may make a guest's link ([`crate::guest_share::offered`]).
+    pub guests: bool,
     /// The server says that this session may not change threads.
     pub read_only: bool,
 }
@@ -148,6 +149,7 @@ pub enum Item {
     Rename,
     Retitle,
     MarkUnread,
+    ShareWithGuest,
     Move,
     ContinueElsewhere,
     TurnIntoProject,
@@ -193,6 +195,7 @@ pub fn words(item: Item, row: &ThreadRow) -> String {
         Item::Retitle if row.retitling => "Regenerating…",
         Item::Retitle => "Regenerate title",
         Item::MarkUnread => "Mark unread",
+        Item::ShareWithGuest => "Share with guest…",
         Item::Move => "Move to project…",
         Item::TurnIntoProject => "Turn into project",
         Item::AutoSettle => "Auto-settle behavior",
@@ -219,6 +222,7 @@ pub fn requires_operate(item: Item) -> bool {
             | Item::Find
             | Item::NewThread
             | Item::MarkUnread
+            | Item::ShareWithGuest
             | Item::CopyLink
             | Item::CopyOther
             | Item::ProjectSettings
@@ -318,6 +322,9 @@ pub fn header(row: &ThreadRow, now: Millis, support: Support) -> Vec<Entry> {
     }
     if row.can_mark_unread && row.can_archive {
         all.push(plain(Item::MarkUnread));
+    }
+    if support.guests {
+        all.push(plain(Item::ShareWithGuest));
     }
     let mut organized = organize(row, support);
     if let Some(enabled) = support.elsewhere {
@@ -431,6 +438,7 @@ mod tests {
             elsewhere: None,
             find: false,
             groups: false,
+            guests: false,
             read_only: false,
         }
     }
@@ -549,6 +557,23 @@ mod tests {
         let shown = said(&row, support);
         let words: Vec<&str> = shown.iter().map(|(word, _)| word.as_str()).collect();
         assert_eq!(words[5..7], ["Move to group…", "Remove from group"]);
+    }
+
+    #[test]
+    fn the_guest_stands_between_the_unread_mark_and_the_move() {
+        let support = Support {
+            guests: true,
+            // Sharing changes nothing in the thread: who may make the link was asked before.
+            read_only: true,
+            ..all()
+        };
+        let shown = said(&row(ThreadState::Completed), support);
+        let at = |word: &str| shown.iter().position(|(one, _)| one == word).expect(word);
+        assert_eq!(at("Share with guest…"), at("Mark unread") + 1);
+        assert_eq!(at("Move to project…"), at("Mark unread") + 2);
+        assert!(shown[at("Share with guest…")].1);
+        let shown = said(&row(ThreadState::Completed), all());
+        assert!(shown.iter().all(|(word, _)| word != "Share with guest…"));
     }
 
     #[test]

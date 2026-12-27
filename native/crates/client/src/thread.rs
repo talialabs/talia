@@ -25,6 +25,7 @@ use crate::details_card::tasks;
 use crate::events::{self, Author, Failure};
 use crate::forks;
 use crate::forks::lineage;
+use crate::guest_share::Share;
 use crate::mcp_sign_in;
 use crate::other_tools;
 use crate::output::called_with;
@@ -95,6 +96,8 @@ pub struct ThreadView {
     pub stamps: Arc<crate::timeline::Stamps>,
     /// Of a subagent that its provider's program runs, which has no turns: how it does.
     pub alone: Option<agent::Alone>,
+    /// The guest's link, from when it is made until somebody ends it.
+    pub shared: Option<Share>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1545,7 +1548,8 @@ impl ThreadFold {
             | "thread.runtime-mode-updated"
             | "thread.interaction-mode-updated"
             | "thread.model-selection-updated"
-            | "thread.provider-switched" => {
+            | "thread.provider-switched"
+            | "thread.guest-share-updated" => {
                 self.record = read::<ThreadRecord>(payload)?;
                 self.active_agent = self.record.active_provider_thread_id.clone();
                 Ok(true)
@@ -2006,6 +2010,7 @@ impl ThreadFold {
             resume: self.resume(),
             stamps: Arc::new(self.stamps()),
             alone: agent::Alone::of(self.nodes.values()),
+            shared: Share::read(&self.record.guest_share),
         }
     }
 

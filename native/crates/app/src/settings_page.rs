@@ -388,7 +388,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         Page::Maintenance => upkeep_view::maintenance(look, app, main, layer),
         Page::Diagnostics => upkeep_view::diagnostics(look, app, main, layer),
         Page::Reports => crate::fault_reports_view::page(look, app, main, layer),
-        Page::Labs => crate::labs_view::page(look, main, layer),
+        Page::Labs => crate::labs_view::page(look, app, main, layer),
         Page::About => updates_view::page(look, app, main),
         Page::Archived => archive_view::page(look, app, main, layer),
         Page::Links => col()
@@ -437,6 +437,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
             .chain(sign_in_view::dialogs(look, main, window))
             .chain(trackers_view::question(look, main, window))
             .chain(access_view::dialogs(look, main, window))
+            .chain(crate::network_view::question(look, app, window))
             .chain(tools_view::dialogs(look, main, window))
             .chain(secrets_page_view::dialogs(look, main, window))
             .chain(device_settings_view::dialogs(look, main, window))
@@ -456,10 +457,13 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
     });
     let linking = app.of_machine(about, || crate::linking_view::dialog(app, subject, dark));
     // The map links any of the machines to another: the dialog is of the one that links.
-    let on_map = app.asks_on_map(main).and_then(|(server, there)| {
-        let dialog = app.drawn_in(server, || crate::linking_view::on_map(app, there, dark))?;
-        Some(own_machine(server, dialog))
-    });
+    let on_map = app
+        .asks_on_map(main)
+        .into_iter()
+        .flat_map(|(server, there)| {
+            let drawn = app.drawn_in(server, || crate::linking_view::on_map(app, there, dark));
+            drawn.into_iter().map(move |one| own_machine(server, one))
+        });
     // The page lists the tasks of every machine, and stays as it is while one of theirs is open.
     let there = app
         .task_dialog_there()
@@ -650,7 +654,7 @@ pub fn view(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<[E
         .children(unsaved(main, left))
         .children(layer)
         .children(dialogs.into_iter().map(|dialog| owned_by(about, dialog)))
-        .children(linking.map(|dialog| owned_by(about, dialog)))
+        .children(linking.into_iter().map(|one| owned_by(about, one)))
         .children(on_map)
         .children(crate::link_several_view::dialog(look, app, window));
     Some([pane, over])

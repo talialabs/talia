@@ -9,6 +9,7 @@ use std::sync::Arc;
 use super::account::{Account, Inner, SignIn, lock};
 use super::refusal::Refusal;
 use super::service::{Linked, Status};
+use crate::failure::Cause;
 use crate::http::PROTOCOL;
 use crate::time::Millis;
 
@@ -38,8 +39,9 @@ pub struct Listed {
     pub reach: Reach,
     /// What it calls itself now.
     pub named: Option<String>,
-    /// It speaks another version of the protocol than this app.
-    pub other_version: bool,
+    /// It speaks another version of the protocol than this app: [`Cause::Outdated`] or
+    /// [`Cause::Newer`].
+    pub other_version: Option<Cause>,
 }
 
 impl Listed {
@@ -48,7 +50,7 @@ impl Listed {
             linked,
             reach: Reach::Checking,
             named: None,
-            other_version: false,
+            other_version: None,
         }
     }
 
@@ -57,7 +59,8 @@ impl Listed {
             Ok(status) => {
                 self.named = status.label.or(self.named.take());
                 if let Some(protocol) = status.protocol {
-                    self.other_version = protocol != PROTOCOL;
+                    let is_other = protocol != PROTOCOL;
+                    self.other_version = is_other.then(|| Cause::between(protocol, PROTOCOL));
                 }
                 if status.online {
                     Reach::Online

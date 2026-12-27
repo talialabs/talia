@@ -123,6 +123,39 @@ fn the_same_code_points_are_named_as_in_the_web_app() {
     assert_eq!(ours, theirs);
 }
 
+/// Marks piled up on one letter would lie over the words of other lines.
+#[test]
+fn of_many_marks_on_one_letter_the_rest_are_named() {
+    let acute = "\u{301}";
+    let piled = |marks: usize| format!("rm a{} b", acute.repeat(marks));
+    for few in [1, 2, 5] {
+        assert_eq!(named(&piled(few)), piled(few));
+    }
+    let seven = format!("rm a{}U+0301U+0301 b", acute.repeat(5));
+    assert_eq!(named(&piled(7)), seven);
+    let shown = parts(&piled(7));
+    let at = seven.find("U+").expect("a name");
+    assert_eq!(
+        source(&piled(7), &shown.parts, at..seven.len()),
+        "\u{301}\u{301} b"
+    );
+    // A character in between that is not drawn ends the run, and is named itself.
+    let apart = format!("a{0}\u{200B}{0}", acute.repeat(5));
+    let told = format!("a{0}U+200B{0}", acute.repeat(5));
+    assert_eq!(named(&apart), told);
+    // Words of languages that put several marks on a letter: Hebrew with its points and accents,
+    // Vietnamese in single marks, Thai, Hindi and Tibetan.
+    for word in [
+        "\u{5E9}\u{5C1}\u{5BC}\u{5B8}\u{596}\u{5BD}\u{5DD}",
+        "e\u{302}\u{301}",
+        "\u{E17}\u{E35}\u{E48}",
+        "\u{915}\u{94D}\u{937}\u{93F}\u{902}",
+        "\u{F56}\u{F66}\u{F92}\u{FB2}\u{F74}\u{F56}\u{F66}",
+    ] {
+        assert_eq!(named(word), word);
+    }
+}
+
 #[test]
 fn a_selection_of_names_gives_the_characters_themselves() {
     let text = "rm \u{202E}\u{2066}x\u{200B} é\r\n";

@@ -73,7 +73,7 @@ pub(crate) fn section(
 }
 
 /// [`section`], with the given rows after the table's.
-fn section_then(
+pub(crate) fn section_then(
     look: &Look,
     main: &Main,
     layer: &mut Vec<El>,

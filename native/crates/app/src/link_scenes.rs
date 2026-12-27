@@ -1,11 +1,12 @@
 //! An agent that asks for a link to another machine (`scenes.rs`).
 
+use serde_json::json;
 use talia_native_client::link_request::{Asked, State};
 use talia_native_client::secret;
 use talia_native_client::thread::{Kind, RunStatus, Status};
 
 use crate::app::App;
-use crate::scenes::{item, show, thread_of, user};
+use crate::scenes::{answer_call, item, show, thread_of, user};
 
 fn card(state: State, url: Option<&str>) -> Kind {
     Kind::Link(Box::new(Asked {
@@ -45,9 +46,25 @@ pub(crate) fn asked(app: &mut App, dark: bool) {
 
 pub(crate) fn dialog(app: &mut App, dark: bool) {
     asked(app, dark);
+    app.review_link("waits");
     if let Some(main) = app.main_mut() {
-        main.open_peer_link("waits");
+        answer_call(main, "peerLinks.list", json!({"links": []}));
     }
+}
+
+/// A thread whose agent asks for a machine in its own words, or for the one at an address.
+pub(crate) fn wanted(app: &mut App, dark: bool, hint: Option<&str>, url: Option<&str>) {
+    let mut card = card(State::Pending, url);
+    if let Kind::Link(asked) = &mut card {
+        asked.hint = hint.map(str::to_owned);
+        // More than a link gets by itself.
+        asked.access = hint.map(|_| "full-access".to_owned());
+    }
+    let items = vec![
+        user("ask", "r0", "Run the long build somewhere else."),
+        item("waits", "r0", Status::Running, card),
+    ];
+    show(app, dark, thread_of(items, &[("r0", RunStatus::Running)]));
 }
 
 /// What stands right of another thread: a thread that asks for a link and for a secret, both under

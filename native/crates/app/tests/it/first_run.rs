@@ -13,7 +13,9 @@ use talia_native_client::first_run::{
     Local, Made, Marker, app_import, pairing_url, record, sessions, welcome,
 };
 use talia_native_client::{Client, Pairing, Route, Session, Store, http};
-use talia_native_testing::{Home, PATIENCE, Server, server_environment, server_program, token_of};
+use talia_native_testing::{
+    Home, PATIENCE, Server, Tailscale, server_environment, server_program, token_of,
+};
 
 use crate::FRAME;
 use crate::server::{now, until};
@@ -143,6 +145,92 @@ fn a_server_that_does_not_start_is_spoken_of_and_can_be_tried_again() {
     assert_eq!(count(), 5);
     runtime.click("here-retry");
     until(&mut runtime, "the second round", |_| count() == 10);
+}
+
+/// "Tailscale HTTPS" of Sharing & access, with the real server and a scripted `tailscale`.
+#[test]
+fn the_switch_opens_this_computers_server_to_the_tailnet_and_closes_it() {
+    let home = Home::new();
+    let tailscale = Tailscale::new(&home);
+    // Open to the whole internet, were anything published there.
+    let funnel = r#"{"AllowFunnel":{"desktop.invalid:443":true}}"#;
+    tailscale.answers("serve.json", funnel);
+    let mut runtime = start(&home, server_program());
+    past_the_welcome(&mut runtime);
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.open_settings(Page::Access);
+    let may_press = |runtime: &Runtime<App>| runtime.state.may_publish();
+    until(&mut runtime, "the switch", may_press);
+    runtime.frame(FRAME);
+    assert!(says(
+        &runtime,
+        "Lets everyone on your tailnet reach this server"
+    ));
+
+    runtime.click("tailscale-switch");
+    until(&mut runtime, "the refusal", |runtime| {
+        says(runtime, "Tailscale Funnel is on for port 443")
+    });
+    assert!(says(&runtime, "No threads are running there."));
+    tailscale.answers("serve.json", "{}");
+    let first = record(&home.path().join("base")).expect("its record");
+    // "Check", until the port was found to be good.
+    runtime.click("tailscale-yes");
+    until(&mut runtime, "the address", |runtime| {
+        says(runtime, "https://desktop.invalid")
+    });
+    let runs = |home: &Home| record(&home.path().join("base"));
+    assert_eq!(runs(&home), Some(first.clone()), "nothing before the yes");
+
+    runtime.click("tailscale-yes");
+    until(&mut runtime, "the server again", |runtime| {
+        let port = runs(&home).and_then(|record| record.tailscale_serve_port);
+        port == Some(443) && connected(runtime) && may_press(runtime)
+    });
+    let publish = format!("serve --bg --https=443 http://127.0.0.1:{}", first.port);
+    until(&mut runtime, "publishing", |_| tailscale.was_told(&publish));
+    // The name leads nowhere, so the server does not say the address.
+    until(&mut runtime, "the row", |runtime| {
+        says(runtime, "Switched on, but not connected.")
+    });
+    tailscale.leads(443, first.port);
+
+    runtime.click("tailscale-switch");
+    runtime.frame(FRAME);
+    assert!(says(&runtime, "Disable Tailscale HTTPS?"));
+    runtime.click("tailscale-yes");
+    until(&mut runtime, "the server without it", |runtime| {
+        let port = runs(&home).map(|record| record.tailscale_serve_port);
+        port == Some(None) && connected(runtime) && may_press(runtime)
+    });
+    assert!(tailscale.was_told("serve --https=443 --set-path=/ off"));
+    let left = "The Tailscale route on port 443 could not be taken down yet";
+    assert!(!says(&runtime, left));
+
+    // As one of a server that could not take its route down: the row says so until it is gone.
+    let note = home.path().join("base/userdata/tailscale-serve.json");
+    let text = r#"{"host":"127.0.0.1","localPort":1,"servePort":443}"#;
+    std::fs::write(&note, text).expect("the note");
+    let open = |runtime: &mut Runtime<App>, page: Page| {
+        let main = runtime.state.main_mut().expect("the main screen");
+        main.open_settings(page);
+        runtime.frame(FRAME);
+    };
+    open(&mut runtime, Page::Home);
+    open(&mut runtime, Page::Access);
+    until(&mut runtime, "the word of the route", |runtime| {
+        says(runtime, left)
+    });
+    // The server says why.
+    let text = r#"{"host":"127.0.0.1","localPort":1,"servePort":443,"tailnet":"a","stands":"otherNetwork"}"#;
+    std::fs::write(&note, text).expect("the note");
+    until(&mut runtime, "the other network", |runtime| {
+        !says(runtime, left) && says(runtime, "Tailscale is on another network now.")
+    });
+    std::fs::remove_file(&note).expect("it is gone");
+    until(&mut runtime, "the end of the route", |runtime| {
+        !says(runtime, "Tailscale is on another network now.")
+    });
 }
 
 /// An app from before it asked for every scope left a sign-in without that for Talia Connect. Its

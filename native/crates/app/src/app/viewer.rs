@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use rune::Image;
+use serde_json::Value;
 use talia_native_client::attached::{self, Decoded, Source};
 use talia_native_client::pictures::{self, Mark, Media, Named};
 use talia_native_client::requests::Asked;
@@ -396,16 +397,7 @@ impl Main {
             | Kind::Question(Asked {
                 files: attachments, ..
             }) => {
-                let attached = attached::attached(attachments);
-                entries.extend(
-                    attached
-                        .into_iter()
-                        .filter(|one| one.picture)
-                        .map(|one| Entry {
-                            origin: Origin::Attachment(one.id),
-                            name: one.name,
-                        }),
-                );
+                entries.extend(attached_pictures(attachments));
             }
             Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::SentMessage(text)
                 if text.contains("![") =>
@@ -449,8 +441,12 @@ impl Main {
         };
         let cwd = self.folder_of(beside);
         let items = thread.items.iter();
+        // A guest's messages that wait stand at the end of the thread.
+        let shared = thread.shared.as_ref().filter(|_| beside.is_none());
+        let waiting = shared.into_iter().flat_map(|share| share.waiting.iter());
         items
             .flat_map(|item| self.pictures_of(beside, item, cwd.as_deref()))
+            .chain(waiting.flat_map(|message| attached_pictures(&message.attachments)))
             .collect()
     }
 
@@ -1316,6 +1312,15 @@ pub(super) fn viewed_file(cwd: &str, path: &str) -> (String, bool) {
     let relative = !path.starts_with('/');
     let path = talia_native_client::file_tools::absolute(cwd, path);
     (path, relative)
+}
+
+/// The pictures among what a message carries.
+fn attached_pictures(stored: &[Value]) -> impl Iterator<Item = Entry> {
+    let attached = attached::attached(stored).into_iter();
+    attached.filter(|one| one.picture).map(|one| Entry {
+        origin: Origin::Attachment(one.id),
+        name: one.name,
+    })
 }
 
 fn no_file() -> Refusal {
