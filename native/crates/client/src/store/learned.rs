@@ -1,5 +1,5 @@
 //! The addresses that a server told itself which was paired by its address, and what this device was
-//! given for each ([`crate::connect::ByKey::learns`]): bound to this device's key, so that it opens
+//! given for each (`client/learned.rs`): bound to this device's key, so that it opens
 //! nothing without that. They go with the saved way that they came over. Beside the saved servers,
 //! so that nothing here can harm those, and an app from before leaves it alone.
 
@@ -10,8 +10,10 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::direct::written;
-use super::{Sessions, Store, Token, beside, bytes_of, remove, write_private};
+use super::{Session, Sessions, Store, Token, beside, bytes_of, remove, write_private};
+use crate::connect::LIVES_FOR;
 use crate::routes::Found;
+use crate::time::Millis;
 
 /// One such address.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,15 +25,28 @@ pub(crate) struct Learned {
     /// With which pairing at that way ([`crate::connect::ByKey::pairing`]). No secret. Whoever reads
     /// this looks whether it is still that one: the saved servers may have their tokens elsewhere.
     pub(crate) pairing: String,
-    /// How the server calls the session. No secret.
-    #[serde(default)]
-    pub(crate) session: Option<String>,
+    /// When the server gave or renewed it last, as far as is known, to the day. It ends unused
+    /// ([`LIVES_FOR`]).
+    pub(crate) last: Millis,
     /// The first one: the server renews it for that, as it does the one of the pairing.
     #[serde(serialize_with = "written")]
     pub(crate) token: Token,
 }
 
-type All = BTreeMap<String, Vec<Learned>>;
+/// So many sessions are asked for at most, of one server, in the time that one lives unused there: the
+/// server has them all in its list of this person's devices, and none is ended from here.
+const MOST_MADE: usize = 32;
+
+/// Of one server.
+#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+struct Of {
+    ways: Vec<Learned>,
+    /// When a session was asked for.
+    made: Vec<Millis>,
+}
+
+type All = BTreeMap<String, Of>;
 
 fn is_with(all: &Sessions, environment_id: &str, own: &str) -> bool {
     let known = all.of(environment_id);
@@ -55,7 +70,7 @@ impl Store {
     }
 
     fn write_learned(&self, all: &mut All) -> io::Result<()> {
-        all.retain(|_, ways| !ways.is_empty());
+        all.retain(|_, of| *of != Of::default());
         let file = self.learned_file();
         let new = beside(&file, "new");
         // What an interrupted write left.
@@ -73,32 +88,91 @@ impl Store {
         let (Ok(saved), Ok(mut all)) = (self.read(), self.all_learned()) else {
             return Vec::new();
         };
-        let mut ways = all.remove(environment_id).unwrap_or_default();
+        let mut ways = all.remove(environment_id).unwrap_or_default().ways;
         ways.retain(|one| one.found.is_used() && is_with(&saved, environment_id, &one.own));
         ways
     }
 
-    /// Keeps what an address was given, in the place of what it had. False when the way that it came
-    /// over is not saved any more.
-    pub(crate) fn keep_learned(&self, environment_id: &str, way: &Learned) -> io::Result<bool> {
+    /// Which pairing the way has now. None: there is none, or its token cannot be read now.
+    fn pairing(&self, environment_id: &str, own: &str) -> Option<String> {
+        let way = self.open_way(environment_id, own)?;
+        Some(way.token.digest())
+    }
+
+    /// Whether a session may be asked for over this `pairing` at the way `own`, which counts as made
+    /// from then on. Not over one that another took the place of, as another running app may have
+    /// it, and not without end.
+    pub(crate) fn may_learn(
+        &self,
+        environment_id: &str,
+        own: &str,
+        pairing: &str,
+        now: Millis,
+    ) -> io::Result<bool> {
         let _lock = self.lock()?;
-        if !is_with(&self.read()?, environment_id, &way.own) {
+        if self.pairing(environment_id, own).as_deref() != Some(pairing) {
             return Ok(false);
         }
         let mut all = self.all_learned()?;
-        let ways = all.entry(environment_id.to_owned()).or_default();
+        let made = &mut all.entry(environment_id.to_owned()).or_default().made;
+        // Those from a time to come were written by a clock that was wrong.
+        made.retain(|at| (0..LIVES_FOR).contains(&(now - at)));
+        if made.len() >= MOST_MADE {
+            return Ok(false);
+        }
+        made.push(now);
+        self.write_learned(&mut all)?;
+        Ok(true)
+    }
+
+    /// None was made after all of the one that [`Store::may_learn`] counted then.
+    pub(crate) fn made_none(&self, environment_id: &str, then: Millis) -> io::Result<()> {
+        let _lock = self.lock()?;
+        let mut all = self.all_learned()?;
+        if let Some(of) = all.get_mut(environment_id)
+            && let Some(at) = of.made.iter().position(|at| *at == then)
+        {
+            of.made.remove(at);
+        }
+        self.write_learned(&mut all)
+    }
+
+    /// Keeps what an address was given, in the place of what it had. False when the way that it came
+    /// over is not saved any more, or was paired anew since.
+    pub(crate) fn keep_learned(&self, environment_id: &str, way: &Learned) -> io::Result<bool> {
+        let _lock = self.lock()?;
+        if self.pairing(environment_id, &way.own).as_ref() != Some(&way.pairing) {
+            return Ok(false);
+        }
+        let mut all = self.all_learned()?;
+        let ways = &mut all.entry(environment_id.to_owned()).or_default().ways;
         ways.retain(|one| one.found.origin != way.found.origin);
         ways.push(way.clone());
         self.write_learned(&mut all)?;
         Ok(true)
     }
 
+    /// The server renewed this one then ([`Learned::last`]).
+    pub(crate) fn note_learned(&self, environment_id: &str, way: &Learned) -> io::Result<()> {
+        let _lock = self.lock()?;
+        let mut all = self.all_learned()?;
+        let ways = all.get_mut(environment_id).map(|of| &mut of.ways);
+        let its =
+            |one: &&mut Learned| one.found.origin == way.found.origin && one.token == way.token;
+        let Some(one) = ways.into_iter().flatten().find(its) else {
+            return Ok(());
+        };
+        one.last = way.last;
+        self.write_learned(&mut all)
+    }
+
     /// This one is of no use any more. One that took its place since stays.
     pub(crate) fn forget_learned(&self, environment_id: &str, way: &Learned) -> io::Result<()> {
         let _lock = self.lock()?;
         let mut all = self.all_learned()?;
-        if let Some(ways) = all.get_mut(environment_id) {
-            ways.retain(|one| one.found.origin != way.found.origin || one.token != way.token);
+        if let Some(of) = all.get_mut(environment_id) {
+            { &mut of.ways }
+                .retain(|one| one.found.origin != way.found.origin || one.token != way.token);
         }
         self.write_learned(&mut all)
     }
@@ -113,17 +187,55 @@ impl Store {
             return remove(&self.learned_file());
         }
         let mut all = self.all_learned()?;
-        for (id, ways) in &mut all {
-            ways.retain(|one| is_with(saved, id, &one.own));
+        all.retain(|id, _| saved.of(id).is_some());
+        for (id, of) in &mut all {
+            of.ways.retain(|one| is_with(saved, id, &one.own));
         }
         self.write_learned(&mut all)
+    }
+
+    /// The way of this session was paired anew, or it is a new one: what came over another pairing
+    /// there goes. Called with the lock held.
+    pub(super) fn leave_learned(&self, session: &Session) -> io::Result<()> {
+        let mut all = self.all_learned()?;
+        let Some(of) = all.get_mut(&session.environment_id) else {
+            return Ok(());
+        };
+        let (before, now) = (of.ways.len(), session.token.digest());
+        { &mut of.ways }.retain(|one| one.own != session.origin || one.pairing == now);
+        if of.ways.len() == before {
+            return Ok(());
+        }
+        self.write_learned(&mut all)
+    }
+
+    /// The same for all after a start: an app from before does not know of them. What cannot be read
+    /// now says nothing. Called with the lock held.
+    pub(super) fn settle_learned(&self) -> io::Result<()> {
+        let mut all = self.all_learned()?;
+        let mut known = BTreeMap::new();
+        let mut left = false;
+        for (id, of) in &mut all {
+            of.ways.retain(|one| {
+                let way = (id.clone(), one.own.clone());
+                let now = known
+                    .entry(way)
+                    .or_insert_with(|| self.pairing(id, &one.own));
+                let is_its = now.as_ref().is_none_or(|now| *now == one.pairing);
+                left |= !is_its;
+                is_its
+            });
+        }
+        if left {
+            self.write_learned(&mut all)?;
+        }
+        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::Session;
 
     const OWN: &str = "http://192.168.7.2:3773";
     const OTHER: &str = "https://studio.example";
@@ -142,10 +254,11 @@ mod tests {
             found: Found {
                 origin: origin.to_owned(),
                 tailscale: true,
+                held: false,
             },
             own: own.to_owned(),
-            pairing: "a digest".to_owned(),
-            session: Some("session-1".to_owned()),
+            pairing: session("", own).token.digest(),
+            last: 7,
             token: token.into(),
         }
     }
@@ -232,5 +345,90 @@ mod tests {
             store.remove(id).expect("removed");
         }
         assert!(!left.exists() && !store.learned_file().exists());
+    }
+    /// By this app, by another running one that has the pairing of before, and by one that does not
+    /// know the file.
+    #[test]
+    fn what_came_over_a_pairing_of_before_goes_and_does_not_come_back() {
+        let (_folder, store) = begin();
+        let (near, far) = ("http://100.80.1.2:3773", "http://100.80.1.3:3773");
+        let old = way(near, OWN, "made-up 1");
+        let beside = way(far, OTHER, "made-up 2");
+        for one in [&old, &beside] {
+            assert!(store.keep_learned("a", one).expect("written"));
+        }
+        let anew = |token: &str| Session {
+            token: token.into(),
+            ..session("a", OWN)
+        };
+        let over = |token: &str, given: &str| Learned {
+            pairing: anew(token).token.digest(),
+            ..way(near, OWN, given)
+        };
+        store.save(&session("a", OWN)).expect("saved");
+        assert_eq!(store.learned_ways("a").len(), 2, "it is the same pairing");
+        store.save_for(&anew("DPoP second"), None).expect("saved");
+        assert_eq!(store.learned_ways("a"), [beside.clone()]);
+
+        let new = over("DPoP second", "made-up 3");
+        assert!(store.keep_learned("a", &new).expect("written"));
+        // Another running app goes by the first one.
+        assert!(!store.may_learn("a", OWN, &old.pairing, 7).expect("read"));
+        assert!(!store.keep_learned("a", &old).expect("read"));
+        store.forget_learned("a", &old).expect("written");
+        assert_eq!(store.learned_ways("a"), [beside.clone(), new.clone()]);
+        assert!(store.may_learn("a", OWN, &new.pairing, 7).expect("written"));
+
+        assert!(store.renew(&anew("DPoP third")).expect("saved"));
+        assert_eq!(store.learned_ways("a"), [beside.clone()]);
+        let new = over("DPoP third", "made-up 4");
+        assert!(store.keep_learned("a", &new).expect("written"));
+
+        let aside = std::fs::read(store.learned_file()).expect("the file");
+        store.save(&anew("DPoP fourth")).expect("saved");
+        std::fs::write(store.learned_file(), aside).expect("written");
+        store.settle().expect("a start");
+        assert_eq!(store.learned_ways("a"), [beside]);
+    }
+
+    #[test]
+    fn so_many_are_asked_for_and_more_only_once_those_have_ended_unused() {
+        let (_folder, store) = begin();
+        let pairing = session("", OWN).token.digest();
+        let may = |id: &str, now| store.may_learn(id, OWN, &pairing, now).expect("written");
+        for at in 0..32 {
+            assert!(may("a", at));
+        }
+        assert!(!may("a", 40));
+        assert!(may("b", 40), "another server");
+        store.made_none("a", 5).expect("written");
+        assert!(may("a", 40) && !may("a", 41));
+        // The first of them ended.
+        assert!(!may("a", LIVES_FOR - 1));
+        assert!(may("a", LIVES_FOR) && !may("a", LIVES_FOR));
+        // As many as ever, and it stays so when the way is paired anew. It goes with the server.
+        store.save(&session("a", OWN)).expect("saved");
+        assert!(!may("a", LIVES_FOR));
+        store.remove("a").expect("removed");
+        store.save(&session("a", OWN)).expect("saved");
+        assert!(may("a", LIVES_FOR));
+    }
+
+    #[test]
+    fn when_it_was_renewed_is_noted_for_the_same_one_alone() {
+        let (_folder, store) = begin();
+        let one = way("http://100.80.1.2:3773", OWN, "made-up 1");
+        let mut later = Learned {
+            last: 9,
+            ..one.clone()
+        };
+        store.note_learned("a", &later).expect("read");
+        assert_eq!(store.learned_ways("a"), [], "it is not there");
+        assert!(store.keep_learned("a", &one).expect("written"));
+        store.note_learned("a", &later).expect("written");
+        assert_eq!(store.learned_ways("a"), [later.clone()]);
+        (later.last, later.token) = (11, "made-up 2".into());
+        store.note_learned("a", &later).expect("read");
+        assert_eq!(store.learned_ways("a")[0].last, 9);
     }
 }

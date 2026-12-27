@@ -176,6 +176,8 @@ impl Route {
     pub(crate) fn is_sure(&self) -> bool {
         match &self.way {
             Way::Connect(machine) => machine.is_sure(),
+            // One that was itself told where somebody could change it may be of another machine.
+            Way::ByKey(by_key) if by_key.is_held() => false,
             _ => { self.session() }.is_some_and(|session| session.origin.starts_with("https:")),
         }
     }
@@ -740,7 +742,8 @@ impl Way {
     fn is_plain(&self) -> bool {
         match self {
             Self::Paired(session) => is_plain(&session.origin),
-            Self::ByKey(by_key) => is_plain(&by_key.session().origin),
+            // See [`Route::is_sure`].
+            Self::ByKey(by_key) => by_key.is_held() || is_plain(&by_key.session().origin),
             Self::Connect(machine) => !machine.is_sure(),
             Self::Shut(..) => false,
         }
@@ -904,8 +907,14 @@ impl Keys {
         }
         let held = |way: Way| {
             let is_plain = way.is_plain();
-            // One that the machine told itself is held to the home network.
-            if matches!(way, Way::Shut(..)) || (is_plain && matches!(way, Way::Connect(_))) {
+            let is_shut = match &way {
+                Way::Shut(..) => true,
+                Way::Paired(_) => false,
+                // One that the machine told itself is held to the home network.
+                Way::Connect(_) => is_plain,
+                Way::ByKey(by_key) => by_key.is_at_home(),
+            };
+            if is_shut {
                 return None;
             }
             let mut keys = self.fixed(way);

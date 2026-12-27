@@ -42,7 +42,7 @@ pub struct Trust {
     also: Vec<CertificateDer<'static>>,
     /// Only the files of [`BUNDLES`], whatever the environment says.
     fixed: bool,
-    /// What is not encrypted goes over this, or nowhere.
+    /// It goes over this, or nowhere.
     over: Option<Over>,
     /// Made once: reading the system's certificates takes a moment.
     made: Arc<OnceLock<Arc<ClientConfig>>>,
@@ -52,6 +52,9 @@ pub struct Trust {
     /// What counts in a test as one of Tailscale's numbers as well.
     #[cfg(test)]
     counts: Vec<IpAddr>,
+    /// Encrypted addresses are called as if they were not: the tests have no certificate.
+    #[cfg(test)]
+    pub(crate) bare: bool,
 }
 
 /// Over what a connection really goes, by the numbers of its ends and not by a name.
@@ -171,7 +174,7 @@ impl Trust {
         leads.insert(name.to_owned(), there.to_vec());
     }
 
-    /// The same for an address where what is not encrypted goes over this alone.
+    /// The same for an address where all goes over this alone, encrypted or not.
     pub(crate) fn over(&self, over: Over) -> Self {
         Self {
             over: Some(over),
@@ -307,8 +310,9 @@ pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>
         _ => return Err(io::ErrorKind::Unsupported.into()),
     };
     let host = host_of(url);
-    let over = trust.over.filter(|_| !encrypted);
-    let socket = dial(&host, port_of(url), over, trust).await?;
+    let socket = dial(&host, port_of(url), trust.over, trust).await?;
+    #[cfg(test)]
+    let encrypted = encrypted && !trust.bare;
     if !encrypted {
         return Ok(Box::new(socket));
     }
@@ -657,6 +661,11 @@ mod tests {
         let trust = Trust::leading(&[name], there, &[]);
         let refused = open(&url, &trust.over(Over::Tailscale)).await.err();
         let refused = refused.expect("nothing there is encrypted");
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+        // Nor when it is encrypted: such a name can be open to all.
+        let encrypted = Url::parse(&format!("https://{name}")).expect("an address");
+        let refused = open(&encrypted, &trust.over(Over::Tailscale)).await.err();
+        let refused = refused.expect("it is not over Tailscale");
         assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
         // Whoever would have been called first is this one.
         assert!(open(&url, &trust).await.is_ok());

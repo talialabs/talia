@@ -117,6 +117,7 @@ fn where_a_person_put_them_they_stay() {
     let one = |origin: &str| Found {
         origin: origin.to_owned(),
         tailscale: origin == TAILSCALE,
+        held: false,
     };
     let names = |all: &[&str]| -> Vec<String> { all.iter().map(|&one| one.to_owned()).collect() };
     let now = |found: &[&str], order: &[&str], own: &[&str]| -> Vec<String> {
@@ -227,6 +228,7 @@ fn it_is_asked_before_an_address_that_nothing_encrypts() {
     let one = |origin: &str, tailscale| Found {
         origin: origin.to_owned(),
         tailscale,
+        held: false,
     };
     for asks in [
         one("http://192.168.1.10:3773", false),
@@ -286,6 +288,40 @@ fn it_is_asked_before_an_address_that_nothing_encrypts() {
     }
 }
 
+#[test]
+fn of_what_somebody_in_between_can_change_no_name_is_taken_that_may_be_anybodys() {
+    let told: Vec<_> = [
+        ("http://192.168.1.10:3773", "lan"),
+        ("http://100.80.1.2:3773", "tailnet"),
+        ("https://100.80.1.2:3773", "tailnet"),
+        ("https://desk.tail1234.ts.net", "tailnet"),
+        ("https://desk.example.com", "tailnet"),
+        ("https://192.168.1.10:3773", "lan"),
+        ("https://203.0.113.7", "lan"),
+        ("https://ts.net.example.com", "lan"),
+    ]
+    .iter()
+    .map(|(origin, kind)| serde_json::json!({"httpBaseUrl": origin, "kind": kind}))
+    .collect();
+    let told = serde_json::Value::Array(told);
+    let taken: Vec<_> = { read_in_doubt(&told).into_iter() }
+        .map(|one| (one.over(), one.origin))
+        .collect();
+    let of = |over, origin: &str| (Some(over), origin.to_owned());
+    assert_eq!(
+        taken,
+        [
+            of(Over::Home, "http://192.168.1.10:3773"),
+            of(Over::Tailscale, "http://100.80.1.2:3773"),
+            of(Over::Tailscale, "https://100.80.1.2:3773"),
+            of(Over::Tailscale, "https://desk.tail1234.ts.net"),
+        ]
+    );
+    let sure = read(&told);
+    assert_eq!(sure.len(), 8);
+    assert!(sure.iter().all(|one| !one.held));
+}
+
 /// Those that need no account go with the way that they came over, and with that alone.
 #[test]
 fn without_an_account_they_go_with_the_pairing_that_they_came_over() {
@@ -294,6 +330,7 @@ fn without_an_account_they_go_with_the_pairing_that_they_came_over() {
         found: Found {
             origin: origin.to_owned(),
             tailscale: true,
+            held: false,
         },
         own: own.to_owned(),
     };

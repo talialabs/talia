@@ -30,6 +30,11 @@ pub struct Found {
     /// It is on the machine's Tailscale: the number alone does not say that.
     #[serde(default)]
     pub tailscale: bool,
+    /// It was told where somebody in between could change it. So it is used over Tailscale's own
+    /// interface alone, also when it is encrypted: a name of Tailscale's can be open to all, and be
+    /// anybody's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
 }
 
 impl Found {
@@ -95,7 +100,20 @@ impl Found {
     /// Over what alone the connection may really go: another network may answer for the name or have
     /// the number. None: over anything, as it is encrypted.
     pub(crate) fn over(&self) -> Option<Over> {
+        if self.held {
+            return Some(Over::Tailscale);
+        }
         self.is_plain().then(|| self.lies().unwrap_or(Over::Home))
+    }
+
+    /// The same where somebody in between could change what was told. None: it is not used at all,
+    /// as nothing says whose the address is. The person can add it by hand.
+    fn in_doubt(self) -> Option<Self> {
+        if self.is_plain() {
+            return Some(self);
+        }
+        let held = self.lies() == Some(Over::Tailscale);
+        held.then_some(Self { held, ..self })
     }
 }
 
@@ -271,6 +289,7 @@ pub(crate) fn read(endpoints: &Value) -> Vec<Found> {
                 let at_best = Found {
                     origin,
                     tailscale: true,
+                    held: false,
                 };
                 if at_best.is_used() {
                     told.push(Found {
@@ -283,6 +302,12 @@ pub(crate) fn read(endpoints: &Value) -> Vec<Found> {
     }
     told.retain(Found::is_used);
     told
+}
+
+/// The same from a connection on which somebody in between could change them.
+pub(crate) fn read_in_doubt(endpoints: &Value) -> Vec<Found> {
+    let told = read(endpoints).into_iter();
+    told.filter_map(Found::in_doubt).collect()
 }
 
 #[cfg(test)]

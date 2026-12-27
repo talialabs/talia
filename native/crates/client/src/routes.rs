@@ -19,9 +19,9 @@ use crate::machines_map::way;
 use crate::ssh::over_ssh;
 
 mod found;
-pub(crate) use found::read as read_told;
 pub use found::{Beside, Found, FoundWays};
 pub(crate) use found::{MOST as MOST_FOUND, tells_any};
+pub(crate) use found::{read as read_told, read_in_doubt};
 
 /// How a machine is reached, the nearest first (`ROUTE_KIND_RANK`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

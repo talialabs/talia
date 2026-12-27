@@ -221,12 +221,14 @@ impl Worker {
 
     fn hear_told(&mut self, endpoints: &Value) {
         let active = self.gate.active();
-        // What somebody in between can change says nothing of the addresses: none comes, none goes.
-        if over_ssh(active.saved()) || !active.is_sure() {
+        if over_ssh(active.saved()) {
             return;
         }
         let mut news = self.hear_beside(&active, endpoints);
-        if let Some(account) = self.account_way().map(str::to_owned) {
+        // What somebody in between can change says nothing of the account's: none comes, none goes.
+        if active.is_sure()
+            && let Some(account) = self.account_way().map(str::to_owned)
+        {
             news |= self.hear_over_account(&active, &account, endpoints);
         }
         if !news {

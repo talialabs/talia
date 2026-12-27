@@ -17,6 +17,7 @@ use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
 use crate::store::{DirectWays, Learned, Session, Store};
+use crate::time::Millis;
 
 pub(super) const VERSION: u32 = 1;
 /// The web app keeps every thread it ever showed, within what the browser gives it. Here the
@@ -164,6 +165,18 @@ impl Place {
 
     pub(super) fn keep_learned(&self, way: &Learned) -> io::Result<bool> {
         self.store.keep_learned(&self.server_id, way)
+    }
+
+    pub(super) fn may_learn(&self, own: &str, pairing: &str, now: Millis) -> io::Result<bool> {
+        self.store.may_learn(&self.server_id, own, pairing, now)
+    }
+
+    pub(super) fn made_none(&self, then: Millis) -> io::Result<()> {
+        self.store.made_none(&self.server_id, then)
+    }
+
+    pub(super) fn note_learned(&self, way: &Learned) -> io::Result<()> {
+        self.store.note_learned(&self.server_id, way)
     }
 
     pub(super) fn forget_learned(&self, way: &Learned) -> io::Result<()> {

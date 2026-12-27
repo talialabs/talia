@@ -107,6 +107,9 @@ pub struct StandIn {
     pub wanted: Mutex<Vec<Value>>,
     /// The same with each that is good for this device's key alone.
     pub wanted_bound: Mutex<Vec<Value>>,
+    /// At these hosts a proof is for an encrypted address. What comes there is not encrypted all the
+    /// same.
+    pub encrypted: Mutex<HashSet<String>>,
     /// What a session may do that the machine renewed, when not [`SCOPE`].
     pub scope: Mutex<Option<&'static str>>,
     /// The machine gives nothing for a code that comes without a proof.
@@ -457,7 +460,9 @@ impl StandIn {
             return std::future::pending().await;
         }
         // A machine is at every address at which it was asked, and believes no proof for another.
-        let here = format!("http://{}", asked.header("host"));
+        let host = asked.header("host");
+        let is_encrypted = self.encrypted.lock().expect("encrypted").contains(host);
+        let here = format!("http{}://{host}", if is_encrypted { "s" } else { "" });
         let origin = if origin == self.machine {
             &*here
         } else {

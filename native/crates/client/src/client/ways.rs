@@ -318,7 +318,7 @@ impl Worker {
         if self.ways.hint.take().is_some() {
             self.look(false);
         }
-        self.tend();
+        self.begin_to_learn();
     }
 
     /// How many ways are better than the one in use. All, where that is one that the machine does

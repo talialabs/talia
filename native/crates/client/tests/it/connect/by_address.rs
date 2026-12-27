@@ -264,22 +264,12 @@ async fn a_session_for_another_address_may_do_no_more_and_ends_with_the_device()
     assert_eq!(of(&rights[0]), of(&rights[1]));
     assert_ne!(rights[0]["sessionId"], rights[1]["sessionId"]);
 
-    // This device ends one of its own, as it does with an address that is told no longer.
-    let session_id = rights[2]["sessionId"].as_str().expect("an id").to_owned();
-    paired.act(Action::Access {
-        number: 2,
-        ask: access::Ask::RevokeClient { session_id },
-    });
-    is_refused(&mut again).await;
-    is_connected(&mut at_other).await;
-    is_connected(&mut paired).await;
-
     let by_owner = format!("Bearer {}", token_of(&owner));
     let one = json!({ "sessionId": rights[0]["sessionId"] });
     let revoke = "/api/auth/clients/revoke";
     let said = says(&server.origin, revoke, &by_owner, Some(one)).await;
     assert_eq!(said, ("200".to_owned(), json!({"revoked": true})));
-    for client in [&mut paired, &mut at_other] {
+    for client in [&mut paired, &mut at_other, &mut again] {
         is_refused(client).await;
     }
 }

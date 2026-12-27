@@ -32,6 +32,7 @@ use crate::routes::FoundWays;
 use crate::shell::ShellFold;
 use crate::store::{DirectWays, Learned, Session, Store};
 use crate::thread::ThreadFold;
+use crate::time::Millis;
 use config::ConfigCopy;
 use disk::{Job, Place, Writer};
 use list::ListCopy;
@@ -185,6 +186,33 @@ impl Keeper {
     ) -> impl FnOnce(&Learned) -> std::io::Result<bool> + Send + 'static + use<> {
         let place = self.place.clone();
         move |way| place.keep_learned(way)
+    }
+
+    /// Whether a session may be asked for over this `pairing` at the way `own`
+    /// ([`Store::may_learn`]). Not on the worker's thread either.
+    pub(crate) fn may_learn(
+        &self,
+        own: String,
+        pairing: String,
+        now: Millis,
+    ) -> impl FnOnce() -> std::io::Result<bool> + Send + 'static + use<> {
+        let place = self.place.clone();
+        move || place.may_learn(&own, &pairing, now)
+    }
+
+    /// None was made of the one that was asked for then.
+    pub(crate) fn made_none(
+        &self,
+        then: Millis,
+    ) -> impl FnOnce() -> std::io::Result<()> + Send + 'static + use<> {
+        let place = self.place.clone();
+        move || place.made_none(then)
+    }
+
+    /// The machine renewed this one.
+    pub(crate) fn note_learned(&self, way: Learned) {
+        let place = self.place.clone();
+        tokio::task::spawn_blocking(move || place.note_learned(&way));
     }
 
     pub(crate) fn forget_learned(&self, way: Learned) {

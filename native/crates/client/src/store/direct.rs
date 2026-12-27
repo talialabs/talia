@@ -245,6 +245,7 @@ mod tests {
             found: Found {
                 origin: origin.to_owned(),
                 tailscale: false,
+                held: false,
             },
             link: link.to_owned(),
             token: format!("made-up token {expires_at}").as_str().into(),

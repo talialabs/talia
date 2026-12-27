@@ -799,6 +799,8 @@ impl Store {
         let written = self.write(&mut all, true);
         if written.is_ok() {
             self.is_back(&session.environment_id);
+            // One left behind is not used, and goes at the next start.
+            let _ = self.leave_learned(session);
         }
         if let Some(vault) = &self.vault {
             if written.is_ok() {
@@ -822,6 +824,15 @@ impl Store {
     /// there was still counts.
     pub fn renew(&self, session: &Session) -> io::Result<bool> {
         let _lock = self.lock()?;
+        let renewed = self.renew_held(session)?;
+        if renewed {
+            let _ = self.leave_learned(session);
+        }
+        Ok(renewed)
+    }
+
+    /// [`Store::renew`], with the lock held.
+    fn renew_held(&self, session: &Session) -> io::Result<bool> {
         let mut all = self.read()?;
         let Some(entry) = all.of_mut(&session.environment_id) else {
             return Ok(false);
@@ -881,6 +892,9 @@ impl Store {
         }
         entry.add(kept);
         let written = self.write(&mut all, true);
+        if written.is_ok() {
+            let _ = self.leave_learned(session);
+        }
         if written.is_err()
             && let Some(vault) = &self.vault
         {
@@ -959,6 +973,7 @@ impl Store {
         self.clear_left()?;
         // Where it cannot be, they are not used all the same, and the next start tries again.
         let _ = self.settle_direct();
+        let _ = self.settle_learned();
         let Some(vault) = &self.vault else {
             return Ok(false);
         };

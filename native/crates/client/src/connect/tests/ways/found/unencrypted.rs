@@ -222,6 +222,7 @@ async fn at_home(stage: &Stage, door: &Door) -> (Gate, Yes, String, Machine) {
     let found = Found {
         origin: near.clone(),
         tailscale: false,
+        held: false,
     };
     let yes = Yes::new(true);
     let first = Route::found(&found, &machine, &yes);

@@ -17,6 +17,8 @@ const FOR_A_CODE: &str = "machine/api/auth/pairing-token";
 const CODE_BACK: &str = "machine/api/auth/pairing-links/revoke";
 const REDEEMED: &str = "machine/oauth/token";
 const ENDED: &str = "machine/api/auth/clients/revoke";
+/// In seconds.
+const DAY: i64 = 24 * 60 * 60;
 /// The name of the address that the person paired. It is farther away than one at home.
 const STUDIO: &str = "studio.example";
 
@@ -44,10 +46,23 @@ impl Learns {
     }
 
     async fn telling(stage: Stage, door: Door, near: String) -> Self {
+        Self::paired_at("http", stage, door, near).await
+    }
+
+    /// The same, paired at an encrypted address.
+    async fn surely(mut stage: Stage, door: Door, near: String) -> Self {
+        stage.trust.bare = true;
+        Self::paired_at("https", stage, door, near).await
+    }
+
+    async fn paired_at(scheme: &str, stage: Stage, door: Door, near: String) -> Self {
         let own = Door::to(&stage.there.machine, true).await;
         let there = host(&own.origin).parse().expect("an address");
         stage.trust.lead(STUDIO, &[there]);
-        let paired = format!("http://{STUDIO}:{}", port(&own));
+        let paired = format!("{scheme}://{STUDIO}:{}", port(&own));
+        if scheme == "https" {
+            stage.there.encrypts(&paired);
+        }
         let account = stage.app().await;
         let key = account.device_key();
         let first = pairs(&stage, &paired, &key).await;
@@ -118,6 +133,23 @@ impl Learns {
         self.client.act(Action::AllowUnencrypted(yes));
     }
 
+    /// When sessions were asked for, as far as they may still be in the machine's list.
+    fn made(&self) -> usize {
+        let file = self.stage.folder.path().join("app/learned.json");
+        let text = std::fs::read(file).unwrap_or_default();
+        let all: Value = serde_json::from_slice(&text).unwrap_or_default();
+        all[MACHINE]["made"].as_array().map_or(0, Vec::len)
+    }
+
+    /// The connection breaks, and there is another one over the paired address.
+    async fn breaks(&mut self) {
+        self.stage.there.ends_sockets();
+        let is_off = |view: &View| !matches!(view.connection, State::Connected { .. });
+        self.until("the end of the connection", is_off).await;
+        let paired = self.paired.clone();
+        self.over(&paired).await;
+    }
+
     fn learned(&self) -> Vec<Learned> {
         self.stage.store().learned_ways(MACHINE)
     }
@@ -173,7 +205,14 @@ impl Learns {
 }
 
 fn host(origin: &str) -> &str {
-    origin.strip_prefix("http://").expect("plain")
+    origin.split_once("://").expect("an address").1
+}
+
+impl StandIn {
+    fn encrypts(&self, origin: &str) {
+        let mut encrypted = self.encrypted.lock().expect("encrypted");
+        encrypted.insert(host(origin).to_owned());
+    }
 }
 
 async fn pairs(stage: &Stage, origin: &str, key: &DeviceKey) -> Session {
@@ -287,6 +326,7 @@ async fn a_yes_that_is_taken_back_meanwhile_keeps_the_code_here() {
     assert_eq!(learns.stage.there.codes(), 0);
     assert_eq!(learns.sent_to(&learns.near), 0);
     assert_eq!(learns.learned(), []);
+    learns.comes("none was made", |one| one.made() == 0).await;
 }
 
 #[tokio::test]
@@ -441,11 +481,12 @@ async fn a_code_whose_answer_is_lost_is_taken_back_and_nothing_is_kept() {
     learns.client.act(Action::RetryNow);
     let near = learns.near.clone();
     learns.over(&near).await;
+    assert_eq!(learns.made(), 2, "the first may be there as well");
 }
 
 /// The way was taken away while the machine gave the session.
 #[tokio::test]
-async fn what_cannot_be_kept_is_ended_at_the_machine() {
+async fn what_cannot_be_kept_is_not_used() {
     let mut learns = Learns::new().await;
     learns.says(true);
     learns.stage.there.holds(REDEEMED);
@@ -459,11 +500,65 @@ async fn what_cannot_be_kept_is_ended_at_the_machine() {
     learns.stage.store().remove(MACHINE).expect("removed");
     learns.stage.there.lets_go(REDEEMED);
     learns
-        .comes("its end", |one| one.stage.times(ENDED) == 1)
+        .comes("the session", |one| {
+            one.stage.there.direct_devices() > devices
+        })
         .await;
-    let left = learns.stage.there.direct_devices();
-    assert_eq!(left, devices, "those of the pairing");
+    for number in 2..5 {
+        learns.client.act(Action::RetryNow);
+        learns.hears(number).await;
+    }
+    let near = host(&learns.near).to_owned();
+    let signed = learns.stage.there.signed.lock().expect("signed").clone();
+    assert!(signed.iter().all(|(at, _)| *at != near));
+    assert_eq!(learns.stage.times(ENDED), 0);
+    assert_eq!(learns.stage.times(FOR_A_CODE), 1);
     assert!(!learns.stage.folder.path().join("app/learned.json").exists());
+}
+
+/// Another running app has the new pairing already, and this one goes by the one before.
+#[tokio::test]
+async fn nothing_is_asked_for_over_a_pairing_that_another_took_the_place_of() {
+    let mut learns = Learns::new().await;
+    let near = learns.near.clone();
+    let session = pairs(&learns.stage, &learns.paired, &learns.key).await;
+    learns.stage.store().save(&session).expect("saved");
+    learns.says(true);
+    let asked = learns.stage.times(DESCRIPTION);
+    learns.hears(1).await;
+    learns
+        .comes("it is asked", |one| one.stage.times(DESCRIPTION) > asked)
+        .await;
+    for number in 2..5 {
+        learns.hears(number).await;
+    }
+    assert_eq!(learns.stage.times(FOR_A_CODE), 0);
+    assert_eq!((learns.sent_to(&near), learns.learned()), (0, vec![]));
+}
+
+/// The machine's list of this person's devices has each of them, until it ends unused.
+#[tokio::test]
+async fn not_more_and_more_sessions_are_asked_for() {
+    let mut learns = Learns::new().await;
+    let (store, session) = (learns.stage.store(), learns.session());
+    let now = learns.stage.there.now.load(Ordering::SeqCst);
+    let may = |now| store.may_learn(MACHINE, &session.origin, &session.token.digest(), now);
+    while may(now).expect("written") {}
+    learns.says(true);
+    let asked = learns.stage.times(DESCRIPTION);
+    learns.hears(1).await;
+    learns
+        .comes("it is asked", |one| one.stage.times(DESCRIPTION) > asked)
+        .await;
+    for number in 2..5 {
+        learns.hears(number).await;
+    }
+    assert_eq!(learns.stage.times(FOR_A_CODE), 0);
+    learns.stage.there.later(31 * DAY);
+    learns.client.act(Action::RetryNow);
+    let near = learns.near.clone();
+    learns.over(&near).await;
+    assert_eq!(learns.made(), 1);
 }
 
 /// So it is when the machine is switched off or removed: the client goes.
@@ -557,13 +652,10 @@ async fn one_that_is_refused_is_had_anew_and_never_ends_the_tries_of_the_paired_
     learns
         .comes("another one", |one| one.learned() != before)
         .await;
-    learns
-        .comes("the end of the one before", |one| {
-            one.stage.times(ENDED) == 1
-        })
-        .await;
     assert_eq!(learns.learned().len(), 1);
     assert_eq!(learns.stage.times(FOR_A_CODE), 2);
+    // Only who is at the address says how the one before is called: it ends unused.
+    assert_eq!(learns.stage.times(ENDED), 0);
     let view = learns.until("the view", |_| true).await;
     assert_eq!(view.way.expect("a way").refused, [""; 0]);
     // It broke soon after it was gone over to, so it is tried last for a while.
@@ -623,38 +715,174 @@ async fn a_paired_address_that_refuses_meanwhile_is_shown_and_left_alone() {
     learns.over(&near).await;
 }
 
-/// A machine whose number at home changes again and again. What is told no longer makes room, and
-/// the machine is told to end it.
+impl Learns {
+    /// As many as there may be were learned. The way in use stays the paired one, which alone gives
+    /// sessions.
+    async fn many(&mut self) -> Vec<(String, Door)> {
+        self.says(true);
+        let mut doors = Vec::new();
+        for _ in 0..crate::routes::MOST_FOUND {
+            let door = Door::to(&self.stage.there.machine, true).await;
+            doors.push((told_as(&door.origin), door));
+        }
+        let origins: Vec<String> = doors.iter().map(|(origin, _)| origin.clone()).collect();
+        let told: Vec<&str> = origins.iter().map(String::as_str).collect();
+        tells(&self.stage.there, &told);
+        let order = [self.paired.clone()].into_iter().chain(origins.clone());
+        self.client.act(Action::NewOrder(order.collect()));
+        self.client.act(Action::Ways(vec![self.route()]));
+        self.hears(1).await;
+        self.comes("all of them", |one| one.learned().len() == origins.len())
+            .await;
+        doors
+    }
+
+    fn has(&self, origin: &str) -> bool {
+        self.learned().iter().any(|way| way.found.origin == origin)
+    }
+}
+
+/// A machine whose number at home changes again and again. What is told no longer makes room.
 #[tokio::test]
 async fn of_very_many_those_go_that_are_told_no_longer() {
+    let stage = Stage::new().await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let near = told_as(&door.origin);
+    let mut learns = Learns::surely(stage, door, near.clone()).await;
+    let doors = learns.many().await;
+    let still: Vec<&str> = { doors.iter().skip(1) }
+        .map(|(origin, _)| origin.as_str())
+        .chain([&*near])
+        .collect();
+    tells(&learns.stage.there, &still);
+    learns.hears(2).await;
+    learns.comes("the new one", |one| one.has(&near)).await;
+    assert!(!learns.has(&doors[0].0));
+    assert_eq!(learns.learned().len(), doors.len());
+    assert_eq!(learns.stage.times(ENDED), 0);
+    learns.nothing_was_mixed();
+}
+
+/// Somebody in between can leave out what is good. Only what the machine has ended by itself makes
+/// room then.
+#[tokio::test]
+async fn over_an_unencrypted_address_none_goes_because_it_is_not_told() {
     let mut learns = Learns::new().await;
-    learns.says(true);
-    let mut doors = Vec::new();
-    for _ in 0..crate::routes::MOST_FOUND {
-        doors.push(Door::to(&learns.stage.there.machine, true).await);
+    let near = learns.near.clone();
+    let doors = learns.many().await;
+    let before = learns.learned();
+    tells(&learns.stage.there, &[&near]);
+    for number in 2..5 {
+        learns.hears(number).await;
     }
-    let origins: Vec<String> = doors.iter().map(|door| told_as(&door.origin)).collect();
-    let told: Vec<&str> = origins.iter().map(String::as_str).collect();
-    tells(&learns.stage.there, &told);
-    // Over the paired address, which alone gives sessions.
-    let first = learns.route();
-    let order = [learns.paired.clone()].into_iter().chain(origins.clone());
-    learns.client.act(Action::NewOrder(order.collect()));
-    learns.client.act(Action::Ways(vec![first]));
-    learns.hears(1).await;
-    learns
-        .comes("all of them", |one| one.learned().len() == told.len())
-        .await;
+    learns.breaks().await;
+    learns.hears(5).await;
+    assert_eq!(learns.learned(), before);
     assert_eq!(learns.stage.times(ENDED), 0);
 
-    tells(&learns.stage.there, &[&learns.near]);
-    learns.hears(2).await;
-    let near = learns.near.clone();
-    let is_there = |one: &Learns| one.learned().iter().any(|way| way.found.origin == near);
-    learns.comes("the new one", is_there).await;
-    assert_eq!(learns.learned().len(), told.len());
-    assert_eq!(learns.stage.times(ENDED), 1);
+    // One of them is away, and all others are renewed.
+    doors[3].1.open.send_replace(false);
+    learns.stage.there.later(20 * DAY);
+    learns.client.act(Action::RetryNow);
+    let first = before[0].last;
+    let noted = |one: &Learns| {
+        let all = one.learned();
+        all.iter()
+            .filter(|way| way.last > first + 19 * DAY * 1000)
+            .count()
+    };
+    learns
+        .comes("the renewals", |one| noted(one) == doors.len() - 1)
+        .await;
+    assert!(!learns.has(&near));
+    learns.stage.there.later(12 * DAY);
+    learns.client.act(Action::RetryNow);
+    learns.comes("the new one", |one| one.has(&near)).await;
+    assert!(!learns.has(&doors[3].0));
+    assert_eq!(learns.learned().len(), doors.len());
+    assert_eq!(learns.stage.times(ENDED), 0);
     learns.nothing_was_mixed();
+}
+
+/// What was told over a connection before says nothing any more.
+#[tokio::test]
+async fn only_what_is_told_over_this_connection_is_learned() {
+    let mut learns = Learns::new().await;
+    learns.hears(1).await;
+    let near = learns.near.clone();
+    let view = learns.until("it is shown", |view| !beside(view).is_empty());
+    assert_eq!(beside(&view.await), [&*near]);
+    *learns.stage.there.endpoints.lock().expect("the addresses") = Some(Value::Null);
+    learns.breaks().await;
+    learns.says(true);
+    for number in 2..5 {
+        learns.hears(number).await;
+    }
+    learns.client.act(Action::RetryNow);
+    learns.hears(5).await;
+    assert_eq!(learns.stage.times(FOR_A_CODE), 0);
+    assert_eq!(learns.sent_to(&near), 0);
+    let view = learns.until("the view", |_| true).await;
+    assert_eq!(beside(&view), [""; 0]);
+}
+
+const TAILNET: &str = "https://desk.tail1234.ts.net";
+const ELSEWHERE: &str = "https://files.example.com";
+
+/// Paired at an address that nothing encrypts, or at one that is. A name of Tailscale's leads to the
+/// door, and any other to whoever listens there.
+async fn names(is_sure: bool, tailscale: bool) -> (Learns, tokio::net::TcpListener) {
+    let mut stage = Stage::new().await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let (listener, other) = a_port().await;
+    stage.trust = leading(&[host(TAILNET)], &door, tailscale);
+    stage.trust.bare = true;
+    let there = std::net::SocketAddr::from(([127, 0, 0, 1], other));
+    stage.trust.lead(host(ELSEWHERE), &[there]);
+    stage.there.encrypts(TAILNET);
+    let near = TAILNET.to_owned();
+    let learns = match is_sure {
+        true => Learns::surely(stage, door, near).await,
+        false => Learns::telling(stage, door, near).await,
+    };
+    tells(&learns.stage.there, &[ELSEWHERE, TAILNET]);
+    (learns, listener)
+}
+
+#[tokio::test]
+async fn what_an_unencrypted_address_tells_is_used_over_tailscale_or_not_at_all() {
+    let (mut learns, elsewhere) = names(false, true).await;
+    learns.hears(1).await;
+    learns.comes("the name", |one| one.has(TAILNET)).await;
+    learns.own.open.send_replace(false);
+    learns.over(TAILNET).await;
+    learns.hears(2).await;
+    learns.own.open.send_replace(true);
+    assert_eq!(learns.learned().len(), 1);
+    assert!(learns.learned()[0].found.held);
+    assert!(elsewhere.accept().now_or_never().is_none());
+    learns.nothing_was_mixed();
+
+    // Tailscale is off, and the name leads to somebody else.
+    let (mut learns, elsewhere) = names(false, false).await;
+    let asked = learns.stage.times(DESCRIPTION);
+    for number in 1..5 {
+        learns.hears(number).await;
+        learns.client.act(Action::RetryNow);
+    }
+    assert_eq!(learns.stage.times(DESCRIPTION), asked);
+    assert_eq!(learns.stage.times(FOR_A_CODE), 0);
+    assert!(elsewhere.accept().now_or_never().is_none());
+}
+
+#[tokio::test]
+async fn what_an_encrypted_address_tells_is_used_as_it_is() {
+    let (mut learns, elsewhere) = names(true, false).await;
+    learns.hears(1).await;
+    let called = tokio::time::timeout(PATIENCE, elsewhere.accept()).await;
+    drop(called.expect("a call").expect("a line"));
+    learns.comes("the name", |one| one.has(TAILNET)).await;
+    assert!(!learns.learned()[0].found.held);
 }
 
 /// The app tells of the account a moment later, and takes it away again.
@@ -684,10 +912,11 @@ fn nothing_that_is_written_out_shows_a_token() {
         found: crate::routes::Found {
             origin: "https://studio.example".to_owned(),
             tailscale: false,
+            held: false,
         },
         own: "http://192.168.7.2:3773".to_owned(),
         pairing: "a digest".to_owned(),
-        session: None,
+        last: 0,
         token: "made-up token".into(),
     };
     assert!(!format!("{one:?}").contains("made-up token"));
