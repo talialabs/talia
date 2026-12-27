@@ -1061,6 +1061,7 @@ define_class!(
         let (): () = unsafe { msg_send![self, pasteAsPlainText: None::<&AnyObject>] };
         return Bool::YES;
       }
+      self.shifts(event);
       self.gives(event);
       unsafe { msg_send![super(self), performKeyEquivalent: event] }
     }
@@ -1100,6 +1101,7 @@ define_class!(
     fn key_down(&self, event: &NSEvent) {
       let _there = self.retain();
       let state = self.ivars();
+      self.shifts(event);
       if state.drive.get().is_some_and(|drive| drive.types.get()) {
         state.pressed.set(Some(Instant::now()));
         return unsafe { msg_send![super(self), keyDown: event] };
@@ -1123,18 +1125,27 @@ define_class!(
 
     #[unsafe(method(mouseDown:))]
     fn mouse_down(&self, event: &NSEvent) {
+      self.shifts(event);
       self.person_presses();
       unsafe { msg_send![super(self), mouseDown: event] }
     }
 
+    #[unsafe(method(mouseUp:))]
+    fn mouse_up(&self, event: &NSEvent) {
+      self.shifts(event);
+      unsafe { msg_send![super(self), mouseUp: event] }
+    }
+
     #[unsafe(method(otherMouseDown:))]
     fn other_mouse_down(&self, event: &NSEvent) {
+      self.shifts(event);
       self.person_presses();
       unsafe { msg_send![super(self), otherMouseDown: event] }
     }
 
     #[unsafe(method(rightMouseDown:))]
     fn right_mouse_down(&self, event: &NSEvent) {
+      self.shifts(event);
       if let Some(drive) = self.ivars().drive.get() {
         drive.presses.set(false);
       }
@@ -1185,6 +1196,12 @@ impl View {
     presses();
     if let Some(drive) = self.ivars().drive.get() {
       drive.presses.set(true);
+    }
+  }
+
+  fn shifts(&self, event: &NSEvent) {
+    if let Some(drive) = self.ivars().drive.get() {
+      drive.shifts(event);
     }
   }
 

@@ -9,6 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ptr::null_mut;
 use std::rc::{Rc, Weak};
+use std::time::{Duration, Instant};
 
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
@@ -129,8 +130,8 @@ pub(super) struct Drive {
   pub(super) types: Cell<bool>,
   /// What the script in the page says that it opens now.
   pub(super) opens: Cell<Opens>,
-  /// The last press was with Shift, in whichever frame.
-  is_shifted: Cell<bool>,
+  /// When the last press was, if with Shift, in whichever frame.
+  shifted: Cell<Option<Instant>>,
   /// The app was told of the end that [`Drive::kill`] made.
   is_killed: Cell<bool>,
   strokes: RefCell<Vec<(Retained<NSEvent>, Option<MenuEdit>)>>,
@@ -205,7 +206,7 @@ impl Drive {
       presses: Cell::new(false),
       types: Cell::new(false),
       opens: Cell::default(),
-      is_shifted: Cell::new(false),
+      shifted: Cell::new(None),
       is_killed: Cell::new(false),
       strokes: RefCell::default(),
       monitor: RefCell::default(),
@@ -257,12 +258,6 @@ impl Drive {
       if is_key && weak.upgrade().is_some_and(|drive| drive.came_back(one)) {
         return null_mut();
       }
-      if let Some(drive) = weak.upgrade() {
-        drive.shifts(one);
-      }
-      if one.r#type() == NSEventType::LeftMouseUp {
-        return event.as_ptr();
-      }
       // Another tab's agent has its key back: it is of no window, or of that one's room.
       let of = MainThreadMarker::new().and_then(|mtm| one.window(mtm));
       if !is_key || of.is_some_and(|of| of.downcast_ref::<Room>().is_none()) {
@@ -274,7 +269,6 @@ impl Drive {
     let monitor = unsafe {
       let all = NSEventMask::KeyDown
         | NSEventMask::LeftMouseDown
-        | NSEventMask::LeftMouseUp
         | NSEventMask::RightMouseDown
         | NSEventMask::OtherMouseDown;
       NSEvent::addLocalMonitorForEventsMatchingMask_handler(all, &hears)
@@ -318,11 +312,14 @@ impl Drive {
     self.scripts
   }
 
-  /// A press says it anew, and the end of one only that Shift is held by now: Chromium goes by that.
-  fn shifts(&self, event: &NSEvent) {
-    let is = event.modifierFlags().contains(NSEventModifierFlags::Shift);
-    let is_end = event.r#type() == NSEventType::LeftMouseUp;
-    self.is_shifted.set(is || is_end && self.is_shifted.get());
+  /// The page gets this event. A press says it anew, and the end of one only that Shift is held by now:
+  /// Chromium goes by that.
+  pub(super) fn shifts(&self, event: &NSEvent) {
+    if event.modifierFlags().contains(NSEventModifierFlags::Shift) {
+      self.shifted.set(Some(Instant::now()));
+    } else if event.r#type() != NSEventType::LeftMouseUp {
+      self.shifted.set(None);
+    }
   }
 
   /// What the page opens now, by its script and by Shift. That it is a tab counts once.
@@ -331,7 +328,7 @@ impl Drive {
     if what == Opens::Tab {
       self.opens.set(Opens::Unsaid);
     }
-    if self.is_shifted.get() { Opens::Window } else { what }
+    if self.shifted.get().is_some() { Opens::Window } else { what }
   }
 
   fn acts(&self) {
@@ -384,6 +381,10 @@ impl Drive {
   pub(super) fn runs(&self, state: &Rc<State>, number: u64, body: &str) {
     let Some(view) = self.view() else { return };
     self.acts();
+    // It is of no press, unless there was one right now that the page still has to do with.
+    if self.shifted.get().is_some_and(|at| at.elapsed() > Duration::from_secs(1)) {
+      self.shifted.set(None);
+    }
     let state = Rc::downgrade(state);
     let done = RcBlock::new(move |value: *mut AnyObject, error: *mut NSError| {
       let Some(state) = state.upgrade() else { return };
@@ -466,9 +467,6 @@ impl Drive {
       if at.press == Press::Down { 1.0 } else { 0.0 },
     );
     let Some(event) = event else { return };
-    if at.press == Press::Down || kind == NSEventType::LeftMouseUp {
-      self.shifts(&event);
-    }
     if at.press == Press::Down {
       self.acts();
       self.presses.set(true);
@@ -516,7 +514,6 @@ impl Drive {
       (strokes.len() > MOST_STROKES).then(|| strokes.remove(0))
     };
     drop(old);
-    self.shifts(&event);
     self.acts();
     self.types.set(true);
     view.keyDown(&event);

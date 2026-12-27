@@ -613,8 +613,8 @@ never an agent's; its agents have that server's Chromium, as upstream.
 - Whether it is one Chromium tells by the words given to `window.open`, and WebKit tells the app only a part of them (not `popup`, not
   `scrollbars=yes`). So `console.js` stands before the page's `window.open` and `page.js` says "tab" to the engine right before the call where
   Chromium would open one. Without that word, or with WebKit's own for a window, it is the person's; links and forms need no word.
-  With Shift it is a window whatever is opened: the engine remembers it of the last press, in any frame, until the next without. The page
-  has no way to say "tab": the two scripts share a node that stands in no document. The `open` of a frame made a moment ago is not
+  With Shift it is a window whatever is opened: the engine remembers it of the last press, in any frame, until the next without (an
+  agent's script is of no press once a second has gone by). The page has no way to say "tab": the two scripts share a node that stands in no document. The `open` of a frame made a moment ago is not
   known, so what it opens is the person's. `web-linux/windows.mjs` asks Chromium what it makes of 122
   texts, and `try-tabs` compares: the same, but for five that WebKit calls a window and Chromium a tab (`popup=0,width=300,height=200`).
 - A frame of the same site that got hold of a new document before the scripts did could say "tab" for its own window. It gains

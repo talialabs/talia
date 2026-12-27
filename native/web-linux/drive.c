@@ -54,8 +54,8 @@ struct Drive {
   /* The last one who pressed or typed was the agent, and that is being done now. */
   gboolean is_agents, acts;
   Opens opens;
-  /* The last press was with Shift, in whichever frame. */
-  gboolean is_shifted;
+  /* When the last press was, if with Shift, in whichever frame; else 0. */
+  gint64 shifted;
 };
 
 typedef struct {
@@ -176,14 +176,15 @@ void drive_named(Drive *drive, const char *frame) {
 
 static gboolean shifts(GtkWidget *view, GdkEvent *event, gpointer data) {
   GdkModifierType state = 0;
-  if (gdk_event_get_state(event, &state) && state & GDK_SHIFT_MASK) ((Drive *)data)->is_shifted = TRUE;
+  if (gdk_event_get_state(event, &state) && state & GDK_SHIFT_MASK)
+    ((Drive *)data)->shifted = g_get_monotonic_time();
   return FALSE;
 }
 
 static gboolean acted(GtkWidget *view, GdkEvent *event, gpointer data) {
   Drive *drive = data;
   drive->is_agents = drive->acts;
-  drive->is_shifted = FALSE;
+  drive->shifted = 0;
   return shifts(view, event, data);
 }
 
@@ -193,7 +194,7 @@ gboolean drive_is_agents(const Drive *drive) { return drive && drive->is_agents;
 Opens drive_opens(Drive *drive) {
   Opens what = drive->opens;
   if (what == OPENS_TAB) drive->opens = OPENS_UNSAID;
-  return drive->is_shifted ? OPENS_WINDOW : what;
+  return drive->shifted ? OPENS_WINDOW : what;
 }
 
 void drive_leaves(Drive *drive) { drive->opens = OPENS_UNSAID; }
@@ -425,6 +426,8 @@ gboolean drive_told(Drive *drive, const char *what, guint count, char **with) {
   } else if (IS("run", 2)) {
     /* A script may do what a press may. */
     drive->is_agents = TRUE;
+    /* And is of no press, unless there was one right now that the page still has to do with. */
+    if (g_get_monotonic_time() - drive->shifted > G_USEC_PER_SEC) drive->shifted = 0;
     webkit_web_view_call_async_javascript_function(drive->view, with[1], -1, NULL, NULL, NULL, NULL,
                                                    ran, asks(drive, with[0]));
   } else if (IS("point", 7)) {

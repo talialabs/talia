@@ -158,6 +158,8 @@ class Site(http.server.BaseHTTPRequestHandler):
                              b"<button id=asks style='position:absolute;left:0;top:0;width:200px;height:60px' onclick='window.open(\"/two\")'>Ask</button>"
                              b"<button id=early style='position:absolute;left:240px;top:0;width:200px;height:60px' onpointerdown='window.open(\"/two\")'>Early</button>"
                              b"<button style='position:absolute;left:480px;top:0;width:140px;height:60px' onclick='link.click();link.click()'>Twice</button>"
+                             b"<button style='position:absolute;left:340px;top:200px;width:200px;height:60px' onpointerdown='link.dispatchEvent("
+                             b"new MouseEvent(\"click\",{shiftKey:true,bubbles:true,cancelable:true}))'>Makes Shift</button>"
                              b"<iframe src=/asks-above style='position:absolute;left:0;top:200px;width:300px;height:80px'></iframe>"
                              b"<a id=link href=/two target=_blank style='position:absolute;left:0;top:80px'>Two</a>"
                              b"<a id=apart href=/two target=_blank rel=noopener></a><form id=form action=/two target=_blank></form>"

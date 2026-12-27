@@ -289,7 +289,7 @@ ${valued(Function, script)}`;
   };
   // With Shift a new window is wanted, whatever the page asks. The engine sees the real one as well, in
   // whichever frame it is. Of a click that the page makes itself only this knows, and not when the link
-  // opens: so it holds until the next real press.
+  // opens: so it holds until the next real press begins.
   let [isHeld, isMade] = [false, false];
   const opens = (what) => say({ opens: isMade ? "window" : what });
   for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "keydown", "keyup"])
@@ -297,8 +297,13 @@ ${valued(Function, script)}`;
       kind,
       ({ isTrusted, shiftKey }) => {
         const before = isMade;
-        if (isTrusted) isHeld = shiftKey;
-        isMade = !isTrusted && (isMade || (kind === "click" && shiftKey));
+        if (!isTrusted) isMade ||= kind === "click" && shiftKey;
+        else {
+          if (kind === "pointerdown" || kind === "keydown") isMade = false;
+          isHeld = shiftKey;
+          // What runs later is of no press any more.
+          if (isHeld) setTimeout(() => (isHeld = false));
+        }
         if (before !== isMade) opens("none");
       },
       true,

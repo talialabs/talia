@@ -88,6 +88,16 @@ def cases(part):
         for x, y, comes in ((530, 20, 2), (50, 230, 1), (530, 20, 2)):
             yield (x, y, SHIFT), "1" * comes
             yield (x, y, 0), "0" * comes
+        # A click with Shift that the page makes itself as a press begins, and then no more of it.
+        yield (440, 230, 0), "1"
+        yield (50, 20, 0), "0"
+        # A script is of no press, also when the last one was with Shift.
+        yield (600, 400, SHIFT), ""
+        yield (None, 1100), ""
+        yield "open('/two')", "0"
+        yield (600, 400, SHIFT), ""
+        yield (None, 1100), ""
+        yield "link.click()", "0"
         yield from OTHERS
         return
     for is_window, text in features()[part - 1 :: PARTS - 1]:
@@ -101,7 +111,9 @@ def steps(part):
           "> kept 1 1", "wait 2500", sep="\n")
     new = FIRST
     for number, (script, comes) in enumerate(cases(part), 1000):
-        if isinstance(script, str):
+        if script[0] is None:
+            print(f"wait {script[1]}")
+        elif isinstance(script, str):
             print(f"> run 1 {number} " + quote(script + "; return 'done'", safe=""))
         else:
             x, y, holds = script
