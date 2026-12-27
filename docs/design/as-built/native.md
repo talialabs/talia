@@ -5470,7 +5470,11 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
   - The `found.json` of an app from before has no `sure`. Of what is in it only the plain addresses at home stay, with the
     order and the yes; the first start takes the others off the disk, and the machine tells them again over the account.
     In `direct.json` each entry has `sure`, and the same holds for one without it (`Store::settle`): the person pairs
-    the others once more. An app from before that writes these files drops the mark, so after going back and forth the
+    the others once more. What stays from before is behind the account until the machine's list was heard over that
+    (`FoundWays::from_before`, `Ways::doubts`): the app is over the account once, drops what the list does not name, of
+    `direct.json` too, and goes back to the address at home. A list without any address takes nothing away, and while the
+    tunnel is off the address at home is used, with a try of the account beside it at growing pauses, at most every 30
+    minutes. An app from before that writes these files drops the mark, so after going back and forth the
     same happens again.
   - Each has a session of its own, bound to this device's key (`Machine::at`): first the address must say that it is
     that machine, then the account is asked for a code, and the code is changed for a session at that address.

@@ -154,6 +154,23 @@ impl Worker {
         }
     }
 
+    /// The machine told its addresses over the account. Those that an app from before paired stay if
+    /// they are among them; the person pairs the others once more.
+    pub(super) fn check_direct(&mut self, told: &mut FoundWays) {
+        if self.ways.direct.iter().all(|one| one.sure) {
+            return;
+        }
+        let origins: Vec<String> = told.found.iter().map(|one| one.origin.clone()).collect();
+        self.ways.direct.retain_mut(|one| one.check(&origins));
+        told.paired = { self.ways.direct.iter() }
+            .map(|one| one.found.clone())
+            .collect();
+        if let Some(kept) = &self.kept {
+            // What is not written now is looked at again at the next start.
+            tokio::task::spawn_blocking(kept.check_direct(origins));
+        }
+    }
+
     /// Others are paired directly now.
     fn change_direct(&mut self) -> bool {
         Arc::make_mut(&mut self.ways.told).paired = { self.ways.direct.iter() }

@@ -340,3 +340,65 @@ async fn an_address_that_is_not_reached_does_not_blame_talia_connect() {
     );
     assert_eq!(both.stage.times(CODE), 0);
 }
+
+/// Paired by an app from before. The machine tells one of two over the account.
+#[tokio::test]
+async fn one_from_before_goes_when_the_machine_does_not_tell_it_over_the_account() {
+    let stage = Stage::new().await;
+    let door = Door::to(&stage.there.machine, true).await;
+    let more = Door::to(&stage.there.machine, true).await;
+    let (near, other) = (told_as(&door.origin), told_as(&more.origin));
+    tells(&stage.there, &[&near, &other]);
+    let mut both = Both::over_these(None, door, stage, true).await;
+    both.over(ACCOUNT).await;
+    both.hears(1);
+    both.over(&near).await;
+    // Paired over the account's own way or one that it opened.
+    for origin in [&other, &near] {
+        both.pairs(origin);
+        let paired = |view: &View| view.found.is_paired(origin);
+        both.until("it is paired", paired).await;
+    }
+    both.on_disk().await;
+    let file = both.stage.folder.path().join("app/direct.json");
+    let text = std::fs::read_to_string(&file).expect("the file");
+    std::fs::write(&file, text.replace("\"sure\":true", "\"sure\":false")).expect("written");
+    assert!(both.kept().iter().all(|one| !one.sure));
+    tells(&both.stage.there, &[&near]);
+
+    // The tunnel is off: both are used as they were.
+    let off = (502, super::sure::tunnel_is_off());
+    { both.stage.there.instead.lock().expect("instead") }.insert(asked_for(), off);
+    both.start_again(None, true).await;
+    let used = both.until("one of both", |view| {
+        let way = view.way.as_ref().map(|way| &*way.saved);
+        let is_one = way.is_some_and(|way| way == near || way == other);
+        is_one && matches!(view.connection, State::Connected { .. })
+    });
+    let used = used.await;
+    assert!(used.found.is_paired(&near) && used.found.is_paired(&other));
+    both.hears(1);
+    assert_eq!(both.kept().len(), 2);
+
+    // It is on again: the app is over the account once, and goes back by itself.
+    { both.stage.there.instead.lock().expect("instead") }.clear();
+    both.client.act(Action::RetryNow);
+    both.over(ACCOUNT).await;
+    both.until("the other one goes", |view| !view.found.is_paired(&other))
+        .await;
+    both.client.act(Action::RetryNow);
+    both.directly(&near).await;
+    let view = both.until("the end", |_| true).await;
+    assert!(!view.found.is_paired(&other));
+    let checked = async {
+        while both.kept().iter().any(|one| !one.sure) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let checked = tokio::time::timeout(PATIENCE, checked).await;
+    checked.expect("it is written");
+    let kept: Vec<String> = { both.kept().into_iter() }
+        .map(|one| one.found.origin)
+        .collect();
+    assert_eq!(kept, [near]);
+}

@@ -24,5 +24,6 @@ pub(super) fn read(place: &Place) -> Option<(FoundWays, bool)> {
     told.found
         .retain(|one| one.is_used() && (sure || one.stays_from_before()));
     told.found.truncate(MOST_FOUND);
+    told.from_before |= !sure && !told.found.is_empty();
     Some((told, sure))
 }

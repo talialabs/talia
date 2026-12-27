@@ -37,6 +37,12 @@ impl Direct {
     fn is_used(&self) -> bool {
         self.sure || self.found.stays_from_before()
     }
+
+    /// The machine told these over the account. Whether this one is used further.
+    pub(crate) fn check(&mut self, told: &[String]) -> bool {
+        self.sure |= told.contains(&self.found.origin);
+        self.sure
+    }
 }
 
 /// Only here, so that a token is not had by writing anything else out.
@@ -161,7 +167,19 @@ impl Store {
         let Some(known) = known else {
             return Ok(());
         };
+        let sure = known.sure || way.sure;
         known.clone_from(way);
+        known.sure = sure;
+        self.write_direct(&mut all)
+    }
+
+    /// See [`Direct::check`].
+    pub(crate) fn check_direct(&self, environment_id: &str, told: &[String]) -> io::Result<()> {
+        let _lock = self.lock()?;
+        let mut all = self.all_direct()?;
+        if let Some(one) = all.get_mut(environment_id) {
+            one.ways.retain_mut(|one| one.check(told));
+        }
         self.write_direct(&mut all)
     }
 
@@ -463,5 +481,35 @@ mod tests {
         assert!(others.iter().all(|way| keep("b", way)));
         store.settle().expect("written");
         assert_eq!(at(&store, "b"), others);
+    }
+
+    /// The machine tells its addresses over the account for the first time since. Later on one stays
+    /// also where the machine does not tell it.
+    #[test]
+    fn one_at_home_from_before_stays_when_the_machine_tells_it() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let store = Store::new(folder.path().join("app"));
+        store.save(&session("a", ACCOUNT)).expect("saved");
+        let (near, more) = ("http://192.168.7.2:3773", "http://192.168.7.3:3773");
+        let before = |origin| Direct {
+            sure: false,
+            ..way(origin, "one", 1)
+        };
+        let new = way("http://192.168.7.4:3773", "one", 1);
+        for one in [&before(near), &before(more), &new] {
+            assert!(store.keep_direct("a", ACCOUNT, one).expect("written"));
+        }
+        assert_eq!(at(&store, "a").len(), 3);
+        let told = [near.to_owned()];
+        store.check_direct("a", &told).expect("written");
+        assert_eq!(at(&store, "a"), [way(near, "one", 1), new.clone()]);
+        // A running client renews it by what it had.
+        let next = Direct {
+            sure: false,
+            ..way(near, "one", 5)
+        };
+        store.renew_direct("a", &next).expect("written");
+        store.check_direct("a", &[]).expect("written");
+        assert_eq!(at(&store, "a"), [way(near, "one", 5), new]);
     }
 }

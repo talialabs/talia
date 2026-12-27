@@ -5,6 +5,7 @@
 use super::*;
 use crate::connect::Yes;
 use crate::network;
+use crate::routes::tells_any;
 use crate::ssh::over_ssh;
 
 const ENDPOINTS: &str = "directEndpoints";
@@ -39,7 +40,7 @@ fn withhold(event: &mut Value) {
 impl Worker {
     /// These ways, with the found ones between them, and whether each waits for the person's yes.
     /// They are there as long as the way over the account is; what is known of them stays, as the app
-    /// may tell of that way late.
+    /// may tell of that way late. Those that are in doubt come last.
     fn laid_out(&self, own: Vec<Route>) -> Vec<(Route, bool)> {
         let told = &self.ways.told;
         let account = { own.iter() }.find(|way| way.saved() == told.account);
@@ -49,6 +50,7 @@ impl Worker {
         let Some(machine) = machine else {
             return all;
         };
+        let mut last = Vec::new();
         for (at, found) in told.among(&saved) {
             let waits = found.asks() && !self.ways.unencrypted.allowed;
             let (yes, mut direct) = (&self.ways.yes, self.ways.direct.iter());
@@ -56,8 +58,13 @@ impl Worker {
                 Some(direct) => Route::direct(direct, &machine, yes),
                 None => Route::found(found, &machine, yes),
             };
-            all.insert(at, (way, waits));
+            if self.ways.doubts(&found.origin) {
+                last.push((way, waits));
+            } else {
+                all.insert(at - last.len(), (way, waits));
+            }
         }
+        all.append(&mut last);
         all
     }
 
@@ -191,9 +198,25 @@ impl Worker {
         if over_ssh(active.saved()) || !active.is_sure() {
             return;
         }
-        let opens = active.account().is_some() || active.is_found();
+        let by_account = active.account().is_some();
+        let opens = by_account || active.is_found();
         let mut told = FoundWays::clone(&self.ways.told);
-        if !told.hear(endpoints, &account, opens) {
+        let doubted = told.from_before || self.ways.direct.iter().any(|one| !one.sure);
+        let changed = if !doubted {
+            told.hear(endpoints, &account, opens)
+        } else if !by_account {
+            // It counts for those that are in doubt over the account alone, which is tried soon.
+            false
+        } else if tells_any(endpoints) {
+            told.hear(endpoints, &account, opens);
+            told.from_before = false;
+            self.check_direct(&mut told);
+            true
+        } else {
+            // Nothing goes for that. They have their places again until the next start.
+            !std::mem::replace(&mut self.ways.checked, true)
+        };
+        if !changed {
             return;
         }
         // They came over another account.
