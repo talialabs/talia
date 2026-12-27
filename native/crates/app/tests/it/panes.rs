@@ -122,7 +122,7 @@ fn an_answer_for_a_closed_pane_changes_no_other() {
 #[test]
 fn a_picture_that_comes_for_a_closed_pane_leaves_the_others_to_theirs() {
     let mut runtime = scene("beside-streaming");
-    let (_, right) = both(&runtime);
+    let (left, right) = both(&runtime);
     let main = main_mut(&mut runtime);
     let sent = sent_in(main.view.thread.as_ref().expect("t1"));
     let mut view = main.view.clone();
@@ -137,8 +137,9 @@ fn a_picture_that_comes_for_a_closed_pane_leaves_the_others_to_theirs() {
     main.in_pane(right, |main| {
         main.close_shown_tab();
     });
-    settle(&mut runtime);
-    serve(main_mut(&mut runtime));
+    // Before anything is drawn: the other pane has asked for none of its own yet.
+    assert_eq!(main.panes(), [left]);
+    serve(main);
     settle(&mut runtime);
     let left = main_of(&runtime).sent_pictures().iter();
     let here = left.filter(|(id, one)| id.starts_with("left-") && matches!(one, Loaded::Ready(_)));
