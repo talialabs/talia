@@ -50,7 +50,14 @@ impl Driver {
     pub(super) fn carries(&self, of: &str, drags: &Value) {
         let effect = "none".into();
         let of = of.to_owned();
-        self.lock().drag = Some(Drag { of, effect });
+        {
+            let mut state = self.lock();
+            // It was called off meanwhile.
+            if !state.files.drags {
+                return;
+            }
+            state.drag = Some(Drag { of, effect });
+        }
         let items: Vec<_> = { drags["items"].as_array().into_iter().flatten() }
             .map(|item| json!({ "mimeType": item[0], "data": item[1] }))
             .collect();

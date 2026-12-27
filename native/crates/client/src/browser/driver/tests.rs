@@ -1170,7 +1170,7 @@ async fn a_recording_is_the_apps_to_make_and_is_dropped_with_the_server() {
     let how = json!({"frameRate": 30, "maxBytes": 1000});
     stage.asks(4, "Talia.startRecording", how);
     Stage::rest().await;
-    stage.driver.orders();
+    let _ = stage.driver.orders();
     let (to_page, _) = mpsc::unbounded_channel();
     stage.to_page = to_page;
     Stage::rest().await;
@@ -1256,6 +1256,8 @@ async fn what_an_agent_drags_is_dropped_within_the_page() {
     let (nobody, _) = mpsc::unbounded_channel();
     stage.to_page = nobody;
     Stage::rest().await;
+    // What it still had to say of it comes too late.
+    stage.said(json!({"of": "top", "drags": {"items": [], "allowed": "move"}}));
     assert!(stage.driver.lock().drag.is_none());
     let off = |order: &Order| matches!(order, Order::Reply(_, all) if all.contains("catches") && all.contains("false"));
     let orders = stage.driver.orders();

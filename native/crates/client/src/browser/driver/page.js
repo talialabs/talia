@@ -266,7 +266,7 @@ ${valued(Function, script)}`;
       const visit = visited;
       const fires = (name, target, relatedTarget = null) => fire(name, target, visit, { x, y, relatedTarget });
       const target = elementAt(x, y) ?? document.documentElement;
-      if (carried) fire("drag", carried.source, carried, { x, y });
+      if (carried) fire("drag", carried.source, { ...carried, transfer: visit.transfer }, { x, y });
       if (target !== visit.target) {
         const before = visit.target;
         visit.target = target;

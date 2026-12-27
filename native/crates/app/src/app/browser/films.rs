@@ -244,7 +244,7 @@ impl Main {
                     page.does(Does::Frame(is_first));
                     next
                 }
-                None if film.owes > 0 => film.asked + LAST,
+                None if film.owes > 0 => film.due.max(film.asked + LAST),
                 None => film.due,
             };
             due = Some(due.map_or(next, |due| due.min(next)));
