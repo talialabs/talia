@@ -585,6 +585,11 @@ on Linux WebKitGTK by `web_engine/linux/tabs.rs` and `web-linux/tabs.c`, on a Ma
 - Over the chat the page is laid out anew at the player's width; the server's tab is drawn smaller.
 - A size of a device's is reached by zoom where the panel has less room, so a page can measure a
   point more than was asked (1281 for 1280).
+- On Linux GTK ends the program, and all tabs with it, when it gets no memory for a window, and the page chooses
+  how large a tooltip, a list of choices, what a form says is wrong and the picture of what is dragged are. So each of them
+  is at most 2048 points a side (`cut_kind` in `web-linux/main.c`, for files and MCP apps too) and the rest is cut off; a tooltip
+  and what a form says have at most 4096 letters, since GTK lays out more for seconds (not the tooltip of a choice in a list, which GTK sets itself). A picture longer than 32767 pixels is none for
+  cairo, and the engine does not look: `cairo_surface_set_device_offset` is ours. A tooltip taller than the tab is not seen.
 - `web-linux/try-tabs <program>` does in tabs what a person does, and needs no screen; `tabs-door.py` is the
   door, the server's page and this computer's port, which must hear nothing. On a Mac
   `scripts/mac-run <app> <server> <folder> tab` does so in the app itself, with keys and presses.
@@ -728,7 +733,9 @@ the page). The web app records no device screen with marks, and records none at 
 A device's screen is recorded the same way, from the button of its rail, out of
 the pictures that are drawn (turned as shown); it is saved when no pane watches
 the screen any more. Quitting, pairing and showing another server end every
-recording first, waiting two seconds at most.
+recording first, waiting two seconds at most. A movie that takes longer is said once it
+is there; quitting does not wait for it. What a server says of a movie goes along when it leaves the window
+(`leave_all_recordings`): it is tied to a thread that is not seen then.
 
 ## Devices
 
@@ -4504,10 +4511,15 @@ Missing or not tried:
   same folder of the repository, all are drawn with the icon of the newest file (`sourceChangedAt`, see
   [`talia-files.md`](talia-files.md)); a copy without a time is the oldest, and with no time at all each keeps its own.
   An icon that was chosen for a copy goes before those that were only found; with two different chosen ones each keeps
-  its own, and the copies without one have the newest that was found. An archived copy lends its icon to none while
-  another is there. This is only drawn (`Main::shown_icon`, which every place that draws an icon asks): nothing is
-  changed on a server, and "Use this icon everywhere" gives the shown one. The time is kept on this device with the
-  icon, so nothing changes while machines connect; therefore a large SVG is kept too, as a thumbnail.
+  its own, and the copies without one have the newest that was found. Where none of those has a time either, a copy with
+  no icon at all has one of the chosen ones, picked by what they are (`Choice::rank`: a picture before a symbol) and not by
+  machine or time, so it is the same at every start. A chosen picture (`Picked`) of the project's folder is known by its
+  place there, one from outside it by the SHA-256 in the revision its server names (`v<sha256>-<name>`): the same file at
+  another path on another machine is one choice, also for the project's page and "Use this icon everywhere". An
+  archived copy lends its icon to none while another is there. This is only drawn (`Main::shown_icon`, which every
+  place that draws an icon asks): nothing is changed on a server, and "Use this icon everywhere" gives the shown one.
+  The time is kept on this device with the icon, so nothing changes while machines connect; therefore a large SVG is
+  kept too, as a thumbnail.
 - A picture as the icon is a path in the project's folder. A machine without that file has its automatic icon there
   (`ProjectFaviconResolver`) and is drawn with the file of another copy. One picked in this machine's own file dialog that is
   inside the folder is saved by its place in it.
@@ -5406,6 +5418,11 @@ and what a folder says are recorded from the web app's own code
   used for another machine, way, sign-in or network; sleep and a change of network close them too. One that
   died without a word: after two seconds a new one is opened beside it. What changes something always goes
   on a new one, as it cannot be asked twice.
+- Two are opened ahead when a thread comes on the screen (`Keys::connect_ahead`), each with the same question
+  who is there, and nothing of the session goes over them before a `GET` does. Not for a thread that is here
+  and has no pictures (`pictures::are_in`), not for one that is only loaded ahead, and not to this computer's
+  own server, where it saves nothing. A `GET` waits for one that is coming, two seconds at most. Sleep and a change of network
+  do not end one that is still coming: it lands, or gives up after 15 seconds.
 - A proxy that closes the connection after every answer can no longer be used:
   the request would need a second connection, on which nothing says who answers,
   so it fails with "The server closed the connection before anything was sent."

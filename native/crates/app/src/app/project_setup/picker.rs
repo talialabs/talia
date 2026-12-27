@@ -183,8 +183,10 @@ impl Main {
         let (picture, icon) = self.icon_choice(project);
         match picture {
             Some(path) if is_outside(&path) => {
+                let picked = self.lent_choice(project);
+                let picked = picked.and_then(|lent| lent.picked.clone());
                 if !self.still_giving_icon() {
-                    self.spread_picture(&id, path);
+                    self.spread_picture(&id, path, picked);
                 }
             }
             picture => self.change_icon(&id, picture, icon),

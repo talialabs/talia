@@ -11,10 +11,12 @@ use talia_native_client::attached::{self, Source};
 use talia_native_client::places::{files, projects};
 use talia_native_client::project_setup::icon;
 use talia_native_client::shell::groups::{groups, same_folder};
+use talia_native_client::wire;
 use talia_native_client::{Call, Refusal};
 
 use super::notices::Notice;
 use super::palette_rest::why;
+use super::project_icons::Picked;
 use super::{App, Main};
 
 /// What is changed of a project wherever it is.
@@ -34,7 +36,11 @@ pub(super) enum Change {
         chosen: Option<Value>,
     },
     /// The picture that one of the copies has by a path outside the project's folder: for all.
-    Spread(String),
+    Spread {
+        path: String,
+        /// Which one it is, where another copy's is shown: a path may be of another file elsewhere.
+        picked: Option<Picked>,
+    },
     /// That picture itself, which each server keeps.
     Picture {
         name: String,
@@ -60,6 +66,11 @@ fn kept_name(picture: &str) -> Option<&str> {
     (hashed && folder.ends_with("/project-icons")).then_some(name)
 }
 
+/// The SHA-256 of a picture that a server keeps itself.
+pub(crate) fn kept_digest(picture: &str) -> Option<&str> {
+    kept_name(picture)?.split('.').next()
+}
+
 /// Whether a server keeps the picture itself.
 pub(crate) fn is_kept(picture: &str) -> bool {
     kept_name(picture).is_some()
@@ -81,7 +92,7 @@ impl Change {
             Change::Icon { picture, chosen } => {
                 icon::update(command, project, picture.as_deref(), chosen.as_ref())
             }
-            Change::Spread(_) | Change::Picture { .. } => return None,
+            Change::Spread { .. } | Change::Picture { .. } => return None,
         })
     }
 
@@ -94,7 +105,7 @@ impl Change {
     fn outside(&self) -> Option<&str> {
         match self {
             Change::Icon { picture, .. } => picture.as_deref().filter(|one| is_outside(one)),
-            Change::Spread(path) => Some(path),
+            Change::Spread { path, .. } => Some(path),
             _ => None,
         }
     }
@@ -106,7 +117,7 @@ impl Change {
             Change::Pinned(false) => "Failed to unpin project",
             Change::Archived { on: true, .. } => "Failed to archive project",
             Change::Archived { on: false, .. } => "Failed to unarchive project",
-            Change::Icon { .. } | Change::Spread(_) | Change::Picture { .. } => ICON_FAILED,
+            Change::Icon { .. } | Change::Spread { .. } | Change::Picture { .. } => ICON_FAILED,
         }
     }
 }
@@ -131,7 +142,9 @@ impl State {
         match change {
             Change::Title(_) => &mut self.naming,
             Change::Pinned(_) | Change::Archived { .. } => &mut self.organizing,
-            Change::Icon { .. } | Change::Spread(_) | Change::Picture { .. } => &mut self.giving,
+            Change::Icon { .. } | Change::Spread { .. } | Change::Picture { .. } => {
+                &mut self.giving
+            }
         }
     }
 }
@@ -147,6 +160,8 @@ pub(crate) struct Copied {
     pub(crate) pinned: bool,
     pub(crate) archived: bool,
     pub(crate) picture: Option<String>,
+    /// Which picture that is, on whatever machine.
+    pub(crate) picked: Option<Picked>,
     pub(crate) icon: Option<Value>,
     /// The machine is not connected.
     pub(crate) away: bool,
@@ -219,20 +234,25 @@ impl App {
         { members.into_iter() }
             .filter_map(|one| {
                 let (_, screen) = screens.iter().find(|(id, _)| *id == one.server)?;
-                Some(Copied {
-                    server: one.server.to_owned(),
-                    project: one.project.id.clone(),
-                    machine: self.machine_name(one.server, screen),
-                    title: one.project.title.clone(),
-                    folder: one.project.workspace_root.clone(),
-                    pinned: one.project.pinned,
-                    archived: one.project.archived,
-                    picture: one.project.favicon_path.clone(),
-                    icon: one.project.project_icon.clone(),
-                    away: self.is_away(one.server),
-                })
+                Some(self.copied(one.server, screen, one.project))
             })
             .collect()
+    }
+
+    fn copied(&self, server: &str, screen: &Main, project: &wire::Project) -> Copied {
+        Copied {
+            server: server.to_owned(),
+            project: project.id.clone(),
+            machine: self.machine_name(server, screen),
+            title: project.title.clone(),
+            folder: project.workspace_root.clone(),
+            pinned: project.pinned,
+            archived: project.archived,
+            picture: project.favicon_path.clone(),
+            picked: screen.picked_picture(server, project),
+            icon: project.project_icon.clone(),
+            away: self.is_away(server),
+        }
     }
 
     /// Pins these projects, which the list shows as one, or unpins them.
@@ -240,19 +260,7 @@ impl App {
         let copies: Vec<Copied> = { members.iter() }
             .filter_map(|(server, project)| {
                 let screen = self.server_screen(server)?;
-                let one = screen.project(project)?;
-                Some(Copied {
-                    server: server.to_string(),
-                    project: project.clone(),
-                    machine: self.machine_name(server, screen),
-                    title: one.title.clone(),
-                    folder: one.workspace_root.clone(),
-                    pinned: one.pinned,
-                    archived: one.archived,
-                    picture: one.favicon_path.clone(),
-                    icon: one.project_icon.clone(),
-                    away: self.is_away(server),
-                })
+                Some(self.copied(server, screen, &screen.project(project)?))
             })
             .collect();
         self.change_copies(&copies, &Change::Pinned(pinned), are_several(&copies));
@@ -342,11 +350,24 @@ impl App {
         }
         // One that is chosen now is of the machine it is chosen on, which is the first.
         let chosen = matches!(change, Change::Icon { .. });
-        let mut from = copies.iter();
-        let from = from.find(|one| chosen || one.picture.as_deref() == Some(path));
+        let from = match change {
+            Change::Spread {
+                picked: Some(picked),
+                ..
+            } => {
+                let same = |one: &&Copied| one.picked.as_ref() == Some(picked);
+                let mut all = copies.iter().filter(same);
+                // The one whose picture is shown has the file; another may have lost it.
+                let shown = all.clone().find(|one| one.picture.as_deref() == Some(path));
+                shown.or_else(|| all.next())
+            }
+            _ => { copies.iter() }.find(|one| chosen || one.picture.as_deref() == Some(path)),
+        };
         if let Some(from) = from
             && let Some(main) = self.server_mut(&from.server)
         {
+            // The same picture has another path on another machine.
+            let path = from.picture.as_deref().filter(|_| !chosen).unwrap_or(path);
             main.get_own_picture(&from.project, path, chosen);
         }
     }
@@ -437,9 +458,9 @@ impl Main {
     }
 
     /// Gives the picture at this path, which one of the machines has, to every one.
-    pub(super) fn spread_picture(&mut self, project: &str, path: String) {
+    pub(super) fn spread_picture(&mut self, project: &str, path: String, picked: Option<Picked>) {
         let outbox = &mut self.project_setup.copies.outbox;
-        outbox.push((project.to_owned(), Change::Spread(path)));
+        outbox.push((project.to_owned(), Change::Spread { path, picked }));
     }
 
     /// Reads a picture from outside the project's folder off this server, through the project's

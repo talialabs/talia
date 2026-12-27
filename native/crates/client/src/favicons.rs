@@ -57,6 +57,14 @@ impl Version {
             changed_at: answer["sourceChangedAt"].as_i64(),
         })
     }
+
+    /// The SHA-256 of what is in the file, the same on every server (`v<sha256>-<name>`).
+    #[must_use]
+    pub fn digest(&self) -> Option<&str> {
+        let (digest, _) = self.revision.strip_prefix('v')?.split_once('-')?;
+        let hashed = digest.len() == 64 && digest.bytes().all(|one| one.is_ascii_hexdigit());
+        hashed.then_some(digest)
+    }
 }
 
 /// `faviconUrlForOrigin`: the public service the web app asks for the icon of another site, and
@@ -233,6 +241,20 @@ mod tests {
         for case in cases("pages") {
             let page = case["page"].as_str().expect("a page");
             assert_eq!(json!(provider_url(SERVICE, page)), case["asked"], "{page}");
+        }
+    }
+
+    #[test]
+    fn a_version_names_the_digest_of_the_file() {
+        let of = |revision: String| Version {
+            revision,
+            ..Version::default()
+        };
+        let hash = "0a".repeat(32);
+        let named = of(format!("v{hash}-my-mark.svg"));
+        assert_eq!(named.digest(), Some(hash.as_str()));
+        for other in ["", "v1-mark.svg", &hash] {
+            assert_eq!(of(other.to_owned()).digest(), None, "{other}");
         }
     }
 

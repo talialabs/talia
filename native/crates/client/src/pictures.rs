@@ -9,6 +9,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use talia_prims::js;
 
+use crate::attached;
 use crate::client::Call;
 use crate::file_link;
 use crate::file_tools::{absolute, markdown};
@@ -265,6 +266,35 @@ pub fn output_address(thread: &str, item: &str, index: usize) -> Call {
         "index": index,
     });
     Call::read("assets.createUrl", json!({ "resource": resource }))
+}
+
+/// Whether the server is asked for a picture or a video when all of this thread is drawn. Those of the
+/// web are got from there.
+#[must_use]
+pub fn are_in(thread: &ThreadView) -> bool {
+    let attached = |stored: &[Value]| {
+        let mut all = attached::attached(stored).into_iter();
+        all.any(|one| one.picture || one.mime.starts_with("video/"))
+    };
+    let named = |text: &str| {
+        // Any folder will do: only the kind of place is looked at.
+        let is_got = |source: String| {
+            let is_file = matches!(named(&source, Some("/")), Named::File { .. });
+            is_file && media(&source) != Some(Media::Audio)
+        };
+        text.contains("![") && sources(text).into_iter().any(is_got)
+    };
+    thread.items.iter().any(|item| match &item.kind {
+        Kind::User {
+            attachments, text, ..
+        } => attached(attachments) || named(text),
+        Kind::Question(asked) => attached(&asked.files),
+        Kind::Assistant { text, .. } | Kind::Plan { text, .. } | Kind::SentMessage(text) => {
+            named(text)
+        }
+        Kind::Tool(tool) => tool.pictures > 0 || tool.viewed.is_some(),
+        _ => false,
+    }) || { thread.queued.iter() }.any(|one| attached(&one.attachments))
 }
 
 /// What [`written_mark`] tells apart: the latest finished step that may write, the latest

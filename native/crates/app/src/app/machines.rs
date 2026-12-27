@@ -542,7 +542,7 @@ impl App {
         let Some(id) = self.machines.current.take() else {
             return;
         };
-        self.end_recordings();
+        self.leave_recordings();
         match std::mem::replace(&mut self.screen, Screen::Pairing(Box::default())) {
             Screen::Main(mut main) => {
                 let said = main.put_aside();
@@ -1235,7 +1235,7 @@ impl App {
             if !drafts {
                 main.stop_keeping();
             }
-            self.recorded.extend(main.end_all_recordings());
+            self.recorded.extend(main.leave_all_recordings());
             lost = main.tidy_let_go(why);
             lost.extend(main.adding_lost());
         }
@@ -1253,7 +1253,7 @@ impl App {
         let page = self.main().filter(|_| shown).and_then(Main::settings_page);
         let page = page.filter(|page| matches!(page, Page::Environments | Page::Connect));
         if shown {
-            self.end_recordings();
+            self.leave_recordings();
         }
         // Said while there is still a connection to say it on.
         if shown && let Some(main) = self.main_mut() {
