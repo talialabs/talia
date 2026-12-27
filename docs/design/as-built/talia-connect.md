@@ -28,6 +28,7 @@ the server does it, at once if it runs, or else when it starts.
 | `secrets/connect-key.bin` | the key this machine signs with | server |
 | `connect/preferences.json` | whether the agents' work is published and webhooks are held; goes with the link | server |
 | `connect/status.json` | how it is, for `status` | server |
+| `connect/uptime.json` | in which five minutes of the last three days this machine was on; also without a link | server |
 | `connect/request.lock` | held by `connect --for`: two take turns | command |
 | `connect/ends` | how often a link was ended; locked while the wish and what goes with it change | command, server |
 
@@ -384,11 +385,14 @@ Decided on the way, and not in the task:
   `talia`. The cause, which the app goes by, is upstream's, and so are all other
   messages of the routes, also where they say "T3 Connect". What the account
   service says no with is told in talia's words.
+- Whether the machine is usually on (`uptime.rs`; the descriptor's `alwaysOn`) is
+  worked out as upstream does, in the file `connect/uptime.json` instead of among
+  the secrets, and told to those who ask this server. The account service does not
+  get it: its health answer and the link's proof carry the descriptor without it
+  (`Asked::descriptor`). Upstream sends it there, where nothing uses it.
 - Not in a check: whether a Tailscale exit node is the reason (only a hint in the
-  words), and the record of when a machine was on (`saveUptime`), which upstream
-  needs for a mark "always on" that talia does not have. The tunnel's address is
-  not written for the command line either (`tunnelChanges`): `talia connect
-  status` has a file of its own.
+  words). The tunnel's address is not written for the command line either
+  (`tunnelChanges`): `talia connect status` has a file of its own.
 - Upstream says "no network" only when no address of the name had a way there;
   here the last one tried is enough.
 - A preference is not kept when the link was ended meanwhile.
@@ -418,7 +422,8 @@ Decided on the way, and not in the task:
 `tests/upstream/record.sh` runs upstream's own code: 186 steps of its handling
 of the service's questions, and the requests, proofs and meaning of 18 refusals
 of `CloudLink`, 20 answers about a machine's request, 125 requests of an app with what the service hears of each, and
-what 86 findings of a check mean, when it looks and has the connector started again in nine courses of events, which of 40 requests on a webhook count as the service's, and when it asks for held ones. The tests hold ours against the answers. The rest runs against a
+what 86 findings of a check mean, when it looks and has the connector started again in nine courses of events, which of 40 requests on a webhook count as the service's, when it asks for held ones, and which of 14 courses of days make a machine
+one that stays on. The tests hold ours against the answers. The rest runs against a
 stand-in for the service on 127.0.0.1.
 
 ## Missing

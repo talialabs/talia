@@ -26,6 +26,7 @@ use tokio::sync::watch;
 use crate::jwt::SigningKey;
 use crate::place::Place;
 use crate::request::HostRequest;
+use crate::uptime::History;
 
 const SECRETS: &str = "secrets";
 const LINK: &str = "connect-link.bin";
@@ -41,6 +42,8 @@ const ENDS: &str = "ends";
 /// How long an end waits for whoever has that lock, and how often it looks.
 const LOCKED: Duration = Duration::from_secs(5);
 const LOCK_LOOK: Duration = Duration::from_millis(50);
+/// When this machine was on.
+const UPTIME: &str = "uptime.json";
 /// What is not secret.
 const FOLDER: &str = "connect";
 /// A marker only matters while its note passes the time check, some minutes.
@@ -561,6 +564,18 @@ impl Files {
             fresh &= mark(&path, now.format_iso().as_bytes()).map_err(failed(&path))?;
         }
         Ok(fresh)
+    }
+
+    /// One that makes no sense counts as none.
+    pub(crate) fn uptime(&self) -> Result<Option<History>, FileError> {
+        match read(&self.open(UPTIME)) {
+            Err(FileError { damaged: true, .. }) => Ok(None),
+            read => read,
+        }
+    }
+
+    pub(crate) fn set_uptime(&self, history: &History) -> Result<(), FileError> {
+        write_json(&self.open(UPTIME), history)
     }
 
     /// Removes the markers whose notes the time check refuses by itself.
