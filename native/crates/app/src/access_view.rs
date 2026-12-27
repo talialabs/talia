@@ -25,6 +25,8 @@ use crate::sign_in_view::{alert, button, over_window, strong, words};
 
 /// The side of the QR code, in points, at most.
 const QR: f32 = 180.0;
+/// The link beside its QR code is at least this wide. Where there is less, the code goes under it.
+const LINK_LEAST: f32 = 240.0;
 /// Light modules around the code, as the standard asks, so that a camera finds it.
 const MARGIN: i32 = 4;
 /// The list of single permissions scrolls beyond this.
@@ -51,7 +53,7 @@ pub(crate) fn page(look: &Look, app: &App, main: &Main, layer: &mut Vec<El>) -> 
         return page;
     }
     page = page
-        .children(crate::network_view::card_of(look, main).map(|one| one.key("network")))
+        .children(crate::network_view::card_of(look, app, main).map(|one| one.key("network")))
         .children(
             crate::access_extras_view::section(look, main, layer)
                 .map(|part| around(look, main, "connections-environment", part)),
@@ -423,12 +425,19 @@ fn share_panel(look: &Look, main: &Main, id: &str, code: &Secret) -> El {
     );
     let code_only = row().key("code-only").child(code_only);
     let chooses = choice.is_some();
-    let left = col().grow(1.0).min_w(0.0).gap(8.0).children(choice);
+    let left = col()
+        // The basis after `grow`, which sets it to nothing.
+        .grow(1.0)
+        .flex_basis(LINK_LEAST)
+        .min_w(0.0)
+        .gap(8.0)
+        .children(choice);
     let panel = |left: El, right: Option<El>| {
+        let both = row().gap(14.0).flex_wrap().child(left).children(right);
         col()
             .pt(10.0)
             .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
-            .child(row().gap(14.0).child(left).children(right))
+            .child(both)
     };
     let (Some(address), Some(url)) = (address, url) else {
         let how = if chooses {

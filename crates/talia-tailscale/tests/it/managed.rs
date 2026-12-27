@@ -21,14 +21,14 @@ use crate::rows;
 
 /// The port the server is said to listen on, one with a live listener and one
 /// with none.
-struct Ports {
-    ours: u16,
-    live: u16,
-    dead: u16,
+pub(crate) struct Ports {
+    pub ours: u16,
+    pub live: u16,
+    pub dead: u16,
     _listeners: [TcpListener; 2],
 }
 
-fn ports() -> Ports {
+pub(crate) fn ports() -> Ports {
     let listen = || TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = |listener: &TcpListener| listener.local_addr().expect("an address").port();
     let (ours, live, dead) = (listen(), listen(), listen());
@@ -59,13 +59,13 @@ fn two_names(former: &str, current: &str) -> String {
     )
 }
 
-struct Machine {
-    folder: tempfile::TempDir,
-    program: PathBuf,
+pub(crate) struct Machine {
+    pub folder: tempfile::TempDir,
+    pub program: PathBuf,
 }
 
 impl Machine {
-    fn new(scenario: &Value, ports: &Ports) -> Self {
+    pub fn new(scenario: &Value, ports: &Ports) -> Self {
         let folder = tempfile::tempdir().expect("a folder");
         let program = folder.path().join("tailscale");
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/fake-tailscale.sh");
@@ -92,7 +92,7 @@ impl Machine {
         Self { folder, program }
     }
 
-    fn calls(&self, ports: &Ports) -> Vec<String> {
+    pub fn calls(&self, ports: &Ports) -> Vec<String> {
         let calls = fs::read_to_string(self.folder.path().join("calls")).unwrap_or_default();
         calls
             .lines()
@@ -100,11 +100,12 @@ impl Machine {
             .collect()
     }
 
-    fn publication(&self, ports: &Ports) -> Publication {
+    pub fn publication(&self, ports: &Ports) -> Publication {
         Publication {
             url_host: "127.0.0.1".to_owned(),
             local_port: ports.ours,
             serve_port: 8443,
+            note: self.folder.path().join("tailscale-serve.json"),
         }
     }
 }
@@ -149,9 +150,9 @@ async fn the_calls_are_upstreams() {
 
 /// A [`ManualClock`] that counts the waits between two repairs: only those
 /// say that a repair is over, as the calls of the program have waits too.
-struct Counting {
-    clock: ManualClock,
-    repairs: Arc<AtomicUsize>,
+pub(crate) struct Counting {
+    pub clock: ManualClock,
+    pub repairs: Arc<AtomicUsize>,
 }
 
 impl Clock for Counting {
@@ -173,7 +174,7 @@ impl Clock for Counting {
 }
 
 /// Waits for another process; the clock of the code under test stands still.
-async fn until(what: &str, done: impl Fn() -> bool) {
+pub(crate) async fn until(what: &str, done: impl Fn() -> bool) {
     let started = Instant::now();
     while !done() {
         assert!(started.elapsed() < Duration::from_secs(60), "no {what}");
@@ -228,8 +229,66 @@ async fn a_port_that_is_left_by_the_other_is_taken() {
     assert!(calls.contains(&last), "{calls:?}");
 }
 
+/// Somebody opens the port to the internet while the server runs.
+#[tokio::test]
+async fn a_port_that_funnel_opens_later_is_given_up_until_that_is_over() {
+    let ports = ports();
+    let mine = route_to("{PORT}");
+    let scenario = serde_json::json!({ "serve": "{}", "after": mine });
+    let machine = Machine::new(&scenario, &ports);
+    let clock = ManualClock::default();
+    let repairs = Arc::new(AtomicUsize::new(0));
+    let counting = Counting {
+        clock: clock.clone(),
+        repairs: Arc::clone(&repairs),
+    };
+    let tailscale = Tailscale::with_program(machine.program.clone(), Arc::new(counting));
+    let waiting = |count| repairs.load(Ordering::SeqCst) == count;
+    let (published, up) = oneshot::channel();
+    let stop = CancellationToken::new();
+    let publication = machine.publication(&ports);
+    let note = publication.note.clone();
+    let managed = tokio::spawn({
+        let stop = stop.clone();
+        async move { manage(&tailscale, publication, published, stop).await }
+    });
+    assert!(up.await.expect("told"));
+    until("wait for a repair", || waiting(1)).await;
+    let count = |words: &str| {
+        let calls = machine.calls(&ports);
+        calls.iter().filter(|call| call.contains(words)).count()
+    };
+    let (publishes, ends) = (|| count("--bg"), || count(" off"));
+    let routes = machine.folder.path().join("serve.json");
+    let open = fill(&mine, &ports).replacen(
+        '{',
+        r#"{"AllowFunnel":{"desktop.tail.ts.net:8443":true},"#,
+        1,
+    );
+    fs::write(&routes, open).expect("written");
+    clock.advance(Duration::from_secs(30)).await;
+    until("second wait", || waiting(2)).await;
+    assert_eq!((publishes(), ends()), (1, 1));
+    assert!(!note.exists());
+
+    // Funnel is still on, and the route is gone: there is nothing more to do.
+    let still = r#"{"AllowFunnel":{"desktop.tail.ts.net:8443":true}}"#;
+    fs::write(&routes, still).expect("written");
+    clock.advance(Duration::from_secs(30)).await;
+    until("third wait", || waiting(3)).await;
+    assert_eq!((publishes(), ends()), (1, 1));
+
+    fs::write(&routes, "{}").expect("written");
+    clock.advance(Duration::from_secs(30)).await;
+    until("fourth wait", || waiting(4)).await;
+    assert_eq!((publishes(), ends()), (2, 1));
+    stop.cancel();
+    managed.await.expect("ends");
+    assert_eq!(ends(), 2);
+}
+
 /// A route at `desktop.tail.ts.net:8443` that leads to `port` here.
-fn route_to(port: &str) -> String {
+pub(crate) fn route_to(port: &str) -> String {
     format!(
         r#"{{"Web":{{"desktop.tail.ts.net:8443":{{"Handlers":{{"/":{{"Proxy":"http://127.0.0.1:{port}"}}}}}}}}}}"#
     )

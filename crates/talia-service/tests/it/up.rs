@@ -1,8 +1,12 @@
 //! `talia up` and `talia status`.
 
 use std::cell::RefCell;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::Path;
 
-use talia_service::{Answer, Command, Connect, Ensured, Install, Picked, Up, ensure};
+use talia_service::{
+    Answer, Command, Connect, Ensured, Install, Picked, Up, before_tailscale, ensure,
+};
 use talia_store::{OwnerLock, StateDir};
 
 use crate::machine::{Account, Machine, told, wish};
@@ -694,4 +698,88 @@ async fn a_service_whose_systemd_does_not_answer_is_not_called_absent() {
     let refused = machine.run(up(&machine, Some(false), true)).await;
     let refused = refused.unwrap_err().to_string();
     assert!(refused.contains("nothing was changed"), "{refused}");
+}
+
+/// `talia service tailscale`, which the app's switch runs.
+#[tokio::test]
+async fn tailscale_https_is_switched_and_the_rest_stays() {
+    let mut machine = Machine::new();
+    same_version(&mut machine);
+    let publish = |port| Command::Tailscale {
+        base_dir: options(&machine).base_dir,
+        port,
+    };
+    let refused = machine.run(publish(Some(443))).await.unwrap_err();
+    let refused = refused.to_string();
+    assert!(refused.contains("not installed as a service"), "{refused}");
+
+    machine
+        .run(Command::Install(options(&machine)))
+        .await
+        .unwrap();
+    let unit = machine.unit().unwrap();
+    let count = restarts(&machine);
+    // One that the app did not bring, from before there was a watch on Funnel.
+    let base = options(&machine).base_dir;
+    let before = async |publishes| before_tailscale(&base, publishes, &machine.around).await;
+    for old in ["echo 'talia service'", "echo 'unknown command' >&2; exit 1"] {
+        program(&machine, old);
+        let refused = machine.run(publish(Some(8443))).await.unwrap_err();
+        let first = "Update the server first. The service runs talia 1111111, ";
+        assert!(refused.to_string().starts_with(first), "{refused}");
+        assert_eq!(before(true).await, Err(refused));
+        assert_eq!(before(false).await, Ok(None));
+    }
+    // One that crashes says nothing about its version.
+    for broken in ["exit 101", "kill -9 $$"] {
+        program(&machine, broken);
+        let refused = before(true).await.unwrap_err().to_string();
+        assert!(refused.contains("did not answer"), "{refused}");
+        assert!(!refused.contains("Update the server"), "{refused}");
+    }
+    assert_eq!(machine.unit().unwrap(), unit);
+    // Off is always possible.
+    machine.run(publish(None)).await.unwrap();
+    program(&machine, "[ \"$*\" = 'service tailscale' ] && echo '{}'");
+    assert_eq!(before(true).await, Ok(None));
+    let count = count.max(restarts(&machine));
+
+    let said = machine.run(publish(Some(8443))).await.unwrap();
+    let changed = "Changed Tailscale HTTPS: on, port 8443 (was off).";
+    assert!(said.contains(changed), "{said}");
+    let on = machine.unit().unwrap();
+    let words = "\"--tailscale-serve=true\" \"--tailscale-serve-port\" \"8443\"";
+    assert!(on.contains(words), "{on}");
+    assert_eq!(on.replace(&format!(" {words}"), ""), unit);
+    assert!(restarts(&machine) > count);
+    // What else is changed leaves it as it is.
+    machine.run(up(&machine, Some(true), true)).await.unwrap();
+    assert!(machine.unit().unwrap().contains(words));
+    machine.run(up(&machine, Some(false), true)).await.unwrap();
+
+    machine.run(publish(None)).await.unwrap();
+    assert_eq!(machine.unit().unwrap(), unit);
+    let elsewhere = Command::Tailscale {
+        base_dir: "/elsewhere".into(),
+        port: Some(443),
+    };
+    let refused = machine.run(elsewhere).await.unwrap_err().to_string();
+    assert!(refused.contains("The service has its data in"), "{refused}");
+    assert_eq!(machine.unit().unwrap(), unit);
+
+    // Lines of somebody's own go, which is said before.
+    machine.write_unit(&unit.replace("[Service]\n", "[Service]\nNice=5\n"));
+    let base = options(&machine).base_dir;
+    let told = before_tailscale(&base, false, &machine.around).await;
+    let told = told.unwrap().unwrap_or_default();
+    assert!(told.contains("Lines that go: Nice=5."), "{told}");
+    let elsewhere = before_tailscale(Path::new("/elsewhere"), true, &machine.around).await;
+    assert_eq!(elsewhere, Ok(None));
+}
+
+/// Makes this script the installed program.
+fn program(machine: &Machine, script: &str) {
+    let file = machine.home().join(".local/share/talia-app/talia");
+    std::fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
 }

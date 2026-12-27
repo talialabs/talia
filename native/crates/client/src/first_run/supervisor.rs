@@ -66,6 +66,20 @@ pub struct Local {
 }
 
 impl Local {
+    /// The program, with the environment and the folder that a server is started with.
+    pub(super) fn command(&self, program: &Path) -> Command {
+        let mut command = Command::new(program);
+        if let Some(env) = &self.env {
+            command.env_clear().envs(env.iter().cloned());
+        } else {
+            for (name, _) in std::env::vars_os().filter(|(name, _)| for_a_server(name)) {
+                command.env_remove(name);
+            }
+        }
+        command.current_dir(&self.home).stdin(Stdio::null());
+        command
+    }
+
     /// Has macOS look through a program that is new here now, which takes it seconds at the first
     /// start of one, so that the server does not wait for it later. The program is only asked for
     /// its version: it reads and writes no data.
@@ -123,6 +137,7 @@ enum Order {
     EveryScope(String),
     GoesBy(String, Extent, bool),
     Ended(String),
+    Publish(Option<u16>, std::sync::mpsc::Sender<io::Result<()>>),
     Stop,
 }
 
@@ -233,6 +248,15 @@ impl Supervisor {
         let _ = self.orders.send(Order::Ended(session_id.to_owned()));
     }
 
+    /// Has the server of this app published on the tailnet at this https port, or not any more, from
+    /// now on: it is ended, and started again with that. The answer comes when it has ended; an
+    /// error when the choice could not be kept, and then nothing has changed.
+    pub fn publish(&self, port: Option<u16>) -> std::sync::mpsc::Receiver<io::Result<()>> {
+        let (tell, told) = std::sync::mpsc::channel();
+        let _ = self.orders.send(Order::Publish(port, tell));
+        told
+    }
+
     /// Whether the server on this computer is one that ends with the app.
     #[must_use]
     pub fn ends_with_it(&self) -> bool {
@@ -302,6 +326,10 @@ fn run(mut watch: Watch, mut orders: mpsc::UnboundedReceiver<Order>) {
                     marker.replaces.retain(|one| *one != session);
                     marker.made.retain(|made| made.session != session);
                 }),
+                Some(Order::Publish(port, tell)) => {
+                    let done = watch.publish(port).await;
+                    let _ = tell.send(done);
+                }
                 Some(Order::Stop) | None => return watch.end().await,
             }
         }
@@ -546,35 +574,27 @@ impl Watch {
     }
 
     fn start_server(&mut self, program: &Path) -> io::Result<Child> {
-        let port = Marker::read(&self.store).port.filter(|port| free(*port));
+        let marker = Marker::read(&self.store);
+        let port = marker.port.filter(|port| free(*port));
         let port = port.or(self.local.first_port);
         self.store.make_folder()?;
         let output = self.store.folder().join(OUTPUT);
         let _ = std::fs::remove_file(&output);
         let output = private(&output)?;
         self.log_from = std::fs::metadata(self.log()).map_or(0, |log| log.len());
-        let mut command = self.command(program);
+        let mut command = self.local.command(program);
         // As a service it prints no pairing link, so its output can be kept.
         command.args(["serve", "--service", "--base-dir"]);
         command.arg(&self.local.base_dir);
         if let Some(port) = port {
             command.arg("--port").arg(port.to_string());
         }
+        if let Some(port) = marker.serve_port {
+            command.args(["--tailscale-serve", "--tailscale-serve-port"]);
+            command.arg(port.to_string());
+        }
         command.stdout(output.try_clone()?).stderr(output);
         command.spawn()
-    }
-
-    fn command(&self, program: &Path) -> Command {
-        let mut command = Command::new(program);
-        if let Some(env) = &self.local.env {
-            command.env_clear().envs(env.iter().cloned());
-        } else {
-            for (name, _) in std::env::vars_os().filter(|(name, _)| for_a_server(name)) {
-                command.env_remove(name);
-            }
-        }
-        command.current_dir(&self.local.home).stdin(Stdio::null());
-        command
     }
 
     async fn present(&mut self, record: Record, environment: Environment) {
@@ -852,7 +872,7 @@ impl Watch {
                 "The program of talia's server was not found beside the app.",
             ));
         };
-        let mut command = self.command(program);
+        let mut command = self.local.command(program);
         command
             .args(["pair", "--base-dir"])
             .arg(&self.local.base_dir);
@@ -933,6 +953,20 @@ impl Watch {
             let marker = Marker::read(&self.store);
             self.owns(&marker, record).then_some(record.pid)
         })
+    }
+
+    /// See [`Supervisor::publish`].
+    async fn publish(&mut self, port: Option<u16>) -> io::Result<()> {
+        let mut marker = Marker::read(&self.store);
+        marker.serve_port = port;
+        marker.write(&self.store)?;
+        if self.ours().is_some() {
+            self.end().await;
+            self.up = None;
+            self.begin_again();
+            self.say(Status::Starting);
+        }
+        Ok(())
     }
 
     /// Ends the server that is this app's, and no other, and waits until it is gone.

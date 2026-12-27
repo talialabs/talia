@@ -1,13 +1,16 @@
 //! Letting other devices in: pairing links, the list of devices, revoking: made-up data for its
 //! pictures. The codes are invented and pair with nothing.
 
+use rune::TextEdit;
 use serde_json::{Value, json};
 use talia_native_client::access::{Ask, NewLink, Reply, SCOPES, Secret};
 use talia_native_client::connect::SignIn;
+use talia_native_client::first_run::{Left, Look as TailnetLook, Stands, Starts};
 use talia_native_client::{Action, Event};
 
 use crate::app::access::Choice;
 use crate::app::settings::Page;
+use crate::app::tailnet::{OwnLines, Question, Shown};
 use crate::app::{App, Main, Server};
 use crate::scenes::Scene;
 use crate::{connect_switch_scenes, settings_scenes};
@@ -33,6 +36,42 @@ pub(crate) const ALL: &[(&str, Scene)] = &[
     }),
     ("access-network", |app| network(app, false)),
     ("access-network-dark", |app| network(app, true)),
+    ("access-tailscale-off", |app| {
+        tailscale(app, false, None, None)
+    }),
+    ("access-tailscale-off-dark", |app| {
+        tailscale(app, true, None, None);
+    }),
+    ("access-tailscale-on", |app| {
+        tailscale(app, false, Some(443), None);
+    }),
+    ("access-tailscale-on-dark", |app| {
+        tailscale(app, true, Some(443), None);
+    }),
+    ("access-tailscale-setup", |app| {
+        tailscale(app, false, None, Some(setup(false)));
+    }),
+    ("access-tailscale-setup-dark", |app| {
+        tailscale(app, true, None, Some(setup(false)));
+    }),
+    ("access-tailscale-refused", |app| {
+        tailscale(app, false, None, Some(setup(true)));
+    }),
+    ("access-tailscale-disable", |app| {
+        tailscale(app, false, Some(443), Some(Question::Off));
+    }),
+    ("access-tailscale-disable-dark", |app| {
+        tailscale(app, true, Some(443), Some(Question::Off));
+    }),
+    ("access-tailscale-managed", managed),
+    ("access-tailscale-left", |app| left(app, None, None)),
+    ("access-tailscale-network", |app| {
+        left(app, Some(443), Some(Stands::OtherNetwork));
+    }),
+    ("access-tailscale-program", |app| {
+        left(app, Some(8443), Some(Stands::OtherProgram));
+    }),
+    ("access-tailscale-own-lines", own_lines),
     ("access-mcp", |app| {
         agent(app, false, "https://talia.example.com", 0)
     }),
@@ -237,6 +276,81 @@ fn network(app: &mut App, dark: bool) {
         main.access_event(&snapshot());
         main.toggle_addresses();
     }
+}
+
+/// The switch of this computer's server, published at a port or not, and a question before it.
+fn tailscale(app: &mut App, dark: bool, on: Option<u16>, question: Option<Question>) {
+    open(app, dark, "http://127.0.0.1:4773");
+    app.show_as_own();
+    if let Some(main) = app.main_mut() {
+        let mut config = settings_scenes::config(46);
+        let https = json!({"kind": "tailnet", "httpBaseUrl": "https://box.example.ts.net/"});
+        config["directEndpoints"] = on.map_or_else(|| json!([]), |_| json!([https]));
+        main.set_config(&config);
+        main.access_event(&snapshot());
+    }
+    app.show_tailnet(Shown::new(Starts::App, on), question);
+}
+
+fn setup(funnel: bool) -> Question {
+    let look = if funnel {
+        TailnetLook {
+            refused: Some(
+                "Tailscale Funnel is on for port 443: talia would be open to the whole internet, \
+                 not only to your tailnet. Switch Funnel off for this port, or choose another one."
+                    .to_owned(),
+            ),
+            ..TailnetLook::default()
+        }
+    } else {
+        TailnetLook {
+            address: Some("https://box.example.ts.net".to_owned()),
+            ..TailnetLook::default()
+        }
+    };
+    Question::On {
+        port: Box::new(TextEdit::new("443")),
+        checked: Some((443, look)),
+        checking: None,
+    }
+}
+
+fn managed(app: &mut App) {
+    tailscale(app, false, None, None);
+    let shown = Shown {
+        managed: Some("Example's policy does not allow connecting from other devices.".to_owned()),
+        ..Shown::new(Starts::Service, None)
+    };
+    app.show_tailnet(shown, None);
+}
+
+/// Off, with a route that Tailscale did not take down yet.
+fn left(app: &mut App, on: Option<u16>, stands: Option<Stands>) {
+    tailscale(app, false, None, None);
+    let left = Left {
+        serve_port: 443,
+        local_port: 4773,
+        stands,
+    };
+    let shown = Shown {
+        left: Some(left),
+        ..Shown::new(Starts::App, on)
+    };
+    app.show_tailnet(shown, None);
+}
+
+/// A service whose file has a line of somebody's own.
+fn own_lines(app: &mut App) {
+    tailscale(app, false, Some(443), None);
+    let shown = Shown {
+        own_lines: OwnLines::Go(
+            "Note: the unit file is written anew. Lines that go: Nice=5. Lines of your own belong \
+             into `systemctl --user edit talia.service`: those are kept."
+                .to_owned(),
+        ),
+        ..Shown::new(Starts::Service, Some(443))
+    };
+    app.show_tailnet(shown, Some(Question::Off));
 }
 
 /// "Use in another app (MCP)" after so many presses of "Next", the last with a code.

@@ -293,6 +293,7 @@ async fn installing_again_changes_the_options_and_says_so() {
     let look = machine.home().join("web-redesign");
     std::fs::create_dir(&look).unwrap();
     let options = Install {
+        tailscale_serve: None,
         static_dir: Some(look.clone()),
         ..options(&machine)
     };
@@ -325,6 +326,7 @@ async fn installing_again_changes_the_options_and_says_so() {
 
     let elsewhere = Install {
         base_dir: machine.home().join("other"),
+        tailscale_serve: None,
         static_dir: None,
         ..options
     };

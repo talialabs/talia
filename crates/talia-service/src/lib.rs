@@ -53,6 +53,7 @@ use crate::manager::{Manager, State};
 pub use crate::progress::Terminal;
 pub use crate::protect::Protect;
 pub use crate::release::Channel;
+pub use crate::server::{Running, record as server_of};
 use crate::systemd::Systemd;
 pub use crate::systemd::is_inside;
 use crate::unit::EVERYWHERE;
@@ -67,6 +68,10 @@ const APP: &str = ".local/share/talia-app";
 /// What a talia is called with for the last migration that it brings: `update`
 /// asks the new version before anything stops.
 pub const LAST_MIGRATION: [&str; 2] = ["service", "last-migration"];
+
+/// The look of the app's switch, of which only a version that watches Funnel
+/// knows.
+const TAILSCALE: [&str; 2] = ["service", "tailscale"];
 
 /// How often a server that starts is looked at, and for how long. One that
 /// changes a large database goes on after that.
@@ -103,6 +108,9 @@ const OF_THE_SHELL: &[&str] = &[
 #[error("{0}")]
 pub struct Refused(String);
 
+/// The https port of `--tailscale-serve` that nobody has to name.
+const USUAL_SERVE_PORT: u16 = 443;
+
 /// What the service starts the server with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Install {
@@ -113,6 +121,8 @@ pub struct Install {
     pub lan: bool,
     /// Always one port, so that the address stays the same.
     pub port: u16,
+    /// `--tailscale-serve`: published over https on the tailnet, at this port.
+    pub tailscale_serve: Option<u16>,
     /// As it was named, links unresolved: after an update it is the new
     /// version's folder.
     pub static_dir: Option<PathBuf>,
@@ -123,6 +133,13 @@ pub struct Install {
 pub enum Command {
     Install(Install),
     Status,
+    /// Publishes the service that is installed for this data folder over https on
+    /// the tailnet, at this port, or no longer, and restarts it. Nothing else of it
+    /// changes. For the app on this computer.
+    Tailscale {
+        base_dir: PathBuf,
+        port: Option<u16>,
+    },
     Restart,
     Stop,
     Uninstall,
@@ -282,6 +299,12 @@ impl Around {
         } else if options.host != "127.0.0.1" {
             words.push_str(&format!(" --host {}", options.host));
         }
+        if let Some(port) = options.tailscale_serve {
+            words.push_str(" --tailscale-serve");
+            if port != USUAL_SERVE_PORT {
+                words.push_str(&format!(" --tailscale-serve-port {port}"));
+            }
+        }
         words.push_str(&self.folder_words(options));
         if let Some(folder) = &options.static_dir {
             words.push_str(&format!(" --static-dir {}", shown(&self.home, folder)));
@@ -349,6 +372,7 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         Command::Overview { base_dir, json } => service.overview(&base_dir, json).await,
         Command::Install(options) => service.install(&options, true).await,
         Command::Status => service.status().await,
+        Command::Tailscale { base_dir, port } => service.tailscale(&base_dir, port).await,
         Command::Restart => service.restart().await,
         Command::Stop => service.stop().await,
         Command::Uninstall => service.uninstall().await,
@@ -363,6 +387,32 @@ pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
         | Command::FinishLeft { .. }
         | Command::TakeOver(_) => Ok(String::new()),
     }
+}
+
+/// What there is to know before [`Command::Tailscale`] for this data folder:
+/// what becomes of lines of the unit file that are somebody's own. Nothing for a
+/// server that no service runs. It changes nothing.
+///
+/// # Errors
+/// Why the service may not be published, if it is to be.
+pub async fn before_tailscale(
+    base_dir: &Path,
+    publishes: bool,
+    around: &Around,
+) -> Result<Option<String>, Refused> {
+    let Ok(manager) = Manager::reach(around).await else {
+        return Ok(None);
+    };
+    let service = Service::new(around, manager).await;
+    let installed = service.installed().ok().flatten();
+    let Some(before) = installed.filter(|it| it.base_dir == base_dir) else {
+        return Ok(None);
+    };
+    if publishes {
+        service.check_watches_funnel().await?;
+    }
+    let old = std::fs::read_to_string(service.manager.unit()).unwrap_or_default();
+    Ok(service.rewritten(&before, &old))
 }
 
 /// How a start ended.
@@ -545,6 +595,54 @@ impl Service<'_> {
                 path.display()
             ))),
         }
+    }
+
+    /// The same service, published on the tailnet at `port` or not at all.
+    async fn tailscale(&self, base_dir: &Path, port: Option<u16>) -> Result<String, Refused> {
+        let before = self.installed()?.ok_or_else(|| self.not_installed())?;
+        let options = Install {
+            tailscale_serve: port,
+            ..before.clone()
+        };
+        if before.base_dir != base_dir {
+            let now = Install {
+                base_dir: base_dir.to_owned(),
+                ..options
+            };
+            return Err(self.other_folder(&before, &now, "service status"));
+        }
+        if port.is_some() {
+            self.check_watches_funnel().await?;
+        }
+        self.install(&options, true).await
+    }
+
+    /// Refuses to have a server published that would go on when Tailscale Funnel
+    /// opens it to the internet. The installed program may be older than this one,
+    /// which is the app's: it is asked for the words that came with that watch.
+    async fn check_watches_funnel(&self) -> Result<(), Refused> {
+        let program = self.program();
+        let asked = program.to_string_lossy();
+        let ran = manager::run(self.around, &asked, &TAILSCALE, update::PRINTING).await;
+        let version = self.installed_version();
+        let version = version.as_deref().unwrap_or("another version of talia");
+        let ended = match ran {
+            Ok(Some(ran)) if ran.ok && ran.said.trim_start().starts_with('{') => return Ok(()),
+            // As every version ends that does not know the words.
+            Ok(Some(ran)) if ran.ok || ran.status.code() == Some(1) => {
+                return Err(Refused(format!(
+                    "Update the server first. The service runs {version}, which does not see when \
+                     Tailscale Funnel opens it to the whole internet."
+                )));
+            }
+            Ok(Some(ran)) => format!("It ended with {}.", ran.status),
+            Ok(None) => format!("There is no {}.", program.display()),
+            Err(why) => why.to_string(),
+        };
+        Err(Refused(format!(
+            "Nothing was changed: the program of the service, {version}, did not answer whether it \
+             sees when Tailscale Funnel opens it to the whole internet. {ended} Try again."
+        )))
     }
 
     /// `words` is the command that was meant for `before`'s folder, maybe.
@@ -969,10 +1067,15 @@ impl Service<'_> {
             true => "the private network (--lan)".to_owned(),
             false => options.host.clone(),
         };
+        let serves = |options: &Install| match options.tailscale_serve {
+            Some(port) => format!("on, port {port}"),
+            None => "off".to_owned(),
+        };
         let level = |options: &Install| options.log_level.clone().unwrap_or("info".to_owned());
         let both = [
             ("port", before.port.to_string(), now.port.to_string()),
             ("host", host(before), host(now)),
+            ("Tailscale HTTPS", serves(before), serves(now)),
             ("web app", folder(before), folder(now)),
             ("log level", level(before), level(now)),
         ];

@@ -93,7 +93,7 @@ fn line(words: impl Into<String>, color: Color) -> El {
 }
 
 /// What an update restarts, and what runs there (`UpdateEverythingDialog`).
-fn restarts(running: usize, continues: bool) -> String {
+pub(crate) fn restarts(running: usize, continues: bool) -> String {
     let after = if continues {
         " and can resume after the restart"
     } else {
