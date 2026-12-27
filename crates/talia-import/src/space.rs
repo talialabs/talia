@@ -428,7 +428,7 @@ mod tests {
         let disk = |device, free| Disk { device, free };
         let (home, tmp) = (Path::new("/home"), Path::new("/tmp"));
         let short = |target, temporary| -> Vec<(bool, u64, u64)> {
-            { shortages((home, target), (tmp, temporary), room).iter() }
+            { shortages((home, target), (tmp, temporary), room).into_iter() }
                 .map(|one| (one.is_temporary, one.needed, one.free))
                 .collect()
         };

@@ -636,7 +636,9 @@ impl Store {
     /// have all of them.
     pub async fn keep_log_short(&self, bytes: u64) -> Result<()> {
         self.exclusive(move |conn| {
-            let log = conn.path().map(|path| files::wal_path(Path::new(path)));
+            let log = conn
+                .path()
+                .map(|path| files::wal_path(std::path::Path::new(path)));
             let length = log.and_then(|log| std::fs::metadata(log).ok());
             if length.is_some_and(|found| found.len() > bytes) {
                 // A reader that is in the way does not matter: it is tried again.
