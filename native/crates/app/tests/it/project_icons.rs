@@ -1,4 +1,5 @@
-//! One icon for all copies of a project, with two machines: "Desk" is shown, "Tower" beside it.
+//! One icon for all copies of a project, with two machines: "Desk" is shown, "Tower" beside it. With
+//! three there is "Quay" too.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -16,6 +17,7 @@ use crate::{FRAME, scene_with, settle};
 
 const DESK: &str = "env-desk";
 const TOWER: &str = "env-tower";
+const QUAY: &str = "env-quay";
 
 fn tick(runtime: &mut Runtime<App>) {
     runtime.update(|app, tx| {
@@ -26,8 +28,12 @@ fn tick(runtime: &mut Runtime<App>) {
 }
 
 fn open(folder: &Path) -> Runtime<App> {
+    open_scene(folder, "icons-two-machines")
+}
+
+fn open_scene(folder: &Path, name: &str) -> Runtime<App> {
     let clock = || scenes::NOW;
-    let mut runtime = scene_with(folder.to_owned(), "icons-two-machines", SIZE, clock);
+    let mut runtime = scene_with(folder.to_owned(), name, SIZE, clock);
     tick(&mut runtime);
     runtime
 }
@@ -58,6 +64,17 @@ fn found(
     source: &str,
     changed: Option<i64>,
 ) {
+    found_as(runtime, server, &format!("v1-{version}"), source, changed);
+}
+
+/// As [`found`], with this name for the version of the file.
+fn found_as(
+    runtime: &mut Runtime<App>,
+    server: &str,
+    revision: &str,
+    source: &str,
+    changed: Option<i64>,
+) {
     on(runtime, server, |main| {
         let number = actions(main).iter().rev().find_map(|action| match action {
             Action::Call { number, call } if call.method == "assets.createUrl" => {
@@ -68,7 +85,7 @@ fn found(
         });
         let number = number.expect("the icon was asked for");
         let mut answer = json!({
-            "relativeUrl": format!("/api/assets/a/v1-{version}.svg"), "sourcePath": source,
+            "relativeUrl": format!("/api/assets/a/{revision}.svg"), "sourcePath": source,
         });
         if let Some(changed) = changed {
             answer["sourceChangedAt"] = json!(changed);
@@ -305,5 +322,159 @@ fn the_button_keeps_a_chosen_file_that_no_checkout_has() {
     for server in [DESK, TOWER] {
         let sent = given(&mut runtime, server, "faviconPath");
         assert_eq!(sent, [json!("art/mark.svg")], "{server}");
+    }
+}
+
+/// The digests of two pictures' files.
+const LAMP: char = '5';
+const BUOY: char = 'b';
+
+/// Somebody chose this picture of the machine's disk, and its server answers with it.
+fn picks(runtime: &mut Runtime<App>, server: &str, path: &str, digest: char) {
+    change(runtime, server, |one| {
+        one.favicon_path = Some(path.to_owned());
+    });
+    let (_, name) = path.rsplit_once('/').expect("a path");
+    let name = name.strip_suffix(".svg").expect("an svg");
+    let revision = format!("v{}-{name}", digest.to_string().repeat(64));
+    found_as(runtime, server, &revision, path, None);
+}
+
+/// Whose own picture the lighthouse of each of the three is drawn with.
+fn three(runtime: &mut Runtime<App>) -> [&'static str; 3] {
+    let all = [DESK, TOWER, QUAY];
+    let of = all.map(|server| {
+        on(runtime, server, |main| {
+            let mut projects = main.view.shell.projects.iter();
+            let project = projects.find(|one| one.workspace_root.ends_with("/light"));
+            let project = project.expect("the lighthouse");
+            let drawn = main.drawn_icon(project).map(|one| one.expect("a picture"));
+            let own = main.project_picture(project).map(Pixels::signature);
+            (drawn.map(|one| one.signature()), own)
+        })
+    });
+    of.clone().map(|(drawn, _)| {
+        let Some(drawn) = drawn else { return "letters" };
+        let whose = of.iter().position(|(_, own)| *own == Some(drawn));
+        all[whose.expect("a picture of one of them")]
+    })
+}
+
+fn leaves(runtime: &mut Runtime<App>, server: &str) {
+    on(runtime, server, |main| {
+        main.view.connection = Connection::Connecting { failures: 3 };
+    });
+    tick(runtime);
+}
+
+fn shows(runtime: &Runtime<App>, words: &str) -> bool {
+    let mut all = runtime.elements().into_iter().filter_map(|one| one.text);
+    all.any(|text| text.contains(words))
+}
+
+/// One picture that lies elsewhere on each disk is one choice, and the third machine has it too.
+#[test]
+fn the_same_picture_at_two_paths_is_drawn_for_a_machine_without_one() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let scene = "icons-three-machines";
+    let mut runtime = open_scene(folder.path(), scene);
+    picks(&mut runtime, TOWER, "/Users/keeper/icons/lamp.svg", LAMP);
+    picks(&mut runtime, QUAY, "/home/keeper/icons/lamp.svg", LAMP);
+    let [desk, tower, quay] = three(&mut runtime);
+    assert_eq!([tower, quay], [TOWER, QUAY], "each has its own file");
+    assert!([TOWER, QUAY].contains(&desk), "{desk}");
+    for away in [TOWER, QUAY] {
+        leaves(&mut runtime, away);
+        assert_eq!(three(&mut runtime), [desk, tower, quay]);
+    }
+
+    // From what this device kept: nobody has answered at this start.
+    for away in [TOWER, QUAY] {
+        let mut runtime = open_scene(folder.path(), scene);
+        for (server, path) in [
+            (TOWER, "/Users/keeper/icons/lamp.svg"),
+            (QUAY, "/home/keeper/icons/lamp.svg"),
+        ] {
+            change(&mut runtime, server, |one| {
+                one.favicon_path = Some(path.to_owned());
+            });
+        }
+        leaves(&mut runtime, away);
+        assert_eq!(three(&mut runtime), [desk, tower, quay]);
+    }
+}
+
+/// The settings say it is one icon, and the button takes it from a machine that has it.
+#[test]
+fn the_settings_know_the_same_picture_at_two_paths() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut runtime = open_scene(folder.path(), "icons-three-machines");
+    picks(&mut runtime, TOWER, "/Users/keeper/icons/lamp.svg", LAMP);
+    picks(&mut runtime, QUAY, "/home/keeper/icons/lamp.svg", LAMP);
+    on(&mut runtime, DESK, |main| main.set_up_project("desk-light"));
+    tick(&mut runtime);
+    assert!(shows(&runtime, "icons/lamp.svg."));
+    assert!(!shows(&runtime, "Another icon on"));
+    assert!(shows(&runtime, "Chosen on Quay and Tower only."));
+    // A machine with a different one is named.
+    picks(&mut runtime, DESK, "/work/icons/buoy.svg", BUOY);
+    assert!(shows(&runtime, "Another icon on Quay and Tower."));
+    picks(&mut runtime, DESK, "/work/icons/lamp.svg", LAMP);
+    assert!(!shows(&runtime, "Another icon on"));
+    assert!(runtime.find("icon-everywhere").is_none());
+}
+
+/// Two really different ones: each keeps its own, and the third has one of them, always the same.
+#[test]
+fn a_machine_without_an_icon_has_the_same_one_of_two_chosen_ones_at_every_start() {
+    // The two servers answer in either order.
+    for servers in [[TOWER, QUAY], [QUAY, TOWER]] {
+        let folder = tempfile::tempdir().expect("a folder");
+        let scene = "icons-three-machines";
+        let mut runtime = open_scene(folder.path(), scene);
+        let digest = |server: &str| if server == TOWER { BUOY } else { LAMP };
+        // The path is the same: it is the file that counts.
+        let path = "/home/keeper/icons/mark.svg";
+        for server in servers {
+            picks(&mut runtime, server, path, digest(server));
+        }
+        let shown = [TOWER, TOWER, QUAY];
+        assert_eq!(three(&mut runtime), shown);
+        for away in servers {
+            leaves(&mut runtime, away);
+            assert_eq!(three(&mut runtime), shown);
+        }
+
+        let mut runtime = open_scene(folder.path(), scene);
+        for server in servers {
+            change(&mut runtime, server, |one| {
+                one.favicon_path = Some(path.to_owned());
+            });
+        }
+        assert_eq!(three(&mut runtime), shown);
+        // The button gives the one that is shown and not the other at the same path.
+        on(&mut runtime, DESK, |main| {
+            main.set_up_project("desk-light");
+            main.use_icon_everywhere();
+        });
+        let asked = |runtime: &mut Runtime<App>, server: &str| {
+            on(runtime, server, |main| {
+                let all = actions(main).iter();
+                all.filter(|one| matches!(one, Action::Call { call, .. } if call.method == "assets.createUrl"))
+                    .count()
+            })
+        };
+        let before = [TOWER, QUAY].map(|server| asked(&mut runtime, server));
+        tick(&mut runtime);
+        let after = [TOWER, QUAY].map(|server| asked(&mut runtime, server));
+        assert_eq!(after, [before[0] + 1, before[1]]);
+
+        // An icon that was found for it is its own.
+        let mut runtime = open_scene(folder.path(), scene);
+        for server in servers {
+            picks(&mut runtime, server, path, digest(server));
+        }
+        found(&mut runtime, DESK, OLD, "favicon.svg", None);
+        assert_eq!(three(&mut runtime), [DESK, TOWER, QUAY]);
     }
 }

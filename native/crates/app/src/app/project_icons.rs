@@ -4,6 +4,11 @@
 //! those at the same folder of the repository, as the lists group them (`shell::groups`); none is
 //! changed on its server.
 //!
+//! A picture that was chosen from outside the project's folder is known by what is in the file, so the
+//! same one at another path on another machine is one choice. Where really different ones were
+//! chosen, a copy that has no icon at all is drawn with one of them, always the same: letters would
+//! say less.
+//!
 //! A machine that is away counts with what this device kept of it, so nothing changes while
 //! machines come and go. One that does not say when its file changed counts as the oldest, and
 //! where none says it each keeps its own.
@@ -21,7 +26,7 @@ use talia_native_client::shell::groups::{Member, Rules, groups, same_folder};
 use talia_native_client::wire;
 
 use super::kept_list::same_projects;
-use super::project_copies::{is_kept, is_outside, picture_name};
+use super::project_copies::{is_outside, kept_digest, picture_name};
 use super::project_setup::Found;
 use super::{App, Main};
 
@@ -39,6 +44,8 @@ pub(crate) struct Lent {
     pixels: Option<Pixels>,
     /// What was chosen for the other copy; neither where its picture was only found.
     picture: Option<String>,
+    /// Which picture that is.
+    pub(crate) picked: Option<Picked>,
     icon: Option<Value>,
 }
 
@@ -46,7 +53,8 @@ impl PartialEq for Lent {
     fn eq(&self, other: &Self) -> bool {
         let drawn = |one: &Self| one.pixels.as_ref().map(Pixels::signature);
         drawn(self) == drawn(other)
-            && (&self.of, &self.picture, &self.icon) == (&other.of, &other.picture, &other.icon)
+            && (&self.of, &self.picture) == (&other.of, &other.picture)
+            && (&self.picked, &self.icon) == (&other.picked, &other.icon)
     }
 }
 
@@ -67,17 +75,55 @@ struct Twin<'a> {
     found: Option<Found<'a>>,
 }
 
-/// One icon that somebody chose, on one machine or on several.
-#[derive(PartialEq)]
-enum Choice<'a> {
-    Icon(Chosen),
-    /// A picture by its path, and the machine where that is a path of one disk.
-    Picture(&'a str, Option<&'a str>),
+/// Which picture was chosen, the same for the same one on every machine.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Picked {
+    /// From outside the project's folder and not seen, or its server does not say what is in it: the
+    /// path, and the machine whose disk that is of.
+    OfDisk(String, String),
+    /// A file of the project, by its place there, whatever is in it: a checkout may be older.
+    Inside(String),
+    /// From outside the project's folder, by the SHA-256 of the file.
+    File(String),
 }
 
-/// Whether the path is a picture of one machine only.
-fn is_of_one(path: &str) -> bool {
-    is_outside(path) && !is_kept(path)
+impl Picked {
+    fn of(server: &str, path: &str, found: Option<Found<'_>>) -> Self {
+        if !is_outside(path) {
+            return Self::Inside(picture_name(path).to_owned());
+        }
+        let seen = found.filter(|found| holds(path, *found) == Some(true));
+        let digest = kept_digest(path).or_else(|| seen?.version.digest());
+        match digest {
+            Some(digest) => Self::File(digest.to_owned()),
+            None => Self::OfDisk(path.to_owned(), server.to_owned()),
+        }
+    }
+}
+
+/// Whether the picture that was chosen, by its path, is the one that was found: a checkout without
+/// that file has its automatic icon. `None` while its server has not said.
+fn holds(path: &str, found: Found<'_>) -> Option<bool> {
+    let source = found.version.source.as_deref()?;
+    Some(picture_name(source) == picture_name(path))
+}
+
+/// One icon that somebody chose, on one machine or on several.
+#[derive(PartialEq)]
+enum Choice {
+    Icon(Chosen),
+    Picture(Picked),
+}
+
+impl Choice {
+    /// Of different ones the greatest is for the copies without any: a picture before a symbol, and
+    /// by nothing that differs between two starts or machines.
+    fn rank(&self) -> (Option<Picked>, Option<String>) {
+        match self {
+            Choice::Icon(icon) => (None, Some(icon.value().to_string())),
+            Choice::Picture(picked) => (Some(picked.clone()), None),
+        }
+    }
 }
 
 impl<'a> Twin<'a> {
@@ -94,21 +140,21 @@ impl<'a> Twin<'a> {
         self.icon().is_none().then_some(path)
     }
 
-    /// Whether the picture that was chosen for it is the one that was found: a checkout without
-    /// that file has its automatic icon. `None` while its server has not said.
     fn holds(&self) -> Option<bool> {
-        let source = self.found?.version.source.as_deref()?;
-        Some(picture_name(source) == picture_name(self.picture()?))
+        holds(self.picture()?, self.found?)
+    }
+
+    fn picked(&self) -> Option<Picked> {
+        Some(Picked::of(self.member.server, self.picture()?, self.found))
     }
 
     /// What was chosen, if it is there.
-    fn choice(&self) -> Option<Choice<'a>> {
+    fn choice(&self) -> Option<Choice> {
         if let Some(icon) = self.icon() {
             return Some(Choice::Icon(icon));
         }
-        let path = self.picture()?;
-        let of = is_of_one(path).then_some(self.member.server);
-        (self.holds() == Some(true)).then_some(Choice::Picture(picture_name(path), of))
+        let picked = self.picked()?;
+        (self.holds() == Some(true)).then_some(Choice::Picture(picked))
     }
 
     /// The picture nobody chose.
@@ -118,18 +164,18 @@ impl<'a> Twin<'a> {
     }
 
     fn lent(&self, found: Option<Found<'a>>, to: &Twin<'_>) -> Lent {
-        let choice = self.choice();
+        let (picked, icon) = match self.choice() {
+            Some(Choice::Picture(picked)) => (Some(picked), None),
+            Some(Choice::Icon(_)) => (None, self.project().project_icon.clone()),
+            None => (None, None),
+        };
+        let path = self.project().favicon_path.clone();
         Lent {
             of: to.project().favicon_path.clone(),
             pixels: found.map(|one| one.pixels.clone()),
-            picture: match &choice {
-                Some(Choice::Picture(..)) => self.project().favicon_path.clone(),
-                _ => None,
-            },
-            icon: match &choice {
-                Some(Choice::Icon(_)) => self.project().project_icon.clone(),
-                _ => None,
-            },
+            picture: path.filter(|_| picked.is_some()),
+            picked,
+            icon,
         }
     }
 }
@@ -142,12 +188,15 @@ fn newer(one: &Version, other: &Version) -> Ordering {
 
 /// Of these the copy with the newest file; none has a time, none is the newest.
 fn newest<'a>(all: impl Iterator<Item = (Twin<'a>, Found<'a>)>) -> Option<(Twin<'a>, Found<'a>)> {
-    all.max_by(|(_, one), (_, other)| newer(one.version, other.version))
+    let place = |one: &Twin<'a>| (one.member.server, &one.project().id);
+    all.max_by(|(a, one), (b, other)| {
+        newer(one.version, other.version).then_with(|| place(a).cmp(&place(b)))
+    })
 }
 
 /// The icon `to` is drawn with instead of its own, of the copies in `from`.
 fn lend<'a>(to: &Twin<'a>, from: &[Twin<'a>]) -> Option<Lent> {
-    let holders = |wanted: &Choice<'a>| {
+    let holders = |wanted: &Choice| {
         let all = from.iter().copied();
         let all = all.filter(|one| one.choice().as_ref() == Some(wanted));
         newest(all.filter_map(|one| Some((one, one.found?))))
@@ -155,9 +204,8 @@ fn lend<'a>(to: &Twin<'a>, from: &[Twin<'a>]) -> Option<Lent> {
     if to.icon().is_some() {
         return None;
     }
-    if let Some(path) = to.picture() {
-        let of = is_of_one(path).then_some(to.member.server);
-        if let Some((one, found)) = holders(&Choice::Picture(picture_name(path), of)) {
+    if let Some(picked) = to.picked() {
+        if let Some((one, found)) = holders(&Choice::Picture(picked)) {
             let own = to.holds() == Some(true) && found.version.changed_at.is_none();
             return (!own).then(|| one.lent(Some(found), to));
         }
@@ -166,7 +214,7 @@ fn lend<'a>(to: &Twin<'a>, from: &[Twin<'a>]) -> Option<Lent> {
             return None;
         }
     }
-    let mut choices: Vec<(Choice<'a>, Twin<'a>)> = Vec::new();
+    let mut choices: Vec<(Choice, Twin<'a>)> = Vec::new();
     for one in from {
         if let Some(choice) = one.choice()
             && !choices.iter().any(|(known, _)| *known == choice)
@@ -174,18 +222,25 @@ fn lend<'a>(to: &Twin<'a>, from: &[Twin<'a>]) -> Option<Lent> {
             choices.push((choice, *one));
         }
     }
-    match &choices[..] {
-        [(Choice::Icon(_), one)] => return Some(one.lent(None, to)),
-        [(choice, _)] => {
+    let give = |(choice, one): &(Choice, Twin<'a>)| match choice {
+        Choice::Icon(_) => Some(one.lent(None, to)),
+        Choice::Picture(_) => {
             let (one, found) = holders(choice)?;
-            return Some(one.lent(Some(found), to));
+            Some(one.lent(Some(found), to))
         }
-        _ => {}
+    };
+    if let [one] = &choices[..] {
+        return give(one);
     }
     let automatic = { from.iter() }.filter_map(|one| Some((*one, one.automatic()?)));
-    let (one, found) = newest(automatic)?;
-    found.version.changed_at?;
-    Some(one.lent(Some(found), to))
+    if let Some((one, found)) = newest(automatic)
+        && found.version.changed_at.is_some()
+    {
+        return Some(one.lent(Some(found), to));
+    }
+    let has_none = to.found.is_none() && to.picture().is_none();
+    let best = { choices.iter() }.max_by_key(|(choice, _)| choice.rank());
+    best.filter(|_| has_none).and_then(give)
 }
 
 /// The icons that the copies in `all`, one project on all machines, are drawn with.
@@ -273,6 +328,20 @@ impl Main {
         (lent.of == project.favicon_path).then_some(lent)
     }
 
+    /// The other copy's icon that is shown here, where somebody chose it there.
+    pub(crate) fn lent_choice(&self, project: &wire::Project) -> Option<&Lent> {
+        let lent = self.lent_icon(project)?;
+        (lent.picture.is_some() || lent.icon.is_some()).then_some(lent)
+    }
+
+    /// Which picture was chosen for the project on this `server`; none where an icon stands for it.
+    pub(crate) fn picked(&self, server: &str, project: &wire::Project) -> Option<Picked> {
+        let path = project.favicon_path.as_deref()?;
+        let icon = project.project_icon.as_ref().and_then(Chosen::read);
+        let found = self.found_picture(project);
+        icon.is_none().then(|| Picked::of(server, path, found))
+    }
+
     /// What the project is drawn with; none stands for the letters of its name.
     pub(crate) fn shown_icon(&self, project: &wire::Project) -> Option<Shown<'_>> {
         let lent = self.lent_icon(project);
@@ -298,11 +367,9 @@ impl Main {
     /// The picture's path or what was chosen instead, here or for the copy whose icon is shown;
     /// neither where nobody chose. A chosen file that no checkout has is still what was chosen.
     pub(crate) fn icon_choice(&self, project: &wire::Project) -> (Option<String>, Option<Value>) {
-        match self.lent_icon(project) {
-            Some(lent) if lent.picture.is_some() || lent.icon.is_some() => {
-                (lent.picture.clone(), lent.icon.clone())
-            }
-            _ => (project.favicon_path.clone(), project.project_icon.clone()),
+        match self.lent_choice(project) {
+            Some(lent) => (lent.picture.clone(), lent.icon.clone()),
+            None => (project.favicon_path.clone(), project.project_icon.clone()),
         }
     }
 }
