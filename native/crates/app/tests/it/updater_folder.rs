@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use rune::{Key, KeyEvent, PowerEvent, Runtime, Shell};
+use rune::{Key, KeyEvent, PowerEvent, Runtime, Shell, TextEdit};
 use talia_native::app::alerts::{Told, clicked};
 use talia_native::app::everything::Own;
 use talia_native::app::settings::Page;
+use talia_native::app::updater::versions::Stands;
 use talia_native::app::{App, closing};
 use talia_native::scenes;
 use talia_native_client::dictation::{Failure, Heard};
@@ -21,10 +22,12 @@ use talia_native_client::updates::{LIFECYCLE, UPDATE_SERVER_PROGRESS};
 use talia_native_client::{Event, News, Refusal};
 
 use crate::everything::program_ends;
+use crate::report_box::type_in;
 use crate::updater::restart::{Copy, WATCHES, ask, prepared, program};
 use crate::updater::says;
 use crate::updates::{followed, hear, says_to};
 use crate::window::{main_of, toast, toasted};
+use crate::workflows::{editing, write_more};
 use crate::{scene, scene_timed, settle};
 
 /// A program that talks to servers as this one does.
@@ -133,6 +136,22 @@ impl Folder {
             update.is_some_and(|update| update.downloaded.as_deref() == Some(version))
         });
         self.pass(0);
+    }
+
+    fn stands(&self) -> Option<Stands> {
+        self.runtime.state.updater.versions.stands().cloned()
+    }
+
+    fn counts(&self) -> bool {
+        self.stands().is_some_and(|stands| stands.counts())
+    }
+
+    /// So many seconds go by on [`LATE`].
+    fn seconds(&mut self, seconds: usize) {
+        for _ in 0..seconds {
+            LATE.set(LATE.get() + 1_000);
+            settle(&mut self.runtime);
+        }
     }
 
     fn click(&mut self, key: &str) {
@@ -412,6 +431,27 @@ fn with_agents() -> Folder {
     folder
 }
 
+/// Of the scene's threads only so many run, each with a run that was asked for at that time.
+fn works(folder: &mut Folder, runs: &[i64]) {
+    use std::sync::Arc;
+    let runs = runs.to_vec();
+    folder.runtime.update(move |app, _| {
+        set_to_work(app, false);
+        let main = app.main_mut().expect("a window");
+        let mut view = main.view.clone();
+        let shell = Arc::make_mut(&mut view.shell);
+        assert!(shell.threads.len() >= runs.len());
+        for (thread, asked) in shell.threads.iter_mut().zip(runs) {
+            let thread = Arc::make_mut(thread);
+            thread.turn_over = false;
+            thread.state = ThreadState::Working;
+            thread.run.requested = Some(asked);
+        }
+        main.show_at_once(view);
+    });
+    settle(&mut folder.runtime);
+}
+
 /// Every thread of the scene is done, or one runs again.
 fn agents_work(folder: &mut Folder, work: bool) {
     folder.runtime.update(|app, _| set_to_work(app, work));
@@ -505,14 +545,12 @@ fn a_version_that_comes_before_the_last_update_is_done_is_taken_a_little_later()
 #[test]
 fn agents_at_work_are_asked_about_and_can_be_waited_for() {
     let mut folder = with_agents();
+    works(&mut folder, &[1]);
     folder.press_update();
     assert!(says(&folder.runtime, "will be interrupted"));
     folder.click("update-when-done");
     assert!(folder.runtime.find("update-question").is_none());
-    assert!(says(
-        &folder.runtime,
-        "is installed when no agent is working"
-    ));
+    assert!(says(&folder.runtime, "Restarts when 1 agent is done"));
     folder.pass(600_000);
     assert_eq!(folder.runtime.take_shell_request(), None);
     // One stops, and goes on with a message that waited.
@@ -545,7 +583,7 @@ fn begins_not(folder: &mut Folder, what: &str) {
 }
 
 #[test]
-fn a_restart_that_waited_begins_only_when_somebody_is_there_and_pauses() {
+fn a_restart_that_waited_begins_only_when_somebody_is_there() {
     let mut folder = waiting();
     let heard = |folder: &mut Folder, event| {
         let app = |app: &mut App, _: &mut rune::Tx| app.presence.heard(event);
@@ -559,11 +597,12 @@ fn a_restart_that_waited_begins_only_when_somebody_is_there_and_pauses() {
     heard(&mut folder, PowerEvent::SessionActive);
     folder.runtime.state.presence.idle = || Some(Duration::from_secs(60));
     begins_not(&mut folder, "the screen may sleep");
-    folder.runtime.state.presence.idle = || Some(Duration::from_secs(1));
-    begins_not(&mut folder, "somebody types");
-    folder.runtime.state.presence.idle = || Some(Duration::from_secs(8));
+    assert_eq!(folder.stands(), Some(Stands::Away));
+    // The mouse moves all the time.
+    folder.runtime.state.presence.idle = || Some(Duration::ZERO);
+    folder.pass(0);
     folder.pass(60_000);
-    folder.is_restarting("the pause");
+    folder.is_restarting("somebody is back");
 }
 
 #[test]
@@ -581,16 +620,19 @@ fn a_restart_that_waited_opens_no_closed_window() {
     folder
         .runtime
         .update(move |app, tx| clicked(app, &told, tx));
+    folder.pass(0);
     folder.pass(60_000);
     folder.is_restarting("the window is back");
 }
 
-/// Whoever agreed to it and then closed the window did not mean the agents that began since.
+/// Whoever agreed to it and then closed the window did not mean the agents that began since, but
+/// those that worked at the press.
 #[test]
-fn a_leave_to_interrupt_agents_ends_with_the_window() {
+fn a_leave_to_interrupt_agents_is_for_those_of_the_press_also_after_the_window_was_closed() {
     let mut folder = with_agents();
+    works(&mut folder, &[1]);
     folder.runtime.update(|app, tx| {
-        app.restart_when_free(true);
+        app.restart_when_free(app.works_here());
         app.outlives_window(|| ());
         closing::closed(app, tx);
     });
@@ -602,11 +644,13 @@ fn a_leave_to_interrupt_agents_ends_with_the_window() {
     folder
         .runtime
         .update(move |app, tx| clicked(app, &told, tx));
-    begins_not(&mut folder, "an agent works");
-    agents_work(&mut folder, false);
+    works(&mut folder, &[1, 2]);
+    begins_not(&mut folder, "an agent that began since");
+    assert_eq!(folder.stands(), Some(Stands::Agents(1)));
+    works(&mut folder, &[1]);
     folder.pass(0);
     folder.pass(60_000);
-    folder.is_restarting("the agents are done");
+    folder.is_restarting("only what was agreed to works");
 }
 
 #[test]
@@ -618,14 +662,17 @@ fn a_restart_that_waited_does_not_close_what_is_open() {
     });
     settle(&mut folder.runtime);
     begins_not(&mut folder, "a dialog");
+    assert!(says(&folder.runtime, "you have closed what is open"));
     folder.runtime.key(KeyEvent::from(Key::Escape));
     settle(&mut folder.runtime);
+    // The window is looked at again a second later.
+    folder.pass(1_000);
     folder.pass(60_000);
     folder.is_restarting("the closed dialog");
 }
 
 #[test]
-fn a_restart_that_waited_leaves_a_field_alone_but_not_a_messages() {
+fn a_restart_that_waited_leaves_a_field_alone_but_not_a_messages_or_a_search() {
     let mut folder = waiting();
     folder.runtime.update(|app, tx| {
         let now = app.time();
@@ -647,13 +694,30 @@ fn a_restart_that_waited_leaves_a_field_alone_but_not_a_messages() {
         assert!(is_it, "{field}: {held:?}");
     };
     kept(&folder, "thread-find-field");
-    begins_not(&mut folder, "a search in the thread");
+    folder.pass(1_000);
+    assert!(folder.counts(), "a search: {:?}", folder.stands());
+    // As "Rename" of its menu does: the keyboard goes into the field.
     folder.runtime.update(|app, tx| {
-        app.main_mut().expect("main").close_find();
+        let main = app.main_mut().expect("main");
+        main.close_find();
+        let thread = main.thread_id().expect("a thread").to_owned();
+        main.start_title_rename(&thread);
+        tx.focus_when_shown("title-rename", false);
+    });
+    settle(&mut folder.runtime);
+    kept(&folder, "title-rename");
+    type_in(&mut folder.runtime, "Winter lamps");
+    begins_not(&mut folder, "a title being written");
+    assert_eq!(folder.stands(), Some(Stands::Field));
+    let written = main_of(&folder.runtime).title_rename().expect("the field");
+    assert!(written.text.text.contains("Winter lamps"));
+    folder.runtime.update(|app, tx| {
+        app.main_mut().expect("main").cancel_title_rename();
         tx.focus("message", true);
     });
     settle(&mut folder.runtime);
     kept(&folder, "message");
+    folder.pass(1_000);
     folder.pass(60_000);
     folder.is_restarting("the message, whose words are kept");
 }
@@ -676,7 +740,7 @@ fn pressed_while_quiet(press: fn(&mut App), then: i64) {
     // Nobody agreed to this one.
     agents_work(&mut folder, true);
     begins_not(&mut folder, "an agent that began since");
-    assert!(says(&folder.runtime, "when no agent is working"));
+    assert!(says(&folder.runtime, "Restarts when 1 agent is done"));
     agents_work(&mut folder, false);
     folder.pass(0);
     folder.pass(60_000);
@@ -693,7 +757,7 @@ fn everything_now_agrees_only_to_what_the_window_said() {
     pressed_while_quiet(App::update_everything, 1_000);
 }
 
-/// Everything is updated, and this app waits for a free moment.
+/// Everything is updated, and this app counts down.
 fn about_to_restart() -> Folder {
     let mut folder = Folder::new(scene("light"));
     folder.runtime.update(|app, _| app.show_as_own());
@@ -726,7 +790,7 @@ fn later_keeps_the_app_from_its_restart_in_the_window_and_in_the_message() {
             settle(&mut folder.runtime);
         }
         assert!(folder.runtime.state.everything.run().is_none());
-        assert!(!says(&folder.runtime, "at the next free moment"), "{from}");
+        assert!(!says(&folder.runtime, "Restarts in"), "{from}");
         folder.pass(0);
         folder.pass(60_000);
         assert!(!folder.runtime.state.updater.preparing(), "{from}");
@@ -837,20 +901,237 @@ fn a_run_goes_to_the_version_that_it_began_with() {
 #[test]
 fn a_restart_agreed_to_interrupts_agents_but_not_those_of_later() {
     let mut folder = with_agents();
-    folder.runtime.update(|app, _| app.restart_when_free(true));
+    works(&mut folder, &[1]);
+    folder
+        .runtime
+        .update(|app, _| app.restart_when_free(app.works_here()));
     settle(&mut folder.runtime);
-    assert!(says(&folder.runtime, "is installed as soon as you pause"));
-    folder.runtime.state.presence.idle = || Some(Duration::from_secs(60));
-    begins_not(&mut folder, "gone");
-    folder.runtime.state.presence.idle = || Some(Duration::from_secs(8));
-    begins_not(&mut folder, "agents that began meanwhile");
-    assert!(says(&folder.runtime, "when no agent is working"));
-
-    let mut folder = with_agents();
-    folder.runtime.update(|app, _| app.restart_when_free(true));
+    assert!(folder.counts(), "{:?}", folder.stands());
+    // The same thread goes on with another message, which nobody agreed to.
+    works(&mut folder, &[2]);
+    begins_not(&mut folder, "an agent that began meanwhile");
+    assert_eq!(folder.stands(), Some(Stands::Agents(1)));
+    works(&mut folder, &[1]);
     folder.pass(0);
     folder.pass(60_000);
     folder.is_restarting("agreed to");
+}
+
+thread_local!(static LATE: Cell<i64> = const { Cell::new(0) });
+
+/// The window of the arrow after "Update", with the clock of the test. Somebody moves the mouse all
+/// the time. The threads of `at_press` work when it is pressed.
+fn pressed_in_the_window(at_press: &[i64]) -> Folder {
+    LATE.set(0);
+    let mut folder = Folder::new(scene_timed("light", || scenes::NOW + LATE.get()));
+    folder.runtime.update(|app, _| {
+        app.show_as_own();
+        app.presence.idle = || Some(Duration::ZERO);
+    });
+    folder.put("0.2.0", "Lists", FITS);
+    folder.is_ready("0.2.0");
+    works(&mut folder, at_press);
+    folder.click("release");
+    folder.click("updates-go");
+    folder
+}
+
+#[test]
+fn the_window_counts_down_and_moving_the_mouse_does_not_stop_it() {
+    let mut folder = pressed_in_the_window(&[]);
+    assert!(says(&folder.runtime, "Restarts in 5 seconds"));
+    folder.seconds(3);
+    assert!(says(&folder.runtime, "Restarts in 2 seconds"));
+    // Closed and opened again, it goes on.
+    folder.runtime.update(|app, _| app.close_updates());
+    settle(&mut folder.runtime);
+    assert!(says(&folder.runtime, "Restarts in a few seconds."));
+    folder.click("release");
+    assert!(!says(&folder.runtime, "Restarts in a few seconds."));
+    folder.seconds(1);
+    assert!(says(&folder.runtime, "Restarts in 1 second"));
+    assert!(!folder.runtime.state.updater.preparing());
+    folder.seconds(1);
+    folder.is_restarting("the countdown");
+}
+
+/// One message at a time says that there is a new version.
+#[test]
+fn the_message_that_a_version_is_ready_goes_when_the_restart_is_said() {
+    let folder = about_to_restart();
+    let said = main_of(&folder.runtime).notices_said();
+    let titles: Vec<&str> = said.iter().map(|(_, title, _)| title.as_str()).collect();
+    assert_eq!(titles, ["talia 0.2.0 is ready"]);
+}
+
+/// The page that adds a server shows neither the window nor the message.
+#[test]
+fn nothing_counts_down_where_it_is_not_seen() {
+    let mut folder = pressed_in_the_window(&[]);
+    folder.runtime.update(|app, _| {
+        app.name_scripted("env-desk");
+        app.show_as_own();
+        app.add_machine();
+    });
+    settle(&mut folder.runtime);
+    assert!(folder.runtime.state.main().is_none());
+    folder.seconds(60);
+    assert!(!folder.runtime.state.updater.preparing());
+    assert_eq!(folder.stands(), Some(Stands::Open));
+}
+
+/// The quit asks about words that were not saved, and an agent begins while the question stands.
+#[test]
+fn an_agent_that_begins_while_the_quit_asks_is_not_interrupted() {
+    let (runtime, _) = editing();
+    let mut folder = Folder::new(runtime);
+    folder.runtime.update(|app, _| app.show_as_own());
+    folder.put("0.2.0", "Lists", FITS);
+    folder.is_ready("0.2.0");
+    works(&mut folder, &[]);
+    write_more(&mut folder.runtime, "x");
+    folder.runtime.update(|app, _| {
+        app.update_everything();
+        app.restart_now();
+    });
+    prepared(&mut folder.runtime);
+    assert!(says(&folder.runtime, "Quit without saving?"));
+    works(&mut folder, &[1]);
+    folder.runtime.click("parting-yes");
+    assert_eq!(folder.runtime.take_shell_request(), None);
+    assert_eq!(folder.stands(), Some(Stands::Agents(1)));
+}
+
+/// A field that is neither in a dialog nor written down, while the keyboard is in the window.
+#[test]
+fn a_name_half_written_behind_the_window_is_waited_for() {
+    let mut folder = pressed_in_the_window(&[]);
+    let names = |folder: &mut Folder, words: &'static str| {
+        let name = move |app: &mut App, _: &mut rune::Tx| {
+            let main = app.main_mut().expect("main");
+            main.name_definition(true);
+            *main.naming_mut() = TextEdit::new(words);
+        };
+        folder.runtime.update(name);
+        settle(&mut folder.runtime);
+    };
+    names(&mut folder, "ship");
+    folder.seconds(60);
+    assert!(!folder.runtime.state.updater.preparing());
+    assert!(says(&folder.runtime, "the name of a new workflow"));
+    // The field stays open when its page is left. Empty, it holds nothing.
+    names(&mut folder, "");
+    folder.seconds(6);
+    folder.is_restarting("nothing is written");
+}
+
+#[test]
+fn restart_now_does_not_wait_for_the_end_of_the_countdown() {
+    let mut folder = pressed_in_the_window(&[]);
+    folder.click("updates-restart");
+    folder.is_restarting("Restart now");
+}
+
+#[test]
+fn the_window_says_how_many_agents_are_waited_for_and_asks_before_it_stops_them() {
+    let mut folder = pressed_in_the_window(&[]);
+    folder.seconds(2);
+    works(&mut folder, &[1, 2]);
+    assert!(says(&folder.runtime, "Restarts when 2 agents are done"));
+    folder.seconds(60);
+    assert!(!folder.runtime.state.updater.preparing());
+    folder.click("updates-restart");
+    assert!(folder.runtime.find("update-question").is_some());
+    assert!(says(&folder.runtime, "will be interrupted"));
+    folder.click("update-when-done");
+    folder.seconds(60);
+    assert!(!folder.runtime.state.updater.preparing());
+    assert_eq!(folder.stands(), Some(Stands::Agents(2)));
+    works(&mut folder, &[]);
+    assert_eq!(folder.stands(), Some(Stands::In(5)));
+    folder.seconds(5);
+    folder.is_restarting("the agents are done");
+}
+
+/// The window named one agent, and "Update" agreed to that one for as long as the run lasts.
+#[test]
+fn an_agent_of_the_press_is_interrupted_and_one_of_later_is_not() {
+    let mut folder = pressed_in_the_window(&[1]);
+    assert!(folder.counts(), "{:?}", folder.stands());
+    // The person locks the screen, and somebody else's message starts an agent.
+    let heard = |folder: &mut Folder, event| {
+        let app = |app: &mut App, _: &mut rune::Tx| app.presence.heard(event);
+        folder.runtime.update(app);
+        settle(&mut folder.runtime);
+    };
+    heard(&mut folder, PowerEvent::ScreenLocked);
+    assert_eq!(folder.stands(), Some(Stands::Away));
+    works(&mut folder, &[1, 2]);
+    folder.seconds(60);
+    heard(&mut folder, PowerEvent::ScreenUnlocked);
+    assert!(says(&folder.runtime, "Restarts when 1 agent is done"));
+    works(&mut folder, &[1]);
+    folder.seconds(5);
+    folder.is_restarting("the agent of later is done");
+}
+
+#[test]
+fn after_later_in_the_countdown_the_arrow_leads_back() {
+    let mut folder = pressed_in_the_window(&[]);
+    folder.seconds(2);
+    folder.click("updates-later");
+    assert!(folder.runtime.find("updates-card").is_none());
+    folder.seconds(60);
+    assert!(!folder.runtime.state.updater.preparing());
+    assert_eq!(folder.stands(), None);
+    folder.click("release");
+    folder.click("updates-go");
+    assert_eq!(folder.stands(), Some(Stands::In(5)));
+    folder.seconds(5);
+    folder.is_restarting("the second time");
+}
+
+#[test]
+fn what_is_written_and_kept_nowhere_is_named_and_waited_for() {
+    let mut folder = pressed_in_the_window(&[]);
+    folder.runtime.update(|app, _| {
+        let main = app.main_mut().expect("main");
+        main.open_settings(Page::Scheduled);
+        main.new_task();
+    });
+    settle(&mut folder.runtime);
+    // The keyboard is in the window of the updates, not in what is written.
+    assert!(folder.runtime.find("updates-card").is_some());
+    let words = "sent or discarded what is typed into Settings";
+    assert!(says(&folder.runtime, words), "{:?}", folder.stands());
+    folder.seconds(60);
+    assert!(!folder.runtime.state.updater.preparing());
+    folder
+        .runtime
+        .update(|app, _| app.main_mut().expect("main").close_settings());
+    settle(&mut folder.runtime);
+    folder.seconds(6);
+    folder.is_restarting("nothing is lost");
+}
+
+#[test]
+fn what_is_dictated_is_waited_for() {
+    let (runtime, _mic) = crate::dictation::ready();
+    let mut folder = Folder::new(runtime);
+    folder.put("0.2.0", "Lists", FITS);
+    folder.is_ready("0.2.0");
+    crate::dictation::click(&mut folder.runtime, "dictate");
+    folder.runtime.update(|app, _| app.update_everything());
+    settle(&mut folder.runtime);
+    assert!(says(&folder.runtime, "when you have finished dictating"));
+    begins_not(&mut folder, "somebody speaks");
+    crate::dictation::click(&mut folder.runtime, "dictate");
+    crate::dictation::written(&mut folder.runtime, "and the horn");
+    assert!(folder.counts(), "{:?}", folder.stands());
+    folder.pass(60_000);
+    folder.is_restarting("the words are there");
+    let words = main_of(&folder.runtime).draft_words();
+    assert!(words.contains("and the horn"));
 }
 
 #[test]

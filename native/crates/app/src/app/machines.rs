@@ -1426,7 +1426,7 @@ impl Main {
 
     /// What stands on this screen and is kept nowhere else, but for files. More than a quit asks
     /// about: that loses a rewritten title without a word, as the web app does.
-    fn only_on_screen(&self) -> Vec<String> {
+    pub(super) fn only_on_screen(&self) -> Vec<String> {
         let mut lost = self.unsaved_work(false);
         let issues = self.issues_written_on();
         if issues > 0 {
@@ -1441,6 +1441,26 @@ impl Main {
         if let Some(card) = self.being_written_anywhere() {
             lost.push(format!("what is typed into {card}"));
         }
+        let marks = |main: &Self| {
+            let comment = main.mark_field();
+            comment.is_some_and(|field| !field.text.trim().is_empty())
+        };
+        let typed = [
+            (self.has_typed_voice(), "the new word for dictation"),
+            (self.binding_edit().is_some(), "the changed shortcut"),
+            (self.writes_a_reason(), "the reason for a workflow"),
+            (
+                // It stays open when its page is left, also while it is empty.
+                { self.definition_naming() }.is_some_and(|name| !name.text.trim().is_empty()),
+                "the name of a new workflow",
+            ),
+            (
+                self.of_panes(marks).contains(&true),
+                "the comment on a page",
+            ),
+        ];
+        let typed = typed.into_iter().filter(|(is, _)| *is);
+        lost.extend(typed.map(|(_, what)| what.to_owned()));
         lost
     }
 

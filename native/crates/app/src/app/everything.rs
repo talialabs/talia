@@ -23,6 +23,7 @@ use talia_native_client::updater::states::{Action, Failed as AppFailed, Status};
 use talia_native_client::updates::kept::{self, Kept, KeptApp, KeptRun};
 use talia_native_client::updates::{self as update, Handed, Method, Stage, Way};
 
+use super::updater::versions::{Stands, Works};
 use super::{App, Main, Notice};
 
 pub(crate) const WAKE: WakeKey = WakeKey::new(259);
@@ -287,7 +288,7 @@ impl Step {
 pub enum Own {
     /// For the servers, and for its own download.
     Waits,
-    /// It restarts at a free moment, or the person is being asked.
+    /// It counts down, waits for something, or the person is being asked.
     Restarts,
     /// It is ready. Not everything went well, so the person says when it restarts.
     Asks,
@@ -323,8 +324,8 @@ pub struct Run {
     pub app: Option<OwnStep>,
     /// The version that everything goes to, as it was at the press.
     pub goal: Option<String>,
-    /// The same for this app's restart as [`Step::interrupts`].
-    pub interrupts: bool,
+    /// The agents of this app's own server that the window named when the person pressed "Update".
+    pub interrupts: Works,
     /// The person said that this app restarts although not everything went well.
     pub agreed: bool,
     /// The version that this app did not go to: its restart was put off, or it was closed before.
@@ -394,8 +395,8 @@ pub struct State {
     told: bool,
     /// They are to be told, by then at the latest.
     tells: Option<Option<Millis>>,
-    /// The message that this app will restart, and on which server's screen it stands.
-    restarts: Option<(String, u64)>,
+    /// The message that this app will restart, on which server's screen it stands, and what it says.
+    restarts: Option<(String, u64, String)>,
     /// A look for newer versions answered while a run was open.
     looked: bool,
     /// Until when the machines are waited for that look for newer programs.
@@ -691,11 +692,10 @@ impl App {
         if let Some(update) = update.filter(|update| update.status == Status::Downloading) {
             return (Sign::Downloading(update.percent), update.words());
         }
-        let words = if self.updater.versions.waits() {
+        let words = if let Some(stands) = self.updater.versions.stands() {
             let version = { update }.and_then(|update| update.version());
             let version = version.unwrap_or_default();
-            let when = self.updater.versions.waits_for();
-            format!("Update {version} is installed {when}.")
+            format!("Update {version} is ready. {}.", stands.words())
         } else {
             "Restarting…".to_owned()
         };
@@ -763,6 +763,22 @@ impl App {
         } else {
             self.everything.pressed = false;
         }
+    }
+
+    /// The restart that the person chose on the About page, where there is nothing else to do. The
+    /// window shows it as it shows the end of a run.
+    pub(crate) fn restarts_alone(&self, plan: &Plan) -> Option<Run> {
+        if !self.updater.versions.waits() || plan.has_others() {
+            return None;
+        }
+        let app = OwnStep {
+            to: self.updates_to()?.to_owned(),
+            stands: Own::Restarts,
+        };
+        Some(Run {
+            app: Some(app),
+            ..Run::default()
+        })
     }
 
     pub fn close_updates(&mut self) {
@@ -854,7 +870,11 @@ impl App {
         let mut run = Run {
             app: plan.app().map(own_step),
             goal: goal.map(str::to_owned),
-            interrupts: agreed && own.is_some_and(|row| row.running > 0),
+            interrupts: if agreed && own.is_some() {
+                self.works_here()
+            } else {
+                Works::new()
+            },
             ..Run::default()
         };
         for row in plan.updating() {
@@ -954,7 +974,7 @@ impl App {
 
     fn go_on(&mut self, now: Millis) -> bool {
         let Some(mut run) = self.everything.run.take() else {
-            self.say_of_restart(false);
+            self.say_of_restart(false, None);
             self.keep_run();
             return false;
         };
@@ -969,7 +989,7 @@ impl App {
             self.go_on_with_own(&mut run);
         }
         let mut changed = run != before;
-        self.say_of_restart(run.own() == Some(&Own::Restarts));
+        self.say_of_restart(run.own() == Some(&Own::Restarts), Some(&run));
         changed |= self.tell_how_it_went(&run, now);
         if before.is_open() && !run.is_open() && !run.is_empty() {
             self.tell_the_end(&run);
@@ -1043,6 +1063,8 @@ impl App {
         let update = state.update();
         let refused = update.and_then(|update| update.refused.clone());
         match app.stands {
+            // Chosen on the About page while the others were updated.
+            Own::Waits if state.versions.waits() => app.stands = Own::Restarts,
             Own::Waits if state.is_downloading() || state.is_restarting() => {}
             Own::Waits if update.is_none_or(|update| update.action() != Action::Install) => {
                 let failed = update.filter(|update| update.failed.is_some());
@@ -1053,13 +1075,13 @@ impl App {
             Own::Waits if asks => app.stands = Own::Asks,
             Own::Waits => {
                 app.stands = Own::Restarts;
-                self.everything.open = false;
                 let unknown = self.threads_running().0 == 0 && !self.is_quiet();
-                if unknown && !run.interrupts {
+                if unknown && run.interrupts.is_empty() {
                     // This app's own server does not say who works: the person is asked.
+                    self.everything.open = false;
                     self.begin_restart();
                 } else {
-                    self.restart_when_free(run.interrupts);
+                    self.restart_when_free(run.interrupts.clone());
                 }
             }
             // A server that had taken its update on failed after all.
@@ -1086,29 +1108,55 @@ impl App {
         }
     }
 
-    /// The message with "Later", for as long as this app is about to restart by itself.
-    fn say_of_restart(&mut self, restarts: bool) {
-        let restarts = restarts && self.updater.versions.waits();
-        if !restarts {
-            if let Some((server, number)) = self.everything.restarts.take()
+    /// The message with "Restart now" and "Later", while this app is about to restart by itself and
+    /// the window does not say so. `of_run`: a run ends with that. Any other restart is only said
+    /// once it counts down.
+    fn say_of_restart(&mut self, of_run: bool, run: Option<&Run>) {
+        let in_window =
+            self.everything.open && run.is_none_or(|run| run.own() == Some(&Own::Restarts));
+        let stands = self.updater.versions.stands();
+        let said = stands.filter(|stands| !in_window && (of_run || stands.counts()));
+        // Not each second: a screen reader reads all of it.
+        let said = said.map(|stands| match stands {
+            Stands::In(_) => (true, "Restarts in a few seconds.".to_owned()),
+            _ => (false, format!("{}.", stands.words())),
+        });
+        let Some((counts, words)) = said else {
+            if let Some((server, number, _)) = self.everything.restarts.take()
                 && let Some(main) = self.server_mut(&server)
             {
                 main.dismiss_notice(number);
             }
             return;
-        }
-        if self.everything.restarts.is_some() {
+        };
+        let before = self.everything.restarts.take();
+        if let Some(before) = before.as_ref().filter(|(_, _, said)| *said == words) {
+            self.everything.restarts = Some(before.clone());
             return;
         }
         let version = self.updates_to().unwrap_or_default();
-        let title = format!("talia {version} is ready");
+        let notice = Notice::info(format!("talia {version} is ready"))
+            .text(words.clone())
+            .other("Later", |main| main.restart_later = true)
+            .action("Restart now", |main| main.restart_now = true)
+            .stays();
+        if let Some((server, number, _)) = before {
+            if let Some(main) = self.server_mut(&server)
+                && main.has_notice(number)
+            {
+                main.replace_notice(number, notice);
+                self.everything.restarts = Some((server, number, words));
+                return;
+            }
+            // Closed by the person: said once more right before it happens.
+            if !counts {
+                self.everything.restarts = Some((server, number, words));
+                return;
+            }
+        }
         let server = self.shown_server().to_owned();
         if let Some(main) = self.main_mut() {
-            let notice = Notice::info(title)
-                .text("This app restarts into it at the next free moment.")
-                .action("Later", |main| main.restart_later = true)
-                .stays();
-            self.everything.restarts = Some((server, main.notify(notice)));
+            self.everything.restarts = Some((server, main.notify(notice), words));
         }
     }
 
