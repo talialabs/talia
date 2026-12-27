@@ -48,27 +48,31 @@ the highest there was, given out or built. (`plan-test`.)
   | none, 16, yes | 1544 | 316 | 195 | 397 | 170 |
   | **none, 1, yes, no line tables** | 875 | 193 | 79 | 274 | not measured |
 
+  Speed with a home of 930 MB (`tests/web/large`, eight rounds each): start, thread list, long thread and search are the same within the
+  noise for all of them. A large page is drawn in 188 to 190 ms of processor time instead of 185 to 188. Line tables were never in what is given out.
+
   Going on from the build before does not help when a crate that nearly all others use has changed (December 27). One more field in a type
-  of `talia-contracts` makes the compiler write the program of every crate above it again, even where the result is the same byte for byte:
-  90 crates, 35 to 41 minutes on GitHub's Mac, no less than from nothing. It is neither the name under which it keeps its notes (one
-  more library in a low crate changes that; with a name that stays the time was the same) nor the codegen-units (16 and 256: the same,
-  and a larger program). So the work itself had to become less.
-- **Our own crates are built with `opt-level = "s"`, those of others with 3** (December 27). Below 2 and with `"s"` the compiler shares generic code,
-  such as the reading and writing of JSON for a type: written once, with 3 again in every crate that uses it. (Sharing alone, at 3, brought most of it: 492.) GitHub's arm64 Linux, slower
-  sort of machine, seconds; "wide" are two real steps of `main` in one:
+  of `talia-contracts` makes the compiler write the program of the 90 crates above it again: 35 and 37 minutes on GitHub's Mac, where one from
+  nothing took between 27 and 41. (After some changes, a line more in a source or one in `talia-store`, each piece came out the same byte for
+  byte, and it had still been made again.) It is neither the name under which it keeps its notes (one more library in a low crate changes that;
+  with a name that stays the time was the same) nor the codegen-units (16 and 256: the same, and a larger program). So the work had to
+  become less.
+- **Our own crates of the server are built with `opt-level = "s"`, those of others with 3** (December 27). Below 2 and with `"s"` the compiler shares
+  generic code, such as the reading and writing of JSON for a type: it is written once, with 3 again in every crate that uses it. (Sharing
+  alone, at 3, brought most of it: 492 s.) What our crates use of other people's generic code is `"s"` with them. GitHub's arm64 Linux, slower sort
+  of machine, seconds; "wide" is a step of `main` that changed `talia-contracts`:
 
   | ours at | nothing | wide | program, MB | memory at rest, MB | four agents write at once: processor time, s |
   |---|---|---|---|---|---|
   | 3 (until then) | 1352 | 1044 | 279 | 147 | 1.65 |
-  | 1 | 760 | 440 | 248 | 140 | 1.72 |
+  | 1 | 760 | 440 | 248 | 141 | 1.72 |
   | **"s"** | 775 | 432 | 243 | 131 | 1.74 |
   | "s", nine crates of the database and the threads at 3 | 872 | 538 | 277 | 134 | 1.70 |
 
-  What a person waits for (`tests/web/large`, ten rounds each: start, thread list, long thread, scrolling, sending, search) is the same within
-  the noise, a page is drawn in 186 ms with each of them, and an import takes the same time.
-
-  Speed with a home of 930 MB (`tests/web/large`, eight rounds each): start, thread list, long thread and search are the same within the
-  noise for all of them. A large page is drawn in 188 to 190 ms of processor time instead of 185 to 188. Line tables were never in what is given out.
+  What a person waits for (`tests/web/large`, ten rounds each: start, thread list, long thread, scrolling, sending, search) takes the same time within
+  the noise, and an import too. The server's processor time is up to a tenth higher in some steps, by 10 to 30 ms. Ranking 10,000 threads for
+  the palette took 57 ms instead of 46 for nine searches (x86-64). A page is drawn as before: other people's crates and `native/crates/page` do that.
+  `package."*"` also builds build scripts and macros at 3; that costs little.
 - **A folder that cannot be kept or unpacked costs time and nothing else.** On December 26 the app's had filled the Mac's disk, and a finished
   version was red for it.
 - VERSION beside the app and Info.plist, which is under the signature, say the whole commit of the app and of its server (`talia`, `server`;
