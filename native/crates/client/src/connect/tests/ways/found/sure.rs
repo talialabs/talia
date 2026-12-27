@@ -388,6 +388,49 @@ async fn one_that_is_paired_directly_meanwhile_stays_only_if_the_machine_tells_i
     }
 }
 
+/// An app in between kept one at home from before, and one of Tailscale that it had heard itself. The
+/// second is in no doubt, and so nor is what it is given before the machine has told its list.
+#[tokio::test]
+async fn one_of_tailscale_beside_one_from_before_stays_paired() {
+    let mut stage = Stage::new().await;
+    let door = Door::to(&stage.there.machine, true).await;
+    stage.trust = leading(&[HOST], &door, true);
+    let near = format!("http://{HOST}:{}", port(&door));
+    let told = json!([{"httpBaseUrl": near, "kind": "tailnet"}]);
+    *stage.there.endpoints.lock().expect("the addresses") = Some(told);
+    let mut both = Both::over_these(None, door, stage, true).await;
+    both.over(ACCOUNT).await;
+    both.hears(1);
+    both.over(&near).await;
+    both.on_disk().await;
+    let (_silent, at_home) = a_port().await;
+    let at_home = format!("http://0.0.0.0:{at_home}");
+    both.as_before(&[&at_home]);
+    both.as_between();
+
+    both.start_again(None, true).await;
+    let connected = |view: &View| matches!(view.connection, State::Connected { .. });
+    both.until("it is connected", connected).await;
+    both.client.act(Action::PairDirectly(near.clone()));
+    both.until("it is paired", |view| view.found.is_paired(&near))
+        .await;
+    both.start_again(None, true).await;
+    let kept = both.stage.store().direct_ways(MACHINE).ways;
+    let kept: Vec<_> = { kept.iter() }
+        .map(|one| (&*one.found.origin, one.sure))
+        .collect();
+    assert_eq!(kept, [(&*near, true)]);
+    // The one at home still is, so the list is asked for, and then the app goes back.
+    let kept: Value = serde_json::from_str(&both.kept_addresses()).expect("JSON");
+    assert!(both.kept_addresses().contains(&at_home) && kept["checked"] != true);
+    both.hears(1);
+    both.until("the one at home goes", |view| found(view) == [&*near])
+        .await;
+    both.over(&near).await;
+    let view = both.until("the view", |_| true).await;
+    assert!(view.found.is_paired(&near));
+}
+
 /// A list without any address says nothing of those that are there.
 #[tokio::test]
 async fn an_empty_list_takes_none_from_before_away() {
