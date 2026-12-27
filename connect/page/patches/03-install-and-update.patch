@@ -1,8 +1,8 @@
 diff --git a/apps/web/src/components/CommandBlock.browser.test.tsx b/apps/web/src/components/CommandBlock.browser.test.tsx
-index 8cb8037e6c..0bf7eeda1a 100644
+index 8cb8037e6c..8b828c1d01 100644
 --- a/apps/web/src/components/CommandBlock.browser.test.tsx
 +++ b/apps/web/src/components/CommandBlock.browser.test.tsx
-@@ -18,4 +18,18 @@ describe("CommandBlock", () => {
+@@ -18,4 +18,19 @@ describe("CommandBlock", () => {
      expect(writeText).toHaveBeenCalledWith("curl -fsSL https://t3.codes/install.sh | sh");
      writeText.mockRestore();
    });
@@ -16,7 +16,8 @@ index 8cb8037e6c..0bf7eeda1a 100644
 +      { router: false },
 +    );
 +
-+    const line = screen.getByText(command).element();
++    // Not exact: the "$" in front belongs to the same text.
++    const line = screen.getByText(command, { exact: false }).element();
 +    expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
 +    expect(line.clientHeight).toBeGreaterThan(30);
 +  });
