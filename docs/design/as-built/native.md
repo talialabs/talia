@@ -4484,6 +4484,10 @@ A setting is offered only when what it sets exists here. Missing, with whose row
   that only a rewrite gives back. The rewrite asks first; without the right or the server's offer the
   command is there to copy. Unlike the web app it names only the machine shown (the web lists all
   connected ones), and says "talia" for the server. "Dismiss" is kept on the device.
+- "Delete old tool calls" in the same section, where the server has the capability of that name: for the shown machine
+  alone, named where there is more than one, also under "All environments". On asks first and says what goes and when;
+  off does not. The words are short on purpose; when a pass runs and what else stays is in `talia-log.md`. Not under Labs, as
+  upstream has it: there it would be for all machines, and away from the size of the database.
 - One project (`SCOPED_PAGES` has Worktrees and Maintenance): the picker in the head, a project's
   cleanup as Inherit / Off / Custom (only for a server that says `projectWorktreeCleanup`), each
   rule written with the whole set as the web app does. A setting only all projects share says "Set

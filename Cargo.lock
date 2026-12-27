@@ -5923,6 +5923,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-store",
+ "talia-timeline",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

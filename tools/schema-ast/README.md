@@ -8,6 +8,7 @@ what upstream answers for inputs to them.
 | File | Output |
 |---|---|
 | `export.mjs` | `crates/talia-schema/data/schemas.json`, the descriptions |
+| `additions.mjs` | adds the keys of a newer upstream (`lib/additions.mjs`) to that file again, without upstream |
 | `cases.mjs` | `tests/data/cases.jsonl`, whole decodes and encodes, and `tests/data/functions.jsonl`, each hand-written function |
 
 Nothing is written to the upstream checkout.

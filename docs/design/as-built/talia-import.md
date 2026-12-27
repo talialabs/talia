@@ -97,7 +97,7 @@ a talia in use, asked for by an agent (`talia_import`, `talia-mcp`). For users: 
   to the same account id (`talia-issues`, `tests/it/trackers.rs`), so the bindings work at once. Such a row has
   no account name, and upstream's app offers no way to remove it before somebody signs in.
 - **Settings with their default again**: those that make a server remove, pull or update something shared by itself,
-  and those that hold a path or an address outwards.
+  those that hold a path or an address outwards, and "Delete old tool calls", which talia asks about itself.
 - **Parked**: `Recovery::recover` with continuation off ends the turns as after a crash. Then the queue, unread
   steers, delegated tasks, limit waits (also the note that a settled thread keeps of one), guest links and pull request watches are ended by events. Schedules are
   switched off, and so is "Automatically pull" of each project (in the settings; in the project's row until T3 Code has

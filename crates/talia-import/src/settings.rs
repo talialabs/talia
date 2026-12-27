@@ -98,6 +98,10 @@ const RESET: &[(&str, &str)] = &[
         "the other server updates the agents already",
     ),
     ("workflowsEnabled", "workflows are not copied"),
+    (
+        "deleteOldToolCalls",
+        "deletes for good, so talia asks before it is on",
+    ),
     ("guestSharingEnabled", "guest links are not copied"),
     (
         "observability",
@@ -690,6 +694,7 @@ mod tests {
             "storageCleanup": {"worktreeOnMerge": true},
             "worktreesDirectory": "",
             "autoUpdateProviders": true,
+            "deleteOldToolCalls": true,
             "sidebarAutoSettleAfterDays": 3,
             "projectSettingsOverrides": {
                 "project:1": {"worktreeCleanup": {"mode": "custom"}, "branchNamePrefix": "me"},
@@ -706,6 +711,7 @@ mod tests {
             [
                 "storageCleanup",
                 "autoUpdateProviders",
+                "deleteOldToolCalls",
                 "project project:1: worktreeCleanup"
             ]
         );
