@@ -594,11 +594,7 @@ const EXPECTED_ON: &[(&str, &str, &str)] = &[
         "button \"Last 30 days\"",
         "those are ticked already when the list opens",
     ),
-    (
-        "shop-sessions",
-        "button \"Last 30 days\"",
-        "the same",
-    ),
+    ("shop-sessions", "button \"Last 30 days\"", "the same"),
     (
         "shop-sessions",
         "button \"All\"",
