@@ -127,7 +127,7 @@ func picture(_ grey: [UInt8], _ h: Int, _ file: String) {
   try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
 }
 
-let CODES: [String: Int] = ["1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "a": 0, "c": 8, "d": 2, "f": 3, "j": 38, "k": 40, "n": 45, "p": 35, "return": 36, "escape": 53, "delete": 51, "end": 119, ",": 43]
+let CODES: [String: Int] = ["1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "7": 26, "8": 28, "a": 0, "c": 8, "d": 2, "f": 3, "j": 38, "k": 40, "n": 45, "p": 35, "return": 36, "escape": 53, "delete": 51, "end": 119, ",": 43]
 func key(_ combination: String) throws {
   let parts = combination.split(separator: "+").map(String.init)
   guard let code = CODES[parts.last ?? ""] else { throw Failure(why: "no such key: \(combination)") }

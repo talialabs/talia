@@ -9,6 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { FAR, makeHome, NEEDLE, THREADS } from "./home.mjs";
+import { PICTURES, VIDEO } from "./media.mjs";
 import { report } from "./report.mjs";
 import { FOLDER, saying, sleep } from "./tools.mjs";
 
@@ -54,6 +55,8 @@ function watch(app, name, spec) {
 // The thread of the warming up is the newest and has cmd+1; the measured ones follow in their order.
 const OPENED = THREADS.map(({ title, last }, i) => ({ key: `cmd+${i + 2}`, name: title.split(" ").at(-1).replace("thread", "small"), last }));
 const longest = OPENED.at(-1).key;
+// The two after them have pictures and a video at their end.
+const [pictured, filmed] = [PICTURES, VIDEO].map(({ last }, i) => ({ key: `cmd+${THREADS.length + 2 + i}`, last }));
 const press = (key) => ({ key });
 const type = (words) => ({ type: words });
 const pause = (ms) => ({ wait: ms });
@@ -66,6 +69,11 @@ const UNSEEN = new Set(["rest", "scroll", "stream", "many"]);
 const TERMINAL = [0.2, 0.72, 0.75, 0.25];
 /** Where a new thread's first message stands in both windows. All else that changes with it is larger. */
 const MESSAGE = [0.6, 0.07, 0.2, 0.09];
+/** What a thread has at its end, between what stands beside it, in both windows. */
+const MEDIA = [0.22, 0.08, 0.56, 0.7];
+/** A home far away, where pictures take their time. */
+const FAR_AWAY = { delay: "31ms", rate: "20mbit" };
+const media = (name, seconds, { key, last }, more) => ({ group: "media", name, seconds, way: FAR_AWAY, look: MEDIA, before: [press("cmd+1"), pause(3000)], do: () => [press(key)], expect: [last], ...more });
 
 /**
  * One round: every step has a group (what `--only` names), a name and what to do. The order is the same for both apps.
@@ -91,6 +99,13 @@ const STEPS = [
   { group: "stream", name: "stream", seconds: 20, before: send("PARITY STREAM 4000").concat(pause(3000)), do: () => [] },
   { group: "many", name: "many", seconds: 20, before: [pause(22_000), ...[1, 2, 3, 4].flatMap(() => send("PARITY STREAM 4000").concat(pause(1500)))], do: () => [] },
   { group: "rest", name: "rest-after", seconds: 30, before: [pause(30_000), press("cmd+1"), pause(3000)] },
+  // After what the memory is counted for: pictures need much of it. From the kept home: the new threads of the steps before
+  // stand above these, and the digits would open others.
+  media("pictures-first", 15, pictured, { anew: true }),
+  media("pictures-again", 8, pictured),
+  media("video-first", 15, filmed),
+  media("video-again", 8, filmed),
+  media("pictures-restarted", 15, pictured, { quit: true }),
 ].filter(({ group }) => !only || only.has(group));
 
 console.log("the invented home:", JSON.stringify(makeHome(project)));
@@ -120,7 +135,7 @@ for (const app of apps) {
   watch(app, "warm-send", { seconds: 10, before: send("hello"), do: [] });
   at.allow();
   // The thread that is open last: a page full of text, and none of the measured ones.
-  watch(app, "warm-back", { seconds: 5, do: [press(`cmd+${THREADS.length + 2}`)] });
+  watch(app, "warm-back", { seconds: 5, do: [press(`cmd+${THREADS.length + 4}`)] });
   snap("warm");
   (at.stop ?? at.quit)(app);
   at.keep(app);
@@ -130,22 +145,33 @@ rmSync(results, { force: true });
 for (let round = 1; round <= rounds; round++) {
   for (const app of round % 2 ? apps : apps.toReversed()) {
     const note = (test, result) => appendFileSync(results, `${JSON.stringify({ app: app.name, version: app.version, round, test, ...result })}\n`);
-    const alone = at.again(app);
+    // The start of a server is timed over the usual way.
+    const again = () => { at.way?.(); return at.again(app); };
+    const alone = again();
     // The server of the other machine, before anybody is connected.
     if (alone) note("server", { ...watch(app, `r${round}-server`, { seconds: 30, hidden: true }), ...alone });
     let started = false;
     for (const step of STEPS) {
       const launches = step.group === "start";
+      if (step.anew && started) {
+        (at.stop ?? at.quit)(app);
+        again();
+        started = false;
+      }
       if (step.fresh || step.quit) at.quit(app);
       if (step.fresh) at.purge();
       if (step.fresh || step.quit) sleep(3000);
+      if (step.quit && !launches) started = false;
+      at.way?.(step.way);
       if (!started && !launches) watch(app, "unmeasured", { seconds: 15, do: [at.launch(app)] });
       if (!started || launches) at.allow();
       started = true;
+      const received = at.received?.();
       const result = watch(app, `r${round}-${step.name}`, { seconds: step.seconds, ...(step.before && { before: step.before }), do: step.do?.(app) ?? [], ...(step.after && { after: step.after }), ...(step.expect && { expect: step.expect }), ...(step.look && { look: step.look }), dot: !UNSEEN.has(step.group), ...(step.crop && { crop: step.crop, width: step.width }) });
       if (launches) { at.allow(); at.front(app); sleep(1500); }
+      if (received !== undefined) result.received_mb = (at.received() - received) / 1e6;
       note(step.name, result);
-      console.log(app.name, round, step.name, result.error ?? `${result.ok === false ? `NOT THERE: ${result.missing} ` : ""}shown ${result.shown_ms ?? "-"} ms, cpu ${result.cpu_ms} ms, ${result.mb_peak} MB`);
+      console.log(app.name, round, step.name, result.error ?? `${result.ok === false ? `NOT THERE: ${result.missing} ` : ""}shown ${result.shown_ms ?? "-"} ms, cpu ${result.cpu_ms} ms, ${result.mb_peak} MB${result.received_mb === undefined ? "" : `, received ${result.received_mb.toFixed(2)} MB`}`);
     }
     if (round === 1) at.snap(join(out, `end-${app.name.replace(" ", "")}.png`));
     (at.stop ?? at.quit)(app);

@@ -10,6 +10,7 @@ import { environment, FOLDER, kill, onlyOnGitHub, sleep } from "./tools.mjs";
 
 /** The way to the other machine: there and back takes twice the delay. */
 const WAY = { delay: "10ms", rate: "100mbit" };
+const words = ({ delay, rate }) => ["root", "netem", "delay", delay, "rate", rate, "limit", "20000"];
 const [NEAR, THERE, PORT] = ["10.77.0.1", "10.77.0.2", "4773"];
 const SCHEME = { "T3 Code": "t3code", talia: "talia" };
 /** How the server that the app has with it is told apart from the app. */
@@ -54,9 +55,8 @@ export function place({ given, out, here, tools, said, project }) {
     root("ip", "addr", "add", `${NEAR}/24`, "dev", "near");
     root("ip", "link", "set", "near", "up");
     for (const words of [["addr", "add", `${THERE}/24`, "dev", "far"], ["link", "set", "far", "up"], ["link", "set", "lo", "up"], ["route", "add", "default", "via", NEAR]]) root("ip", "-n", "there", ...words);
-    const slow = ["root", "netem", "delay", WAY.delay, "rate", WAY.rate, "limit", "20000"];
-    root("tc", "qdisc", "add", "dev", "near", ...slow);
-    root("ip", "netns", "exec", "there", "tc", "qdisc", "add", "dev", "far", ...slow);
+    root("tc", "qdisc", "add", "dev", "near", ...words(WAY));
+    root("ip", "netns", "exec", "there", "tc", "qdisc", "add", "dev", "far", ...words(WAY));
     console.log(said("ping", ["-c", "5", "-i", "0.2", THERE]).split("\n").at(-1));
   }
 
@@ -129,6 +129,14 @@ export function place({ given, out, here, tools, said, project }) {
     allow() {},
     snap: (file) => said("import", ["-window", "root", file]),
     purge,
+    /** Another way to the other machine for a while; without one the usual. */
+    way(one = WAY) {
+      if (!remote) return;
+      said("sudo", ["tc", "qdisc", "change", "dev", "near", ...words(one)]);
+      said("sudo", ["ip", "netns", "exec", "there", "tc", "qdisc", "change", "dev", "far", ...words(one)]);
+    },
+    /** How many bytes came from the other machine until now. */
+    received: () => (remote ? Number(readFileSync("/sys/class/net/near/statistics/rx_bytes", "utf8")) : undefined),
     machine: () => ({
       machine: "a virtual machine of GitHub's", chip: cpus()[0].model.trim(), cores: cpus().length, memory_gb: Math.round(totalmem() / 2 ** 30),
       system: /PRETTY_NAME="(.*)"/.exec(readFileSync("/etc/os-release", "utf8"))[1], screen: "1920x1080",

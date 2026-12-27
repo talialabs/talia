@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const second = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`);
 const mb = (n) => `${Math.round(n)} MB`;
+const tenth = (n) => `${n.toFixed(1)} MB`;
 const percent = (n) => `${n.toFixed(1)} %`;
 const count = (n) => String(Math.round(n));
 const middle = (all) => {
@@ -57,6 +58,17 @@ export const TABLE = [
     ["Terminal prints 300,000 lines", "terminal-flood", still, second],
     ["New thread", "new-thread", shown, second],
     ["Message sent, until it stands in the thread", "send", shown, second],
+  ]],
+  ["Pictures and a video (a server on another machine is 62 ms away there and back, at 20 Mbit/s)", [
+    ["Thread of 20 screenshots, first time, until those in sight are whole", "pictures-first", still, second],
+    ["The same, again", "pictures-again", still, second],
+    ["The same, after the app was quit and started", "pictures-restarted", still, second],
+    ["Received from the other machine, first time", "pictures-first", (r) => r.received_mb, tenth],
+    ["Received, again", "pictures-again", (r) => r.received_mb, tenth],
+    ["Received when it is opened after such a start", "pictures-restarted", (r) => r.received_mb, tenth],
+    ["Thread with a video, first time, until its first picture stands", "video-first", still, second],
+    ["The same, again", "video-again", still, second],
+    ["Received, the video, first time", "video-first", (r) => r.received_mb, tenth],
   ]],
   ["While agents answer", [
     ["Processor, one answer streams", "stream", cpuShare, percent],
