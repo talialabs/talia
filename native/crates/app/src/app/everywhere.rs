@@ -87,6 +87,7 @@ impl PartialEq for Elsewhere {
     fn eq(&self, other: &Self) -> bool {
         self.name == other.name
             && self.generators == other.generators
+            && self.clones == other.clones
             && Arc::ptr_eq(&self.catalog, &other.catalog)
     }
 }
@@ -334,7 +335,8 @@ impl Main {
         // The others are those of the page that was last compared, none for a page of one server.
         let others =
             !self.shares_settings() || self.everywhere.elsewhere.iter().all(|one| one.clones);
-        self.clones_folders() && others
+        // A project has no such switch.
+        self.settings_scope().is_none() && self.clones_folders() && others
     }
 
     /// Whether what is changed on the open page is for every server. Of the page of providers

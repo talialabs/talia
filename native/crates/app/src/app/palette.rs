@@ -1587,7 +1587,7 @@ impl Main {
         })
         .collect();
         settings.extend(environment_offers(around.machines));
-        settings.extend(setting_offers(&settings));
+        settings.extend(setting_offers(&settings, self.offers_fast_checkout()));
         let threads = self.candidates(over);
         let open = self.thread_in_front();
         // This server's own search, and with more servers theirs.
@@ -1854,13 +1854,14 @@ impl Main {
 }
 
 /// Every setting the app has, as a row of its own (`CommandPaletteSettingsItems`); not one that
-/// `pages` lists already.
-fn setting_offers(pages: &[Offer]) -> Vec<Offer> {
+/// `pages` lists already, and not the switch for Macs where `clones` says it is not there.
+fn setting_offers(pages: &[Offer], clones: bool) -> Vec<Offer> {
     let built = preferences::BUILT.iter();
     built
         .filter_map(|id| preferences::item(id))
         .filter(|item| page_of(&item.page).is_some())
         .filter(|item| preferences::fits(item))
+        .filter(|item| clones || item.id != preferences::FAST_CHECKOUT)
         .filter(|item| !pages.iter().any(|page| page.entry.title == item.title))
         .map(|item| {
             let page = preferences::page_name(&item.page);

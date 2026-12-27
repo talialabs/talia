@@ -5,7 +5,7 @@
 use rune::{El, Icon, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
 use rune_kit::TextInput;
 use talia_native_client::alerts;
-use talia_native_client::preferences::{Item, TABLE};
+use talia_native_client::preferences::{FAST_CHECKOUT, Item, TABLE};
 use talia_native_client::settings::{self, Appearance};
 use talia_native_parts::button::{IconButton, Square};
 
@@ -390,6 +390,8 @@ fn grouped(app: &App, main: &Main, subject: &Main) -> Vec<Found> {
             items.push(item);
         }
     }
+    // Not by the other server's word: Labs is drawn from the subject.
+    items.retain(|item| item.id != FAST_CHECKOUT || subject.offers_fast_checkout());
     for item in items {
         let Some(page) = page_with(item).filter(|page| offered(app, of(*page), *page)) else {
             continue;
