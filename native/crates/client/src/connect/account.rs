@@ -914,10 +914,15 @@ impl Inner {
             if inner.known(turn, &mut live).await.is_err() {
                 return;
             }
-            // Where it cannot be removed now, it goes when the service refuses it again. The next
-            // request shows the one that is there instead.
-            if shut == Shut::Ended && matches!(inner.device.forget(&key).await, Ok(false)) {
-                return;
+            if shut == Shut::Ended {
+                // First, so that no request shows one of these beside another key, which would then
+                // be taken for the ended one.
+                lock(&inner.bound).clear();
+                // Where it cannot be removed now, it goes when the service refuses it again. The next
+                // request shows the one that is there instead.
+                if matches!(inner.device.forget(&key).await, Ok(false)) {
+                    return;
+                }
             }
             let why = Some(shut.words().to_owned());
             let next = inner.moves(Some(turn), SignIn::Out { why });

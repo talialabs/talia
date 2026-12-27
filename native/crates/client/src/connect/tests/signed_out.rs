@@ -1,6 +1,7 @@
 //! Somebody signs the app of this computer out from another device, or that of another computer,
 //! after which the account takes only apps that the person signed in by the browser.
 
+use super::super::account::lock;
 use super::stand_in::App;
 use super::*;
 
@@ -300,8 +301,11 @@ async fn the_other_running_app_goes_on_with_the_new_sign_in() {
     let account = stage.signed_in().await;
     account.machines().await.expect("the machines");
     let other = stage.app().await;
-    other.machines().await.expect("the machines");
+    let status = { other.machines().await.expect("the machines") }.remove(0);
+    other.status(&status).await.expect("how it is");
     let lost = thumbprint(&other).await;
+    let of_lost = std::mem::take(&mut *lock(&other.inner().bound));
+    assert!(!of_lost.is_empty());
     stage.there.signs_out(&lost);
     is_out(&account).await;
     stage.sign_in(&account).await;
@@ -314,7 +318,8 @@ async fn the_other_running_app_goes_on_with_the_new_sign_in() {
     assert_eq!(thumbprint(&other).await, new);
     assert_eq!(other.sign_in_state(), account.sign_in_state());
 
-    // Also when it still has the key of before in its hands.
+    // Also when it still has the key of before in its hands, and a token of that one.
+    *lock(&other.inner().bound) = of_lost;
     other.inner().shuts(
         other.inner().turn(),
         super::super::refusal::Shut::Ended,
@@ -323,5 +328,7 @@ async fn the_other_running_app_goes_on_with_the_new_sign_in() {
     assert!(finish(&other, PATIENCE).await);
     assert_eq!(other.sign_in_state(), account.sign_in_state());
     assert_eq!(thumbprint(&other).await, new);
+    other.status(&status).await.expect("how it is");
     other.machines().await.expect("the machines");
+    assert_eq!(thumbprint(&other).await, new);
 }

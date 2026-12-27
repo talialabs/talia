@@ -896,11 +896,12 @@ impl StandIn {
                 let Some(key) = key else {
                     return auth("invalid_bearer");
                 };
-                if self.proven(origin, asked, Some(&token)) != Ok(key.clone()) {
-                    return auth("invalid_dpop");
-                }
+                // As the service does: the key that the token is bound to, before the proof.
                 if let Some(no) = self.shut(Some(&key)) {
                     return no;
+                }
+                if self.proven(origin, asked, Some(&token)) != Ok(key.clone()) {
+                    return auth("invalid_dpop");
                 }
                 let endpoint =
                     json!({"httpBaseUrl": self.at(), "wsBaseUrl": self.at(), "providerKind": "x"});

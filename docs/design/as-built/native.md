@@ -5367,8 +5367,9 @@ has an account; a picture or a test has none, or gives its own (`App::use_connec
 - A lost computer's app is signed out on the page (`connect/service/README.md`, 13). For that the app tells the page the
   thumbprint of its key (`key=`), gets a code of one use behind its `state`, and shows it to the service once, with the
   computer's name and system. From then on every request with the account's token also carries a proof of the key.
-  - "Sign in" waits a second for the files that hold the key, not longer: another running app, or a question of the
-    Keychain there, would keep the browser shut (`DeviceKey::key_soon`). Then the browser is told the key that was known
+  - "Sign in" waits two seconds at most for the files that hold the key, one for a read that is under way in this app and
+    one for the files: another running app, or a question of the Keychain there, would keep the browser shut
+    (`DeviceKey::key_soon`). Then the browser is told the key that was known
     before, or none. The question that this read itself asks the Keychain is not cut off; one that another part of the app
     asks cannot be told from a lock. If the key on the disk turns out to be another one, or none was told, the code does
     not count. That changes nothing until a computer was signed out in this account. After that the person is signed out
